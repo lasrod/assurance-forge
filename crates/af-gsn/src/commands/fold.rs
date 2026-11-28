@@ -16,7 +16,7 @@ use sacm::model::{
     ReferenceEnd, SacmElement,
 };
 
-use super::{AddError, Refusal, argument_package, changeable, deletable, placeholder};
+use super::{AddError, Refusal, argument_package, deletable, placeholder, retargetable};
 use crate::view::{NodeKind, View};
 
 /// A fold worked out: the inference above the Strategy, the Goal it
@@ -87,12 +87,14 @@ pub fn strategy_fold(document: &Document, view: &View, strategy: &str) -> Result
         .target()
         .map(|target| target.as_str().to_owned())
         .filter(|target| kind(target) == Some(NodeKind::Goal));
-    let alone = up.sources().len() == 1;
-    let (Some(goal), true, SacmKind::AssertedInference, None) =
-        (goal, alone, up.kind(), up.reasoning())
-    else {
+    let (Some(goal), true) = (goal, up.sources().len() == 1) else {
         return Err(Refusal::StrategyNotAtOneGoal);
     };
+    // The one line above is evidence, or an inference with a reasoning of
+    // its own: there is no inference to make S the reasoning of.
+    if up.kind() != SacmKind::AssertedInference || up.reasoning().is_some() {
+        return Err(Refusal::NotAPlainInferenceAbove);
+    }
 
     let mut premises: Vec<String> = Vec::new();
     let mut below_ids: Vec<String> = Vec::new();
@@ -114,7 +116,9 @@ pub fn strategy_fold(document: &Document, view: &View, strategy: &str) -> Result
     }
     // W25: what refers to the inference above, or an ACP on it, is about
     // "S supports G", not about what it becomes.
-    changeable(document, up.id())?;
+    // It keeps its id and target, but says something else: what it holds,
+    // a description of "S supports G", is not carried to it unseen.
+    retargetable(document, up.id())?;
     let plain = up
         .assertion_declaration()
         .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)

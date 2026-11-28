@@ -918,6 +918,9 @@ pub enum ProblemRepair {
     FoldStrategy {
         strategy: String,
         goal: Option<String>,
+        /// The Goal's identifier (T1), for the words: the problem names only
+        /// the Strategy.
+        goal_identifier: Option<String>,
         refusal: Option<String>,
     },
 }

@@ -285,6 +285,12 @@ pub(crate) fn repair(
             goal,
             refusal,
         } => crate::contract::ProblemRepair::FoldStrategy {
+            goal_identifier: goal.as_deref().and_then(|goal| {
+                view.nodes
+                    .iter()
+                    .find(|node| node.id == goal)
+                    .map(|node| node.identifier.clone())
+            }),
             strategy,
             goal,
             refusal: code(refusal),

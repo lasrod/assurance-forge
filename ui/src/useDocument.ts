@@ -821,7 +821,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const setUndeveloped = useCallback(
     (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown) =>
-      void edit(async (on) => on.setUndeveloped(id, undeveloped, await followingEdits(revision)), 'mark', id, 'goal', onShown, { kind: 'undevelopedSet', undeveloped, identifier }),
+      edit(async (on) => on.setUndeveloped(id, undeveloped, await followingEdits(revision)), 'mark', id, 'goal', onShown, { kind: 'undevelopedSet', undeveloped, identifier }),
     [edit, followingEdits],
   );
   /**
@@ -836,7 +836,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       about: { kind: NodeKind | null; identifier: string },
       onShown: EditShown,
     ) =>
-      void edit(async (on) => on.repairJoin(offered.element, offered.relationship, await followingEdits(revision)), 'mark', offered.element, about.kind, onShown, {
+      edit(async (on) => on.repairJoin(offered.element, offered.relationship, await followingEdits(revision)), 'mark', offered.element, about.kind, onShown, {
         kind: 'repaired',
         repaired: about.kind,
         identifier: about.identifier,
@@ -853,7 +853,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // At the revision offered, not after edits on their way: the
       // identifiers given would be worked out again, and the status would
       // name others. An edit made meanwhile refuses it (AF-EDIT-009).
-      void edit((on) => on.renumber(nodes, revision), 'mark', nodes[1] ?? null, null, onShown, {
+      edit((on) => on.renumber(nodes, revision), 'mark', nodes[1] ?? null, null, onShown, {
         kind: 'renumbered',
         identifiers,
       }),
@@ -866,11 +866,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const foldStrategy = useCallback(
     (id: string, revision: number, named: { strategy: string; goal: string }, onShown: EditShown) =>
-      void edit(async (on) => on.foldStrategy(id, await followingEdits(revision)), 'mark', id, 'strategy', onShown, {
+      // At the revision offered, as a renumbering: the status names what it showed.
+      edit((on) => on.foldStrategy(id, revision), 'mark', id, 'strategy', onShown, {
         kind: 'strategyFolded',
         ...named,
       }),
-    [edit, followingEdits],
+    [edit],
   );
   /** Says why a move cannot be made to the place the user chose. */
   const moveRefused = useCallback((code: string, about: NodeKind | null) => setState({ kind: 'editRefused', code, about }), []);

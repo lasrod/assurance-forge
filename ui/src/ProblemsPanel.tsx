@@ -36,11 +36,11 @@ export function ProblemsPanel({
   onShow: (id: string) => void;
   /** Make the repair a problem of `revision` offers. */
   /**
-   * Make the repair a problem of `revision` offers. A repair that may end
-   * with no edit, as a line removal whose question is cancelled, answers
-   * when it is done, and its button is on again.
+   * Make the repair a problem of `revision` offers. It answers when it is
+   * done, and its button is on again: one refused, or a line removal whose
+   * question is cancelled, makes no new revision that would.
    */
-  onRepair: (repair: ProblemRepair, revision: number, problem: Problem) => Promise<void> | void;
+  onRepair: (repair: ProblemRepair, revision: number, problem: Problem) => Promise<unknown> | void;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -149,7 +149,7 @@ function repairText(repair: ProblemRepair, named: (id: string) => string, t: T):
     case 'clearUndeveloped':
       return t('repairClearUndeveloped', { identifier: named(repair.element) });
     case 'foldStrategy':
-      return t('repairFoldStrategy', { strategy: named(repair.strategy), goal: named(repair.goal ?? '') });
+      return t('repairFoldStrategy', { strategy: named(repair.strategy), goal: repair.goalIdentifier ?? named(repair.goal ?? '') });
     case 'renumber':
       return t('repairRenumber', {
         identifier: named(repair.nodes[0] ?? ''),
