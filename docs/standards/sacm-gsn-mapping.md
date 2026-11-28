@@ -632,10 +632,28 @@ milestone 2, step 5.
 
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. A Strategy is not marked: SACM 2.3 has no place for it (below) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
+| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. A Strategy is not marked: SACM 2.3 has no place for it (below) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN v3 Table 1:2-1 (page 18): the decorator "can apply to goals … and strategies" (below); GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
 
-**A Strategy is not marked undeveloped: SACM 2.3 cannot hold it.** Decided
-on 26 November 2026, from the GSN Metamodel Specification v2.2 (July 2021),
+**Which elements may be undeveloped.** GSN v3 Table 1:2-1 (page 18): the
+undeveloped decorator "indicates that a line of argument has not been
+developed. It can apply to goals … and strategies." The combined
+undeveloped-and-uninstantiated decorator "can be applied to any GSN element
+that the undeveloped decorator can be applied to" (Table 1:3-2, page 28). A
+counter goal is a dialectic use of the core Goal (§1:6.2.2), and the
+dialectic definitions "apply to all the other 'forms' of goals … i.e. …
+undeveloped, public/private, away, as applicable" (§1:6.2.6), so a counter
+goal may be undeveloped too. Traced on 28 November 2026.
+
+This project reads that permission as the whole list: a Solution, a Context,
+an Assumption or a Justification is not given the mark, since none is a line
+of argument still to be developed. The standard says what the decorator can
+apply to, not what it cannot. The away goal and the elements of the modular
+extension (modules, contracts) are not covered here: they are not drawn yet,
+and are decided with modules.
+
+**A Strategy is not marked undeveloped: SACM 2.3 cannot hold it.** GSN v3
+allows the mark on a Strategy (Table 1:2-1, above). Decided on 26 November
+2026, from the GSN Metamodel Specification v2.2 (July 2021),
 §2.1, Figure 2:
 
 - The metamodel gives `Strategy` its own attribute, `+undeveloped: boolean`,
