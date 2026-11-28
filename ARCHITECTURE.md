@@ -194,7 +194,11 @@ Milestone 2's steps are built, defect repair
 release plan still names for it, content in several languages, waits on two
 decisions recorded in issue #523: where a name's other languages go, which
 SACM 2.3 holds in one, and where the setting of a case's languages lives.
-Nothing else in the planned shape below is started.
+
+Milestone 3, registers and guidance ([its plan](docs/roadmap/milestone-3.md)),
+starts with terminology: the case's glossary, and the terms a node's text
+uses. The registers follow once DATUM has a table; the SCCG catalogue waits
+for SCCG 0.11.0. Nothing else in the planned shape below is started.
 
 Requirements editing places on the parts already built:
 

@@ -25,6 +25,8 @@ added, with undo and redo; saving comes next.
 | Challenges | [Milestone 2, step 6: challenges](roadmap/milestone-2-challenges.md) |
 | Assurance claim points | [Milestone 2, step 7: assurance claim points](roadmap/milestone-2-acps.md) |
 | Defect repair | [Milestone 2, step 8: defect repair](roadmap/milestone-2-repair.md) |
+| Registers and guidance | [Milestone 3: registers and guidance](roadmap/milestone-3.md) |
+| Terminology | [Milestone 3, step 1: terminology](roadmap/milestone-3-terminology.md) |
 | The shape of the new code | [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md) |
 | How GSN is expressed in SACM | [SACM to GSN mapping](standards/sacm-gsn-mapping.md) |
 | What the C++ version can do | [Capability matrix](reference/cpp-capability-matrix.md) |
