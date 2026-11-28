@@ -388,7 +388,7 @@ How the layout places a challenge is not a mapping: it is in `af-layout`.
 |---|---|---|---|
 | T1 | Identifier | The `assuranceForge.gsn.identifier` tagged value, else the SACM id | Decided: C++ capability AF-GSN-015 (`GsnIdentifierFor`) |
 | T2 | Name | The element's `name`, which holds one language (clause 8.6) | Decided in #493 |
-| T3 | Statement | The first `description`, for every kind of element: of its values whose content is not empty, the one whose `lang` equals the interface language (ignoring case), else the first whose primary subtag equals the interface language's (`ja-JP` and `ja`, `en-GB` for `en-US`), else the first, with or without a `lang` | Decided in #493 |
+| T3 | Statement | The first `description`, for every kind of element: of its values that read as something, the one whose `lang` equals the interface language (ignoring case), else the first whose primary subtag equals the interface language's (`ja-JP` and `ja`, `en-GB` for `en-US`), else the first, with or without a `lang`. A value reads as its content; an `ExpressionLangString`, whose content SACM 2.3 §8.4 leaves empty, reads as the `value` of the term or expression it names (L8 of the terminology plan, 28 November 2026). `af-terms` (`text`) reads it | Decided in #493; L8 decided on 28 November 2026 |
 
 See [T2 and T3](#t2-and-t3-which-text-a-node-shows) below.
 

@@ -411,3 +411,52 @@ fn w15_an_identifier_is_set_without_the_space_around_it() {
         TextSet::Unchanged
     ));
 }
+
+/// L8: a statement that is a term (an `ExpressionLangString`) reads as the
+/// term, in either language; leaving it as it reads changes nothing, and
+/// any other text is refused (AF-EDIT-014), since it would replace the term.
+#[test]
+fn l8_a_statement_that_is_a_term_is_shown_and_not_edited_as_text() {
+    for language in ["en", "ja"] {
+        let mut document = sample("terms.sacm.xmi");
+        let before = document.clone();
+        let shown = view(&document, language);
+        let statement = shown
+            .nodes
+            .iter()
+            .find(|node| node.id == "G3")
+            .and_then(|node| node.statement.clone());
+        assert_eq!(statement.as_deref(), Some("ODD"), "{language}");
+        assert!(
+            matches!(
+                set_text(
+                    &mut document,
+                    &shown,
+                    "G3",
+                    TextField::Statement,
+                    "ODD",
+                    language
+                ),
+                Ok(TextSet::Unchanged)
+            ),
+            "{language}"
+        );
+        for text in ["Operational design domain", ""] {
+            assert!(
+                matches!(
+                    set_text(
+                        &mut document,
+                        &shown,
+                        "G3",
+                        TextField::Statement,
+                        text,
+                        language
+                    ),
+                    Err(AddError::Refused(Refusal::TextIsExpression))
+                ),
+                "{language} {text:?}"
+            );
+        }
+        assert!(document == before, "{language}");
+    }
+}

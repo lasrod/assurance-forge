@@ -1649,3 +1649,57 @@ fn a_strategy_at_an_end_is_made_the_reasoning_as_its_problem_offered() {
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert_eq!(at_end(&mut core).len(), 2);
 }
+
+#[test]
+fn the_glossary_and_where_statements_use_its_terms() {
+    let mut core = core("ja");
+    assert!(core.glossary().is_none() && core.term_uses().is_none());
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    let glossary = core.glossary().unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(glossary.revision, 1);
+    let names: Vec<Option<&str>> = glossary
+        .packages
+        .iter()
+        .map(|package| package.name.as_deref())
+        .collect();
+    assert_eq!(names, [Some("CoreTerms"), Some("Standards")]);
+    // Definitions in the interface language.
+    assert_eq!(
+        glossary.packages[0].terms[0].definition.as_deref(),
+        Some("システムが動作するよう設計された条件。")
+    );
+
+    let uses = core.term_uses().unwrap_or_else(|| panic!("nothing open"));
+    let of = |node: &str| -> Vec<(String, u32, u32)> {
+        uses.nodes
+            .iter()
+            .find(|each| each.node == node)
+            .map(|each| {
+                each.uses
+                    .iter()
+                    .map(|one| (one.term.clone(), one.start, one.end))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    // "この論証は、ODD において…": ODD at UTF-16 code unit 6, which is
+    // byte 18.
+    assert_eq!(of("G1"), [("term_odd".to_owned(), 6, 9)]);
+    assert_eq!(of("G2"), [("term_kiken".to_owned(), 4, 7)]);
+    // G3's statement is the term ODD itself (L8).
+    assert_eq!(of("G3"), [("term_odd".to_owned(), 0, 3)]);
+    // The answers say the language they are in: a change of it changes them.
+    assert_eq!(
+        (glossary.language.as_str(), uses.language.as_str()),
+        ("ja", "ja")
+    );
+    // An ACP's description, whose text is edited as a node's is: "Every
+    // hazard is in the hazard log…", read in English, as it has no Japanese.
+    assert_eq!(
+        of("ACP1"),
+        [
+            ("term_hazard".to_owned(), 6, 12),
+            ("term_hazard".to_owned(), 23, 29),
+        ]
+    );
+}

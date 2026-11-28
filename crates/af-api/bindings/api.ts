@@ -488,6 +488,67 @@ element: string,
  */
 name: string | null, identifier: string, };
 
+export type Glossary = { revision: number, 
+/**
+ * The interface language its definitions are in: a change of language
+ * changes them, though not the revision.
+ */
+language: string, packages: Array<GlossaryPackage>, };
+
+export type GlossaryPackage = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * Its name; null when it has none.
+ */
+name: string | null, terms: Array<GlossaryTerm>, };
+
+export type TermKind = "term" | "expression";
+
+export type GlossaryTerm = { 
+/**
+ * The SACM id.
+ */
+id: string, kind: TermKind, 
+/**
+ * Its name; null when it has none, as many expressions.
+ */
+name: string | null, 
+/**
+ * Its text: what is found in statements.
+ */
+value: string, 
+/**
+ * Its definition, its description in the interface language; null when
+ * it has none.
+ */
+definition: string | null, 
+/**
+ * The names of its categories.
+ */
+categories: Array<string>, 
+/**
+ * Its source, a `Term`'s `externalReference`; null when it has none.
+ */
+source: string | null, };
+
+export type TermUses = { revision: number, 
+/**
+ * The interface language the statements are read in: a change of
+ * language changes them, and so every offset, though not the revision.
+ */
+language: string, nodes: Array<NodeTermUses>, };
+
+export type NodeTermUses = { 
+/**
+ * The node's SACM id.
+ */
+node: string, uses: Array<TermUse>, };
+
+export type TermUse = { term: string, start: number, end: number, };
+
 export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only

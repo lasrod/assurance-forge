@@ -342,7 +342,7 @@ pub fn set_text(
     let operation: Option<edit::Operation> = match field {
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text)?,
-        TextField::Statement => statement_operation(element, text, language)?,
+        TextField::Statement => statement_operation(document, element, text, language)?,
     };
     let Some(operation) = operation else {
         return Ok(TextSet::Unchanged);
@@ -440,6 +440,7 @@ fn name_operation(
 /// W17: the value T3 reads is set, in the first description; with no
 /// description, one is made.
 fn statement_operation(
+    document: &Document,
     element: SacmElement<'_>,
     text: &str,
     language: &str,
@@ -462,7 +463,7 @@ fn statement_operation(
         .unwrap_or_default();
     // The value shown; with none shown, the first value, which is empty; with
     // no value, a new one.
-    let index = match crate::view::in_language_index(&values, language) {
+    let index = match af_terms::text::in_language_index(document, &values, language) {
         Some(index) => index,
         None if text.is_empty() => return Ok(None),
         None if values.is_empty() => {
@@ -472,6 +473,10 @@ fn statement_operation(
         None => 0,
     };
     if values[index].is_expression_lang_string() {
+        // The text it reads as, the term's, left as it is: nothing changes.
+        if af_terms::text::value_text(document, &values[index]) == Some(text) {
+            return Ok(None);
+        }
         return Err(AddError::Refused(Refusal::TextIsExpression));
     }
     first_written(&mut values[index]);

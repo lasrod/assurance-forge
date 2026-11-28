@@ -25,6 +25,8 @@ import type {
   Removal,
   AcpRemoval,
   LineRemoval,
+  Glossary,
+  TermUses,
   SaveResult,
 } from './Core';
 import { StartError, type FontBytes } from './start';
@@ -67,6 +69,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     relationship: (id) => invoke<RelationshipDetails | null>('relationship', { id }),
     outline: () => invoke<Outline | null>('outline'),
     packages: () => invoke<Package[]>('packages'),
+    glossary: () => invoke<Glossary | null>('glossary'),
+    termUses: () => invoke<TermUses | null>('term_uses'),
     problems: () => invoke<Problems | null>('problems'),
     addChoices: (parent) => invoke<AddChoices | null>('add_choices', { parent }),
     challengeChoices: (at, line) => invoke<AddChoices | null>('challenge_choices', { at, from: line?.from ?? null, to: line?.to ?? null }),

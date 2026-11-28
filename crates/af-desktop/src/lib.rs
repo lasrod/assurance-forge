@@ -1133,6 +1133,16 @@ fn link_acp(
 }
 
 #[tauri::command]
+fn glossary(state: Shared<'_>) -> Result<Option<af_api::contract::Glossary>, String> {
+    Ok(lock(&state)?.core.glossary())
+}
+
+#[tauri::command]
+fn term_uses(state: Shared<'_>) -> Result<Option<af_api::contract::TermUses>, String> {
+    Ok(lock(&state)?.core.term_uses())
+}
+
+#[tauri::command]
 fn fold_strategy(
     id: String,
     revision: u32,
@@ -1324,6 +1334,8 @@ pub fn run(args: Args) -> i32 {
             remove_line,
             renumber,
             fold_strategy,
+            glossary,
+            term_uses,
             set_text,
             undo,
             redo,

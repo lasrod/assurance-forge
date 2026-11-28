@@ -386,11 +386,11 @@ pub fn view(document: &Document, language: &str) -> View {
         let id = element.id().as_str();
         if placeable.contains_key(id) && !descriptions.contains(id) {
             let reached = reach.get(id).copied().unwrap_or_default();
-            node(*element, reached, language, &mut builder);
+            node(document, *element, reached, language, &mut builder);
         } else if descriptions.contains(id) {
             // R17: built as a Goal is, and kept apart, not drawn. What the
             // building finds is said: it is about the element.
-            node(*element, Reach::default(), language, &mut builder);
+            node(document, *element, Reach::default(), language, &mut builder);
             if let Some(described) = builder.nodes.pop() {
                 builder.descriptions.push(described);
             }
@@ -850,7 +850,13 @@ fn relationship<'a>(
 }
 
 /// Draws one node (R1 to R13) with its text (T1 to T3).
-fn node(element: SacmElement<'_>, reached: Reach, language: &str, builder: &mut Builder) {
+fn node(
+    document: &Document,
+    element: SacmElement<'_>,
+    reached: Reach,
+    language: &str,
+    builder: &mut Builder,
+) {
     let id = element.id().as_str();
     let declaration = element.assertion_declaration();
 
@@ -906,7 +912,7 @@ fn node(element: SacmElement<'_>, reached: Reach, language: &str, builder: &mut 
             .descriptions()
             .next()
             .and_then(|description| description.content())
-            .and_then(|content| in_language(content.values(), language))
+            .and_then(|content| af_terms::text::in_language(document, content.values(), language))
             .map(str::to_owned),
     });
 }
@@ -1043,45 +1049,6 @@ pub(crate) fn tagged<'a>(element: SacmElement<'a>, key: &str) -> Option<SacmElem
     element
         .tagged_values()
         .find(|tag| first_content(tag.key()) == Some(key))
-}
-
-/// T3: the value in `language`, else one with the same primary subtag, else
-/// the first.
-fn in_language<'a>(values: &'a [sacm::model::LangString], language: &str) -> Option<&'a str> {
-    in_language_index(values, language).and_then(|index| values[index].content())
-}
-
-/// T3: which of `values` is read, of those whose content is not empty.
-pub(crate) fn in_language_index(
-    values: &[sacm::model::LangString],
-    language: &str,
-) -> Option<usize> {
-    let primary = |tag: &str| {
-        tag.split('-')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-    };
-    let wanted = primary(language);
-    let values: Vec<(usize, &sacm::model::LangString)> = values
-        .iter()
-        .enumerate()
-        .filter(|(_, value)| value.content().is_some_and(|content| !content.is_empty()))
-        .collect();
-    values
-        .iter()
-        .find(|(_, value)| {
-            value
-                .lang()
-                .is_some_and(|lang| lang.eq_ignore_ascii_case(language))
-        })
-        .or_else(|| {
-            values
-                .iter()
-                .find(|(_, value)| value.lang().is_some_and(|lang| primary(lang) == wanted))
-        })
-        .or_else(|| values.first())
-        .map(|(index, _)| *index)
 }
 
 /// R16: whether `element` is the Claim a Strategy holds for its first Goal
@@ -1384,8 +1351,7 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
 
 #[cfg(test)]
 mod tests {
-    use super::{Code, in_language};
-    use sacm::model::LangString;
+    use super::Code;
     use std::collections::HashSet;
 
     #[test]
@@ -1396,19 +1362,5 @@ mod tests {
         for (index, code) in strings.iter().enumerate() {
             assert_eq!(*code, format!("AF-VIEW-{:03}", index + 1));
         }
-    }
-
-    #[test]
-    fn t3_prefers_the_language_then_its_primary_subtag_then_the_first() {
-        let values = [
-            LangString::new("first"),
-            LangString::new("English").with_lang("en"),
-            LangString::new("日本語").with_lang("ja-JP"),
-        ];
-        assert_eq!(in_language(&values, "en"), Some("English"));
-        assert_eq!(in_language(&values, "EN"), Some("English"));
-        assert_eq!(in_language(&values, "ja"), Some("日本語"));
-        assert_eq!(in_language(&values, "sv"), Some("first"));
-        assert_eq!(in_language(&[], "en"), None);
     }
 }

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_terms">
+  <name content="TermsCase" />
+  <!-- The glossary: categories, terms with definitions in English and
+       Japanese, a source, and an expression. -->
+  <terminologyPackage xmi:id="tp_core">
+    <name content="CoreTerms" />
+    <terminologyElement xmi:type="sacm:Category" xmi:id="cat_scope">
+      <name content="Scope" />
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Category" xmi:id="cat_risk">
+      <name content="Risk" />
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_odd" value="ODD" category="cat_scope" externalReference="ISO 34503:2023">
+      <name content="Operational design domain" />
+      <description xmi:id="d_term_odd"><content><value lang="en" content="The conditions under which the system is designed to operate." /><value lang="ja" content="システムが動作するよう設計された条件。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_hazard" value="hazard" category="cat_risk">
+      <name content="Hazard" />
+      <description xmi:id="d_term_hazard"><content><value lang="en" content="A potential source of harm." /><value lang="ja" content="危害の潜在的な源。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_safety_case" value="safety case">
+      <name content="Safety case" />
+      <description xmi:id="d_term_safety_case"><content><value lang="en" content="A structured argument that a system is acceptably safe." /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_safety" value="safety">
+      <name content="Safety" />
+      <description xmi:id="d_term_safety"><content><value lang="en" content="Freedom from unacceptable risk." /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_kiken" value="危険源" category="cat_risk">
+      <name content="危険源" />
+      <description xmi:id="d_term_kiken"><content><value lang="ja" content="危害を引き起こす潜在的な源。" /><value lang="en" content="A potential source of harm (Japanese term)." /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <!-- A second package, as real cases keep one for standards. -->
+  <terminologyPackage xmi:id="tp_standards">
+    <name content="Standards" />
+    <terminologyElement xmi:type="sacm:Expression" xmi:id="expr_iso26262" value="ISO 26262">
+      <name />
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg_main">
+    <name content="MainArgument" />
+    <!-- "safety case" is found, not "safety" inside it (the longest first);
+         "ODD" at word boundaries, not inside "ODDS". -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="SystemSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="This safety case shows the system is acceptably safe in its ODD, whatever the ODDS of failure." /><value lang="ja" content="この論証は、ODD においてシステムが許容できる程度に安全であることを示す。" /></content></description>
+    </argumentElement>
+    <!-- Case-sensitive: "Hazard" at the start is not "hazard". -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="HazardsControlled" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Hazard analysis found every hazard, and each hazard is controlled to ISO 26262." /><value lang="ja" content="すべての危険源は特定され、制御されている。" /></content></description>
+    </argumentElement>
+    <!-- A statement that is the term itself (L8). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="ScopeStated" />
+      <description xmi:id="d_G3"><content><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_odd" /></content></description>
+    </argumentElement>
+    <!-- An ACP whose description uses a term. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name content="HazardLogComplete" />
+      <taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP1"><content><value lang="en" content="Every hazard is in the hazard log, reviewed independently." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" metaClaim="ACP1">
+      <name content="I1" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

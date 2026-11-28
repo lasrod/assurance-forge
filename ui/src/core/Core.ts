@@ -24,6 +24,8 @@ import type {
   Removal,
   AcpRemoval,
   LineRemoval,
+  Glossary,
+  TermUses,
   SaveResult,
   TextField,
 } from '../../../crates/af-api/bindings/api';
@@ -129,6 +131,10 @@ export interface Core {
   outline(): Promise<Outline | null>;
   /** The open file's packages, depth first; empty when nothing is open. */
   packages(): Promise<Package[]>;
+  /** The case's glossary: every terminology package and its terms; null when nothing is open. */
+  glossary(): Promise<Glossary | null>;
+  /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */
+  termUses(): Promise<TermUses | null>;
   /** The problem list at the revision: errors, then warnings, then information; null when nothing is open. */
   problems(): Promise<Problems | null>;
   /**

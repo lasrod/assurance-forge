@@ -9,6 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+af-terms = { path = "../af-terms" }
 sacm = "0.4.0"
 
 [lints]

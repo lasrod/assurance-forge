@@ -15,6 +15,7 @@ Assurance cases in SACM 2.3 XMI, for tests and for trying the application.
 | `gallery-long-text.sacm.xmi` | 23 | Layout gallery: long names and a long statement, identifiers with no break opportunity, a URL. |
 | `gallery-japanese.sacm.xmi` | 23 | Layout gallery: statements in Japanese and English, Japanese mixed with Latin terms, one statement only in English. |
 | `gallery-roots-and-cycle.sacm.xmi` | 25 | Layout gallery: two roots, a cycle of three goals, and a goal that supports itself. |
+| `terms.sacm.xmi` | 27 | Written by hand on 2026-11-28 for terminology: two terminology packages, terms with names, values, definitions in English and Japanese, categories and a source, an expression, a Japanese term, statements that use them (the longest term, word boundaries, case, Japanese) a statement that is a term (`ExpressionLangString`) and an ACP description that uses one. `crates/af-terms/tests/glossary.rs` holds it to that. |
 | `challenges.sacm.xmi` | 47 | Written by hand for the layout: context on both sides of a goal, and a challenge of a claim, of a context, of a line of support, of a line of context, of an inference with a Strategy and of another challenge. |
 
 "Elements" counts every element with an id, descriptions included.
@@ -53,8 +54,6 @@ is the English text of `oasc-ja`.
 
 ## Known state
 
-- **libSACM does not read the files with artifact or terminology packages yet**
-  (lasrod/libSACM#66). `sacm_example_core_argument.sacm.xmi` loads today.
 - **Many elements have two descriptions**, the statement and a note about it.
   SACM 2.3 allows one, and libSACM reports the second as a warning
   (SACM-MULT-001). Where the note should go is not decided.
