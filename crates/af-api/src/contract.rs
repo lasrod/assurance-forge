@@ -925,6 +925,90 @@ pub enum ProblemRepair {
     },
 }
 
+/// The case's glossary at `revision` (L1, L2 of the terminology plan):
+/// every terminology package in document order, each with its terms.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Glossary {
+    pub revision: u32,
+    pub packages: Vec<GlossaryPackage>,
+}
+
+/// A `TerminologyPackage` and its terms.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GlossaryPackage {
+    /// The SACM id.
+    pub id: String,
+    /// Its name; null when it has none.
+    pub name: Option<String>,
+    pub terms: Vec<GlossaryTerm>,
+}
+
+/// Whether a term is a SACM `Term` or an `Expression`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum TermKind {
+    Term,
+    Expression,
+}
+
+/// A term as the glossary shows it (L2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GlossaryTerm {
+    /// The SACM id.
+    pub id: String,
+    pub kind: TermKind,
+    /// Its name; null when it has none, as many expressions.
+    pub name: Option<String>,
+    /// Its text: what is found in statements.
+    pub value: String,
+    /// Its definition, its description in the interface language; null when
+    /// it has none.
+    pub definition: Option<String>,
+    /// The names of its categories.
+    pub categories: Vec<String>,
+    /// Its source, a `Term`'s `externalReference`; null when it has none.
+    pub source: Option<String>,
+}
+
+/// Where the statements of the diagram's nodes use terms, at `revision`
+/// (L3, L4): only nodes whose statement uses one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TermUses {
+    pub revision: u32,
+    pub nodes: Vec<NodeTermUses>,
+}
+
+/// The terms one node's statement uses, in text order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct NodeTermUses {
+    /// The node's SACM id.
+    pub node: String,
+    pub uses: Vec<TermUse>,
+}
+
+/// One use of a term in a statement: the term's SACM id, and where in the
+/// statement as `ElementDetails` gives it, in UTF-16 code units, as a
+/// JavaScript string counts them (`start` inclusive, `end` exclusive).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TermUse {
+    pub term: String,
+    pub start: u32,
+    pub end: u32,
+}
+
 /// A node a renumbering gives a new identifier.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -1025,6 +1109,13 @@ pub fn typescript() -> String {
         MoveLine::decl(&cfg),
         MoveTargets::decl(&cfg),
         RenumberedNode::decl(&cfg),
+        Glossary::decl(&cfg),
+        GlossaryPackage::decl(&cfg),
+        TermKind::decl(&cfg),
+        GlossaryTerm::decl(&cfg),
+        TermUses::decl(&cfg),
+        NodeTermUses::decl(&cfg),
+        TermUse::decl(&cfg),
         ProblemRepair::decl(&cfg),
         EditResult::decl(&cfg),
         History::decl(&cfg),

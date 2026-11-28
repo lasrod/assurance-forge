@@ -1,0 +1,156 @@
+//! The glossary and the occurrences of the terms sample
+//! (`testdata/sacm/terms.sacm.xmi`), and of the samples that hold
+//! terminology: L1 to L3 and L8 of `docs/roadmap/milestone-3-terminology.md`.
+
+use af_terms::{Matcher, TermKind, glossary, text};
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+
+fn sample(name: &str) -> (Document, usize) {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => (output.document().clone(), output.diagnostics().len()),
+        Err(error) => panic!("setup: a strict read refused {name}: {error:?}"),
+    }
+}
+
+/// The statement of `id`, read as T3 reads it in `language`.
+fn statement(document: &Document, id: &str, language: &str) -> Option<String> {
+    document
+        .get(id)?
+        .descriptions()
+        .next()?
+        .content()
+        .and_then(|content| text::in_language(document, content.values(), language))
+        .map(str::to_owned)
+}
+
+#[test]
+fn the_terms_sample_reads_strictly_and_is_valid() {
+    let (document, diagnostics) = sample("terms.sacm.xmi");
+    assert_eq!(diagnostics, 0);
+    assert!(sacm::validation::validate(&document).is_empty());
+}
+
+#[test]
+fn l1_l2_every_term_and_expression_of_every_package_grouped_by_package() {
+    let (document, _) = sample("terms.sacm.xmi");
+    let found = glossary(&document, "en");
+    let packages: Vec<(&str, Option<&str>, usize)> = found
+        .packages
+        .iter()
+        .map(|package| {
+            (
+                package.id.as_str(),
+                package.name.as_deref(),
+                package.terms.len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        packages,
+        [
+            ("tp_core", Some("CoreTerms"), 5),
+            ("tp_standards", Some("Standards"), 1)
+        ]
+    );
+    let odd = &found.packages[0].terms[0];
+    assert_eq!(odd.id, "term_odd");
+    assert_eq!(odd.kind, TermKind::Term);
+    assert_eq!(odd.name.as_deref(), Some("Operational design domain"));
+    assert_eq!(odd.value, "ODD");
+    assert_eq!(
+        odd.definition.as_deref(),
+        Some("The conditions under which the system is designed to operate.")
+    );
+    assert_eq!(odd.categories, ["Scope"]);
+    assert_eq!(odd.source.as_deref(), Some("ISO 34503:2023"));
+    // An expression with an empty name, as in the real samples.
+    let iso = &found.packages[1].terms[0];
+    assert_eq!(
+        (iso.kind, iso.name.as_deref(), iso.value.as_str()),
+        (TermKind::Expression, None, "ISO 26262")
+    );
+    // Definitions in the interface language.
+    let japanese = glossary(&document, "ja");
+    assert_eq!(
+        japanese.packages[0].terms[0].definition.as_deref(),
+        Some("システムが動作するよう設計された条件。")
+    );
+}
+
+#[test]
+fn l3_the_statements_use_the_terms_as_the_rules_say() {
+    let (document, _) = sample("terms.sacm.xmi");
+    let matcher = Matcher::new(&glossary(&document, "en"));
+    let uses = |id: &str, language: &str| -> Vec<(String, String)> {
+        let text = statement(&document, id, language).unwrap_or_default();
+        matcher
+            .find(&text)
+            .into_iter()
+            .map(|occurrence| {
+                (
+                    text[occurrence.start..occurrence.end].to_owned(),
+                    occurrence.term,
+                )
+            })
+            .collect()
+    };
+    let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+        list.iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect()
+    };
+    // "safety case", not "safety" in it; "ODD", not "ODDS".
+    assert_eq!(
+        uses("G1", "en"),
+        pairs(&[("safety case", "term_safety_case"), ("ODD", "term_odd")])
+    );
+    // "Hazard" is not "hazard"; an expression is found as a term is.
+    assert_eq!(
+        uses("G2", "en"),
+        pairs(&[
+            ("hazard", "term_hazard"),
+            ("hazard", "term_hazard"),
+            ("ISO 26262", "expr_iso26262"),
+        ])
+    );
+    // Japanese: a Latin term in Japanese text, and a Japanese term.
+    assert_eq!(uses("G1", "ja"), pairs(&[("ODD", "term_odd")]));
+    assert_eq!(uses("G2", "ja"), pairs(&[("危険源", "term_kiken")]));
+}
+
+#[test]
+fn l8_a_statement_that_is_a_term_reads_as_the_term() {
+    let (document, _) = sample("terms.sacm.xmi");
+    assert_eq!(statement(&document, "G3", "en").as_deref(), Some("ODD"));
+    assert_eq!(statement(&document, "G3", "ja").as_deref(), Some("ODD"));
+}
+
+#[test]
+fn the_samples_with_terminology_read_their_expressions() {
+    for (name, packages, terms) in [
+        ("sample.sacm.xmi", 1, 2),
+        ("oasc-ja.sacm.xmi", 1, 19),
+        ("open-autonomy-safety-case.updated.v2.sacm.xmi", 2, 65),
+    ] {
+        let (document, _) = sample(name);
+        let found = glossary(&document, "en");
+        assert_eq!(found.packages.len(), packages, "{name}");
+        let count: usize = found
+            .packages
+            .iter()
+            .map(|package| package.terms.len())
+            .sum();
+        assert_eq!(count, terms, "{name}");
+        assert!(
+            found
+                .packages
+                .iter()
+                .flat_map(|package| &package.terms)
+                .all(|term| term.kind == TermKind::Expression && !term.value.is_empty()),
+            "{name}"
+        );
+    }
+}

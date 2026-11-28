@@ -238,6 +238,21 @@ impl WasmCore {
         json(&self.core.fold_strategy(id, revision))
     }
 
+    /// `Glossary` as JSON: the case's terms; `None` when nothing is open.
+    pub fn glossary(&self) -> Result<Option<String>, JsError> {
+        self.core
+            .glossary()
+            .map(|glossary| json(&glossary))
+            .transpose()
+    }
+
+    /// `TermUses` as JSON: where the statements use the terms; `None` when
+    /// nothing is open.
+    #[wasm_bindgen(js_name = termUses)]
+    pub fn term_uses(&self) -> Result<Option<String>, JsError> {
+        self.core.term_uses().map(|uses| json(&uses)).transpose()
+    }
+
     /// `MoveTargets` as JSON for the node `id`: where it may be moved;
     /// `None` when nothing is open.
     #[wasm_bindgen(js_name = moveTargets)]

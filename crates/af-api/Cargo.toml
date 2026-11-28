@@ -18,6 +18,7 @@ typescript = ["dep:ts-rs"]
 af-gsn = { path = "../af-gsn" }
 af-layout = { path = "../af-layout" }
 af-problems = { path = "../af-problems" }
+af-terms = { path = "../af-terms" }
 af-session = { path = "../af-session" }
 sacm = "0.4.0"
 serde = { version = "1.0.229", features = ["derive"] }

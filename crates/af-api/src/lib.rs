@@ -1164,6 +1164,77 @@ impl Core {
         Some(problems.clone())
     }
 
+    /// The case's glossary (L1, L2), its definitions in the interface
+    /// language; `None` when nothing is open.
+    pub fn glossary(&self) -> Option<contract::Glossary> {
+        let open = self.open.as_ref()?;
+        let found = af_terms::glossary(open.session.document(), &self.language);
+        Some(contract::Glossary {
+            revision: self.revision,
+            packages: found
+                .packages
+                .into_iter()
+                .map(|package| contract::GlossaryPackage {
+                    id: package.id,
+                    name: package.name,
+                    terms: package
+                        .terms
+                        .into_iter()
+                        .map(|term| contract::GlossaryTerm {
+                            id: term.id,
+                            kind: match term.kind {
+                                af_terms::TermKind::Term => contract::TermKind::Term,
+                                af_terms::TermKind::Expression => contract::TermKind::Expression,
+                            },
+                            name: term.name,
+                            value: term.value,
+                            definition: term.definition,
+                            categories: term.categories,
+                            source: term.source,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
+    }
+
+    /// Where the statements of the whole case's nodes use the glossary's
+    /// terms (L3, L4), derived at the revision; `None` when nothing is open.
+    pub fn term_uses(&self) -> Option<contract::TermUses> {
+        let open = self.open.as_ref()?;
+        let found = af_terms::glossary(open.session.document(), &self.language);
+        let matcher = af_terms::Matcher::new(&found);
+        // A byte offset of `text`, as JavaScript counts: UTF-16 code units.
+        let utf16 = |text: &str, at: usize| {
+            u32::try_from(text[..at].encode_utf16().count()).unwrap_or(u32::MAX)
+        };
+        let nodes = open
+            .view
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                let text = node.statement.as_deref()?;
+                let uses: Vec<contract::TermUse> = matcher
+                    .find(text)
+                    .into_iter()
+                    .map(|occurrence| contract::TermUse {
+                        start: utf16(text, occurrence.start),
+                        end: utf16(text, occurrence.end),
+                        term: occurrence.term,
+                    })
+                    .collect();
+                (!uses.is_empty()).then(|| contract::NodeTermUses {
+                    node: node.id.clone(),
+                    uses,
+                })
+            })
+            .collect();
+        Some(contract::TermUses {
+            revision: self.revision,
+            nodes,
+        })
+    }
+
     /// After an accepted command: the new revision, and the view and diagram
     /// derived again from the document.
     fn changed(&mut self, record: &ChangeRecord, element: Option<String>) -> EditResult {

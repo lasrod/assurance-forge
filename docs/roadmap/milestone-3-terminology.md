@@ -103,7 +103,7 @@ the goals that build them.
 
 ## The goals
 
-- [ ] **G1.** Reading the glossary and the occurrences (L1 to L4, L8), with a
+- [x] **G1.** Reading the glossary and the occurrences (L1 to L4, L8), with a
       new sample, and the contract. The stale note in `testdata/sacm/README.md`
       that libSACM cannot read terminology packages goes.
 - [ ] **G2.** The Glossary tab in the bottom dock, and adding, changing and
