@@ -473,6 +473,10 @@ fn statement_operation(
         None => 0,
     };
     if values[index].is_expression_lang_string() {
+        // The text it reads as, the term's, left as it is: nothing changes.
+        if af_terms::text::value_text(document, &values[index]) == Some(text) {
+            return Ok(None);
+        }
         return Err(AddError::Refused(Refusal::TextIsExpression));
     }
     first_written(&mut values[index]);

@@ -932,6 +932,9 @@ pub enum ProblemRepair {
 #[serde(rename_all = "camelCase")]
 pub struct Glossary {
     pub revision: u32,
+    /// The interface language its definitions are in: a change of language
+    /// changes them, though not the revision.
+    pub language: String,
     pub packages: Vec<GlossaryPackage>,
 }
 
@@ -977,13 +980,17 @@ pub struct GlossaryTerm {
     pub source: Option<String>,
 }
 
-/// Where the statements of the diagram's nodes use terms, at `revision`
-/// (L3, L4): only nodes whose statement uses one.
+/// Where the statements of the whole case's nodes, and of the ACP
+/// descriptions, use terms, at `revision` (L3, L4): only those whose
+/// statement uses one. A package's diagram draws some of them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TermUses {
     pub revision: u32,
+    /// The interface language the statements are read in: a change of
+    /// language changes them, and so every offset, though not the revision.
+    pub language: String,
     pub nodes: Vec<NodeTermUses>,
 }
 

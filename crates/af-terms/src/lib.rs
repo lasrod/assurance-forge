@@ -62,7 +62,7 @@ pub struct Term {
 pub fn glossary(document: &Document, language: &str) -> Glossary {
     let packages = document
         .elements()
-        .filter(|element| element.kind() == SacmKind::TerminologyPackage)
+        .filter(|element| is_package(element.kind()))
         .map(|package| Package {
             id: package.id().as_str().to_owned(),
             name: name(package),
@@ -79,7 +79,7 @@ fn terms_in(document: &Document, package: SacmElement<'_>, language: &str) -> Ve
     stack.reverse();
     while let Some(element) = stack.pop() {
         // A nested package is listed as one of its own.
-        if element.kind() == SacmKind::TerminologyPackage {
+        if is_package(element.kind()) {
             continue;
         }
         let kind = match element.kind() {
@@ -119,6 +119,17 @@ fn terms_in(document: &Document, package: SacmElement<'_>, language: &str) -> Ve
         }
     }
     terms
+}
+
+/// A terminology package: a `TerminologyPackage`, or its interface or
+/// binding, which libSACM keeps as kinds of their own (§10.2 to §10.4).
+fn is_package(kind: SacmKind) -> bool {
+    matches!(
+        kind,
+        SacmKind::TerminologyPackage
+            | SacmKind::TerminologyPackageInterface
+            | SacmKind::TerminologyPackageBinding
+    )
 }
 
 /// An element's name (T2), `None` when it has none or it is empty.
@@ -216,9 +227,24 @@ fn at_word_bounds(text: &str, start: usize, end: usize) -> bool {
     !before.is_some_and(is_word) && !after.is_some_and(is_word)
 }
 
-/// A letter, a digit or `_` that is not Han, hiragana or katakana.
+/// A letter, a digit, `_`, or a combining mark (which is part of the letter
+/// before it), that is not Han, hiragana or katakana.
 fn is_word(character: char) -> bool {
-    (character.is_alphanumeric() || character == '_') && !is_cjk(character)
+    (character.is_alphanumeric() || character == '_' || is_combining(character))
+        && !is_cjk(character)
+}
+
+/// A combining mark: the blocks of combining diacritics, so that "cafe" is
+/// not found in a decomposed "café".
+fn is_combining(character: char) -> bool {
+    matches!(
+        character,
+        '\u{0300}'..='\u{036F}'
+            | '\u{1AB0}'..='\u{1AFF}'
+            | '\u{1DC0}'..='\u{1DFF}'
+            | '\u{20D0}'..='\u{20FF}'
+            | '\u{FE20}'..='\u{FE2F}'
+    )
 }
 
 /// Han, hiragana or katakana: the scripts Japanese is written in, with no
@@ -297,6 +323,10 @@ mod tests {
         assert_eq!(found("(ODD)", &terms), [("ODD", "odd".to_owned())]);
         assert_eq!(found("ODD", &terms), [("ODD", "odd".to_owned())]);
         assert_eq!(found("ODD_x", &terms), []);
+        // A combining mark is part of the letter before it.
+        let cafe = matcher(&[("cafe", "cafe")]);
+        assert_eq!(found("cafe\u{301} menu", &cafe), []);
+        assert_eq!(found("the cafe menu", &cafe), [("cafe", "cafe".to_owned())]);
     }
 
     #[test]

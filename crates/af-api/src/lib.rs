@@ -1171,6 +1171,7 @@ impl Core {
         let found = af_terms::glossary(open.session.document(), &self.language);
         Some(contract::Glossary {
             revision: self.revision,
+            language: self.language.clone(),
             packages: found
                 .packages
                 .into_iter()
@@ -1198,8 +1199,9 @@ impl Core {
         })
     }
 
-    /// Where the statements of the whole case's nodes use the glossary's
-    /// terms (L3, L4), derived at the revision; `None` when nothing is open.
+    /// Where the statements of the whole case's nodes, and of the ACP
+    /// descriptions, use the glossary's terms (L3, L4), derived at the
+    /// revision in the interface language; `None` when nothing is open.
     pub fn term_uses(&self) -> Option<contract::TermUses> {
         let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &self.language);
@@ -1208,10 +1210,12 @@ impl Core {
         let utf16 = |text: &str, at: usize| {
             u32::try_from(text[..at].encode_utf16().count()).unwrap_or(u32::MAX)
         };
+        // The ACPs' descriptions too, whose text is edited as a node's is.
         let nodes = open
             .view
             .nodes
             .iter()
+            .chain(&open.view.descriptions)
             .filter_map(|node| {
                 let text = node.statement.as_deref()?;
                 let uses: Vec<contract::TermUse> = matcher
@@ -1231,6 +1235,7 @@ impl Core {
             .collect();
         Some(contract::TermUses {
             revision: self.revision,
+            language: self.language.clone(),
             nodes,
         })
     }

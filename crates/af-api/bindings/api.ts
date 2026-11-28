@@ -488,7 +488,12 @@ element: string,
  */
 name: string | null, identifier: string, };
 
-export type Glossary = { revision: number, packages: Array<GlossaryPackage>, };
+export type Glossary = { revision: number, 
+/**
+ * The interface language its definitions are in: a change of language
+ * changes them, though not the revision.
+ */
+language: string, packages: Array<GlossaryPackage>, };
 
 export type GlossaryPackage = { 
 /**
@@ -529,7 +534,12 @@ categories: Array<string>,
  */
 source: string | null, };
 
-export type TermUses = { revision: number, nodes: Array<NodeTermUses>, };
+export type TermUses = { revision: number, 
+/**
+ * The interface language the statements are read in: a change of
+ * language changes them, and so every offset, though not the revision.
+ */
+language: string, nodes: Array<NodeTermUses>, };
 
 export type NodeTermUses = { 
 /**

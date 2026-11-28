@@ -1688,4 +1688,18 @@ fn the_glossary_and_where_statements_use_its_terms() {
     assert_eq!(of("G2"), [("term_kiken".to_owned(), 4, 7)]);
     // G3's statement is the term ODD itself (L8).
     assert_eq!(of("G3"), [("term_odd".to_owned(), 0, 3)]);
+    // The answers say the language they are in: a change of it changes them.
+    assert_eq!(
+        (glossary.language.as_str(), uses.language.as_str()),
+        ("ja", "ja")
+    );
+    // An ACP's description, whose text is edited as a node's is: "Every
+    // hazard is in the hazard log…", read in English, as it has no Japanese.
+    assert_eq!(
+        of("ACP1"),
+        [
+            ("term_hazard".to_owned(), 6, 12),
+            ("term_hazard".to_owned(), 23, 29),
+        ]
+    );
 }

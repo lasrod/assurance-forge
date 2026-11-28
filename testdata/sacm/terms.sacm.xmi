@@ -57,7 +57,13 @@
       <name content="ScopeStated" />
       <description xmi:id="d_G3"><content><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_odd" /></content></description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1">
+    <!-- An ACP whose description uses a term. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name content="HazardLogComplete" />
+      <taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP1"><content><value lang="en" content="Every hazard is in the hazard log, reviewed independently." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" metaClaim="ACP1">
       <name content="I1" />
     </argumentElement>
   </argumentPackage>

@@ -154,3 +154,38 @@ fn the_samples_with_terminology_read_their_expressions() {
         );
     }
 }
+
+#[test]
+fn l1_a_package_interface_is_a_package_of_the_glossary() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:type="sacm:TerminologyPackageInterface" xmi:id="tpi">
+    <name content="Interface"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t_odd" value="ODD"><name content="ODD"/></terminologyElement>
+  </terminologyPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.document().clone(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let found = glossary(&document, "en");
+    let packages: Vec<(&str, Vec<&str>)> = found
+        .packages
+        .iter()
+        .map(|package| {
+            (
+                package.id.as_str(),
+                package
+                    .terms
+                    .iter()
+                    .map(|term| term.value.as_str())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(packages, [("tpi", vec!["ODD"])]);
+}
