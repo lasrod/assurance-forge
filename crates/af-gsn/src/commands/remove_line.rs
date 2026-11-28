@@ -73,6 +73,19 @@ pub fn line_removal(
     }
 }
 
+/// Whether `line` can be removed by its plan alone: what [`line_removal`]
+/// refuses but for a node drawn as another kind (AF-EDIT-037) or no longer
+/// drawn, which only making the removal finds. Cheap enough to ask of every
+/// line a problem offers at every revision.
+///
+/// # Errors
+///
+/// [`Refusal::NotARemovableLine`], [`Refusal::StrategyLine`],
+/// [`Refusal::LineChallenged`] and [`Refusal::Entangled`] (W37).
+pub fn line_removable(document: &Document, view: &View, line: Line<'_>) -> Result<(), Refusal> {
+    Plan::of(document, view, line).map(|_| ())
+}
+
 /// Removes `line` (W37), as [`line_removal`] says, where `view` is the view
 /// of `document` as it is.
 ///

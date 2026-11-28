@@ -7,14 +7,19 @@
 //! identifier (W38) or making a Strategy at an end the reasoning of its
 //! relationship (W39). [`repairs`] lists those a
 //! finding has, each with why it cannot be made here, so the problem list
-//! can offer those that can and say why for the others. Nothing is changed.
+//! can offer those that can, and say why when none can. Nothing is changed.
+//!
+//! A line's removal is checked here by its plan alone (`line_removable`),
+//! not by making it on a copy: the list is derived at every revision, and a
+//! copy per line would cost one document per line. Whether the result keeps
+//! every node's kind (AF-EDIT-037) is found when the repair is asked for.
 
 use std::collections::HashSet;
 
 use sacm::model::Document;
 
 use super::{
-    Line, Refusal, line_removal, renumbering, repairable, strategy_fold, undeveloped_change,
+    Line, Refusal, line_removable, renumbering, repairable, strategy_fold, undeveloped_change,
 };
 use crate::view::{EdgeKind, View};
 use crate::wellformed::{Finding, Rule};
@@ -72,10 +77,14 @@ pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repai
     };
     match finding.rule {
         // F1: the user chooses which line of the cycle goes.
+        // Only a line whose removal breaks the circle: one where another
+        // circle through the same nodes would leave the problem as it was is
+        // no repair of it.
         Rule::Cycle => {
             let members: HashSet<&str> = finding.nodes.iter().map(String::as_str).collect();
             let mut seen: HashSet<(&str, &str, &str)> = HashSet::new();
-            view.edges
+            let lines: Vec<(&str, &str, &str)> = view
+                .edges
                 .iter()
                 .filter(|edge| {
                     edge.kind == EdgeKind::SupportedBy
@@ -84,7 +93,18 @@ pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repai
                         && members.contains(edge.to.as_str())
                         && seen.insert((&edge.relationship, &edge.from, &edge.to))
                 })
-                .map(|edge| remove_line(document, view, &edge.relationship, &edge.from, &edge.to))
+                .map(|edge| {
+                    (
+                        edge.relationship.as_str(),
+                        edge.from.as_str(),
+                        edge.to.as_str(),
+                    )
+                })
+                .collect();
+            lines
+                .iter()
+                .filter(|line| !circle_without(&members, &lines, **line))
+                .map(|(relationship, from, to)| remove_line(document, view, relationship, from, to))
                 .collect()
         }
         Rule::LeafSupported
@@ -166,6 +186,42 @@ fn remove_line(
         relationship: relationship.to_owned(),
         from: from.to_owned(),
         to: to.to_owned(),
-        refusal: line_removal(document, view, line).err(),
+        refusal: line_removable(document, view, line).err(),
     }
+}
+
+/// Whether `members` still support each other in a circle without `gone`,
+/// one of `lines`: every member reaches every other by the lines left. A
+/// single member is a circle only by a line from it to itself.
+fn circle_without(
+    members: &HashSet<&str>,
+    lines: &[(&str, &str, &str)],
+    gone: (&str, &str, &str),
+) -> bool {
+    let left: Vec<(&str, &str)> = lines
+        .iter()
+        .filter(|line| **line != gone)
+        .map(|(_, from, to)| (*from, *to))
+        .collect();
+    if members.len() == 1 {
+        return left.iter().any(|(from, to)| from == to);
+    }
+    let Some(start) = members.iter().next() else {
+        return false;
+    };
+    let reach = |forward: bool| {
+        let mut reached: HashSet<&str> = HashSet::from([*start]);
+        let mut queue = vec![*start];
+        while let Some(at) = queue.pop() {
+            for (from, to) in &left {
+                let (here, next) = if forward { (*from, *to) } else { (*to, *from) };
+                if here == at && reached.insert(next) {
+                    queue.push(next);
+                }
+            }
+        }
+        reached
+    };
+    let all = |reached: HashSet<&str>| members.iter().all(|member| reached.contains(member));
+    all(reach(true)) && all(reach(false))
 }

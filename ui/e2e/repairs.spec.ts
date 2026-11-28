@@ -178,3 +178,30 @@ test('making a Strategy the reasoning is worded in Japanese', async ({ page }) =
   await offered(page).getByRole('button', { name: '修復' }).click();
   await expect(status(page)).toHaveText('s を g の下の推論にしました。');
 });
+
+test('a repair whose question is cancelled can be asked for again', async ({ page }) => {
+  // a and b support each other; the line from a to b carries ACP1's description.
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="a"><name content="a"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b"><name content="b"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="b" target="a" metaClaim="ACP1"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="a" target="b"><name content="i2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>`;
+  await openXml(page, xml);
+  await rows(page).filter({ hasText: 'AF-GSN-001' }).click();
+  const trigger = offered(page).getByRole('button', { name: 'Repair…' });
+  await trigger.click();
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Remove the line from a to b.' }).click();
+  // The ACP goes with the line: asked first, and cancelled.
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect((await hook(page)).revision).toBe(1);
+  await expect(trigger).toBeEnabled();
+  await trigger.click();
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(2);
+});

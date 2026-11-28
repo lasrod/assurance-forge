@@ -35,7 +35,12 @@ export function ProblemsPanel({
   /** Select the element with this SACM id and bring it into view. */
   onShow: (id: string) => void;
   /** Make the repair a problem of `revision` offers. */
-  onRepair: (repair: ProblemRepair, revision: number, problem: Problem) => void;
+  /**
+   * Make the repair a problem of `revision` offers. A repair that may end
+   * with no edit, as a line removal whose question is cancelled, answers
+   * when it is done, and its button is on again.
+   */
+  onRepair: (repair: ProblemRepair, revision: number, problem: Problem) => Promise<void> | void;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -63,8 +68,11 @@ export function ProblemsPanel({
   const busy = repairing?.revision === problems.revision && repairing.row === value;
   const make = (repair: ProblemRepair) => {
     if (!picked || value === null) return;
-    setRepairing({ revision: problems.revision, row: value });
-    onRepair(repair, problems.revision, picked);
+    const asked = { revision: problems.revision, row: value };
+    setRepairing(asked);
+    const done = onRepair(repair, problems.revision, picked);
+    // A new revision turns it on anyway; with none, the answer does.
+    if (done) void done.finally(() => setRepairing((now) => (now === asked ? null : now)));
   };
   return (
     <>

@@ -702,8 +702,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const lineRemoval = useCallback(async (relationship: string, line: LineEnds): Promise<LineRemoval | null> => {
     const on = coreRef.current;
-    const revision = shown.current;
-    if (!on || revision === null) return null;
+    const asked = shown.current;
+    if (!on || asked === null) return null;
+    // Edits on their way, such as a text left by the click that asked, are
+    // the user's own, made just before: the answer is of the revision after them.
+    const revision = await followingEdits(asked);
     const request = latest.current;
     try {
       const answer = await on.lineRemoval(relationship, line);
@@ -720,7 +723,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     } catch {
       return null;
     }
-  }, []);
+  }, [followingEdits]);
   /**
    * Removes the line `line` of `relationship`, as `shownRemoval` said at its
    * revision; `named` holds the identifiers of its ends, for the status.

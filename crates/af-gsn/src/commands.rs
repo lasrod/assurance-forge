@@ -52,7 +52,7 @@ pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use remove::{Removal, Removed, removal, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
-pub use remove_line::{LineRemoval, LineRemoved, line_removal, remove_line};
+pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
 pub use renumber::{Renumbered, renumber, renumbering};
 pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
 pub use repairs::{Repair, repairs};

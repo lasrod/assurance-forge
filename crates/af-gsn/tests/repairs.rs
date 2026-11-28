@@ -179,6 +179,39 @@ fn af_gsn_001_a_cycle_offers_each_of_its_lines() {
 }
 
 #[test]
+fn af_gsn_001_a_line_whose_removal_leaves_the_circle_is_not_offered() {
+    // a, b and c support each other in a circle, a -> b -> c -> a, and a
+    // also supports c: without the line from a to c the circle stays.
+    // Without another, the problem changes: a and c still support each
+    // other, a smaller circle reported as a problem of its own.
+    let document = case(&[
+        goal("a"),
+        goal("b"),
+        goal("c"),
+        element("AssertedInference", "i1", r#" source="b" target="a""#),
+        element("AssertedInference", "i2", r#" source="c" target="b""#),
+        element("AssertedInference", "i3", r#" source="a" target="c""#),
+        element("AssertedInference", "i4", r#" source="c" target="a""#),
+    ]);
+    let reported = finding(&document, Rule::Cycle);
+    let offered = repairs(&document, &view(&document, "en"), &reported);
+    assert_eq!(
+        offered,
+        [
+            removes("i1", "a", "b"),
+            removes("i2", "b", "c"),
+            removes("i3", "c", "a"),
+        ]
+    );
+    for repair in &offered {
+        let mut repaired = document.clone();
+        make(&mut repaired, repair);
+        let after = check(&repaired, &view(&repaired, "en"));
+        assert!(!after.contains(&reported), "{repair:?}: still reported");
+    }
+}
+
+#[test]
 fn af_gsn_002_a_supported_leaf_loses_the_line() {
     let document = case(&[
         goal("g"),
@@ -436,7 +469,8 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
         let document = sample(name);
         let before = view(&document, "en");
         let diagnostics = sacm::validation::validate(&document).len();
-        for reported in check(&document, &before) {
+        let before_findings = check(&document, &before);
+        for reported in before_findings.clone() {
             for repair in repairs(&document, &before, &reported) {
                 let what = format!("{name} {repair:?}");
                 let offered = match &repair {
@@ -453,6 +487,12 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
                 make(&mut repaired, &repair);
                 let after = check(&repaired, &view(&repaired, "en"));
                 assert!(!after.contains(&reported), "{what}: still reported");
+                for found in &after {
+                    assert!(
+                        !found.rule.is_error() || before_findings.contains(found),
+                        "{what}: a new error {found:?}"
+                    );
+                }
                 assert!(
                     sacm::validation::validate(&repaired).len() <= diagnostics,
                     "{what}: new validation diagnostics"
