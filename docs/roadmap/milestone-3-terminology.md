@@ -26,14 +26,14 @@ behaviour.
 1. Every `Term` and `Expression` of every `TerminologyPackage` in a file is
    listed in the Glossary tab, grouped by package; a file with none says so.
 2. A term is added, changed and removed there, each one undo step, and the
-   file stays valid and writes strictly. A term that something refers to is
-   not removed without saying what.
+   file stays valid and writes strictly. A term or a category that anything
+   refers to is refused, and the refusal names what refers to it.
 3. The terms a statement uses are found by the rules below, on every
    revision, in the core. The canvas underlines them, in the diagram and in
    the SVG export from one geometry; pointing at one shows its definition,
    and a click opens it. Element Properties lists them.
-4. A term is added as context of a Goal, a Strategy or another node that
-   takes context, drawn as a Context, and it reads back as a term context
+4. A term, a `Term` or an `Expression`, is added as context of a Goal or a
+   Strategy (W5), drawn as a Context, and it reads back as a term context
    from the file alone, with no marker.
 5. It works in the desktop and the web application, in English and
    Japanese, with browser tests in Chromium, Firefox and WebKit.
@@ -77,15 +77,15 @@ Read on 28 November 2026 from SACM 2.3 clauses 8.4, 10 and 11.9, and libSACM
 
 | | Decision | Why |
 |---|---|---|
-| L1 | The glossary is every `Term` and `Expression` of every `TerminologyPackage` in the file, grouped by package. The first term added to a file with none makes a `TerminologyPackage` named "Glossary" in the `AssuranceCasePackage` | Decided by the user on 28 November 2026. Real files keep several (the OASC case: core terms and standards) |
+| L1 | The glossary is every `Term` and `Expression` of every `TerminologyPackage` in the file, grouped by package; both are "terms" below. A term is added to the package the Glossary tab has chosen (its row, or a term's in it); with none chosen and several packages, the add asks which. The first term added to a file with none makes a `TerminologyPackage` in the `AssuranceCasePackage`, named as the interface says ("Glossary", 用語集), which the frontend sends with the command | Decided by the user on 28 November 2026. Real files keep several (the OASC case: core terms and standards), and a term put in the wrong one changes the case's structure unasked. The core sends no sentences: a new package's name comes from the frontend, as a confidence argument's does (W34) |
 | L2 | A term is shown as: its **name**; its **text**, the `value` that is matched; its **definition**, the `description` in the interface language as T3 reads it; its **categories**; its **source**, the `externalReference`. A term with an empty name is shown by its value | The C++ application's mapping (AF-ENG-010): SACM has no definition field, and a description is where an element says what it is. The samples' empty names are common |
-| L3 | A term's text is found in a statement exactly as written: case-sensitive, the longest first, no two overlapping. Latin text matches at Unicode word boundaries; text with no word boundaries, such as Japanese, matches as a substring. No plurals or stems | Decided by the user on 28 November 2026, as the C++ application matched. A false match in a safety argument is worse than a missed one |
+| L3 | A term's text is found in a statement exactly as written, case-sensitive, with no plurals or stems: as the C++ application matched. New here: the longest term is tried first, and no two occurrences overlap (the C++ application matched each term on its own, so "Safety" and "Safety Case" overlapped). A term with Han, hiragana or katakana in it matches as a substring, since Japanese has no spaces between words. Any other term matches only where the characters on either side are not letters or digits, Han, hiragana and katakana counting as neither, so a Latin term is found inside Japanese text | Decided by the user on 28 November 2026: exact matching, as the C++ application did. A false match in a safety argument is worse than a missed one; the per-term rule makes a mixed term such as "ISO 26262準拠" a substring |
 | L4 | The occurrences are derived in the core at every revision, as the problem list is: for each node, the ranges of its statement and the term each names. The frontend never searches text | The core sends codes and positions, not sentences; the C++ application kept a cache that went stale until a restart |
 | L5 | The canvas underlines each occurrence, in the diagram and the SVG export, from the geometry `af-layout` makes (one renderer). Pointing at an occurrence shows the term's definition; a click opens the term in the Glossary tab and Element Properties | Decided by the user on 28 November 2026, as the C++ application did it |
 | L6 | Element Properties lists the terms a node's statement uses, each with its definition, and offers **Add as Context** for each | The property panel is where an element's details are read |
-| L7 | A term added as context is an `ArtifactReference`, named as the term, whose `referencedArtifactElement` is the `Term`, joined to the node by an `AssertedContext` (W4 to W7). It is drawn as a Context (R10), with the term's definition as its statement while it has no description of its own. It is read as a term context from that reference alone | Decided by the user on 28 November 2026 for this step. §11.9 lets an `ArtifactReference` name any `ArtifactElement`, a `Term` among them: standard SACM, with no marker, where the C++ application marked it with a description |
+| L7 | A term added as context is an `ArtifactReference` whose `referencedArtifactElement` is the term, joined to the node by an `AssertedContext`, as W5 joins a Context to a Goal or a Strategy. Its own name and description are left empty: while they are, it is drawn with the term's name (or its value, when it has none) and the term's definition, so a term renamed or redefined is shown as it is now. An `ArtifactReference` is read as a term context only when R10 draws it as a Context and its one `referencedArtifactElement` is a `Term` or an `Expression` | Decided by the user on 28 November 2026 for this step. A `TerminologyElement` is an `ArtifactElement`, which §11.9 lets an `ArtifactReference` name: standard SACM, with no marker, where the C++ application marked it with a description. A copied name would go stale when the term is renamed. An `ArtifactReference` that is evidence, or names other artifacts as well, is not a term context |
 | L8 | A statement that is an `ExpressionLangString` shows the `value` of the term it names | T3 today shows nothing for one with empty content, as §8.4 asks it to be |
-| L9 | A term that something refers to, an `ExpressionLangString`, a term context or another term's `origin`, is not removed: the refusal names what refers to it | "Never silently change an argument": a term context without its term, or a text pointing at nothing, says something else |
+| L9 | A term or a category is not removed while anything refers to it, by any reference libSACM knows (an `ExpressionLangString`, a term context, another term's `origin`, an `Expression`'s `element`, a group's member, a `category`, a citation): the refusal names what refers to it | "Never silently change an argument": a text, a context or a group pointing at nothing says something else. libSACM's reference index finds every one, where a list kept here would miss some |
 
 L7 to L9 are written as rows of the mapping record, with their evidence, in
 the goals that build them.
