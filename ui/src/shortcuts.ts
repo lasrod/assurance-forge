@@ -16,6 +16,11 @@ export function openShortcut(mac = MAC): string {
   return mac ? '⌘O' : 'Ctrl+O';
 }
 
+/** The open shortcut as `aria-keyshortcuts` says it: `Meta+O` on macOS, `Control+O` elsewhere. */
+export function openKeyShortcuts(mac = MAC): string {
+  return mac ? 'Meta+O' : 'Control+O';
+}
+
 /** `⌘Enter` on macOS, `Ctrl+Enter` elsewhere: what applies prose being written. */
 export function applyShortcut(mac = MAC): string {
   return mac ? '⌘Enter' : 'Ctrl+Enter';

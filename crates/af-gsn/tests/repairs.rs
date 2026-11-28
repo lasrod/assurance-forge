@@ -12,7 +12,8 @@ use af_gsn::wellformed::{Finding, Rule, check};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
-const SAMPLES: [&str; 9] = [
+const SAMPLES: [&str; 10] = [
+    "assurance-forge-example.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
     "open-autonomy-safety-case.updated.v2.sacm.xmi",

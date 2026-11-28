@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   editShortcut,
   isOpenShortcut,
+  openKeyShortcuts,
   openShortcut,
   redoShortcut,
   saveAsShortcut,
@@ -16,6 +17,7 @@ const key = (event: Partial<KeyboardEvent>) =>
 describe('the open shortcut', () => {
   it('is Ctrl+O on Windows and Linux, as the menu says', () => {
     expect(openShortcut(false)).toBe('Ctrl+O');
+    expect(openKeyShortcuts(false)).toBe('Control+O');
     expect(isOpenShortcut(key({ ctrlKey: true, key: 'o', code: 'KeyO' }), false)).toBe(true);
     expect(isOpenShortcut(key({ ctrlKey: true, key: 'O', code: 'KeyO' }), false)).toBe(true);
     expect(isOpenShortcut(key({ metaKey: true, key: 'o', code: 'KeyO' }), false)).toBe(false);
@@ -25,6 +27,7 @@ describe('the open shortcut', () => {
 
   it('is ⌘O on macOS, as the menu says', () => {
     expect(openShortcut(true)).toBe('⌘O');
+    expect(openKeyShortcuts(true)).toBe('Meta+O');
     expect(isOpenShortcut(key({ metaKey: true, key: 'o', code: 'KeyO' }), true)).toBe(true);
     expect(isOpenShortcut(key({ ctrlKey: true, key: 'o', code: 'KeyO' }), true)).toBe(false);
   });
