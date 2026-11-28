@@ -24,7 +24,7 @@ const SAMPLES: [&str; 12] = [
     "gallery-japanese.sacm.xmi",
     "gallery-roots-and-cycle.sacm.xmi",
     // The welcome page's example.
-    "example.sacm.xmi",
+    "assurance-forge-example.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {

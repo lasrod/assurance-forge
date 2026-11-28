@@ -1,4 +1,4 @@
-//! The example the welcome page opens (`testdata/sacm/example.sacm.xmi`):
+//! The example the welcome page opens (`testdata/sacm/assurance-forge-example.sacm.xmi`):
 //! every GSN element and mark the editor supports, read strictly with no
 //! diagnostics, drawn whole, and with nothing for the problem list to say.
 
@@ -10,7 +10,7 @@ use sacm::xmi::{self, Mode, ReadOptions};
 
 fn example() -> (sacm::model::Document, usize) {
     let path = format!(
-        "{}/../../testdata/sacm/example.sacm.xmi",
+        "{}/../../testdata/sacm/assurance-forge-example.sacm.xmi",
         env!("CARGO_MANIFEST_DIR")
     );
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));

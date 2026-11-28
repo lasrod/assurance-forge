@@ -35,7 +35,7 @@ const FIXTURES: [(&str, &str, &str); 11] = [
         "an ordinary, readable argument",
     ),
     (
-        "example.sacm.xmi",
+        "assurance-forge-example.sacm.xmi",
         "en",
         "the welcome page's example: every element and mark the editor supports",
     ),

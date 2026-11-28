@@ -11,7 +11,8 @@ use af_gsn::view::{Code, EdgeKind, NodeKind, View, view};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
-const SAMPLES: [&str; 6] = [
+const SAMPLES: [&str; 7] = [
+    "assurance-forge-example.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
     "open-autonomy-safety-case.updated.v2.sacm.xmi",

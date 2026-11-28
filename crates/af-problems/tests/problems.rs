@@ -21,7 +21,8 @@ fn list(name: &str) -> Vec<Problem> {
     problems(&diagnostics, &document, &view(&document, "en"))
 }
 
-const SAMPLES: [&str; 6] = [
+const SAMPLES: [&str; 7] = [
+    "assurance-forge-example.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
     "gallery-roots-and-cycle.sacm.xmi",

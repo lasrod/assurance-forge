@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
-/** The example the welcome page opens (testdata/sacm/example.sacm.xmi). */
-const EXAMPLE = 'example.sacm.xmi';
+/** The example the welcome page opens (testdata/sacm/assurance-forge-example.sacm.xmi). */
+const EXAMPLE = 'assurance-forge-example.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge);
 const welcome = (page: Page) => page.getByTestId('welcome');

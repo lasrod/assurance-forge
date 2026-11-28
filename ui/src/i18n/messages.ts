@@ -373,7 +373,7 @@ const ja: Record<MessageKey, string> = {
   openFile: 'ファイルを開く…',
   openFileHint: 'SACM 2.3 XMI ファイル。ウィンドウのどこにでもドロップできます。',
   openExample: 'サンプルを開く',
-  openExampleHint: 'エディターが扱うすべての GSN 要素を使った、ブレーキ機能の論証です。操作を試せます。',
+  openExampleHint: 'エディターが扱うすべての GSN 要素を使った、制動機能の論証です。操作を試せます。',
   recentFiles: '最近使ったファイル',
   recentCopies: 'このブラウザーは、開いた時点の各ファイルのコピーを保持します。どこにも送信されません。',
   recentGone: 'そのファイルはもうありません。一覧から外しました。',

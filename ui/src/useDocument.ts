@@ -39,10 +39,14 @@ import type { OfferedRecovery } from './RecoveryDialog';
 import { newerDiagram } from './freshness';
 import type { Language } from './i18n/messages';
 import type { TextOutcome } from './textDraft';
-import exampleUrl from '../../testdata/sacm/example.sacm.xmi?url';
+import exampleUrl from '../../testdata/sacm/assurance-forge-example.sacm.xmi?url';
 
-/** The example the welcome page opens: its name, as a file would have one. */
-const EXAMPLE_NAME = 'example.sacm.xmi';
+/**
+ * The example the welcome page opens: its name, as a file would have one.
+ * The web shell keeps recent files and recovery copies by name, so it is one
+ * no file of the user's is likely to have.
+ */
+const EXAMPLE_NAME = 'assurance-forge-example.sacm.xmi';
 
 /** How long after the last change a recovery copy is kept, in milliseconds (R2). */
 export const RECOVERY_DELAY = 1000;

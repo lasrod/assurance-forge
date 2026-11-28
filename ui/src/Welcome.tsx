@@ -6,7 +6,7 @@
 import type { RecentFile } from './core/Core';
 import { Button, FileText, FolderOpen, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
-import { isMac, openShortcut } from './shortcuts';
+import { openKeyShortcuts, openShortcut } from './shortcuts';
 // The application's mark (assets/icon.png), 96 px high: drawn at 48.
 import markUrl from './welcome-mark.png';
 
@@ -58,7 +58,7 @@ export function Welcome({ t, language, ready, onOpen, onExample, recent, onRecen
                     icon={<FolderOpen aria-hidden="true" />}
                     onClick={onOpen}
                     unavailable={!ready}
-                    aria-keyshortcuts={isMac() ? 'Meta+O' : 'Control+O'}
+                    aria-keyshortcuts={openKeyShortcuts()}
                   >
                     {t('openFile')}
                   </Button>
