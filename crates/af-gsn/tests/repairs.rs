@@ -424,6 +424,50 @@ fn w38_a_node_keeps_the_prefix_of_its_identifier_or_takes_its_kinds() {
 }
 
 #[test]
+fn w38_only_the_nodes_that_share_it_each_once_are_renumbered() {
+    let document = case(&[
+        identified("Claim", "a", "G1", ""),
+        identified("Claim", "b", "G1", ""),
+        identified("Claim", "c", "G1", ""),
+    ]);
+    let shown = view(&document, "en");
+    for nodes in [
+        // The first twice: it would lose the identifier it keeps.
+        vec!["a", "a"],
+        // One left out: the problem would stay.
+        vec!["a", "b"],
+        // Out of order.
+        vec!["b", "a", "c"],
+    ] {
+        let nodes: Vec<String> = nodes.into_iter().map(str::to_owned).collect();
+        let mut edited = document.clone();
+        assert!(
+            matches!(
+                renumber(&mut edited, &shown, &nodes),
+                Err(AddError::Refused(Refusal::NothingToRenumber))
+            ),
+            "{nodes:?}"
+        );
+        assert!(edited == document, "{nodes:?}");
+    }
+}
+
+#[test]
+fn w38_an_identifier_with_space_around_it_is_renumbered_as_w15_sets_it() {
+    // " G1" twice, and G2 taken: W15 sets the new one without the space.
+    let document = case(&[
+        identified("Claim", "a", " G1", ""),
+        identified("Claim", "b", " G1", ""),
+        identified("Claim", "c", "G2", ""),
+    ]);
+    let offered = clears(&document, Rule::DuplicateIdentifier);
+    let Some(Repair::Renumber { given, .. }) = offered.first() else {
+        panic!("{offered:?}");
+    };
+    assert_eq!(given, &[("b".to_owned(), "G3".to_owned())]);
+}
+
+#[test]
 fn w38_nodes_that_no_longer_share_an_identifier_are_not_renumbered() {
     let document = case(&[
         identified("Claim", "a", "G1", ""),

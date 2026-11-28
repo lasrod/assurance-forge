@@ -929,6 +929,9 @@ pub enum ProblemRepair {
 pub struct RenumberedNode {
     /// The SACM id.
     pub element: String,
+    /// Its name (T2), which tells it from the others that share its
+    /// identifier; null when it has none.
+    pub name: Option<String>,
     pub identifier: String,
 }
 

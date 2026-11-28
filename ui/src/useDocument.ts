@@ -850,11 +850,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const renumber = useCallback(
     (nodes: string[], revision: number, identifiers: string[], onShown: EditShown) =>
-      void edit(async (on) => on.renumber(nodes, await followingEdits(revision)), 'mark', nodes[1] ?? null, null, onShown, {
+      // At the revision offered, not after edits on their way: the
+      // identifiers given would be worked out again, and the status would
+      // name others. An edit made meanwhile refuses it (AF-EDIT-009).
+      void edit((on) => on.renumber(nodes, revision), 'mark', nodes[1] ?? null, null, onShown, {
         kind: 'renumbered',
         identifiers,
       }),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Makes the Strategy `id` the reasoning of the one relationship above it,

@@ -481,7 +481,12 @@ export type RenumberedNode = {
 /**
  * The SACM id.
  */
-element: string, identifier: string, };
+element: string, 
+/**
+ * Its name (T2), which tells it from the others that share its
+ * identifier; null when it has none.
+ */
+name: string | null, identifier: string, };
 
 export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, refusal: string | null, };
 

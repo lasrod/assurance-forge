@@ -153,7 +153,8 @@ function repairText(repair: ProblemRepair, named: (id: string) => string, t: T):
     case 'renumber':
       return t('repairRenumber', {
         identifier: named(repair.nodes[0] ?? ''),
-        identifiers: repair.given.map((node) => node.identifier).join(', '),
+        // Each by its name: the others all read as the identifier they share.
+        identifiers: repair.given.map((node) => (node.name ? t('renumberedAs', { name: node.name, identifier: node.identifier }) : node.identifier)).join(', '),
       });
   }
 }
