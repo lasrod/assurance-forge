@@ -702,8 +702,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const lineRemoval = useCallback(async (relationship: string, line: LineEnds): Promise<LineRemoval | null> => {
     const on = coreRef.current;
-    const revision = shown.current;
-    if (!on || revision === null) return null;
+    const asked = shown.current;
+    if (!on || asked === null) return null;
+    // Edits on their way, such as a text left by the click that asked, are
+    // the user's own, made just before: the answer is of the revision after them.
+    const revision = await followingEdits(asked);
     const request = latest.current;
     try {
       const answer = await on.lineRemoval(relationship, line);
@@ -720,7 +723,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     } catch {
       return null;
     }
-  }, []);
+  }, [followingEdits]);
   /**
    * Removes the line `line` of `relationship`, as `shownRemoval` said at its
    * revision; `named` holds the identifiers of its ends, for the status.
@@ -818,7 +821,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const setUndeveloped = useCallback(
     (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown) =>
-      void edit(async (on) => on.setUndeveloped(id, undeveloped, await followingEdits(revision)), 'mark', id, 'goal', onShown, { kind: 'undevelopedSet', undeveloped, identifier }),
+      edit(async (on) => on.setUndeveloped(id, undeveloped, await followingEdits(revision)), 'mark', id, 'goal', onShown, { kind: 'undevelopedSet', undeveloped, identifier }),
     [edit, followingEdits],
   );
   /**
@@ -833,7 +836,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       about: { kind: NodeKind | null; identifier: string },
       onShown: EditShown,
     ) =>
-      void edit(async (on) => on.repairJoin(offered.element, offered.relationship, await followingEdits(revision)), 'mark', offered.element, about.kind, onShown, {
+      edit(async (on) => on.repairJoin(offered.element, offered.relationship, await followingEdits(revision)), 'mark', offered.element, about.kind, onShown, {
         kind: 'repaired',
         repaired: about.kind,
         identifier: about.identifier,
@@ -847,11 +850,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const renumber = useCallback(
     (nodes: string[], revision: number, identifiers: string[], onShown: EditShown) =>
-      void edit(async (on) => on.renumber(nodes, await followingEdits(revision)), 'mark', nodes[1] ?? null, null, onShown, {
+      // At the revision offered, not after edits on their way: the
+      // identifiers given would be worked out again, and the status would
+      // name others. An edit made meanwhile refuses it (AF-EDIT-009).
+      edit((on) => on.renumber(nodes, revision), 'mark', nodes[1] ?? null, null, onShown, {
         kind: 'renumbered',
         identifiers,
       }),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Makes the Strategy `id` the reasoning of the one relationship above it,
@@ -860,11 +866,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const foldStrategy = useCallback(
     (id: string, revision: number, named: { strategy: string; goal: string }, onShown: EditShown) =>
-      void edit(async (on) => on.foldStrategy(id, await followingEdits(revision)), 'mark', id, 'strategy', onShown, {
+      // At the revision offered, as a renumbering: the status names what it showed.
+      edit((on) => on.foldStrategy(id, revision), 'mark', id, 'strategy', onShown, {
         kind: 'strategyFolded',
         ...named,
       }),
-    [edit, followingEdits],
+    [edit],
   );
   /** Says why a move cannot be made to the place the user chose. */
   const moveRefused = useCallback((code: string, about: NodeKind | null) => setState({ kind: 'editRefused', code, about }), []);

@@ -230,6 +230,35 @@ fn w39_something_below_that_is_not_a_goal_or_is_the_goal_above_is_refused() {
 }
 
 #[test]
+fn w39_a_relationship_above_that_is_no_plain_inference_is_refused() {
+    // An inference above with a reasoning of its own.
+    refused(
+        &with(&[
+            element("ArgumentReasoning", "s2", ""),
+            element(
+                "AssertedInference",
+                "up",
+                r#" source="s" target="g" reasoning="s2""#,
+            ),
+            inference("down", "g2", "s"),
+        ]),
+        Refusal::NotAPlainInferenceAbove,
+    );
+}
+
+#[test]
+fn w39_w25_what_the_inference_above_says_is_not_carried_to_the_fold() {
+    // "Why s supports g" would describe "g2 supports g through s".
+    refused(
+        &with(&[
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="up" source="s" target="g"><name content="up"/><description xmi:id="d_up"><content><value content="Why s supports g."/></content></description></argumentElement>"#.to_owned(),
+            inference("down", "g2", "s"),
+        ]),
+        Refusal::Entangled,
+    );
+}
+
+#[test]
 fn w39_a_strategy_already_the_reasoning_of_an_inference_is_refused() {
     refused(
         &with(&[

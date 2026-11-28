@@ -1301,7 +1301,7 @@ fn derive_problems(
             if let Some(finding) = finding {
                 problem.repairs = commands::repairs(document, view, &finding)
                     .into_iter()
-                    .map(convert::repair)
+                    .map(|repair| convert::repair(repair, view))
                     .collect();
             }
             problem

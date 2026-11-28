@@ -1603,7 +1603,7 @@ fn a_strategy_at_an_end_is_made_the_reasoning_as_its_problem_offered() {
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
   <name content="Case"/>
   <argumentPackage xmi:id="p"><name content="P"/>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/><taggedValue xmi:id="tv_g"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="G1"/></content></taggedValue></argumentElement>
     <argumentElement xmi:type="sacm:Claim" xmi:id="g2"><name content="g2"/></argumentElement>
     <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s"><name content="s"/></argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="up" source="s" target="g"><name content="up"/></argumentElement>
@@ -1630,6 +1630,8 @@ fn a_strategy_at_an_end_is_made_the_reasoning_as_its_problem_offered() {
             [ProblemRepair::FoldStrategy {
                 strategy: "s".to_owned(),
                 goal: Some("g".to_owned()),
+                // Named by its identifier, which the problem does not carry.
+                goal_identifier: Some("G1".to_owned()),
                 refusal: None,
             }]
         );

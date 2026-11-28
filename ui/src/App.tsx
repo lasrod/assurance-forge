@@ -579,11 +579,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
    * go with it. Why it cannot be removed, the status says.
    */
   const askRemoveLine = useCallback(
-    (line: { relationship: string } & LineEnds) => {
+    (line: { relationship: string } & LineEnds): Promise<void> => {
       const identifier = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
       const named = { from: identifier(line.from), to: identifier(line.to) };
       const { relationship, ...ends } = line;
-      void lineRemoval(relationship, ends).then((answer) => {
+      return lineRemoval(relationship, ends).then((answer) => {
         if (!answer) return;
         if (answer.acps.length > 0) setConfirmLine({ removal: answer, line, named });
         else removeLineWith(relationship, ends, answer, named, followEdit);
@@ -1135,23 +1135,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onShow={showNode}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
-                        if (repair.kind === 'removeLine') {
-                          askRemoveLine({ relationship: repair.relationship, from: repair.from, to: repair.to });
-                          return;
-                        }
+                        // It may end with no edit, refused or with its question
+                        // cancelled: the panel hears when it has answered.
+                        if (repair.kind === 'removeLine') return askRemoveLine({ relationship: repair.relationship, from: repair.from, to: repair.to });
                         if (repair.kind === 'foldStrategy') {
                           const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
-                          foldStrategyWith(repair.strategy, revision, { strategy: name(repair.strategy), goal: name(repair.goal ?? '') }, followEdit);
-                          return;
+                          return foldStrategyWith(repair.strategy, revision, { strategy: name(repair.strategy), goal: repair.goalIdentifier ?? name(repair.goal ?? '') }, followEdit);
                         }
-                        if (repair.kind === 'renumber') {
-                          renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
-                          return;
-                        }
+                        if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);
                         const identifier = element?.identifier ?? repair.element;
-                        if (repair.kind === 'clearUndeveloped') setUndeveloped(repair.element, false, revision, identifier);
-                        else repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);
+                        if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
+                        return repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);
                       }}
                     />
                   ),

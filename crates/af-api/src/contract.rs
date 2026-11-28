@@ -542,10 +542,11 @@ pub struct AcpRemoval {
 pub struct LineRemoval {
     pub revision: u32,
     /// The labels of the assurance claim points that go with the line, such
-    /// as `ACP2[Confidence]`, each with its description when it has one.
+    /// as `ACP2[Confidence]`. A description goes with its ACP; a confidence
+    /// argument in a package of its own stays.
     pub acps: Vec<String>,
-    /// Why it cannot be removed (`AF-EDIT-015`, `AF-EDIT-036` to
-    /// `AF-EDIT-039`), or null when it can. The frontend words it.
+    /// Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
+    /// to `AF-EDIT-039`), or null when it can. The frontend words it.
     pub refusal: Option<String>,
 }
 
@@ -917,6 +918,9 @@ pub enum ProblemRepair {
     FoldStrategy {
         strategy: String,
         goal: Option<String>,
+        /// The Goal's identifier (T1), for the words: the problem names only
+        /// the Strategy.
+        goal_identifier: Option<String>,
         refusal: Option<String>,
     },
 }
@@ -928,6 +932,9 @@ pub enum ProblemRepair {
 pub struct RenumberedNode {
     /// The SACM id.
     pub element: String,
+    /// Its name (T2), which tells it from the others that share its
+    /// identifier; null when it has none.
+    pub name: Option<String>,
     pub identifier: String,
 }
 

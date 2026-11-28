@@ -179,6 +179,39 @@ fn af_gsn_001_a_cycle_offers_each_of_its_lines() {
 }
 
 #[test]
+fn af_gsn_001_a_line_whose_removal_leaves_the_circle_is_not_offered() {
+    // a, b and c support each other in a circle, a -> b -> c -> a, and a
+    // also supports c: without the line from a to c the circle stays.
+    // Without another, the problem changes: a and c still support each
+    // other, a smaller circle reported as a problem of its own.
+    let document = case(&[
+        goal("a"),
+        goal("b"),
+        goal("c"),
+        element("AssertedInference", "i1", r#" source="b" target="a""#),
+        element("AssertedInference", "i2", r#" source="c" target="b""#),
+        element("AssertedInference", "i3", r#" source="a" target="c""#),
+        element("AssertedInference", "i4", r#" source="c" target="a""#),
+    ]);
+    let reported = finding(&document, Rule::Cycle);
+    let offered = repairs(&document, &view(&document, "en"), &reported);
+    assert_eq!(
+        offered,
+        [
+            removes("i1", "a", "b"),
+            removes("i2", "b", "c"),
+            removes("i3", "c", "a"),
+        ]
+    );
+    for repair in &offered {
+        let mut repaired = document.clone();
+        make(&mut repaired, repair);
+        let after = check(&repaired, &view(&repaired, "en"));
+        assert!(!after.contains(&reported), "{repair:?}: still reported");
+    }
+}
+
+#[test]
 fn af_gsn_002_a_supported_leaf_loses_the_line() {
     let document = case(&[
         goal("g"),
@@ -391,6 +424,50 @@ fn w38_a_node_keeps_the_prefix_of_its_identifier_or_takes_its_kinds() {
 }
 
 #[test]
+fn w38_only_the_nodes_that_share_it_each_once_are_renumbered() {
+    let document = case(&[
+        identified("Claim", "a", "G1", ""),
+        identified("Claim", "b", "G1", ""),
+        identified("Claim", "c", "G1", ""),
+    ]);
+    let shown = view(&document, "en");
+    for nodes in [
+        // The first twice: it would lose the identifier it keeps.
+        vec!["a", "a"],
+        // One left out: the problem would stay.
+        vec!["a", "b"],
+        // Out of order.
+        vec!["b", "a", "c"],
+    ] {
+        let nodes: Vec<String> = nodes.into_iter().map(str::to_owned).collect();
+        let mut edited = document.clone();
+        assert!(
+            matches!(
+                renumber(&mut edited, &shown, &nodes),
+                Err(AddError::Refused(Refusal::NothingToRenumber))
+            ),
+            "{nodes:?}"
+        );
+        assert!(edited == document, "{nodes:?}");
+    }
+}
+
+#[test]
+fn w38_an_identifier_with_space_around_it_is_renumbered_as_w15_sets_it() {
+    // " G1" twice, and G2 taken: W15 sets the new one without the space.
+    let document = case(&[
+        identified("Claim", "a", " G1", ""),
+        identified("Claim", "b", " G1", ""),
+        identified("Claim", "c", "G2", ""),
+    ]);
+    let offered = clears(&document, Rule::DuplicateIdentifier);
+    let Some(Repair::Renumber { given, .. }) = offered.first() else {
+        panic!("{offered:?}");
+    };
+    assert_eq!(given, &[("b".to_owned(), "G3".to_owned())]);
+}
+
+#[test]
 fn w38_nodes_that_no_longer_share_an_identifier_are_not_renumbered() {
     let document = case(&[
         identified("Claim", "a", "G1", ""),
@@ -436,7 +513,8 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
         let document = sample(name);
         let before = view(&document, "en");
         let diagnostics = sacm::validation::validate(&document).len();
-        for reported in check(&document, &before) {
+        let before_findings = check(&document, &before);
+        for reported in before_findings.clone() {
             for repair in repairs(&document, &before, &reported) {
                 let what = format!("{name} {repair:?}");
                 let offered = match &repair {
@@ -453,6 +531,12 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
                 make(&mut repaired, &repair);
                 let after = check(&repaired, &view(&repaired, "en"));
                 assert!(!after.contains(&reported), "{what}: still reported");
+                for found in &after {
+                    assert!(
+                        !found.rule.is_error() || before_findings.contains(found),
+                        "{what}: a new error {found:?}"
+                    );
+                }
                 assert!(
                     sacm::validation::validate(&repaired).len() <= diagnostics,
                     "{what}: new validation diagnostics"

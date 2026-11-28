@@ -52,7 +52,7 @@ pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use remove::{Removal, Removed, removal, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
-pub use remove_line::{LineRemoval, LineRemoved, line_removal, remove_line};
+pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
 pub use renumber::{Renumbered, renumber, renumbering};
 pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
 pub use repairs::{Repair, repairs};
@@ -176,6 +176,9 @@ pub enum Refusal {
     /// AF-EDIT-043: the Strategy is already the reasoning of an inference
     /// (W39).
     AlreadyReasoning,
+    /// AF-EDIT-044: the one relationship above the Strategy is evidence, or
+    /// an inference with a reasoning of its own (W39).
+    NotAPlainInferenceAbove,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -224,6 +227,7 @@ impl Refusal {
             Refusal::StrategyNotAtOneGoal => "AF-EDIT-041",
             Refusal::NotOnlyGoalsBelow => "AF-EDIT-042",
             Refusal::AlreadyReasoning => "AF-EDIT-043",
+            Refusal::NotAPlainInferenceAbove => "AF-EDIT-044",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

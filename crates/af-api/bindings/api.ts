@@ -404,12 +404,13 @@ refusal: string | null, };
 export type LineRemoval = { revision: number, 
 /**
  * The labels of the assurance claim points that go with the line, such
- * as `ACP2[Confidence]`, each with its description when it has one.
+ * as `ACP2[Confidence]`. A description goes with its ACP; a confidence
+ * argument in a package of its own stays.
  */
 acps: Array<string>, 
 /**
- * Why it cannot be removed (`AF-EDIT-015`, `AF-EDIT-036` to
- * `AF-EDIT-039`), or null when it can. The frontend words it.
+ * Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
+ * to `AF-EDIT-039`), or null when it can. The frontend words it.
  */
 refusal: string | null, };
 
@@ -480,9 +481,19 @@ export type RenumberedNode = {
 /**
  * The SACM id.
  */
-element: string, identifier: string, };
+element: string, 
+/**
+ * Its name (T2), which tells it from the others that share its
+ * identifier; null when it has none.
+ */
+name: string | null, identifier: string, };
 
-export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, refusal: string | null, };
+export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+/**
+ * The Goal's identifier (T1), for the words: the problem names only
+ * the Strategy.
+ */
+goalIdentifier: string | null, refusal: string | null, };
 
 export type EditResult = { "result": "applied", revision: number, 
 /**

@@ -232,7 +232,10 @@ pub(crate) fn problem(
 }
 
 /// A repair of a GSN problem, as the contract offers it.
-pub(crate) fn repair(repair: af_gsn::commands::Repair) -> crate::contract::ProblemRepair {
+pub(crate) fn repair(
+    repair: af_gsn::commands::Repair,
+    view: &af_gsn::view::View,
+) -> crate::contract::ProblemRepair {
     use af_gsn::commands::Repair;
     let code = |refusal: Option<af_gsn::commands::Refusal>| {
         refusal.map(|refusal| refusal.code().to_owned())
@@ -265,6 +268,12 @@ pub(crate) fn repair(repair: af_gsn::commands::Repair) -> crate::contract::Probl
             given: given
                 .into_iter()
                 .map(|(element, identifier)| crate::contract::RenumberedNode {
+                    name: view
+                        .nodes
+                        .iter()
+                        .find(|node| node.id == element)
+                        .and_then(|node| node.name.clone())
+                        .filter(|name| !name.is_empty()),
                     element,
                     identifier,
                 })
@@ -276,6 +285,12 @@ pub(crate) fn repair(repair: af_gsn::commands::Repair) -> crate::contract::Probl
             goal,
             refusal,
         } => crate::contract::ProblemRepair::FoldStrategy {
+            goal_identifier: goal.as_deref().and_then(|goal| {
+                view.nodes
+                    .iter()
+                    .find(|node| node.id == goal)
+                    .map(|node| node.identifier.clone())
+            }),
             strategy,
             goal,
             refusal: code(refusal),
