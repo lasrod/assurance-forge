@@ -20,7 +20,7 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
-use super::{AddError, Line, Refusal, argument_package, changeable, placeholder};
+use super::{AddError, Line, Refusal, argument_package, deletable, placeholder};
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
 /// What removing a line would take with it.
@@ -190,7 +190,9 @@ impl Plan {
         if sole && reasoning == Some(line.from) {
             // W20: the Strategy keeps its inference, in which R16 hides the
             // placeholder; any other would draw it as a Goal nobody asked for.
-            changeable(document, &id)?;
+            // W25: what the relationship says of its premises, a description
+            // or a declaration, is not carried to fewer of them unseen.
+            deletable(document, &id)?;
             if !can_hold_placeholder(document, relationship) {
                 return Err(Refusal::Entangled);
             }
@@ -206,7 +208,8 @@ impl Plan {
             });
         }
         if !sole {
-            changeable(document, &id)?;
+            // W25, as above.
+            deletable(document, &id)?;
             return Ok(Plan {
                 change: Change::Scrub {
                     relationship: id,
@@ -262,9 +265,10 @@ impl Plan {
 /// Why a removal's batch was rolled back.
 enum Failure {
     Edit(BatchError),
-    /// A node is drawn as another kind than it was, or no longer drawn, or
-    /// a new one is drawn.
+    /// A node is drawn as another kind than it was.
     KindChanged,
+    /// A node is no longer drawn, or a new one is.
+    NodesChanged,
 }
 
 impl From<BatchError> for Failure {
@@ -313,14 +317,18 @@ fn apply(document: &mut Document, plan: &Plan) -> Result<BatchMutation, AddError
                 ))?;
             }
         }
-        if kinds(&view::view(tx.document(), "en")) == before {
-            Ok(())
-        } else {
+        let after = kinds(&view::view(tx.document(), "en"));
+        if after.len() != before.len() || after.keys().any(|id| !before.contains_key(id)) {
+            Err(Failure::NodesChanged)
+        } else if after != before {
             Err(Failure::KindChanged)
+        } else {
+            Ok(())
         }
     })
     .map_err(|failure| match failure {
         Failure::KindChanged => AddError::Refused(Refusal::KindFromLine),
+        Failure::NodesChanged => AddError::Refused(Refusal::Entangled),
         Failure::Edit(error) => match error.error() {
             // Something the plan did not see refers to what goes.
             EditError::Referenced { .. } | EditError::NotEmpty { .. } => {

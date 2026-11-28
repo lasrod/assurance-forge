@@ -135,7 +135,7 @@ const en = {
   lineRemoved: 'Line from {from} to {to} removed.',
   lineRemovedWithAcps: 'Line from {from} to {to} removed, with {acps}.',
   removeLineTitle: 'Remove the line from {from} to {to}?',
-  removeLineIntro: 'Its assurance claim points go with it:',
+  removeLineIntro: 'Its assurance claim points go with it. A confidence argument in a package of its own stays.'
   removeLineUndo: 'The elements at its ends stay. Edit ▸ Undo brings it back.',
   acpLinked: '{label} linked.',
   removeAcpTitle: 'Remove {label}?',
@@ -405,7 +405,7 @@ const ja: Record<MessageKey, string> = {
   lineRemoved: '{from} から {to} への線を削除しました。',
   lineRemovedWithAcps: '{from} から {to} への線を {acps} と一緒に削除しました。',
   removeLineTitle: '{from} から {to} への線を削除しますか？',
-  removeLineIntro: '線上の ACP も一緒に削除されます:',
+  removeLineIntro: '線上の ACP も一緒に削除されます。独立したパッケージにある確信論証は残ります。'
   removeLineUndo: '両端の要素は残ります。編集 ▸ 元に戻す で戻せます。',
   acpLinked: '{label} をリンクしました。',
   removeAcpTitle: '{label} を削除しますか？',

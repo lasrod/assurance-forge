@@ -413,6 +413,36 @@ fn w37_w19_a_meta_claim_the_diagram_does_not_draw_refuses() {
 }
 
 #[test]
+fn w37_w25_a_premise_is_not_taken_out_of_a_relationship_that_says_something_of_them() {
+    // "m1 and m2 together show g" would describe "m2 supports g".
+    let described = case(
+        &[
+            element("Claim", "g", ""),
+            element("Claim", "m1", ""),
+            element("Claim", "m2", ""),
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="m1 m2" target="g"><name content="i"/><description xmi:id="d_i"><content><value content="m1 and m2 together show g."/></content></description></argumentElement>"#.to_owned(),
+        ]
+        .concat(),
+    );
+    refused(&described, line("i", "g", "m1"), Refusal::Entangled);
+    // An assumed inference: the assumption was of both.
+    let assumed = case(
+        &[
+            element("Claim", "g", ""),
+            element("Claim", "m1", ""),
+            element("Claim", "m2", ""),
+            element(
+                "AssertedInference",
+                "i",
+                r#" source="m1 m2" target="g" assertionDeclaration="assumed""#,
+            ),
+        ]
+        .concat(),
+    );
+    refused(&assumed, line("i", "g", "m1"), Refusal::Entangled);
+}
+
+#[test]
 fn w37_w25_a_premise_is_not_taken_out_of_a_relationship_with_an_acp() {
     let document = case(
         &[
@@ -483,8 +513,10 @@ fn every_line_of_every_sample_is_removed_or_refused_as_said() {
             }
         }
     }
+    // Every relationship of several premises in the samples holds a
+    // description, which names them (W25): none of those lines is removed.
     assert!(
-        removed_count > 30,
+        removed_count > 15,
         "only {removed_count} lines were removed"
     );
     assert!(
