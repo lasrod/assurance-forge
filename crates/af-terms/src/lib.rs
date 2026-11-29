@@ -6,12 +6,14 @@
 //! - [`glossary`]: every `Term` and `Expression` of every
 //!   `TerminologyPackage` of a document, grouped by package (L1, L2).
 //! - [`Matcher`]: where a text uses a term, by the matching rules of L3.
+//! - [`edit`]: adding, changing and removing terms and categories (W40 to
+//!   W43), and what refers to one (L9).
 //!
-//! It reads only: nothing here changes a document. It depends on libSACM
-//! alone, and does no I/O.
+//! It depends on libSACM alone, and does no I/O.
 
 use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
+pub mod edit;
 pub mod text;
 
 /// The case's glossary: its terminology packages in document order, each
@@ -21,14 +23,38 @@ pub struct Glossary {
     pub packages: Vec<Package>,
 }
 
-/// A `TerminologyPackage` and the terms it holds, at any depth.
+/// A terminology package and the terms and categories it holds, at any
+/// depth but within packages of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Package {
     /// The SACM id.
     pub id: String,
     /// Its name (T2); `None` when it has none.
     pub name: Option<String>,
+    /// Whether terms and categories are added to it: a `TerminologyPackage`,
+    /// not an interface or a binding (W40).
+    pub addable: bool,
     pub terms: Vec<Term>,
+    pub categories: Vec<Category>,
+}
+
+/// A `Category` (§10.8).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Category {
+    /// The SACM id.
+    pub id: String,
+    /// Its name (T2); `None` when it has none.
+    pub name: Option<String>,
+    /// How many elements name it as their category.
+    pub uses: usize,
+}
+
+/// A category a term names: its id, and its name, or its id when it has
+/// none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CategoryName {
+    pub id: String,
+    pub name: String,
 }
 
 /// Whether a term is a `Term` or an `Expression` (§10.10, §10.11). Both are
@@ -51,9 +77,8 @@ pub struct Term {
     pub value: String,
     /// Its definition: its `description`, read as T3 reads a statement.
     pub definition: Option<String>,
-    /// The names of its categories (§10.9), in the order it names them; a
-    /// category with no name by its SACM id.
-    pub categories: Vec<String>,
+    /// Its categories (§10.9), in the order it names them.
+    pub categories: Vec<CategoryName>,
     /// Its source: a `Term`'s `externalReference` (§10.11).
     pub source: Option<String>,
 }
@@ -63,24 +88,46 @@ pub fn glossary(document: &Document, language: &str) -> Glossary {
     let packages = document
         .elements()
         .filter(|element| is_package(element.kind()))
-        .map(|package| Package {
-            id: package.id().as_str().to_owned(),
-            name: name(package),
-            terms: terms_in(document, package, language),
+        .map(|package| {
+            let (terms, categories) = held_by(document, package, language);
+            Package {
+                id: package.id().as_str().to_owned(),
+                name: name(package),
+                addable: package.kind() == SacmKind::TerminologyPackage,
+                terms,
+                categories,
+            }
         })
         .collect();
     Glossary { packages }
 }
 
-/// The terms a package holds, at any depth but within packages of its own.
-fn terms_in(document: &Document, package: SacmElement<'_>, language: &str) -> Vec<Term> {
+/// The terms and categories a package holds, at any depth but within
+/// packages of its own.
+fn held_by(
+    document: &Document,
+    package: SacmElement<'_>,
+    language: &str,
+) -> (Vec<Term>, Vec<Category>) {
     let mut terms = Vec::new();
+    let mut categories = Vec::new();
     let mut stack: Vec<SacmElement<'_>> = package.children().collect();
     stack.reverse();
     while let Some(element) = stack.pop() {
         // A nested package is listed as one of its own.
         if is_package(element.kind()) {
             continue;
+        }
+        if element.kind() == SacmKind::Category {
+            categories.push(Category {
+                id: element.id().as_str().to_owned(),
+                name: name(element),
+                uses: document
+                    .referrers(element.id().as_str())
+                    .iter()
+                    .filter(|referrer| referrer.end() == ReferenceEnd::Category)
+                    .count(),
+            });
         }
         let kind = match element.kind() {
             SacmKind::Term => Some(TermKind::Term),
@@ -102,11 +149,12 @@ fn terms_in(document: &Document, package: SacmElement<'_>, language: &str) -> Ve
                 categories: element
                     .references(ReferenceEnd::Category)
                     .iter()
-                    .map(|category| {
-                        document
+                    .map(|category| CategoryName {
+                        id: category.as_str().to_owned(),
+                        name: document
                             .get(category.as_str())
                             .and_then(name)
-                            .unwrap_or_else(|| category.as_str().to_owned())
+                            .unwrap_or_else(|| category.as_str().to_owned()),
                     })
                     .collect(),
                 source: element.external_reference().map(str::to_owned),
@@ -118,7 +166,7 @@ fn terms_in(document: &Document, package: SacmElement<'_>, language: &str) -> Ve
             stack.extend(inner);
         }
     }
-    terms
+    (terms, categories)
 }
 
 /// A terminology package: a `TerminologyPackage`, or its interface or
@@ -273,6 +321,8 @@ mod tests {
             packages: vec![Package {
                 id: "p".to_owned(),
                 name: None,
+                addable: true,
+                categories: Vec::new(),
                 terms: terms
                     .iter()
                     .map(|(id, value)| Term {

@@ -1143,6 +1143,77 @@ fn term_uses(state: Shared<'_>) -> Result<Option<af_api::contract::TermUses>, St
 }
 
 #[tauri::command]
+fn glossary_uses(
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::GlossaryUses>, String> {
+    Ok(lock(&state)?.core.glossary_uses(&id))
+}
+
+#[tauri::command]
+fn add_term(
+    package: Option<String>,
+    new_package_name: String,
+    name: String,
+    text: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .add_term(package.as_deref(), &new_package_name, &name, &text))
+}
+
+#[tauri::command]
+fn set_term_text(
+    id: String,
+    field: af_api::contract::TermField,
+    text: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_term_text(&id, field, &text))
+}
+
+#[tauri::command]
+fn set_term_categories(
+    id: String,
+    categories: Vec<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_term_categories(&id, &categories))
+}
+
+#[tauri::command]
+fn remove_term(id: String, state: Shared<'_>) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_term(&id))
+}
+
+#[tauri::command]
+fn add_category(
+    package: Option<String>,
+    new_package_name: String,
+    name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .add_category(package.as_deref(), &new_package_name, &name))
+}
+
+#[tauri::command]
+fn set_category_name(
+    id: String,
+    name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_category_name(&id, &name))
+}
+
+#[tauri::command]
+fn remove_category(id: String, state: Shared<'_>) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_category(&id))
+}
+
+#[tauri::command]
 fn fold_strategy(
     id: String,
     revision: u32,
@@ -1335,6 +1406,14 @@ pub fn run(args: Args) -> i32 {
             renumber,
             fold_strategy,
             glossary,
+            glossary_uses,
+            add_term,
+            set_term_text,
+            set_term_categories,
+            remove_term,
+            add_category,
+            set_category_name,
+            remove_category,
             term_uses,
             set_text,
             undo,

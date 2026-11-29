@@ -106,8 +106,11 @@ the goals that build them.
 - [x] **G1.** Reading the glossary and the occurrences (L1 to L4, L8), with a
       new sample, and the contract. The stale note in `testdata/sacm/README.md`
       that libSACM cannot read terminology packages goes.
-- [ ] **G2.** The Glossary tab in the bottom dock, and adding, changing and
+- [x] **G2.** The Glossary tab in the bottom dock, and adding, changing and
       removing terms and categories (L2, L9), both languages, browser tests.
+      Written as W40 to W43 of the mapping record, with the codes
+      AF-TERM-001 to 011. A new term is always a `Term`; two terms written
+      alike, or two categories of a package named alike, are refused.
 - [ ] **G3.** A spike: the underline, the pointer's definition and the click
       on the canvas (L5), including whether DATUM has what a definition shown
       at a point on a canvas needs.

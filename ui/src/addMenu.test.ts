@@ -33,13 +33,17 @@ describe('the add menu', () => {
   });
 
   it('words every code in both languages, and leaves an unknown one as it is', () => {
-    // To the last code the core sends (AF-EDIT-030, W33).
-    for (let n = 1; n <= 30; n += 1) {
-      const code = `AF-EDIT-${String(n).padStart(3, '0')}`;
+    // To the last code the core sends: AF-EDIT-044 (W39), AF-TERM-011 (W42).
+    const codes = [
+      ...Array.from({ length: 44 }, (_, n) => `AF-EDIT-${String(n + 1).padStart(3, '0')}`),
+      ...Array.from({ length: 11 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
+    ];
+    for (const code of codes) {
       expect(refusalText(code, 'goal', en)).not.toBe(code);
       expect(refusalText(code, 'goal', ja)).not.toBe(code);
     }
     expect(refusalText('AF-EDIT-099', null, en)).toBe('AF-EDIT-099');
+    expect(refusalText('AF-TERM-012', null, en)).toBe('AF-TERM-012');
     expect(addItems(choices(() => null), ja)[0].label).toBe('ゴールを追加');
   });
 });

@@ -64,7 +64,32 @@ fn l1_l2_every_term_and_expression_of_every_package_grouped_by_package() {
         odd.definition.as_deref(),
         Some("The conditions under which the system is designed to operate.")
     );
-    assert_eq!(odd.categories, ["Scope"]);
+    let named: Vec<(&str, &str)> = odd
+        .categories
+        .iter()
+        .map(|category| (category.id.as_str(), category.name.as_str()))
+        .collect();
+    assert_eq!(named, [("cat_scope", "Scope")]);
+    // The package's categories, with how many name each.
+    let categories: Vec<(&str, Option<&str>, usize)> = found.packages[0]
+        .categories
+        .iter()
+        .map(|category| {
+            (
+                category.id.as_str(),
+                category.name.as_deref(),
+                category.uses,
+            )
+        })
+        .collect();
+    assert_eq!(
+        categories,
+        [
+            ("cat_scope", Some("Scope"), 1),
+            ("cat_risk", Some("Risk"), 2)
+        ]
+    );
+    assert!(found.packages.iter().all(|package| package.addable));
     assert_eq!(odd.source.as_deref(), Some("ISO 34503:2023"));
     // An expression with an empty name, as in the real samples.
     let iso = &found.packages[1].terms[0];

@@ -6,6 +6,8 @@ async function opened(page: Page, query = '') {
 }
 
 const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
+// The bottom dock's views are tabs: Problems, with its count, and the Glossary.
+const problemsTab = (page: Page) => page.getByRole('tabpanel', { name: /^Problems/ });
 
 /** The canvas fills the centre's surface exactly: the centre, under its zoom bar. */
 async function expectCanvasFillsCentre(page: Page) {
@@ -18,15 +20,15 @@ async function expectCanvasFillsCentre(page: Page) {
 
 // The C++ application's arrangement (plan decision D9): the Case Explorer
 // stacked above the Argument Navigator, Element Properties at the end,
-// Problems at the bottom.
+// Problems at the bottom, with the Glossary as a tab beside it.
 for (const dock of [
   { name: 'Element Properties', hide: 'Hide element properties', reopen: 'Element Properties', grows: 'width' as const, startsClosed: false },
   // Problems starts closed while it has no problem list (src/layout.ts).
-  { name: 'Problems', hide: 'Hide problems', reopen: 'Show problems', grows: 'height' as const, startsClosed: true },
+  { name: 'Problems', hide: 'Hide problems and glossary', reopen: 'Show problems and glossary', grows: 'height' as const, startsClosed: true },
 ]) {
   test(`the ${dock.name} dock closes and reopens, and the canvas fills the centre`, async ({ page }) => {
     await opened(page);
-    const region = page.getByRole('region', { name: dock.name });
+    const region = dock.name === 'Problems' ? problemsTab(page) : page.getByRole('region', { name: dock.name });
     if (dock.startsClosed) {
       await expect(region).toBeHidden();
       await page.getByRole('button', { name: dock.reopen, exact: true }).click();
@@ -96,9 +98,9 @@ test('at the medium width the side panels are tabs in one dock, and the canvas f
 
 test('the Problems panel starts closed with its rail showing, and stays open once opened', async ({ page }) => {
   await opened(page);
-  const problems = page.getByRole('region', { name: 'Problems' });
+  const problems = problemsTab(page);
   await expect(problems).toBeHidden();
-  await page.getByRole('button', { name: 'Show problems', exact: true }).click();
+  await page.getByRole('button', { name: 'Show problems and glossary', exact: true }).click();
   await expect(problems).toBeVisible();
   await expectCanvasFillsCentre(page);
   // The layout is kept: the user's choice holds after a reload.
@@ -116,7 +118,8 @@ test('the panels carry the C++ application\'s names, in Japanese too', async ({ 
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
   // Problems carries its count: the sample breaks two GSN rules.
-  await expect(page.getByRole('heading', { name: '問題 (2)', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '問題 (2)', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '用語集', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'ファイル', exact: true })).toBeVisible();
   await expect(page.getByTestId('status')).toContainText('ノード 8 個、エッジ 7 本');
 
@@ -124,9 +127,10 @@ test('the panels carry the C++ application\'s names, in Japanese too', async ({ 
   await page.getByRole('menuitem', { name: '外観' }).click();
   await page.getByRole('menuitem', { name: '言語' }).click();
   await page.getByRole('menuitemradio', { name: 'English' }).click();
-  for (const title of ['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems (2)']) {
+  for (const title of ['Case Explorer', 'Argument Navigator', 'Element Properties']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
+  await expect(page.getByRole('tab', { name: 'Problems (2)', exact: true })).toBeVisible();
   await expect(page.getByTestId('status')).toContainText('8 nodes, 7 edges');
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en');
 });

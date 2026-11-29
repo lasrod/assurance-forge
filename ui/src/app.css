@@ -173,6 +173,118 @@
     padding: var(--datum-space-12);
   }
 
+  /* The Glossary tab: a bar, then the list and the selected one's detail
+     side by side; in a narrow dock, one of them at a time. The view's body
+     scrolls, so each pane scrolls on its own within the tab's height. */
+  .af-glossary {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    block-size: 100%;
+    container-type: inline-size;
+  }
+
+  .af-glossary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--datum-space-8);
+    padding: var(--datum-space-4) var(--datum-space-12);
+    border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-glossary-actions {
+    display: flex;
+    gap: var(--datum-space-4);
+  }
+
+  .af-glossary-body {
+    display: grid;
+    grid-template-columns: minmax(12rem, 2fr) minmax(16rem, 3fr);
+    min-block-size: 0;
+  }
+
+  .af-glossary-list,
+  .af-glossary-detail {
+    overflow: auto;
+    min-block-size: 0;
+  }
+
+  .af-glossary-detail {
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    padding: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  .af-glossary .datum-list-item-meta {
+    white-space: nowrap;
+    color: var(--datum-text-secondary);
+  }
+
+  /* Back to the list: only when the panes are one at a time. */
+  .af-glossary-back {
+    display: none;
+  }
+
+  @container (max-width: 34rem) {
+    .af-glossary-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .af-glossary-detail {
+      border-inline-start: none;
+    }
+
+    .af-glossary[data-pane='list'] .af-glossary-detail,
+    .af-glossary[data-pane='detail'] .af-glossary-list {
+      display: none;
+    }
+
+    .af-glossary-back {
+      display: inline-flex;
+      margin-block-end: var(--datum-space-4);
+    }
+  }
+
+  .af-glossary-categories {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    min-inline-size: 0;
+  }
+
+  .af-glossary-categories .af-text-value {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  /* A removal refused: what still uses it, by its subject. */
+  .af-glossary-refusal {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--datum-space-8);
+    margin: 0 0 var(--datum-space-8);
+    padding: var(--datum-space-4) 0;
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-status-error);
+    overflow-wrap: anywhere;
+  }
+
+  .af-glossary-refusal svg {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
+    margin-block-start: 0.2em;
+  }
+
+  .af-glossary-add {
+    display: grid;
+    gap: var(--datum-space-12);
+  }
+
+  .af-glossary-add p {
+    margin: 0;
+  }
+
   /* An identifier with no spaces still wraps in the narrow dock. */
   .af-properties dd {
     overflow-wrap: anywhere;

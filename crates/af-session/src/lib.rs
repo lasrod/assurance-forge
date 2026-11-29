@@ -3,7 +3,8 @@
 //! A [`Session`] holds the one SACM document of an open file. Every change
 //! is a command: the session expands it into SACM operations (through
 //! `af-gsn`), applies them all or none, gives the document a new revision and
-//! keeps one [`ChangeRecord`] of it. Undo and redo are commands too, and make
+//! keeps one [`ChangeRecord`] of it; a change of the glossary goes through
+//! `af-terms` in the same way. Undo and redo are commands too, and make
 //! revisions of their own: a revision only ever goes up, so an answer the
 //! interface holds for an earlier one is always recognisably old.
 //!
@@ -24,6 +25,7 @@ use af_gsn::commands::{
     TextSet,
 };
 use af_gsn::view::View;
+use af_terms::edit::{self as terms, Made, Place, TermError, TermField};
 use sacm::model::Document;
 
 /// How many commands undo can take back.
@@ -125,6 +127,41 @@ pub enum Command {
     /// Make the Strategy `element` the reasoning of the one relationship
     /// above it (W39).
     FoldStrategy { element: String },
+    /// Add a term written `text`, named `name`, to the terminology package
+    /// `package`, or to the file's one; a package made for it is named
+    /// `new_package_name` (W40).
+    AddTerm {
+        package: Option<String>,
+        new_package_name: String,
+        name: String,
+        text: String,
+    },
+    /// Set the name, text, definition or source of the term `element` (W41).
+    SetTermText {
+        element: String,
+        field: TermField,
+        text: String,
+        /// The interface language: which of a definition's language values
+        /// it changed (W17).
+        language: String,
+    },
+    /// Set the categories of the term `element` (W41).
+    SetTermCategories {
+        element: String,
+        categories: Vec<String>,
+    },
+    /// Remove the term `element` (W43).
+    RemoveTerm { element: String },
+    /// Add a category named `name`, placed as a term is (W42).
+    AddCategory {
+        package: Option<String>,
+        new_package_name: String,
+        name: String,
+    },
+    /// Rename the category `element` (W42).
+    SetCategoryName { element: String, name: String },
+    /// Remove the category `element` (W43).
+    RemoveCategory { element: String },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
@@ -577,6 +614,149 @@ impl Session {
             element: element.to_owned(),
         };
         Ok(self.made(before, command, &folded.mutation))
+    }
+
+    /// Adds a term to the glossary (W40).
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::add_term`] refuses; the document and the revision are
+    /// then unchanged.
+    pub fn add_term(
+        &mut self,
+        place: Place<'_>,
+        name: &str,
+        text: &str,
+    ) -> Result<(Made, ChangeRecord), TermError> {
+        let before = self.document.clone();
+        let made = terms::add_term(&mut self.document, place, name, text)?;
+        let command = Command::AddTerm {
+            package: place.package.map(str::to_owned),
+            new_package_name: place.new_package_name.to_owned(),
+            name: name.to_owned(),
+            text: text.to_owned(),
+        };
+        let record = self.made(before, command, &made.mutation);
+        Ok((made, record))
+    }
+
+    /// Sets a text of the term `element` (W41). `None` when it was that
+    /// already: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::set_term_text`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn set_term_text(
+        &mut self,
+        element: &str,
+        field: TermField,
+        text: &str,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, TermError> {
+        let before = self.document.clone();
+        let set = terms::set_term_text(&mut self.document, element, field, text, language)?;
+        let command = Command::SetTermText {
+            element: element.to_owned(),
+            field,
+            text: text.to_owned(),
+            language: language.to_owned(),
+        };
+        Ok(set.map(|mutation| self.made(before, command, &mutation)))
+    }
+
+    /// Sets the categories of the term `element` (W41). `None` when they
+    /// were those already.
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::set_term_categories`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_term_categories(
+        &mut self,
+        element: &str,
+        categories: &[String],
+    ) -> Result<Option<ChangeRecord>, TermError> {
+        let before = self.document.clone();
+        let set = terms::set_term_categories(&mut self.document, element, categories)?;
+        let command = Command::SetTermCategories {
+            element: element.to_owned(),
+            categories: categories.to_vec(),
+        };
+        Ok(set.map(|mutation| self.made(before, command, &mutation)))
+    }
+
+    /// Removes the term `element` (W43).
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::remove_term`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn remove_term(&mut self, element: &str) -> Result<ChangeRecord, TermError> {
+        let before = self.document.clone();
+        let mutation = terms::remove_term(&mut self.document, element)?;
+        let command = Command::RemoveTerm {
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation))
+    }
+
+    /// Adds a category to the glossary (W42).
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::add_category`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn add_category(
+        &mut self,
+        place: Place<'_>,
+        name: &str,
+    ) -> Result<(Made, ChangeRecord), TermError> {
+        let before = self.document.clone();
+        let made = terms::add_category(&mut self.document, place, name)?;
+        let command = Command::AddCategory {
+            package: place.package.map(str::to_owned),
+            new_package_name: place.new_package_name.to_owned(),
+            name: name.to_owned(),
+        };
+        let record = self.made(before, command, &made.mutation);
+        Ok((made, record))
+    }
+
+    /// Renames the category `element` (W42). `None` when it was named that
+    /// already.
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::set_category_name`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_category_name(
+        &mut self,
+        element: &str,
+        name: &str,
+    ) -> Result<Option<ChangeRecord>, TermError> {
+        let before = self.document.clone();
+        let set = terms::set_category_name(&mut self.document, element, name)?;
+        let command = Command::SetCategoryName {
+            element: element.to_owned(),
+            name: name.to_owned(),
+        };
+        Ok(set.map(|mutation| self.made(before, command, &mutation)))
+    }
+
+    /// Removes the category `element` (W43).
+    ///
+    /// # Errors
+    ///
+    /// What [`terms::remove_category`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_category(&mut self, element: &str) -> Result<ChangeRecord, TermError> {
+        let before = self.document.clone();
+        let mutation = terms::remove_category(&mut self.document, element)?;
+        let command = Command::RemoveCategory {
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation))
     }
 
     /// Replaces the document by `document`, the one a recovery copy kept, as

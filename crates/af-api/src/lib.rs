@@ -1178,6 +1178,16 @@ impl Core {
                 .map(|package| contract::GlossaryPackage {
                     id: package.id,
                     name: package.name,
+                    addable: package.addable,
+                    categories: package
+                        .categories
+                        .into_iter()
+                        .map(|category| contract::GlossaryCategory {
+                            id: category.id,
+                            name: category.name,
+                            uses: u32::try_from(category.uses).unwrap_or(u32::MAX),
+                        })
+                        .collect(),
                     terms: package
                         .terms
                         .into_iter()
@@ -1190,13 +1200,195 @@ impl Core {
                             name: term.name,
                             value: term.value,
                             definition: term.definition,
-                            categories: term.categories,
+                            categories: term
+                                .categories
+                                .into_iter()
+                                .map(|category| contract::GlossaryCategoryName {
+                                    id: category.id,
+                                    name: category.name,
+                                })
+                                .collect(),
                             source: term.source,
                         })
                         .collect(),
                 })
                 .collect(),
         })
+    }
+
+    /// What refers to the term or category `id`, or to what it holds (L9),
+    /// at the revision; `None` when nothing is open.
+    pub fn glossary_uses(&self, id: &str) -> Option<contract::GlossaryUses> {
+        let open = self.open.as_ref()?;
+        let document = open.session.document();
+        let uses = af_terms::edit::uses(document, id)
+            .into_iter()
+            .map(|found| {
+                let in_text = found.in_description;
+                let node = open
+                    .view
+                    .nodes
+                    .iter()
+                    .chain(&open.view.descriptions)
+                    .find(|node| node.id == found.element);
+                let element = document.get(found.element.as_str());
+                let named = |element: sacm::model::SacmElement<'_>| {
+                    element
+                        .name()
+                        .and_then(|name| name.content())
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_owned)
+                };
+                let (kind, label) = match (node, element.map(|element| element.kind())) {
+                    (Some(node), _) => (contract::GlossaryUseKind::Node, node.identifier.clone()),
+                    (
+                        None,
+                        Some(sacm::model::ElementKind::Term | sacm::model::ElementKind::Expression),
+                    ) => (
+                        contract::GlossaryUseKind::Term,
+                        element
+                            .and_then(named)
+                            .or_else(|| element.and_then(|term| term.value()).map(str::to_owned))
+                            .unwrap_or_else(|| found.element.clone()),
+                    ),
+                    (None, Some(sacm::model::ElementKind::Category)) => (
+                        contract::GlossaryUseKind::Category,
+                        element
+                            .and_then(named)
+                            .unwrap_or_else(|| found.element.clone()),
+                    ),
+                    _ => (contract::GlossaryUseKind::Other, found.element.clone()),
+                };
+                contract::GlossaryUse {
+                    element: found.element,
+                    kind,
+                    label,
+                    in_text,
+                }
+            })
+            .collect();
+        Some(contract::GlossaryUses {
+            revision: self.revision,
+            element: id.to_owned(),
+            uses,
+        })
+    }
+
+    /// Adds a term written `text`, named `name`, to the terminology package
+    /// `package`, or to the file's one; with none, to a new one named
+    /// `new_package_name` (W40). The term is the element answered.
+    pub fn add_term(
+        &mut self,
+        package: Option<&str>,
+        new_package_name: &str,
+        name: &str,
+        text: &str,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let place = af_terms::edit::Place {
+            package,
+            new_package_name,
+        };
+        match open.session.add_term(place, name, text) {
+            Ok((made, record)) => self.changed(&record, Some(made.element)),
+            Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Sets the name, text, definition (in the interface language) or source
+    /// of the term `id` (W41). `Unchanged` when it was that already.
+    pub fn set_term_text(
+        &mut self,
+        id: &str,
+        field: contract::TermField,
+        text: &str,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let field = match field {
+            contract::TermField::Name => af_terms::edit::TermField::Name,
+            contract::TermField::Text => af_terms::edit::TermField::Text,
+            contract::TermField::Definition => af_terms::edit::TermField::Definition,
+            contract::TermField::Source => af_terms::edit::TermField::Source,
+        };
+        match open.session.set_term_text(id, field, text, &self.language) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Sets the categories of the term `id` (W41). `Unchanged` when they were
+    /// those already.
+    pub fn set_term_categories(&mut self, id: &str, categories: &[String]) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.set_term_categories(id, categories) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Removes the term `id` (W43): refused while anything refers to it
+    /// (AF-TERM-009), as [`Core::glossary_uses`] says.
+    pub fn remove_term(&mut self, id: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.remove_term(id) {
+            Ok(record) => self.changed(&record, None),
+            Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Adds a category named `name`, placed as [`Core::add_term`] places a
+    /// term (W42). The category is the element answered.
+    pub fn add_category(
+        &mut self,
+        package: Option<&str>,
+        new_package_name: &str,
+        name: &str,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let place = af_terms::edit::Place {
+            package,
+            new_package_name,
+        };
+        match open.session.add_category(place, name) {
+            Ok((made, record)) => self.changed(&record, Some(made.element)),
+            Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Renames the category `id` (W42). `Unchanged` when it was named that.
+    pub fn set_category_name(&mut self, id: &str, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.set_category_name(id, name) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Removes the category `id` (W43): refused while anything refers to it
+    /// (AF-TERM-009).
+    pub fn remove_category(&mut self, id: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.remove_category(id) {
+            Ok(record) => self.changed(&record, None),
+            Err(error) => term_refused(&error),
+        }
     }
 
     /// Where the statements of the whole case's nodes, and of the ACP
@@ -1431,6 +1623,15 @@ fn write_refused(code: &str) -> WriteResult {
 fn refused(code: &str) -> EditResult {
     EditResult::Refused {
         code: code.to_owned(),
+    }
+}
+
+/// A glossary change refused: its `AF-TERM-*` code, or AF-EDIT-010 when
+/// libSACM refused the operations.
+fn term_refused(error: &af_terms::edit::TermError) -> EditResult {
+    match error {
+        af_terms::edit::TermError::Refused(refusal) => refused(refusal.code()),
+        af_terms::edit::TermError::Edit(_) => refused(NOT_MADE),
     }
 }
 

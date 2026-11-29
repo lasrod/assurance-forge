@@ -1,0 +1,193 @@
+// The Glossary tab (milestone 3, step 1, G2; L1, L2, L9 and W40 to W43): the
+// case's terms grouped by package, and its categories; a term or a category
+// added, changed and removed there, each one undo step; and one that
+// something still uses is not removed, the refusal naming what uses it.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const status = (page: Page) => page.getByTestId('status');
+const list = (page: Page) => page.getByTestId('glossary-list');
+const item = (page: Page, name: string) => list(page).getByRole('treeitem', { name: new RegExp(`^${name}`) });
+const revision = async (page: Page) => (await hook(page))?.revision;
+
+async function opened(page: Page, sample = 'terms.sacm.xmi', query = '', tab = 'Glossary') {
+  await page.goto(`/?sample=${sample}${query}`);
+  await expect.poll(() => revision(page)).toBe(1);
+  // The dock starts closed: its rail opens the tab.
+  await page.getByRole('button', { name: tab, exact: true }).click();
+  await expect(page.getByTestId('glossary-panel')).toBeVisible();
+}
+
+test('the terms are listed by package, and a term shows what it is', async ({ page }) => {
+  await opened(page);
+  await expect(list(page).getByRole('treeitem')).toHaveText([
+    /^CoreTerms/,
+    /^Operational design domain\s*Scope/,
+    /^Hazard\s*Risk/,
+    /^Safety case/,
+    /^Safety/,
+    /^危険源\s*Risk/,
+    /^Standards/,
+    // An expression with no name is shown by its text (L2).
+    /^ISO 26262/,
+  ]);
+  await item(page, 'Operational design domain').click();
+  await expect(page.getByTestId('glossary-name')).toHaveValue('Operational design domain');
+  await expect(page.getByTestId('glossary-text')).toHaveValue('ODD');
+  await expect(page.getByTestId('glossary-definition')).toHaveValue('The conditions under which the system is designed to operate.');
+  await expect(page.getByTestId('glossary-source')).toHaveValue('ISO 34503:2023');
+  await expect(page.getByTestId('glossary-term-categories')).toHaveText('Scope');
+  // An expression has no source.
+  await item(page, 'ISO 26262').click();
+  await expect(page.getByTestId('glossary-text')).toHaveValue('ISO 26262');
+  await expect(page.getByTestId('glossary-source')).toHaveCount(0);
+});
+
+test('a term is added to the package chosen, changed, and taken back one step at a time', async ({ page }) => {
+  await opened(page);
+  await item(page, 'Standards').click();
+  await page.getByTestId('glossary-add').click();
+  const dialog = page.getByRole('dialog', { name: 'Add a term' });
+  // Written as another term is: refused on the field, and the dialog stays.
+  await dialog.getByTestId('add-term-text').fill('ODD');
+  await dialog.getByTestId('add-term-text').press('Enter');
+  await expect(dialog).toContainText('Another term is written the same.');
+  await expect.poll(() => revision(page)).toBe(1);
+  await dialog.getByTestId('add-term-text').fill('fault');
+  await dialog.getByTestId('add-term-name').fill('Fault');
+  await dialog.getByTestId('add-term-confirm').click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Term Fault added.');
+  // In the package chosen, selected, with its definition to write next.
+  await expect(list(page).getByRole('treeitem').nth(-1)).toHaveText(/^Fault/);
+  await expect(page.getByTestId('glossary-definition')).toBeFocused();
+  await page.keyboard.type('An abnormal condition.');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await page.getByTestId('glossary-source').fill('ISO 26262-1');
+  await page.getByTestId('glossary-source').press('Enter');
+  await expect.poll(() => revision(page)).toBe(4);
+
+  // Undo takes back one change at a time, from outside the fields.
+  await page.getByTestId('glossary-source').blur();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.getByTestId('glossary-source')).toHaveValue('');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(page.getByTestId('glossary-definition')).toHaveValue('');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(item(page, 'Fault')).toHaveCount(0);
+});
+
+test('with several packages and none chosen, the add asks which', async ({ page }) => {
+  await opened(page);
+  await page.getByTestId('glossary-add').click();
+  const dialog = page.getByRole('dialog', { name: 'Add a term' });
+  await expect(dialog).toContainText('Choose the package it goes in.');
+  await dialog.getByTestId('add-term-text').fill('fault');
+  await expect(dialog.getByTestId('add-term-confirm')).toBeDisabled();
+  await dialog.getByRole('option', { name: 'CoreTerms' }).click();
+  await dialog.getByTestId('add-term-confirm').click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(list(page).getByRole('treeitem').nth(6)).toHaveText(/^fault/);
+});
+
+test('a term something uses is not removed, and the refusal names what uses it', async ({ page }) => {
+  await opened(page);
+  await item(page, 'Operational design domain').click();
+  await page.getByTestId('glossary-remove').click();
+  // G3's statement is the term itself.
+  const refusal = page.getByTestId('glossary-in-use');
+  await expect(refusal).toHaveText('Not removed: it is still used by G3’s statement.');
+  await expect(status(page)).toHaveText('Nothing changed. Something still uses it, so it is not removed.');
+  expect(await revision(page)).toBe(1);
+  // The link shows the node.
+  await refusal.getByRole('button', { name: 'G3’s statement' }).click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+
+  // One nothing uses is removed, from the keyboard too, and the next takes its place.
+  await item(page, 'Safety case').click();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Term Safety case removed.');
+  await expect(item(page, 'Safety case')).toHaveCount(0);
+  await expect(item(page, 'Safety')).toHaveAttribute('aria-selected', 'true');
+  // The last of its package: the one before it takes its place, not the
+  // next package, where an add would then go.
+  await item(page, '危険源').click();
+  await page.getByTestId('glossary-remove').click();
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(item(page, 'Safety')).toHaveAttribute('aria-selected', 'true');
+  await expect(item(page, 'Standards')).toHaveAttribute('aria-selected', 'false');
+});
+
+test('categories are set on a term, added, renamed, and kept while a term names them', async ({ page }) => {
+  await opened(page);
+  await item(page, 'Safety').filter({ hasNotText: 'case' }).click();
+  await page.getByTestId('glossary-categories-menu').click();
+  await page.getByRole('menuitemcheckbox', { name: 'Risk' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('glossary-term-categories')).toHaveText('Risk');
+
+  await page.getByRole('radio', { name: 'Categories' }).click();
+  await expect(list(page).getByRole('treeitem')).toHaveText([/^CoreTerms/, /^Scope\s*1/, /^Risk\s*3/, /^Standards/]);
+  await item(page, 'Risk').click();
+  await page.getByTestId('glossary-remove').click();
+  await expect(page.getByTestId('glossary-in-use')).toHaveText('Not removed: it is still used by term Hazard, term Safety, term 危険源.');
+
+  // Added to the selected one's package, named to be renamed.
+  await page.getByTestId('glossary-add').click();
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(status(page)).toHaveText('Category Category added.');
+  await expect(page.getByTestId('glossary-category-name')).toBeFocused();
+  await page.keyboard.type('Method');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(item(page, 'Method')).toBeVisible();
+  // Another, while one is named as a new one is: named apart.
+  await page.getByTestId('glossary-add').click();
+  await expect.poll(() => revision(page)).toBe(5);
+  await expect(status(page)).toHaveText('Category Category added.');
+  await page.getByTestId('glossary-add').click();
+  await expect.poll(() => revision(page)).toBe(6);
+  await expect(status(page)).toHaveText('Category Category 2 added.');
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(8);
+  await item(page, 'Method').click();
+  const name = page.getByTestId('glossary-category-name');
+  await name.fill('Scope');
+  await name.press('Enter');
+  await expect(status(page)).toHaveText('Nothing changed. Another category of this package has that name.');
+  // Nothing names it: removed.
+  await item(page, 'Method').click();
+  await page.getByTestId('glossary-remove').click();
+  await expect(status(page)).toHaveText('Category Method removed.');
+});
+
+test('the first term of a file with no glossary makes one', async ({ page }) => {
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  await expect(list(page)).toHaveText('The case has no terms.');
+  await page.getByTestId('glossary-add').click();
+  const dialog = page.getByRole('dialog', { name: 'Add a term' });
+  await expect(dialog).toContainText('The file has no glossary yet. One named “Glossary” is made for this term.');
+  await dialog.getByTestId('add-term-text').fill('hazard');
+  await dialog.getByTestId('add-term-text').press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(list(page).getByRole('treeitem')).toHaveText([/^Glossary\s*1/, /^hazard/]);
+  // One step takes back both.
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(list(page)).toHaveText('The case has no terms.');
+});
+
+test('in Japanese, the tab and the definitions are in Japanese', async ({ page }) => {
+  await opened(page, 'terms.sacm.xmi', '&lang=ja', '用語集');
+  await item(page, 'Operational design domain').click();
+  await expect(page.getByTestId('glossary-definition')).toHaveValue('システムが動作するよう設計された条件。');
+  await page.getByTestId('glossary-remove').click();
+  await expect(page.getByTestId('glossary-in-use')).toHaveText('削除していません。G3 のステートメント で使われています。');
+});

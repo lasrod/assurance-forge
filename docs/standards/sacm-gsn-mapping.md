@@ -810,6 +810,23 @@ fix it.
 |---|---|---|---|---|
 | W39 | A Strategy S, the reasoning of no inference, and the non-counter `AssertedInference` and `AssertedEvidence` that have it at an end. **Above**: exactly one, an `AssertedInference` whose only `source` is S, whose `target` is a node drawn as a Goal, G, with no `reasoning` ("S supports G"). **Below**: any number of `AssertedInference` whose `target` is S, with no `reasoning`, whose sources are nodes drawn as Goals other than G ("these Goals support S") | The inference above is kept, with its id, name and `target`: `SetReferences(source)` to the sources of those below, in document order, each once; `SetReferences(reasoning)` to S; `DeleteElement` of each inference below. With none below, the source is a new placeholder (W2), which R16 does not draw: S is then a Strategy with no Goal yet, as an add leaves it. Refused when S supports no Goal, several, or one together with something else (AF-EDIT-041); when something below is not a Goal, as an `AssertedEvidence`, or is G (AF-EDIT-042); when S is already the reasoning of an inference (AF-EDIT-043); when the one relationship above is evidence, or an inference with a reasoning of its own (AF-EDIT-044); and, as W25, when anything refers to one of those relationships or one has a `metaClaim`, the inference above is not declared asserted or is abstract or cited, or one of them holds anything, the inference above too, whose description of "S supports G" would be carried to what it becomes (AF-EDIT-015) | Decided | R8 and E1: a Strategy is an inference's `reasoning`, drawn between its `target` and its sources; SACM 2.3 §11.13 gives an inference one `target` and `reasoning:ArgumentReasoning[0..1]`. GSN v3 GSN3-CORE-002: a Strategy describes the inference between a Goal and its sub-goals. W25: what refers to a relationship, or an ACP on it, is about that relationship and is not carried to another. The C++ application's AF-METH-011 moved a Strategy wired as an end "into its reasoning slot, preserving an argument the author meant to make" |
 
+### Changing the glossary
+
+How the editor adds, changes and removes the case's terms and categories
+(milestone 3, step 1, G2; L1, L2 and L9 of
+[the terminology plan](../roadmap/milestone-3-terminology.md)). `af-terms`
+(`edit`) applies each as one `sacm::edit::batch`, one undo step. These are
+not GSN: they are SACM's Terminology package (§10) as the editor writes it,
+recorded here with the other writing rules. The fixtures are
+`testdata/sacm/terms.sacm.xmi`, checked in `crates/af-terms/tests/edit.rs`.
+
+| Rule | Where, and with what | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W40 | A new term: its text, and a name or none | `CreateTerm` in the `TerminologyPackage` chosen; with none chosen, the file's one; with none, a `CreateTerminologyPackage` first, in the file's first `AssuranceCasePackage` (a root when it has none), named as the interface says. Its `value` is the text without the space around it; its name is the name so written, tagged as W16 tags a name first written, or none. It is always a `Term`. Refused for an empty text (AF-TERM-001), one another `Term` or `Expression` has (AF-TERM-002), a package that is no `TerminologyPackage` (AF-TERM-007), and none chosen when the file has several (AF-TERM-008) | Decided | SACM 2.3 §10.4: a `TerminologyPackage` goes in an `AssuranceCasePackage`, another `TerminologyPackage` or an `ArtifactPackage`, or is a root; §10.9 `value:String[1]`. L1: decided by the user on 28 November 2026. Two terms written alike would leave a statement's use of one undecidable (L3). An interface or a binding declares a package and is not where terms are kept (§10.5, §10.6). A `Term` has the source (§10.11) the Glossary tab shows; an `Expression` composes elements (§10.10), which the tab does not edit |
+| W41 | A term's name, text, definition, source or categories | The name by `SetName`, as W16. The text by `SetValue`, without the space around it, refused as W40 refuses one (AF-TERM-001, AF-TERM-002). The definition by W17, its first `description` read and written as T3 reads it: the value in the interface language, else as T3 falls back; with no description, `CreateDescription`. The source by `SetExternalReference` (removed when empty), a `Term`'s only (AF-TERM-004). The categories by `SetReferences(category)`, in the order given, each once, each a `Category` (AF-TERM-006). A name or a definition that is an `ExpressionLangString` is refused (AF-TERM-010), as W15 to W17 refuse one | Decided | L2: a term's definition is its description (the C++ application's AF-ENG-010). W16 and W17: the same rules as a node's name and statement, so a definition in two languages keeps the other. §10.9: `category:Category[0..*]` of every `ExpressionElement` |
+| W42 | A new category, or a category's name | `CreateCategory`, placed as W40 places a term; `SetName` as W16. The name is written without the space around it, and must not be empty (AF-TERM-011) or the name of another category of the same package (AF-TERM-003) | Decided | §10.8. A category is shown and chosen by its name: two of one package named alike could not be told apart. In two packages, they are two categories |
+| W43 | Removing a term or a category | `DeleteElement`, with what it holds (its description among them). Refused while anything outside it refers to it or to what it holds (AF-TERM-009), by any reference libSACM indexes (`Document::referrers`): an `ExpressionLangString`, an `ArtifactReference`'s `referencedArtifactElement`, a `category`, an `Expression`'s `element`, a `Term`'s `origin`, a group's member, a citation. The refusal names each, by the nearest element that is not a description, note, constraint or tagged value: a node by its identifier, a term by its name | Decided | L9, decided by the user on 28 November 2026: "Never silently change an argument". A statement, context or group naming a term that is gone says something else; removing the references with it would change the argument unasked |
+
 ### Codes
 
 Sent with a choice of the add menu that cannot be made, or with an edit that
@@ -861,3 +878,20 @@ was refused. Nothing changes.
 | AF-EDIT-042 | Something below the Strategy is not a Goal, or is the Goal above it (W39) |
 | AF-EDIT-043 | The Strategy is already the reasoning of an inference (W39) |
 | AF-EDIT-044 | The one relationship above the Strategy is evidence, or an inference with a reasoning of its own (W39) |
+
+`af-terms` sends its own codes for a change of the glossary that was refused
+(W40 to W43). Nothing changes.
+
+| Code | Meaning |
+|---|---|
+| AF-TERM-001 | A term's text is empty (W40, W41) |
+| AF-TERM-002 | Another term is written the same (W40, W41) |
+| AF-TERM-003 | Another category of the package has that name (W42) |
+| AF-TERM-004 | Only a `Term` has a source: an `Expression` has none (W41) |
+| AF-TERM-005 | There is no term with that id |
+| AF-TERM-006 | There is no category with that id (W41, W42) |
+| AF-TERM-007 | The package is no `TerminologyPackage` (W40) |
+| AF-TERM-008 | The file has several terminology packages and none was chosen (W40) |
+| AF-TERM-009 | Something refers to it, or to what it holds (W43) |
+| AF-TERM-010 | The name or definition is an `ExpressionLangString` (W41) |
+| AF-TERM-011 | A category's name is empty (W42) |

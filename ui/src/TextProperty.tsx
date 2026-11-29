@@ -34,7 +34,11 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
   useEffect(() => {
-    setDraft((current) => followValue(current, base.current, pending.current, value));
+    // Read now: React may run the update later, when `base` is already the
+    // new text and the draft would look typed over.
+    const from = base.current;
+    const sent = pending.current;
+    setDraft((current) => followValue(current, from, sent, value));
     base.current = value;
   }, [value]);
   const latest = useRef(value);

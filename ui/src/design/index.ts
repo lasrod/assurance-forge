@@ -13,6 +13,7 @@ export {
   ContextMenu,
   DatumRoot,
   Dialog,
+  Field,
   ListBox,
   Menu,
   MenuBar,
@@ -23,11 +24,16 @@ export {
   PropertyGrid,
   PropertyRow,
   QuantityField,
+  ReferenceLink,
   Section,
+  SegmentedControl,
   Submenu,
   Status,
   StatusBar,
   StatusBarSpacer,
+  Toolbar,
+  ToolbarGroup,
+  ToolbarSpacer,
   Tooltip,
   Tree,
   Workspace,
@@ -46,6 +52,7 @@ export type {
 export { watchCanvasStyle, type CanvasStyle } from '@datum-ui/charts';
 export {
   ChevronDown,
+  ChevronLeft,
   ChevronUp,
   CircleX,
   FileText,
@@ -58,6 +65,7 @@ export {
   PanelRightClose,
   PanelRightOpen,
   Plus,
+  Trash2,
   TriangleAlert,
 } from 'lucide-react';
 

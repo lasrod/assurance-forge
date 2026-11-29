@@ -25,6 +25,8 @@ import type {
   AcpRemoval,
   LineRemoval,
   Glossary,
+  GlossaryUses,
+  TermField,
   TermUses,
   SaveResult,
   TextField,
@@ -135,6 +137,27 @@ export interface Core {
   glossary(): Promise<Glossary | null>;
   /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */
   termUses(): Promise<TermUses | null>;
+  /** What refers to a term or a category, which is not removed while anything does; null when nothing is open. */
+  glossaryUses(id: string): Promise<GlossaryUses | null>;
+  /**
+   * Adds a term written `text`, named `name` (none when empty), to the
+   * terminology package `package`, or to the file's one; with none, to a new
+   * one named `newPackageName`. Refused with AF-TERM-008 when the file has
+   * several and none is named.
+   */
+  addTerm(packageId: string | null, newPackageName: string, name: string, text: string): Promise<EditResult>;
+  /** Sets the name, text, definition (in the interface language) or source of a term. */
+  setTermText(id: string, field: TermField, text: string): Promise<EditResult>;
+  /** Sets the categories of a term, in the order given. */
+  setTermCategories(id: string, categories: string[]): Promise<EditResult>;
+  /** Removes a term: refused (AF-TERM-009) while anything refers to it. */
+  removeTerm(id: string): Promise<EditResult>;
+  /** Adds a category named `name`, placed as a term is. */
+  addCategory(packageId: string | null, newPackageName: string, name: string): Promise<EditResult>;
+  /** Renames a category. */
+  setCategoryName(id: string, name: string): Promise<EditResult>;
+  /** Removes a category: refused (AF-TERM-009) while anything refers to it. */
+  removeCategory(id: string): Promise<EditResult>;
   /** The problem list at the revision: errors, then warnings, then information; null when nothing is open. */
   problems(): Promise<Problems | null>;
   /**
