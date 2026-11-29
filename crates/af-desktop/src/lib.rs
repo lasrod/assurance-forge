@@ -1143,6 +1143,11 @@ fn link_acp(
 }
 
 #[tauri::command]
+fn evidence(state: Shared<'_>) -> Result<Option<af_api::contract::EvidenceRegister>, String> {
+    Ok(lock(&state)?.core.evidence())
+}
+
+#[tauri::command]
 fn glossary(state: Shared<'_>) -> Result<Option<af_api::contract::Glossary>, String> {
     Ok(lock(&state)?.core.glossary())
 }
@@ -1417,6 +1422,7 @@ pub fn run(args: Args) -> i32 {
             renumber,
             fold_strategy,
             glossary,
+            evidence,
             glossary_uses,
             add_term,
             set_term_text,

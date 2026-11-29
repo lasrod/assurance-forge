@@ -24,6 +24,7 @@ import type {
   Removal,
   AcpRemoval,
   LineRemoval,
+  EvidenceRegister,
   Glossary,
   GlossaryUses,
   TermField,
@@ -133,6 +134,8 @@ export interface Core {
   outline(): Promise<Outline | null>;
   /** The open file's packages, depth first; empty when nothing is open. */
   packages(): Promise<Package[]>;
+  /** The evidence register: each node drawn as a Solution, with its locations; null when nothing is open. */
+  evidence(): Promise<EvidenceRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */
   glossary(): Promise<Glossary | null>;
   /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */

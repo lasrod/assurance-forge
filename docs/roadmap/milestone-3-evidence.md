@@ -110,9 +110,10 @@ evidence, in the goals that build them.
 
 ## The goals
 
-- [ ] **G1.** Reading the evidence (EV1 to EV6, EV8): `af-registers`, the
+- [x] **G1.** Reading the evidence (EV1 to EV6, EV8): `af-registers`, the
       sample, the mapping rows, and `Core::evidence` through both shells. No
-      interface, so it does not wait on DATUM.
+      interface, so it does not wait on DATUM. The rows are V1 to V4 of the
+      mapping record; the sample is `testdata/sacm/evidence.sacm.xmi`.
 - [ ] **G2.** The Evidence tab, read-only, on DATUM's table, packed and
       wrapped: its columns, sorting, the empty case, choosing a row and
       selecting a Solution both ways, both languages, browser tests, and the

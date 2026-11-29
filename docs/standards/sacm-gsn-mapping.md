@@ -393,6 +393,21 @@ How the layout places a challenge is not a mapping: it is in `af-layout`.
 
 See [T2 and T3](#t2-and-t3-which-text-a-node-shows) and [T4](#t4-a-term-context-shows-its-term) below.
 
+### Evidence
+
+What the evidence register lists for a node (milestone 3, step 2;
+[its plan](../roadmap/milestone-3-evidence.md), EV1 to EV6 and EV8).
+`af-registers` (`evidence`) reads it from the view and the document; the
+fixture is `testdata/sacm/evidence.sacm.xmi`, held by
+`crates/af-registers/tests/evidence.rs`.
+
+| Rule | Part | Read from | Status | Evidence |
+|---|---|---|---|---|
+| V1 | A piece of evidence | Each node the view draws as a Solution (R1, R9), in document order, counter evidence included. Not evidence: a Context or a term context (R10, T4), a citation (R12), an `ArtifactReference` reached by nothing or in another way (R11), and the `Artifact`s and `Resource`s of an artifact package, which evidence cites | Decided by the user on 30 November 2026 (EV1 to EV3) | R1 and R9 already decide what a Solution is, so nothing is derived again. SACM 2.3 §12.1: "AssertedEvidence with isCounter = true/false"; GSN v3 §1:6.3.5 counter evidence. R11: a reference reached by nothing is neither evidence nor context in the file; it stays an AF-VIEW-003 problem |
+| V2 | What it supports and challenges | Supports: the node at the upper end of each `SupportedBy` line that ends at it. Challenges: the end of each challenge line that starts at it (E5), a node, or a line named by the identifiers at the ends of its relationship's first line. Neither: linked to nothing, which only a Solution by its recorded type can be (R1). Counter evidence is evidence that challenges something | Decided (EV2) | E3, E5. SACM 2.3 §11.15: an `ArtifactReference` may provide evidence for more than one Claim |
+| V3 | What it cites (its kind) | Each id in its `referencedArtifactElement`, in order: the element's SACM class and its name (a term's value when it has none), or no class for an id of no element; each `href`, as written, unresolved. Nothing cited is said as such | Decided by the user on 30 November 2026 (EV5) | SACM 2.3 §11.9: `referencedArtifactElement:ArtifactElement[0..*]`. §12.7 gives an `Artifact` a `version` and a `date` and names its forms (a diagram, a plan, a report) only in prose: there is no kind of evidence in SACM. The C++ application's `assuranceForge.evidence.type` tag is not read |
+| V4 | Where it is | The `location` of each `Resource` it cites directly, in the order cited, read as T3 reads a text (L8 for an `ExpressionLangString`). A `Resource` other evidence cites too is said to be shared, with their identifiers (EV8). An `Artifact` has no location, and nothing joined to a cited element by an `ArtifactAssetRelationship` is read | Decided by the user on 30 November 2026 (EV6) | SACM 2.3 §12.10: "location: Base::MultiLangString (composition) - the path or URL specifying the location of the Resource". The machine-readable model (ptc/22-03-13) omits it; libSACM follows the text (its metamodel inventory). §12.14: an `ArtifactAssetRelationship`'s meaning is its name, so reading through one would guess it |
+
 ### The rules decided in #493
 
 #### R5: an axiomatic Claim is a Justification

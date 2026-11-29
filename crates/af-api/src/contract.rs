@@ -999,6 +999,91 @@ pub struct Glossary {
     pub packages: Vec<GlossaryPackage>,
 }
 
+/// The evidence register (milestone 3, step 2; EV1 to EV6, EV8): each node
+/// the view draws as a Solution, in document order. The frontend sorts it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceRegister {
+    pub revision: u32,
+    /// The interface language its locations are read in: a change of
+    /// language changes them, though not the revision.
+    pub language: String,
+    pub rows: Vec<EvidenceRow>,
+}
+
+/// A piece of evidence (V1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceRow {
+    /// The SACM id of its `ArtifactReference`.
+    pub id: String,
+    /// Its GSN identifier (T1).
+    pub identifier: String,
+    /// Its name and statement as the diagram draws them (T2, T3).
+    pub name: Option<String>,
+    pub statement: Option<String>,
+    /// It challenges something: counter evidence (EV2).
+    pub counter: bool,
+    /// The SACM id of the argument package that holds it.
+    pub package: Option<String>,
+    /// The nodes it supports (V2).
+    pub supports: Vec<EvidenceTarget>,
+    /// What it challenges, nodes or lines (V2).
+    pub challenges: Vec<EvidenceTarget>,
+    /// What its reference cites, in order (V3).
+    pub cites: Vec<EvidenceCited>,
+    /// What it cites in another document, as written; not resolved (V3).
+    pub hrefs: Vec<String>,
+    /// The location of each `Resource` it cites directly (V4).
+    pub locations: Vec<EvidenceLocation>,
+}
+
+/// What a piece of evidence supports or challenges.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum EvidenceTarget {
+    /// A node: its SACM id and GSN identifier.
+    Node { id: String, identifier: String },
+    /// A line: the relationship's SACM id, and the identifiers of the nodes
+    /// at the ends of its first line, as the arrow points.
+    Line {
+        relationship: String,
+        from: String,
+        to: String,
+    },
+}
+
+/// An element a piece of evidence cites (V3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceCited {
+    /// The SACM id, as the reference names it.
+    pub id: String,
+    /// Its SACM class (`Artifact`, `Resource`, `Term`…): the frontend words
+    /// it. Null for an id of no element of the file.
+    pub class: Option<String>,
+    /// Its name, or a term's value when it has none.
+    pub name: Option<String>,
+}
+
+/// Where a piece of evidence is: the location of a `Resource` it cites (V4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceLocation {
+    /// The SACM id of the `Resource`.
+    pub resource: String,
+    /// The location in the interface language (T3).
+    pub text: String,
+    /// The GSN identifiers of the other evidence citing the same `Resource`
+    /// (EV8).
+    pub shared_with: Vec<String>,
+}
+
 /// A terminology package and its terms and categories.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -1265,6 +1350,11 @@ pub fn typescript() -> String {
         MoveTargets::decl(&cfg),
         RenumberedNode::decl(&cfg),
         Glossary::decl(&cfg),
+        EvidenceRegister::decl(&cfg),
+        EvidenceRow::decl(&cfg),
+        EvidenceTarget::decl(&cfg),
+        EvidenceCited::decl(&cfg),
+        EvidenceLocation::decl(&cfg),
         GlossaryPackage::decl(&cfg),
         GlossaryCategory::decl(&cfg),
         GlossaryCategoryName::decl(&cfg),

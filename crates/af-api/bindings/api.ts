@@ -564,6 +564,87 @@ export type Glossary = { revision: number,
  */
 language: string, packages: Array<GlossaryPackage>, };
 
+export type EvidenceRegister = { revision: number, 
+/**
+ * The interface language its locations are read in: a change of
+ * language changes them, though not the revision.
+ */
+language: string, rows: Array<EvidenceRow>, };
+
+export type EvidenceRow = { 
+/**
+ * The SACM id of its `ArtifactReference`.
+ */
+id: string, 
+/**
+ * Its GSN identifier (T1).
+ */
+identifier: string, 
+/**
+ * Its name and statement as the diagram draws them (T2, T3).
+ */
+name: string | null, statement: string | null, 
+/**
+ * It challenges something: counter evidence (EV2).
+ */
+counter: boolean, 
+/**
+ * The SACM id of the argument package that holds it.
+ */
+package: string | null, 
+/**
+ * The nodes it supports (V2).
+ */
+supports: Array<EvidenceTarget>, 
+/**
+ * What it challenges, nodes or lines (V2).
+ */
+challenges: Array<EvidenceTarget>, 
+/**
+ * What its reference cites, in order (V3).
+ */
+cites: Array<EvidenceCited>, 
+/**
+ * What it cites in another document, as written; not resolved (V3).
+ */
+hrefs: Array<string>, 
+/**
+ * The location of each `Resource` it cites directly (V4).
+ */
+locations: Array<EvidenceLocation>, };
+
+export type EvidenceTarget = { "type": "node", id: string, identifier: string, } | { "type": "line", relationship: string, from: string, to: string, };
+
+export type EvidenceCited = { 
+/**
+ * The SACM id, as the reference names it.
+ */
+id: string, 
+/**
+ * Its SACM class (`Artifact`, `Resource`, `Term`…): the frontend words
+ * it. Null for an id of no element of the file.
+ */
+class: string | null, 
+/**
+ * Its name, or a term's value when it has none.
+ */
+name: string | null, };
+
+export type EvidenceLocation = { 
+/**
+ * The SACM id of the `Resource`.
+ */
+resource: string, 
+/**
+ * The location in the interface language (T3).
+ */
+text: string, 
+/**
+ * The GSN identifiers of the other evidence citing the same `Resource`
+ * (EV8).
+ */
+sharedWith: Array<string>, };
+
 export type GlossaryPackage = { 
 /**
  * The SACM id.
