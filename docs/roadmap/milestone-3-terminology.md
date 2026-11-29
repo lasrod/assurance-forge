@@ -116,8 +116,11 @@ the goals that build them.
       at a point on a canvas needs. The findings are in
       [`docs/spikes/term-canvas.md`](../spikes/term-canvas.md). DATUM has no
       tooltip that opens at a rectangle, which has been raised with DATUM.
-- [ ] **G4.** The underline, definition and click as the spike decided, and
+- [x] **G4.** The underline, definition and click as the spike decided, and
       the terms in Element Properties (L5, L6). The definition is shown by a
-      stand-in until DATUM's tooltip is there.
+      stand-in until DATUM's tooltip is there (`ui/src/design/AnchoredTooltip.tsx`).
+      Element Properties lists each term once, in the order the statement
+      first uses it, with its whole definition; a term there opens it in the
+      Glossary tab with the focus on it, the way a keyboard reaches a term.
 - [ ] **G5.** Adding a term as context (L7), with its mapping row and its
       evidence.

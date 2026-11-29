@@ -3,7 +3,7 @@
 // shapes, text and arrowheads scale (DATUM's rule for a diagram canvas).
 
 import type {
-  AcpMark, Diagram, DiagramEdge, DiagramNode, Point, Rect } from '../core/Core';
+  AcpMark, Diagram, DiagramEdge, DiagramNode, Point, Rect, TermMark } from '../core/Core';
 
 /**
  * The diagram's own colours (`--af-diagram-*` in app.css): a ground apart
@@ -43,6 +43,17 @@ export interface Marks {
   move?: MoveMarks | null;
   /** What follows the pointer while a node is dragged: where the pointer is, in CSS px of the canvas, and what it says. */
   badge?: Badge | null;
+  /**
+   * Whether the terms the statements use are underlined (L5), and the use
+   * under the pointer, drawn heavier on every line it is on.
+   */
+  terms?: { hovered: { node: string; occurrence: number } | null } | null;
+}
+
+/** A use of a term under a canvas point: its node, and the mark under the point. */
+export interface TermHit {
+  node: string;
+  mark: TermMark;
 }
 
 export interface MoveMarks {
@@ -590,6 +601,7 @@ function drawNode(
     drawFarIdentifier(context, node, palette, families, scale);
     return;
   }
+  drawTerms(context, node, palette, scale, marks);
   for (const line of node.text) {
     const metadata = line.role === 'identifier' || line.role === 'package';
     context.fillStyle = metadata ? palette.secondary : palette.text;
@@ -600,6 +612,54 @@ function drawNode(
       context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
     }
   }
+}
+
+/**
+ * The underlines of the terms the node's statement uses (L5): 1 CSS px at
+ * baseline + 2px in the secondary text colour, quieter than the other
+ * package's name, which is a link; each inset 1 unit at both ends so two
+ * terms side by side read as two. The use under the pointer is 2px in the
+ * text's colour, on every line it is on.
+ */
+function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number, marks: Marks) {
+  if (!marks.terms || node.terms.length === 0) return;
+  const hovered = marks.terms.hovered?.node === node.id ? marks.terms.hovered.occurrence : null;
+  for (const mark of node.terms) {
+    const heavy = mark.occurrence === hovered;
+    context.fillStyle = heavy ? palette.text : palette.secondary;
+    const inset = Math.min(1, mark.width / 4);
+    context.fillRect(mark.x + inset, mark.baseline + 2 / scale, mark.width - 2 * inset, (heavy ? 2 : 1) / scale);
+  }
+}
+
+/**
+ * The use of a term under the canvas point: on a mark's stretch of its line,
+ * the whole line box. Null where the text is too small to read, or on no use.
+ */
+export function hitTerm(diagram: Diagram, viewport: Viewport, x: number, y: number): TermHit | null {
+  const node = hitTest(diagram, viewport, x, y);
+  if (!node || node.terms.length === 0) return null;
+  const statement = node.text.find((line) => line.role === 'statement');
+  if (!statement || statement.size * viewport.scale < SMALLEST_TEXT_PX) return null;
+  const point = toDiagram(viewport, x, y);
+  const mark = node.terms.find(
+    (each) =>
+      point.x >= each.x &&
+      point.x <= each.x + each.width &&
+      point.y >= each.baseline - each.size &&
+      point.y <= each.baseline + each.size * 0.4,
+  );
+  return mark ? { node: node.id, mark } : null;
+}
+
+/** A mark's stretch of its line, in CSS px of the canvas. */
+export function termBox(mark: TermMark, viewport: Viewport): Rect {
+  return {
+    x: mark.x * viewport.scale + viewport.offsetX,
+    y: (mark.baseline - mark.size) * viewport.scale + viewport.offsetY,
+    width: mark.width * viewport.scale,
+    height: mark.size * 1.4 * viewport.scale,
+  };
 }
 
 /**

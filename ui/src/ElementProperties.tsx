@@ -1,9 +1,12 @@
 // The Element Properties panel: what the selected node or connection is, read
 // from the core (`element(id)`, `relationship(id)`). An element's identifier,
 // name and description are edited here; each change is a command of the core.
+// The terms its description uses are listed, each opening the term in the
+// Glossary (L6): the keyboard's way to them, where the canvas underlines them.
 
-import type { DiagramEdge, EdgeKind, ElementDetails, NodeKind, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
-import { Checkbox, PropertyGrid, PropertyRow, Section } from './design';
+import type { DiagramEdge, EdgeKind, ElementDetails, GlossaryTerm, NodeKind, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
+import { Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
+import { definitionOf } from './terms';
 import type { MessageKey } from './i18n/messages';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
@@ -71,12 +74,57 @@ export function lineEnds(details: Extract<Details, { type: 'relationship' }>, t:
   return { from: label(edge.from, false), to: label(edge.to, edge.toRelationship) };
 }
 
+/** The terms an element's statement uses, or null when the case has none at all. */
+export interface TermsShown {
+  terms: GlossaryTerm[] | null;
+  /** Shows the term in the Glossary tab, its row focused. */
+  onOpen: (term: string) => void;
+}
+
+/**
+ * The terms the statement uses (L6), each once in the order it first uses
+ * them: the term as it is written, as a link to it in the Glossary; its name
+ * when that differs; and its whole definition.
+ */
+function TermsSection({ terms, onOpen, t }: TermsShown & { terms: GlossaryTerm[]; t: T }) {
+  return (
+    <Section title={t('sectionTerms')}>
+      {terms.length === 0 ? (
+        <p className="datum-meta" data-testid="element-terms-none">
+          {t('termsNone')}
+        </p>
+      ) : (
+        <dl className="af-terms" data-testid="element-terms">
+          {terms.map((term) => {
+            const name = term.name && term.name !== term.value ? term.name : null;
+            const definition = definitionOf(term);
+            return (
+              <div className="af-term" key={term.id} data-term={term.id}>
+                <dt>
+                  <ReferenceLink aria-label={t('termShowInGlossary', { term: term.value })} onClick={() => onOpen(term.id)}>
+                    {term.value}
+                  </ReferenceLink>
+                  {name && <span className="datum-meta">{name}</span>}
+                </dt>
+                <dd className="af-term-definition" data-none={definition ? undefined : ''}>
+                  {definition ?? t('termNoDefinition')}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      )}
+    </Section>
+  );
+}
+
 function ElementSection({
   details,
   revision,
   t,
   onText,
   onUndeveloped,
+  terms,
 }: {
   details: ElementDetails;
   /** The revision the details are of. */
@@ -84,6 +132,7 @@ function ElementSection({
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  terms: TermsShown;
 }) {
   const set = (field: TextField) => (text: string) => onText(details.id, field, text, details.kind);
   return (
@@ -149,6 +198,7 @@ function ElementSection({
           )}
         </div>
       </Section>
+      {terms.terms && <TermsSection terms={terms.terms} onOpen={terms.onOpen} t={t} />}
     </div>
   );
 }
@@ -191,15 +241,18 @@ export function ElementProperties({
   t,
   onText,
   onUndeveloped,
+  terms,
 }: {
   details: Details | null;
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  /** The terms the selected element's statement uses. */
+  terms: TermsShown;
 }) {
   if (!details) return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
   return details.type === 'element' ? (
-    <ElementSection details={details.element} revision={details.revision} t={t} onText={onText} onUndeveloped={onUndeveloped} />
+    <ElementSection details={details.element} revision={details.revision} t={t} onText={onText} onUndeveloped={onUndeveloped} terms={terms} />
   ) : (
     <RelationshipSection selected={details} t={t} />
   );

@@ -5,7 +5,15 @@ import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
-import { boundsOf, draw, edgeKey, findEdge, fit, hitAcp, hitId, hitOneEdge, hitPackage, hitTest, pan, zoomAbout, type Badge, type MoveMarks, type Palette, type Viewport } from './draw';
+import { boundsOf, draw, edgeKey, findEdge, fit, hitAcp, hitId, hitOneEdge, hitPackage, hitTerm, hitTest, pan, termBox, zoomAbout, type Badge, type MoveMarks, type Palette, type TermHit, type Viewport } from './draw';
+
+/** A use of a term the pointer is on (L5), with its stretch of the line in client px. */
+export interface TermPointed {
+  node: string;
+  term: string;
+  occurrence: number;
+  box: { x: number; y: number; width: number; height: number };
+}
 
 /**
  * The diagram's colours, as app.css gives them to the canvas for the theme it
@@ -125,6 +133,8 @@ export function DiagramCanvas({
   onMoveCancel,
   onDragStart,
   onDragEnd,
+  onTermHover,
+  onTermClick,
 }: {
   diagram: DiagramAt | null;
   label: string;
@@ -152,6 +162,10 @@ export function DiagramCanvas({
   /** A drag of a node began: answers whether the node can be moved, having asked where. */
   onDragStart?: (id: string) => Promise<boolean>;
   onDragEnd?: (end: DragEnd) => void;
+  /** The pointer came onto a use of a term, or left the one it was on. */
+  onTermHover?: (pointed: TermPointed | null) => void;
+  /** A click on a use of a term, which takes the click from the node's selection. */
+  onTermClick?: (pointed: TermPointed) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [style, setStyle] = useState<CanvasStyle | null>(null);
@@ -159,6 +173,7 @@ export function DiagramCanvas({
   // The canvas is there by the time a style is: the style is read from it.
   const colours = useMemo(() => (canvas.current && style ? palette(canvas.current, style) : null), [style]);
   const [hovered, setHovered] = useState<string | null>(null);
+  const [termHover, setTermHover] = useState<TermHit | null>(null);
   const [panning, setPanning] = useState(false);
   // The node being dragged, and where the pointer is (CSS px of the canvas).
   const [drag, setDrag] = useState<{ id: string; pointer: { x: number; y: number } } | null>(null);
@@ -207,9 +222,33 @@ export function DiagramCanvas({
       hovered: shownHover,
       move,
       badge,
+      terms: { hovered: termHover ? { node: termHover.node, occurrence: termHover.mark.occurrence } : null },
     });
     report({ revision: diagram.revision, drawn, diagram, viewport, selected, hovered: shownHover, dragging: drag?.id ?? null });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel]);
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover]);
+
+  // The use of a term under the pointer, told once each time it changes. The
+  // view or the diagram changing under it takes the pointer off it.
+  const termHovered = useRef<TermHit | null>(null);
+  const pointTerm = (hit: TermHit | null) => {
+    const before = termHovered.current;
+    const same = before && hit && before.node === hit.node && before.mark.occurrence === hit.mark.occurrence;
+    if (same || (!before && !hit)) return;
+    termHovered.current = hit;
+    setTermHover(hit);
+    onTermHover?.(hit ? pointedOf(hit) : null);
+  };
+  useEffect(() => {
+    if (!termHovered.current) return;
+    termHovered.current = null;
+    setTermHover(null);
+    onTermHover?.(null);
+  }, [viewport, diagram]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pointedOf = (hit: TermHit): TermPointed => {
+    const rect = canvas.current?.getBoundingClientRect();
+    const box = viewport ? termBox(hit.mark, viewport) : { x: 0, y: 0, width: 0, height: 0 };
+    return { node: hit.node, term: hit.mark.term, occurrence: hit.mark.occurrence, box: { ...box, x: box.x + (rect?.left ?? 0), y: box.y + (rect?.top ?? 0) } };
+  };
 
   // While a node is dragged, the view pans when the pointer nears an edge,
   // and the place under the pointer follows the view.
@@ -283,6 +322,7 @@ export function DiagramCanvas({
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = local(event);
     pointers.current.set(event.pointerId, point);
+    pointTerm(null);
     if (pointers.current.size === 2) {
       // A second finger makes a pinch of the press: a drag under way is
       // given up, as a cancelled pointer gives it up.
@@ -333,6 +373,7 @@ export function DiagramCanvas({
         const node = move?.lines ? hitTest(diagram.diagram, viewport, point.x, point.y) : null;
         const line = move?.lines && !node ? hitOneEdge(diagram.diagram, viewport, point.x, point.y).edge : null;
         setHovered(move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
+        pointTerm(onTermHover && !move ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null);
       }
       return;
     }
@@ -428,6 +469,12 @@ export function DiagramCanvas({
     const elsewhere = hitPackage(diagram.diagram, viewport, point.x, point.y);
     if (elsewhere && onOpenPackage) {
       onOpenPackage(elsewhere);
+      return;
+    }
+    // A use of a term opens it (L5); with Ctrl or ⌘ the click is the node's.
+    const term = onTermClick && !event.ctrlKey && !event.metaKey ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null;
+    if (term && onTermClick) {
+      onTermClick(pointedOf(term));
       return;
     }
     onSelect(hitId(diagram.diagram, viewport, point.x, point.y));
@@ -596,7 +643,10 @@ export function DiagramCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        onPointerLeave={() => setHovered(null)}
+        onPointerLeave={() => {
+          setHovered(null);
+          pointTerm(null);
+        }}
         onAuxClick={(event) => event.preventDefault()}
         onContextMenu={onContext}
       />

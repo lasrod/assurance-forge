@@ -14,6 +14,7 @@ import {
   hitEdge,
   hitOneEdge,
   hitId,
+  hitTerm,
   hitTest,
   insideShape,
   MAX_SCALE,
@@ -57,6 +58,7 @@ function recorder() {
   /** The line width at each stroke, and every dash pattern set. */
   const widths: number[] = [];
   const dashes: number[][] = [];
+  const rects: { style: string; x: number; y: number; width: number; height: number }[] = [];
   let lineWidth = 1;
   let font = '10px x';
   let fillStyle = '';
@@ -79,6 +81,7 @@ function recorder() {
             widths.push(lineWidth);
           };
         if (name === 'setLineDash') return (pattern: number[]) => dashes.push(pattern);
+        if (name === 'fillRect') return (x: number, y: number, width: number, height: number) => rects.push({ style: fillStyle, x, y, width, height });
         return () => undefined;
       },
       set: (_, name, value) => {
@@ -90,7 +93,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects };
 }
 
 const palette: Palette = {
@@ -118,6 +121,7 @@ function node(id: string, x: number): DiagramNode {
       { text: id, role: 'identifier', x, baseline: 12, width: 20, size: 12, weight: 400 },
       { text: `Statement of ${id}`, role: 'statement', x, baseline: 40, width: 100, size: 14, weight: 400 },
     ],
+    terms: [],
     decorators: [],
     bounds: rect,
   };
@@ -265,6 +269,52 @@ describe('selected and hovered', () => {
     });
     expect(hovered.fills).toEqual(['#eee']);
     expect(hovered.strokes).toEqual(['#000']);
+  });
+});
+
+describe('terms', () => {
+  // "Statement of G1" at x 0, baseline 40, size 14: "of" used at x 70, 14 wide.
+  const marked: Diagram = {
+    ...diagram,
+    nodes: [
+      { ...node('G1', 0), terms: [{ term: 't_of', occurrence: 0, x: 70, baseline: 40, width: 14, size: 14 }] },
+      node('G2', 5000),
+    ],
+  };
+  const screen = { width: 800, height: 600, dpr: 1 };
+  // What is drawn as a rectangle, but the ground.
+  const underlines = (rects: { style: string }[]) => rects.filter((rect) => rect.style !== palette.ground);
+
+  it('underlines each use 1px in the secondary colour, and the hovered one 2px in the text colour', () => {
+    const plain = recorder();
+    draw(plain.context, marked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, terms: { hovered: null } });
+    // At baseline + 2 screen px, inset 1 unit at both ends, 1 screen px high.
+    expect(underlines(plain.rects)).toEqual([{ style: '#666', x: 71, y: 41, width: 12, height: 0.5 }]);
+
+    const hovered = recorder();
+    draw(hovered.context, marked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, {
+      selected: null,
+      hovered: null,
+      terms: { hovered: { node: 'G1', occurrence: 0 } },
+    });
+    expect(underlines(hovered.rects)).toEqual([{ style: '#000', x: 71, y: 41, width: 12, height: 1 }]);
+  });
+
+  it('draws no underline where only identifiers are drawn', () => {
+    const far = recorder();
+    draw(far.context, marked, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, terms: { hovered: null } });
+    expect(underlines(far.rects)).toEqual([]);
+  });
+
+  it('finds a use on its stretch of the line, and none where the text is too small to read', () => {
+    const viewport = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(hitTerm(marked, viewport, 75, 35)?.mark.term).toBe('t_of');
+    expect(hitTerm(marked, viewport, 75, 35)?.node).toBe('G1');
+    // Beside it on the line, and above the line box.
+    expect(hitTerm(marked, viewport, 60, 35)).toBeNull();
+    expect(hitTerm(marked, viewport, 75, 20)).toBeNull();
+    // Far out, no use is found.
+    expect(hitTerm(marked, { scale: 0.3, offsetX: 0, offsetY: 0 }, 75 * 0.3, 35 * 0.3)).toBeNull();
   });
 });
 

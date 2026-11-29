@@ -1705,6 +1705,86 @@ fn the_glossary_and_where_statements_use_its_terms() {
 }
 
 #[test]
+fn the_diagram_marks_where_statements_use_terms_in_the_language_shown() {
+    use af_api::contract::TermField;
+    let mut core = core("en");
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    let marks = |core: &mut Core, id: &str| -> Vec<(String, u32)> {
+        let diagram = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+        diagram
+            .diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap_or_else(|| panic!("no node {id}"))
+            .terms
+            .iter()
+            .map(|mark| (mark.term.clone(), mark.occurrence))
+            .collect()
+    };
+    // "This safety case shows … in its ODD, whatever the ODDS of failure.":
+    // the longer term first, and not ODD in ODDS (L3).
+    assert_eq!(
+        marks(&mut core, "G1"),
+        [
+            ("term_safety_case".to_owned(), 0),
+            ("term_odd".to_owned(), 1)
+        ]
+    );
+    // Every mark lies on a statement line of its node.
+    let diagram = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+    for node in &diagram.diagram.nodes {
+        for mark in &node.terms {
+            assert!(
+                node.text.iter().any(|line| line.baseline == mark.baseline
+                    && mark.x >= line.x - 0.01
+                    && mark.x + mark.width <= line.x + line.width + 0.01),
+                "{mark:?} is on no line of {}",
+                node.id
+            );
+        }
+    }
+    // In Japanese the statement is another text, with other uses.
+    core.set_language("ja");
+    assert_eq!(marks(&mut core, "G2"), [("term_kiken".to_owned(), 0)]);
+    // A term's text changed: the diagram is marked again.
+    core.set_language("en");
+    assert!(matches!(
+        core.set_term_text("term_odd", TermField::Text, "ODDS"),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        marks(&mut core, "G1"),
+        [
+            ("term_safety_case".to_owned(), 0),
+            ("term_odd".to_owned(), 1)
+        ]
+    );
+    let diagram = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+    let odd = diagram
+        .diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == "G1")
+        .and_then(|node| node.terms.get(1))
+        .cloned();
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    let diagram = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+    let before = diagram
+        .diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == "G1")
+        .and_then(|node| node.terms.get(1))
+        .cloned();
+    assert_ne!(
+        odd.map(|mark| mark.width),
+        before.map(|mark| mark.width),
+        "ODDS is wider than ODD"
+    );
+}
+
+#[test]
 fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
     use af_api::contract::{GlossaryUseKind, TermField};
     let mut core = core("en");

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { DiagramCanvas, ZOOM_STEP } from './canvas/DiagramCanvas';
+import { DiagramCanvas, ZOOM_STEP, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Removal, TextField, TextStyle } from './core/Core';
@@ -12,6 +12,7 @@ import { ProblemsPanel } from './ProblemsPanel';
 import { RecoveryDialog } from './RecoveryDialog';
 import { UnsavedDialog } from './UnsavedDialog';
 import {
+  AnchoredTooltip,
   Button,
   ChevronDown,
   ChevronUp,
@@ -43,8 +44,9 @@ import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useDetails, useDocument, useGlossary, type DocumentState, type EditShown } from './useDocument';
-import { GlossaryPanel, type GlossaryActions, type GlossaryMode } from './GlossaryPanel';
+import { useDetails, useDocument, useGlossary, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
+import { definitionOf, hasTerms, statementTerms } from './terms';
 import { Welcome } from './Welcome';
 import { ZoomBar } from './ZoomBar';
 
@@ -54,6 +56,10 @@ import { ZoomBar } from './ZoomBar';
 
 /** The Case Explorer's row for the file itself, above its packages. */
 const FILE_ROW = ':file';
+// How long the pointer rests on a use of a term before its definition shows
+// (L5): chosen in the spike over DATUM's 600 ms, since the definition is what
+// pointing at a term is for.
+const TERM_DELAY_MS = 300;
 /** The menu item that removes the node; the others are the kinds to add. */
 const REMOVE = 'remove';
 /** Remove an ACP of the line, by its Claim's SACM id. */
@@ -216,6 +222,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const glossary = useGlossary(core, diagram);
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
+  const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
+  // Where the statements use its terms: Element Properties lists the
+  // selected element's (L6), and the canvas underlines them (L5).
+  const termUses = useTermUses(core, diagram);
+  // The use of a term the pointer is on, whose definition shows; and one
+  // just clicked, whose definition does not show again until the pointer
+  // has left it.
+  const [termPointed, setTermPointed] = useState<TermPointed | null>(null);
+  const termClicked = useRef<string | null>(null);
   // The case has changes that are not saved: the title and the status bar say so.
   const modified = diagram !== null && (history?.modified ?? false);
 
@@ -878,6 +893,32 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;
   const problemsTitle = problemCount > 0 ? t('problemsCount', { count: problemCount }) : t('problems');
+  // A term opened (L5, L6): shown in the Glossary tab, which opens if it is
+  // hidden. From the canvas its node is selected too and the focus stays
+  // there; from Element Properties the focus goes to the term.
+  const openTerm = (term: string, from: { node?: string; focus: boolean }) => {
+    if (from.node) setSelected(from.node);
+    setGlossaryMode('terms');
+    setGlossarySelected(term);
+    setGlossaryReveal((before) => ({ term, focus: from.focus, seq: (before?.seq ?? 0) + 1 }));
+    workspace.current?.showView('glossary');
+  };
+  const termKey = (pointed: TermPointed) => `${pointed.node}:${pointed.occurrence}`;
+  const pointTerm = (pointed: TermPointed | null) => {
+    if (pointed && termClicked.current === termKey(pointed)) return;
+    termClicked.current = null;
+    setTermPointed(pointed);
+  };
+  const clickTerm = (pointed: TermPointed) => {
+    termClicked.current = termKey(pointed);
+    setTermPointed(null);
+    openTerm(pointed.term, { node: pointed.node, focus: false });
+  };
+  const pointedTerm = termPointed ? glossary?.packages.flatMap((entry) => entry.terms).find((each) => each.id === termPointed.term) : undefined;
+  const selectedTerms = {
+    terms: hasTerms(glossary) && details?.type === 'element' ? statementTerms(termUses, glossary, details.element.id) : null,
+    onOpen: (term: string) => openTerm(term, { focus: true }),
+  };
   const showing = measure?.docks.flatMap((dock) => dock.views.filter((item) => item.shown).map((item) => item.id)) ?? [];
   const setPanels = (ids: string[]) => {
     const change = panelNames.find((panel) => ids.includes(panel.id) !== showing.includes(panel.id));
@@ -1145,7 +1186,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               nameInText: t('elementPropertiesInText'),
               min: 14,
               icons: { hide: <PanelRightClose />, show: <PanelRightOpen /> },
-              views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} /> }],
+              views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} /> }],
             }}
             bottom={{
               // Problems and the Glossary, as tabs; the dock's own name is
@@ -1196,6 +1237,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       selected={glossarySelected}
                       onSelect={setGlossarySelected}
                       actions={glossaryActions}
+                      reveal={glossaryReveal}
                     />
                   ),
                 },
@@ -1222,8 +1264,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onMoveCancel={() => setMoving(null)}
               onDragStart={(id) => startMove(id, true)}
               onDragEnd={endDrag}
+              onTermHover={pointTerm}
+              onTermClick={clickTerm}
             />
           </Workspace>
+        )}
+        {hasFile && (
+          <AnchoredTooltip anchor={termPointed?.box ?? null} subject={termPointed && pointedTerm ? termKey(termPointed) : null} delay={TERM_DELAY_MS} data-testid="term-definition">
+            {pointedTerm ? (definitionOf(pointedTerm) ?? t('termNoDefinition')) : null}
+          </AnchoredTooltip>
         )}
         {hasFile && (
           // Beside the canvas, not in it: the menu's keys must not reach the canvas.

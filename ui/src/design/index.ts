@@ -50,6 +50,8 @@ export type {
   WorkspaceMeasure,
 } from '@datum-ui/react';
 export { watchCanvasStyle, type CanvasStyle } from '@datum-ui/charts';
+// Until DATUM has a tooltip anchored at a rectangle: its stand-in.
+export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 export {
   ChevronDown,
   ChevronLeft,
