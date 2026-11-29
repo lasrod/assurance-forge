@@ -162,14 +162,31 @@ pub struct Node {
     pub undeveloped: bool,
     /// The GSN identifier (T1).
     pub identifier: String,
-    /// The name (T2).
+    /// The name drawn (T2): a term context's term's while it has none of
+    /// its own (T4).
     pub name: Option<String>,
-    /// The statement (T3).
+    /// The statement drawn (T3): a term context's term's definition while
+    /// it has none of its own (T4).
     pub statement: Option<String>,
+    /// A term context (T4): the term it names, and which of the texts drawn
+    /// are the term's; `None` for any other node.
+    pub term: Option<TermContext>,
     /// In a package's diagram, the other argument package a node drawn
     /// there belongs to (A6 of the ACP plan); `None` for a node of the
     /// package shown, and in the whole case.
     pub elsewhere: Option<Elsewhere>,
+}
+
+/// A term context (T4): a Context that names one term of the glossary.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TermContext {
+    /// The SACM id of the `Term` or `Expression`.
+    pub term: String,
+    /// The name drawn is the term's: the context has none of its own.
+    pub name: bool,
+    /// The statement drawn is the term's definition: the context has none
+    /// of its own.
+    pub statement: bool,
 }
 
 /// The argument package a node of another package's diagram belongs to.
@@ -895,6 +912,37 @@ fn node(
         builder.finding(Code::StructureNotDrawn, id, None);
     }
 
+    let mut name = element
+        .name()
+        .and_then(|name| name.content())
+        .map(str::to_owned);
+    let mut statement = element
+        .descriptions()
+        .next()
+        .and_then(|description| description.content())
+        .and_then(|content| af_terms::text::in_language(document, content.values(), language))
+        .map(str::to_owned);
+    // T4: each text the context has none of is the term's, read now.
+    let term = (kind == NodeKind::Context)
+        .then(|| context_term(document, element, language))
+        .flatten()
+        .map(|term| {
+            let blank = |text: &Option<String>| text.as_deref().is_none_or(|t| t.trim().is_empty());
+            let own_name = !blank(&name);
+            let own_statement = !blank(&statement);
+            if !own_name {
+                name = Some(term.label().to_owned());
+            }
+            if !own_statement {
+                statement = term.definition.clone();
+            }
+            TermContext {
+                term: term.id,
+                name: !own_name,
+                statement: !own_statement,
+            }
+        });
+
     builder.nodes.push(Node {
         id: id.to_owned(),
         elsewhere: None,
@@ -904,17 +952,31 @@ fn node(
             .filter(|identifier| !identifier.is_empty())
             .unwrap_or(id)
             .to_owned(),
-        name: element
-            .name()
-            .and_then(|name| name.content())
-            .map(str::to_owned),
-        statement: element
-            .descriptions()
-            .next()
-            .and_then(|description| description.content())
-            .and_then(|content| af_terms::text::in_language(document, content.values(), language))
-            .map(str::to_owned),
+        name,
+        statement,
+        term,
     });
+}
+
+/// T4: the term an `ArtifactReference` drawn as a Context names, when it
+/// names exactly one element, by id and with no `href`, and that element is
+/// a `Term` or an `Expression` of the document.
+fn context_term(
+    document: &Document,
+    element: SacmElement<'_>,
+    language: &str,
+) -> Option<af_terms::Term> {
+    if element.kind() != SacmKind::ArtifactReference
+        || !element
+            .hrefs(ReferenceEnd::ReferencedArtifactElement)
+            .is_empty()
+    {
+        return None;
+    }
+    let [referenced] = element.references(ReferenceEnd::ReferencedArtifactElement) else {
+        return None;
+    };
+    af_terms::term(document, document.get(referenced.as_str())?, language)
 }
 
 /// R2 to R11: the kind from the element's class, declaration and reach.

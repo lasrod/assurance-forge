@@ -78,10 +78,10 @@ test('Element Properties lists the terms a statement uses, each once, with its d
   const entries = terms(page).locator('.af-term');
   await expect(entries).toHaveCount(2);
   await expect(entries.nth(0).locator('dt')).toHaveText(/^hazard\s*Hazard$/);
-  await expect(entries.nth(0).locator('dd')).toHaveText('A potential source of harm.');
+  await expect(entries.nth(0).locator('.af-term-definition')).toHaveText('A potential source of harm.');
   // An expression with no name and no definition says so.
   await expect(entries.nth(1).locator('dt')).toHaveText('ISO 26262');
-  await expect(entries.nth(1).locator('dd')).toHaveText('No definition');
+  await expect(entries.nth(1).locator('.af-term-definition')).toHaveText('No definition');
   // G1 uses "safety case" and ODD, not ODD in ODDS.
   await select(page, 'G1');
   await expect(terms(page).locator('dt .datum-reference')).toHaveText(['safety case', 'ODD']);
@@ -226,7 +226,7 @@ test('in Japanese, the list and the definition are in Japanese', async ({ page }
   await select(page, 'G2');
   await expect(page.getByText('説明に使われている用語')).toBeVisible();
   await expect(terms(page).locator('dt .datum-reference')).toHaveText(['危険源']);
-  await expect(terms(page).locator('dd')).toHaveText(['危害を引き起こす潜在的な源。']);
+  await expect(terms(page).locator('.af-term-definition')).toHaveText(['危害を引き起こす潜在的な源。']);
   const kiken = await onTerm(page, 'G2', 'term_kiken');
   await page.mouse.move(kiken.x, kiken.y);
   await expect(definition(page)).toHaveText('危害を引き起こす潜在的な源。');

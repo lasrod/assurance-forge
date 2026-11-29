@@ -1952,3 +1952,131 @@ fn a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves() {
     assert_eq!(core.revision(), revision);
     assert!(matches!(core.write(), WriteResult::Written { .. }));
 }
+
+#[test]
+fn a_term_is_added_as_context_as_one_undo_step_and_drawn_with_the_term() {
+    use af_api::contract::{ElementTerm, TermContextOf, TermField, WriteResult};
+    let mut core = core("en");
+    assert_eq!(
+        core.add_term_context("G1", "term_odd", 0),
+        EditResult::Refused {
+            code: "AF-EDIT-007".to_owned()
+        }
+    );
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    // The sample's own: C1, of the hazard, on G2.
+    let g2 = core.element("G2").unwrap_or_else(|| panic!("G2"));
+    assert_eq!(
+        g2.term_contexts,
+        [TermContextOf {
+            term: "term_hazard".to_owned(),
+            context: "C1".to_owned(),
+            identifier: "C1".to_owned(),
+        }]
+    );
+    assert_eq!(g2.term_context_refusal, None);
+    let c1 = core.element("C1").unwrap_or_else(|| panic!("C1"));
+    // Its own texts are empty; it is drawn with the term's.
+    assert_eq!((c1.name, c1.statement), (None, None));
+    assert_eq!(
+        c1.term,
+        Some(ElementTerm {
+            id: "term_hazard".to_owned(),
+            name: "Hazard".to_owned(),
+            definition: Some("A potential source of harm.".to_owned()),
+        })
+    );
+    assert_eq!(c1.term_context_refusal.as_deref(), Some("AF-EDIT-001"));
+
+    // Asked at another revision, refused.
+    assert_eq!(
+        core.add_term_context("G1", "term_odd", 0),
+        EditResult::Refused {
+            code: "AF-EDIT-009".to_owned()
+        }
+    );
+    let EditResult::Applied {
+        element: Some(context),
+        revision,
+        ..
+    } = core.add_term_context("G1", "term_odd", 1)
+    else {
+        panic!("not added");
+    };
+    assert_eq!(revision, 2);
+    let lines = |core: &mut Core| -> Vec<String> {
+        let diagram = core.diagram().unwrap_or_else(|| panic!("open"));
+        diagram
+            .diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == context)
+            .unwrap_or_else(|| panic!("the context is drawn"))
+            .text
+            .iter()
+            .map(|line| line.text.clone())
+            .collect()
+    };
+    let drawn = lines(&mut core).join(" ");
+    assert!(drawn.starts_with("C2 Operational design domain"), "{drawn}");
+    assert!(drawn.contains("designed to operate"), "{drawn}");
+    let g1 = core.element("G1").unwrap_or_else(|| panic!("G1"));
+    assert_eq!(g1.term_contexts.len(), 1);
+    assert_eq!(g1.term_contexts[0].identifier, "C2");
+    // Once is enough.
+    assert_eq!(
+        core.add_term_context("G1", "term_odd", 2),
+        EditResult::Refused {
+            code: "AF-EDIT-047".to_owned()
+        }
+    );
+
+    // The term redefined, and in Japanese: the context shows it as it is.
+    assert!(matches!(
+        core.set_term_text("term_odd", TermField::Definition, "Where it runs."),
+        EditResult::Applied { .. }
+    ));
+    assert!(lines(&mut core).join(" ").contains("Where it runs."));
+    core.set_language("ja");
+    assert!(lines(&mut core).join(" ").contains("システムが動作"));
+    core.set_language("en");
+
+    // L9: the term is used by the context, and not removed while it is.
+    let uses = core
+        .glossary_uses("term_odd")
+        .unwrap_or_else(|| panic!("open"));
+    assert!(
+        uses.uses
+            .iter()
+            .any(|one| one.element == context && one.label == "C2")
+    );
+    assert!(matches!(
+        core.remove_term("term_odd"),
+        EditResult::Refused { ref code } if code == "AF-TERM-009"
+    ));
+
+    // Saved and opened again, it is a term context still.
+    let WriteResult::Written { xmi, .. } = core.write() else {
+        panic!("not written");
+    };
+    let mut again = self::core("en");
+    again.open(xmi.as_bytes());
+    assert_eq!(
+        again
+            .element(&context)
+            .and_then(|details| details.term)
+            .map(|term| term.id),
+        Some("term_odd".to_owned())
+    );
+
+    // One undo step each: the definition, then the context.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&context).is_none());
+    assert!(
+        core.element("G1")
+            .is_some_and(|g1| g1.term_contexts.is_empty())
+    );
+    assert!(matches!(core.redo(), EditResult::Applied { .. }));
+    assert!(core.element(&context).is_some());
+}

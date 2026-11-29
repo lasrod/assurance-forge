@@ -128,7 +128,11 @@ pub struct ElementDetails {
     /// is out of date.
     pub supported: bool,
     pub identifier: String,
+    /// Its own name: null for a term context that has none, which is drawn
+    /// with its term's (T4).
     pub name: Option<String>,
+    /// Its own statement: null for a term context that has none, which is
+    /// drawn with its term's definition (T4).
     pub statement: Option<String>,
     /// The view's codes about this element.
     pub codes: Vec<ViewCode>,
@@ -137,6 +141,43 @@ pub struct ElementDetails {
     /// A confidence Claim an ACP shows as its description (R17): it is not
     /// drawn as a node, and its text is the ACP's.
     pub acp_description: bool,
+    /// A term context (T4): the term it names, and the texts it is drawn
+    /// with while it has none of its own; null for any other node.
+    pub term: Option<ElementTerm>,
+    /// Why no term can be added as its context (W44): `AF-EDIT-001`, a leaf;
+    /// `AF-EDIT-002`, a node whose GSN type is not known; `AF-EDIT-005`, no
+    /// argument package to hold it. Null when one can.
+    pub term_context_refusal: Option<String>,
+    /// Its term contexts (T4), in the order of its lines.
+    pub term_contexts: Vec<TermContextOf>,
+}
+
+/// The term a term context names (T4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ElementTerm {
+    /// The SACM id of the `Term` or `Expression`.
+    pub id: String,
+    /// What it is drawn with while it has no name of its own: the term's
+    /// name, or its value when it has none.
+    pub name: String,
+    /// What it is drawn with while it has no statement of its own: the
+    /// term's definition in the interface language, or null.
+    pub definition: Option<String>,
+}
+
+/// A term context of a node (T4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TermContextOf {
+    /// The SACM id of the term.
+    pub term: String,
+    /// The SACM id of the context.
+    pub context: String,
+    /// The context's GSN identifier (T1).
+    pub identifier: String,
 }
 
 /// What the details panel shows for a relationship: one the diagram draws an
@@ -1183,6 +1224,8 @@ pub fn typescript() -> String {
         ArgumentValue::decl(&cfg),
         DiagramAt::decl(&cfg),
         ElementDetails::decl(&cfg),
+        ElementTerm::decl(&cfg),
+        TermContextOf::decl(&cfg),
         RelationshipDetails::decl(&cfg),
         RelationshipEnd::decl(&cfg),
         ViewCode::decl(&cfg),

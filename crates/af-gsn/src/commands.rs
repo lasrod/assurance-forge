@@ -41,6 +41,7 @@ mod remove_line;
 mod renumber;
 mod repair;
 mod repairs;
+mod term_context;
 pub use acp::{
     ACP_KINDS, ACP_PREFIX, AcpChoices, AcpGoal, AcpKind, acp_choices, acp_node_refusal, add_acp,
     link_acp,
@@ -56,6 +57,7 @@ pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, re
 pub use renumber::{Renumbered, renumber, renumbering};
 pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
 pub use repairs::{Repair, repairs};
+pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
 /// what an ACP goes on (W33), and what a line's removal takes (W37).
@@ -179,6 +181,12 @@ pub enum Refusal {
     /// AF-EDIT-044: the one relationship above the Strategy is evidence, or
     /// an inference with a reasoning of its own (W39).
     NotAPlainInferenceAbove,
+    /// AF-EDIT-046: the id is of no `Term` or `Expression` of the document
+    /// (W44).
+    NotATerm,
+    /// AF-EDIT-047: a term context of the term is already joined to the
+    /// node (W44).
+    AlreadyTermContext,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -228,6 +236,8 @@ impl Refusal {
             Refusal::NotOnlyGoalsBelow => "AF-EDIT-042",
             Refusal::AlreadyReasoning => "AF-EDIT-043",
             Refusal::NotAPlainInferenceAbove => "AF-EDIT-044",
+            Refusal::NotATerm => "AF-EDIT-046",
+            Refusal::AlreadyTermContext => "AF-EDIT-047",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

@@ -16,6 +16,18 @@ use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd
 pub mod edit;
 pub mod text;
 
+impl Term {
+    /// What the term is called where a title is shown, as a term context
+    /// shows it (T4): its name, or its value when it has none or a name of
+    /// spaces only.
+    pub fn label(&self) -> &str {
+        self.name
+            .as_deref()
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or(&self.value)
+    }
+}
+
 /// The case's glossary: its terminology packages in document order, each
 /// with its terms (L1).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -129,36 +141,8 @@ fn held_by(
                     .count(),
             });
         }
-        let kind = match element.kind() {
-            SacmKind::Term => Some(TermKind::Term),
-            SacmKind::Expression => Some(TermKind::Expression),
-            _ => None,
-        };
-        if let (Some(kind), Some(value)) = (kind, element.value()) {
-            terms.push(Term {
-                id: element.id().as_str().to_owned(),
-                kind,
-                name: name(element),
-                value: value.to_owned(),
-                definition: element
-                    .descriptions()
-                    .next()
-                    .and_then(|description| description.content())
-                    .and_then(|content| text::in_language(document, content.values(), language))
-                    .map(str::to_owned),
-                categories: element
-                    .references(ReferenceEnd::Category)
-                    .iter()
-                    .map(|category| CategoryName {
-                        id: category.as_str().to_owned(),
-                        name: document
-                            .get(category.as_str())
-                            .and_then(name)
-                            .unwrap_or_else(|| category.as_str().to_owned()),
-                    })
-                    .collect(),
-                source: element.external_reference().map(str::to_owned),
-            });
+        if let Some(term) = term(document, element, language) {
+            terms.push(term);
         }
         if element.kind().is_a(AbstractClass::TerminologyElement) {
             let mut inner: Vec<SacmElement<'_>> = element.children().collect();
@@ -167,6 +151,41 @@ fn held_by(
         }
     }
     (terms, categories)
+}
+
+/// `element` as a term (L2), its definition in `language`; `None` when it is
+/// no `Term` or `Expression`, or has no `value`. The glossary and a term
+/// context (T4) read a term by this one function.
+pub fn term(document: &Document, element: SacmElement<'_>, language: &str) -> Option<Term> {
+    let kind = match element.kind() {
+        SacmKind::Term => TermKind::Term,
+        SacmKind::Expression => TermKind::Expression,
+        _ => return None,
+    };
+    Some(Term {
+        id: element.id().as_str().to_owned(),
+        kind,
+        name: name(element),
+        value: element.value()?.to_owned(),
+        definition: element
+            .descriptions()
+            .next()
+            .and_then(|description| description.content())
+            .and_then(|content| text::in_language(document, content.values(), language))
+            .map(str::to_owned),
+        categories: element
+            .references(ReferenceEnd::Category)
+            .iter()
+            .map(|category| CategoryName {
+                id: category.as_str().to_owned(),
+                name: document
+                    .get(category.as_str())
+                    .and_then(name)
+                    .unwrap_or_else(|| category.as_str().to_owned()),
+            })
+            .collect(),
+        source: element.external_reference().map(str::to_owned),
+    })
 }
 
 /// A terminology package: a `TerminologyPackage`, or its interface or

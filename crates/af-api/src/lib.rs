@@ -295,9 +295,36 @@ impl Core {
                 .iter()
                 .any(|edge| edge.kind == view::EdgeKind::SupportedBy && edge.from == id),
             identifier: node.identifier.clone(),
-            name: node.name.clone(),
-            statement: node.statement.clone(),
+            name: node
+                .name
+                .clone()
+                .filter(|_| !node.term.as_ref().is_some_and(|term| term.name)),
+            statement: node
+                .statement
+                .clone()
+                .filter(|_| !node.term.as_ref().is_some_and(|term| term.statement)),
             codes: codes(view, id),
+            term: node.term.as_ref().and_then(|of| {
+                let document = open.session.document();
+                let term = af_terms::term(document, document.get(&of.term)?, &self.language)?;
+                Some(contract::ElementTerm {
+                    name: term.label().to_owned(),
+                    id: term.id,
+                    definition: term.definition,
+                })
+            }),
+            term_context_refusal: commands::term_context_refusal(open.session.document(), view, id)
+                .map(|refusal| refusal.code().to_owned()),
+            term_contexts: commands::term_contexts(view, id)
+                .into_iter()
+                .filter_map(|context| {
+                    Some(contract::TermContextOf {
+                        term: context.term.as_ref()?.term.clone(),
+                        context: context.id.clone(),
+                        identifier: context.identifier.clone(),
+                    })
+                })
+                .collect(),
         })
     }
 
@@ -1003,6 +1030,23 @@ impl Core {
         }
         match open.session.repair_join(&open.view, id, relationship) {
             Ok((_, record)) => self.changed(&record, Some(id.to_owned())),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Adds the term `term` as context of the node `node` (W44), as asked
+    /// at `revision`: asked at another, it is refused (AF-EDIT-009). The new
+    /// context is the element answered.
+    pub fn add_term_context(&mut self, node: &str, term: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.add_term_context(&open.view, node, term) {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),
         }

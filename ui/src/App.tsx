@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { DiagramCanvas, ZOOM_STEP, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
+import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Removal, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
 import { boundsOf, edgeKey, findEdge } from './canvas/draw';
@@ -919,6 +920,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const selectedTerms = {
     terms: hasTerms(glossary) && details?.type === 'element' ? statementTerms(termUses, glossary, details.element.id) : null,
     onOpen: (term: string) => openTerm(term, { focus: true }),
+    // The node stays selected, so the next term can be added; the Context
+    // is brought into view.
+    onAdd: (term: string): Promise<TextOutcome> =>
+      details?.type === 'element'
+        ? doc.addTermContext(details.element.id, term, details.revision, details.element.kind, (before, next, anchor, added) =>
+            followEdit(before, next, anchor, added, true),
+          )
+        : Promise.resolve('refused'),
+    onShowContext: (id: string) => selectAndShow(id),
   };
   const showing = measure?.docks.flatMap((dock) => dock.views.filter((item) => item.shown).map((item) => item.id)) ?? [];
   const setPanels = (ids: string[]) => {

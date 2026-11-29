@@ -274,6 +274,13 @@ export interface Core {
    */
   setUndeveloped(id: string, undeveloped: boolean, revision: number): Promise<EditResult>;
   /**
+   * Adds the term with SACM id `term` as context of the node `node` (W44),
+   * as asked at `revision`; the new context is the element answered.
+   * Refused as a Context is there (AF-EDIT-001, 002, 005), for no term
+   * (AF-EDIT-046), and when it is a context of the node already (AF-EDIT-047).
+   */
+  addTermContext(node: string, term: string, revision: number): Promise<EditResult>;
+  /**
    * Joins the node with this SACM id by context in place of the support
    * line `relationship` draws, as a problem of `revision` offered: refused
    * (AF-EDIT-009) when the document has changed since.

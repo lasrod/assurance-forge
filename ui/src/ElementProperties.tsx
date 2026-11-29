@@ -3,9 +3,13 @@
 // name and description are edited here; each change is a command of the core.
 // The terms its description uses are listed, each opening the term in the
 // Glossary (L6): the keyboard's way to them, where the canvas underlines them.
+// Each can be added as a Context of the element (L7), or shows the Context it
+// is already.
 
+import { useEffect, useRef, useState } from 'react';
 import type { DiagramEdge, EdgeKind, ElementDetails, GlossaryTerm, NodeKind, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
-import { Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
+import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
+import { refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import type { MessageKey } from './i18n/messages';
 import { TextProperty } from './TextProperty';
@@ -79,14 +83,50 @@ export interface TermsShown {
   terms: GlossaryTerm[] | null;
   /** Shows the term in the Glossary tab, its row focused. */
   onOpen: (term: string) => void;
+  /** Adds the term as context of the element shown; answers what the core made of it. */
+  onAdd: (term: string) => Promise<TextOutcome>;
+  /** Selects the node, a term's context, and brings it into view. */
+  onShowContext: (id: string) => void;
 }
 
 /**
  * The terms the statement uses (L6), each once in the order it first uses
  * them: the term as it is written, as a link to it in the Glossary; its name
- * when that differs; and its whole definition.
+ * when that differs; its whole definition; and the Context it is of the
+ * element, or Add as Context (L7). A leaf takes no context, so it offers
+ * none; where a Context cannot go for another reason, the button says why.
  */
-function TermsSection({ terms, onOpen, t }: TermsShown & { terms: GlossaryTerm[]; t: T }) {
+function TermsSection({
+  terms,
+  onOpen,
+  onAdd,
+  onShowContext,
+  details,
+  t,
+}: TermsShown & { terms: GlossaryTerm[]; details: ElementDetails; t: T }) {
+  const list = useRef<HTMLDListElement>(null);
+  // The term just added, and the node it was added to: its Context's link
+  // takes the focus from the button it replaces, so the keyboard is not left
+  // on nothing. Another node shown meanwhile is not that node.
+  const [added, setAdded] = useState<{ node: string; term: string } | null>(null);
+  const contextOf = (term: string) => details.termContexts.find((context) => context.term === term);
+  const addedContext = added === null || added.node !== details.id ? undefined : contextOf(added.term);
+  useEffect(() => {
+    if (added && added.node !== details.id) setAdded(null);
+  }, [added, details.id]);
+  useEffect(() => {
+    if (!addedContext) return;
+    list.current?.querySelector<HTMLElement>(`[data-term="${CSS.escape(addedContext.term)}"] [data-testid="term-context"]`)?.focus();
+    setAdded(null);
+  }, [addedContext]);
+  const refusal = details.termContextRefusal;
+  const offered = !details.acpDescription && refusal !== 'AF-EDIT-001';
+  const add = (term: GlossaryTerm) => {
+    const node = details.id;
+    void onAdd(term.id).then((outcome) => {
+      if (outcome === 'applied') setAdded({ node, term: term.id });
+    });
+  };
   return (
     <Section title={t('sectionTerms')}>
       {terms.length === 0 ? (
@@ -94,10 +134,12 @@ function TermsSection({ terms, onOpen, t }: TermsShown & { terms: GlossaryTerm[]
           {t('termsNone')}
         </p>
       ) : (
-        <dl className="af-terms" data-testid="element-terms">
+        <dl className="af-terms" data-testid="element-terms" ref={list}>
           {terms.map((term) => {
             const name = term.name && term.name !== term.value ? term.name : null;
             const definition = definitionOf(term);
+            const context = contextOf(term.id);
+            const why = `term-context-why-${term.id}`;
             return (
               <div className="af-term" key={term.id} data-term={term.id}>
                 <dt>
@@ -109,6 +151,40 @@ function TermsSection({ terms, onOpen, t }: TermsShown & { terms: GlossaryTerm[]
                 <dd className="af-term-definition" data-none={definition ? undefined : ''}>
                   {definition ?? t('termNoDefinition')}
                 </dd>
+                {context ? (
+                  <dd className="af-term-context">
+                    <ReferenceLink
+                      mono
+                      aria-label={t('termIsContextLabel', { term: term.value, identifier: context.identifier })}
+                      onClick={() => onShowContext(context.context)}
+                      data-testid="term-context"
+                    >
+                      {t('termIsContext', { identifier: context.identifier })}
+                    </ReferenceLink>
+                  </dd>
+                ) : (
+                  offered && (
+                    <dd className="af-term-context">
+                      <Button
+                        variant="ghost"
+                        unavailable={refusal !== null}
+                        aria-label={t('termAddAsContextLabel', { term: term.value, identifier: details.identifier })}
+                        aria-describedby={refusal !== null ? why : undefined}
+                        onClick={() => {
+                          if (refusal === null) add(term);
+                        }}
+                        data-testid="term-add-context"
+                      >
+                        {t('termAddAsContext')}
+                      </Button>
+                      {refusal !== null && (
+                        <span className="datum-meta" id={why}>
+                          {refusalText(refusal, details.kind, t)}
+                        </span>
+                      )}
+                    </dd>
+                  )
+                )}
               </div>
             );
           })}
@@ -135,6 +211,7 @@ function ElementSection({
   terms: TermsShown;
 }) {
   const set = (field: TextField) => (text: string) => onText(details.id, field, text, details.kind);
+  const term = details.term;
   return (
     <div data-testid="element-properties">
       <Section title={t('sectionElement')}>
@@ -151,21 +228,34 @@ function ElementSection({
             mono
             data-testid="element-identifier"
           />
+          {/* A term context (T4): the term it names. While a text of its
+              own is empty, the term's is drawn, and the field shows it. */}
+          {term && (
+            <div className="af-text-property" data-testid="element-term">
+              <span className="af-text-label">{t('propertyTerm')}</span>
+              <p className="af-text-value">
+                <ReferenceLink onClick={() => terms.onOpen(term.id)}>{term.name}</ReferenceLink>
+              </p>
+            </div>
+          )}
           <TextProperty
             label={t('propertyName')}
             value={details.name ?? ''}
             onCommit={set('name')}
-            hint={t('fieldHint')}
+            hint={term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
+            placeholder={term?.name}
             data-testid="element-name"
           />
           <TextProperty
             label={t('propertyStatement')}
             value={details.statement ?? ''}
             onCommit={set('statement')}
-            hint={t('statementHint', { apply: applyShortcut() })}
+            hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
+            placeholder={term?.definition ?? undefined}
             multiline
             data-testid="element-statement"
           />
+          {term && <p className="datum-meta af-term-context-hint">{t('termContextHint')}</p>}
           {/* Only a Goal is undeveloped. One that is supported cannot be
               marked, and says why; a mark the file left on one is cleared. */}
           {details.kind === 'goal' && !details.acpDescription && details.undevelopedRefusal !== 'AF-EDIT-021' && (
@@ -198,7 +288,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {terms.terms && <TermsSection terms={terms.terms} onOpen={terms.onOpen} t={t} />}
+      {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
     </div>
   );
 }

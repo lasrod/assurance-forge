@@ -80,6 +80,8 @@ pub enum Command {
         element: String,
         relationship: String,
     },
+    /// Add the term `term` as context of the node `node` (W44).
+    AddTermContext { node: String, term: String },
     /// Challenge the node, or the line of the relationship, `at` with a new
     /// element of `kind`.
     Challenge {
@@ -455,6 +457,29 @@ impl Session {
         };
         let record = self.made(before, command, &repaired.mutation);
         Ok((repaired, record))
+    }
+
+    /// Adds the term `term` as context of the node `node` (W44), as one
+    /// command.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_term_context`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn add_term_context(
+        &mut self,
+        view: &View,
+        node: &str,
+        term: &str,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::add_term_context(&mut self.document, view, node, term)?;
+        let command = Command::AddTermContext {
+            node: node.to_owned(),
+            term: term.to_owned(),
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
     }
 
     /// Challenges `at` with a new element of `kind`, a Goal or a Solution
