@@ -247,6 +247,16 @@ width: number, size: number,
  */
 weight: number, };
 
+export type TermMark = { 
+/**
+ * The term's SACM id.
+ */
+term: string, 
+/**
+ * Which use of the statement, from 0 in text order.
+ */
+occurrence: number, x: number, baseline: number, width: number, size: number, };
+
 export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, };
 
 export type DiagramNode = { 
@@ -258,7 +268,11 @@ id: string,
  * In a package's diagram, the SACM id of the other argument package the
  * node belongs to, whose name its `package` lines show; null otherwise.
  */
-package: string | null, kind: NodeKind, shape: Shape, text: Array<TextLine>, decorators: Array<Decorator>, 
+package: string | null, kind: NodeKind, shape: Shape, text: Array<TextLine>, 
+/**
+ * Where its statement uses terms, in text order.
+ */
+terms: Array<TermMark>, decorators: Array<Decorator>, 
 /**
  * Everything drawn for the node. No two nodes' bounds overlap.
  */

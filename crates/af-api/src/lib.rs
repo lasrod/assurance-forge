@@ -224,12 +224,16 @@ impl Core {
     pub fn diagram_ref(&mut self) -> Option<DiagramAtRef<'_>> {
         let open = self.open.as_mut()?;
         let engine = self.engine.as_mut()?;
+        let language = &self.language;
         let diagram = open.diagram.get_or_insert_with(|| {
             let shown = open
                 .package
                 .as_deref()
                 .and_then(|package| view::of_package(open.session.document(), &open.view, package));
-            convert::diagram(&engine.layout(shown.as_ref().unwrap_or(&open.view)))
+            let view = shown.as_ref().unwrap_or(&open.view);
+            let mut laid = engine.layout(view);
+            mark_terms(engine, open.session.document(), view, language, &mut laid);
+            convert::diagram(&laid)
         });
         Some(DiagramAtRef {
             revision: self.revision,
@@ -1617,6 +1621,45 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
 fn write_refused(code: &str) -> WriteResult {
     WriteResult::Refused {
         code: code.to_owned(),
+    }
+}
+
+/// Marks where the statements of `laid`'s nodes use the glossary's terms
+/// (L5), on the lines `engine` set them on: the canvas's underlines and an
+/// export's, from one geometry.
+fn mark_terms(
+    engine: &Engine,
+    document: &sacm::model::Document,
+    view: &View,
+    language: &str,
+    laid: &mut af_layout::Diagram,
+) {
+    let found = af_terms::glossary(document, language);
+    if found
+        .packages
+        .iter()
+        .all(|package| package.terms.is_empty())
+    {
+        return;
+    }
+    let matcher = af_terms::Matcher::new(&found);
+    let statements: std::collections::HashMap<&str, &str> = view
+        .nodes
+        .iter()
+        .filter_map(|node| Some((node.id.as_str(), node.statement.as_deref()?)))
+        .collect();
+    for node in &mut laid.nodes {
+        let Some(statement) = statements.get(node.id.as_str()) else {
+            continue;
+        };
+        let uses: Vec<(std::ops::Range<usize>, String)> = matcher
+            .find(statement)
+            .into_iter()
+            .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
+            .collect();
+        if !uses.is_empty() {
+            node.terms = engine.term_marks(node, statement, &uses);
+        }
     }
 }
 

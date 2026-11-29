@@ -172,6 +172,18 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                 kind: node_kind(node.kind),
                 shape: shape(node.shape),
                 text: node.text.iter().map(text_line).collect(),
+                terms: node
+                    .terms
+                    .iter()
+                    .map(|mark| crate::contract::TermMark {
+                        term: mark.term.clone(),
+                        occurrence: mark.occurrence,
+                        x: mark.x,
+                        baseline: mark.baseline,
+                        width: mark.width,
+                        size: mark.size,
+                    })
+                    .collect(),
                 decorators: node.decorators.iter().map(decorator).collect(),
                 bounds: rect(node.bounds),
             })

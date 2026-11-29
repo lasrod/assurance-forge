@@ -393,6 +393,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
     };
     DiagramNode {
         id: node.id.clone(),
+        terms: Vec::new(),
         package: node
             .elsewhere
             .as_ref()

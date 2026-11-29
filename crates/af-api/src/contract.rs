@@ -328,6 +328,23 @@ pub struct TextLine {
     pub weight: u16,
 }
 
+/// A stretch of a node's statement that uses a term, on one line (L5): its
+/// underline, and where the pointer finds it. A use that wraps is a mark on
+/// each line, with the same `occurrence`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TermMark {
+    /// The term's SACM id.
+    pub term: String,
+    /// Which use of the statement, from 0 in text order.
+    pub occurrence: u32,
+    pub x: f32,
+    pub baseline: f32,
+    pub width: f32,
+    pub size: f32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -355,6 +372,8 @@ pub struct DiagramNode {
     pub kind: NodeKind,
     pub shape: Shape,
     pub text: Vec<TextLine>,
+    /// Where its statement uses terms, in text order.
+    pub terms: Vec<TermMark>,
     pub decorators: Vec<Decorator>,
     /// Everything drawn for the node. No two nodes' bounds overlap.
     pub bounds: Rect,
@@ -1180,6 +1199,7 @@ pub fn typescript() -> String {
         AcpGoal::decl(&cfg),
         AcpChoices::decl(&cfg),
         TextLine::decl(&cfg),
+        TermMark::decl(&cfg),
         Decorator::decl(&cfg),
         DiagramNode::decl(&cfg),
         EdgeKind::decl(&cfg),

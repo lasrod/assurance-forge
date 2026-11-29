@@ -1296,3 +1296,167 @@ fn a_few_trees_stay_in_one_row() {
     assert!((r1.shape.rect.centre().y - r2.shape.rect.centre().y).abs() < 0.5);
     assert!(r2.bounds.x > r1.bounds.right());
 }
+
+// ===== Terms on the canvas (L5 of the terminology plan) =====
+
+/// The terms sample laid out in `language`, the node `id`, and its statement.
+fn statement_of(language: &str, id: &str) -> (Engine, DiagramNode, String) {
+    let mut engine = engine();
+    let view = sample_view("terms.sacm.xmi", language);
+    let diagram = engine.layout(&view);
+    let statement = view
+        .nodes
+        .iter()
+        .find(|each| each.id == id)
+        .and_then(|each| each.statement.clone())
+        .unwrap_or_else(|| panic!("no statement for {id}"));
+    (engine, node(&diagram, id).clone(), statement)
+}
+
+/// The statement lines of `node`, and where each is in `statement`.
+fn statement_lines<'a>(
+    node: &'a DiagramNode,
+    statement: &str,
+) -> Vec<(&'a af_layout::TextLine, usize)> {
+    let mut cursor = 0;
+    node.text
+        .iter()
+        .filter(|line| line.role == TextRole::Statement)
+        .map(|line| {
+            let at = cursor
+                + statement[cursor..]
+                    .find(line.text.as_str())
+                    .unwrap_or_else(|| panic!("{:?} is not in the statement", line.text));
+            cursor = at + line.text.len();
+            (line, at)
+        })
+        .collect()
+}
+
+#[test]
+fn a_term_is_marked_where_its_line_draws_it() {
+    let (engine, node, statement) = statement_of("en", "G1");
+    // "…safe in its ODD, whatever the ODDS of failure."
+    let start = statement.find("ODD,").unwrap_or_else(|| panic!("no ODD"));
+    let marks = engine.term_marks(
+        &node,
+        &statement,
+        &[(start..start + 3, "term_odd".to_owned())],
+    );
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    let mark = &marks[0];
+    let (line, at) = statement_lines(&node, &statement)
+        .into_iter()
+        .find(|(line, at)| (*at..*at + line.text.len()).contains(&start))
+        .unwrap_or_else(|| panic!("no line holds ODD"));
+    assert_eq!((mark.term.as_str(), mark.occurrence), ("term_odd", 0));
+    assert_eq!((mark.baseline, mark.size), (line.baseline, line.size));
+    let before = engine.measure(&statement[at..start], line.size, Font::Regular);
+    assert!(
+        (mark.x - (line.x + before)).abs() < 0.01,
+        "{mark:?} {line:?}"
+    );
+    assert!((mark.width - engine.measure("ODD", line.size, Font::Regular)).abs() < 0.01);
+    assert!(mark.x + mark.width <= line.x + line.width + 0.01);
+}
+
+#[test]
+fn a_use_that_wraps_is_a_mark_on_each_line_with_one_occurrence() {
+    let (engine, node, statement) = statement_of("en", "G1");
+    let lines = statement_lines(&node, &statement);
+    assert!(lines.len() >= 2, "the statement must wrap: {lines:?}");
+    // From the last word of the first line to the first word of the second.
+    let (first, first_at) = lines[0];
+    let (second, second_at) = lines[1];
+    let start = first_at + first.text.rfind(' ').map_or(0, |space| space + 1);
+    let end = second_at + second.text.find(' ').unwrap_or(second.text.len());
+    let uses = [
+        (0..4, "term_this".to_owned()),
+        (start..end, "term_wrapped".to_owned()),
+    ];
+    let marks = engine.term_marks(&node, &statement, &uses);
+    let wrapped: Vec<_> = marks
+        .iter()
+        .filter(|mark| mark.term == "term_wrapped")
+        .collect();
+    assert_eq!(wrapped.len(), 2, "{marks:?}");
+    assert!(wrapped.iter().all(|mark| mark.occurrence == 1));
+    assert_eq!(
+        (wrapped[0].baseline, wrapped[1].baseline),
+        (first.baseline, second.baseline)
+    );
+    // It runs to the end of the first line and from the start of the second.
+    assert!((wrapped[0].x + wrapped[0].width - (first.x + first.width)).abs() < 0.01);
+    assert!((wrapped[1].x - second.x).abs() < 0.01);
+    // In text order.
+    assert_eq!(marks[0].term, "term_this");
+}
+
+#[test]
+fn a_latin_term_in_japanese_text_is_marked_where_it_is_drawn() {
+    let (engine, node, statement) = statement_of("ja", "G1");
+    // "この論証は、ODD において…"
+    let start = statement.find("ODD").unwrap_or_else(|| panic!("no ODD"));
+    let marks = engine.term_marks(
+        &node,
+        &statement,
+        &[(start..start + 3, "term_odd".to_owned())],
+    );
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    let (line, at) = statement_lines(&node, &statement)[0];
+    let before = engine.measure(&statement[at..start], line.size, Font::Regular);
+    assert!(
+        (marks[0].x - (line.x + before)).abs() < 0.01,
+        "{marks:?} {line:?}"
+    );
+    assert!(before > 0.0);
+}
+
+#[test]
+fn a_node_with_no_uses_has_no_marks_and_layout_leaves_them_out() {
+    let (engine, node, statement) = statement_of("en", "G1");
+    assert!(node.terms.is_empty(), "layout itself marks nothing");
+    assert!(engine.term_marks(&node, &statement, &[]).is_empty());
+}
+
+#[test]
+fn a_statement_drawn_as_the_name_is_marked_on_the_name_lines() {
+    // A statement that repeats the name is drawn once, as the name (T3).
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="C"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="Every hazard is mitigated"/><description xmi:id="d"><content><value lang="en" content="Every hazard is mitigated"/></content></description></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let view = view(&document, "en");
+    let mut engine = engine();
+    let diagram = engine.layout(&view);
+    let goal = node(&diagram, "g");
+    assert!(
+        goal.text
+            .iter()
+            .all(|line| line.role != TextRole::Statement)
+    );
+    let statement = "Every hazard is mitigated";
+    let marks = engine.term_marks(goal, statement, &[(6..12, "hazard".to_owned())]);
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    let name = goal
+        .text
+        .iter()
+        .find(|line| line.role == TextRole::Name)
+        .unwrap_or_else(|| panic!("no name line"));
+    assert_eq!(marks[0].baseline, name.baseline);
+    let before = engine.measure("Every ", name.size, Font::SemiBold);
+    assert!(
+        (marks[0].x - (name.x + before)).abs() < 0.01,
+        "{marks:?} {name:?}"
+    );
+}

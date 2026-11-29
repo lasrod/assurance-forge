@@ -245,6 +245,61 @@
     }
   }
 
+  /* The terms a statement uses, in Element Properties (L6): each as a link
+     to it in the Glossary, its name when it differs, and its definition. */
+  .af-terms {
+    display: grid;
+    gap: var(--datum-space-8);
+    margin: 0;
+  }
+
+  .af-term dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--datum-space-8);
+  }
+
+  /* The link's text starts where its definition does, its padding outside
+     it, and a long term wraps rather than running past the panel. */
+  .af-term dt > .datum-reference {
+    margin-inline: calc(-1 * var(--datum-control-pad-inline)) 0;
+    min-inline-size: 0;
+    max-inline-size: calc(100% + var(--datum-control-pad-inline));
+    block-size: auto;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .af-term dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-term-definition {
+    white-space: pre-line;
+  }
+
+  .af-term-definition[data-none] {
+    color: var(--datum-text-secondary);
+  }
+
+  /* The definition of a term the pointer is on, on the canvas (L5): DATUM's
+     tooltip surface, placed at the term's stretch of its line. A long one is
+     cut at eight lines: the whole is in Element Properties and the Glossary. */
+  .af-anchored-tooltip {
+    position: fixed;
+    z-index: 50;
+    max-inline-size: min(20rem, calc(100vw - 2 * var(--datum-space-8)));
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    line-clamp: 8;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
   .af-glossary-categories {
     display: flex;
     align-items: center;

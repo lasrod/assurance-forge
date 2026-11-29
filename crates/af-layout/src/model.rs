@@ -231,6 +231,24 @@ pub struct TextLine {
     pub weight: Weight,
 }
 
+/// A stretch of a node's statement that uses a term, on one of its lines
+/// (L5): where its underline is drawn, and where the pointer finds it. A use
+/// that wraps is one mark on each line, with the same `occurrence`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TermMark {
+    /// The term's SACM id.
+    pub term: String,
+    /// Which use of the node's statement, from 0 in text order.
+    pub occurrence: u32,
+    /// Left of the stretch.
+    pub x: f32,
+    /// The line's baseline.
+    pub baseline: f32,
+    pub width: f32,
+    /// The line's text size.
+    pub size: f32,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Decorator {
     /// A hollow diamond, centred below the node.
@@ -254,6 +272,9 @@ pub struct DiagramNode {
     pub kind: NodeKind,
     pub shape: Shape,
     pub text: Vec<TextLine>,
+    /// Where its statement uses terms, in text order: none until
+    /// [`crate::Engine::term_marks`] is asked.
+    pub terms: Vec<TermMark>,
     pub decorators: Vec<Decorator>,
     /// Everything drawn for the node, decorators included. No two nodes'
     /// bounds overlap.

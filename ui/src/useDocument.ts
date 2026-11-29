@@ -32,6 +32,7 @@ import type {
   Removal,
   TextField,
   Glossary,
+  TermUses,
   GlossaryUses,
   TermField,
   TextStyle,
@@ -1251,6 +1252,31 @@ export function useGlossary(core: Core | null, diagram: DiagramAt | null) {
     core.glossary().then(show, () => show(null));
   }, [core, diagram]);
   return glossary;
+}
+
+/**
+ * Where the statements use the glossary's terms (L4), read again whenever the
+ * diagram is: a revision, a change of language or a layout.
+ */
+export function useTermUses(core: Core | null, diagram: DiagramAt | null) {
+  const [uses, setUses] = useState<TermUses | null>(null);
+  const asked = useRef(0);
+  const shown = useRef(0);
+  useEffect(() => {
+    asked.current += 1;
+    const request = asked.current;
+    const show = (next: TermUses | null) => {
+      if (request < shown.current) return;
+      shown.current = request;
+      setUses(next);
+    };
+    if (!core || !diagram) {
+      show(null);
+      return;
+    }
+    core.termUses().then(show, () => show(null));
+  }, [core, diagram]);
+  return uses;
 }
 
 /**

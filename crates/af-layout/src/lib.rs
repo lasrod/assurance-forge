@@ -31,7 +31,7 @@ pub use check::{Report, check};
 pub use layout::{OutlineRow, outline};
 pub use model::{
     AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, Placement, Point,
-    Rect, Shape, ShapeKind, TextLine, TextRole,
+    Rect, Shape, ShapeKind, TermMark, TextLine, TextRole,
 };
 pub use text::{FaceName, Font, FontError, Fonts, Line, Weight};
 
@@ -128,6 +128,61 @@ impl Engine {
     /// it.
     pub fn measure(&self, text: &str, size: f32, font: Font) -> f32 {
         text::Shaper::new(&self.fonts).width(text, size, font)
+    }
+
+    /// Where `node`'s statement, `statement`, uses terms: for each use, the
+    /// bytes of `statement` and the term's id, in text order, one mark on
+    /// each statement line the use is on (L5). The lines are the statement's
+    /// own text, in order, with the spaces at breaks left out, so each is
+    /// found in it after the one before. A statement that repeats the name
+    /// is drawn as the name: its lines are the name's.
+    pub fn term_marks(
+        &self,
+        node: &DiagramNode,
+        statement: &str,
+        uses: &[(std::ops::Range<usize>, String)],
+    ) -> Vec<TermMark> {
+        let shaper = text::Shaper::new(&self.fonts);
+        let (role, font) = if node
+            .text
+            .iter()
+            .any(|line| line.role == TextRole::Statement)
+        {
+            (TextRole::Statement, Font::Regular)
+        } else {
+            (TextRole::Name, Font::SemiBold)
+        };
+        let mut marks = Vec::new();
+        let mut cursor = 0;
+        for line in node.text.iter().filter(|line| line.role == role) {
+            let Some(at) = statement
+                .get(cursor..)
+                .and_then(|rest| rest.find(line.text.as_str()))
+            else {
+                break;
+            };
+            let start = cursor + at;
+            let end = start + line.text.len();
+            cursor = end;
+            for (occurrence, (range, term)) in uses.iter().enumerate() {
+                let from = range.start.max(start);
+                let to = range.end.min(end);
+                if from >= to {
+                    continue;
+                }
+                let before = &line.text[..from - start];
+                let used = &line.text[from - start..to - start];
+                marks.push(TermMark {
+                    term: term.clone(),
+                    occurrence: u32::try_from(occurrence).unwrap_or(u32::MAX),
+                    x: line.x + shaper.width(before, line.size, font),
+                    baseline: line.baseline,
+                    width: shaper.width(used, line.size, font),
+                    size: line.size,
+                });
+            }
+        }
+        marks
     }
 
     /// `text` wrapped to `max_width`, as the diagram wraps it.
