@@ -58,6 +58,7 @@ nav:
     - Desktop shell spike findings: spikes/desktop-shell.md
     - Moving by dragging spike findings: spikes/drag-move.md
     - Moving a challenge spike findings: spikes/challenge-move.md
+    - Terms on the canvas spike findings: spikes/term-canvas.md
   - Standards:
     - SACM to GSN mapping: standards/sacm-gsn-mapping.md
     - GSN metamodel gaps: standards/sacm-gsn-metamodel-gaps.md

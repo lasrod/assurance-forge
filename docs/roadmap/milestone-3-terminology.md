@@ -81,7 +81,7 @@ Read on 28 November 2026 from SACM 2.3 clauses 8.4, 10 and 11.9, and libSACM
 | L2 | A term is shown as: its **name**; its **text**, the `value` that is matched; its **definition**, the `description` in the interface language as T3 reads it; its **categories**; its **source**, the `externalReference`. A term with an empty name is shown by its value | The C++ application's mapping (AF-ENG-010): SACM has no definition field, and a description is where an element says what it is. The samples' empty names are common |
 | L3 | A term's text is found in a statement exactly as written, case-sensitive, with no plurals or stems: as the C++ application matched. New here: the longest term is tried first, and no two occurrences overlap (the C++ application matched each term on its own, so "Safety" and "Safety Case" overlapped). A term with Han, hiragana or katakana in it matches as a substring, since Japanese has no spaces between words. Any other term matches only where the characters on either side are not letters, digits, `_` or combining marks, Han, hiragana and katakana counting as none of them, so a Latin term is found inside Japanese text | Decided by the user on 28 November 2026: exact matching, as the C++ application did. A false match in a safety argument is worse than a missed one; the per-term rule makes a mixed term such as "ISO 26262準拠" a substring |
 | L4 | The occurrences are derived in the core at every revision, as the problem list is: for each node, the ranges of its statement and the term each names. The frontend never searches text | The core sends codes and positions, not sentences; the C++ application kept a cache that went stale until a restart |
-| L5 | The canvas underlines each occurrence, in the diagram and the SVG export, from the geometry `af-layout` makes (one renderer). Pointing at an occurrence shows the term's definition; a click opens the term in the Glossary tab and Element Properties | Decided by the user on 28 November 2026, as the C++ application did it |
+| L5 | The canvas underlines each occurrence, in the diagram and the SVG export, from the geometry `af-layout` makes (one renderer): 1px in the secondary text colour, the one under the pointer 2px in the text's colour. Pointing at an occurrence shows the term's definition, as plain text, after 300 ms; a click selects the node and shows the term in the Glossary tab, the focus staying on the canvas | Decided by the user on 28 November 2026, as the C++ application did it; the details chosen by the user on 29 November 2026 from [the spike](../spikes/term-canvas.md) |
 | L6 | Element Properties lists the terms a node's statement uses, each with its definition, and offers **Add as Context** for each | The property panel is where an element's details are read |
 | L7 | A term added as context is an `ArtifactReference` whose `referencedArtifactElement` is the term, joined to the node by an `AssertedContext`, as W5 joins a Context to a Goal or a Strategy. Its own name and description are left empty: while they are, it is drawn with the term's name (or its value, when it has none) and the term's definition, so a term renamed or redefined is shown as it is now. An `ArtifactReference` is read as a term context only when R10 draws it as a Context and its one `referencedArtifactElement` is a `Term` or an `Expression` | Decided by the user on 28 November 2026 for this step. A `TerminologyElement` is an `ArtifactElement`, which §11.9 lets an `ArtifactReference` name: standard SACM, with no marker, where the C++ application marked it with a description. A copied name would go stale when the term is renamed. An `ArtifactReference` that is evidence, or names other artifacts as well, is not a term context |
 | L8 | A statement that is an `ExpressionLangString` shows the `value` of the term it names | T3 today shows nothing for one with empty content, as §8.4 asks it to be |
@@ -111,10 +111,13 @@ the goals that build them.
       Written as W40 to W43 of the mapping record, with the codes
       AF-TERM-001 to 011. A new term is always a `Term`; two terms written
       alike, or two categories of a package named alike, are refused.
-- [ ] **G3.** A spike: the underline, the pointer's definition and the click
+- [x] **G3.** A spike: the underline, the pointer's definition and the click
       on the canvas (L5), including whether DATUM has what a definition shown
-      at a point on a canvas needs.
-- [ ] **G4.** The underline, definition and click as the spike decides, and
-      the terms in Element Properties (L5, L6).
+      at a point on a canvas needs. The findings are in
+      [`docs/spikes/term-canvas.md`](../spikes/term-canvas.md). DATUM has no
+      tooltip that opens at a rectangle, which has been raised with DATUM.
+- [ ] **G4.** The underline, definition and click as the spike decided, and
+      the terms in Element Properties (L5, L6). The definition is shown by a
+      stand-in until DATUM's tooltip is there.
 - [ ] **G5.** Adding a term as context (L7), with its mapping row and its
       evidence.
