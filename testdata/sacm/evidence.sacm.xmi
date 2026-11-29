@@ -73,10 +73,15 @@
       <name content="AuditFinding" />
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K1" source="CE1" target="G1" isCounter="true"><name content="K1" /></argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE2">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE2" referencedArtifactElement="ART_rig">
       <name content="RigCalibrationExpired" />
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K2" source="CE2" target="AE2" isCounter="true"><name content="K2" /></argumentElement>
+    <!-- Counter evidence of that challenge: a line whose arrow points at a line. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE3">
+      <name content="CalibrationRenewed" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K3" source="CE3" target="K2" isCounter="true"><name content="K3" /></argumentElement>
     <!-- A Solution by its recorded type, linked to nothing (R1). -->
     <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9">
       <name content="PendingSimulation" />
@@ -100,6 +105,7 @@
     <name content="Artifacts" />
     <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_report"><name content="Brake test report, issue 3" /></artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_audit"><name content="Independent audit" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_rig"><name xmi:type="sacm:ExpressionLangString" lang="en" expression="term_rig" /></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="RES_report"><name content="Report file" /><location xmi:id="l_report"><value xmi:id="l_report_en" lang="en" content="https://example.org/reports/brake-0412.pdf" /></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="RES_relative"><name /><location xmi:id="l_relative"><value lang="en" content="reports/hil/run-0412.pdf" /></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="RES_bilingual"><name content="Controller manual" /><location xmi:id="l_bilingual"><value lang="en" content="manuals/en/esc-controller.pdf" /><value lang="ja" content="manuals/ja/esc-controller.pdf" /></location></artifactElement>

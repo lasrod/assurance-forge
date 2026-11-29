@@ -8,7 +8,9 @@
 //! `referencedArtifactElement` (V3); its locations are those of the
 //! `Resource`s it cites directly (V4).
 
-use af_gsn::view::{EdgeKind, NodeKind, View, argument_package_of};
+use std::collections::{HashMap, HashSet};
+
+use af_gsn::view::{Edge, EdgeKind, NodeKind, View, argument_package_of};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 /// A piece of evidence: a node the view draws as a Solution (V1).
@@ -21,7 +23,8 @@ pub struct Evidence {
     /// Its name and statement as the view draws them (T2, T3).
     pub name: Option<String>,
     pub statement: Option<String>,
-    /// It challenges something: counter evidence (E5, EV2).
+    /// It is counter evidence (EV2): it challenges something, or is the
+    /// source of a relationship with `isCounter` set, drawn or not.
     pub counter: bool,
     /// The SACM id of the argument package that holds it.
     pub package: Option<String>,
@@ -29,26 +32,38 @@ pub struct Evidence {
     pub supports: Vec<Target>,
     /// What it challenges, a node or a line (V2, E5).
     pub challenges: Vec<Target>,
-    /// What its `referencedArtifactElement` cites, by id, in order (V3).
+    /// What its `referencedArtifactElement` cites, by id, as written (V3).
     pub cites: Vec<Cited>,
     /// What it cites in another document, as written (V3): not resolved.
     pub hrefs: Vec<String>,
-    /// The location of each `Resource` it cites directly (V4).
+    /// The location of each `Resource` it cites directly, each `Resource`
+    /// once, in the order first cited (V4).
     pub locations: Vec<Location>,
+}
+
+/// A node of the view: its SACM id and GSN identifier.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeRef {
+    pub id: String,
+    pub identifier: String,
 }
 
 /// What a piece of evidence supports or challenges.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
-    /// A node of the view: its SACM id and GSN identifier.
-    Node { id: String, identifier: String },
-    /// A line of the view: the relationship's SACM id, and the identifiers
-    /// of the nodes at the ends of its first line, as the arrow points.
+    /// A node.
+    Node(NodeRef),
+    /// A line: the relationship's SACM id, and its first line, from a node to
+    /// what its arrow points at, which is a node or, for a challenge of a
+    /// line, that line.
     Line {
         relationship: String,
-        from: String,
-        to: String,
+        from: NodeRef,
+        to: Box<Target>,
     },
+    /// A relationship whose line the view does not draw, or a chain of
+    /// challenges that comes back on itself: named by its SACM id alone.
+    Relationship { relationship: String },
 }
 
 /// An element a piece of evidence cites (V3).
@@ -59,8 +74,9 @@ pub struct Cited {
     /// The SACM class of the element, as SACM 2.3 spells it (`Artifact`,
     /// `Resource`, `Term`…); `None` for an id of no element of the document.
     pub class: Option<&'static str>,
-    /// Its name, or a term's value when it has none; `None` when it has
-    /// neither.
+    /// Its name as T2 reads it (a term's value for an
+    /// `ExpressionLangString`, L8), or a term's value when it has none;
+    /// `None` when it has neither.
     pub name: Option<String>,
 }
 
@@ -76,85 +92,112 @@ pub struct Location {
     pub shared_with: Vec<String>,
 }
 
+/// How deep a chain of challenged lines is followed before it is named by
+/// its relationship alone: a chain of challenges may come back on itself.
+const DEPTH: usize = 16;
+
 /// The evidence of `document`, as `view` (its view) draws it, in document
 /// order; locations in `language` (T3).
 pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidence> {
+    let identifiers: HashMap<&str, &str> = view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.identifier.as_str()))
+        .collect();
+    let node_ref = |id: &str| NodeRef {
+        id: id.to_owned(),
+        identifier: identifiers.get(id).copied().unwrap_or(id).to_owned(),
+    };
+    // A relationship's first line, and the lines ending at, or starting from,
+    // each node.
+    let mut first_line: HashMap<&str, &Edge> = HashMap::new();
+    let mut supporting: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut challenging: HashMap<&str, Vec<&Edge>> = HashMap::new();
+    for edge in &view.edges {
+        first_line.entry(edge.relationship.as_str()).or_insert(edge);
+        match edge.kind {
+            EdgeKind::SupportedBy => supporting
+                .entry(edge.to.as_str())
+                .or_default()
+                .push(&edge.from),
+            EdgeKind::Challenge => challenging
+                .entry(edge.from.as_str())
+                .or_default()
+                .push(edge),
+            _ => {}
+        }
+    }
+    let line = |relationship: &str| line(relationship, &first_line, &node_ref, 0);
+
     let solutions: Vec<_> = view
         .nodes
         .iter()
         .filter(|node| node.kind == NodeKind::Solution)
         .collect();
-    let identifier = |id: &str| {
-        view.nodes
-            .iter()
-            .find(|node| node.id == id)
-            .map_or_else(|| id.to_owned(), |node| node.identifier.clone())
-    };
-    // Which evidence cites each Resource, for EV8.
-    let cited_by = |resource: &str, by: &str| -> Vec<String> {
-        solutions
-            .iter()
-            .filter(|other| other.id != by)
-            .filter(|other| {
-                document.get(&other.id).is_some_and(|element| {
-                    element
-                        .references(ReferenceEnd::ReferencedArtifactElement)
-                        .iter()
-                        .any(|id| id.as_str() == resource)
-                })
-            })
-            .map(|other| other.identifier.clone())
-            .collect()
-    };
+    // The Resources each piece of evidence cites, each once, in order, and
+    // the evidence citing each Resource, for EV8.
+    let resources: HashMap<&str, Vec<SacmElement<'_>>> = solutions
+        .iter()
+        .map(|node| {
+            let mut seen = HashSet::new();
+            let cited = document
+                .get(&node.id)
+                .map(|element| element.references(ReferenceEnd::ReferencedArtifactElement))
+                .unwrap_or_default()
+                .iter()
+                .filter(|id| seen.insert(id.as_str()))
+                .filter_map(|id| document.get(id.as_str()))
+                .filter(|cited| cited.kind() == SacmKind::Resource)
+                .collect();
+            (node.id.as_str(), cited)
+        })
+        .collect();
+    let mut cited_by: HashMap<&str, Vec<&str>> = HashMap::new();
+    for node in &solutions {
+        for resource in &resources[node.id.as_str()] {
+            cited_by
+                .entry(resource.id().as_str())
+                .or_default()
+                .push(&node.id);
+        }
+    }
+
     solutions
         .iter()
         .map(|node| {
             let element = document.get(&node.id);
-            let referenced = element
-                .map(|element| element.references(ReferenceEnd::ReferencedArtifactElement))
-                .unwrap_or_default();
-            let challenges: Vec<Target> = view
-                .edges
-                .iter()
-                .filter(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
+            let challenges: Vec<Target> = challenging
+                .get(node.id.as_str())
+                .into_iter()
+                .flatten()
                 .map(|edge| {
                     if edge.to_relationship {
-                        // The challenged relationship's first line names it.
-                        let line = view
-                            .edges
-                            .iter()
-                            .find(|line| line.relationship == edge.to && !line.to_relationship);
-                        Target::Line {
-                            relationship: edge.to.clone(),
-                            from: line.map_or_else(String::new, |line| identifier(&line.from)),
-                            to: line.map_or_else(String::new, |line| identifier(&line.to)),
-                        }
+                        line(&edge.to)
                     } else {
-                        Target::Node {
-                            id: edge.to.clone(),
-                            identifier: identifier(&edge.to),
-                        }
+                        Target::Node(node_ref(&edge.to))
                     }
                 })
                 .collect();
+            let counter_in_file = document.referrers(&node.id).iter().any(|referrer| {
+                referrer.end() == ReferenceEnd::Source && referrer.holder().is_counter()
+            });
             Evidence {
                 id: node.id.clone(),
                 identifier: node.identifier.clone(),
                 name: node.name.clone(),
                 statement: node.statement.clone(),
-                counter: !challenges.is_empty(),
+                counter: !challenges.is_empty() || counter_in_file,
                 package: argument_package_of(document, &node.id),
-                supports: view
-                    .edges
-                    .iter()
-                    .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.to == node.id)
-                    .map(|edge| Target::Node {
-                        id: edge.from.clone(),
-                        identifier: identifier(&edge.from),
-                    })
+                supports: supporting
+                    .get(node.id.as_str())
+                    .into_iter()
+                    .flatten()
+                    .map(|from| Target::Node(node_ref(from)))
                     .collect(),
                 challenges,
-                cites: referenced
+                cites: element
+                    .map(|element| element.references(ReferenceEnd::ReferencedArtifactElement))
+                    .unwrap_or_default()
                     .iter()
                     .map(|id| cited(document, id.as_str()))
                     .collect(),
@@ -167,18 +210,23 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                             .collect()
                     })
                     .unwrap_or_default(),
-                locations: referenced
+                locations: resources[node.id.as_str()]
                     .iter()
-                    .filter_map(|id| document.get(id.as_str()))
-                    .filter(|cited| cited.kind() == SacmKind::Resource)
                     .filter_map(|resource| {
                         let values = resource.location()?;
                         let text =
                             af_terms::text::in_language(document, values.values(), language)?;
+                        let id = resource.id().as_str();
                         Some(Location {
-                            resource: resource.id().as_str().to_owned(),
+                            resource: id.to_owned(),
                             text: text.to_owned(),
-                            shared_with: cited_by(resource.id().as_str(), &node.id),
+                            shared_with: cited_by[id]
+                                .iter()
+                                .filter(|other| **other != node.id)
+                                .map(|other| {
+                                    identifiers.get(other).copied().unwrap_or(other).to_owned()
+                                })
+                                .collect(),
                         })
                     })
                     .collect(),
@@ -187,22 +235,49 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
         .collect()
 }
 
+/// The relationship `relationship` as its first line: from a node to what
+/// its arrow points at, followed through challenged lines.
+fn line(
+    relationship: &str,
+    first_line: &HashMap<&str, &Edge>,
+    node_ref: &impl Fn(&str) -> NodeRef,
+    depth: usize,
+) -> Target {
+    let Some(edge) = first_line.get(relationship).filter(|_| depth < DEPTH) else {
+        return Target::Relationship {
+            relationship: relationship.to_owned(),
+        };
+    };
+    let to = if edge.to_relationship {
+        line(&edge.to, first_line, node_ref, depth + 1)
+    } else {
+        Target::Node(node_ref(&edge.to))
+    };
+    Target::Line {
+        relationship: relationship.to_owned(),
+        from: node_ref(&edge.from),
+        to: Box::new(to),
+    }
+}
+
 /// What the id `id` a reference cites is (V3).
 fn cited(document: &Document, id: &str) -> Cited {
     let element = document.get(id);
     Cited {
         id: id.to_owned(),
         class: element.map(|element| element.kind().name()),
-        name: element.and_then(name),
+        name: element.and_then(|element| name(document, element)),
     }
 }
 
-/// An element's name; a term's value when it has none.
-fn name(element: SacmElement<'_>) -> Option<String> {
+/// An element's name as T2 reads it, a term's for an `ExpressionLangString`
+/// (L8); else a term's value; `None` when neither reads as anything.
+fn name(document: &Document, element: SacmElement<'_>) -> Option<String> {
+    let blank = |text: &&str| text.trim().is_empty();
     element
         .name()
-        .and_then(|name| name.content())
-        .filter(|name| !name.trim().is_empty())
-        .or_else(|| element.value())
+        .and_then(|name| af_terms::text::value_text(document, name))
+        .filter(|text| !blank(text))
+        .or_else(|| element.value().filter(|text| !blank(text)))
         .map(str::to_owned)
 }

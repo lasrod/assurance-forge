@@ -613,7 +613,9 @@ hrefs: Array<string>,
  */
 locations: Array<EvidenceLocation>, };
 
-export type EvidenceTarget = { "type": "node", id: string, identifier: string, } | { "type": "line", relationship: string, from: string, to: string, };
+export type EvidenceNode = { id: string, identifier: string, };
+
+export type EvidenceTarget = { "type": "node", id: string, identifier: string, } | { "type": "line", relationship: string, from: EvidenceNode, to: EvidenceTarget, } | { "type": "relationship", relationship: string, };
 
 export type EvidenceCited = { 
 /**

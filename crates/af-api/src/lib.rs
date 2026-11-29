@@ -1217,20 +1217,6 @@ impl Core {
     /// nothing is open.
     pub fn evidence(&self) -> Option<contract::EvidenceRegister> {
         let open = self.open.as_ref()?;
-        let target = |target: af_registers::evidence::Target| match target {
-            af_registers::evidence::Target::Node { id, identifier } => {
-                contract::EvidenceTarget::Node { id, identifier }
-            }
-            af_registers::evidence::Target::Line {
-                relationship,
-                from,
-                to,
-            } => contract::EvidenceTarget::Line {
-                relationship,
-                from,
-                to,
-            },
-        };
         let rows =
             af_registers::evidence::evidence(open.session.document(), &open.view, &self.language)
                 .into_iter()
@@ -1241,8 +1227,8 @@ impl Core {
                     statement: row.statement,
                     counter: row.counter,
                     package: row.package,
-                    supports: row.supports.into_iter().map(target).collect(),
-                    challenges: row.challenges.into_iter().map(target).collect(),
+                    supports: row.supports.into_iter().map(evidence_target).collect(),
+                    challenges: row.challenges.into_iter().map(evidence_target).collect(),
                     cites: row
                         .cites
                         .into_iter()
@@ -1782,6 +1768,32 @@ fn mark_terms(
 fn refused(code: &str) -> EditResult {
     EditResult::Refused {
         code: code.to_owned(),
+    }
+}
+
+/// What a piece of evidence supports or challenges, in the contract's form.
+fn evidence_target(target: af_registers::evidence::Target) -> contract::EvidenceTarget {
+    use af_registers::evidence::Target;
+    match target {
+        Target::Node(node) => contract::EvidenceTarget::Node {
+            id: node.id,
+            identifier: node.identifier,
+        },
+        Target::Line {
+            relationship,
+            from,
+            to,
+        } => contract::EvidenceTarget::Line {
+            relationship,
+            from: contract::EvidenceNode {
+                id: from.id,
+                identifier: from.identifier,
+            },
+            to: Box::new(evidence_target(*to)),
+        },
+        Target::Relationship { relationship } => {
+            contract::EvidenceTarget::Relationship { relationship }
+        }
     }
 }
 

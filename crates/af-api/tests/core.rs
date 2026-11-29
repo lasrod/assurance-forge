@@ -2083,7 +2083,7 @@ fn a_term_is_added_as_context_as_one_undo_step_and_drawn_with_the_term() {
 
 #[test]
 fn the_evidence_register_lists_each_solution_with_what_it_cites_and_where_it_is() {
-    use af_api::contract::{EvidenceLocation, EvidenceTarget};
+    use af_api::contract::{EvidenceLocation, EvidenceNode, EvidenceTarget};
     let mut core = core("en");
     assert!(core.evidence().is_none());
     core.open(&testdata("sacm/evidence.sacm.xmi"));
@@ -2093,7 +2093,7 @@ fn the_evidence_register_lists_each_solution_with_what_it_cites_and_where_it_is(
     assert_eq!(
         ids,
         [
-            "Sn1", "Sn2", "Sn3", "Sn4", "Sn5", "Sn6", "Sn7", "Sn8", "CE1", "CE2", "Sn9"
+            "Sn1", "Sn2", "Sn3", "Sn4", "Sn5", "Sn6", "Sn7", "Sn8", "CE1", "CE2", "CE3", "Sn9"
         ]
     );
     let row = |register: &af_api::contract::EvidenceRegister, id: &str| {
@@ -2117,10 +2117,23 @@ fn the_evidence_register_lists_each_solution_with_what_it_cites_and_where_it_is(
         row(&register, "CE2").challenges,
         [EvidenceTarget::Line {
             relationship: "AE2".to_owned(),
-            from: "G2".to_owned(),
-            to: "Sn2".to_owned(),
+            from: EvidenceNode {
+                id: "G2".to_owned(),
+                identifier: "G2".to_owned(),
+            },
+            to: Box::new(EvidenceTarget::Node {
+                id: "Sn2".to_owned(),
+                identifier: "Sn2".to_owned(),
+            }),
         }]
     );
+    // A challenge of a line, as JSON: the line's arrow points at a line.
+    let json =
+        serde_json::to_value(row(&register, "CE3")).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(json["challenges"][0]["type"], "line");
+    assert_eq!(json["challenges"][0]["from"]["identifier"], "CE2");
+    assert_eq!(json["challenges"][0]["to"]["type"], "line");
+    assert_eq!(json["challenges"][0]["to"]["to"]["id"], "Sn2");
     assert_eq!(
         row(&register, "Sn1").cites[1].class.as_deref(),
         Some("Resource")

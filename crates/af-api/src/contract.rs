@@ -1040,6 +1040,15 @@ pub struct EvidenceRow {
     pub locations: Vec<EvidenceLocation>,
 }
 
+/// A node of the diagram: its SACM id and GSN identifier.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceNode {
+    pub id: String,
+    pub identifier: String,
+}
+
 /// What a piece of evidence supports or challenges.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -1047,13 +1056,17 @@ pub struct EvidenceRow {
 pub enum EvidenceTarget {
     /// A node: its SACM id and GSN identifier.
     Node { id: String, identifier: String },
-    /// A line: the relationship's SACM id, and the identifiers of the nodes
-    /// at the ends of its first line, as the arrow points.
+    /// A line: the relationship's SACM id, and its first line, from a node
+    /// to what its arrow points at, a node or, for a challenge of a line,
+    /// that line.
     Line {
         relationship: String,
-        from: String,
-        to: String,
+        from: EvidenceNode,
+        to: Box<EvidenceTarget>,
     },
+    /// A relationship the diagram draws no line of, or a chain of challenges
+    /// that comes back on itself: its SACM id alone.
+    Relationship { relationship: String },
 }
 
 /// An element a piece of evidence cites (V3).
@@ -1352,6 +1365,7 @@ pub fn typescript() -> String {
         Glossary::decl(&cfg),
         EvidenceRegister::decl(&cfg),
         EvidenceRow::decl(&cfg),
+        EvidenceNode::decl(&cfg),
         EvidenceTarget::decl(&cfg),
         EvidenceCited::decl(&cfg),
         EvidenceLocation::decl(&cfg),
