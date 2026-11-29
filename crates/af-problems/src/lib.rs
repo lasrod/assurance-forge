@@ -128,11 +128,15 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
             .map(str::to_owned),
         template: Some(diagnostic.template().to_owned()),
         // Names, ids and counts; never libSACM's English prose, since the
-        // core sends codes, not sentences (P5).
+        // core sends codes, not sentences (P5): what libSACM marks as prose,
+        // and the arguments that held it before it marked them.
         arguments: diagnostic
             .arguments()
             .iter()
-            .filter(|argument| !PROSE.contains(&argument.name()))
+            .filter(|argument| {
+                !PROSE.contains(&argument.name())
+                    && !matches!(argument.value(), ArgumentValue::Prose(_))
+            })
             .map(|argument| {
                 let value = match argument.value() {
                     ArgumentValue::Count(count) => Value::Count(*count),

@@ -142,7 +142,7 @@ impl Core {
                 return OpenResult::Refused(Refusal {
                     code: error.code().as_str().to_owned(),
                     template: error.template().to_owned(),
-                    arguments: error.arguments().iter().map(argument).collect(),
+                    arguments: error.arguments().iter().filter_map(argument).collect(),
                     line: location.map(|location| location.line()),
                     column: location.map(|location| location.column()),
                 });
@@ -1724,15 +1724,18 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-fn argument(argument: &sacm::diagnostic::Argument) -> MessageArgument {
+/// An argument of a refusal: a name, an id or a count. libSACM's English
+/// prose is left out (`None`), since the core sends codes, not sentences.
+fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
     let value = match argument.value() {
         sacm::diagnostic::ArgumentValue::Count(count) => ArgumentValue::Count(*count),
+        sacm::diagnostic::ArgumentValue::Prose(_) => return None,
         other => ArgumentValue::Text(other.to_string()),
     };
-    MessageArgument {
+    Some(MessageArgument {
         name: argument.name().to_owned(),
         value,
-    }
+    })
 }
 
 #[cfg(test)]
