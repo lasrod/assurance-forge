@@ -1897,3 +1897,33 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
         EditResult::Applied { .. }
     ));
 }
+
+#[test]
+fn a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves() {
+    use af_api::contract::{TermField, TextField, WriteResult};
+    let mut core = core("en");
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    let revision = core.revision();
+    // U+0001 and U+FFFF: XML 1.0 cannot represent them, so libSACM refuses
+    // the edit (SACM-XML-003), where 0.4.0 made it and every save then failed.
+    for text in ["Braking\u{1}", "Braking\u{FFFF}"] {
+        for result in [
+            core.set_text("G1", TextField::Name, text),
+            core.set_text("G1", TextField::Statement, text),
+            core.add_term(Some("tp_core"), "Glossary", "", text),
+            core.set_term_text("term_odd", TermField::Definition, text),
+            core.add_category(Some("tp_core"), "Glossary", text),
+            core.set_category_name("cat_scope", text),
+        ] {
+            assert_eq!(
+                result,
+                EditResult::Refused {
+                    code: "AF-EDIT-045".to_owned()
+                },
+                "{text:?}"
+            );
+        }
+    }
+    assert_eq!(core.revision(), revision);
+    assert!(matches!(core.write(), WriteResult::Written { .. }));
+}

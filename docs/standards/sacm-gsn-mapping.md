@@ -878,6 +878,7 @@ was refused. Nothing changes.
 | AF-EDIT-042 | Something below the Strategy is not a Goal, or is the Goal above it (W39) |
 | AF-EDIT-043 | The Strategy is already the reasoning of an inference (W39) |
 | AF-EDIT-044 | The one relationship above the Strategy is evidence, or an inference with a reasoning of its own (W39) |
+| AF-EDIT-045 | A text given holds a character XML 1.0 cannot represent, such as U+0001, which libSACM refuses (SACM-XML-003): a file could not hold it |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.
