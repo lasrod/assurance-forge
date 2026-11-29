@@ -26,6 +26,7 @@ import type {
   AcpRemoval,
   LineRemoval,
   Glossary,
+  GlossaryUses,
   TermUses,
   SaveResult,
 } from './Core';
@@ -71,6 +72,15 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     packages: () => invoke<Package[]>('packages'),
     glossary: () => invoke<Glossary | null>('glossary'),
     termUses: () => invoke<TermUses | null>('term_uses'),
+    glossaryUses: (id) => invoke<GlossaryUses | null>('glossary_uses', { id }),
+    addTerm: (packageId, newPackageName, name, text) =>
+      invoke<EditResult>('add_term', { package: packageId, newPackageName, name, text }),
+    setTermText: (id, field, text) => invoke<EditResult>('set_term_text', { id, field, text }),
+    setTermCategories: (id, categories) => invoke<EditResult>('set_term_categories', { id, categories }),
+    removeTerm: (id) => invoke<EditResult>('remove_term', { id }),
+    addCategory: (packageId, newPackageName, name) => invoke<EditResult>('add_category', { package: packageId, newPackageName, name }),
+    setCategoryName: (id, name) => invoke<EditResult>('set_category_name', { id, name }),
+    removeCategory: (id) => invoke<EditResult>('remove_category', { id }),
     problems: () => invoke<Problems | null>('problems'),
     addChoices: (parent) => invoke<AddChoices | null>('add_choices', { parent }),
     challengeChoices: (at, line) => invoke<AddChoices | null>('challenge_choices', { at, from: line?.from ?? null, to: line?.to ?? null }),

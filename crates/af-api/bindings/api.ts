@@ -503,7 +503,36 @@ id: string,
 /**
  * Its name; null when it has none.
  */
-name: string | null, terms: Array<GlossaryTerm>, };
+name: string | null, 
+/**
+ * Whether terms and categories can be added to it: a
+ * `TerminologyPackage`, not an interface or a binding.
+ */
+addable: boolean, terms: Array<GlossaryTerm>, categories: Array<GlossaryCategory>, };
+
+export type GlossaryCategory = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * Its name; null when it has none.
+ */
+name: string | null, 
+/**
+ * How many terms and categories name it.
+ */
+uses: number, };
+
+export type GlossaryCategoryName = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * Its name, or its SACM id when it has none.
+ */
+name: string, };
 
 export type TermKind = "term" | "expression";
 
@@ -526,13 +555,38 @@ value: string,
  */
 definition: string | null, 
 /**
- * The names of its categories.
+ * Its categories, in the order it names them.
  */
-categories: Array<string>, 
+categories: Array<GlossaryCategoryName>, 
 /**
  * Its source, a `Term`'s `externalReference`; null when it has none.
  */
 source: string | null, };
+
+export type TermField = "name" | "text" | "definition" | "source";
+
+export type GlossaryUses = { revision: number, 
+/**
+ * The SACM id of the term or category.
+ */
+element: string, 
+/**
+ * In document order, each once.
+ */
+uses: Array<GlossaryUse>, };
+
+export type GlossaryUseKind = "node" | "term" | "category" | "other";
+
+export type GlossaryUse = { 
+/**
+ * The SACM id.
+ */
+element: string, kind: GlossaryUseKind, label: string, 
+/**
+ * Whether one of its texts is the term (an `ExpressionLangString`), as
+ * a statement that is the term.
+ */
+inText: boolean, };
 
 export type TermUses = { revision: number, 
 /**

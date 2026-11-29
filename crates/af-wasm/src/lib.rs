@@ -246,6 +246,88 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `GlossaryUses` as JSON: what refers to the term or category `id`;
+    /// `None` when nothing is open.
+    #[wasm_bindgen(js_name = glossaryUses)]
+    pub fn glossary_uses(&self, id: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .glossary_uses(id)
+            .map(|uses| json(&uses))
+            .transpose()
+    }
+
+    /// Adds a term written `text`, named `name`, to the package `package`
+    /// or the file's one; a package made for it is named `new_package_name`.
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = addTerm)]
+    pub fn add_term(
+        &mut self,
+        package: Option<String>,
+        new_package_name: &str,
+        name: &str,
+        text: &str,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .add_term(package.as_deref(), new_package_name, name, text),
+        )
+    }
+
+    /// Sets the text `field` (a `TermField`, such as `definition`) of the
+    /// term `id` to `text`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setTermText)]
+    pub fn set_term_text(&mut self, id: &str, field: &str, text: &str) -> Result<String, JsError> {
+        let field: af_api::contract::TermField =
+            serde_json::from_value(serde_json::Value::String(field.to_owned()))
+                .map_err(|_| JsError::new("core-field"))?;
+        json(&self.core.set_term_text(id, field, text))
+    }
+
+    /// Sets the categories of the term `id`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setTermCategories)]
+    pub fn set_term_categories(
+        &mut self,
+        id: &str,
+        categories: Vec<String>,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_term_categories(id, &categories))
+    }
+
+    /// Removes the term `id`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeTerm)]
+    pub fn remove_term(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.remove_term(id))
+    }
+
+    /// Adds a category named `name`, placed as a term is. `EditResult` as
+    /// JSON.
+    #[wasm_bindgen(js_name = addCategory)]
+    pub fn add_category(
+        &mut self,
+        package: Option<String>,
+        new_package_name: &str,
+        name: &str,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .add_category(package.as_deref(), new_package_name, name),
+        )
+    }
+
+    /// Renames the category `id`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setCategoryName)]
+    pub fn set_category_name(&mut self, id: &str, name: &str) -> Result<String, JsError> {
+        json(&self.core.set_category_name(id, name))
+    }
+
+    /// Removes the category `id`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeCategory)]
+    pub fn remove_category(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.remove_category(id))
+    }
+
     /// `TermUses` as JSON: where the statements use the terms; `None` when
     /// nothing is open.
     #[wasm_bindgen(js_name = termUses)]

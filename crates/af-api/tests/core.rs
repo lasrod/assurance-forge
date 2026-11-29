@@ -1703,3 +1703,117 @@ fn the_glossary_and_where_statements_use_its_terms() {
         ]
     );
 }
+
+#[test]
+fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
+    use af_api::contract::{GlossaryUseKind, TermField};
+    let mut core = core("en");
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    let term = |core: &Core, id: &str| {
+        core.glossary().and_then(|glossary| {
+            glossary
+                .packages
+                .into_iter()
+                .flat_map(|package| package.terms)
+                .find(|term| term.id == id)
+        })
+    };
+    // Added to the package chosen; the term is the element answered.
+    let EditResult::Applied {
+        element: Some(added),
+        revision,
+        ..
+    } = core.add_term(Some("tp_core"), "Glossary", "Fault", "fault")
+    else {
+        panic!("not added");
+    };
+    assert_eq!(revision, 2);
+    assert_eq!(
+        term(&core, &added).map(|t| t.value),
+        Some("fault".to_owned())
+    );
+    // Several packages and none chosen: asked for.
+    assert_eq!(
+        core.add_term(None, "Glossary", "", "x"),
+        EditResult::Refused {
+            code: "AF-TERM-008".to_owned()
+        }
+    );
+    assert!(matches!(
+        core.set_term_text(&added, TermField::Definition, "An abnormal condition."),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        core.set_term_text(&added, TermField::Definition, "An abnormal condition."),
+        EditResult::Unchanged
+    );
+    assert!(matches!(
+        core.set_term_categories(&added, &["cat_risk".to_owned()]),
+        EditResult::Applied { .. }
+    ));
+    let risk = core
+        .glossary()
+        .map(|glossary| glossary.packages[0].categories[1].uses);
+    assert_eq!(risk, Some(3));
+    // Undo takes back one change at a time.
+    core.undo();
+    assert!(term(&core, &added).is_some_and(|t| t.categories.is_empty()));
+    core.undo();
+    assert!(term(&core, &added).is_some_and(|t| t.definition.is_none()));
+    core.undo();
+    assert!(term(&core, &added).is_none());
+
+    // What uses a term, as the interface words it.
+    let uses = core
+        .glossary_uses("term_odd")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let found: Vec<(GlossaryUseKind, &str, bool)> = uses
+        .uses
+        .iter()
+        .map(|one| (one.kind, one.label.as_str(), one.in_text))
+        .collect();
+    assert_eq!(found, [(GlossaryUseKind::Node, "G3", true)]);
+    let risk = core
+        .glossary_uses("cat_risk")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let found: Vec<(GlossaryUseKind, &str)> = risk
+        .uses
+        .iter()
+        .map(|one| (one.kind, one.label.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (GlossaryUseKind::Term, "Hazard"),
+            (GlossaryUseKind::Term, "危険源")
+        ]
+    );
+    assert_eq!(
+        core.remove_term("term_odd"),
+        EditResult::Refused {
+            code: "AF-TERM-009".to_owned()
+        }
+    );
+    assert!(matches!(
+        core.remove_term("term_safety"),
+        EditResult::Applied { .. }
+    ));
+    assert!(term(&core, "term_safety").is_none());
+
+    // Categories: added, renamed, removed once nothing names them.
+    let EditResult::Applied {
+        element: Some(method),
+        ..
+    } = core.add_category(Some("tp_standards"), "Glossary", "Method")
+    else {
+        panic!("not added");
+    };
+    assert!(matches!(
+        core.set_category_name(&method, "Methods"),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(
+        core.remove_category(&method),
+        EditResult::Applied { .. }
+    ));
+}

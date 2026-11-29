@@ -43,7 +43,8 @@ import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useDetails, useDocument, type DocumentState, type EditShown } from './useDocument';
+import { useDetails, useDocument, useGlossary, type DocumentState, type EditShown } from './useDocument';
+import { GlossaryPanel, type GlossaryActions, type GlossaryMode } from './GlossaryPanel';
 import { Welcome } from './Welcome';
 import { ZoomBar } from './ZoomBar';
 
@@ -149,6 +150,16 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.undeveloped ? 'markedUndeveloped' : 'clearedUndeveloped', { identifier: state.identifier }) };
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
+    case 'termAdded':
+      return { text: t('termAdded', { name: state.name }) };
+    case 'termRemoved':
+      return { text: t('termRemoved', { name: state.name }) };
+    case 'categoryAdded':
+      return { text: t('categoryAdded', { name: state.name }) };
+    case 'categoryRemoved':
+      return { text: t('categoryRemoved', { name: state.name }) };
+    case 'glossaryChanged':
+      return { text: t('glossaryChanged') };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired':
@@ -201,6 +212,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
     view;
   const details = useDetails(core, selected, diagram);
+  // The Glossary tab: the case's terms, and which is chosen there.
+  const glossary = useGlossary(core, diagram);
+  const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
+  const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   // The case has changes that are not saved: the title and the status bar say so.
   const modified = diagram !== null && (history?.modified ?? false);
 
@@ -858,6 +873,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     { id: 'argumentNavigator', name: t('argumentNavigator') },
     { id: 'elementProperties', name: t('elementProperties') },
     { id: 'problems', name: t('problems') },
+    { id: 'glossary', name: t('glossary') },
   ];
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;
@@ -978,6 +994,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [chooseFile, core, history, undo, redo, editsPending, diagram, save, saveAs]);
+
+  // The glossary's edits, each as every edit: the canvas keeps its view.
+  const glossaryActions: GlossaryActions = {
+    addTerm: (packageId, name, text) => doc.addTerm(packageId, t('glossary'), name, text, followEdit),
+    setTermText: (id, field, text) => doc.setTermText(id, field, text, followEdit),
+    setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
+    removeTerm: (id, name) => doc.removeTerm(id, name, followEdit),
+    addCategory: (packageId, name) => doc.addCategory(packageId, t('glossary'), name, followEdit),
+    setCategoryName: (id, name) => doc.setCategoryName(id, name, followEdit),
+    removeCategory: (id, name) => doc.removeCategory(id, name, followEdit),
+    uses: doc.glossaryUses,
+    showNode,
+  };
 
   const status = message(state, t, language);
   // The add menu is named after what it adds to: "Goal G3", or "Add" on the empty canvas.
@@ -1119,8 +1148,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} /> }],
             }}
             bottom={{
-              name: problemsTitle,
-              nameInText: t('problemsInText'),
+              // Problems and the Glossary, as tabs; the dock's own name is
+              // for its rail, and each tab carries its own (P7: the count).
+              name: t('bottomDock'),
+              nameInText: t('bottomDockInText'),
               min: 7,
               icons: { hide: <ChevronDown />, show: <ChevronUp /> },
               views: [
@@ -1148,6 +1179,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
                         return repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);
                       }}
+                    />
+                  ),
+                },
+                {
+                  id: 'glossary',
+                  label: t('glossary'),
+                  nameInText: t('glossaryInText'),
+                  content: (
+                    <GlossaryPanel
+                      glossary={glossary}
+                      language={language}
+                      t={t}
+                      mode={glossaryMode}
+                      onMode={setGlossaryMode}
+                      selected={glossarySelected}
+                      onSelect={setGlossarySelected}
+                      actions={glossaryActions}
                     />
                   ),
                 },

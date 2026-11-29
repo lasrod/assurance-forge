@@ -23,7 +23,7 @@ test('the status bar counts the problems and opens the panel, which lists them e
   await expect(list(page)).toBeHidden();
   await counts(page).getByRole('button').click();
   await expect(list(page)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Problems (2)', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Problems (2)', exact: true })).toHaveAttribute('aria-selected', 'true');
   const rows = list(page).getByRole('option');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('is supported by Assumption cl_assumption_1');

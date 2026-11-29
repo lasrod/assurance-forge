@@ -277,18 +277,8 @@ impl std::error::Error for AddError {}
 /// The tagged value that holds the GSN identifier (T1, W10).
 const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
 
-/// The language a text is taken to be in when the file does not say: a name
-/// or a statement written where there was none is tagged with it (W16, W17).
-pub const DEFAULT_LANGUAGE: &str = "en";
-
-/// Tags `value` with [`DEFAULT_LANGUAGE`] when it is being written for the
-/// first time: it has no language and no content yet. A text the file
-/// already holds keeps the language it has, or none.
-fn first_written(value: &mut LangString) {
-    if value.lang().is_none() && value.content().unwrap_or_default().is_empty() {
-        value.set_lang(Some(DEFAULT_LANGUAGE.to_owned()));
-    }
-}
+pub use af_terms::text::DEFAULT_LANGUAGE;
+use af_terms::text::first_written;
 
 /// A text of a node that can be changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -457,30 +447,17 @@ fn statement_operation(
             .into(),
         ));
     };
-    let mut values = description
+    let values = description
         .content()
         .map(|content| content.values().to_vec())
         .unwrap_or_default();
-    // The value shown; with none shown, the first value, which is empty; with
-    // no value, a new one.
-    let index = match af_terms::text::in_language_index(document, &values, language) {
-        Some(index) => index,
-        None if text.is_empty() => return Ok(None),
-        None if values.is_empty() => {
-            values.push(LangString::default());
-            0
+    let values = match af_terms::text::written(document, &values, text, language) {
+        af_terms::text::Written::Values(values) => values,
+        af_terms::text::Written::Unchanged => return Ok(None),
+        af_terms::text::Written::Expression => {
+            return Err(AddError::Refused(Refusal::TextIsExpression));
         }
-        None => 0,
     };
-    if values[index].is_expression_lang_string() {
-        // The text it reads as, the term's, left as it is: nothing changes.
-        if af_terms::text::value_text(document, &values[index]) == Some(text) {
-            return Ok(None);
-        }
-        return Err(AddError::Refused(Refusal::TextIsExpression));
-    }
-    first_written(&mut values[index]);
-    values[index].set_content(Some(text.to_owned()));
     Ok(Some(
         SetContent::new(
             description.id().clone(),

@@ -183,7 +183,8 @@ test('the zoom field above the canvas shows the zoom and sets it', async ({ page
 test('View ▸ Panels hides and shows a panel', async ({ page }) => {
   await opened(page);
   // Problems starts closed while it has no problem list (src/layout.ts).
-  const problems = page.getByRole('region', { name: 'Problems' });
+  // Its dock holds the Glossary too, as tabs.
+  const problems = page.getByRole('tabpanel', { name: /^Problems/ });
   await expect(problems).toBeHidden();
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   const item = page.getByRole('menuitemcheckbox', { name: 'Problems' });

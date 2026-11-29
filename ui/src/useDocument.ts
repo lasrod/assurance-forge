@@ -31,6 +31,9 @@ import type {
   MoveTargets,
   Removal,
   TextField,
+  Glossary,
+  GlossaryUses,
+  TermField,
   TextStyle,
 } from './core/Core';
 import { StartError } from './core/start';
@@ -81,6 +84,13 @@ export type DocumentState =
   | { kind: 'renumbered'; identifiers: string[] }
   /** A Strategy at an end made the reasoning under its Goal: their identifiers. */
   | { kind: 'strategyFolded'; strategy: string; goal: string }
+  /** A term or a category added or removed: its name, or a term's text when it has none. */
+  | { kind: 'termAdded'; name: string }
+  | { kind: 'termRemoved'; name: string }
+  | { kind: 'categoryAdded'; name: string }
+  | { kind: 'categoryRemoved'; name: string }
+  /** A term's text or categories, or a category's name, changed. */
+  | { kind: 'glossaryChanged' }
   | { kind: 'undone' }
   | { kind: 'redone' }
   | { kind: 'editRefused'; code: string; about: NodeKind | null }
@@ -435,7 +445,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const runEdit = useCallback(
     async (
       run: (on: Core) => Promise<EditResult>,
-      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | TextField,
+      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | TextField,
       anchor: string | null,
       about: NodeKind | null,
       onShown: EditShown,
@@ -513,6 +523,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       } else if (what === 'acp') {
         if (details) setState({ kind: 'acpAdded', identifier: details.identifier });
       } else if (history) setState({ kind: what === 'undo' ? 'undone' : 'redone' });
+      else if (what === 'glossary') setState({ kind: 'glossaryChanged' });
       else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') setState({ kind: 'textChanged', field: what });
       return 'applied';
     },
@@ -889,6 +900,82 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * A change of the glossary, shown as every edit is, the canvas keeping its
+   * view and selection. Answers what the core made of it, with the element
+   * an add made or the code of a refusal.
+   */
+  const glossaryEdit = useCallback(
+    async (run: (on: Core) => Promise<EditResult>, onShown: EditShown, said?: DocumentState): Promise<GlossaryAnswer> => {
+      let element: string | null = null;
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await run(on);
+          if (result.result === 'applied') element = result.element;
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'glossary',
+        null,
+        null,
+        (before, next) => onShown(before, next, null, null),
+        said,
+      );
+      return { outcome, element, code };
+    },
+    [edit],
+  );
+  /** Adds a term written `text`, named `name`, to `packageId` or the file's one (W40). */
+  const addTerm = useCallback(
+    (packageId: string | null, newPackageName: string, name: string, text: string, onShown: EditShown) =>
+      glossaryEdit((on) => on.addTerm(packageId, newPackageName, name, text), onShown, { kind: 'termAdded', name: name.trim() || text.trim() }),
+    [glossaryEdit],
+  );
+  /** Sets a text of the term `id` (W41). */
+  const setTermText = useCallback(
+    async (id: string, field: TermField, text: string, onShown: EditShown): Promise<TextOutcome> =>
+      (await glossaryEdit((on) => on.setTermText(id, field, text), onShown)).outcome,
+    [glossaryEdit],
+  );
+  /** Sets the categories of the term `id` (W41). */
+  const setTermCategories = useCallback(
+    (id: string, categories: string[], onShown: EditShown) => glossaryEdit((on) => on.setTermCategories(id, categories), onShown),
+    [glossaryEdit],
+  );
+  /** Removes the term `id`, named `name` in the status (W43). */
+  const removeTerm = useCallback(
+    (id: string, name: string, onShown: EditShown) => glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'termRemoved', name }),
+    [glossaryEdit],
+  );
+  /** Adds a category named `name`, placed as a term is (W42). */
+  const addCategory = useCallback(
+    (packageId: string | null, newPackageName: string, name: string, onShown: EditShown) =>
+      glossaryEdit((on) => on.addCategory(packageId, newPackageName, name), onShown, { kind: 'categoryAdded', name }),
+    [glossaryEdit],
+  );
+  /** Renames the category `id` (W42). */
+  const setCategoryName = useCallback(
+    async (id: string, name: string, onShown: EditShown): Promise<TextOutcome> =>
+      (await glossaryEdit((on) => on.setCategoryName(id, name), onShown)).outcome,
+    [glossaryEdit],
+  );
+  /** Removes the category `id`, named `name` in the status (W43). */
+  const removeCategory = useCallback(
+    (id: string, name: string, onShown: EditShown) => glossaryEdit((on) => on.removeCategory(id), onShown, { kind: 'categoryRemoved', name }),
+    [glossaryEdit],
+  );
+  /** What refers to a term or a category, at the revision on screen; null if it changed before the answer came. */
+  const glossaryUses = useCallback(async (id: string): Promise<GlossaryUses | null> => {
+    const on = coreRef.current;
+    if (!on) return null;
+    try {
+      const answer = await on.glossaryUses(id);
+      return answer && answer.revision === shown.current ? answer : null;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
    * The challenge items of a node's or a line's menu, with the revision they
    * are of; null if the document changed before they came.
    */
@@ -1113,6 +1200,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     renumber,
     foldStrategy,
     setText,
+    addTerm,
+    setTermText,
+    setTermCategories,
+    removeTerm,
+    addCategory,
+    setCategoryName,
+    removeCategory,
+    glossaryUses,
     undo,
     redo,
     editsPending,
@@ -1121,6 +1216,41 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     restoreRecovery,
     discardRecovery,
   };
+}
+
+/** What a change of the glossary gave: the outcome, the element an add made, and a refusal's code. */
+export interface GlossaryAnswer {
+  outcome: TextOutcome;
+  element: string | null;
+  code: string | null;
+}
+
+/**
+ * The case's glossary, read again when the diagram is: at each revision, and
+ * in the interface language after a change of it. The answers are shown in
+ * the order they were asked, an older one only before a newer: none is
+ * skipped, so a field that shows a text sees each value it had (a text set,
+ * then taken back at once, is seen set and then taken back).
+ */
+export function useGlossary(core: Core | null, diagram: DiagramAt | null) {
+  const [glossary, setGlossary] = useState<Glossary | null>(null);
+  const asked = useRef(0);
+  const shown = useRef(0);
+  useEffect(() => {
+    asked.current += 1;
+    const request = asked.current;
+    const show = (next: Glossary | null) => {
+      if (request < shown.current) return;
+      shown.current = request;
+      setGlossary(next);
+    };
+    if (!core || !diagram) {
+      show(null);
+      return;
+    }
+    core.glossary().then(show, () => show(null));
+  }, [core, diagram]);
+  return glossary;
 }
 
 /**

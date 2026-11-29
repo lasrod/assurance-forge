@@ -1,0 +1,545 @@
+// The Glossary tab of the bottom dock (milestone 3, step 1, G2): the case's
+// terms, grouped by package, and its categories, with the selected one's
+// details beside them. Terms and categories are added, changed and removed
+// here, each one command. What is removed while something still uses it is
+// refused, and the refusal names what uses it (L9). The list and the detail
+// are side by side; in a narrow dock, one at a time.
+
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import type { Glossary, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from './core/Core';
+import {
+  Button,
+  ChevronLeft,
+  CircleX,
+  Dialog,
+  Field,
+  ListBox,
+  Menu,
+  MenuItem,
+  MenuSection,
+  MenuSeparator,
+  Plus,
+  ReferenceLink,
+  SegmentedControl,
+  Trash2,
+  Tree,
+  type TreeNode,
+} from './design';
+import type { Language, MessageKey } from './i18n/messages';
+import { applyShortcut } from './shortcuts';
+import { TextProperty } from './TextProperty';
+import type { TextOutcome } from './textDraft';
+import type { GlossaryAnswer } from './useDocument';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What the list shows. */
+export type GlossaryMode = 'terms' | 'categories';
+
+/** A row of the list: a package, a term or a category, by SACM id. */
+type Row = `p:${string}` | `t:${string}` | `c:${string}`;
+
+/** How many uses a refusal names before it says how many more. */
+const NAMED_USES = 5;
+
+export interface GlossaryActions {
+  addTerm: (packageId: string | null, name: string, text: string) => Promise<GlossaryAnswer>;
+  setTermText: (id: string, field: TermField, text: string) => Promise<TextOutcome>;
+  setTermCategories: (id: string, categories: string[]) => Promise<GlossaryAnswer>;
+  removeTerm: (id: string, name: string) => Promise<GlossaryAnswer>;
+  addCategory: (packageId: string | null, name: string) => Promise<GlossaryAnswer>;
+  setCategoryName: (id: string, name: string) => Promise<TextOutcome>;
+  removeCategory: (id: string, name: string) => Promise<GlossaryAnswer>;
+  uses: (id: string) => Promise<GlossaryUses | null>;
+  /** Shows the node with this SACM id, as the Problems panel does. */
+  showNode: (id: string) => void;
+}
+
+/** A term as the list and the status name it: its name, or its text when it has none (L2). */
+export function termLabel(term: GlossaryTerm): string {
+  return term.name ?? term.value;
+}
+
+export function GlossaryPanel({
+  glossary,
+  language,
+  t,
+  mode,
+  onMode,
+  selected,
+  onSelect,
+  actions,
+}: {
+  glossary: Glossary | null;
+  language: Language;
+  t: T;
+  mode: GlossaryMode;
+  onMode: (mode: GlossaryMode) => void;
+  /** The SACM id of the package, term or category selected. */
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  actions: GlossaryActions;
+}) {
+  const packages = glossary?.packages ?? [];
+  const addable = packages.filter((pkg) => pkg.addable);
+  const terms = packages.flatMap((pkg) => pkg.terms.map((term) => ({ term, pkg })));
+  const categories = packages.flatMap((pkg) => pkg.categories.map((category) => ({ category, pkg })));
+  const term = terms.find((entry) => entry.term.id === selected) ?? null;
+  const category = categories.find((entry) => entry.category.id === selected) ?? null;
+  const pkg = packages.find((entry) => entry.id === selected) ?? null;
+  const separator = language === 'ja' ? '、' : ', ';
+
+  // The list's rows: packages are branches, open unless closed.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const nodes: TreeNode<Row>[] = packages.map((entry) => {
+    const children: TreeNode<Row>[] =
+      mode === 'terms'
+        ? entry.terms.map((each) => ({
+            value: `t:${each.id}`,
+            label: termLabel(each),
+            textValue: termLabel(each),
+            meta: each.categories.map((named) => named.name).join(separator) || undefined,
+          }))
+        : entry.categories.map((each) => ({
+            value: `c:${each.id}`,
+            label: each.name ?? each.id,
+            textValue: each.name ?? each.id,
+            meta: String(each.uses),
+          }));
+    return {
+      value: `p:${entry.id}`,
+      label: entry.name ?? t('glossaryPackageUnnamed'),
+      meta: String(children.length),
+      children,
+    };
+  });
+  const expanded = new Set<Row>(packages.filter((entry) => !closed.has(entry.id)).map((entry) => `p:${entry.id}` as Row));
+  const row: Row | null = term && mode === 'terms' ? `t:${term.term.id}` : category && mode === 'categories' ? `c:${category.category.id}` : pkg ? `p:${pkg.id}` : null;
+  const rows = packages.flatMap((entry) => [entry.id, ...(mode === 'terms' ? entry.terms.map((each) => each.id) : entry.categories.map((each) => each.id))]);
+
+  // One pane at a time in a narrow dock: the list, or the detail.
+  const [pane, setPane] = useState<'list' | 'detail'>('list');
+  const list = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  // The selected row is kept in view, whoever chose it.
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [row]);
+
+  // A removal refused because something uses it: shown by its subject until
+  // the selection or the revision changes.
+  const [inUse, setInUse] = useState<{ element: string; uses: GlossaryUse[]; revision: number } | null>(null);
+  const shownInUse = inUse && inUse.element === selected && inUse.revision === glossary?.revision ? inUse : null;
+
+  // A field to focus once the element just made is shown.
+  const [focus, setFocus] = useState<{ id: string; field: string } | null>(null);
+  useEffect(() => {
+    if (!focus || focus.id !== selected) return;
+    const field = detail.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${focus.field}"]`);
+    if (!field) return;
+    field.focus();
+    field.select();
+    setFocus(null);
+  }, [focus, selected, glossary]);
+
+  // Where an add goes (L1): the package chosen, the selected element's, or
+  // the file's one; null when the file has none, or several and none chosen.
+  const chosen = (pkg?.addable ? pkg : null) ?? (term?.pkg.addable ? term.pkg : null) ?? (category?.pkg.addable ? category.pkg : null);
+  const place = chosen ?? (addable.length === 1 ? addable[0] : null);
+  const mustAsk = place === null && addable.length > 1;
+
+  const [adding, setAdding] = useState(false);
+  const addCategory = (packageId: string | null) => {
+    void actions.addCategory(packageId, t('glossaryNewCategory')).then((answer) => {
+      if (!answer.element) return;
+      onSelect(answer.element);
+      setPane('detail');
+      setFocus({ id: answer.element, field: 'glossary-category-name' });
+    });
+  };
+
+  const remove = () => {
+    const id = mode === 'terms' ? term?.term.id : category?.category.id;
+    if (!id) return;
+    const name = term && mode === 'terms' ? termLabel(term.term) : (category?.category.name ?? id);
+    const run = mode === 'terms' ? actions.removeTerm(id, name) : actions.removeCategory(id, name);
+    void run.then(async (answer) => {
+      if (answer.outcome === 'applied') {
+        // The next row takes its place, or the one before.
+        const at = rows.indexOf(id);
+        const next = rows[at + 1] ?? rows[at - 1] ?? null;
+        onSelect(next === id ? null : next);
+        setInUse(null);
+        return;
+      }
+      if (answer.code !== 'AF-TERM-009') return;
+      const found = await actions.uses(id);
+      if (found) setInUse({ element: id, uses: found.uses, revision: found.revision });
+    });
+  };
+  const removable = mode === 'terms' ? term !== null : category !== null;
+
+  const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.target instanceof HTMLInputElement) return;
+    if (event.key === 'Delete' && removable) {
+      event.preventDefault();
+      remove();
+    } else if ((event.key === 'Enter' || event.key === 'F2') && selected) {
+      event.preventDefault();
+      setPane('detail');
+      // After the detail is shown: its first field.
+      requestAnimationFrame(() => detail.current?.querySelector<HTMLElement>('input, textarea')?.focus());
+    }
+  };
+
+  const select = (value: Row) => {
+    onSelect(value.slice(2));
+  };
+
+  const empty = mode === 'terms' ? terms.length === 0 : categories.length === 0;
+  return (
+    <div className="af-glossary" data-pane={pane} data-revision={glossary?.revision} data-testid="glossary-panel">
+      <div className="af-glossary-bar">
+        <SegmentedControl
+          legend={t('glossaryShow')}
+          showLegend={false}
+          options={[
+            { value: 'terms', label: t('glossaryTerms') },
+            { value: 'categories', label: t('glossaryCategories') },
+          ]}
+          value={mode}
+          onChange={(next) => {
+            onMode(next);
+            setPane('list');
+          }}
+        />
+        <span className="af-glossary-actions">
+          {mode === 'terms' ? (
+            <Button icon={<Plus />} onClick={() => setAdding(true)} data-testid="glossary-add">
+              {t('glossaryAddTerm')}
+            </Button>
+          ) : mustAsk ? (
+            <Menu label={t('glossaryChoosePackage')} trigger={<Button icon={<Plus />} data-testid="glossary-add">{t('glossaryAddCategory')}</Button>} onAction={addCategory}>
+              {addable.map((entry) => (
+                <MenuItem key={entry.id} id={entry.id}>
+                  {entry.name ?? t('glossaryPackageUnnamed')}
+                </MenuItem>
+              ))}
+            </Menu>
+          ) : (
+            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} data-testid="glossary-add">
+              {t('glossaryAddCategory')}
+            </Button>
+          )}
+          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable} data-testid="glossary-remove">
+            {t('remove')}
+          </Button>
+        </span>
+      </div>
+      <div className="af-glossary-body">
+        <div
+          className="af-glossary-list"
+          ref={list}
+          onKeyDown={onListKey}
+          onDoubleClick={() => selected && setPane('detail')}
+          data-testid="glossary-list"
+        >
+          {empty ? (
+            <p className="datum-meta af-dock-empty">{t(mode === 'terms' ? 'glossaryNone' : 'glossaryNoCategories')}</p>
+          ) : (
+            <Tree
+              label={t('glossary')}
+              nodes={nodes}
+              selected={row}
+              onSelect={select}
+              expanded={expanded}
+              onExpandedChange={(open) => setClosed(new Set(packages.filter((entry) => !open.has(`p:${entry.id}`)).map((entry) => entry.id)))}
+            />
+          )}
+        </div>
+        <div className="af-glossary-detail" ref={detail} data-testid="glossary-detail" onKeyDown={(event) => {
+          if (event.key === 'Escape' && pane === 'detail' && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) setPane('list');
+        }}>
+          <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => setPane('list')}>
+            {t('glossaryBack')}
+          </Button>
+          {shownInUse && <InUse uses={shownInUse.uses} t={t} separator={separator} onUse={(use) => {
+            if (use.kind === 'node') actions.showNode(use.element);
+            else if (use.kind === 'term') {
+              onMode('terms');
+              onSelect(use.element);
+            } else if (use.kind === 'category') {
+              onMode('categories');
+              onSelect(use.element);
+            }
+          }} />}
+          {mode === 'terms' && term ? (
+            <TermDetail term={term.term} pkg={term.pkg} t={t} separator={separator} actions={actions} onManage={() => {
+              onMode('categories');
+              onSelect(term.pkg.id);
+            }} />
+          ) : mode === 'categories' && category ? (
+            <div className="af-text-properties" key={category.category.id}>
+              <TextProperty
+                label={t('glossaryName')}
+                value={category.category.name ?? ''}
+                onCommit={(text) => actions.setCategoryName(category.category.id, text)}
+                hint={t('fieldHint')}
+                data-testid="glossary-category-name"
+              />
+              <div className="af-text-property">
+                <span className="af-text-label">{t('glossaryCategoryUses')}</span>
+                <p className="af-text-value" data-testid="glossary-category-uses">{category.category.uses}</p>
+              </div>
+            </div>
+          ) : (
+            !empty && <p className="datum-meta af-dock-empty">{t(mode === 'terms' ? 'glossaryChoose' : 'glossaryChooseCategory')}</p>
+          )}
+        </div>
+      </div>
+      <AddTermDialog
+        open={adding}
+        t={t}
+        place={place}
+        ask={mustAsk ? addable : null}
+        first={addable.length === 0}
+        onCancel={() => setAdding(false)}
+        onAdd={async (packageId, name, text) => {
+          const answer = await actions.addTerm(packageId, name, text);
+          if (answer.element) {
+            setAdding(false);
+            onSelect(answer.element);
+            setPane('detail');
+            setFocus({ id: answer.element, field: 'glossary-definition' });
+          }
+          return answer.code;
+        }}
+      />
+    </div>
+  );
+}
+
+/** What still uses an element whose removal was refused (L9): the first few as links. */
+function InUse({ uses, t, separator, onUse }: { uses: GlossaryUse[]; t: T; separator: string; onUse: (use: GlossaryUse) => void }) {
+  const MARK = '';
+  const [before, after] = t('glossaryInUse', { uses: MARK }).split(MARK);
+  const named = uses.slice(0, NAMED_USES);
+  const words = (use: GlossaryUse) =>
+    use.kind === 'node'
+      ? use.inText
+        ? t('glossaryUseStatement', { identifier: use.label })
+        : use.label
+      : use.kind === 'term'
+        ? t('glossaryUseTerm', { name: use.label })
+        : use.kind === 'category'
+          ? t('glossaryUseCategory', { name: use.label })
+          : t('glossaryUseOther', { id: use.label });
+  return (
+    <p className="af-glossary-refusal" role="alert" data-testid="glossary-in-use">
+      <CircleX aria-hidden="true" />
+      <span>
+        {before}
+        {named.map((use, index) => (
+          <span key={`${use.element}-${index}`}>
+            {index > 0 && separator}
+            {use.kind === 'other' ? words(use) : <ReferenceLink onClick={() => onUse(use)}>{words(use)}</ReferenceLink>}
+          </span>
+        ))}
+        {uses.length > NAMED_USES && `${separator}${t('glossaryInUseMore', { count: uses.length - NAMED_USES })}`}
+        {after}
+      </span>
+    </p>
+  );
+}
+
+function TermDetail({
+  term,
+  pkg,
+  t,
+  separator,
+  actions,
+  onManage,
+}: {
+  term: GlossaryTerm;
+  pkg: GlossaryPackage;
+  t: T;
+  separator: string;
+  actions: GlossaryActions;
+  onManage: () => void;
+}) {
+  const set = (field: TermField) => (text: string) => actions.setTermText(term.id, field, text);
+  const named = term.categories.map((each) => each.id);
+  // The package's categories, then any other the term names.
+  const offered = [
+    ...pkg.categories.map((each) => ({ id: each.id, name: each.name ?? each.id })),
+    ...term.categories.filter((each) => !pkg.categories.some((own) => own.id === each.id)),
+  ];
+  return (
+    // Keyed by the term, so a draft never moves to another one.
+    <div className="af-text-properties" key={term.id}>
+      <TextProperty label={t('glossaryName')} value={term.name ?? ''} onCommit={set('name')} hint={t('fieldHint')} data-testid="glossary-name" />
+      <TextProperty
+        label={t('glossaryText')}
+        value={term.value}
+        onCommit={set('text')}
+        hint={`${t('glossaryTextHint')} ${t('fieldHint')}`}
+        data-testid="glossary-text"
+      />
+      <TextProperty
+        label={t('glossaryDefinition')}
+        value={term.definition ?? ''}
+        onCommit={set('definition')}
+        hint={t('statementHint', { apply: applyShortcut() })}
+        multiline
+        data-testid="glossary-definition"
+      />
+      {term.kind === 'term' && (
+        <TextProperty label={t('glossarySource')} value={term.source ?? ''} onCommit={set('source')} hint={t('fieldHint')} data-testid="glossary-source" />
+      )}
+      <div className="af-text-property">
+        <span className="af-text-label">{t('glossaryTermCategories')}</span>
+        <span className="af-glossary-categories">
+          <span className="af-text-value" data-testid="glossary-term-categories">
+            {term.categories.map((each) => each.name).join(separator) || t('glossaryNoCategory')}
+          </span>
+          <Menu
+            label={t('glossaryTermCategories')}
+            trigger={<Button variant="ghost" data-testid="glossary-categories-menu">{t('glossaryChange')}</Button>}
+            onAction={(id) => {
+              if (id === 'manage') onManage();
+            }}
+          >
+            {offered.length > 0 && (
+              <MenuSection
+                label={t('glossaryTermCategories')}
+                selection="multiple"
+                selected={named}
+                onSelectionChange={(next) => {
+                  // Kept in the order the term names them; a new one last.
+                  const ordered = [...named.filter((id) => next.includes(id)), ...next.filter((id) => !named.includes(id))];
+                  void actions.setTermCategories(term.id, ordered);
+                }}
+              >
+                {offered.map((each) => (
+                  <MenuItem key={each.id} id={each.id}>
+                    {each.name}
+                  </MenuItem>
+                ))}
+              </MenuSection>
+            )}
+            {offered.length > 0 && <MenuSeparator />}
+            <MenuItem id="manage">{t('glossaryManageCategories')}</MenuItem>
+          </Menu>
+        </span>
+      </div>
+      <div className="af-text-property">
+        <span className="af-text-label">{t('glossaryKind')}</span>
+        <p className="af-text-value">{t(term.kind === 'term' ? 'glossaryKindTerm' : 'glossaryKindExpression')}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Asks for a new term's text and name, and the package it goes in when the
+ * file has several and none is chosen (L1). A refusal is shown on the field
+ * and the dialog stays.
+ */
+function AddTermDialog({
+  open,
+  t,
+  place,
+  ask,
+  first,
+  onCancel,
+  onAdd,
+}: {
+  open: boolean;
+  t: T;
+  place: GlossaryPackage | null;
+  /** The packages to choose from, or null when there is no question. */
+  ask: GlossaryPackage[] | null;
+  /** The file has no package yet: one is made. */
+  first: boolean;
+  onCancel: () => void;
+  /** Adds it; answers the refusal's code, or null. */
+  onAdd: (packageId: string | null, name: string, text: string) => Promise<string | null>;
+}) {
+  const [text, setText] = useState('');
+  const [name, setName] = useState('');
+  const [picked, setPicked] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setText('');
+    setName('');
+    setPicked(null);
+    setRefusal(null);
+  }, [open]);
+  const packageId = ask ? picked : (place?.id ?? null);
+  const ready = text.trim() !== '' && (ask === null || picked !== null) && !busy;
+  const add = () => {
+    if (!ready) return;
+    setBusy(true);
+    void onAdd(packageId, name, text).then((code) => {
+      setBusy(false);
+      setRefusal(code);
+    });
+  };
+  return (
+    <Dialog
+      title={t('glossaryAddTermTitle')}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!ready} onClick={add} data-testid="add-term-confirm">
+            {t('glossaryAddTerm')}
+          </Button>
+        </>
+      )}
+    >
+      <form
+        className="af-glossary-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          add();
+        }}
+      >
+        <Field
+          label={t('glossaryText')}
+          hint={t('glossaryTextHint')}
+          error={refusal ? t(refusal as MessageKey) : undefined}
+          value={text}
+          required
+          autoFocus
+          autoComplete="off"
+          onChange={(event) => {
+            setText(event.target.value);
+            setRefusal(null);
+          }}
+          data-testid="add-term-text"
+        />
+        <Field label={t('glossaryName')} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} data-testid="add-term-name" />
+        {ask && (
+          <div className="af-glossary-add-package">
+            <p className="datum-meta">{t('glossaryChoosePackage')}</p>
+            <ListBox
+              label={t('glossaryPackage')}
+              items={ask.map((entry) => ({ value: entry.id, label: entry.name ?? t('glossaryPackageUnnamed') }))}
+              value={picked}
+              onChange={setPicked}
+            />
+          </div>
+        )}
+        {first && <p className="datum-meta">{t('glossaryFirstPackage', { name: t('glossary') })}</p>}
+        {/* Enter in a field adds. */}
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  );
+}
