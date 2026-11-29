@@ -159,7 +159,8 @@ fn w41_a_terms_texts_are_set_and_read_back_as_set() {
     let set = |document: &mut Document, field, text: &str, language: &str| {
         set_term_text(document, "term_hazard", field, text, language).expect("set")
     };
-    assert!(set(&mut document, TermField::Name, "Hazard source", "en").is_some());
+    // Held without the space around it, as an add holds it.
+    assert!(set(&mut document, TermField::Name, " Hazard source ", "en").is_some());
     assert!(set(&mut document, TermField::Text, " hazards ", "en").is_some());
     assert!(
         set(
@@ -288,6 +289,47 @@ fn w41_a_terms_categories_are_set_in_order_each_once() {
         )),
         Refusal::NotACategory
     );
+
+    // An id the term names already, which names no category of the file, is
+    // kept: the term's categories can still be changed.
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("setup").replace(
+        r#"category="cat_scope""#,
+        r#"category="cat_scope cat_gone""#,
+    );
+    let output = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Tolerant),
+    )
+    .unwrap_or_else(|error| panic!("setup: a tolerant read refused it: {error:?}"));
+    let mut dangling = output.document().clone();
+    let odd = dangling.get("term_odd").expect("setup");
+    assert_eq!(
+        odd.references(ReferenceEnd::Category).len(),
+        2,
+        "setup: the dangling id is kept"
+    );
+    let both = [
+        "cat_scope".to_owned(),
+        "cat_gone".to_owned(),
+        "cat_risk".to_owned(),
+    ];
+    assert!(
+        set_term_categories(&mut dangling, "term_odd", &both)
+            .expect("set")
+            .is_some()
+    );
+    assert_eq!(
+        refusal(set_term_categories(
+            &mut dangling,
+            "term_odd",
+            &["cat_other".to_owned()]
+        )),
+        Refusal::NotACategory
+    );
 }
 
 #[test]
@@ -352,7 +394,8 @@ fn l9_what_refers_to_a_term_or_a_category_is_found() {
         uses(&document, "term_odd"),
         [Use {
             element: "G3".to_owned(),
-            end: ReferenceEnd::Expression
+            end: ReferenceEnd::Expression,
+            in_description: true,
         }]
     );
     assert!(uses(&document, "term_safety").is_empty());

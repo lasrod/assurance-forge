@@ -166,9 +166,9 @@ pub fn add_term(
     Ok(Made { element, mutation })
 }
 
-/// W41: sets a text of the term `id`: its name (W16), its text (held without
-/// the space around it), its definition in `language` (W17), or a `Term`'s
-/// source (removed when empty). `None` when it was that already.
+/// W41: sets a text of the term `id`: its name (W16), its text and its
+/// source (removed when empty), each held without the space around it, or
+/// its definition in `language` (W17). `None` when it was that already.
 ///
 /// # Errors
 ///
@@ -184,7 +184,7 @@ pub fn set_term_text(
 ) -> Result<Option<BatchMutation>, TermError> {
     let term = term(document, id)?;
     let operation: Option<Operation> = match field {
-        TermField::Name => name_operation(term, text)?,
+        TermField::Name => name_operation(term, text.trim())?,
         TermField::Text => {
             let text = text.trim();
             if text.is_empty() {
@@ -216,12 +216,14 @@ pub fn set_term_text(
 }
 
 /// W41: sets the categories of the term `id` to `categories`, in the order
-/// given, each once. `None` when they were those already.
+/// given, each once. `None` when they were those already. An id the term
+/// names already is kept as it is, even one that names no category of the
+/// document: the file's own, which is not this change's to judge.
 ///
 /// # Errors
 ///
-/// AF-TERM-005 when `id` is no term, AF-TERM-006 when one of `categories`
-/// is no category.
+/// AF-TERM-005 when `id` is no term, AF-TERM-006 when an id it does not
+/// name already is no category.
 pub fn set_term_categories(
     document: &mut Document,
     id: &str,
@@ -230,10 +232,13 @@ pub fn set_term_categories(
     let term = term(document, id)?;
     let mut seen = BTreeSet::new();
     let mut ids: Vec<ElementId> = Vec::new();
+    let named = term.references(ReferenceEnd::Category);
     for category in categories {
-        if document
-            .get(category.as_str())
-            .is_none_or(|element| element.kind() != SacmKind::Category)
+        let kept = named.iter().any(|id| id.as_str() == category);
+        if !kept
+            && document
+                .get(category.as_str())
+                .is_none_or(|element| element.kind() != SacmKind::Category)
         {
             return Err(Refusal::NotACategory.into());
         }
@@ -321,22 +326,24 @@ pub fn set_category_name(
 pub struct Use {
     pub element: String,
     pub end: ReferenceEnd,
+    /// Held by its description: its statement, or a term's definition, is
+    /// (or names) the term; not its name or another reference.
+    pub in_description: bool,
 }
 
 /// What refers to `id`, or to anything it holds, from outside it, by any
-/// reference libSACM knows (L9): each element and end once, in document
-/// order.
+/// reference libSACM knows (L9): each element, end and place once; for what
+/// it holds in document order, `id` first, the referrers of each in
+/// document order.
 pub fn uses(document: &Document, id: &str) -> Vec<Use> {
     let Some(element) = document.get(id) else {
         return Vec::new();
     };
-    let held: BTreeSet<&str> = subtree(element)
-        .into_iter()
-        .map(|element| element.id().as_str())
-        .collect();
+    let inside = subtree(element);
+    let held: BTreeSet<&str> = inside.iter().map(|element| element.id().as_str()).collect();
     let mut found: Vec<Use> = Vec::new();
-    for inner in &held {
-        for referrer in document.referrers(*inner) {
+    for inner in &inside {
+        for referrer in document.referrers(inner.id().as_str()) {
             let holder = referrer.holder();
             if held.contains(holder.id().as_str()) {
                 continue;
@@ -344,6 +351,7 @@ pub fn uses(document: &Document, id: &str) -> Vec<Use> {
             let found_use = Use {
                 element: owner(holder).id().as_str().to_owned(),
                 end: referrer.end(),
+                in_description: holder.kind() == SacmKind::Description,
             };
             if !found.contains(&found_use) {
                 found.push(found_use);
@@ -423,15 +431,16 @@ fn package_for(document: &Document, package: Option<&str>) -> Result<Option<Elem
     }
 }
 
-/// Makes the file's first `TerminologyPackage`, named `name`, in its first
-/// `AssuranceCasePackage`, or a root when it has none (L1).
+/// Makes the file's first `TerminologyPackage`, named `name` as a new term
+/// is named, in its first `AssuranceCasePackage`, or a root when it has none
+/// (L1).
 fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, BatchError> {
     let case = tx
         .document()
         .roots()
         .find(|root| root.kind() == SacmKind::AssuranceCasePackage)
         .map(|case| case.id().clone());
-    let name = LangString::new(name);
+    let name = new_name(name);
     let created = tx.apply(match case {
         Some(case) => CreateTerminologyPackage::new(case, name),
         None => CreateTerminologyPackage::root(name),
@@ -556,13 +565,15 @@ fn apply(
     Ok(Some(mutation))
 }
 
-/// `element` and everything it holds.
+/// `element` and everything it holds, in document order.
 fn subtree(element: SacmElement<'_>) -> Vec<SacmElement<'_>> {
     let mut all = Vec::new();
     let mut stack = vec![element];
     while let Some(at) = stack.pop() {
         all.push(at);
-        stack.extend(at.children());
+        let mut children: Vec<SacmElement<'_>> = at.children().collect();
+        children.reverse();
+        stack.extend(children);
     }
     all
 }

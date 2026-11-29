@@ -113,6 +113,13 @@ test('a term something uses is not removed, and the refusal names what uses it',
   await expect(status(page)).toHaveText('Term Safety case removed.');
   await expect(item(page, 'Safety case')).toHaveCount(0);
   await expect(item(page, 'Safety')).toHaveAttribute('aria-selected', 'true');
+  // The last of its package: the one before it takes its place, not the
+  // next package, where an add would then go.
+  await item(page, '危険源').click();
+  await page.getByTestId('glossary-remove').click();
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(item(page, 'Safety')).toHaveAttribute('aria-selected', 'true');
+  await expect(item(page, 'Standards')).toHaveAttribute('aria-selected', 'false');
 });
 
 test('categories are set on a term, added, renamed, and kept while a term names them', async ({ page }) => {
@@ -134,12 +141,24 @@ test('categories are set on a term, added, renamed, and kept while a term names 
   await page.getByTestId('glossary-add').click();
   await expect.poll(() => revision(page)).toBe(3);
   await expect(status(page)).toHaveText('Category Category added.');
-  const name = page.getByTestId('glossary-category-name');
-  await expect(name).toBeFocused();
+  await expect(page.getByTestId('glossary-category-name')).toBeFocused();
   await page.keyboard.type('Method');
   await page.keyboard.press('Enter');
   await expect.poll(() => revision(page)).toBe(4);
   await expect(item(page, 'Method')).toBeVisible();
+  // Another, while one is named as a new one is: named apart.
+  await page.getByTestId('glossary-add').click();
+  await expect.poll(() => revision(page)).toBe(5);
+  await expect(status(page)).toHaveText('Category Category added.');
+  await page.getByTestId('glossary-add').click();
+  await expect.poll(() => revision(page)).toBe(6);
+  await expect(status(page)).toHaveText('Category Category 2 added.');
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(8);
+  await item(page, 'Method').click();
+  const name = page.getByTestId('glossary-category-name');
   await name.fill('Scope');
   await name.press('Enter');
   await expect(status(page)).toHaveText('Nothing changed. Another category of this package has that name.');

@@ -1224,7 +1224,7 @@ impl Core {
         let uses = af_terms::edit::uses(document, id)
             .into_iter()
             .map(|found| {
-                let in_text = found.end == sacm::model::ReferenceEnd::Expression;
+                let in_text = found.in_description;
                 let node = open
                     .view
                     .nodes

@@ -583,8 +583,8 @@ export type GlossaryUse = {
  */
 element: string, kind: GlossaryUseKind, label: string, 
 /**
- * Whether one of its texts is the term (an `ExpressionLangString`), as
- * a statement that is the term.
+ * Whether its description holds the reference: a statement (or a
+ * definition) that is, or names, the term.
  */
 inText: boolean, };
 

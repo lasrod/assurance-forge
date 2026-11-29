@@ -1029,8 +1029,8 @@ pub struct GlossaryUse {
     pub element: String,
     pub kind: GlossaryUseKind,
     pub label: String,
-    /// Whether one of its texts is the term (an `ExpressionLangString`), as
-    /// a statement that is the term.
+    /// Whether its description holds the reference: a statement (or a
+    /// definition) that is, or names, the term.
     pub in_text: bool,
 }
 

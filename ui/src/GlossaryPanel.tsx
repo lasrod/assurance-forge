@@ -26,6 +26,7 @@ import {
   type TreeNode,
 } from './design';
 import type { Language, MessageKey } from './i18n/messages';
+import { refusalText } from './addMenu';
 import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
@@ -53,6 +54,18 @@ export interface GlossaryActions {
   uses: (id: string) => Promise<GlossaryUses | null>;
   /** Shows the node with this SACM id, as the Problems panel does. */
   showNode: (id: string) => void;
+}
+
+/**
+ * A new category's name: `base`, or `base 2`, `base 3`… when a category of
+ * the package it goes in has it (W42 refuses two alike).
+ */
+export function freshName(base: string, taken: readonly (string | null)[]): string {
+  const names = new Set(taken.map((name) => name?.trim()));
+  if (!names.has(base)) return base;
+  let n = 2;
+  while (names.has(`${base} ${n}`)) n += 1;
+  return `${base} ${n}`;
 }
 
 /** A term as the list and the status name it: its name, or its text when it has none (L2). */
@@ -115,7 +128,6 @@ export function GlossaryPanel({
   });
   const expanded = new Set<Row>(packages.filter((entry) => !closed.has(entry.id)).map((entry) => `p:${entry.id}` as Row));
   const row: Row | null = term && mode === 'terms' ? `t:${term.term.id}` : category && mode === 'categories' ? `c:${category.category.id}` : pkg ? `p:${pkg.id}` : null;
-  const rows = packages.flatMap((entry) => [entry.id, ...(mode === 'terms' ? entry.terms.map((each) => each.id) : entry.categories.map((each) => each.id))]);
 
   // One pane at a time in a narrow dock: the list, or the detail.
   const [pane, setPane] = useState<'list' | 'detail'>('list');
@@ -150,7 +162,8 @@ export function GlossaryPanel({
 
   const [adding, setAdding] = useState(false);
   const addCategory = (packageId: string | null) => {
-    void actions.addCategory(packageId, t('glossaryNewCategory')).then((answer) => {
+    const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
+    void actions.addCategory(packageId, freshName(t('glossaryNewCategory'), taken)).then((answer) => {
       if (!answer.element) return;
       onSelect(answer.element);
       setPane('detail');
@@ -165,10 +178,12 @@ export function GlossaryPanel({
     const run = mode === 'terms' ? actions.removeTerm(id, name) : actions.removeCategory(id, name);
     void run.then(async (answer) => {
       if (answer.outcome === 'applied') {
-        // The next row takes its place, or the one before.
-        const at = rows.indexOf(id);
-        const next = rows[at + 1] ?? rows[at - 1] ?? null;
-        onSelect(next === id ? null : next);
+        // The next of its package takes its place, or the one before, or
+        // the package: where an add goes stays where the user was.
+        const holder = mode === 'terms' ? term?.pkg : category?.pkg;
+        const siblings = holder ? (mode === 'terms' ? holder.terms : holder.categories).map((each) => each.id) : [];
+        const at = siblings.indexOf(id);
+        onSelect(siblings[at + 1] ?? siblings[at - 1] ?? holder?.id ?? null);
         setInUse(null);
         return;
       }
@@ -311,8 +326,10 @@ export function GlossaryPanel({
             onSelect(answer.element);
             setPane('detail');
             setFocus({ id: answer.element, field: 'glossary-definition' });
+            return null;
           }
-          return answer.code;
+          if (answer.outcome !== 'refused') return null;
+          return answer.code ? refusalText(answer.code, null, t) : t('glossaryNotAdded');
         }}
       />
     </div>
@@ -462,7 +479,7 @@ function AddTermDialog({
   /** The file has no package yet: one is made. */
   first: boolean;
   onCancel: () => void;
-  /** Adds it; answers the refusal's code, or null. */
+  /** Adds it; answers why it was not added, in words, or null. */
   onAdd: (packageId: string | null, name: string, text: string) => Promise<string | null>;
 }) {
   const [text, setText] = useState('');
@@ -482,9 +499,9 @@ function AddTermDialog({
   const add = () => {
     if (!ready) return;
     setBusy(true);
-    void onAdd(packageId, name, text).then((code) => {
+    void onAdd(packageId, name, text).then((why) => {
       setBusy(false);
-      setRefusal(code);
+      setRefusal(why);
     });
   };
   return (
@@ -513,7 +530,7 @@ function AddTermDialog({
         <Field
           label={t('glossaryText')}
           hint={t('glossaryTextHint')}
-          error={refusal ? t(refusal as MessageKey) : undefined}
+          error={refusal ?? undefined}
           value={text}
           required
           autoFocus
