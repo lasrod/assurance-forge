@@ -33,9 +33,9 @@ describe('the add menu', () => {
   });
 
   it('words every code in both languages, and leaves an unknown one as it is', () => {
-    // To the last code the core sends: AF-EDIT-044 (W39), AF-TERM-011 (W42).
+    // To the last code the core sends: AF-EDIT-045 (a text a file cannot hold), AF-TERM-011 (W42).
     const codes = [
-      ...Array.from({ length: 44 }, (_, n) => `AF-EDIT-${String(n + 1).padStart(3, '0')}`),
+      ...Array.from({ length: 45 }, (_, n) => `AF-EDIT-${String(n + 1).padStart(3, '0')}`),
       ...Array.from({ length: 11 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
     ];
     for (const code of codes) {

@@ -731,7 +731,8 @@ pub enum EditResult {
     /// Nothing changed. `code` is an `AF-EDIT-*` code: why the add cannot be
     /// made, nothing is open (`AF-EDIT-007`), there is nothing to undo or
     /// redo (`AF-EDIT-008`), the add menu was for another revision
-    /// (`AF-EDIT-009`), libSACM refused the operations (`AF-EDIT-010`),
+    /// (`AF-EDIT-009`), libSACM refused the operations (`AF-EDIT-010`), a
+    /// text holds a character a file cannot hold (`AF-EDIT-045`),
     /// why a text cannot be set (`AF-EDIT-011` to `AF-EDIT-014`), or why a
     /// node cannot be removed (`AF-EDIT-005`, `AF-EDIT-011`, `AF-EDIT-015`),
     /// or why it cannot be moved (those of `MoveTargets`, and `AF-EDIT-015`),

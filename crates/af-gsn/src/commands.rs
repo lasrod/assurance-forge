@@ -259,7 +259,9 @@ pub struct Added {
 pub enum AddError {
     /// The kind cannot be added there; [`choices`] says the same.
     Refused(Refusal),
-    /// libSACM refused an operation. Not expected: it is a bug in these rules.
+    /// libSACM refused an operation: a text given holds a character a file
+    /// cannot hold (`EditError::UnrepresentableCharacter`), which the user
+    /// typed; any other refusal is a bug in these rules.
     Edit(BatchError),
 }
 

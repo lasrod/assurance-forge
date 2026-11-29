@@ -288,6 +288,7 @@ const en = {
   'AF-EDIT-042': 'Something under this Strategy is not a Goal, or is the Goal above it.',
   'AF-EDIT-043': 'This Strategy is already the reasoning of an inference.',
   'AF-EDIT-044': 'The one line above this Strategy is evidence, or an inference with a reasoning of its own, so there is no inference to make it the reasoning of.',
+  'AF-EDIT-045': 'The text holds a character a file cannot hold, such as a control character. Remove it and try again.',
   'AF-TERM-001': 'A term needs its text.',
   'AF-TERM-002': 'Another term is written the same.',
   'AF-TERM-003': 'Another category of this package has that name.',
@@ -334,6 +335,11 @@ const en = {
 };
 
 export type MessageKey = keyof typeof en;
+
+/** Whether `key` is a message, as a code the core sends is when it is worded. */
+export function isMessageKey(key: string): key is MessageKey {
+  return Object.prototype.hasOwnProperty.call(en, key);
+}
 
 const ja: Record<MessageKey, string> = {
   open: '開く…',
@@ -620,6 +626,7 @@ const ja: Record<MessageKey, string> = {
   'AF-EDIT-042': 'この戦略の下に、ゴールでない要素か、上のゴールそのものがあります。',
   'AF-EDIT-043': 'この戦略はすでに推論として使われています。',
   'AF-EDIT-044': 'この戦略の上の線は証拠か、独自の推論を持つ推論であるため、この戦略を推論にできません。',
+  'AF-EDIT-045': 'テキストに、ファイルに保存できない文字（制御文字など）が含まれています。その文字を削除してから、もう一度お試しください。',
   'AF-TERM-001': '用語には表記が必要です。',
   'AF-TERM-002': '同じ表記の用語がすでにあります。',
   'AF-TERM-003': 'このパッケージに同じ名前のカテゴリがあります。',

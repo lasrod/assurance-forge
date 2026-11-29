@@ -7,7 +7,7 @@ import type {
   AcpChoice,
   AcpGoal,
   AcpKind, AddChoice, ElementKind, NodeKind } from './core/Core';
-import type { MessageKey } from './i18n/messages';
+import { isMessageKey, type MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -28,8 +28,8 @@ export interface AddItem {
 
 /** The words for an `AF-EDIT-*` or `AF-TERM-*` code, about a node of `kind` (null for the canvas). */
 export function refusalText(code: string, kind: NodeKind | null, t: T): string {
-  const known = /^AF-EDIT-0(0[1-9]|[1-3][0-9]|4[0-4])$/.test(code) || /^AF-TERM-0(0[1-9]|1[01])$/.test(code);
-  return known ? t(code as MessageKey, { kind: kind ? t(KINDS[kind]) : '' }) : code;
+  const known = /^AF-(EDIT|TERM)-\d{3}$/.test(code) && isMessageKey(code);
+  return known ? t(code, { kind: kind ? t(KINDS[kind]) : '' }) : code;
 }
 
 export function kindName(kind: ElementKind | NodeKind, t: T): string {

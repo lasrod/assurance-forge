@@ -380,6 +380,14 @@ test('Element Properties changes an element’s ID, name and description; each i
   await id.press('Enter');
   await expect(status(page)).toHaveText('Nothing changed. Another element of the file has that ID.');
   await expect(id).toHaveValue('G1');
+  // A character a file cannot hold is refused for what it is. U+FFFF: Firefox drops a control
+  // character from a field, so U+0001 would reach the core in two browsers only.
+  await name.fill(`Braking${String.fromCharCode(0xffff)} is safe`);
+  await name.press('Enter');
+  await expect(status(page)).toHaveText(
+    'Nothing changed. The text holds a character a file cannot hold, such as a control character. Remove it and try again.',
+  );
+  await expect(name).toHaveValue('Braking is safe');
   // Escape puts back what was there, and the same text again is no change.
   await name.fill('Not kept');
   await name.press('Escape');

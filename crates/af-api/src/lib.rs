@@ -142,7 +142,7 @@ impl Core {
                 return OpenResult::Refused(Refusal {
                     code: error.code().as_str().to_owned(),
                     template: error.template().to_owned(),
-                    arguments: error.arguments().iter().map(argument).collect(),
+                    arguments: error.arguments().iter().filter_map(argument).collect(),
                     line: location.map(|location| location.line()),
                     column: location.map(|location| location.column()),
                 });
@@ -468,7 +468,7 @@ impl Core {
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             // libSACM refused an operation the rules made: a bug in them, not
             // a mapping decision. The document is unchanged.
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -571,7 +571,7 @@ impl Core {
         match open.session.add_acp(&open.view, line, kind, package_name) {
             Ok((added, record)) => self.changed(&record, Some(added.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -602,7 +602,7 @@ impl Core {
         match open.session.link_acp(&open.view, line, claim) {
             Ok(record) => self.changed(&record, None),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -630,7 +630,7 @@ impl Core {
         {
             Ok((added, record)) => self.changed(&record, Some(added.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -775,7 +775,7 @@ impl Core {
         match open.session.move_node(&open.view, id, target(to)) {
             Ok((_, record)) => self.changed(&record, Some(id.to_owned())),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -803,7 +803,7 @@ impl Core {
         {
             Ok((_, record)) => self.changed(&record, Some(id.to_owned())),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -820,7 +820,7 @@ impl Core {
         match open.session.remove(&open.view, id) {
             Ok((removed, record)) => self.changed(&record, removed.parent),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -847,7 +847,7 @@ impl Core {
         {
             Ok(record) => self.changed(&record, None),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -910,7 +910,7 @@ impl Core {
         match open.session.remove_line(&open.view, line) {
             Ok(record) => self.changed(&record, Some(from.to_owned())),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -928,7 +928,7 @@ impl Core {
         match open.session.renumber(&open.view, elements) {
             Ok(record) => self.changed(&record, elements.get(1).cloned()),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -946,7 +946,7 @@ impl Core {
         match open.session.fold_strategy(&open.view, id) {
             Ok(record) => self.changed(&record, Some(id.to_owned())),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -969,7 +969,7 @@ impl Core {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -987,7 +987,7 @@ impl Core {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -1004,7 +1004,7 @@ impl Core {
         match open.session.repair_join(&open.view, id, relationship) {
             Ok((_, record)) => self.changed(&record, Some(id.to_owned())),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
-            Err(commands::AddError::Edit(_)) => refused(NOT_MADE),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
@@ -1512,6 +1512,19 @@ fn removal_node(view: &af_gsn::view::View, id: &str) -> Option<RemovalNode> {
 const OUT_OF_DATE: &str = "AF-EDIT-009";
 /// AF-EDIT-010: libSACM refused the operations the writing rules made.
 const NOT_MADE: &str = "AF-EDIT-010";
+/// AF-EDIT-045: a text given holds a character a SACM file cannot hold (XML
+/// 1.0 cannot represent it, as U+0001 or U+FFFF), which libSACM refuses.
+const UNREPRESENTABLE: &str = "AF-EDIT-045";
+
+/// The refusal of operations libSACM refused: AF-EDIT-045 for a text a file
+/// cannot hold, which the user typed; AF-EDIT-010, a fault in the rules, for
+/// any other.
+fn not_made(error: &sacm::edit::BatchError) -> EditResult {
+    match error.error() {
+        sacm::edit::EditError::UnrepresentableCharacter { .. } => refused(UNREPRESENTABLE),
+        _ => refused(NOT_MADE),
+    }
+}
 
 /// AF-SAVE-001: nothing is open to save.
 const SAVE_NOTHING_OPEN: &str = "AF-SAVE-001";
@@ -1669,12 +1682,12 @@ fn refused(code: &str) -> EditResult {
     }
 }
 
-/// A glossary change refused: its `AF-TERM-*` code, or AF-EDIT-010 when
+/// A glossary change refused: its `AF-TERM-*` code, or [`not_made`]'s when
 /// libSACM refused the operations.
 fn term_refused(error: &af_terms::edit::TermError) -> EditResult {
     match error {
         af_terms::edit::TermError::Refused(refusal) => refused(refusal.code()),
-        af_terms::edit::TermError::Edit(_) => refused(NOT_MADE),
+        af_terms::edit::TermError::Edit(error) => not_made(error),
     }
 }
 
@@ -1711,15 +1724,18 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-fn argument(argument: &sacm::diagnostic::Argument) -> MessageArgument {
+/// An argument of a refusal: a name, an id or a count. libSACM's English
+/// prose is left out (`None`), since the core sends codes, not sentences.
+fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
     let value = match argument.value() {
         sacm::diagnostic::ArgumentValue::Count(count) => ArgumentValue::Count(*count),
+        sacm::diagnostic::ArgumentValue::Prose(_) => return None,
         other => ArgumentValue::Text(other.to_string()),
     };
-    MessageArgument {
+    Some(MessageArgument {
         name: argument.name().to_owned(),
         value,
-    }
+    })
 }
 
 #[cfg(test)]

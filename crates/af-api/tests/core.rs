@@ -177,6 +177,27 @@ fn a_refusal_carries_its_arguments() {
 }
 
 #[test]
+fn a_refusal_leaves_out_libsacms_english_prose() {
+    // libSACM gives the encoding of a UTF-32 file, and what a malformed
+    // declaration expected, as English prose; the core sends no sentences.
+    for bytes in [
+        &b"<?xml version=\"1.0\" encoding=\"UTF-8\" ?x?>\n<a/>"[..],
+        &b"\x00\x00\xFE\xFF\x00\x00\x00<"[..],
+    ] {
+        let OpenResult::Refused(refusal) = core("ja").open(bytes) else {
+            panic!("read: {bytes:?}");
+        };
+        assert!(
+            refusal
+                .arguments
+                .iter()
+                .all(|argument| argument.name != "encoding" && argument.name != "expected"),
+            "{refusal:?}"
+        );
+    }
+}
+
+#[test]
 fn a_file_in_an_older_sacm_revision_is_refused_not_read_as_sacm_2_3() {
     // A strict read refuses SACM 2.2's namespace (SACM-XMI-008) rather than
     // reading it as SACM 2.3, which only a tolerant read does.
@@ -1896,4 +1917,38 @@ fn the_glossary_is_changed_as_one_undo_step_each_and_says_what_uses_a_term() {
         core.remove_category(&method),
         EditResult::Applied { .. }
     ));
+}
+
+#[test]
+fn a_text_a_file_cannot_hold_is_refused_and_the_case_still_saves() {
+    use af_api::contract::{TermField, TextField, WriteResult};
+    let mut core = core("en");
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    let revision = core.revision();
+    // U+0001 and U+FFFF: XML 1.0 cannot represent them, so libSACM refuses
+    // the edit (SACM-XML-003), where 0.4.0 made it and every save then failed.
+    for text in ["Braking\u{1}", "Braking\u{FFFF}"] {
+        for result in [
+            core.set_text("G1", TextField::Identifier, text),
+            core.set_text("G1", TextField::Name, text),
+            core.set_text("G1", TextField::Statement, text),
+            core.add_term(Some("tp_core"), "Glossary", "", text),
+            core.set_term_text("term_odd", TermField::Name, text),
+            core.set_term_text("term_odd", TermField::Text, text),
+            core.set_term_text("term_odd", TermField::Definition, text),
+            core.set_term_text("term_odd", TermField::Source, text),
+            core.add_category(Some("tp_core"), "Glossary", text),
+            core.set_category_name("cat_scope", text),
+        ] {
+            assert_eq!(
+                result,
+                EditResult::Refused {
+                    code: "AF-EDIT-045".to_owned()
+                },
+                "{text:?}"
+            );
+        }
+    }
+    assert_eq!(core.revision(), revision);
+    assert!(matches!(core.write(), WriteResult::Written { .. }));
 }

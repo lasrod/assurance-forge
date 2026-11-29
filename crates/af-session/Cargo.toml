@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 af-gsn = { path = "../af-gsn" }
 af-terms = { path = "../af-terms" }
-sacm = "0.4.0"
+sacm = "0.5.0"
 
 [lints]
 workspace = true
