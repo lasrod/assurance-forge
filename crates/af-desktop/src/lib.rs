@@ -1095,6 +1095,16 @@ fn set_undeveloped(
 }
 
 #[tauri::command]
+fn add_term_context(
+    node: String,
+    term: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.add_term_context(&node, &term, revision))
+}
+
+#[tauri::command]
 fn repair_join(
     id: String,
     relationship: String,
@@ -1390,6 +1400,7 @@ pub fn run(args: Args) -> i32 {
             move_targets,
             move_node,
             set_undeveloped,
+            add_term_context,
             repair_join,
             challenge_choices,
             challenge,

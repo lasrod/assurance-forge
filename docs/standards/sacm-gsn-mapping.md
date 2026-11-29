@@ -389,8 +389,9 @@ How the layout places a challenge is not a mapping: it is in `af-layout`.
 | T1 | Identifier | The `assuranceForge.gsn.identifier` tagged value, else the SACM id | Decided: C++ capability AF-GSN-015 (`GsnIdentifierFor`) |
 | T2 | Name | The element's `name`, which holds one language (clause 8.6) | Decided in #493 |
 | T3 | Statement | The first `description`, for every kind of element: of its values that read as something, the one whose `lang` equals the interface language (ignoring case), else the first whose primary subtag equals the interface language's (`ja-JP` and `ja`, `en-GB` for `en-US`), else the first, with or without a `lang`. A value reads as its content; an `ExpressionLangString`, whose content SACM 2.3 §8.4 leaves empty, reads as the `value` of the term or expression it names (L8 of the terminology plan, 28 November 2026). `af-terms` (`text`) reads it | Decided in #493; L8 decided on 28 November 2026 |
+| T4 | Name and statement of a term context | A **term context** is an `ArtifactReference` drawn as a Context (R1, R10) whose `referencedArtifactElement` holds exactly one id and no `href`, the id of a `Term` or an `Expression` of the document (L7 of the terminology plan). While its own name (T2) draws nothing (none, empty or only spaces), it is drawn with the term's name, or the term's `value` when it has none. While its own statement (T3) draws nothing, it is drawn with the term's definition, the term's first `description` as T3 reads it in the interface language. Each text on its own: one of its own is drawn as it is. Read at every revision and in every language, never copied. Any other `ArtifactReference` is drawn with its own text alone: a Solution (R9), a neutral one (R11, R12), one that names several elements, the same id twice, an `href`, a `Category`, a group or a package, or an id of no element | Decided by the user on 28 November 2026 (L7); each text on its own decided on 29 November 2026 |
 
-See [T2 and T3](#t2-and-t3-which-text-a-node-shows) below.
+See [T2 and T3](#t2-and-t3-which-text-a-node-shows) and [T4](#t4-a-term-context-shows-its-term) below.
 
 ### The rules decided in #493
 
@@ -477,6 +478,40 @@ that and puts the interface language first, so the Japanese text of
   adopted the convention (its LIB-COMPAT-012). So in a Japanese interface the
   names in `oasc-ja` stay in English while their statements change.
 - Choosing the diagram's language apart from the interface's is a later step.
+
+#### T4: a term context shows its term
+
+- **What SACM allows.** SACM 2.3 §11.9: an `ArtifactReference` has
+  `referencedArtifactElement:Base::ArtifactElement[0..*]`, "a reference to a
+  collection of ArtifactElements", and cites "artifacts that provide
+  supporting evidence, context, or additional description within an argument
+  structure". §10.2: "TerminologyElement extends Base::ArtifactElement, this
+  implies that all elements in the Terminology package are artifacts"; a
+  `Term` and an `Expression` are `TerminologyElement`s (§10.7, §10.9 to
+  §10.11). §11.16: an `AssertedContext` declares "that the artifact cited by
+  an ArtifactReference(s) provides the context for the interpretation and
+  scoping of a Claim or ArgumentReasoning element". So a term as context is
+  standard SACM, with no marker of the editor's own.
+- **What GSN says.** GSN Community Standard v3 §1:2.3.5: "Where a context
+  statement draws attention to explanatory contextual information (such as
+  the definition of some term), this information shall be stated briefly".
+  §2:5.5.1: where a vague word is used in a claim, "a context should be
+  added, specifying the precise meaning".
+- **Read, not copied.** A name or a definition copied into the context would
+  go stale when the term is renamed or redefined; read from the term, it is
+  shown as the term is now, in the interface language. The C++ application
+  copied them, and marked the term's `AssertedContext` with a description of
+  its own (`kVisibleTerminologyContextMarker`,
+  `src/core/terminology_context_projection.cpp` on `cpp`, AF-ENG-011); T4
+  needs no marker. Another tool reading the file sees an `ArtifactReference`
+  with no text of its own, and shows the term by following its reference.
+- **Each text on its own.** A name typed for the context replaces the term's
+  name only; the definition is still the term's until a statement is typed
+  too. Decided by the user on 29 November 2026: it shows more of what the
+  file's reference says, and lets an author retitle a context without losing
+  the definition.
+- **Exactly one term.** A context that names several elements, or an `href`
+  too, is about more than the term: its own text is all that can describe it.
 
 ### Codes
 
@@ -810,6 +845,19 @@ fix it.
 |---|---|---|---|---|
 | W39 | A Strategy S, the reasoning of no inference, and the non-counter `AssertedInference` and `AssertedEvidence` that have it at an end. **Above**: exactly one, an `AssertedInference` whose only `source` is S, whose `target` is a node drawn as a Goal, G, with no `reasoning` ("S supports G"). **Below**: any number of `AssertedInference` whose `target` is S, with no `reasoning`, whose sources are nodes drawn as Goals other than G ("these Goals support S") | The inference above is kept, with its id, name and `target`: `SetReferences(source)` to the sources of those below, in document order, each once; `SetReferences(reasoning)` to S; `DeleteElement` of each inference below. With none below, the source is a new placeholder (W2), which R16 does not draw: S is then a Strategy with no Goal yet, as an add leaves it. Refused when S supports no Goal, several, or one together with something else (AF-EDIT-041); when something below is not a Goal, as an `AssertedEvidence`, or is G (AF-EDIT-042); when S is already the reasoning of an inference (AF-EDIT-043); when the one relationship above is evidence, or an inference with a reasoning of its own (AF-EDIT-044); and, as W25, when anything refers to one of those relationships or one has a `metaClaim`, the inference above is not declared asserted or is abstract or cited, or one of them holds anything, the inference above too, whose description of "S supports G" would be carried to what it becomes (AF-EDIT-015) | Decided | R8 and E1: a Strategy is an inference's `reasoning`, drawn between its `target` and its sources; SACM 2.3 §11.13 gives an inference one `target` and `reasoning:ArgumentReasoning[0..1]`. GSN v3 GSN3-CORE-002: a Strategy describes the inference between a Goal and its sub-goals. W25: what refers to a relationship, or an ACP on it, is about that relationship and is not carried to another. The C++ application's AF-METH-011 moved a Strategy wired as an end "into its reasoning slot, preserving an argument the author meant to make" |
 
+### Adding a term as context
+
+How the editor adds a term of the glossary as context of a node (milestone
+3, step 1, G5; L6 and L7 of
+[the terminology plan](../roadmap/milestone-3-terminology.md)). `af-gsn`
+(`commands::add_term_context`) applies it as one `sacm::edit::batch`, one
+undo step; T4 reads it back. The fixtures are `testdata/sacm/terms.sacm.xmi`
+and those of `crates/af-gsn/tests/term_context.rs`.
+
+| Rule | Where, and with what | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W44 | A term as context of a Goal or a Strategy | As W5: `CreateArtifactReference` in the node's `ArgumentPackage` (W9), with no name or description of its own (W12) and the next `C` identifier (W10); `AddReference(referencedArtifactElement)` to the term; `CreateAssertedContext` from it to the node. Refused where a Context is (AF-EDIT-001, AF-EDIT-002, AF-EDIT-005), for an id of no `Term` or `Expression` (AF-EDIT-046), and when a term context of that term is already joined to the node (AF-EDIT-047). The term is not changed, and none of its text is copied | Decided by the user on 28 November 2026 (L7) | T4, and its evidence: SACM 2.3 §11.9, §10.2, §11.16; GSN v3 §1:2.3.5. A second context of one term on one node says nothing more. L9 (W43): the term is not removed while the context names it |
+
 ### Changing the glossary
 
 How the editor adds, changes and removes the case's terms and categories
@@ -879,6 +927,8 @@ was refused. Nothing changes.
 | AF-EDIT-043 | The Strategy is already the reasoning of an inference (W39) |
 | AF-EDIT-044 | The one relationship above the Strategy is evidence, or an inference with a reasoning of its own (W39) |
 | AF-EDIT-045 | A text given holds a character XML 1.0 cannot represent, such as U+0001, which libSACM refuses (SACM-XML-003): a file could not hold it |
+| AF-EDIT-046 | The id is of no `Term` or `Expression` of the document (W44) |
+| AF-EDIT-047 | The term is already a context of the node (W44) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

@@ -28,9 +28,11 @@ export interface ViewState {
    * it was (of those still there: `anchor` first, then the selected node,
    * then the one to select, then any), and `added`, the element the edit
    * gives to select, is selected and brought into view. Without one, a
-   * selection that is gone is cleared.
+   * selection that is gone is cleared. With `keepSelection`, `added` is
+   * brought into view and the selection stays, as Add as Context leaves the
+   * node it was asked for (L7).
    */
-  followEdit: (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => void;
+  followEdit: (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection?: boolean) => void;
 }
 
 /**
@@ -117,7 +119,7 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   }, []);
 
   const followEdit = useCallback(
-    (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => {
+    (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection = false) => {
       // The view is moved now, not a fit: a relayout keeps it.
       fitted.current = false;
       const nodes = before?.diagram.nodes ?? [];
@@ -134,7 +136,7 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
         const placed = kept && keptAfter ? keepInPlace(view, kept.bounds, keptAfter.bounds) : view;
         return addedNode ? reveal(placed, addedNode.bounds, centreSize.width, centreSize.height) : placed;
       });
-      if (added) setSelected(added);
+      if (added && !keepSelection) setSelected(added);
       else {
         // A node, a line, or the confidence Claim of an ACP, which is no node.
         const stays = (id: string) =>

@@ -67,7 +67,17 @@ undevelopedRefusal: string | null,
  * A `SupportedBy` line leaves the node: with `undeveloped`, the mark
  * is out of date.
  */
-supported: boolean, identifier: string, name: string | null, statement: string | null, 
+supported: boolean, identifier: string, 
+/**
+ * Its own name: null for a term context that has none, which is drawn
+ * with its term's (T4).
+ */
+name: string | null, 
+/**
+ * Its own statement: null for a term context that has none, which is
+ * drawn with its term's definition (T4).
+ */
+statement: string | null, 
 /**
  * The view's codes about this element.
  */
@@ -80,7 +90,52 @@ package: string | null,
  * A confidence Claim an ACP shows as its description (R17): it is not
  * drawn as a node, and its text is the ACP's.
  */
-acpDescription: boolean, };
+acpDescription: boolean, 
+/**
+ * A term context (T4): the term it names, and the texts it is drawn
+ * with while it has none of its own; null for any other node.
+ */
+term: ElementTerm | null, 
+/**
+ * Why no term can be added as its context (W44): `AF-EDIT-001`, a leaf;
+ * `AF-EDIT-002`, a node whose GSN type is not known; `AF-EDIT-005`, no
+ * argument package to hold it. Null when one can.
+ */
+termContextRefusal: string | null, 
+/**
+ * Its term contexts (T4), in the order of its lines.
+ */
+termContexts: Array<TermContextOf>, };
+
+export type ElementTerm = { 
+/**
+ * The SACM id of the `Term` or `Expression`.
+ */
+id: string, 
+/**
+ * What it is drawn with while it has no name of its own: the term's
+ * name, or its value when it has none.
+ */
+name: string, 
+/**
+ * What it is drawn with while it has no statement of its own: the
+ * term's definition in the interface language, or null.
+ */
+definition: string | null, };
+
+export type TermContextOf = { 
+/**
+ * The SACM id of the term.
+ */
+term: string, 
+/**
+ * The SACM id of the context.
+ */
+context: string, 
+/**
+ * The context's GSN identifier (T1).
+ */
+identifier: string, };
 
 export type RelationshipDetails = { 
 /**

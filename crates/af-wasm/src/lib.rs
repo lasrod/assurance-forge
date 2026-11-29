@@ -438,6 +438,18 @@ impl WasmCore {
         json(&self.core.set_undeveloped(id, undeveloped, revision))
     }
 
+    /// Adds the term `term` as context of the node `node` (W44), as asked
+    /// at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = addTermContext)]
+    pub fn add_term_context(
+        &mut self,
+        node: &str,
+        term: &str,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(&self.core.add_term_context(node, term, revision))
+    }
+
     /// Joins the node `id` by context in place of the support line that
     /// `relationship` draws, as the problem list of `revision` offered.
     /// `EditResult` as JSON.

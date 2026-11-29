@@ -19,10 +19,12 @@ export interface TextPropertyProps {
   multiline?: boolean;
   /** An identifier: monospace. */
   mono?: boolean;
+  /** What is shown while the field is empty, as a term context shows its term's text. */
+  placeholder?: string;
   'data-testid'?: string;
 }
 
-export function TextProperty({ label, value, onCommit, hint, multiline = false, mono, 'data-testid': testId }: TextPropertyProps) {
+export function TextProperty({ label, value, onCommit, hint, multiline = false, mono, placeholder, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
@@ -90,6 +92,7 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
     className: 'datum-input af-text-input',
     value: draft,
     spellCheck: multiline,
+    placeholder,
     'aria-describedby': `${id}-hint`,
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,

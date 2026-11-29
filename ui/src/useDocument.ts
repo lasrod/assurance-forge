@@ -578,6 +578,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       void edit((on) => on.add(parent, kind, revision), 'add', parent, about, onShown),
     [edit],
   );
+  /**
+   * Adds the term `term` as context of the node `node`, of kind `about`
+   * (W44), as asked at `revision`; the status names the context added.
+   * Answers what the core made of it.
+   */
+  const addTermContext = useCallback(
+    (node: string, term: string, revision: number, about: NodeKind, onShown: EditShown) =>
+      edit(async (on) => on.addTermContext(node, term, await followingEdits(revision)), 'add', node, about, onShown),
+    [edit, followingEdits],
+  );
   /** The ACPs a line's menu may offer, with the revision they are of; null if the document changed before they came. */
   const acpChoices = useCallback(async (relationship: string, line: LineEnds): Promise<AcpChoices | null> => {
     const on = coreRef.current;
@@ -1197,6 +1207,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     move,
     moveRefused,
     setUndeveloped,
+    addTermContext,
     repair,
     renumber,
     foldStrategy,

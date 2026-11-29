@@ -285,6 +285,28 @@
     color: var(--datum-text-secondary);
   }
 
+  /* Add as Context, or the Context the term is already (L7): under its
+     definition, the control's text where the definition's starts, and a
+     refusal's reason beside it. */
+  .af-term-context {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--datum-space-8);
+  }
+
+  .af-term-context > .datum-button,
+  .af-term-context > .datum-reference {
+    margin-inline-start: calc(-1 * var(--datum-control-pad-inline));
+  }
+
+  /* Under the fields, across both their columns: in one, its length would
+     set the labels' width. */
+  .af-term-context-hint {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
   /* The definition of a term the pointer is on, on the canvas (L5): DATUM's
      tooltip surface, placed at the term's stretch of its line. A long one is
      cut at eight lines: the whole is in Element Properties and the Glossary. */
