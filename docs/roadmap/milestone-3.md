@@ -33,7 +33,7 @@ list and its attention model) and AF-METH-002 (the SCCG guideline catalogue).
 | Step | What | Waits on |
 |---|---|---|
 | 1 | **Terminology** ([its plan](milestone-3-terminology.md)): the case's glossary (a `TerminologyPackage`, its terms and categories) shown and edited, the terms a node's text uses found, underlined and shown, and a term added as context | Nothing |
-| 2 | **Evidence register**: each piece of evidence, its kind and location, and what it supports; located on the diagram, given a location | A table in DATUM |
+| 2 | **Evidence register** ([its plan](milestone-3-evidence.md)): each piece of evidence, its kind and location, and what it supports; located on the diagram, given a location | A table in DATUM |
 | 3 | **CSE register**: each pairing of a claim with its evidence, read only at first (M3) | A table in DATUM; step 2 |
 | 4 | **The full problem list**: problems marked on the diagram's nodes, filters, and the problems of the registers and the glossary | Steps 1 to 3, for their problems |
 | 5 | **The SCCG guideline catalogue**: the Safety Case Core Guidelines, browsed by element role | SCCG 0.11.0 or later (M5) |
