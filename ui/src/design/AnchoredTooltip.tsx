@@ -57,9 +57,10 @@ export function AnchoredTooltip({
   const closeTimer = useRef<number | undefined>(undefined);
   const closedAt = useRef(-Infinity);
   const overTip = useRef(false);
-  // What it says is kept while it closes, when the target is already gone.
+  // What it says is its target's: kept while it closes, when the target is
+  // already gone, and while it waits to move to another.
   const said = useRef<ReactNode>(null);
-  if (subject !== null) said.current = children;
+  if (subject !== null && subject === open?.subject) said.current = children;
 
   const clearTimers = () => {
     window.clearTimeout(openTimer.current);

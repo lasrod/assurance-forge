@@ -39,6 +39,31 @@ async function onTerm(page: Page, id: string, term: string, index = 0) {
   return onPage(page, mark.x + mark.width / 2, mark.baseline - mark.size / 3);
 }
 
+/**
+ * Moves the pointer to `point` and answers how long after the canvas last
+ * saw it move the definition showed `text`, timed in the page, so that a
+ * slow test run does not count.
+ */
+async function shownAfter(page: Page, point: { x: number; y: number }, text: string) {
+  await page.evaluate((text) => {
+    const times = window as unknown as { moved: number; shown: number | null };
+    times.shown = null;
+    document.querySelector('canvas.af-canvas')!.addEventListener('pointermove', () => (times.moved = performance.now()));
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[data-testid="term-definition"]')?.textContent !== text) return;
+      times.shown = performance.now();
+      watch.disconnect();
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, text);
+  await page.mouse.move(point.x, point.y);
+  await expect(definition(page)).toHaveText(text);
+  return page.evaluate(() => {
+    const times = window as unknown as { moved: number; shown: number };
+    return times.shown - times.moved;
+  });
+}
+
 async function select(page: Page, id: string) {
   const point = await onIdentifier(page, id);
   await page.mouse.click(point.x, point.y);
@@ -103,11 +128,8 @@ test('a term in the list opens it in the Glossary tab, its package opened, the f
 test('pointing at a term shows its definition after 300 ms, until the pointer leaves it', async ({ page }) => {
   await opened(page);
   const odd = await onTerm(page, 'G1', 'term_odd');
-  await page.mouse.move(odd.x, odd.y);
   // Not at once: after 300 ms.
-  await page.waitForTimeout(150);
-  await expect(definition(page)).toHaveCount(0);
-  await expect(definition(page)).toHaveText('The conditions under which the system is designed to operate.');
+  expect(await shownAfter(page, odd, 'The conditions under which the system is designed to operate.')).toBeGreaterThanOrEqual(290);
   await expect(definition(page)).toHaveAttribute('role', 'tooltip');
   await expect.poll(async () => (await hook(page)).selected).toBeNull();
 
@@ -138,13 +160,9 @@ test('a term with no definition says so, and the next term shows at once', async
   const iso = await onTerm(page, 'G2', 'expr_iso26262');
   await page.mouse.move(iso.x, iso.y);
   await expect(definition(page)).toHaveText('No definition');
-  // Off it, then onto another term soon after it closed: no wait.
-  const away = await onIdentifier(page, 'G2');
-  await page.mouse.move(away.x, away.y);
-  await expect(definition(page)).toHaveCount(0);
+  // From one term straight to another: no wait.
   const hazard = await onTerm(page, 'G2', 'term_hazard');
-  await page.mouse.move(hazard.x, hazard.y);
-  await expect(definition(page)).toHaveText('A potential source of harm.', { timeout: 250 });
+  expect(await shownAfter(page, hazard, 'A potential source of harm.')).toBeLessThan(150);
 });
 
 test('a click on a term selects its node and opens the term, the focus staying on the canvas', async ({ page }) => {
