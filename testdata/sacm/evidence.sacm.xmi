@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_evidence">
+  <name content="EvidenceCase" />
+  <!-- A term, which one location names (an ExpressionLangString, L8). -->
+  <terminologyPackage xmi:id="tp_evidence">
+    <name content="Terms" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_rig" value="rigs/hil-04">
+      <name content="HIL rig" />
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg_evidence">
+    <name content="EvidenceArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking function is acceptably safe." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="LossOfBrakingMitigated" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="UnintendedBrakingMitigated" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Unintended braking is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1"><name content="I1" /></argumentElement>
+
+    <!-- Evidence citing an Artifact and a Resource with a URL. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="ART_report RES_report">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G2"><name content="AE1" /></argumentElement>
+    <!-- A relative path. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="RES_relative">
+      <name content="HilResults" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE2" source="Sn2" target="G2"><name content="AE2" /></argumentElement>
+    <!-- A location in English and Japanese; evidence for two goals. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="RES_bilingual">
+      <name content="ControllerManual" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE3" source="Sn3" target="G2"><name content="AE3" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE4" source="Sn3" target="G3"><name content="AE4" /></argumentElement>
+    <!-- Two pieces of evidence sharing one Resource (EV8). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="RES_shared">
+      <name content="FieldDataBraking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE5" source="Sn4" target="G2"><name content="AE5" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="RES_shared">
+      <name content="FieldDataUnintended" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE6" source="Sn5" target="G3"><name content="AE6" /></argumentElement>
+    <!-- Two Resources, and an element in another document. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6">
+      <name content="FaultTree" />
+      <referencedArtifactElement xmi:idref="RES_tree" />
+      <referencedArtifactElement xmi:idref="RES_review" />
+      <referencedArtifactElement href="standards.sacm.xmi#iso26262" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE7" source="Sn6" target="G3"><name content="AE7" /></argumentElement>
+    <!-- Evidence that cites nothing. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7">
+      <name content="EngineeringJudgement" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE8" source="Sn7" target="G3"><name content="AE8" /></argumentElement>
+    <!-- A location that is a term (L8). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn8" referencedArtifactElement="RES_rig">
+      <name content="RigConfiguration" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE9" source="Sn8" target="G2"><name content="AE9" /></argumentElement>
+    <!-- Counter evidence of a goal, and of a line. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE1" referencedArtifactElement="ART_audit">
+      <name content="AuditFinding" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K1" source="CE1" target="G1" isCounter="true"><name content="K1" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE2" referencedArtifactElement="ART_rig">
+      <name content="RigCalibrationExpired" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K2" source="CE2" target="AE2" isCounter="true"><name content="K2" /></argumentElement>
+    <!-- Counter evidence of that challenge: a line whose arrow points at a line. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE3">
+      <name content="CalibrationRenewed" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K3" source="CE3" target="K2" isCounter="true"><name content="K3" /></argumentElement>
+    <!-- A Solution by its recorded type, linked to nothing (R1). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9">
+      <name content="PendingSimulation" />
+      <taggedValue xmi:id="tv_Sn9"><key><value content="sacm.import.extensionType" /></key><content><value content="{http://acwg.org/3.0/gsn}Solution" /></content></taggedValue>
+    </argumentElement>
+    <!-- Not evidence: a reference reached by nothing (R11), a Context (R10)
+         and a term context (T4). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="X1" referencedArtifactElement="ART_report">
+      <name content="Unconnected" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="OperatingContext" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="C1" target="G1"><name content="AC1" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2" referencedArtifactElement="term_rig">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC2" source="C2" target="G2"><name content="AC2" /></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="arp_evidence">
+    <name content="Artifacts" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_report"><name content="Brake test report, issue 3" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_audit"><name content="Independent audit" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_rig"><name xmi:type="sacm:ExpressionLangString" lang="en" expression="term_rig" /></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_report"><name content="Report file" /><location xmi:id="l_report"><value xmi:id="l_report_en" lang="en" content="https://example.org/reports/brake-0412.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_relative"><name /><location xmi:id="l_relative"><value lang="en" content="reports/hil/run-0412.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_bilingual"><name content="Controller manual" /><location xmi:id="l_bilingual"><value lang="en" content="manuals/en/esc-controller.pdf" /><value lang="ja" content="manuals/ja/esc-controller.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_shared"><name content="Field data" /><location xmi:id="l_shared"><value lang="en" content="field/2026/braking-events.csv" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_tree"><name content="Fault tree" /><location xmi:id="l_tree"><value lang="en" content="safety/fta/esc.fta" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_review"><name content="Fault tree review" /><location xmi:id="l_review"><value lang="en" content="reviews/fta-esc.md" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_rig"><name content="Rig configuration" /><location xmi:id="l_rig"><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_rig" /></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

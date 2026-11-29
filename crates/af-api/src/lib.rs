@@ -1212,6 +1212,51 @@ impl Core {
         Some(problems.clone())
     }
 
+    /// The evidence register (EV1 to EV6, EV8): each node drawn as a
+    /// Solution, with its locations in the interface language; `None` when
+    /// nothing is open.
+    pub fn evidence(&self) -> Option<contract::EvidenceRegister> {
+        let open = self.open.as_ref()?;
+        let rows =
+            af_registers::evidence::evidence(open.session.document(), &open.view, &self.language)
+                .into_iter()
+                .map(|row| contract::EvidenceRow {
+                    id: row.id,
+                    identifier: row.identifier,
+                    name: row.name,
+                    statement: row.statement,
+                    counter: row.counter,
+                    package: row.package,
+                    supports: row.supports.into_iter().map(evidence_target).collect(),
+                    challenges: row.challenges.into_iter().map(evidence_target).collect(),
+                    cites: row
+                        .cites
+                        .into_iter()
+                        .map(|cited| contract::EvidenceCited {
+                            id: cited.id,
+                            class: cited.class.map(str::to_owned),
+                            name: cited.name,
+                        })
+                        .collect(),
+                    hrefs: row.hrefs,
+                    locations: row
+                        .locations
+                        .into_iter()
+                        .map(|location| contract::EvidenceLocation {
+                            resource: location.resource,
+                            text: location.text,
+                            shared_with: location.shared_with,
+                        })
+                        .collect(),
+                })
+                .collect();
+        Some(contract::EvidenceRegister {
+            revision: self.revision,
+            language: self.language.clone(),
+            rows,
+        })
+    }
+
     /// The case's glossary (L1, L2), its definitions in the interface
     /// language; `None` when nothing is open.
     pub fn glossary(&self) -> Option<contract::Glossary> {
@@ -1723,6 +1768,32 @@ fn mark_terms(
 fn refused(code: &str) -> EditResult {
     EditResult::Refused {
         code: code.to_owned(),
+    }
+}
+
+/// What a piece of evidence supports or challenges, in the contract's form.
+fn evidence_target(target: af_registers::evidence::Target) -> contract::EvidenceTarget {
+    use af_registers::evidence::Target;
+    match target {
+        Target::Node(node) => contract::EvidenceTarget::Node {
+            id: node.id,
+            identifier: node.identifier,
+        },
+        Target::Line {
+            relationship,
+            from,
+            to,
+        } => contract::EvidenceTarget::Line {
+            relationship,
+            from: contract::EvidenceNode {
+                id: from.id,
+                identifier: from.identifier,
+            },
+            to: Box::new(evidence_target(*to)),
+        },
+        Target::Relationship { relationship } => {
+            contract::EvidenceTarget::Relationship { relationship }
+        }
     }
 }
 

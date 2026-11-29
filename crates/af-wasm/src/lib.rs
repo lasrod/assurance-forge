@@ -238,6 +238,15 @@ impl WasmCore {
         json(&self.core.fold_strategy(id, revision))
     }
 
+    /// `EvidenceRegister` as JSON: the case's evidence; `None` when nothing
+    /// is open.
+    pub fn evidence(&self) -> Result<Option<String>, JsError> {
+        self.core
+            .evidence()
+            .map(|register| json(&register))
+            .transpose()
+    }
+
     /// `Glossary` as JSON: the case's terms; `None` when nothing is open.
     pub fn glossary(&self) -> Result<Option<String>, JsError> {
         self.core

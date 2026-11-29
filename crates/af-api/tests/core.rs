@@ -2080,3 +2080,84 @@ fn a_term_is_added_as_context_as_one_undo_step_and_drawn_with_the_term() {
     assert!(matches!(core.redo(), EditResult::Applied { .. }));
     assert!(core.element(&context).is_some());
 }
+
+#[test]
+fn the_evidence_register_lists_each_solution_with_what_it_cites_and_where_it_is() {
+    use af_api::contract::{EvidenceLocation, EvidenceNode, EvidenceTarget};
+    let mut core = core("en");
+    assert!(core.evidence().is_none());
+    core.open(&testdata("sacm/evidence.sacm.xmi"));
+    let register = core.evidence().unwrap_or_else(|| panic!("open"));
+    assert_eq!((register.revision, register.language.as_str()), (1, "en"));
+    let ids: Vec<&str> = register.rows.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "Sn1", "Sn2", "Sn3", "Sn4", "Sn5", "Sn6", "Sn7", "Sn8", "CE1", "CE2", "CE3", "Sn9"
+        ]
+    );
+    let row = |register: &af_api::contract::EvidenceRegister, id: &str| {
+        register
+            .rows
+            .iter()
+            .find(|row| row.id == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let sn4 = row(&register, "Sn4");
+    assert_eq!(
+        sn4.locations,
+        [EvidenceLocation {
+            resource: "RES_shared".to_owned(),
+            text: "field/2026/braking-events.csv".to_owned(),
+            shared_with: vec!["Sn5".to_owned()],
+        }]
+    );
+    assert_eq!(
+        row(&register, "CE2").challenges,
+        [EvidenceTarget::Line {
+            relationship: "AE2".to_owned(),
+            from: EvidenceNode {
+                id: "G2".to_owned(),
+                identifier: "G2".to_owned(),
+            },
+            to: Box::new(EvidenceTarget::Node {
+                id: "Sn2".to_owned(),
+                identifier: "Sn2".to_owned(),
+            }),
+        }]
+    );
+    // A challenge of a line, as JSON: the line's arrow points at a line.
+    let json =
+        serde_json::to_value(row(&register, "CE3")).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(json["challenges"][0]["type"], "line");
+    assert_eq!(json["challenges"][0]["from"]["identifier"], "CE2");
+    assert_eq!(json["challenges"][0]["to"]["type"], "line");
+    assert_eq!(json["challenges"][0]["to"]["to"]["id"], "Sn2");
+    assert_eq!(
+        row(&register, "Sn1").cites[1].class.as_deref(),
+        Some("Resource")
+    );
+    // The JSON the interface reads.
+    let json =
+        serde_json::to_value(row(&register, "CE1")).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(json["challenges"][0]["type"], "node");
+    assert_eq!(json["counter"], true);
+
+    // Another language reads the locations in it, at the same revision.
+    core.set_language("ja");
+    let japanese = core.evidence().unwrap_or_else(|| panic!("open"));
+    assert_eq!((japanese.revision, japanese.language.as_str()), (1, "ja"));
+    assert_eq!(
+        row(&japanese, "Sn3").locations[0].text,
+        "manuals/ja/esc-controller.pdf"
+    );
+
+    // An edit is read at its revision: a removed Solution is no row.
+    let EditResult::Applied { revision, .. } = core.remove("Sn7", 1) else {
+        panic!("not removed");
+    };
+    let after = core.evidence().unwrap_or_else(|| panic!("open"));
+    assert_eq!(after.revision, revision);
+    assert!(after.rows.iter().all(|row| row.id != "Sn7"));
+}
