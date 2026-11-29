@@ -228,19 +228,22 @@ export function DiagramCanvas({
   }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover]);
 
   // The use of a term under the pointer, told once each time it changes. The
-  // view or the diagram changing under it takes the pointer off it.
-  const termHovered = useRef<TermHit | null>(null);
+  // view or the diagram changing under it takes the pointer off it, and
+  // what is under the pointer is then not known: the next move tells it,
+  // even when it is nothing.
+  const termHovered = useRef<TermHit | null | undefined>(null);
   const pointTerm = (hit: TermHit | null) => {
     const before = termHovered.current;
     const same = before && hit && before.node === hit.node && before.mark.occurrence === hit.mark.occurrence;
-    if (same || (!before && !hit)) return;
+    if (before !== undefined && (same || (!before && !hit))) return;
     termHovered.current = hit;
     setTermHover(hit);
     onTermHover?.(hit ? pointedOf(hit) : null);
   };
   useEffect(() => {
-    if (!termHovered.current) return;
-    termHovered.current = null;
+    const had = termHovered.current;
+    termHovered.current = undefined;
+    if (!had) return;
     setTermHover(null);
     onTermHover?.(null);
   }, [viewport, diagram]); // eslint-disable-line react-hooks/exhaustive-deps

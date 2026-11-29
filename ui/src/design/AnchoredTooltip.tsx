@@ -104,10 +104,16 @@ export function AnchoredTooltip({
   useEffect(() => {
     if (!shown) return;
     const inside = (target: EventTarget | null) => target instanceof Element && tip.current?.contains(target);
+    // Escape closes it. Where the focus is on the page or a canvas, it
+    // does nothing else (a canvas's Escape would clear its selection); in a
+    // field, a menu or a dialog it still does what it does there.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return;
-      event.preventDefault();
-      event.stopPropagation();
+      const target = event.target;
+      if (target === document.body || target === document.documentElement || target instanceof HTMLCanvasElement) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       close();
     };
     const onDown = (event: PointerEvent) => {
@@ -131,14 +137,16 @@ export function AnchoredTooltip({
   useEffect(() => clearTimers, []);
 
   // Below the rectangle, start-aligned; above it where it does not fit; kept
-  // in the window. Hidden until it is placed.
+  // in the window. Hidden until it is placed, and placed again when what it
+  // says changes, which may have grown.
   const tip = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ x: number; y: number } | null>(null);
   const box = open?.anchor;
+  const content = said.current;
   useLayoutEffect(() => {
     const element = tip.current;
     if (!element || !box) {
-      setPlace(null);
+      if (place) setPlace(null);
       return;
     }
     const room = document.documentElement;
@@ -147,8 +155,8 @@ export function AnchoredTooltip({
     const below = box.y + box.height + GAP;
     const y = below + height <= room.clientHeight - EDGE ? below : Math.max(EDGE, box.y - GAP - height);
     const x = Math.min(Math.max(EDGE, box.x), room.clientWidth - EDGE - width);
-    setPlace({ x, y });
-  }, [box]);
+    if (place?.x !== x || place?.y !== y) setPlace({ x, y });
+  }, [box, place, content]);
 
   if (!open) return null;
   return (

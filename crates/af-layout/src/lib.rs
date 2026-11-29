@@ -134,7 +134,8 @@ impl Engine {
     /// bytes of `statement` and the term's id, in text order, one mark on
     /// each statement line the use is on (L5). The lines are the statement's
     /// own text, in order, with the spaces at breaks left out, so each is
-    /// found in it after the one before.
+    /// found in it after the one before. A statement that repeats the name
+    /// is drawn as the name: its lines are the name's.
     pub fn term_marks(
         &self,
         node: &DiagramNode,
@@ -142,13 +143,18 @@ impl Engine {
         uses: &[(std::ops::Range<usize>, String)],
     ) -> Vec<TermMark> {
         let shaper = text::Shaper::new(&self.fonts);
-        let mut marks = Vec::new();
-        let mut cursor = 0;
-        for line in node
+        let (role, font) = if node
             .text
             .iter()
-            .filter(|line| line.role == TextRole::Statement)
+            .any(|line| line.role == TextRole::Statement)
         {
+            (TextRole::Statement, Font::Regular)
+        } else {
+            (TextRole::Name, Font::SemiBold)
+        };
+        let mut marks = Vec::new();
+        let mut cursor = 0;
+        for line in node.text.iter().filter(|line| line.role == role) {
             let Some(at) = statement
                 .get(cursor..)
                 .and_then(|rest| rest.find(line.text.as_str()))
@@ -169,9 +175,9 @@ impl Engine {
                 marks.push(TermMark {
                     term: term.clone(),
                     occurrence: u32::try_from(occurrence).unwrap_or(u32::MAX),
-                    x: line.x + shaper.width(before, line.size, Font::Regular),
+                    x: line.x + shaper.width(before, line.size, font),
                     baseline: line.baseline,
-                    width: shaper.width(used, line.size, Font::Regular),
+                    width: shaper.width(used, line.size, font),
                     size: line.size,
                 });
             }

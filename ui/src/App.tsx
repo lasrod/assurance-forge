@@ -223,6 +223,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
+  const forgetReveal = useCallback(() => setGlossaryReveal(null), []);
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const termUses = useTermUses(core, diagram);
@@ -900,7 +901,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (from.node) setSelected(from.node);
     setGlossaryMode('terms');
     setGlossarySelected(term);
-    setGlossaryReveal((before) => ({ term, focus: from.focus, seq: (before?.seq ?? 0) + 1 }));
+    setGlossaryReveal({ term, focus: from.focus });
     workspace.current?.showView('glossary');
   };
   const termKey = (pointed: TermPointed) => `${pointed.node}:${pointed.occurrence}`;
@@ -1238,6 +1239,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onSelect={setGlossarySelected}
                       actions={glossaryActions}
                       reveal={glossaryReveal}
+                      onRevealed={forgetReveal}
                     />
                   ),
                 },

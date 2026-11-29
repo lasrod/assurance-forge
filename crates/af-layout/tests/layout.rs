@@ -1418,3 +1418,45 @@ fn a_node_with_no_uses_has_no_marks_and_layout_leaves_them_out() {
     assert!(node.terms.is_empty(), "layout itself marks nothing");
     assert!(engine.term_marks(&node, &statement, &[]).is_empty());
 }
+
+#[test]
+fn a_statement_drawn_as_the_name_is_marked_on_the_name_lines() {
+    // A statement that repeats the name is drawn once, as the name (T3).
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="C"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="Every hazard is mitigated"/><description xmi:id="d"><content><value lang="en" content="Every hazard is mitigated"/></content></description></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let view = view(&document, "en");
+    let mut engine = engine();
+    let diagram = engine.layout(&view);
+    let goal = node(&diagram, "g");
+    assert!(
+        goal.text
+            .iter()
+            .all(|line| line.role != TextRole::Statement)
+    );
+    let statement = "Every hazard is mitigated";
+    let marks = engine.term_marks(goal, statement, &[(6..12, "hazard".to_owned())]);
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    let name = goal
+        .text
+        .iter()
+        .find(|line| line.role == TextRole::Name)
+        .unwrap_or_else(|| panic!("no name line"));
+    assert_eq!(marks[0].baseline, name.baseline);
+    let before = engine.measure("Every ", name.size, Font::SemiBold);
+    assert!(
+        (marks[0].x - (name.x + before)).abs() < 0.01,
+        "{marks:?} {name:?}"
+    );
+}

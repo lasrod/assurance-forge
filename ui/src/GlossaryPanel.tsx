@@ -73,11 +73,10 @@ export function termLabel(term: GlossaryTerm): string {
   return term.name ?? term.value;
 }
 
-/** A term to show in the Glossary tab: each `seq` is one opening of it. */
+/** A term to show in the Glossary tab, once. */
 export interface GlossaryReveal {
   term: string;
   focus: boolean;
-  seq: number;
 }
 
 export function GlossaryPanel({
@@ -90,6 +89,7 @@ export function GlossaryPanel({
   onSelect,
   actions,
   reveal = null,
+  onRevealed,
 }: {
   glossary: Glossary | null;
   language: Language;
@@ -102,9 +102,11 @@ export function GlossaryPanel({
   actions: GlossaryActions;
   /**
    * A term opened from elsewhere (L5, L6), selected already: shown, its
-   * package opened, and focused when `focus`. Each `seq` is one opening.
+   * package opened, and focused when `focus`.
    */
   reveal?: GlossaryReveal | null;
+  /** The term to reveal has been shown: it is not shown again. */
+  onRevealed?: () => void;
 }) {
   const packages = glossary?.packages ?? [];
   const addable = packages.filter((pkg) => pkg.addable);
@@ -155,12 +157,14 @@ export function GlossaryPanel({
   // its detail shown where the panes are one at a time, its row in view, and
   // the focus on it when asked: on its row, or on the way back to the list
   // when the list is not shown.
-  const revealed = useRef(0);
-  const [focusRow, setFocusRow] = useState(false);
+  const [focusRow, setFocusRow] = useState<string | null>(null);
   const holder = reveal ? packages.find((entry) => entry.terms.some((each) => each.id === reveal.term)) : undefined;
   useEffect(() => {
-    if (!reveal || reveal.seq === revealed.current || !holder) return;
-    revealed.current = reveal.seq;
+    if (!reveal || !glossary) return;
+    // Handled once: the owner forgets it, so a panel shown again later does
+    // not open it again.
+    onRevealed?.();
+    if (!holder) return;
     setClosed((before) => {
       if (!before.has(holder.id)) return before;
       const next = new Set(before);
@@ -169,19 +173,20 @@ export function GlossaryPanel({
     });
     setPane('detail');
     list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-    setFocusRow(reveal.focus);
-  }, [reveal, holder]);
+    setFocusRow(reveal.focus ? reveal.term : null);
+  }, [reveal, holder, glossary, onRevealed]);
   // Once its row is there: in view, and focused when asked.
+  const focusHolder = focusRow ? packages.find((entry) => entry.terms.some((each) => each.id === focusRow)) : undefined;
   useEffect(() => {
-    if (!focusRow || !reveal) return;
-    const shown = list.current?.querySelector<HTMLElement>(`[data-value="t:${CSS.escape(reveal.term)}"]`);
-    if (!shown && closed.has(holder?.id ?? '')) return;
-    setFocusRow(false);
+    if (!focusRow) return;
+    const shown = list.current?.querySelector<HTMLElement>(`[data-value="t:${CSS.escape(focusRow)}"]`);
+    if (!shown && focusHolder && closed.has(focusHolder.id)) return;
+    setFocusRow(null);
     if (shown && shown.getClientRects().length > 0) {
       shown.scrollIntoView?.({ block: 'nearest' });
       shown.focus();
     } else detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
-  }, [focusRow, reveal, closed, holder, pane]);
+  }, [focusRow, focusHolder, closed, pane]);
 
   // A removal refused because something uses it: shown by its subject until
   // the selection or the revision changes.

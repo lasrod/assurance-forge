@@ -639,8 +639,7 @@ function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette
 export function hitTerm(diagram: Diagram, viewport: Viewport, x: number, y: number): TermHit | null {
   const node = hitTest(diagram, viewport, x, y);
   if (!node || node.terms.length === 0) return null;
-  const statement = node.text.find((line) => line.role === 'statement');
-  if (!statement || statement.size * viewport.scale < SMALLEST_TEXT_PX) return null;
+  if (node.terms[0].size * viewport.scale < SMALLEST_TEXT_PX) return null;
   const point = toDiagram(viewport, x, y);
   const mark = node.terms.find(
     (each) =>

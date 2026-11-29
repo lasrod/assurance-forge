@@ -176,6 +176,13 @@ test('a click on a term selects its node and opens the term, the focus staying o
   const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ });
   await expect(row).toHaveAttribute('aria-selected', 'true');
   await expect(canvas(page)).toBeFocused();
+  // The dock opening moved the view: once the pointer has left the term and
+  // come back to where it is now, the definition shows again.
+  const off = await onIdentifier(page, 'G2');
+  await page.mouse.move(off.x, off.y, { steps: 3 });
+  const moved = await onTerm(page, 'G1', 'term_odd');
+  await page.mouse.move(moved.x, moved.y, { steps: 3 });
+  await expect(definition(page)).toHaveText('The conditions under which the system is designed to operate.');
   // With the dock open, the view stays: the definition of a term clicked
   // does not show again while the pointer rests on it.
   const hazard = await onTerm(page, 'G2', 'term_hazard');
@@ -223,4 +230,34 @@ test('in Japanese, the list and the definition are in Japanese', async ({ page }
   const kiken = await onTerm(page, 'G2', 'term_kiken');
   await page.mouse.move(kiken.x, kiken.y);
   await expect(definition(page)).toHaveText('危害を引き起こす潜在的な源。');
+});
+
+test('Escape in a field closes the definition and still puts back the field', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G2');
+  const statement = page.getByTestId('element-statement');
+  const before = await statement.inputValue();
+  await statement.fill('A draft not applied.');
+  const hazard = await onTerm(page, 'G2', 'term_hazard');
+  await page.mouse.move(hazard.x, hazard.y);
+  await expect(definition(page)).toBeVisible();
+  await expect(statement).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(definition(page)).toHaveCount(0);
+  await expect(statement).toHaveValue(before);
+});
+
+test('a term opened from the list is not opened again when the Glossary tab is shown again', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G2');
+  await terms(page).getByRole('button', { name: 'hazard: show in the Glossary' }).click();
+  const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ });
+  await expect(row).toBeFocused();
+  // Another term chosen, the Problems tab shown, then the Glossary again.
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/ }).click();
+  await page.getByRole('tab', { name: /^Problems/ }).click();
+  await page.getByRole('tab', { name: 'Glossary' }).click();
+  await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Safety case/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(row).not.toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Glossary' })).toBeFocused();
 });
