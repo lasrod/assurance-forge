@@ -512,6 +512,11 @@ that and puts the interface language first, so the Japanese text of
   the definition.
 - **Exactly one term.** A context that names several elements, or an `href`
   too, is about more than the term: its own text is all that can describe it.
+- **The drawn text is the text.** A term's definition drawn as a context's
+  statement is matched for terms as any statement is (L3, L4): the canvas
+  underlines a term it uses, and Element Properties lists it. It is what the
+  reader sees, and the term it uses is defined as anywhere else. A term with
+  a name of spaces only is drawn with its value, as one with none.
 
 ### Codes
 

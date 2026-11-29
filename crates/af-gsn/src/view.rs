@@ -931,7 +931,7 @@ fn node(
             let own_name = !blank(&name);
             let own_statement = !blank(&statement);
             if !own_name {
-                name = Some(term.name.clone().unwrap_or_else(|| term.value.clone()));
+                name = Some(term.label().to_owned());
             }
             if !own_statement {
                 statement = term.definition.clone();

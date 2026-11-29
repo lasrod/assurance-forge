@@ -362,3 +362,46 @@ fn l9_a_term_with_a_context_is_not_removed_until_the_context_goes() {
     remove(&mut document, &drawn, "C1").unwrap_or_else(|error| panic!("{error}"));
     assert!(remove_term(&mut document, "term_hazard").is_ok());
 }
+
+#[test]
+fn t4_a_term_named_with_spaces_only_is_drawn_with_its_value() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Terms"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t" value="ODD"><name content="  "/></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="c" referencedArtifactElement="t"><name/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ac" source="c" target="g1"/>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = read(text.as_bytes());
+    let drawn = view(&document, "en");
+    assert_eq!(node(&drawn, "c").name.as_deref(), Some("ODD"));
+}
+
+#[test]
+fn w44_a_term_with_no_value_is_no_term_to_add() {
+    // SACM requires a value (§10.9); a tolerant read keeps a term without
+    // one, which T4 does not read as a term, so it is not added.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Terms"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t"><name content="Nameless"/></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g1"><name content="Safe"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let mut document = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Tolerant),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    assert_eq!(refusal(&mut document, "g1", "t"), Refusal::NotATerm);
+}

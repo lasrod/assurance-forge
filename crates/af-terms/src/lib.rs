@@ -16,6 +16,18 @@ use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd
 pub mod edit;
 pub mod text;
 
+impl Term {
+    /// What the term is called where a title is shown, as a term context
+    /// shows it (T4): its name, or its value when it has none or a name of
+    /// spaces only.
+    pub fn label(&self) -> &str {
+        self.name
+            .as_deref()
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or(&self.value)
+    }
+}
+
 /// The case's glossary: its terminology packages in document order, each
 /// with its terms (L1).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

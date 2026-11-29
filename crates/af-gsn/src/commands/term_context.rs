@@ -4,7 +4,7 @@
 //! draws it with the term's (T4).
 
 use sacm::edit::{self, AddReference, BatchError, CreateAssertedContext};
-use sacm::model::{Document, ElementKind as SacmKind, LangString, ReferenceEnd};
+use sacm::model::{Document, LangString, ReferenceEnd};
 
 use super::{AddError, Added, ElementKind, Identifiers, Refusal, Target, new_node, plan};
 use crate::view::{EdgeKind, Node, View};
@@ -48,7 +48,7 @@ pub fn term_contexts<'v>(view: &'v View, node: &str) -> Vec<&'v Node> {
 ///
 /// [`AddError::Refused`] as an add of a Context is refused there
 /// (AF-EDIT-001, AF-EDIT-002, AF-EDIT-005); with AF-EDIT-046 when `term` is
-/// no `Term` or `Expression` of the document; with AF-EDIT-047 when a term
+/// no `Term` or `Expression` of the document with a `value`; with AF-EDIT-047 when a term
 /// context of that term is already joined to the node. [`AddError::Edit`]
 /// when libSACM refuses an operation. The document is then unchanged.
 pub fn add_term_context(
@@ -65,9 +65,13 @@ pub fn add_term_context(
         None,
     )
     .map_err(AddError::Refused)?;
+    // A term as T4 reads one: a `Term` or an `Expression` with a `value`,
+    // so that what is added is drawn as a term context, and a second add of
+    // it is seen.
     let is_term = document
         .get(term)
-        .is_some_and(|element| matches!(element.kind(), SacmKind::Term | SacmKind::Expression));
+        .and_then(|element| af_terms::term(document, element, ""))
+        .is_some();
     if !is_term {
         return Err(AddError::Refused(Refusal::NotATerm));
     }

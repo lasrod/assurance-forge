@@ -308,8 +308,8 @@ impl Core {
                 let document = open.session.document();
                 let term = af_terms::term(document, document.get(&of.term)?, &self.language)?;
                 Some(contract::ElementTerm {
+                    name: term.label().to_owned(),
                     id: term.id,
-                    name: term.name.unwrap_or(term.value),
                     definition: term.definition,
                 })
             }),

@@ -105,11 +105,15 @@ function TermsSection({
   t,
 }: TermsShown & { terms: GlossaryTerm[]; details: ElementDetails; t: T }) {
   const list = useRef<HTMLDListElement>(null);
-  // The term just added: its Context's link takes the focus from the button
-  // it replaces, so the keyboard is not left on nothing.
-  const [added, setAdded] = useState<string | null>(null);
+  // The term just added, and the node it was added to: its Context's link
+  // takes the focus from the button it replaces, so the keyboard is not left
+  // on nothing. Another node shown meanwhile is not that node.
+  const [added, setAdded] = useState<{ node: string; term: string } | null>(null);
   const contextOf = (term: string) => details.termContexts.find((context) => context.term === term);
-  const addedContext = added === null ? undefined : contextOf(added);
+  const addedContext = added === null || added.node !== details.id ? undefined : contextOf(added.term);
+  useEffect(() => {
+    if (added && added.node !== details.id) setAdded(null);
+  }, [added, details.id]);
   useEffect(() => {
     if (!addedContext) return;
     list.current?.querySelector<HTMLElement>(`[data-term="${CSS.escape(addedContext.term)}"] [data-testid="term-context"]`)?.focus();
@@ -118,8 +122,9 @@ function TermsSection({
   const refusal = details.termContextRefusal;
   const offered = !details.acpDescription && refusal !== 'AF-EDIT-001';
   const add = (term: GlossaryTerm) => {
+    const node = details.id;
     void onAdd(term.id).then((outcome) => {
-      if (outcome === 'applied') setAdded(term.id);
+      if (outcome === 'applied') setAdded({ node, term: term.id });
     });
   };
   return (
