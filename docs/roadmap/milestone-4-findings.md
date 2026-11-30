@@ -37,18 +37,21 @@ carries them, so a crash does not lose them.
 ### Done when
 
 1. A finding can be filed on any node that has an SCCG profile, citing one or
-   more of that profile's guidelines from one pass, with a problem text and
+   more of that profile's guidelines (from one pass, where the profile has
+   passes), with a problem text and
    an optional repair, from Element Properties, from a pre-check candidate,
    and from a guideline in the Guidelines tab.
 2. A finding that does not pass the checks of RA4 is refused with a code: an
    unknown node, a node with no profile, an unknown or retired guideline (a
    retired one naming what replaced it), a guideline outside the node's
-   profile, guidelines of more than one pass, no guideline, no problem text.
+   profile, guidelines of more than one pass of a profile that has passes,
+   no guideline, no problem text.
 3. A finding can be edited, resolved with an optional note, reopened, and
    removed. A finding whose node's text or role has changed is shown stale
    with the text it was filed against, until the reviewer resolves it or says
    it still applies; one whose node is gone is listed apart. Undo of the
-   change brings it back to current.
+   change brings it back to current. A stale or orphaned finding's texts can
+   still be edited.
 4. The Review tab lists every finding with its node, guidelines, problem,
    status and who filed it; resolved findings are hidden unless asked for;
    choosing one selects its node.
@@ -57,7 +60,8 @@ carries them, so a crash does not lose them.
 6. Element Properties shows the selected node's Review section in place of
    the profile's full guideline list.
 7. Closing the file, opening another or quitting with findings asks first;
-   the recovery copy carries the findings and restoring it brings them back.
+   the recovery copy carries the findings, also when the document has no
+   unsaved changes, and restoring it brings them back.
 8. It works in the desktop and the web application, in English and
    Japanese, with browser tests in Chromium, Firefox and WebKit.
 
@@ -90,18 +94,18 @@ going stale when its node changes.
 
 | | Decision | Why |
 |---|---|---|
-| FI1 | A finding holds: an id the session gives (`F1`, `F2`, …, never reused in the session); the node's element id; the guideline ids, one or more, in the profile's order; the pass they are in; the problem (required) and the repair (optional), as written; who filed it; when it was filed and last edited; the SCCG version; and the node at filing: its role, its identifier, and its statement in each language. Its status is open, or resolved with when, by whom and an optional note | RA3. SCCG's guideline examples pair a problem with a repair, and `tool.repair` is a repair offered, not applied. The version is what SCCG asks a finding to carry (`tool-integration.md`, rule 2). No title: the problem's first line is what a list shows |
-| FI2 | The pass is not chosen: it is the one that carries the cited guidelines, since the passes partition the profile (SG2). Guidelines of two passes are refused; the picker greys out the other passes once one guideline is chosen | SCCG's `review_pass_merge`: a finding counts only in the pass that carries its guideline. A person filing by hand gives the same record an agent's pass will |
-| FI3 | Filing is checked in the core by RA4's checks for a person: the node exists and has a role and profile (SG3); each guideline is published, and a retired one is refused naming its replacements; each is in the node's profile; all are in one pass; there is at least one; the problem is not blank. Each refusal is a code, `AF-REVIEW-001` to `AF-REVIEW-008` (below). An edit is checked the same way | RA4; the core sends codes (CLAUDE.md). Unknown fields matter at the MCP boundary (milestone 5); the interface's calls are typed |
-| FI4 | A finding is **stale** when its node's role, identifier or statement in any language differs from what it was filed against; **orphaned** when its node is not in the case. Both are worked out at each revision, not stored, so undoing the change makes the finding current again. **Still applies** takes the node as it is now; resolving a stale finding is allowed | RA3: the text it was filed against is what a reader needs to judge it. Derived, as the problem list is, so undo cannot leave a wrong mark |
-| FI5 | Who filed it: the reviewer's name, set in the Review tab and kept per user as the problem filters are (PL9), or no name. The application asks nobody to sign in | A report names its reviewers (RA6). The application has no accounts, and a name is what the C++ items carried |
+| FI1 | A finding holds: an id the review gives (`F1`, `F2`, …, one more than the highest id the review has held, so never reused, also after a restore); the node's element id; the guideline ids, one or more, in the profile's order; the pass they are in, where the profile has passes; the problem (required) and the repair (optional), as written; who filed it; when it was filed and last edited, by the frontend's clock, given with each call (the core has none, as R2 says); the SCCG version; and the node at filing: its role, its identifier, and its statement in each language. Its status is open, or resolved with when, by whom and an optional note | RA3. SCCG's guideline examples pair a problem with a repair, and `tool.repair` is a repair offered, not applied. The version is what SCCG asks a finding to carry (`tool-integration.md`, rule 2). No title: the problem's first line is what a list shows |
+| FI2 | The pass is not chosen: it is the one that carries the cited guidelines, since the passes partition the profile (SG2). Guidelines of two passes are refused; the picker greys out the other passes once one guideline is chosen. In SCCG 0.10.0 only `claim_review` has passes (four, over 33 guidelines); a finding under any other profile has no pass, and its picker is one list | SCCG's `review_pass_merge`: a finding counts only in the pass that carries its guideline. A person filing by hand gives the same record an agent's pass will. Passes are optional in the catalogue, and `af-sccg` accepts a profile without them |
+| FI3 | Filing is checked in the core by RA4's checks for a person: the node exists and has a role and profile (SG3); each guideline is published, and a retired one is refused naming its replacements; each is in the node's profile; where the profile has passes, all are in one; there is at least one; the problem is not blank. Each refusal is a code, `AF-REVIEW-001` to `AF-REVIEW-008` (below). An edit is checked for what it changes: new guidelines against the node as it is now, so they cannot be changed on an orphaned finding; the texts alone are always accepted, so a stale or orphaned finding's words can be corrected | RA4; the core sends codes (CLAUDE.md). Unknown fields matter at the MCP boundary (milestone 5); the interface's calls are typed |
+| FI4 | A finding is **stale** when its node's role, identifier or statement in any language differs from what it was filed against, or when the catalogue built in no longer publishes a guideline it cites (a finding restored from a copy another build wrote), naming the replacement of a retired one; **orphaned** when its node is not in the case. Both are worked out at each revision, not stored, so undoing the change makes the finding current again. **Still applies** takes the node as it is now; resolving a stale finding is allowed | RA3: the text it was filed against is what a reader needs to judge it. Derived, as the problem list is, so undo cannot leave a wrong mark |
+| FI5 | Who filed it: the reviewer's name, set in the Review tab and kept per user as the problem filters are (PL8), or no name. The application asks nobody to sign in | A report names its reviewers (RA6). The application has no accounts, and a name is what the C++ items carried |
 | FI6 | Findings live in `af-review`, a pure crate, held by the core beside the open document and dropped with it. A change to the findings is not a document change: it does not change the revision, is not undone by Undo, and does not make the document unsaved. The review has a revision of its own; the problem list is derived again when either changes | One model: the argument is the SACM document, and findings are about it, not part of it (RA6). An agent filing a finding in milestone 5 must not make the person's edit in progress out of date. Undo is the argument's history |
 | FI7 | **Element Properties' Review section**, in place of the profile's guideline list: the role and profile on one line (`Claim · claim_review, 33 guidelines ›`, opening them in the Guidelines tab); the node's open and stale findings; its pre-check candidates, each with **File as finding**; and **File finding…**. A node with no profile says so, as it does now | Decided by the user on 30 November 2026: the list of 33 guidelines was too much to show on every selection, and guidelines are what a finding cites |
 | FI8 | **Filing**: a dialog with the node named at the top, a guideline picker (the profile's guidelines grouped by pass, each with its id, title and `short_rule`, filtered by typing an id or a word), the problem and repair texts, and **File**. Choosing one guideline offers its published repair statements to copy into the repair text. **File as finding** on a candidate opens it with the candidate's guideline chosen and its words as the problem. The Guidelines tab's detail gains **File finding on {node}** when the selected node's profile has that guideline | One way to file, reached from where a reviewer is looking; SCCG: offer the repair, do not apply it |
 | FI9 | The **Review tab**, in the bottom dock: the findings as a list grouped by node in the argument's order, or by guideline; each row has its status, node identifier, guideline ids, the problem's first line, who filed it, and a stale or orphaned tag. Toggles show resolved and orphaned findings (off by default) with counts. Choosing a row selects its node; the detail beside it (or below, in a narrow dock, as the Glossary does) shows the whole finding, the text it was filed against when stale, and Edit, Resolve or Reopen, Still applies, and Remove (which asks). The reviewer's name is set in the tab's toolbar | Decided by the user on 30 November 2026. The Glossary and Guidelines tabs' pattern (M4, SG4) |
-| FI10 | **Problems**: each open finding is a warning, `AF-REVIEW-101` (`AF-REVIEW-102` when stale), in a **Review** source, naming its node, with its guideline ids as the requirement and its problem's first line as an argument. Resolved and orphaned findings are not problems. Choosing one shows **Open in Review**. Marks and filters treat the source as any other (PL4, PL8) | Decided by the user on 30 November 2026. A finding's text is the reviewer's, carried as data as a node's name is; the code is what is translated |
+| FI10 | **Problems**: each open finding is a warning, `AF-REVIEW-101` (`AF-REVIEW-102` when stale), in a **Review** source, naming its node, with its guideline ids as the requirement and its problem's first line as an argument. Resolved and orphaned findings are not problems. Choosing one shows **Open in Review**. Marks and filters treat the source as any other (PL4, PL8). The source is an exception to PL7: its problems come from the review, not the file, and go when a finding is resolved; the same file with the same review gives the same list, and it does not depend on the interface language (PL12) | Decided by the user on 30 November 2026. A finding's text is the reviewer's, carried as data as a node's name is; the code is what is translated |
 | FI11 | **Losing findings**: closing the file, opening another, or quitting while findings exist asks first ("This review has *n* findings, which are not saved with the case"), before the unsaved changes question if there are both; the web page's `beforeunload` asks as it does for unsaved changes. Step 4 adds Save Review… to that question | Decided by the user on 30 November 2026 |
-| FI12 | **The recovery copy carries the findings**: the envelope's version 2 adds the review (R1), and a copy is kept while the document has unsaved changes *or* the review has findings. Version 1 copies are still read; a version 2 copy is set aside by an earlier build, as R7 says. Restoring brings the findings back with the document | Decided by the user on 30 November 2026. One copy, one restore, the same rules as the document's |
+| FI12 | **The recovery copy carries the findings**: the envelope's version 2 adds the review (R1). It amends three rules of the recovery copy. R2: the page asks for a copy about one second after a change to the document *or* to the review, and a copy asked for at a document or review revision no longer current is not made. R3: a copy is kept while the document has unsaved changes *or* the review has findings, and removed when neither holds. R6: a copy whose review has findings is offered even when its document holds what the file holds. Version 1 copies are still read; a version 2 copy is set aside by an earlier build, as R7 says. Restoring brings the findings back beside the document; as FI6 says they are not in Undo's history, so undoing the `Restore` returns the document to the file's text and leaves the findings, which are then stale against it, as they are. A copy whose document holds what the file holds restores the findings alone, with no command to undo. Restored findings are not checked again on the way in: they are shown as filed, stale where FI4 says | Decided by the user on 30 November 2026. One copy, one restore, the same rules as the document's otherwise. A finding records the text it was filed against, so showing it stale after an undo tells the truth about it |
 | FI13 | The finding texts are kept as written, in the language the reviewer wrote them, and are not translated. The review tab's labels are | As glossary definitions are kept |
 
 ### The codes (FI3, FI10)
@@ -113,7 +117,7 @@ going stale when its node changes.
 | AF-REVIEW-003 | A guideline id the catalogue does not publish |
 | AF-REVIEW-004 | A retired guideline; its replacements are given as arguments |
 | AF-REVIEW-005 | A guideline not in the node's profile |
-| AF-REVIEW-006 | Guidelines of more than one pass |
+| AF-REVIEW-006 | Guidelines of more than one pass, in a profile that has passes |
 | AF-REVIEW-007 | No guideline |
 | AF-REVIEW-008 | The problem is blank |
 | AF-REVIEW-009 | No finding with this id (edit, resolve, reopen, remove) |
@@ -133,11 +137,15 @@ going stale when its node changes.
 
 - [ ] **G1.** `af-review` (FI1 to FI4, FI6): the finding, filing and editing
       with every refusal tested (each code made to fire and made not to),
+      a finding under a profile with passes and one without, an edit of the
+      texts of a stale and of an orphaned finding,
       resolve, reopen, still applies, remove, staleness and orphaning from a
       document and its view, including undo bringing a finding back.
 - [ ] **G2.** The core and the shells (FI6, FI10, FI12): the review in
       `af-api` with its revision, the Review problem source, the recovery
-      envelope's version 2 read and written (and version 1 still read), the
+      envelope's version 2 read and written (and version 1 still read), a
+      copy kept for findings alone and offered, a restore then undone, a
+      restore followed by filing (no id reused), the
       wasm and desktop calls, the bindings.
 - [ ] **G3.** Filing and Element Properties (FI5, FI7, FI8, FI13): the Review
       section, the filing dialog and its picker, File as finding, File
