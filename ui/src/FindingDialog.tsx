@@ -21,8 +21,12 @@ export interface Filing {
   profile: string;
   /** Guidelines chosen already: a candidate's, or the one a guideline's page was on. */
   guidelines: string[];
-  /** The problem, when a candidate's words start it. */
+  /** The problem, when a candidate's words start it, or the finding's. */
   problem: string;
+  /** The repair, when a finding is edited. */
+  repair?: string;
+  /** The id of the finding edited; none when one is filed. */
+  edit?: string;
 }
 
 /** The refusal codes' words (FI3): what the core named, in the dialog. */
@@ -88,7 +92,7 @@ export function FindingDialog({
   const [chosen, setChosen] = useState<string[]>(filing?.guidelines ?? []);
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState(filing?.problem ?? '');
-  const [repair, setRepair] = useState('');
+  const [repair, setRepair] = useState(filing?.repair ?? '');
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const problemId = useId();
@@ -117,7 +121,7 @@ export function FindingDialog({
   const repairs = [...new Set(chosen.flatMap((id) => byId.get(id)?.repairs.map((each) => each.statement) ?? []))];
   return (
     <Dialog
-      title={t('reviewFileTitle', { node: filing.name })}
+      title={filing.edit ? t('reviewEditTitle', { id: filing.edit, node: filing.name }) : t('reviewFileTitle', { node: filing.name })}
       open={open}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -127,7 +131,7 @@ export function FindingDialog({
         <>
           <Button onClick={close}>{t('cancel')}</Button>
           <Button variant="primary" disabled={!ready} onClick={file} data-testid="finding-file">
-            {t('reviewFile')}
+            {t(filing.edit ? 'reviewSave' : 'reviewFile')}
           </Button>
         </>
       )}

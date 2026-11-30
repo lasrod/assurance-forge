@@ -1567,8 +1567,12 @@ pub fn run(args: Args) -> i32 {
             // Changes that are not saved: the page asks first (S9).
             WindowEvent::CloseRequested { api, .. } => {
                 let state = window.state::<Mutex<Desktop>>();
-                let modified = state.lock().is_ok_and(|desktop| desktop.is_modified());
-                if window.state::<CloseHold>().hold(modified) {
+                // Changes not saved, or review findings, which are not saved
+                // with the case (FI11): the page asks first.
+                let unsaved = state
+                    .lock()
+                    .is_ok_and(|desktop| desktop.is_modified() || desktop.core.has_findings());
+                if window.state::<CloseHold>().hold(unsaved) {
                     api.prevent_close();
                     let _ = window.emit(CLOSE_REQUESTED, ());
                 }

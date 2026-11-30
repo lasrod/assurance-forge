@@ -79,6 +79,7 @@ export function ProblemsPanel({
   reveal = null,
   onRevealed,
   prechecks = null,
+  onOpenFinding,
 }: {
   problems: Problems | null;
   language: Language;
@@ -107,6 +108,8 @@ export function ProblemsPanel({
    * candidates (SG6), and the way to open a guideline in its tab.
    */
   prechecks?: { interpretation: (check: string) => string | null; onOpen: (guideline: string) => void } | null;
+  /** Opens a review finding in the Review tab (FI10). */
+  onOpenFinding?: (id: string) => void;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -167,6 +170,8 @@ export function ProblemsPanel({
   const term = picked && TERM_PROBLEMS.has(picked.code) ? picked.elements[0] : undefined;
   // A pre-check's candidate: what the catalogue says it means, and its guideline.
   const precheck = picked && picked.source === 'guidelines' && prechecks ? picked : undefined;
+  // A review finding: opened in its tab.
+  const findingId = picked?.source === 'review' ? picked.arguments.find((each) => each.name === 'finding')?.value.value : undefined;
   // Each count is of the whole list, whatever the other filters (PL9).
   const severityCount = (severity: SeverityFilter) => all.filter((problem) => problem.severity === severity).length;
   const sourceCount = (source: SourceFilter) => all.filter((problem) => sourceFilter(problem.source) === source).length;
@@ -221,6 +226,11 @@ export function ProblemsPanel({
           {precheck.requirement && (
             <Button onClick={() => prechecks.onOpen(precheck.requirement ?? '')}>{t('problemOpenGuideline', { id: precheck.requirement })}</Button>
           )}
+        </div>
+      )}
+      {typeof findingId === 'string' && onOpenFinding && (
+        <div className="af-problem-repair" data-testid="problem-finding">
+          <Button onClick={() => onOpenFinding(findingId)}>{t('problemOpenFinding', { id: findingId })}</Button>
         </div>
       )}
       {term && (

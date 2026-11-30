@@ -415,6 +415,51 @@
     color: var(--datum-status-error);
   }
 
+  /* The Review tab (FI9): the bar wraps in a narrow dock; a finding's texts
+     keep the reviewer's line breaks. */
+  .af-review .af-glossary-bar {
+    flex-wrap: wrap;
+  }
+
+  .af-review-reviewer {
+    margin-inline-start: auto;
+    min-inline-size: 10rem;
+  }
+
+  .af-finding h3 {
+    margin: 0 0 var(--datum-space-8);
+    font-size: var(--datum-type-control-size);
+  }
+
+  .af-finding h4 {
+    margin: var(--datum-space-12) 0 var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-finding p {
+    margin: 0 0 var(--datum-space-8);
+  }
+
+  .af-finding-text {
+    white-space: pre-wrap;
+  }
+
+  .af-finding-stale blockquote {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-finding-actions,
+  .af-finding-resolve {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--datum-space-8);
+    margin-block: var(--datum-space-12);
+  }
+
   /* The terms a statement uses, in Element Properties (L6): each as a link
      to it in the Glossary, its name when it differs, and its definition. */
   .af-terms {

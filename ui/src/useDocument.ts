@@ -107,6 +107,7 @@ export type DocumentState =
   | { kind: 'saved'; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string }
   | { kind: 'restored' }
+  | { kind: 'findingsRestored' }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
@@ -251,7 +252,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setProblems(listed);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches });
+          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings });
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }
@@ -491,10 +492,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (result.result === 'unchanged') return 'unchanged';
       // A recovery copy of the same document restored its findings alone
       // (FI12): the problem list has them; the diagram is as it was.
-      // Not "Changes restored": there is nothing for Undo to take back. The
-      // words for findings restored are the Review tab's (G4).
+      // Not "Changes restored": there is nothing for Undo to take back.
       if (result.result === 'reviewed') {
-        if (request === latest.current) readProblems(on, request);
+        if (request === latest.current) {
+          readProblems(on, request);
+          if (what === 'restore') setState({ kind: 'findingsRestored' });
+        }
         return 'applied';
       }
       const history = what === 'undo' || what === 'redo';

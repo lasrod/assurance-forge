@@ -10,6 +10,8 @@ export interface OfferedRecovery {
   writtenAt: number;
   /** Whether the file holds what it held when the changes began (R6). */
   baseMatches: boolean;
+  /** How many review findings it holds (FI12). */
+  findings: number;
 }
 
 /**
@@ -59,6 +61,7 @@ export function RecoveryDialog({
       {offered && !offered.baseMatches && (
         <p data-testid="recovery-base-changed">{t(asksWhere ? 'recoveryBaseChanged' : 'recoveryBaseChangedWeb')}</p>
       )}
+      {offered && offered.findings > 0 && <p data-testid="recovery-findings">{t('recoveryFindings', { count: offered.findings })}</p>}
       <p>{t('recoveryUndo')}</p>
     </Dialog>
   );

@@ -1,0 +1,170 @@
+// The Review tab (milestone 4, step 1, G4; FI5, FI9 to FI12): every finding
+// listed, chosen to select its node and shown whole; resolved with a note,
+// reopened, edited, said to still apply after its node changed, removed;
+// opened from the Problems panel; the reviewer's name kept; and the question
+// before findings are lost.
+
+import { expect, test, type Page } from '@playwright/test';
+import { copies } from './recovery-copies';
+
+const SAMPLE = 'prechecks.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const panel = (page: Page) => page.getByTestId('review-panel');
+const rows = (page: Page) => panel(page).getByRole('listbox', { name: 'Review' }).getByRole('option');
+const detail = (page: Page) => page.getByTestId('review-finding');
+
+async function opened(page: Page, query = '&lang=en') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+async function select(page: Page, name: RegExp, id: string) {
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+/** Files a finding on the node selected, citing `guideline`, from Element Properties. */
+async function file(page: Page, guideline: string, problem: string) {
+  await page.getByTestId('element-review').getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByTestId('finding-problem').fill(problem);
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+async function reviewTab(page: Page) {
+  // A button while the dock is closed, a tab once it is open.
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await expect(panel(page)).toBeVisible();
+}
+
+test('the tab lists the findings by node, under the reviewer’s name, and choosing one selects its node', async ({ page }) => {
+  await opened(page);
+  await reviewTab(page);
+  await expect(panel(page)).toContainText('No findings yet.');
+  await page.getByTestId('review-reviewer').fill('Ana');
+  await select(page, /^G3/, 'G3');
+  await file(page, 'CL.1', 'Vague.\nAnd unbounded.');
+  await select(page, /^G2/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await reviewTab(page);
+  await expect(page.getByRole('tab', { name: 'Review (2)' })).toBeVisible();
+  // In the argument's order: G2 is above G3.
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).first()).toContainText('F2 · Goal G2 — Two claims in one.');
+  await rows(page).nth(1).click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await expect(detail(page)).toContainText('F1 on Goal G3');
+  await expect(page.getByTestId('review-finding-problem')).toHaveText('Vague.\nAnd unbounded.');
+  await expect(detail(page)).toContainText('Filed by Ana');
+  // By guideline: CL.1 first.
+  await panel(page).getByRole('radio', { name: 'By guideline' }).click();
+  await expect(rows(page).first()).toContainText('F1');
+  // The name is kept for the next visit; the findings come back from the
+  // recovery copy, offered first.
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await page.getByTestId('recovery-restore').click();
+  await reviewTab(page);
+  await expect(page.getByTestId('review-reviewer')).toHaveValue('Ana');
+});
+
+test('resolved with a note, hidden until asked for, and reopened; edited through the dialog', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await reviewTab(page);
+  await rows(page).first().click();
+  await page.getByTestId('review-resolve-note').fill('Reworded with a measure.');
+  await page.getByTestId('review-resolve').click();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 0 warnings/);
+  await page.getByTestId('review-show-resolved').click();
+  await rows(page).first().click();
+  await expect(page.getByTestId('review-finding-resolved')).toContainText('Reworded with a measure.');
+  await page.getByTestId('review-reopen').click();
+  await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
+
+  await page.getByTestId('review-edit').click();
+  await expect(page.getByRole('dialog')).toContainText('Edit F1 on Goal G3');
+  await expect(page.getByTestId('finding-problem')).toHaveValue('Vague.');
+  await page.getByTestId('finding-problem').fill('Vague: mitigated by how much?');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByTestId('review-finding-problem')).toHaveText('Vague: mitigated by how much?');
+});
+
+test('a finding whose node changed is stale until it still applies; one filed by mistake is removed', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  const statement = page.getByTestId('element-statement');
+  await statement.fill('Unintended braking is detected within 50 ms.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect(page.getByTestId('element-finding-stale')).toBeVisible();
+  await reviewTab(page);
+  await rows(page).first().click();
+  await expect(rows(page).first()).toContainText('changed since filed');
+  await expect(page.getByTestId('review-finding-stale')).toContainText('Unintended braking is mitigated.');
+  await page.getByTestId('review-confirm').click();
+  await expect(page.getByTestId('review-finding-stale')).toHaveCount(0);
+  await expect(rows(page).first()).not.toContainText('changed since filed');
+
+  await page.getByTestId('review-remove').click();
+  await page.getByTestId('review-remove-confirm').click();
+  await expect(panel(page)).toContainText('No findings yet.');
+});
+
+test('a finding in the Problems panel opens in the Review tab', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1' }).click();
+  await page.getByTestId('problem-finding').getByRole('button', { name: 'Open F1 in Review' }).click();
+  await expect(detail(page)).toContainText('F1 on Goal G3');
+});
+
+test('closing a file with findings asks first; the recovery copy offers them back (FI11, FI12)', async ({ page, context }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
+  const asking = page.getByRole('alertdialog');
+  await expect(asking).toContainText('This review has 1 findings, which are not saved with the case.');
+  // Cancel keeps it all.
+  await asking.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('element-review-findings')).toContainText('F1');
+
+  // A crash instead: the copy offers the findings, and they come back.
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  await page.close({ runBeforeUnload: false });
+  const again = await context.newPage();
+  await opened(again);
+  await expect(again.getByTestId('recovery-findings')).toHaveText('It also holds 1 review findings.');
+  await again.getByTestId('recovery-restore').click();
+  await expect(again.getByTestId('status')).toHaveText('Review findings restored.');
+
+  // Closing for good loses them, once the user says so.
+  await again.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await again.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
+  await again.getByTestId('losing-close').click();
+  await expect(again.getByTestId('element-review')).toHaveCount(0);
+  await expect.poll(() => copies(again)).toEqual([]);
+});
+
+test('in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await select(page, /^G3/, 'G3');
+  await page.getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('曖昧です。');
+  await page.getByTestId('finding-file').click();
+  await page.getByRole('button', { name: 'レビュー（1）' }).click();
+  await expect(panel(page).getByRole('listbox', { name: 'レビュー' }).getByRole('option')).toContainText('F1 · ゴール G3 — 曖昧です。');
+});

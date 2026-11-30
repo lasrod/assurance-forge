@@ -152,7 +152,7 @@ going stale when its node changes.
 - [x] **G3.** Filing and Element Properties (FI7, FI8, FI13): the Review
       section, the filing dialog and its picker, File as finding, File
       finding on {node} in the Guidelines tab; browser tests in both languages.
-- [ ] **G4.** The Review tab and keeping findings (FI5, FI9, FI11): the tab, its
+- [x] **G4.** The Review tab and keeping findings (FI5, FI9, FI11): the tab, its
       toggles and detail, the reviewer's name, the closing question in both
       shells, the page asking for a copy after a change to the review (R2 as
       FI12 amends it), a recovery copy restored with its findings; browser tests, and

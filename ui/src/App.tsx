@@ -14,7 +14,7 @@ import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { RecoveryDialog } from './RecoveryDialog';
-import { UnsavedDialog } from './UnsavedDialog';
+import { LosingDialog, UnsavedDialog } from './UnsavedDialog';
 import {
   AnchoredTooltip,
   Button,
@@ -51,7 +51,8 @@ import { packageKind } from './i18n/packages';
 import { report } from './testHook';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
-import { loadReviewer } from './reviewer';
+import { loadReviewer, saveReviewer } from './reviewer';
+import { ReviewPanel, type ReviewActions } from './ReviewPanel';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
@@ -205,6 +206,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     }
     case 'restored':
       return { text: t('restored') };
+    case 'findingsRestored':
+      return { text: t('findingsRestored') };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -280,16 +283,58 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       problem,
     });
   };
+  // The reviewer's name (FI5): set in the Review tab, kept per user.
+  const [reviewer, setReviewerName] = useState(loadReviewer);
+  const setReviewer = (name: string) => {
+    setReviewerName(name);
+    saveReviewer(name);
+  };
+  const named = reviewer.trim() === '' ? null : reviewer.trim();
   const fileFinding = async (ids: string[], problem: string, repair: string): Promise<string | null> => {
     if (!filing) return null;
-    const reviewer = loadReviewer().trim();
+    const fix = repair.trim() === '' ? null : repair;
+    const editing = filing.edit;
     const result = await doc.changeReview((on) =>
-      on.fileFinding(filing.node, ids, problem, repair.trim() === '' ? null : repair, reviewer === '' ? null : reviewer, Date.now()),
+      editing ? on.editFinding(editing, ids, problem, fix, Date.now()) : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
     );
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     setFiling(null);
     return null;
   };
+  // What the Review tab does to a finding (FI9); each answers why not, in words.
+  const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
+    const result = await doc.changeReview(run);
+    return result.result === 'refused' ? reviewRefusal(result.code, result.arguments, t) : null;
+  };
+  const reviewActions: ReviewActions = {
+    edit: (finding) => {
+      const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+      const profile = catalogue?.profiles.find((each) => each.roles.includes(finding.filedAgainst.role))?.id;
+      if (!profile) return;
+      setFiling({
+        node: finding.node.id,
+        name: elementName(finding.node, language),
+        profile,
+        guidelines: finding.guidelines,
+        problem: finding.problem,
+        repair: finding.repair ?? '',
+        edit: finding.id,
+      });
+    },
+    resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
+    reopen: (id) => answered((on) => on.reopenFinding(id)),
+    confirm: (id) => answered((on) => on.confirmFinding(id)),
+    remove: (id) => answered((on) => on.removeFinding(id)),
+    openGuideline: (id, role) => openGuideline(id, role),
+  };
+  // A finding opened from the Problems panel: chosen in the Review tab.
+  const [reviewReveal, setReviewReveal] = useState<string | null>(null);
+  const forgetReviewReveal = useCallback(() => setReviewReveal(null), []);
+  const openFinding = (id: string) => {
+    setReviewReveal(id);
+    workspace.current?.showView('review');
+  };
+  const openFindings = review?.findings.filter((finding) => finding.status.status === 'open').length ?? 0;
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -1009,6 +1054,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     { id: 'glossary', name: t('glossary') },
     { id: 'evidence', name: t('evidence') },
     { id: 'guidelines', name: t('sccgGuidelines') },
+    { id: 'review', name: t('review') },
   ];
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;
@@ -1150,9 +1196,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (!modified) setUnsaved(null);
   }, [modified]);
+  // Review findings are not saved with the case (FI11): closing the file,
+  // opening another or quitting with findings asks first, before the
+  // question about changes not saved.
+  const findingCount = review?.findings.length ?? 0;
+  const findingsNow = useRef(findingCount);
+  findingsNow.current = findingCount;
+  const [losing, setLosing] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (findingCount === 0) setLosing(null);
+  }, [findingCount]);
   const guard = useCallback((then: () => void) => {
-    if (modifiedNow.current) setUnsaved(() => then);
-    else then();
+    const unsavedThen = () => {
+      if (modifiedNow.current) setUnsaved(() => then);
+      else then();
+    };
+    if (findingsNow.current > 0) setLosing(() => unsavedThen);
+    else unsavedThen();
   }, []);
   const { save: saveWith } = doc;
   const save = useCallback(() => void saveWith(false), [saveWith]);
@@ -1177,14 +1237,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [core, guard]);
   // The browser asks itself, in words of its own, before the page goes.
   useEffect(() => {
-    if (!modified || core?.closeGuard) return;
+    if ((!modified && findingCount === 0) || core?.closeGuard) return;
     const onLeave = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, core]);
+  }, [modified, findingCount, core]);
 
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
@@ -1436,6 +1496,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                             }
                           : null
                       }
+                      onOpenFinding={openFinding}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question
@@ -1512,6 +1573,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                             }
                           : null
                       }
+                    />
+                  ),
+                },
+                {
+                  id: 'review',
+                  label: openFindings > 0 ? t('reviewCount', { count: openFindings }) : t('review'),
+                  nameInText: t('reviewInText'),
+                  content: (
+                    <ReviewPanel
+                      review={review}
+                      language={language}
+                      t={t}
+                      nodeOrder={outline?.map((row) => row.id) ?? []}
+                      selected={selected}
+                      onShow={showNode}
+                      reviewer={reviewer}
+                      onReviewer={setReviewer}
+                      actions={reviewActions}
+                      reveal={reviewReveal}
+                      onRevealed={forgetReviewReveal}
                     />
                   ),
                 },
@@ -1682,6 +1763,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               void saveWith(false).then((saved) => {
                 if (saved) then?.();
               });
+            }}
+          />
+        )}
+        {hasFile && (
+          <LosingDialog
+            count={findingCount}
+            open={losing !== null}
+            t={t}
+            onCancel={() => setLosing(null)}
+            onClose={() => {
+              const then = losing;
+              setLosing(null);
+              then?.();
             }}
           />
         )}
