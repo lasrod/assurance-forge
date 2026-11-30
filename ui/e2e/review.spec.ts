@@ -171,7 +171,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
   await opened(again);
   await expect(again.getByTestId('recovery-findings')).toHaveText('It also holds 1 review findings.');
   await again.getByTestId('recovery-restore').click();
-  await expect(again.getByTestId('status')).toHaveText('Review findings restored.');
+  await expect(again.getByTestId('status')).toHaveText('The review restored: its findings and proposals are back.');
 
   // Closing for good loses them, once the user says so.
   await again.getByRole('menuitem', { name: 'File', exact: true }).click();

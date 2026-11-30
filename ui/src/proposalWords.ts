@@ -2,9 +2,9 @@
 // the core sends each command's name, the kind it adds, the text it sets and
 // the elements it names, in the order of the command's fields; the words are
 // made here. A node is named by its identifier as the view draws it; one the
-// view does not draw (removed from the case since, or added by a proposal
-// that is not open) is said to be not in the case. A term or category is
-// named from the glossary shown.
+// view does not draw is one an earlier change of the proposal added, when it
+// is not open, or one the case has lost since. A term or category is named
+// from the glossary shown.
 
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
 import { kindName } from './addMenu';
@@ -15,10 +15,14 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /** The name the glossary shown gives a term or category, or null. */
 export type TermName = (id: string) => string | null;
 
-/** A change of a proposal in words. */
-export function changeWords(change: ProposalChange, t: T, termName: TermName): string {
+/**
+ * A change of a proposal in words; `added` holds what the proposal's earlier
+ * changes created.
+ */
+export function changeWords(change: ProposalChange, t: T, termName: TermName, added: ReadonlySet<string> = new Set()): string {
   const [a, b, c, d] = change.elements;
-  const node = (element: ProblemElement | undefined) => element?.identifier ?? t('proposalNodeNotInCase');
+  const node = (element: ProblemElement | undefined) =>
+    element?.identifier ?? (element && added.has(element.id) ? t('proposalNodeAdded') : t('proposalNodeNotInCase'));
   const kind = change.kind ? kindName(change.kind, t) : '';
   const term = (element: ProblemElement | undefined) => (element ? termName(element.id) : null);
   // A term or category the glossary does not have is said without a name.
@@ -82,6 +86,16 @@ export function changeWords(change: ProposalChange, t: T, termName: TermName): s
     default:
       return t('proposalChangeOther');
   }
+}
+
+/** Every change of a proposal in words, in order, each knowing what the ones before it created. */
+export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName): string[] {
+  const added = new Set<string>();
+  return proposal.changes.map((change) => {
+    const words = changeWords(change, t, termName, added);
+    change.created.forEach((id) => added.add(id));
+    return words;
+  });
 }
 
 /** A proposal's first change in words and how many more: its row in the Review tab and Element Properties. */

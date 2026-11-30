@@ -1633,6 +1633,9 @@ pub struct ProposalChange {
     /// proposal open, draws one as a node. An add names its parent alone
     /// (none at the top level), not the package it goes into.
     pub elements: Vec<ProblemElement>,
+    /// The elements it created, by SACM id: a later change that names one
+    /// names what the proposal adds, which the case does not draw.
+    pub created: Vec<String>,
 }
 
 /// Open, accepted or rejected (PP1).

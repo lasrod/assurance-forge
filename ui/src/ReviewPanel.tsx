@@ -13,7 +13,7 @@ import { Button, ChevronLeft, Field, ListBox, ReferenceLink, SegmentedControl } 
 import { firstLine } from './ElementProperties';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
-import { changeWords, proposalSummary, type TermName } from './proposalWords';
+import { proposalSummary, proposalWords, type TermName } from './proposalWords';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -647,8 +647,8 @@ function ProposalsPane({
               <p className="datum-meta">{t('proposalNoChanges')}</p>
             ) : (
               <ol className="af-proposal-changes" data-testid="review-proposal-changes">
-                {proposal.changes.map((change, index) => (
-                  <li key={index}>{changeWords(change, t, termName)}</li>
+                {proposalWords(proposal, t, termName).map((words, index) => (
+                  <li key={index}>{words}</li>
                 ))}
               </ol>
             )}

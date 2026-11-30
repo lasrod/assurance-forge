@@ -1115,7 +1115,12 @@ field: TextField | null,
  * proposal open, draws one as a node. An add names its parent alone
  * (none at the top level), not the package it goes into.
  */
-elements: Array<ProblemElement>, };
+elements: Array<ProblemElement>, 
+/**
+ * The elements it created, by SACM id: a later change that names one
+ * names what the proposal adds, which the case does not draw.
+ */
+created: Array<string>, };
 
 export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
 

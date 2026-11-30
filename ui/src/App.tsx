@@ -54,7 +54,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
-import { changeWords, touching, type TermName } from './proposalWords';
+import { proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
@@ -430,9 +430,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       }
       // The change that no longer applies, by its place, in words (PP7).
       const place = Number(result.arguments[1]);
-      const change = review?.proposals.find((each) => each.id === id)?.changes[place - 1];
-      if (result.code !== 'AF-REVIEW-014' || !change) return reviewRefusal(result.code, result.arguments, t);
-      const words = changeWords(change, t, termName);
+      const made = review?.proposals.find((each) => each.id === id);
+      const words = made ? proposalWords(made, t, termName)[place - 1] : undefined;
+      if (result.code !== 'AF-REVIEW-014' || words === undefined) return reviewRefusal(result.code, result.arguments, t);
       const own = result.arguments[2];
       return own
         ? t('reviewRefusedNotMadeBecause', { place, change: words, reason: refusalText(own, null, t) })
@@ -440,9 +440,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     },
     remove: async (id) => {
       // The open one is closed first; the core answers what is shown then.
-      const outcome = await proposal((on) => on.removeProposal(id, Date.now()), undefined, followEdit);
+      let code: string | null = null;
+      const outcome = await proposal(
+        async (on) => {
+          const result = await on.removeProposal(id, Date.now());
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        undefined,
+        followEdit,
+      );
       if (outcome === 'applied') doc.say({ kind: 'proposalRemoved', id });
-      return null;
+      if (code === null) return null;
+      const refused: string = code;
+      return refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t);
     },
   };
   // A finding or a proposal opened from another panel: chosen in the Review tab.

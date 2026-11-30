@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
 import { translate } from './i18n/messages';
-import { changeWords, proposalSummary, touching } from './proposalWords';
+import { changeWords, proposalSummary, proposalWords, touching } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -11,6 +11,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   kind: null,
   field: null,
   elements,
+  created: [],
   ...extra,
 });
 const noTerms = () => null;
@@ -47,6 +48,11 @@ describe('a proposal’s changes in words (PP10)', () => {
 
   it('says a node the view does not draw is not in the case', () => {
     expect(changeWords(change('setText', [node('_x1', null)], { field: 'name' }), en, noTerms)).toBe('Sets the name of a node the case does not have');
+  });
+
+  it('says a node an earlier change of the proposal added is one it adds', () => {
+    const changes = [change('add', [node('G1')], { kind: 'goal', created: ['_g5'] }), change('add', [node('_g5', null)], { kind: 'solution' })];
+    expect(proposalWords(proposal('P1', changes), en, noTerms)).toEqual(['Adds a new Goal under G1', 'Adds a new Solution under a node this proposal adds']);
   });
 
   it('names a term from the glossary, and says one it does not have without a name', () => {

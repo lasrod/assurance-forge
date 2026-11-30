@@ -6,7 +6,7 @@
 //! recovery copy carrying it, version 3 (PP11).
 
 use af_api::contract::{
-    EditResult, ElementKind, FindingStatus, OpenResult, ProposalState, ProposalStatus,
+    AcpKind, EditResult, ElementKind, FindingStatus, OpenResult, ProposalState, ProposalStatus,
     ReviewResult, TextField, WriteResult,
 };
 use af_api::{Core, FoundRecovery, RecoveryCopy};
@@ -375,7 +375,13 @@ fn pp11_a_proposal_started_and_unchanged_is_not_kept_and_the_open_ones_edit_is()
 fn pp10_an_add_names_its_parent_alone_and_a_top_level_goal_nothing() {
     let mut core = opened(&sample());
     shown(core.start_proposal(None, None, AT));
-    applied(&core.add(Some("G3"), ElementKind::Solution, core.revision()));
+    let solution = match core.add(Some("G3"), ElementKind::Solution, core.revision()) {
+        EditResult::Applied {
+            element: Some(element),
+            ..
+        } => element,
+        other => panic!("{other:?}"),
+    };
     applied(&core.add(None, ElementKind::Goal, core.revision()));
     let review = core.review().unwrap_or_else(|| panic!("a review"));
     let changes = &review.proposals[0].changes;
@@ -390,6 +396,43 @@ fn pp10_an_add_names_its_parent_alone_and_a_top_level_goal_nothing() {
     assert_eq!(named, vec![Some("G3")]);
     // Not the package the new Goal goes into.
     assert!(changes[1].elements.is_empty(), "{changes:?}");
+    // Each says what it created.
+    assert!(changes[0].created.contains(&solution), "{changes:?}");
+    assert!(!changes[1].created.is_empty(), "{changes:?}");
+}
+
+#[test]
+fn pp10_an_acps_description_is_named_as_the_case_draws_it() {
+    let path = format!(
+        "{}/../../testdata/sacm/acps.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = opened(&bytes);
+    let claim = match core.add_acp(
+        "E2",
+        "G3",
+        "Sn2",
+        AcpKind::Description,
+        "x",
+        core.revision(),
+    ) {
+        EditResult::Applied {
+            element: Some(claim),
+            ..
+        } => claim,
+        other => panic!("setup: {other:?}"),
+    };
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.set_text(&claim, TextField::Statement, "Tested."));
+    applied(&core.remove_acp("E2", &claim, false, core.revision()));
+    shown(core.close_proposal(AT));
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    let changes = &review.proposals[0].changes;
+    // Its text set, then the ACP removed: both name ACP5, which the case has.
+    assert_eq!(changes[0].elements[0].identifier.as_deref(), Some("ACP5"));
+    assert_eq!(changes[1].command, "removeAcp");
+    assert_eq!(changes[1].elements[1].identifier.as_deref(), Some("ACP5"));
 }
 
 #[test]

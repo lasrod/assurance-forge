@@ -398,7 +398,8 @@ pub(crate) fn repair(
 
 /// A proposal of the review, with its state, in the contract's form. Each
 /// element its commands name is drawn from the first of `views` that has
-/// it as a node: the case shown, then the case itself.
+/// it as a node, or as an ACP's description (R17): the case shown, then the
+/// case itself.
 pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
@@ -409,9 +410,12 @@ pub(crate) fn proposal(
     };
     use af_session::Command;
     let element = |id: String| {
-        let node = views
-            .iter()
-            .find_map(|view| view.nodes.iter().find(|node| node.id == id));
+        let node = views.iter().find_map(|view| {
+            view.nodes
+                .iter()
+                .chain(&view.descriptions)
+                .find(|node| node.id == id)
+        });
         ProblemElement {
             identifier: node.map(|node| node.identifier.clone()),
             kind: node.map(|node| node_kind(node.kind)),
@@ -448,6 +452,7 @@ pub(crate) fn proposal(
                     Command::Add { parent, .. } => parent.iter().cloned().map(element).collect(),
                     command => command.ids().into_iter().map(element).collect(),
                 },
+                created: step.created.clone(),
             }
         })
         .collect();
