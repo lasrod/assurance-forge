@@ -21,7 +21,7 @@ pub mod view;
 pub mod wellformed;
 
 /// The GSN element kinds of the GSN Community Standard Version 3 core notation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub enum ElementKind {
     Goal,

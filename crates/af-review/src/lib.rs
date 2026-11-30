@@ -14,10 +14,20 @@
 //! FI4), never stored, so undoing a change to its node makes it current
 //! again.
 //!
+//! A review also holds proposals: changes to the case, made by editing in
+//! a copy of it, accepted as one undo step or rejected (milestone 4, step
+//! 2; [`proposal`]).
+//!
 //! It does no I/O and has no clock: every time is given by the caller, in
 //! milliseconds since 1970.
 
 use std::collections::BTreeSet;
+
+pub mod proposal;
+pub use proposal::{
+    PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_STALE,
+    PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState, ProposalStatus,
+};
 
 use af_gsn::view::{Node, View};
 use af_sccg::catalogue::Profile;
@@ -209,7 +219,8 @@ pub enum State {
     Orphaned,
 }
 
-/// The findings of one open case, and the revision of the review.
+/// The findings and proposals of one open case, and the revision of the
+/// review.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
@@ -217,9 +228,23 @@ pub struct Review {
     /// The number of the last id given: the next is one more, so an id is
     /// never given twice, also after a review is restored.
     last: u32,
+    /// The proposals, in the order they were made (PP1). Not written when
+    /// there are none, so a copy of findings alone is as step 1 wrote it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    proposals: Vec<Proposal>,
+    /// The number of the last proposal id given, as `last` is of findings.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    last_proposal: u32,
+    /// The proposal open, if one is (PP8). Not kept.
+    #[serde(skip)]
+    open: Option<String>,
     /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl Review {
@@ -237,8 +262,9 @@ impl Review {
         self.findings.iter().find(|finding| finding.id == id)
     }
 
+    /// Whether it holds no finding and no proposal.
     pub fn is_empty(&self) -> bool {
-        self.findings.is_empty()
+        self.findings.is_empty() && self.proposals.is_empty()
     }
 
     /// Goes up with every change to the findings, and only then.
@@ -246,11 +272,15 @@ impl Review {
         self.revision
     }
 
-    /// Takes the findings of `kept`, a review read back (the recovery copy,
-    /// FI12), in place of these: a change, so the revision goes up from
-    /// this review's, never back to the one `kept` was written at. The next
-    /// id is above every id `kept` holds, whatever it says its last was.
-    pub fn restore(&mut self, kept: Review) {
+    /// Takes the findings and proposals of `kept`, a review read back (the
+    /// recovery copy, FI12, PP11), in place of these: a change, so the
+    /// revision goes up from this review's, never back to the one `kept` was
+    /// written at. The next id is above every id `kept` holds, whatever it
+    /// says its last was. `case` is the case restored with it: a proposal
+    /// current when the copy was made is made against it; any other is
+    /// stale until made again. Nothing is open after it.
+    pub fn restore(&mut self, mut kept: Review, case: &Document) {
+        self.restore_proposals(&mut kept, case);
         let highest = kept
             .findings
             .iter()
@@ -272,6 +302,7 @@ impl Review {
         reviewer: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         let at_node = case
             .node(node)
             .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
@@ -313,6 +344,7 @@ impl Review {
         content: Content,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         let finding = &self.findings[index];
         let cited: BTreeSet<&str> = finding.guidelines.iter().map(String::as_str).collect();
@@ -362,6 +394,7 @@ impl Review {
         note: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         let (by, note) = (text(by), text(note));
         let finding = &mut self.findings[index];
@@ -376,6 +409,7 @@ impl Review {
 
     /// Opens finding `id` again.
     pub fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         if self.findings[index].status != Status::Open {
             self.findings[index].status = Status::Open;
@@ -390,6 +424,7 @@ impl Review {
     /// whose node now has another profile is refused, and must be edited or
     /// resolved instead.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         let node = self.findings[index].node.clone();
         let at_node = case
@@ -416,6 +451,7 @@ impl Review {
 
     /// Removes finding `id`: one filed by mistake. Its id is not given again.
     pub fn remove(&mut self, id: &str) -> Result<Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         self.revision += 1;
         Ok(self.findings.remove(index))

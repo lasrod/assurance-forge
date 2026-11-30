@@ -138,7 +138,7 @@ time.
 
 ## The goals
 
-- [ ] **G1.** `af-session` and `af-review` (PP1, PP2, PP5 to PP7): every
+- [x] **G1.** `af-session` and `af-review` (PP1, PP2, PP5 to PP7): every
       command run again from its record gives the same document and the
       same new ids on an equal document, and on a case that added an element
       since, the proposal's later commands reach the elements it made, not

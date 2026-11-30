@@ -1,0 +1,385 @@
+//! Review proposals (milestone 4, step 2; `docs/roadmap/milestone-4-proposals.md`).
+//!
+//! A [`Proposal`] is a list of the interface's own commands, each with the
+//! ids it created ([`af_session::Step`]), and the case it was made against
+//! (PP1). It is shown by making its commands again on a copy of the case
+//! ([`Review::open`], PP3), accepted as one command of the case that undo
+//! takes back ([`Review::accept`], PP5), or rejected. It is current while
+//! the case is the document it was made against, and stale otherwise
+//! ([`Review::proposal_state`], PP2): worked out, never stored, so undoing
+//! the case back makes it current again.
+//!
+//! One proposal is open at a time. While it is, nothing else in the review
+//! changes (PP8): the findings are checked against the case, which the
+//! interface is not showing.
+
+use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
+use sacm::model::Document;
+use serde::{Deserialize, Serialize};
+
+use crate::{FINDING_UNKNOWN, Refusal, Review, text};
+
+/// No proposal with this id.
+pub const PROPOSAL_UNKNOWN: &str = "AF-REVIEW-012";
+/// The proposal is stale: the case has changed since it was made.
+pub const PROPOSAL_STALE: &str = "AF-REVIEW-013";
+/// Made again, one of its commands was refused, or created a different
+/// number of elements.
+pub const PROPOSAL_NOT_MADE: &str = "AF-REVIEW-014";
+/// The proposal is accepted or rejected already.
+pub const PROPOSAL_DECIDED: &str = "AF-REVIEW-015";
+/// A proposal is open already, or none is.
+pub const PROPOSAL_OPEN: &str = "AF-REVIEW-016";
+/// The proposal changes nothing.
+pub const PROPOSAL_EMPTY: &str = "AF-REVIEW-017";
+/// Findings are not filed or changed while a proposal is open.
+pub const PROPOSING: &str = "AF-REVIEW-018";
+
+/// Whether a proposal is open, accepted or rejected (PP1).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ProposalStatus {
+    Open,
+    /// Accepted at `at`, by `by`; the accept made the case's `revision`.
+    Accepted {
+        at: f64,
+        by: Option<String>,
+        revision: u32,
+    },
+    /// Rejected at `at`, by `by`, with an optional note of why.
+    Rejected {
+        at: f64,
+        by: Option<String>,
+        note: Option<String>,
+    },
+}
+
+/// A proposal (PP1).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Proposal {
+    /// `P1`, `P2`, …: never reused in a review.
+    pub id: String,
+    /// The finding it answers, if any.
+    pub answers: Option<String>,
+    /// Its commands, in order, with the ids each created.
+    pub steps: Vec<Step>,
+    /// Who made it, if they gave a name.
+    pub by: Option<String>,
+    pub made_at: f64,
+    pub edited_at: Option<f64>,
+    #[serde(flatten)]
+    pub status: ProposalStatus,
+    /// In a recovery copy: whether it was current when the copy was made
+    /// (PP11). Not used otherwise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    current: bool,
+    /// The case it was made against: `None` for one restored from a copy
+    /// that was stale then, which stays stale until made again (PP2).
+    #[serde(skip)]
+    against: Option<Document>,
+}
+
+/// A proposal against the case as it is (PP2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProposalState {
+    Current,
+    Stale,
+}
+
+impl Review {
+    /// The proposals, in the order they were made.
+    pub fn proposals(&self) -> &[Proposal] {
+        &self.proposals
+    }
+
+    /// The proposal `id`.
+    pub fn proposal(&self, id: &str) -> Option<&Proposal> {
+        self.proposals.iter().find(|proposal| proposal.id == id)
+    }
+
+    /// The proposal open, if one is.
+    pub fn open_proposal(&self) -> Option<&str> {
+        self.open.as_deref()
+    }
+
+    /// Proposal `proposal` against `case`, the case's document as it is
+    /// (PP2). A decided proposal is not current or stale; it is reported
+    /// against the case all the same.
+    pub fn proposal_state(&self, proposal: &Proposal, case: &Document) -> ProposalState {
+        if proposal.against.as_ref() == Some(case) {
+            ProposalState::Current
+        } else {
+            ProposalState::Stale
+        }
+    }
+
+    /// Starts a proposal against `case`, answering the finding `answers` if
+    /// given, and opens it: it changes nothing yet (PP8).
+    pub fn start(
+        &mut self,
+        case: &Document,
+        answers: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<&Proposal, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        if let Some(answers) = answers
+            && self.finding(answers).is_none()
+        {
+            return Err(Refusal::new(FINDING_UNKNOWN, vec![answers.to_owned()]));
+        }
+        self.last_proposal = self.last_proposal.saturating_add(1);
+        let id = format!("P{}", self.last_proposal);
+        self.proposals.push(Proposal {
+            id: id.clone(),
+            answers: answers.map(str::to_owned),
+            steps: Vec::new(),
+            by: text(by),
+            made_at: at,
+            edited_at: None,
+            status: ProposalStatus::Open,
+            current: false,
+            against: Some(case.clone()),
+        });
+        self.open = Some(id);
+        self.revision += 1;
+        Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
+    }
+
+    /// Opens proposal `id`: a session over a copy of `case` with its
+    /// commands made again, at `revision`, for the interface to show and
+    /// edit (PP3). A stale or a decided proposal is not opened.
+    pub fn open(
+        &mut self,
+        id: &str,
+        case: &Document,
+        revision: u32,
+        language: &str,
+    ) -> Result<Session, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        let index = self.proposal_index(id)?;
+        let proposal = &self.proposals[index];
+        undecided(proposal)?;
+        if self.proposal_state(proposal, case) == ProposalState::Stale {
+            return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
+        }
+        let session = Session::replayed(case.clone(), revision, &proposal.steps, language)
+            .map_err(|replayed| not_made(id, &replayed))?;
+        self.open = Some(id.to_owned());
+        Ok(session)
+    }
+
+    /// The open proposal's commands are now `steps`, as its session holds
+    /// them after an edit, an undo or a redo in it (PP3).
+    pub fn record(&mut self, steps: Vec<Step>, at: f64) -> Result<&Proposal, Refusal> {
+        let id = self
+            .open
+            .clone()
+            .ok_or_else(|| Refusal::new(PROPOSAL_OPEN, Vec::new()))?;
+        let index = self.proposal_index(&id)?;
+        let proposal = &mut self.proposals[index];
+        if proposal.steps != steps {
+            proposal.steps = steps;
+            proposal.edited_at = Some(at);
+            self.revision += 1;
+        }
+        Ok(&self.proposals[index])
+    }
+
+    /// Closes the open proposal, whose session's document is `result`: it
+    /// is kept, unless it changes nothing against `case`, when it is
+    /// dropped (PP8). Gives whether it was kept.
+    pub fn close(&mut self, case: &Document, result: &Document) -> Result<bool, Refusal> {
+        let id = self
+            .open
+            .take()
+            .ok_or_else(|| Refusal::new(PROPOSAL_OPEN, Vec::new()))?;
+        let kept = result != case;
+        if !kept {
+            self.proposals.retain(|proposal| proposal.id != id);
+        }
+        self.revision += 1;
+        Ok(kept)
+    }
+
+    /// Accepts proposal `id` (PP5): its commands made again on the case, and
+    /// the document they leave put in its place as one command undo takes
+    /// back. With `resolve`, the finding it answers is resolved by `by` with
+    /// that note, in the interface's words. Undo of the accept leaves the
+    /// review as it is: the proposal stays accepted (FI6).
+    pub fn accept(
+        &mut self,
+        id: &str,
+        case: &mut Session,
+        language: &str,
+        resolve: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<ChangeRecord, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        let index = self.proposal_index(id)?;
+        let proposal = &self.proposals[index];
+        undecided(proposal)?;
+        if self.proposal_state(proposal, case.document()) == ProposalState::Stale {
+            return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
+        }
+        let made = Session::replayed(
+            case.document().clone(),
+            case.revision(),
+            &proposal.steps,
+            language,
+        )
+        .map_err(|replayed| not_made(id, &replayed))?;
+        let answers = proposal.answers.clone();
+        let record = case
+            .accept(made.document().clone(), id)
+            .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![id.to_owned()]))?;
+        self.proposals[index].status = ProposalStatus::Accepted {
+            at,
+            by: text(by),
+            revision: record.revision,
+        };
+        self.revision += 1;
+        if let (Some(note), Some(answers)) = (resolve, answers) {
+            // A finding removed since is not there to resolve.
+            if self.finding(&answers).is_some() {
+                self.resolve(&answers, by, Some(note), at)?;
+            }
+        }
+        Ok(record)
+    }
+
+    /// Rejects proposal `id`, by `by`, with an optional note of why (PP6).
+    pub fn reject(
+        &mut self,
+        id: &str,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+    ) -> Result<&Proposal, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        let index = self.proposal_index(id)?;
+        undecided(&self.proposals[index])?;
+        self.proposals[index].status = ProposalStatus::Rejected {
+            at,
+            by: text(by),
+            note: text(note),
+        };
+        self.revision += 1;
+        Ok(&self.proposals[index])
+    }
+
+    /// Removes proposal `id`, open or rejected; an accepted one is kept, as
+    /// the record of what changed the case (PP6). The open proposal is
+    /// closed first; while another is open, nothing is removed. Its id is
+    /// not given again.
+    pub fn remove_proposal(&mut self, id: &str) -> Result<Proposal, Refusal> {
+        if self.open.as_deref().is_some_and(|open| open != id) {
+            return Err(Refusal::new(PROPOSAL_OPEN, Vec::new()));
+        }
+        let index = self.proposal_index(id)?;
+        if matches!(
+            self.proposals[index].status,
+            ProposalStatus::Accepted { .. }
+        ) {
+            return Err(Refusal::new(PROPOSAL_DECIDED, vec![id.to_owned()]));
+        }
+        if self.open.as_deref() == Some(id) {
+            self.open = None;
+        }
+        self.revision += 1;
+        Ok(self.proposals.remove(index))
+    }
+
+    /// Makes proposal `id` again against `case` (PP7): its commands run on
+    /// a copy of it, an element one of them created given the id it gets
+    /// this time. If every one applies, the proposal is made against the
+    /// case now; if one is refused, nothing changes. A current proposal is
+    /// left as it is.
+    pub fn remake(
+        &mut self,
+        id: &str,
+        case: &Document,
+        language: &str,
+        at: f64,
+    ) -> Result<&Proposal, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        let index = self.proposal_index(id)?;
+        let proposal = &self.proposals[index];
+        undecided(proposal)?;
+        if self.proposal_state(proposal, case) == ProposalState::Current {
+            return Ok(&self.proposals[index]);
+        }
+        let made = Session::replayed(case.clone(), 0, &proposal.steps, language)
+            .map_err(|replayed| not_made(id, &replayed))?;
+        let proposal = &mut self.proposals[index];
+        proposal.steps = made.steps();
+        proposal.against = Some(case.clone());
+        proposal.edited_at = Some(at);
+        self.revision += 1;
+        Ok(&self.proposals[index])
+    }
+
+    /// This review as a recovery copy keeps it: each proposal saying
+    /// whether it is current against `case` (PP11).
+    #[must_use]
+    pub fn kept(&self, case: &Document) -> Review {
+        let mut kept = self.clone();
+        for proposal in &mut kept.proposals {
+            proposal.current = proposal.against.as_ref() == Some(case);
+        }
+        kept
+    }
+
+    /// Refused with `code` while a proposal is open.
+    pub(crate) fn not_proposing(&self, code: &'static str) -> Result<(), Refusal> {
+        match &self.open {
+            Some(open) => Err(Refusal::new(code, vec![open.clone()])),
+            None => Ok(()),
+        }
+    }
+
+    /// The proposals of `kept`, a review read back, made against `case`
+    /// where they were current when the copy was made.
+    pub(crate) fn restore_proposals(&mut self, kept: &mut Review, case: &Document) {
+        let highest = kept
+            .proposals
+            .iter()
+            .filter_map(|proposal| proposal.id.strip_prefix('P')?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        self.last_proposal = kept.last_proposal.max(highest).max(self.last_proposal);
+        self.proposals = std::mem::take(&mut kept.proposals);
+        for proposal in &mut self.proposals {
+            proposal.against = proposal.current.then(|| case.clone());
+            proposal.current = false;
+        }
+        self.open = None;
+    }
+
+    fn proposal_index(&self, id: &str) -> Result<usize, Refusal> {
+        self.proposals
+            .iter()
+            .position(|proposal| proposal.id == id)
+            .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![id.to_owned()]))
+    }
+}
+
+/// Refused when `proposal` is accepted or rejected.
+fn undecided(proposal: &Proposal) -> Result<(), Refusal> {
+    match proposal.status {
+        ProposalStatus::Open => Ok(()),
+        _ => Err(Refusal::new(PROPOSAL_DECIDED, vec![proposal.id.clone()])),
+    }
+}
+
+/// [`PROPOSAL_NOT_MADE`]: the proposal, the command's place in it from 1,
+/// and its own code if it has one.
+fn not_made(id: &str, replayed: &Replayed) -> Refusal {
+    let mut arguments = vec![id.to_owned(), (replayed.index + 1).to_string()];
+    if let Some(RunError::Refused(code)) = &replayed.error {
+        arguments.push((*code).to_owned());
+    }
+    Refusal::new(PROPOSAL_NOT_MADE, arguments)
+}

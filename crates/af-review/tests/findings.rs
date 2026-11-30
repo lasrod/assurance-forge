@@ -535,7 +535,7 @@ fn a_restore_goes_up_from_the_revision_it_replaces_and_gives_no_id_twice() {
 
     // Into a review of its own: the next id is above every id it holds.
     let mut fresh = Review::new();
-    fresh.restore(kept.clone());
+    fresh.restore(kept.clone(), &held.document);
     let next = file(&mut fresh, &held, "G1", &pass[..1]).map(|finding| finding.id);
     assert_eq!(next, Ok("F4".to_owned()));
 
@@ -544,7 +544,7 @@ fn a_restore_goes_up_from_the_revision_it_replaces_and_gives_no_id_twice() {
     for _ in 0..5 {
         file(&mut review, &held, "G2", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
     }
-    review.restore(kept);
+    review.restore(kept, &held.document);
     assert_eq!(review.revision(), 6);
     assert_eq!(review.findings().len(), 3);
 }
@@ -563,7 +563,10 @@ fn new_guidelines_are_cited_from_the_catalogue_built_in() {
     );
     assert_ne!(older, json, "setup");
     let mut review = Review::new();
-    review.restore(serde_json::from_str(&older).unwrap_or_else(|error| panic!("{error}")));
+    review.restore(
+        serde_json::from_str(&older).unwrap_or_else(|error| panic!("{error}")),
+        &held.document,
+    );
     // Its texts alone: the version it was cited from stays.
     let words = review
         .edit(held.case(), "F1", content(&pass[..1], "Reworded."), 2.0)
@@ -616,6 +619,7 @@ fn a_guideline_out_of_the_profile_or_in_another_pass_is_stale() {
     review.restore(
         serde_json::from_str(&json.replace(&format!("\"{}\"", pass[0]), &format!("\"{outside}\"")))
             .unwrap_or_else(|error| panic!("{error}")),
+        &held.document,
     );
     let finding = review
         .finding("F1")
@@ -633,6 +637,7 @@ fn a_guideline_out_of_the_profile_or_in_another_pass_is_stale() {
             &json.replace(&format!("\"pass\":\"{was}\""), "\"pass\":\"elsewhere\""),
         )
         .unwrap_or_else(|error| panic!("{error}")),
+        &held.document,
     );
     let finding = review
         .finding("F1")

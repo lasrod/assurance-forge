@@ -1,6 +1,6 @@
 [package]
 name = "af-review"
-description = "Review findings against the SCCG catalogue: a finding cites guidelines of one node's review profile, is checked when filed, and goes stale when its node changes."
+description = "Review findings against the SCCG catalogue, and proposals: a finding cites guidelines of one node's review profile and goes stale when its node changes; a proposal is commands made again on a copy of the case, accepted as one undo step."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,13 +10,13 @@ publish = false
 
 [dependencies]
 af-gsn = { path = "../af-gsn" }
+af-session = { path = "../af-session" }
 af-sccg = { path = "../af-sccg" }
 af-terms = { path = "../af-terms" }
 sacm = "0.5.0"
 serde = { version = "1.0.229", features = ["derive"] }
 
 [dev-dependencies]
-af-session = { path = "../af-session" }
 serde_json = "1.0.154"
 
 [lints]

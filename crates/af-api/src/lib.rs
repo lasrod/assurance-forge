@@ -1238,7 +1238,7 @@ impl Core {
             Err(code) => return refused(code),
         };
         let reviewed = envelope.review.clone().map(|review| {
-            open.review.restore(review);
+            open.review.restore(review, &document);
             open.problems = None;
             open.review.revision()
         });
