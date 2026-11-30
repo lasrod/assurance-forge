@@ -5,7 +5,7 @@
 //! reads every language's value of a text, so the result is the same in any
 //! interface language.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use af_gsn::view::{EdgeKind, Node, NodeKind, View};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
@@ -73,13 +73,14 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
             missing,
         });
     };
+    let reaching = reaching_evidence(view);
     for node in &view.nodes {
         match role(view, node) {
             Some(Role::Claim) => {
                 if supported_by_claim(view, node) {
                     candidate(EXPLICIT_STRATEGY, &node.id, Vec::new());
                 }
-                if !node.undeveloped && !reaches_evidence(view, &node.id) {
+                if !node.undeveloped && !reaching.contains(node.id.as_str()) {
                     candidate(EVIDENCE_TRACE, &node.id, Vec::new());
                 }
             }
@@ -128,33 +129,38 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
     })
 }
 
-/// EV.1 (V16): a Solution is a descendant of `id` by `SupportedBy` lines,
-/// through Strategies and claims at any depth. Challenges are not support.
-fn reaches_evidence(view: &View, id: &str) -> bool {
-    let kind = |id: &str| {
-        view.nodes
-            .iter()
-            .find(|node| node.id == id)
-            .map(|node| node.kind)
-    };
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut stack: Vec<&str> = vec![id];
+/// EV.1 (V16): the nodes from which a Solution is reached by `SupportedBy`
+/// lines, through Strategies and claims at any depth, in one walk back up
+/// from every Solution. A node drawn neutral counts as reached: its kind is
+/// not known, so it may be evidence, and "no evidence" cannot be said.
+/// Challenges are not support.
+fn reaching_evidence(view: &View) -> HashSet<&str> {
+    let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+    for edge in view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy)
+    {
+        parents
+            .entry(edge.to.as_str())
+            .or_default()
+            .push(edge.from.as_str());
+    }
+    let mut reached: HashSet<&str> = HashSet::new();
+    let mut stack: Vec<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| matches!(node.kind, NodeKind::Solution | NodeKind::Neutral))
+        .map(|node| node.id.as_str())
+        .collect();
     while let Some(at) = stack.pop() {
-        if !seen.insert(at) {
-            continue;
-        }
-        for edge in view
-            .edges
-            .iter()
-            .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == at)
-        {
-            if kind(&edge.to) == Some(NodeKind::Solution) {
-                return true;
+        for parent in parents.get(at).into_iter().flatten() {
+            if reached.insert(parent) {
+                stack.push(parent);
             }
-            stack.push(&edge.to);
         }
     }
-    false
+    reached
 }
 
 /// What a piece of evidence says of what it cites (V17 to V19): every
@@ -175,9 +181,12 @@ impl EvidenceItem {
         let mut locations: Vec<String> = Vec::new();
         let (mut version, mut date, mut cites) = (false, false, false);
         if let Some(element) = document.get(&node.id) {
+            // Its name, when it is not its identifier again: an identifier's
+            // parts are no words of the reference ("Sn_Current").
             if let Some(name) = element
                 .name()
                 .and_then(|name| af_terms::text::value_text(document, name))
+                .filter(|name| *name != node.identifier)
             {
                 texts.push(name.to_owned());
             }

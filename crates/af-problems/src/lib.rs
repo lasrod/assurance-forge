@@ -216,9 +216,9 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
 }
 
 /// SCCG's pre-checks (SG6): information, each a candidate, by the check's
-/// id with the guideline it relates to as its requirement; EV.7's names the
-/// fields it finds missing as `missing`. None when the catalogue built in is
-/// refused, which its tests do not let pass.
+/// id with the guideline it relates to as its requirement; the frontend
+/// words it, with the catalogue's interpretation. None when the catalogue
+/// built in is refused, which its tests do not let pass.
 fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
     let Ok(catalogue) = af_sccg::built_in() else {
         return Vec::new();
@@ -231,14 +231,7 @@ fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
             code: candidate.check.to_owned(),
             requirement: Some(candidate.guideline),
             template: None,
-            arguments: if candidate.missing.is_empty() {
-                Vec::new()
-            } else {
-                vec![(
-                    "missing".to_owned(),
-                    Value::Text(candidate.missing.join(", ")),
-                )]
-            },
+            arguments: Vec::new(),
             elements: vec![candidate.element],
             relationship: None,
             line: None,

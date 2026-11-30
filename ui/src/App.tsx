@@ -1390,6 +1390,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       cseOn={optional.cse}
                       reveal={problemReveal}
                       onRevealed={forgetProblemReveal}
+                      prechecks={
+                        guidelines && guidelines !== 'unavailable'
+                          ? {
+                              interpretation: (check) => guidelines.prechecks.find((each) => each.id === check)?.interpretation ?? null,
+                              onOpen: (id) => {
+                                setGuidelineReveal({ id, focus: true });
+                                workspace.current?.showView('guidelines');
+                              },
+                            }
+                          : null
+                      }
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question

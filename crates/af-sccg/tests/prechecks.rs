@@ -92,3 +92,75 @@ fn ev7_names_every_field_missing() {
 fn the_result_is_the_same_in_either_language() {
     assert_eq!(found("en"), found("ja"));
 }
+
+fn parse(text: &str) -> Document {
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn candidates(document: &Document) -> Vec<(String, String)> {
+    let catalogue = built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let mut rows: Vec<(String, String)> = prechecks(document, &view(document, "en"), catalogue)
+        .into_iter()
+        .map(|candidate| (candidate.check.to_owned(), candidate.element))
+        .collect();
+    rows.sort();
+    rows
+}
+
+#[test]
+fn a_claim_supported_by_a_node_drawn_neutral_is_no_ev1_candidate() {
+    // G2 is cited (drawn neutral): its kind is not known, so G1 may have
+    // evidence below it. G3, supported by nothing, has none.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="asCited"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = candidates(&document);
+    assert!(
+        !found.contains(&("check-evidence-trace".to_owned(), "G1".to_owned())),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&("check-evidence-trace".to_owned(), "G3".to_owned())),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_name_that_is_the_identifier_is_not_read_for_markers() {
+    // "Current" in the identifier is no mutable source: read, it would
+    // fire EV.8, which nothing else here does (precise, located, no
+    // mutable source in its statement).
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn_Current_Results" referencedArtifactElement="R1">
+      <name content="Sn_Current_Results"/>
+      <description xmi:id="d"><content><value lang="en" content="See test report TR-3, table 4."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn_Current_Results" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Report file"/><location xmi:id="l"><value lang="en" content="reports/tr-3.pdf"/></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    assert_eq!(candidates(&document), []);
+}

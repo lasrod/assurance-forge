@@ -35,11 +35,19 @@ test('the candidates are information in a Guidelines source, by check and guidel
   await expect(row(page, 'candidate for')).toHaveCount(0);
 });
 
-test('choosing a candidate selects its node', async ({ page }) => {
+test('choosing a candidate selects its node, says what it means, and opens its guideline', async ({ page }) => {
   await opened(page);
   await page.getByTestId('problem-counts').getByRole('button').click();
   await row(page, 'Goal G3 has no evidence below it').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  const note = page.getByTestId('problem-precheck');
+  await expect(note).toContainText('Candidate finding only; reviewer or AI judgment is still required.');
+  await note.getByRole('button', { name: 'Open EV.1 in Guidelines' }).click();
+  await expect(page.getByTestId('guideline-detail').getByRole('heading', { level: 3 })).toContainText('EV.1');
+  // Another kind of problem has no such note.
+  await page.getByRole('tab', { name: /^Problems/ }).click();
+  await row(page, 'has no location').first().click();
+  await expect(page.getByTestId('problem-precheck')).toHaveCount(0);
 });
 
 test('Element Properties lists the selected node’s candidates, each guideline opening in the Guidelines tab', async ({ page }) => {
@@ -47,7 +55,8 @@ test('Element Properties lists the selected node’s candidates, each guideline 
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Sn2/ }).click();
   const candidates = page.getByTestId('element-sccg-candidates');
   await expect(candidates.getByRole('listitem')).toHaveCount(2);
-  await expect(candidates).toContainText('Candidates, not findings: a reviewer decides.');
+  // The catalogue's interpretation goes with them, as published.
+  await expect(candidates).toContainText('Candidate finding only; reviewer or AI judgment is still required.');
   await candidates.getByRole('button', { name: 'EV.7' }).click();
   await expect(page.getByTestId('guideline-detail').getByRole('heading', { level: 3 })).toContainText('EV.7');
   // A node with none has no such list.

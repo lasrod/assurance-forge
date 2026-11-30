@@ -31,7 +31,11 @@ retired: Array<RetiredGuideline>,
 /**
  * The review profiles, each with the element role it is for.
  */
-profiles: Array<GuidelineProfile>, };
+profiles: Array<GuidelineProfile>, 
+/**
+ * The deterministic pre-checks, each with what its result means (SG6).
+ */
+prechecks: Array<GuidelinePrecheck>, };
 
 export type ElementSccg = { role: string, profile: string | null, };
 
@@ -86,6 +90,8 @@ export type GuidelineProfile = { id: string, displayName: string, description: s
 roles: Array<string>, guidelineIds: Array<string>, passes: Array<GuidelinePass>, };
 
 export type GuidelinePass = { id: string, displayName: string, question: string, guidelineIds: Array<string>, };
+
+export type GuidelinePrecheck = { id: string, displayName: string, guidelineIds: Array<string>, interpretation: string, };
 
 export type DiagnosticCounts = { errors: number, warnings: number, infos: number, };
 

@@ -1866,6 +1866,16 @@ fn guidelines() -> Option<contract::Guidelines> {
                 note: retired.note.clone(),
             })
             .collect(),
+        prechecks: catalogue
+            .prechecks
+            .iter()
+            .map(|precheck| contract::GuidelinePrecheck {
+                id: precheck.id.clone(),
+                display_name: precheck.display_name.clone(),
+                guideline_ids: precheck.related_guideline_ids.clone(),
+                interpretation: precheck.interpretation.clone(),
+            })
+            .collect(),
         profiles: catalogue
             .review_profiles
             .iter()

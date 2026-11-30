@@ -360,7 +360,13 @@ function GuidelinesSection({ details, guidelines, t, language }: { details: Elem
                   </li>
                 ))}
               </ul>
-              <p className="datum-meta">{t('sccgCandidatesNote')}</p>
+              {[...new Set(guidelines.candidates.map((candidate) => catalogue.prechecks.find((each) => each.id === candidate.code)?.interpretation))]
+            .filter((interpretation): interpretation is string => !!interpretation)
+            .map((interpretation) => (
+              <p key={interpretation} className="datum-meta" lang="en">
+                {interpretation}
+              </p>
+            ))}
             </div>
           )}
           {profile.passes.length > 0

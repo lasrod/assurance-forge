@@ -90,6 +90,13 @@ flowchart LR
     api --> gsn[af-gsn<br/>GSN view of SACM, well-formedness]
     api --> terms[af-terms<br/>glossary, texts, term uses, term edits]
     api --> registers[af-registers<br/>evidence register, locations]
+    api --> sccg[af-sccg<br/>SCCG catalogue, roles, pre-checks]
+    problems --> sccg
+    problems --> registers
+    problems --> terms
+    sccg --> gsn
+    sccg --> terms
+    sccg --> sacm
     registers --> gsn
     registers --> terms
     layout --> gsn

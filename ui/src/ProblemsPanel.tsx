@@ -77,6 +77,7 @@ export function ProblemsPanel({
   cseOn,
   reveal = null,
   onRevealed,
+  prechecks = null,
 }: {
   problems: Problems | null;
   language: Language;
@@ -100,6 +101,11 @@ export function ProblemsPanel({
   /** A problem to choose, by its place in the list of `revision`: a mark clicked on the diagram (PL5). */
   reveal?: { revision: number; row: number } | null;
   onRevealed?: () => void;
+  /**
+   * SCCG's pre-checks: each one's interpretation, which goes with its
+   * candidates (SG6), and the way to open a guideline in its tab.
+   */
+  prechecks?: { interpretation: (check: string) => string | null; onOpen: (guideline: string) => void } | null;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -158,6 +164,8 @@ export function ProblemsPanel({
   // A problem about a term: the term is edited in the Glossary tab, opened
   // from here, not by choosing the row, so the arrows stay in the list.
   const term = picked && TERM_PROBLEMS.has(picked.code) ? picked.elements[0] : undefined;
+  // A pre-check's candidate: what the catalogue says it means, and its guideline.
+  const precheck = picked && picked.source === 'guidelines' && prechecks ? picked : undefined;
   // Each count is of the whole list, whatever the other filters (PL9).
   const severityCount = (severity: SeverityFilter) => all.filter((problem) => problem.severity === severity).length;
   const sourceCount = (source: SourceFilter) => all.filter((problem) => sourceFilter(problem.source) === source).length;
@@ -204,6 +212,14 @@ export function ProblemsPanel({
         <div className="af-problem-repair" data-testid="problems-filtered">
           <span>{t('problemsShowing', { shown: items.length, total: all.length })}</span>
           <Button onClick={() => onFilters({ severities: [], sources: [] })}>{t('problemsShowAll')}</Button>
+        </div>
+      )}
+      {precheck && prechecks && (
+        <div className="af-problem-repair" data-testid="problem-precheck">
+          <span lang="en">{prechecks.interpretation(precheck.code)}</span>
+          {precheck.requirement && (
+            <Button onClick={() => prechecks.onOpen(precheck.requirement ?? '')}>{t('problemOpenGuideline', { id: precheck.requirement })}</Button>
+          )}
         </div>
       )}
       {term && (

@@ -1420,6 +1420,20 @@ pub struct Guidelines {
     pub retired: Vec<RetiredGuideline>,
     /// The review profiles, each with the element role it is for.
     pub profiles: Vec<GuidelineProfile>,
+    /// The deterministic pre-checks, each with what its result means (SG6).
+    pub prechecks: Vec<GuidelinePrecheck>,
+}
+
+/// A pre-check: its id, name, the guidelines it relates to, and the
+/// catalogue's interpretation of its result, which goes with each candidate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GuidelinePrecheck {
+    pub id: String,
+    pub display_name: String,
+    pub guideline_ids: Vec<String>,
+    pub interpretation: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1556,6 +1570,7 @@ pub fn typescript() -> String {
         RetiredGuideline::decl(&cfg),
         GuidelineProfile::decl(&cfg),
         GuidelinePass::decl(&cfg),
+        GuidelinePrecheck::decl(&cfg),
         DiagnosticCounts::decl(&cfg),
         Refusal::decl(&cfg),
         MessageArgument::decl(&cfg),
