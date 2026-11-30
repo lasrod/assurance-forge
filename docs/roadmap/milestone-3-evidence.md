@@ -114,10 +114,15 @@ evidence, in the goals that build them.
       sample, the mapping rows, and `Core::evidence` through both shells. No
       interface, so it does not wait on DATUM. The rows are V1 to V4 of the
       mapping record; the sample is `testdata/sacm/evidence.sacm.xmi`.
-- [ ] **G2.** The Evidence tab, read-only, on DATUM's table, packed and
+- [x] **G2.** The Evidence tab, read-only, on DATUM's table, packed and
       wrapped: its columns, sorting, the empty case, choosing a row and
       selecting a Solution both ways, both languages, browser tests, and the
-      sanitized case's rows in `verify`.
+      sanitized case's rows in `verify`. The tab is `ui/src/EvidencePanel.tsx`;
+      a row is chosen by the canvas's selection, so the two cannot disagree; the
+      sort is kept by the application while the tab is not shown; a row with
+      nothing in the sorted column goes last in either direction. The browser
+      tests are `ui/e2e/evidence.spec.ts`; `verify` captures the sanitized
+      case's 64 rows (`app-8a`, `app-8b`).
 - [ ] **G3.** Writing a location (EV7, EV9): the edit, the session command,
       its refusals, a strict write and one undo step each.
 - [ ] **G4.** The location field in Element Properties, Enter on a row, the

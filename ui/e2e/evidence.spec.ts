@@ -1,0 +1,154 @@
+// The Evidence tab (milestone 3, step 2, G2; EV1 to EV6, EV11): each node
+// drawn as a Solution is a row, counter evidence marked, with what it cites,
+// where it is and what it supports or challenges. The table sorts by a
+// heading; choosing a row selects its Solution as choosing a problem does
+// (M4), and selecting a Solution chooses its row.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const revision = async (page: Page) => (await hook(page))?.revision;
+const selected = async (page: Page) => (await hook(page))?.selected ?? null;
+const table = (page: Page, name = 'Evidence') => page.getByRole('grid', { name });
+const rows = (page: Page) => table(page).locator('tbody tr[data-id]');
+const row = (page: Page, id: string) => table(page).locator(`tbody tr[data-id="${id}"]`);
+const cells = (page: Page, id: string) => row(page, id).locator('td, th');
+const ids = (page: Page) => rows(page).evaluateAll((each) => each.map((element) => element.getAttribute('data-id')));
+
+/**
+ * Clicks a row brought into the middle of the dock first. The dock is short,
+ * and a row a few pixels of which show at its edge is clicked on its border
+ * with the next one: in Firefox the press and the release then land on two
+ * rows, and no click is made.
+ */
+async function choose(page: Page, id: string) {
+  await row(page, id).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await row(page, id).click();
+}
+
+async function opened(page: Page, sample = 'evidence.sacm.xmi', query = '', tab = 'Evidence') {
+  await page.goto(`/?sample=${sample}${query}`);
+  await expect.poll(() => revision(page)).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // The dock starts closed: its rail opens the tab.
+  await page.getByRole('button', { name: tab, exact: true }).click();
+  await expect(page.getByTestId('evidence-panel')).toBeVisible();
+}
+
+test('each Solution is a row, counter evidence marked, with what it cites, where it is and what it argues', async ({ page }) => {
+  await opened(page);
+  // In document order (EV11); a reference linked to nothing (X1) and the
+  // Contexts (C1, C2) are not evidence (EV3).
+  await expect.poll(() => ids(page)).toEqual(['Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6', 'Sn7', 'Sn8', 'CE1', 'CE2', 'CE3', 'Sn9']);
+  // Identifier, evidence, cites, location, supports or challenges (EV4).
+  await expect(cells(page, 'Sn1')).toHaveText([
+    'Sn1',
+    'BrakeTestReport',
+    'Artifact “Brake test report, issue 3”; Resource “Report file”',
+    'https://example.org/reports/brake-0412.pdf',
+    'G2',
+  ]);
+  // Two Goals supported; cites nothing, so has no location.
+  await expect(cells(page, 'Sn3').nth(4)).toHaveText('G2, G3');
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Cites nothing');
+  await expect(cells(page, 'Sn7').nth(3)).toHaveText('None');
+  // Recorded as a Solution and linked to nothing (R1).
+  await expect(cells(page, 'Sn9').nth(4)).toHaveText('Linked to nothing');
+  // Counter evidence: marked, and what it challenges, a node or a line,
+  // or a challenge of a line in turn (EV2).
+  await expect(row(page, 'CE1').getByRole('img', { name: 'Counter evidence' })).toBeVisible();
+  await expect(row(page, 'Sn1').getByRole('img', { name: 'Counter evidence' })).toHaveCount(0);
+  await expect(cells(page, 'CE1').nth(4)).toHaveText('Challenges G1');
+  await expect(cells(page, 'CE2').nth(4)).toHaveText('Challenges the line from G2 to Sn2');
+  await expect(cells(page, 'CE3').nth(4)).toHaveText('Challenges the line from CE2 to the line from G2 to Sn2');
+  // A name that is a term reads as the term; a location in the interface language.
+  await expect(cells(page, 'CE2').nth(2)).toHaveText('Artifact “rigs/hil-04”');
+  await expect(cells(page, 'Sn3').nth(3)).toHaveText('manuals/en/esc-controller.pdf');
+});
+
+test('a heading sorts the rows, and again the other way', async ({ page }) => {
+  await opened(page);
+  const heading = table(page).getByRole('columnheader', { name: 'Identifier' });
+  await heading.getByRole('button').click();
+  await expect(heading).toHaveAttribute('aria-sort', 'ascending');
+  // Numbers in identifiers by their value.
+  await expect.poll(() => ids(page)).toEqual(['CE1', 'CE2', 'CE3', 'Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6', 'Sn7', 'Sn8', 'Sn9']);
+  await heading.getByRole('button').click();
+  await expect(heading).toHaveAttribute('aria-sort', 'descending');
+  await expect.poll(async () => (await ids(page))[0]).toBe('Sn9');
+  // A row with no location goes last, whichever the direction.
+  const location = table(page).getByRole('columnheader', { name: 'Location' });
+  await location.getByRole('button').click();
+  await expect.poll(async () => (await ids(page)).slice(-5)).toEqual(['Sn7', 'CE1', 'CE2', 'CE3', 'Sn9']);
+  await location.getByRole('button').click();
+  await expect.poll(async () => (await ids(page)).slice(-5)).toEqual(['Sn7', 'CE1', 'CE2', 'CE3', 'Sn9']);
+  // The sort stays while another tab is shown.
+  await page.getByRole('tab', { name: 'Glossary' }).click();
+  await page.getByRole('tab', { name: 'Evidence' }).click();
+  await expect(location).toHaveAttribute('aria-sort', 'descending');
+});
+
+test('choosing a row selects its Solution, and selecting a Solution chooses its row', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn4');
+  await expect.poll(() => selected(page)).toBe('Sn4');
+  await expect(row(page, 'Sn4')).toHaveAttribute('aria-selected', 'true');
+  // The arrows move the choice, and the selection with it.
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => selected(page)).toBe('Sn5');
+  await expect(row(page, 'Sn5')).toBeFocused();
+  // From the Argument Navigator: the row follows.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /FaultTree/ }).click();
+  await expect.poll(() => selected(page)).toBe('Sn6');
+  await expect(row(page, 'Sn6')).toHaveAttribute('aria-selected', 'true');
+  await expect(row(page, 'Sn5')).toHaveAttribute('aria-selected', 'false');
+  // A Goal is no row: none is chosen.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /BrakingSafe/ }).click();
+  await expect.poll(() => selected(page)).toBe('G1');
+  await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
+});
+
+test('a row follows the revision: a name changed is shown, and taken back', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn7');
+  const name = page.getByTestId('element-name');
+  await name.fill('ExpertReview');
+  await name.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(cells(page, 'Sn7').nth(1)).toHaveText('ExpertReview');
+  await page.locator('canvas.af-canvas').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(cells(page, 'Sn7').nth(1)).toHaveText('EngineeringJudgement');
+});
+
+test('a row of a package not shown opens the whole case, as a problem does', async ({ page }) => {
+  await opened(page, 'oasc-ja.sacm.xmi');
+  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /Vehicle Safety/ }).click();
+  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBe('ARG_VehicleSafety');
+  // A row whose Solution this package does not draw.
+  const drawn = new Set((await hook(page)).diagram!.diagram.nodes.map((node) => node.id));
+  const other = (await ids(page)).find((id) => id !== null && !drawn.has(id));
+  expect(other).toBeDefined();
+  await choose(page, other!);
+  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBeNull();
+  await expect.poll(() => selected(page)).toBe(other);
+  await expect(row(page, other!)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('in Japanese: the headings, the words, and each location in the interface language', async ({ page }) => {
+  await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
+  await expect(table(page, '証拠').getByRole('columnheader')).toHaveText(['識別子', '証拠', '引用', '場所', '支持・異議']);
+  const ja = (id: string) => table(page, '証拠').locator(`tbody tr[data-id="${id}"]`).locator('td, th');
+  await expect(ja('Sn3').nth(3)).toHaveText('manuals/ja/esc-controller.pdf');
+  await expect(ja('Sn7').nth(2)).toHaveText('引用なし');
+  await expect(ja('CE1').nth(4)).toHaveText('G1 に異議');
+  // A location with no Japanese value is read as T3 reads a text.
+  await expect(ja('Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0412.pdf');
+});
+
+test('a case with no evidence says so', async ({ page }) => {
+  await opened(page, 'terms.sacm.xmi');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(table(page)).toContainText('The case has no evidence.');
+});

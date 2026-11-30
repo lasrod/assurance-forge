@@ -10,6 +10,7 @@ import { ElementProperties } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
 import { ProblemsPanel } from './ProblemsPanel';
+import { EvidencePanel } from './EvidencePanel';
 import { RecoveryDialog } from './RecoveryDialog';
 import { UnsavedDialog } from './UnsavedDialog';
 import {
@@ -33,6 +34,7 @@ import {
   Workspace,
   type ContextMenuSource,
   type WorkspaceCopy,
+  type TableSort,
   type WorkspaceHandle,
   type WorkspaceLayout,
   type WorkspaceMeasure,
@@ -45,7 +47,7 @@ import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useDetails, useDocument, useGlossary, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useDetails, useDocument, useEvidence, useGlossary, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './terms';
 import { Welcome } from './Welcome';
@@ -225,6 +227,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
   const forgetReveal = useCallback(() => setGlossaryReveal(null), []);
+  // The Evidence tab: the register, and the column it is sorted by, kept
+  // here so that it stays while the tab is not shown.
+  const evidence = useEvidence(core, diagram);
+  const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const termUses = useTermUses(core, diagram);
@@ -891,6 +897,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     { id: 'elementProperties', name: t('elementProperties') },
     { id: 'problems', name: t('problems') },
     { id: 'glossary', name: t('glossary') },
+    { id: 'evidence', name: t('evidence') },
   ];
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;
@@ -1200,7 +1207,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} /> }],
             }}
             bottom={{
-              // Problems and the Glossary, as tabs; the dock's own name is
+              // Problems, the Glossary and the Evidence, as tabs; the dock's own name is
               // for its rail, and each tab carries its own (P7: the count).
               name: t('bottomDock'),
               nameInText: t('bottomDockInText'),
@@ -1250,6 +1257,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       actions={glossaryActions}
                       reveal={glossaryReveal}
                       onRevealed={forgetReveal}
+                    />
+                  ),
+                },
+                {
+                  id: 'evidence',
+                  label: t('evidence'),
+                  nameInText: t('evidenceInText'),
+                  content: (
+                    <EvidencePanel
+                      register={evidence}
+                      language={language}
+                      t={t}
+                      selected={selected}
+                      onShow={showNode}
+                      sort={evidenceSort}
+                      onSort={setEvidenceSort}
                     />
                   ),
                 },
