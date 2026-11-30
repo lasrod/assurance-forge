@@ -141,7 +141,7 @@ record on its local agent bridge and MCP companion, and its live tests):
 
 | Milestone | Step | What | Waits on |
 |---|---|---|---|
-| 4 | 1 | **Findings**: the model in `af-review`, the Review tab, manual findings citing guidelines, checked against the catalogue and the node's profile (RA4), stale when their node changes | Milestone 3, step 5 |
+| 4 | 1 | **Findings** ([its plan](milestone-4-findings.md)): the model in `af-review`, the Review tab, manual findings citing guidelines, checked against the catalogue and the node's profile (RA4), stale when their node changes | Milestone 3, step 5 |
 | 4 | 2 | **Proposals**: a group of commands made in a proposal, previewed on the diagram, accepted as one undo step or rejected | Step 1 |
 | 4 | 3 | **Review packets**: a node's packet built from the catalogue and the mapping, with the data package rows in the mapping record, and the packet checks of RA4 | Step 1 |
 | 4 | 4 | **Review reports**: Save Review… and opening a report | Steps 1 and 2 |
