@@ -15,7 +15,7 @@ use af_gsn::view::{NodeKind, View};
 use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArtifactPackage, CreateResource,
-    SetLocation,
+    EditError, SetLocation,
 };
 use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
@@ -32,9 +32,13 @@ pub enum Refusal {
     /// The value it would change is an `ExpressionLangString`, whose text is
     /// its term's (L8).
     IsExpression,
-    /// No `Resource` was named, and the evidence cites one already: which
-    /// one is changed is the caller's to say.
+    /// No `Resource` was named, and the evidence cites several: which one
+    /// is changed is the caller's to say.
     ChooseResource,
+    /// Something in the file refers to the location, or to a value of it,
+    /// that a clear would remove (libSACM's `PartReference`,
+    /// `MetadataReference`).
+    Referred,
 }
 
 impl Refusal {
@@ -45,6 +49,7 @@ impl Refusal {
             Refusal::NotCited => "AF-EVID-002",
             Refusal::IsExpression => "AF-EVID-003",
             Refusal::ChooseResource => "AF-EVID-004",
+            Refusal::Referred => "AF-EVID-005",
         }
     }
 }
@@ -76,6 +81,19 @@ impl From<Refusal> for LocationError {
     }
 }
 
+impl From<BatchError> for LocationError {
+    /// A value or a location something refers to, which a clear would
+    /// remove, is AF-EVID-005; any other refusal is libSACM's.
+    fn from(error: BatchError) -> Self {
+        match error.error() {
+            EditError::PartReference { .. } | EditError::MetadataReference { .. } => {
+                LocationError::Refused(Refusal::Referred)
+            }
+            _ => LocationError::Edit(error),
+        }
+    }
+}
+
 /// Which location is set, and where a first one goes.
 #[derive(Clone, Copy, Debug)]
 pub struct Place<'a> {
@@ -99,10 +117,13 @@ pub struct Located {
 /// W45 and W46: sets the location of the evidence `evidence` to `text`,
 /// without the space around it, as T3 reads it in `language` (W17).
 ///
-/// - **A `Resource` named** (`place.resource`): the value read in
-///   `language` is replaced, the others kept. An empty text removes that
-///   value, and the `location` when none is left (W46); the `Resource` stays
-///   cited (EV9).
+/// - **A `Resource` named** (`place.resource`), or none named and the
+///   evidence cites exactly one: the value read in `language` is replaced,
+///   the others kept (W45). An empty text clears that value (W46): the whole
+///   `location` goes when no other value reads as a text; else the value is
+///   removed when no id would move to another value (libSACM keeps a
+///   location's ids by position), and emptied where it is when one would.
+///   The `Resource` stays cited (EV9).
 /// - **None named**, and the evidence cites none: a new `Resource`, its
 ///   location the text tagged as W16 tags a text first written, with no
 ///   name (W12), in the `ArtifactPackage` of the first `Artifact` the
@@ -118,7 +139,8 @@ pub struct Located {
 ///
 /// AF-EVID-001 when `evidence` is no Solution of `view`; AF-EVID-002 for a
 /// `Resource` it does not cite; AF-EVID-003 for a value that is an
-/// `ExpressionLangString`; AF-EVID-004 for none named when it cites one.
+/// `ExpressionLangString`; AF-EVID-004 for none named when it cites
+/// several; AF-EVID-005 when something refers to what a clear removes.
 pub fn set_location(
     document: &mut Document,
     view: &View,
@@ -137,18 +159,16 @@ pub fn set_location(
         .filter(|element| is_solution && element.kind() == SacmKind::ArtifactReference)
         .ok_or(Refusal::NotEvidence)?;
     let cited = cited_resources(document, reference);
-    let Some(resource) = place.resource else {
-        if !cited.is_empty() {
-            return Err(Refusal::ChooseResource.into());
+    let resource = match (place.resource, cited.as_slice()) {
+        (Some(resource), _) if cited.iter().any(|id| id.as_str() == resource) => resource,
+        (Some(_), _) => return Err(Refusal::NotCited.into()),
+        (None, [only]) => only.as_str(),
+        (None, []) if text.is_empty() => return Ok(None),
+        (None, []) => {
+            return first_location(document, evidence, text, place.new_package_name).map(Some);
         }
-        if text.is_empty() {
-            return Ok(None);
-        }
-        return first_location(document, evidence, text, place.new_package_name).map(Some);
+        (None, _) => return Err(Refusal::ChooseResource.into()),
     };
-    if !cited.iter().any(|id| id.as_str() == resource) {
-        return Err(Refusal::NotCited.into());
-    }
     let Some(element) = document.get(resource) else {
         return Err(Refusal::NotCited.into());
     };
@@ -163,20 +183,7 @@ pub fn set_location(
         if values[index].is_expression_lang_string() {
             return Err(Refusal::IsExpression.into());
         }
-        let rest: Vec<LangString> = values
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| *at != index)
-            .map(|(_, value)| value.clone())
-            .collect();
-        if rest.is_empty() {
-            SetLocation::remove(element.id().clone())
-        } else {
-            SetLocation::new(
-                element.id().clone(),
-                rest.into_iter().collect::<MultiLangString>(),
-            )
-        }
+        cleared(document, element, &values, index)
     } else {
         match text::written(document, &values, text, language) {
             Written::Values(values) => SetLocation::new(
@@ -191,9 +198,50 @@ pub fn set_location(
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         tx.apply(operation)?;
         Ok(())
-    })
-    .map_err(LocationError::Edit)?;
+    })?;
     Ok(Some(Located { resource, mutation }))
+}
+
+/// W46: the location of `resource` without the value at `index`.
+///
+/// - No other value reads as a text: the location is removed, so none is
+///   left that names nothing.
+/// - Removing the value moves no id to another value (libSACM keeps a
+///   location's value ids by position: it is the last, or it and those after
+///   it have none): it is removed.
+/// - Else it is emptied where it is, as W17 clears a text, so every value
+///   keeps its id.
+fn cleared(
+    document: &Document,
+    resource: SacmElement<'_>,
+    values: &[LangString],
+    index: usize,
+) -> SetLocation {
+    let others_read = values
+        .iter()
+        .enumerate()
+        .any(|(at, value)| at != index && text::value_text(document, value).is_some());
+    if !others_read {
+        return SetLocation::remove(resource.id().clone());
+    }
+    let ids = resource.location_value_ids();
+    let moves = index + 1 < values.len() && ids.iter().skip(index).any(Option::is_some);
+    let kept: Vec<LangString> = if moves {
+        let mut kept = values.to_vec();
+        kept[index].set_content(Some(String::new()));
+        kept
+    } else {
+        values
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != index)
+            .map(|(_, value)| value.clone())
+            .collect()
+    };
+    SetLocation::new(
+        resource.id().clone(),
+        kept.into_iter().collect::<MultiLangString>(),
+    )
 }
 
 /// The `Resource`s the reference cites directly, in the order cited.
@@ -235,9 +283,10 @@ fn first_location(
         ))?;
         made = Some(resource.as_str().to_owned());
         Ok(())
-    })
-    .map_err(LocationError::Edit)?;
-    let resource = made.ok_or(LocationError::Refused(Refusal::NotEvidence))?;
+    })?;
+    let Some(resource) = made else {
+        unreachable!("a batch that succeeded made the Resource");
+    };
     Ok(Located { resource, mutation })
 }
 

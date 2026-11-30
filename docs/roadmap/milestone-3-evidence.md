@@ -126,9 +126,11 @@ evidence, in the goals that build them.
 - [x] **G3.** Writing a location (EV7, EV9): the edit, the session command,
       its refusals, a strict write and one undo step each. W45 and W46 of the
       mapping record, `af_registers::edit::set_location`, refused with
-      AF-EVID-001 to 004; `Core::set_evidence_location` through both shells.
-      Clearing removes the value shown, and the location when it was the
-      only one. The frontend words the codes; the field comes with G4.
+      AF-EVID-001 to 005; `Core::set_evidence_location` through both shells.
+      With none named, the only `Resource` cited is the one changed. Clearing
+      removes the value shown, empties it where removing it would move an id,
+      and removes the location when nothing else in it reads. The frontend
+      words the codes; the field comes with G4.
 - [ ] **G4.** The location field in Element Properties, Enter on a row, the
       note on a shared `Resource`; browser tests; the gap notes in
       `docs/standards/sacm-gsn-metamodel-gaps.md`.

@@ -2217,7 +2217,7 @@ fn a_location_is_given_changed_and_cleared_each_one_undo_step_and_a_refusal_is_a
         ("G1", None, "a.md", "AF-EVID-001"),
         ("Sn1", Some("RES_shared"), "a.md", "AF-EVID-002"),
         ("Sn8", Some("RES_rig"), "a.md", "AF-EVID-003"),
-        ("Sn1", None, "a.md", "AF-EVID-004"),
+        ("Sn6", None, "a.md", "AF-EVID-004"),
         ("Sn1", Some("RES_report"), "a\u{FFFF}", "AF-EDIT-045"),
     ] {
         let result = core.set_evidence_location(evidence, resource, "Evidence", text);

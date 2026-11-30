@@ -393,12 +393,121 @@ fn af_evid_003_a_location_that_is_a_term_is_not_changed_as_text() {
 }
 
 #[test]
-fn af_evid_004_with_a_resource_cited_one_is_named() {
+fn af_evid_004_with_several_resources_cited_one_is_named() {
     let mut document = sample();
     assert_eq!(
-        refusal(set(&mut document, "Sn1", None, "a.pdf", "en")),
+        refusal(set(&mut document, "Sn6", None, "a.pdf", "en")),
         Refusal::ChooseResource
     );
+}
+
+#[test]
+fn w45_with_none_named_the_one_resource_cited_is_the_one_changed() {
+    let mut document = sample();
+    // Cleared, RES_relative is cited still, with no location: a location
+    // given with none named goes back into it, and nothing is made.
+    made(set(&mut document, "Sn2", Some("RES_relative"), "", "en"));
+    let located = made(set(
+        &mut document,
+        "Sn2",
+        None,
+        "reports/hil/run-0413.pdf",
+        "en",
+    ));
+    assert_eq!(located.resource, "RES_relative");
+    assert!(located.mutation.created_ids().is_empty());
+    let back = strict(&document);
+    assert_eq!(locations(&back, "Sn2", "en"), ["reports/hil/run-0413.pdf"]);
+}
+
+/// A Solution citing one Resource whose location is `values`.
+fn located(values: &str) -> Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R"><name content="Tests"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="a"><name content="A"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R"><name content="Run"/><location xmi:id="l">{values}</location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    read(text.as_bytes())
+}
+
+fn values(document: &Document) -> Vec<(Option<String>, String, Option<String>)> {
+    let resource = document.get("R").expect("kept");
+    let ids = resource.location_value_ids().to_vec();
+    resource
+        .location()
+        .map(|location| location.values().to_vec())
+        .unwrap_or_default()
+        .into_iter()
+        .zip(ids)
+        .map(|(value, id)| {
+            (
+                value.lang().map(str::to_owned),
+                value.content().unwrap_or_default().to_owned(),
+                id.map(|id| id.as_str().to_owned()),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn w46_a_clear_that_would_move_an_id_empties_the_value_where_it_is() {
+    // libSACM keeps a location's value ids by position: removing the first
+    // value would give its id to the second.
+    let mut document = located(
+        r#"<value xmi:id="v_en" lang="en" content="runs/en.log"/><value xmi:id="v_ja" lang="ja" content="runs/ja.log"/>"#,
+    );
+    made(set(&mut document, "Sn1", Some("R"), "", "en"));
+    let back = strict(&document);
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        values(&back),
+        [
+            (some("en"), String::new(), some("v_en")),
+            (some("ja"), "runs/ja.log".to_owned(), some("v_ja")),
+        ]
+    );
+    // What is shown in English is now the Japanese value (T3); clearing
+    // that leaves nothing that reads, so the location goes.
+    assert_eq!(locations(&back, "Sn1", "en"), ["runs/ja.log"]);
+    made(set(&mut document, "Sn1", Some("R"), "", "en"));
+    assert_eq!(strict(&document).get("R").and_then(|r| r.location()), None);
+    // Nothing left to clear.
+    assert!(
+        set(&mut document, "Sn1", Some("R"), "", "en")
+            .expect("not refused")
+            .is_none()
+    );
+}
+
+#[test]
+fn w46_a_clear_that_moves_no_id_removes_the_value() {
+    let mut document = located(
+        r#"<value lang="en" content="runs/en.log"/><value lang="ja" content="runs/ja.log"/>"#,
+    );
+    made(set(&mut document, "Sn1", Some("R"), "", "en"));
+    let back = strict(&document);
+    assert_eq!(
+        values(&back),
+        [(Some("ja".to_owned()), "runs/ja.log".to_owned(), None)]
+    );
+}
+
+#[test]
+fn w46_a_clear_leaving_no_value_that_reads_removes_the_location() {
+    let mut document =
+        located(r#"<value lang="en" content="runs/en.log"/><value lang="ja" content=""/>"#);
+    made(set(&mut document, "Sn1", Some("R"), "", "en"));
+    let back = strict(&document);
+    assert_eq!(back.get("R").and_then(|resource| resource.location()), None);
 }
 
 #[test]
@@ -418,5 +527,35 @@ fn a_refused_location_changes_nothing_and_a_character_a_file_cannot_hold_is_refu
     }
     let result = set(&mut document, "Sn7", None, "a\u{FFFF}b", "en");
     assert!(matches!(result, Err(LocationError::Edit(_))), "{result:?}");
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn af_evid_005_a_value_something_refers_to_is_not_removed() {
+    // Another reference cites the value itself: removing the location would
+    // free an id the file names, which libSACM refuses.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R"><name content="Tests"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Other" referencedArtifactElement="v_en"><name content="Other"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="a"><name content="A"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R"><name content="Run"/><location xmi:id="l"><value xmi:id="v_en" lang="en" content="runs/en.log"/></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let mut document = document;
+    let before = document.clone();
+    assert_eq!(
+        refusal(set(&mut document, "Sn1", Some("R"), "", "en")),
+        Refusal::Referred
+    );
     assert!(document == before, "the document changed");
 }
