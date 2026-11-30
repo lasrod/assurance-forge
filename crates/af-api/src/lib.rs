@@ -1361,138 +1361,11 @@ impl Core {
     }
 
     /// The SCCG catalogue built in (milestone 3, step 5; SG1 to SG4): the
-    /// same for every case, with none open too. `None` only when the
-    /// catalogue built in is refused, which its tests do not let pass.
+    /// same for every case, with none open too, made once. `None` only when
+    /// the catalogue built in is refused, which its tests do not let pass.
     pub fn guidelines(&self) -> Option<contract::Guidelines> {
-        let catalogue = af_sccg::built_in().ok()?;
-        let roles = [
-            af_sccg::Role::Claim,
-            af_sccg::Role::Strategy,
-            af_sccg::Role::Evidence,
-            af_sccg::Role::Context,
-            af_sccg::Role::Assumption,
-            af_sccg::Role::Justification,
-            af_sccg::Role::Challenge,
-        ];
-        // Each profile's role: the role whose GSN element it applies to.
-        let role_of = |profile: &str| {
-            roles
-                .iter()
-                .find(|role| {
-                    af_sccg::profile_of(catalogue, **role).is_some_and(|found| found.id == profile)
-                })
-                .map(|role| role.as_str().to_owned())
-        };
-        let source_name = |id: &str| {
-            catalogue
-                .reference_sources
-                .iter()
-                .find(|source| source.id == id)
-                .map_or_else(|| id.to_owned(), |source| source.display_name.clone())
-        };
-        Some(contract::Guidelines {
-            sccg_version: catalogue.sccg_version.clone(),
-            schema_version: catalogue.schema_version.clone(),
-            title: catalogue.document.title.clone(),
-            copyright: catalogue.document.copyright.clone(),
-            licence: contract::GuidelineLicence {
-                id: catalogue.document.license.id.clone(),
-                name: catalogue.document.license.name.clone(),
-                url: catalogue.document.license.url.clone(),
-            },
-            categories: catalogue
-                .categories
-                .iter()
-                .map(|category| contract::GuidelineCategory {
-                    id: category.id.clone(),
-                    title: category.title.clone(),
-                })
-                .collect(),
-            guidelines: catalogue
-                .guidelines
-                .iter()
-                .map(|guideline| contract::Guideline {
-                    id: guideline.id.clone(),
-                    category: guideline.category.clone(),
-                    title: guideline.title.clone(),
-                    statement: guideline.statement.clone(),
-                    short_rule: guideline.short_rule.clone(),
-                    rationale: guideline.rationale.clone(),
-                    review_prompts: guideline.review_prompts.clone(),
-                    examples: contract::GuidelineExamples {
-                        bad: guideline.examples.bad.clone(),
-                        good: guideline.examples.good.clone(),
-                        problem: guideline.examples.problem.clone(),
-                    },
-                    references: guideline
-                        .references
-                        .iter()
-                        .map(|reference| contract::GuidelineReference {
-                            source: reference.source_id.clone(),
-                            name: source_name(&reference.source_id),
-                            clauses: reference.clauses.clone(),
-                        })
-                        .collect(),
-                    repairs: guideline
-                        .tool
-                        .repair
-                        .iter()
-                        .map(|repair| contract::GuidelineRepair {
-                            action: repair.action.clone(),
-                            statement: repair.statement.clone(),
-                            element_role: repair.element_role.clone(),
-                            attach_to: repair.attach_to.clone(),
-                        })
-                        .collect(),
-                    distinguish_from: guideline
-                        .distinguish_from
-                        .iter()
-                        .map(|other| contract::GuidelineDistinction {
-                            id: other.id.clone(),
-                            note: other.note.clone(),
-                        })
-                        .collect(),
-                    roles: catalogue
-                        .review_profiles
-                        .iter()
-                        .filter(|profile| profile.guideline_ids.contains(&guideline.id))
-                        .filter_map(|profile| role_of(&profile.id))
-                        .collect(),
-                })
-                .collect(),
-            retired: catalogue
-                .retired_guidelines
-                .iter()
-                .map(|retired| contract::RetiredGuideline {
-                    id: retired.id.clone(),
-                    title: retired.title.clone(),
-                    replaced_by: retired.replaced_by.clone(),
-                    retired_in: retired.retired_in.clone(),
-                    note: retired.note.clone(),
-                })
-                .collect(),
-            profiles: catalogue
-                .review_profiles
-                .iter()
-                .map(|profile| contract::GuidelineProfile {
-                    id: profile.id.clone(),
-                    display_name: profile.display_name.clone(),
-                    description: profile.description.clone(),
-                    role: role_of(&profile.id),
-                    guideline_ids: profile.guideline_ids.clone(),
-                    passes: profile
-                        .review_passes
-                        .iter()
-                        .map(|pass| contract::GuidelinePass {
-                            id: pass.id.clone(),
-                            display_name: pass.display_name.clone(),
-                            question: pass.question.clone(),
-                            guideline_ids: pass.guideline_ids.clone(),
-                        })
-                        .collect(),
-                })
-                .collect(),
-        })
+        static MADE: std::sync::OnceLock<Option<contract::Guidelines>> = std::sync::OnceLock::new();
+        MADE.get_or_init(guidelines).clone()
     }
 
     /// The case's glossary (L1, L2), its definitions in the interface
@@ -1868,6 +1741,140 @@ const RECOVER_UNKNOWN: &str = "AF-RECOVER-002";
 const RECOVER_NOT_SACM: &str = "AF-RECOVER-003";
 /// AF-RECOVER-004: the copy could not be made.
 const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
+
+/// The SCCG catalogue as the contract gives it (`Core::guidelines`).
+fn guidelines() -> Option<contract::Guidelines> {
+    let catalogue = af_sccg::built_in().ok()?;
+    let roles = [
+        af_sccg::Role::Claim,
+        af_sccg::Role::Strategy,
+        af_sccg::Role::Evidence,
+        af_sccg::Role::Context,
+        af_sccg::Role::Assumption,
+        af_sccg::Role::Justification,
+        af_sccg::Role::Challenge,
+    ];
+    // Each profile's roles: those whose GSN element it applies to.
+    let roles_of = |profile: &str| -> Vec<String> {
+        roles
+            .iter()
+            .filter(|role| {
+                af_sccg::profile_of(catalogue, **role).is_some_and(|found| found.id == profile)
+            })
+            .map(|role| role.as_str().to_owned())
+            .collect()
+    };
+    let source_name = |id: &str| {
+        catalogue
+            .reference_sources
+            .iter()
+            .find(|source| source.id == id)
+            .map_or_else(|| id.to_owned(), |source| source.display_name.clone())
+    };
+    Some(contract::Guidelines {
+        sccg_version: catalogue.sccg_version.clone(),
+        schema_version: catalogue.schema_version.clone(),
+        title: catalogue.document.title.clone(),
+        copyright: catalogue.document.copyright.clone(),
+        licence: contract::GuidelineLicence {
+            id: catalogue.document.license.id.clone(),
+            name: catalogue.document.license.name.clone(),
+            url: catalogue.document.license.url.clone(),
+        },
+        categories: catalogue
+            .categories
+            .iter()
+            .map(|category| contract::GuidelineCategory {
+                id: category.id.clone(),
+                title: category.title.clone(),
+            })
+            .collect(),
+        guidelines: catalogue
+            .guidelines
+            .iter()
+            .map(|guideline| contract::Guideline {
+                id: guideline.id.clone(),
+                category: guideline.category.clone(),
+                title: guideline.title.clone(),
+                statement: guideline.statement.clone(),
+                short_rule: guideline.short_rule.clone(),
+                rationale: guideline.rationale.clone(),
+                review_prompts: guideline.review_prompts.clone(),
+                examples: contract::GuidelineExamples {
+                    bad: guideline.examples.bad.clone(),
+                    good: guideline.examples.good.clone(),
+                    problem: guideline.examples.problem.clone(),
+                },
+                references: guideline
+                    .references
+                    .iter()
+                    .map(|reference| contract::GuidelineReference {
+                        source: reference.source_id.clone(),
+                        name: source_name(&reference.source_id),
+                        clauses: reference.clauses.clone(),
+                    })
+                    .collect(),
+                repairs: guideline
+                    .tool
+                    .repair
+                    .iter()
+                    .map(|repair| contract::GuidelineRepair {
+                        action: repair.action.clone(),
+                        statement: repair.statement.clone(),
+                        element_role: repair.element_role.clone(),
+                        attach_to: repair.attach_to.clone(),
+                    })
+                    .collect(),
+                distinguish_from: guideline
+                    .distinguish_from
+                    .iter()
+                    .map(|other| contract::GuidelineDistinction {
+                        id: other.id.clone(),
+                        note: other.note.clone(),
+                    })
+                    .collect(),
+                roles: catalogue
+                    .review_profiles
+                    .iter()
+                    .filter(|profile| profile.guideline_ids.contains(&guideline.id))
+                    .flat_map(|profile| roles_of(&profile.id))
+                    .collect(),
+            })
+            .collect(),
+        retired: catalogue
+            .retired_guidelines
+            .iter()
+            .map(|retired| contract::RetiredGuideline {
+                id: retired.id.clone(),
+                title: retired.title.clone(),
+                replaced_by: retired.replaced_by.clone(),
+                retired_in: retired.retired_in.clone(),
+                note: retired.note.clone(),
+            })
+            .collect(),
+        profiles: catalogue
+            .review_profiles
+            .iter()
+            .map(|profile| contract::GuidelineProfile {
+                id: profile.id.clone(),
+                display_name: profile.display_name.clone(),
+                description: profile.description.clone(),
+                roles: roles_of(&profile.id),
+                guideline_ids: profile.guideline_ids.clone(),
+                passes: profile
+                    .review_passes
+                    .iter()
+                    .map(|pass| contract::GuidelinePass {
+                        id: pass.id.clone(),
+                        display_name: pass.display_name.clone(),
+                        question: pass.question.clone(),
+                        guideline_ids: pass.guideline_ids.clone(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    })
+}
 
 /// The problem list of `document`, read with `read`, whose view is `view`,
 /// at `revision`: every problem counted by its severity, those of the

@@ -1504,8 +1504,8 @@ pub struct GuidelineProfile {
     pub id: String,
     pub display_name: String,
     pub description: String,
-    /// The SCCG element role it is for, such as `claim`.
-    pub role: Option<String>,
+    /// The SCCG element roles it is for, such as `claim`.
+    pub roles: Vec<String>,
     pub guideline_ids: Vec<String>,
     pub passes: Vec<GuidelinePass>,
 }

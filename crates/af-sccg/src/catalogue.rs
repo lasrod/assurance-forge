@@ -218,13 +218,23 @@ pub enum CatalogueError {
     Unreadable(String),
     /// A contract of another major version, or one not given as x.y.z.
     Contract(String),
-    /// A profile without exactly one required `selected_element` package.
+    /// Two guidelines, profiles, data packages or passes of one profile
+    /// with the same id.
+    Duplicate { kind: &'static str, id: String },
+    /// A profile without exactly one required `selected_element` package,
+    /// or with one that names no element role.
     SelectedElement { profile: String },
-    /// A profile whose passes do not divide its guidelines, each once.
+    /// A profile naming a data package the catalogue does not define.
+    DataPackage { profile: String, package: String },
+    /// A profile whose passes do not divide its guidelines, each once, or
+    /// with a pass that has no id or no guideline.
     Passes { profile: String },
+    /// A pre-check naming a guideline not published.
+    PrecheckGuideline { precheck: String, guideline: String },
     /// A profile naming a guideline not published.
     ProfileGuideline { profile: String, guideline: String },
-    /// No `review_pass_instruction`, or one without `{question}` once.
+    /// No `review_pass_instruction`, or one without `{question}` once and
+    /// no other brace.
     PassInstruction,
     /// A guideline both retired and published.
     RetiredPublished(String),
@@ -272,14 +282,36 @@ pub fn built_in() -> Result<&'static Catalogue, &'static CatalogueError> {
 }
 
 fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
-    let major = catalogue
+    // x.y.z, each a number, of this major.
+    let parts: Vec<Option<u32>> = catalogue
         .schema_version
         .split('.')
-        .next()
-        .and_then(|major| major.parse::<u32>().ok());
-    if major != Some(CONTRACT_MAJOR) || catalogue.schema_version.split('.').count() != 3 {
+        .map(|part| part.parse::<u32>().ok())
+        .collect();
+    if parts.len() != 3 || parts.iter().any(Option::is_none) || parts[0] != Some(CONTRACT_MAJOR) {
         return Err(CatalogueError::Contract(catalogue.schema_version.clone()));
     }
+    unique(
+        "guideline",
+        catalogue
+            .guidelines
+            .iter()
+            .map(|guideline| guideline.id.as_str()),
+    )?;
+    unique(
+        "profile",
+        catalogue
+            .review_profiles
+            .iter()
+            .map(|profile| profile.id.as_str()),
+    )?;
+    unique(
+        "data package",
+        catalogue
+            .data_packages
+            .iter()
+            .map(|package| package.id.as_str()),
+    )?;
     let published: HashSet<&str> = catalogue
         .guidelines
         .iter()
@@ -291,16 +323,28 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
         .map(|package| (package.id.as_str(), package))
         .collect();
     for profile in &catalogue.review_profiles {
-        let selected = profile
+        if let Some(unknown) = profile
             .required_data
             .iter()
-            .filter(|id| {
-                packages
-                    .get(id.as_str())
-                    .is_some_and(|package| package.role == "selected_element")
-            })
-            .count();
-        if selected != 1 {
+            .chain(&profile.optional_data)
+            .find(|id| !packages.contains_key(id.as_str()))
+        {
+            return Err(CatalogueError::DataPackage {
+                profile: profile.id.clone(),
+                package: unknown.clone(),
+            });
+        }
+        let selected: Vec<&DataPackage> = profile
+            .required_data
+            .iter()
+            .filter_map(|id| packages.get(id.as_str()).copied())
+            .filter(|package| package.role == "selected_element")
+            .collect();
+        if selected.len() != 1
+            || selected
+                .iter()
+                .any(|package| package.element_role.as_deref().is_none_or(str::is_empty))
+        {
             return Err(CatalogueError::SelectedElement {
                 profile: profile.id.clone(),
             });
@@ -315,18 +359,38 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
                 guideline: unknown.clone(),
             });
         }
+        unique(
+            "pass",
+            profile.review_passes.iter().map(|pass| pass.id.as_str()),
+        )?;
         if !profile.review_passes.is_empty() && !partitions(profile) {
             return Err(CatalogueError::Passes {
                 profile: profile.id.clone(),
             });
         }
     }
+    // `{question}` once, and no other placeholder.
     if catalogue
         .review_pass_instruction
         .as_deref()
-        .is_none_or(|instruction| instruction.matches("{question}").count() != 1)
+        .is_none_or(|instruction| {
+            instruction.matches("{question}").count() != 1
+                || instruction.matches(['{', '}']).count() != 2
+        })
     {
         return Err(CatalogueError::PassInstruction);
+    }
+    for precheck in &catalogue.prechecks {
+        if let Some(unknown) = precheck
+            .related_guideline_ids
+            .iter()
+            .find(|id| !published.contains(id.as_str()))
+        {
+            return Err(CatalogueError::PrecheckGuideline {
+                precheck: precheck.id.clone(),
+                guideline: unknown.clone(),
+            });
+        }
     }
     for retired in &catalogue.retired_guidelines {
         if published.contains(retired.id.as_str()) {
@@ -358,12 +422,29 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
     Ok(())
 }
 
-/// Whether the profile's passes, each with an id, hold its guidelines,
-/// each in exactly one.
+/// The first id of `ids` given twice, as a refusal.
+fn unique<'a>(
+    kind: &'static str,
+    ids: impl Iterator<Item = &'a str>,
+) -> Result<(), CatalogueError> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    for id in ids {
+        if !seen.insert(id) {
+            return Err(CatalogueError::Duplicate {
+                kind,
+                id: id.to_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Whether the profile's passes, each with an id and a guideline, hold its
+/// guidelines, each in exactly one.
 fn partitions(profile: &Profile) -> bool {
     let mut seen: HashSet<&str> = HashSet::new();
     for pass in &profile.review_passes {
-        if pass.id.is_empty() {
+        if pass.id.is_empty() || pass.guideline_ids.is_empty() {
             return false;
         }
         for id in &pass.guideline_ids {

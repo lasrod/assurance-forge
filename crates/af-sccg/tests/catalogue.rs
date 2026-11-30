@@ -288,3 +288,109 @@ fn sg3_counter_evidence_keeps_evidence_and_a_neutral_node_has_no_role() {
     // X1, a reference nothing reaches, is drawn neutral (AF-VIEW-003).
     assert_eq!(role_of(&neutral, "X1"), None);
 }
+
+#[test]
+fn sg2_the_c_plus_plus_loaders_other_refusals() {
+    // A version whose parts are not all numbers.
+    assert!(matches!(
+        read(&altered(|value| value["schema_version"] = json!("3.x.y"))),
+        Err(CatalogueError::Contract(_))
+    ));
+    assert!(matches!(
+        read(&altered(
+            |value| value["schema_version"] = json!("3.1.0-rc1")
+        )),
+        Err(CatalogueError::Contract(_))
+    ));
+    // An id given twice: a guideline, a profile, a data package, a pass.
+    assert_eq!(
+        read(&altered(
+            |value| value["guidelines"][1]["id"] = json!("CL.1")
+        )),
+        Err(CatalogueError::Duplicate {
+            kind: "guideline",
+            id: "CL.1".to_owned()
+        })
+    );
+    assert_eq!(
+        read(&altered(
+            |value| profile(value, "strategy_review")["id"] = json!("claim_review")
+        )),
+        Err(CatalogueError::Duplicate {
+            kind: "profile",
+            id: "claim_review".to_owned()
+        })
+    );
+    assert!(matches!(
+        read(&altered(|value| {
+            let first = value["data_packages"][0]["id"].clone();
+            value["data_packages"][1]["id"] = first;
+        })),
+        Err(CatalogueError::Duplicate {
+            kind: "data package",
+            ..
+        })
+    ));
+    assert_eq!(
+        read(&altered(
+            |value| profile(value, "claim_review")["review_passes"][1]["id"] = json!("wording")
+        )),
+        Err(CatalogueError::Duplicate {
+            kind: "pass",
+            id: "wording".to_owned()
+        })
+    );
+    // A pass with no guideline, though the others still divide the profile.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(passes) = profile(value, "claim_review")["review_passes"].as_array_mut() {
+                passes.push(json!({"id": "empty", "display_name": "Empty", "question": "?", "guideline_ids": []}));
+            }
+        })),
+        Err(CatalogueError::Passes {
+            profile: "claim_review".to_owned()
+        })
+    );
+    // A profile naming a data package not defined.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(ids) = profile(value, "claim_review")["optional_data"].as_array_mut() {
+                ids.push(json!("NO_SUCH_PACKAGE"));
+            }
+        })),
+        Err(CatalogueError::DataPackage {
+            profile: "claim_review".to_owned(),
+            package: "NO_SUCH_PACKAGE".to_owned()
+        })
+    );
+    // A selected-element package that names no role.
+    assert!(matches!(
+        read(&altered(|value| {
+            if let Some(package) = value["data_packages"].as_array_mut().and_then(|packages| {
+                packages
+                    .iter_mut()
+                    .find(|package| package["id"] == "SELECTED_CLAIM")
+            }) {
+                package["element_role"] = json!(null);
+            }
+        })),
+        Err(CatalogueError::SelectedElement { .. })
+    ));
+    // A pre-check naming a guideline not published.
+    assert_eq!(
+        read(&altered(
+            |value| value["prechecks"][0]["related_guideline_ids"] = json!(["CL.99"])
+        )),
+        Err(CatalogueError::PrecheckGuideline {
+            precheck: "check-explicit-strategy".to_owned(),
+            guideline: "CL.99".to_owned()
+        })
+    );
+    // A pass instruction with another placeholder.
+    assert_eq!(
+        read(&altered(
+            |value| value["review_pass_instruction"] = json!("{question} Cite {guideline_id}.")
+        )),
+        Err(CatalogueError::PassInstruction)
+    );
+}

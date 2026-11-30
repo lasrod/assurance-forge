@@ -432,7 +432,7 @@ holds it to the samples.
 
 | Rule | Part | Read from | Status | Evidence |
 |---|---|---|---|---|
-| V10 | A Goal | `claim`; a Goal that a challenge line leaves (a counter goal, E5) is `challenge` | Decided (SG3) | SCCG 0.10.0 `selectable_elements`: GSN Goal is `claim`, GSN Counter Claim `challenge` |
+| V10 | A Goal | `claim`; a Goal that a challenge line leaves (a counter goal, E5) is `challenge`. A counter relationship the view draws no line for (E7) does not make its Goal a challenge here: it is read as a claim until its line can be drawn | Decided (SG3) | SCCG 0.10.0 `selectable_elements`: GSN Goal is `claim`, GSN Counter Claim `challenge` |
 | V11 | Strategy, Solution, Context, Assumption, Justification | `strategy`, `evidence`, `context`, `assumption`, `justification`, by the view's kind (R1 to R16) | Decided (SG3) | SCCG 0.10.0 `selectable_elements` |
 | V12 | Counter evidence | `evidence`: a Solution that challenges keeps its kind's role, and is reviewed with `evidence_review`, whose packages it fills | Decided (SG3); our reading | SCCG lists only the counter claim as a challenge; counter evidence is a Solution (GSN v3 §1:6.3.5, E5) |
 | V13 | An undeveloped node | Its kind's role: undeveloped is a field of its packages (`undeveloped`), not a role | Decided (SG3) | SCCG 0.10.0 `data_packages` (`SELECTED_CLAIM` and others carry `undeveloped`); `check-evidence-trace` reads it |

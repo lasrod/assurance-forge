@@ -2354,15 +2354,23 @@ fn the_sccg_catalogue_is_given_with_no_case_open() {
     assert_eq!(guidelines.guidelines.len(), 45);
     assert_eq!(guidelines.licence.id, "CC-BY-4.0");
     // Each profile with its role; a guideline with the roles that review it.
-    let role = |profile: &str| {
+    let roles = |profile: &str| {
         guidelines
             .profiles
             .iter()
             .find(|each| each.id == profile)
-            .and_then(|each| each.role.clone())
+            .map(|each| each.roles.clone())
+            .unwrap_or_default()
     };
-    assert_eq!(role("claim_review").as_deref(), Some("claim"));
-    assert_eq!(role("challenge_review").as_deref(), Some("challenge"));
+    assert_eq!(roles("claim_review"), ["claim"]);
+    assert_eq!(roles("challenge_review"), ["challenge"]);
+    // One role to each profile.
+    assert!(
+        guidelines
+            .profiles
+            .iter()
+            .all(|profile| profile.roles.len() == 1)
+    );
     let cl1 = guidelines
         .guidelines
         .iter()

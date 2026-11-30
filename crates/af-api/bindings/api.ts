@@ -79,9 +79,9 @@ export type RetiredGuideline = { id: string, title: string, replacedBy: Array<st
 
 export type GuidelineProfile = { id: string, displayName: string, description: string, 
 /**
- * The SCCG element role it is for, such as `claim`.
+ * The SCCG element roles it is for, such as `claim`.
  */
-role: string | null, guidelineIds: Array<string>, passes: Array<GuidelinePass>, };
+roles: Array<string>, guidelineIds: Array<string>, passes: Array<GuidelinePass>, };
 
 export type GuidelinePass = { id: string, displayName: string, question: string, guidelineIds: Array<string>, };
 

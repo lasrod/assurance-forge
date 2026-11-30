@@ -11,10 +11,10 @@ Read first: [`ARCHITECTURE.md`](ARCHITECTURE.md) (shape and rules) and
 ## Commands
 
 ```bash
+git submodule update --init external/safety-case-core-guidelines   # first: af-sccg builds the SCCG catalogue in from it
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-git submodule update --init external/safety-case-core-guidelines   # af-sccg builds the SCCG catalogue in from it
 cargo build -p af-gsn -p af-layout -p af-sccg -p af-api -p af-wasm --target wasm32-unknown-unknown
 ```
 
