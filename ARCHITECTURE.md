@@ -237,7 +237,7 @@ flowchart LR
     Agent([User's AI assistant]) --> Mcp[MCP server]
     Mcp --> App
     App --> File[(SACM XMI file<br/>and its .af folder)]
-    App -. with consent .-> Provider([AI provider])
+    Agent -. its user's own account .-> Model([The agent's model])
 ```
 
 ```mermaid
@@ -249,7 +249,6 @@ flowchart TD
     api --> agent
     api --> review[af-review]
     api --> layout[af-layout]
-    api --> ai[af-ai]
     agent --> review
     agent --> session
     review --> session[af-session]
@@ -266,10 +265,9 @@ flowchart TD
 | Planned crate | Will own |
 |---|---|
 | `af-sccg` | Guideline catalogue and mechanical checks |
-| `af-review` | Review methods: scope, prompt and result contracts, result validation |
-| `af-ai` | Provider profiles and inference; knows nothing about SACM or GSN |
+| `af-review` | Review: findings, proposals, review packets and reports, and the checks of what a reviewer files |
 | `af-agent` | Operations an external agent may request |
-| `af-mcp` | MCP server executable |
+| `af-mcp` | MCP server executable: stdio to the client, a link to the open desktop or web application, or a file on its own |
 
 Planned additions to built crates: well-formedness checks in `af-gsn`; SVG
 export in `af-layout`; drafts, the change stream and the storage trait in
@@ -294,17 +292,18 @@ pan, zoom and open panels stay in the frontend.
 
 ### Files
 
-One case is one SACM XMI file. Working state that is not part of the argument
-(the AI working draft, review items, translation review state, the recovery
-copy) will live in a folder beside it, `<file>.af/`. Deleting that folder loses
-working state, never argument content.
+One case is one SACM XMI file. Review findings and proposed changes live in
+the session, and are kept by saving a review report beside the case
+([plan](docs/roadmap/review-and-agents.md), RA6); nothing of a review is
+written into the SACM file or a side folder. The recovery copy is the one
+working state kept outside the file.
 
 ## Rules
 
 | Rule | Enforced by |
 |---|---|
 | Every crate down to `af-api` is pure: no file system, network, threads or clock. Those arrive through traits the shells implement. | CI builds these crates for `wasm32-unknown-unknown` |
-| `af-review` and `af-ai` never depend on each other. `af-ai` depends on no other crate of ours. | Cargo dependencies; not yet checked |
+| The application calls no AI provider and stores no API key: a model is reached only by the user's own agent over MCP ([plan](docs/roadmap/review-and-agents.md), RA1). | Review; no crate does network I/O but the shells |
 | Only `af-desktop`, `af-mcp` and `af-wasm` touch the outside world. | The first rule |
 | Every feature works in the desktop and the web application. The interface talks to the core through one interface with two implementations, Tauri commands (`ui/src/core/tauriCore.ts`) and `af-wasm` (`ui/src/core/wasmCore.ts`). | Both implement `ui/src/core/Core.ts`, which the type check enforces; the interface tests drive the web build only |
 | Layout decisions are made in `af-layout`. The interface draws the render model and does not place, size or route anything. | Review |

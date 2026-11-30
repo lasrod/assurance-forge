@@ -36,7 +36,7 @@ list and its attention model) and AF-METH-002 (the SCCG guideline catalogue).
 | 2 | **Evidence register** ([its plan](milestone-3-evidence.md)): each piece of evidence, its kind and location, and what it supports; located on the diagram, given a location | A table in DATUM |
 | 3 | **CSE register** ([its plan](milestone-3-cse.md)): each pairing of a claim with its evidence, read only at first (M3), and optional: off until a user turns it on (CS11) | A table in DATUM; step 2 |
 | 4 | **The full problem list** ([its plan](milestone-3-problems.md)): problems marked on the diagram's nodes, filters, and the problems of the registers and the glossary, mostly information, and no CSE problem while its tab is off | Steps 1 to 3, for their problems |
-| 5 | **The SCCG guideline catalogue**: the Safety Case Core Guidelines, browsed by element role | SCCG 0.11.0 or later (M5) |
+| 5 | **The SCCG guideline catalogue** ([its plan](milestone-3-sccg.md)): SCCG 0.10.0 built in, browsed by category and element role, each node's profile, and the deterministic pre-checks in the problem list | Nothing (M5) |
 
 ## Decisions
 
@@ -46,7 +46,7 @@ list and its attention model) and AF-METH-002 (the SCCG guideline catalogue).
 | M2 | The registers wait for a table in DATUM, which DATUM's owner was asked for on 28 November 2026; the application does not build one | DATUM is the interface's one design system, and a missing part is raised there, not made in the application |
 | M3 | The CSE register is read-only at first: it lists the pairings and writes nothing. Where an assessment (owner, criteria, status, notes) is stored is decided in its step | Decided by the user on 28 November 2026. SACM 2.3 has no field for an assessment; the C++ application wrote `assuranceForge.cse.*` tagged values, which other tools keep but do not understand |
 | M4 | The glossary and the registers are tabs of the bottom dock, beside Problems. Choosing a row shows its element on the diagram, as choosing a problem does | Decided by the user on 28 November 2026. The diagram stays in view while a register is read |
-| M5 | The SCCG catalogue waits for SCCG 0.11.0 or later, and comes last | Decided by the user on 28 November 2026: a major update of SCCG is coming. Milestone 4's SCCG review waits on it too |
+| M5 | The SCCG catalogue is SCCG 0.10.0, and comes last | Decided by the user on 30 November 2026: 0.11.0 will not come as expected. The earlier decision (28 November) waited for it |
 
 ## Out of scope
 
