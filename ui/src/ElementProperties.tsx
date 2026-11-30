@@ -286,7 +286,8 @@ function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows:
 /** The SCCG catalogue, as the Guidelines tab has it, and the way to open a guideline there (SG5). */
 export interface GuidelinesShown {
   catalogue: Guidelines | null | 'unavailable';
-  onOpen: (id: string) => void;
+  /** Open a guideline in the Guidelines tab, under the node's role. */
+  onOpen: (id: string, role: string) => void;
 }
 
 /**
@@ -300,17 +301,22 @@ function GuidelinesSection({ details, guidelines, t, language }: { details: Elem
   if (!catalogue || catalogue === 'unavailable' || details.acpDescription) return null;
   const sccg = details.sccg;
   const profile = sccg?.profile ? catalogue.profiles.find((each) => each.id === sccg.profile) : undefined;
-  const title = (id: string) => catalogue.guidelines.find((each) => each.id === id)?.title ?? '';
+  // Each guideline the catalogue publishes; an id it does not is left out.
   const list = (ids: readonly string[]) => (
     <ul className="af-element-guidelines">
-      {ids.map((id) => (
-        <li key={id}>
-          <ReferenceLink mono onClick={() => guidelines.onOpen(id)}>
-            {id}
-          </ReferenceLink>{' '}
-          <span lang="en">{title(id)}</span>
-        </li>
-      ))}
+      {ids.flatMap((id) => {
+        const guideline = catalogue.guidelines.find((each) => each.id === id);
+        return guideline && sccg
+          ? [
+              <li key={id}>
+                <ReferenceLink mono onClick={() => guidelines.onOpen(id, sccg.role)}>
+                  {id}
+                </ReferenceLink>{' '}
+                <span lang="en">{guideline.title}</span>
+              </li>,
+            ]
+          : [];
+      })}
     </ul>
   );
   return (

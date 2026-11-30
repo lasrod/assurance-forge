@@ -50,7 +50,6 @@ test('a guideline opens in the Guidelines tab, shown whole', async ({ page }) =>
 
 test('a counter goal is reviewed as a challenge; a node of unknown type has no profile', async ({ page }) => {
   await opened(page, 'challenges.sacm.xmi');
-  await page.evaluate(() => undefined);
   await select(page, /cg_thin/, 'cg_thin');
   await expect(page.getByTestId('element-sccg-role')).toHaveText('Challenge');
   await expect(page.getByTestId('element-sccg-profile')).toContainText('Challenge review');
@@ -58,6 +57,22 @@ test('a counter goal is reviewed as a challenge; a node of unknown type has no p
   await select(page, /X1/, 'X1');
   await expect(section(page)).toContainText('SCCG has no review profile for an element of this kind.');
   await expect(page.getByTestId('element-sccg-role')).toHaveCount(0);
+});
+
+test('opened from a challenge in the role order, a guideline is shown under Challenge, the focus following', async ({ page }) => {
+  await opened(page, 'challenges.sacm.xmi');
+  await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
+  await page.getByRole('radio', { name: 'By element role' }).click();
+  await select(page, /cg_thin/, 'cg_thin');
+  const first = section(page).locator('button').first();
+  const id = (await first.textContent()) ?? '';
+  await first.focus();
+  await page.keyboard.press('Enter');
+  const chosen = page.getByRole('tree', { name: 'Guidelines' }).locator('[aria-selected="true"]');
+  await expect(chosen).toContainText(id);
+  await expect(chosen).toBeFocused();
+  // Under the Challenge group, whichever other roles review it.
+  await expect(chosen).toHaveAttribute('data-value', `g:challenge:${id}`);
 });
 
 test('in Japanese: the section’s words translated, the catalogue’s names as published', async ({ page }) => {

@@ -244,9 +244,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [guidelinesOrder, setGuidelinesOrder] = useState<GuidelinesOrder>('category');
   const [guidelineReveal, setGuidelineReveal] = useState<GuidelineReveal | null>(null);
   const forgetGuidelineReveal = useCallback(() => setGuidelineReveal(null), []);
-  // A guideline opened from Element Properties (SG5): shown in its tab.
-  const openGuideline = (id: string) => {
-    setGuidelineReveal({ id });
+  // A guideline opened from Element Properties (SG5): shown in its tab, under
+  // the node's role in the role order, the focus following.
+  const openGuideline = (id: string, role: string) => {
+    setGuidelineReveal({ id, role, focus: true });
     workspace.current?.showView('guidelines');
   };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');

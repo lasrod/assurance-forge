@@ -2418,4 +2418,12 @@ fn an_element_gives_its_sccg_role_and_profile() {
         sccg(&core, "Sn1"),
         Some(("evidence".to_owned(), Some("evidence_review".to_owned())))
     );
+    // A confidence Claim shown as an ACP's description: not a node, no role.
+    core.open(&testdata("sacm/acps.sacm.xmi"));
+    let acp = core.element("ACP1");
+    assert!(
+        acp.as_ref().is_some_and(|details| details.acp_description),
+        "{acp:?}"
+    );
+    assert_eq!(acp.map(|details| details.sccg), Some(None));
 }
