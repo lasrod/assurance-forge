@@ -647,6 +647,58 @@ text: string,
  */
 sharedWith: Array<string>, };
 
+export type CseRegister = { revision: number, 
+/**
+ * The interface language its texts are read in.
+ */
+language: string, rows: Array<CsePairing>, };
+
+export type CsePairing = { 
+/**
+ * The SACM id of the relationship that carries it (CS4): pairings
+ * with the same one share it.
+ */
+relationship: string, 
+/**
+ * The line it is drawn as, which choosing it selects (CS7).
+ */
+line: CseLine, 
+/**
+ * The evidence: a node drawn as a Solution.
+ */
+evidence: CseSide, 
+/**
+ * What it supports or challenges: a node, a line, or a relationship
+ * not drawn.
+ */
+claim: EvidenceTarget, 
+/**
+ * The claim's name and statement, when it is a node (T2, T3).
+ */
+claimName: string | null, claimStatement: string | null, 
+/**
+ * It challenges its claim (CS2).
+ */
+counter: boolean, 
+/**
+ * The Strategy it supports its claim through (CS3).
+ */
+via: EvidenceNode | null, 
+/**
+ * The assurance claim points on its relationship (V8).
+ */
+acps: Array<CseAcp>, 
+/**
+ * The SACM id of the argument package that holds the evidence.
+ */
+package: string | null, };
+
+export type CseLine = { relationship: string, from: string, to: string, };
+
+export type CseSide = { id: string, identifier: string, name: string | null, statement: string | null, };
+
+export type CseAcp = { claim: string, label: string, };
+
 export type GlossaryPackage = { 
 /**
  * The SACM id.

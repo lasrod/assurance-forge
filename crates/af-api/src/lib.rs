@@ -1287,6 +1287,53 @@ impl Core {
         }
     }
 
+    /// The CSE register (V5 to V8): each pairing of a piece of evidence with
+    /// a claim it supports or challenges, in document order; texts in the
+    /// interface language. `None` when nothing is open.
+    pub fn cse(&self) -> Option<contract::CseRegister> {
+        let open = self.open.as_ref()?;
+        let side = |side: af_registers::cse::Side| contract::CseSide {
+            id: side.id,
+            identifier: side.identifier,
+            name: side.name,
+            statement: side.statement,
+        };
+        let rows = af_registers::cse::pairings(open.session.document(), &open.view)
+            .into_iter()
+            .map(|pairing| contract::CsePairing {
+                relationship: pairing.relationship,
+                line: contract::CseLine {
+                    relationship: pairing.line.relationship,
+                    from: pairing.line.from,
+                    to: pairing.line.to,
+                },
+                evidence: side(pairing.evidence),
+                claim: evidence_target(pairing.claim),
+                claim_name: pairing.claim_name,
+                claim_statement: pairing.claim_statement,
+                counter: pairing.counter,
+                via: pairing.via.map(|via| contract::EvidenceNode {
+                    id: via.id,
+                    identifier: via.identifier,
+                }),
+                acps: pairing
+                    .acps
+                    .into_iter()
+                    .map(|acp| contract::CseAcp {
+                        claim: acp.claim,
+                        label: acp.label,
+                    })
+                    .collect(),
+                package: pairing.package,
+            })
+            .collect();
+        Some(contract::CseRegister {
+            revision: self.revision,
+            language: self.language.clone(),
+            rows,
+        })
+    }
+
     /// The case's glossary (L1, L2), its definitions in the interface
     /// language; `None` when nothing is open.
     pub fn glossary(&self) -> Option<contract::Glossary> {

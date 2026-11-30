@@ -237,7 +237,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
 
 /// The relationship `relationship` as its first line: from a node to what
 /// its arrow points at, followed through challenged lines.
-fn line(
+pub(crate) fn line(
     relationship: &str,
     first_line: &HashMap<&str, &Edge>,
     node_ref: &impl Fn(&str) -> NodeRef,

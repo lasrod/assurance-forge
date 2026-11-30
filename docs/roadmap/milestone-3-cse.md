@@ -125,10 +125,11 @@ record with it:
 
 ## The goals
 
-- [ ] **G1.** Reading the pairings (CS1 to CS4, CS10): `af-registers::cse`,
+- [x] **G1.** Reading the pairings (CS1 to CS4, CS10): `af-registers::cse`,
       the sample, the mapping rows, and `Core::cse` through both shells. No
       interface. The mapping record gains the reading rows and CS8's rule,
-      marked decided and not built, with what it leaves open.
+      marked decided and not built, with what it leaves open. The rows are V5
+      to V9; the sample is `testdata/sacm/cse.sacm.xmi`.
 - [ ] **G2.** The CSE tab (CS5 to CS7, CS9, CS11), on DATUM's table: off by
       default and turned on from the View menu, remembered per user; its
       columns, sorting, the empty case, choosing a row and selecting a line
