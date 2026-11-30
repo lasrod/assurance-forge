@@ -64,21 +64,28 @@ test('turning the Claims and evidence tab on lists its problems at once, and off
   expect(await revision(page)).toBe(1);
 });
 
-test('choosing a problem shows what it is about: a node selected, a term opened in the Glossary tab', async ({ page }) => {
+test('choosing a problem shows its node; one about a term offers to open it in the Glossary tab', async ({ page }) => {
   await opened(page);
   await row(page, 'Solution Sn2 has no location').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('Sn2');
-  // A term: opened in the Glossary tab, chosen there (PL13).
-  await page.getByRole('tab', { name: /^Problems/ }).click();
+  // A term: nothing drawn is selected, and the list stays (PL13).
   await row(page, 'The term “Hazard analysis” has no definition.').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('Sn2');
+  await expect(list(page)).toBeVisible();
+  // The arrows pass it and stay in the list.
+  await page.keyboard.press('ArrowDown');
+  await expect(list(page)).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await expect(list(page)).toBeVisible();
+  // Its action opens the term in the Glossary tab.
+  await page.getByTestId('problem-term').getByRole('button', { name: 'Open in Glossary' }).click();
   await expect(page.getByTestId('glossary-panel')).toBeVisible();
   await expect(page.getByTestId('glossary-name')).toHaveValue('Hazard analysis');
-  // A Resource is drawn nowhere: nothing is selected.
+  // A Resource is drawn nowhere: nothing is selected, and no term action.
   await page.getByRole('tab', { name: /^Problems/ }).click();
-  await row(page, 'Solution Sn9 is evidence for nothing').click();
-  await expect.poll(async () => (await hook(page)).selected).toBe('Sn9');
   await row(page, 'The resource “Old report” is cited by nothing.').click();
-  await expect.poll(async () => (await hook(page)).selected).toBe('Sn9');
+  await expect.poll(async () => (await hook(page)).selected).toBe('Sn2');
+  await expect(page.getByTestId('problem-term')).toHaveCount(0);
 });
 
 test('in Japanese: the same problems, in Japanese words', async ({ page }) => {

@@ -149,3 +149,72 @@ fn a_case_with_no_glossary_raises_no_glossary_problem() {
     let found = listed(&read("acps.sacm.xmi"), "en", true);
     assert!(of(&found, Source::Glossary).is_empty());
 }
+
+fn parse(text: &str) -> Document {
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn evidence_whose_relationship_is_not_drawn_is_not_evidence_for_nothing() {
+    // Sn1 supports a Goal in another document, and CE challenges that
+    // support: the view draws neither line, but the file says both are
+    // evidence for something.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Tests"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1"><name content="AE1"/><target href="other.sacm.xmi#G9"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE">
+      <name content="Doubt"/>
+      <taggedValue xmi:id="tv"><key><value content="sacm.import.extensionType"/></key><content><value content="{http://acwg.org/3.0/gsn}Solution"/></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K" source="CE" target="AE1" isCounter="true"><name content="K"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = listed(&document, "en", false);
+    assert!(
+        of(&found, Source::Evidence)
+            .iter()
+            .all(|(code, _, _)| code != "AF-REG-001"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_resource_named_by_a_term_reads_as_the_term_and_a_term_with_no_label_is_named_by_its_id() {
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_rig" value="test rig">
+      <name content="Rig"/>
+      <description xmi:id="d_rig"><content><value lang="en" content="The bench the tests run on."/></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_blank" value=""><name/></terminologyElement>
+  </terminologyPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_rig"><name xmi:type="sacm:ExpressionLangString" lang="en" expression="term_rig"/></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = listed(&document, "en", false);
+    assert_eq!(
+        of(&found, Source::Evidence),
+        [row("AF-REG-003", &["RES_rig"], Some("test rig"))]
+    );
+    assert_eq!(
+        of(&found, Source::Glossary),
+        [row("AF-GLOS-002", &["term_blank"], Some("term_blank"))]
+    );
+}

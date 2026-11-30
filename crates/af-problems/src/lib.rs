@@ -218,8 +218,9 @@ fn register(
         .then(|| document.get(&finding.element))
         .flatten()
         .and_then(|element| element.name())
-        .and_then(|name| name.content())
-        .filter(|name| !name.is_empty())
+        // A name that is a term reads as the term (L8).
+        .and_then(|name| af_terms::text::value_text(document, name))
+        .filter(|name| !name.trim().is_empty())
         .map(|name| ("name".to_owned(), Value::Text(name.to_owned())));
     Problem {
         source,

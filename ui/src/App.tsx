@@ -958,12 +958,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setGlossaryReveal({ term, focus: from.focus });
     workspace.current?.showView('glossary');
   };
-  // A problem chosen (PL13): a term's opens it in the Glossary tab, as a
-  // term on the canvas does; a Resource is drawn nowhere yet, so nothing is
-  // selected; any other is shown on the diagram (P7).
+  // A problem chosen (PL13): one about a term or a Resource names nothing
+  // the diagram draws, so nothing is selected (a term's is opened from the
+  // panel); any other is shown on the diagram (P7).
   const showProblem = (id: string, problem: Problem) => {
-    if (problem.code === 'AF-GLOS-001' || problem.code === 'AF-GLOS-002') openTerm(id, { focus: false });
-    else if (problem.code !== 'AF-REG-003') showNode(id);
+    if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-REG-003'].includes(problem.code)) showNode(id);
   };
   const termKey = (pointed: TermPointed) => `${pointed.node}:${pointed.occurrence}`;
   const pointTerm = (pointed: TermPointed | null) => {
@@ -1295,6 +1294,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       language={language}
                       t={t}
                       onShow={showProblem}
+                      onOpenTerm={(term) => openTerm(term, { focus: true })}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question

@@ -77,7 +77,11 @@ pub fn problems(document: &Document, nodes: &[Node<'_>]) -> Vec<Finding> {
             .map(|term| Finding {
                 rule: Rule::NoDefinition,
                 elements: vec![term.id.clone()],
-                text: term.label().to_owned(),
+                // A term with no name and an empty text: its id.
+                text: Some(term.label())
+                    .filter(|label| !label.trim().is_empty())
+                    .unwrap_or(&term.id)
+                    .to_owned(),
             }),
     );
     found.extend(acronyms(document, &glossary, &terms, nodes));
@@ -171,14 +175,18 @@ fn acronyms(
     found
 }
 
-/// The byte spans of the acronyms of `text`: each run of ASCII letters,
-/// digits, `_` and `-`, with `_` and `-` taken off its ends, that is two or
-/// more characters, all capital letters, digits, `_` and `-`, with at least
-/// one letter. A run is bounded by anything else, so an ASCII acronym is
-/// found between kana and kanji.
+/// The byte spans of the acronyms of `text`: each run of letters, digits,
+/// `_` and `-`, Han, hiragana and katakana excepted, with `_` and `-` taken
+/// off its ends, that is two or more characters, all ASCII capital letters,
+/// digits, `_` and `-`, with at least one letter. So an ASCII acronym is
+/// found between kana and kanji, and none in a word with other letters in it
+/// ("SÄKERHET").
 pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
-    let in_run =
-        |character: char| character.is_ascii_alphanumeric() || character == '_' || character == '-';
+    let in_run = |character: char| {
+        (character.is_alphanumeric() && !crate::is_cjk(character))
+            || character == '_'
+            || character == '-'
+    };
     let mut spans = Vec::new();
     let mut start: Option<usize> = None;
     for (at, character) in text
@@ -230,7 +238,9 @@ mod tests {
         assert_eq!(words("-HARA_ and __FMEA"), ["HARA", "FMEA"]);
         // Digits alone are no acronym; a digit in one is.
         assert_eq!(words("26262 and 2oo3 and 1OO2"), ["1OO2"]);
-        // Between kana and kanji, and full-width letters not read.
+        // Between kana and kanji; full-width letters not read.
         assert_eq!(words("ASIL-Dを満たすＡＳＩＬ"), ["ASIL-D"]);
+        // A word with other letters in it is no acronym, nor any part of it.
+        assert!(words("SÄKERHETSKRAV, NAÏVE, ÜBERWACHUNG").is_empty());
     }
 }

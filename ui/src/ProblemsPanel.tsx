@@ -7,6 +7,9 @@ import { problemMeta, wordProblem } from './i18n/problems';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/** The problems about a term (AF-GLOS-001, 002): opened in the Glossary tab (PL13). */
+const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002']);
+
 const MARKS: Record<ProblemSeverity, { icon: typeof CircleX; name: MessageKey }> = {
   error: { icon: CircleX, name: 'severityError' },
   warning: { icon: TriangleAlert, name: 'severityWarning' },
@@ -28,6 +31,7 @@ export function ProblemsPanel({
   t,
   onShow,
   onRepair,
+  onOpenTerm,
 }: {
   problems: Problems | null;
   language: Language;
@@ -41,6 +45,8 @@ export function ProblemsPanel({
    * question is cancelled, makes no new revision that would.
    */
   onRepair: (repair: ProblemRepair, revision: number, problem: Problem) => Promise<unknown> | void;
+  /** Open a term in the Glossary tab, from a problem about it (PL13). */
+  onOpenTerm: (term: string) => void;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -74,8 +80,17 @@ export function ProblemsPanel({
     // A new revision turns it on anyway; with none, the answer does.
     if (done) void done.finally(() => setRepairing((now) => (now === asked ? null : now)));
   };
+  // A problem about a term: the term is edited in the Glossary tab, opened
+  // from here, not by choosing the row, so the arrows stay in the list.
+  const term = picked && TERM_PROBLEMS.has(picked.code) ? picked.elements[0] : undefined;
   return (
     <>
+      {term && (
+        <div className="af-problem-repair" data-testid="problem-term">
+          <span>{t('problemTermNote')}</span>
+          <Button onClick={() => onOpenTerm(term.id)}>{t('problemOpenTerm')}</Button>
+        </div>
+      )}
       {picked && offered.length === 1 && (
         <div className="af-problem-repair" data-testid="problem-repair">
           <span>{repairText(offered[0].repair, named, t)}</span>

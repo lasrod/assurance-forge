@@ -102,19 +102,19 @@ sources that report through them):
 | PL9 | The tab's title and the status bar count the whole list, whatever the filters (P8). While a filter hides some, the panel says how many it shows of how many | One count everywhere; a hidden problem is not a fixed one |
 | PL10 | Glossary problems are raised only in a case with a glossary (a `TerminologyPackage` with a term) | A case that keeps no glossary is not asked to. Without one, every capitalised word would be an undefined acronym |
 | PL11 | Evidence linked to nothing is reported once, by the evidence register. The CSE register's "evidence for nothing" is that problem, and is not raised twice | One fact, one problem. The evidence register is always on, so the problem does not wait for the CSE tab |
-| PL13 | Choosing a problem about a term (AF-GLOS-001, AF-GLOS-002) opens the term in the Glossary tab, as a term on the canvas does (L5); choosing one about a `Resource` (AF-REG-003) selects nothing, as nothing draws it yet; any other shows the first node it names (P7) | The term is fixed where it is edited; a Resource has no view of its own until the artifacts have one |
 | PL12 | The list does not depend on the interface language: a rule that reads text reads every language's value of it | PL7: every user sees the same list for the same file. T3 falls back to another language's text, so "none in this language" is not "none" |
+| PL13 | A problem about a term (AF-GLOS-001, AF-GLOS-002) offers **Open in Glossary** above the list while it is chosen, which opens the term there as a term on the canvas does (L5). Choosing it, or one about a `Resource` (AF-REG-003), selects nothing, as the diagram draws neither; any other shows the first node it names (P7) | The term is fixed where it is edited. Opening it on choosing would take the dock from the list as the arrows pass it, so it is an action, as a repair is |
 
 ### The rules (PL3)
 
 | Code | Source | Severity | Raised when | Names |
 |---|---|---|---|---|
-| AF-REG-001 | Evidence | Warning | A node drawn as a Solution supports and challenges nothing (V2 is empty): it is evidence for nothing | The node |
+| AF-REG-001 | Evidence | Warning | A node drawn as a Solution supports and challenges nothing (V2 is empty), and is the source of no relationship in the file, drawn or not: it is evidence for nothing | The node |
 | AF-REG-002 | Evidence | Information | A piece of evidence has no location: its reference cites no `Resource` with a location (EV6) and no other document (`href`) | The node |
 | AF-REG-003 | Evidence | Information | A `Resource` that nothing in the file refers to, by any reference libSACM knows (an evidence's citation, an `ArtifactAssetRelationship`, a tagged value) | The `Resource`, by its name when it has one |
 | AF-GLOS-001 | Glossary | Warning | Two or more terms have the same text (L2), so an occurrence of it (L3) could be any of them. One problem per text | Every term with that text |
-| AF-GLOS-002 | Glossary | Information | A term has no definition in any language: its `description` is empty or absent (L2, PL12) | The term |
-| AF-GLOS-003 | Glossary | Information | A node's statement, in any of its languages, has an acronym that no term's text is and no occurrence (L3) covers: a run of two or more ASCII capital letters, digits, `_` and `-`, with at least one letter, not beginning or ending with `_` or `-`, and with no ASCII letter or digit on either side | The node, and the word |
+| AF-GLOS-002 | Glossary | Information | A term has no definition in any language: its `description` is empty or absent (L2, PL12) | The term, by its label, else its id |
+| AF-GLOS-003 | Glossary | Information | A node's statement, in any of its languages, has an acronym that no term's text is and no occurrence (L3) covers: a run of two or more ASCII capital letters, digits, `_` and `-`, with at least one letter, not beginning or ending with `_` or `-`, and with no other letter or digit on either side, Han, hiragana and katakana excepted | The node, and the word |
 | AF-REG-004 | Claims and evidence | Information | A node drawn as a Goal has no `SupportedBy` line from it and is not marked undeveloped: a claim with no evidence and no argument below it. A challenge, and context, are not support | The Goal |
 
 - AF-REG-001 is a warning, not information: the file says the node is

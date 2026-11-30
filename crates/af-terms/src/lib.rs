@@ -318,7 +318,7 @@ fn is_combining(character: char) -> bool {
 
 /// Han, hiragana or katakana: the scripts Japanese is written in, with no
 /// spaces between words.
-fn is_cjk(character: char) -> bool {
+pub(crate) fn is_cjk(character: char) -> bool {
     matches!(
         character,
         '\u{3005}'..='\u{3007}'   // 々, 〆, 〇
