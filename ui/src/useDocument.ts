@@ -93,6 +93,7 @@ export type DocumentState =
   | { kind: 'categoryRemoved'; name: string }
   /** A term's text or categories, or a category's name, changed. */
   | { kind: 'glossaryChanged' }
+  | { kind: 'locationChanged' }
   | { kind: 'undone' }
   | { kind: 'redone' }
   | { kind: 'editRefused'; code: string; about: NodeKind | null }
@@ -447,7 +448,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const runEdit = useCallback(
     async (
       run: (on: Core) => Promise<EditResult>,
-      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | TextField,
+      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | 'location' | TextField,
       anchor: string | null,
       about: NodeKind | null,
       onShown: EditShown,
@@ -526,6 +527,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (details) setState({ kind: 'acpAdded', identifier: details.identifier });
       } else if (history) setState({ kind: what === 'undo' ? 'undone' : 'redone' });
       else if (what === 'glossary') setState({ kind: 'glossaryChanged' });
+      else if (what === 'location') setState({ kind: 'locationChanged' });
       else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') setState({ kind: 'textChanged', field: what });
       return 'applied';
     },
@@ -937,6 +939,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [edit],
   );
+  /**
+   * Sets the location of the evidence `evidence` (W45, W46): in the Resource
+   * `resource` it cites, or with none in a new one, in an artifact package
+   * named `newPackageName` when the file has none. The canvas keeps its view
+   * and selection.
+   */
+  const setLocation = useCallback(
+    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown) =>
+      edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text), 'location', evidence, 'solution', onShown),
+    [edit],
+  );
   /** Adds a term written `text`, named `name`, to `packageId` or the file's one (W40). */
   const addTerm = useCallback(
     (packageId: string | null, newPackageName: string, name: string, text: string, onShown: EditShown) =>
@@ -1213,6 +1226,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     renumber,
     foldStrategy,
     setText,
+    setLocation,
     addTerm,
     setTermText,
     setTermCategories,

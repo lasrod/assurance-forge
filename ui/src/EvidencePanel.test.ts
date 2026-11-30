@@ -107,3 +107,27 @@ describe('a row with nothing in the sorted column goes last, though its cell say
     expect(sortedRows(rows, { column, direction: 'descending' }, sortKeys(words('ja')), 'ja').at(-1)?.id).toBe('Sn7');
   });
 });
+
+describe('the location fields of Element Properties (EV7, EV10)', () => {
+  it('has one for each location, else one that writes to the first Resource cited, else to a new one', async () => {
+    const { locationFields } = await import('./ElementProperties');
+    const located = row('Sn6', {
+      locations: [
+        { resource: 'r1', text: 'a.fta', sharedWith: [] },
+        { resource: 'r2', text: 'b.md', sharedWith: ['Sn5'] },
+      ],
+    });
+    expect(locationFields(located).map((field) => [field.resource, field.text])).toEqual([
+      ['r1', 'a.fta'],
+      ['r2', 'b.md'],
+    ]);
+    // Several cited, none with a location: the first Resource, not an Artifact before it.
+    const cites = [
+      { id: 'art', class: 'Artifact', name: 'Report' },
+      { id: 'r1', class: 'Resource', name: null },
+      { id: 'r2', class: 'Resource', name: null },
+    ];
+    expect(locationFields(row('Sn6', { cites }))).toEqual([{ resource: 'r1', text: '', sharedWith: [] }]);
+    expect(locationFields(row('Sn7'))).toEqual([{ resource: null, text: '', sharedWith: [] }]);
+  });
+});

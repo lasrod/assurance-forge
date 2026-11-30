@@ -131,6 +131,12 @@ evidence, in the goals that build them.
       removes the value shown, empties it where removing it would move an id,
       and removes the location when nothing else in it reads. The frontend
       words the codes; the field comes with G4.
-- [ ] **G4.** The location field in Element Properties, Enter on a row, the
+- [x] **G4.** The location field in Element Properties, Enter on a row, the
       note on a shared `Resource`; browser tests; the gap notes in
-      `docs/standards/sacm-gsn-metamodel-gaps.md`.
+      `docs/standards/sacm-gsn-metamodel-gaps.md`. A Solution has an Evidence
+      section: a field for each location it has, else one empty field, which
+      writes to the first `Resource` it cites or to a new one; the others
+      sharing a `Resource` named under its field; and what it cites. Enter or
+      a double click on a row of the Evidence tab puts the focus in the first
+      location, through another package's diagram too. The browser tests are
+      in `ui/e2e/evidence.spec.ts`.

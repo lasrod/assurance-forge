@@ -121,6 +121,12 @@
     margin: var(--datum-space-4) 0 0;
   }
 
+  /* Under a location whose Resource other evidence cites too (EV8). */
+  .af-location-shared {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
   /* The repair of the problem chosen, above the list. */
   .af-problem-repair {
     display: flex;

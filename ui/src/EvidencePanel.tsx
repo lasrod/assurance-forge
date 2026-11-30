@@ -4,7 +4,8 @@
 // It is read-only. The core sends the rows in document order and the table
 // sorts them (EV11). The selection is the canvas's: choosing a row shows its
 // node as choosing a problem does (M4), and a Solution selected on the
-// diagram is the row chosen here.
+// diagram is the row chosen here. Enter on a row puts the focus in its
+// location in Element Properties (EV10).
 
 import { useMemo } from 'react';
 import type { EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
@@ -127,6 +128,7 @@ export function EvidencePanel({
   onShow,
   sort,
   onSort,
+  onEdit,
 }: {
   register: EvidenceRegister | null;
   language: Language;
@@ -137,6 +139,8 @@ export function EvidencePanel({
   onShow: (id: string) => void;
   sort: TableSort | null;
   onSort: (sort: TableSort) => void;
+  /** Enter on a row, or a double click: its location, ready to type. */
+  onEdit: (id: string) => void;
 }) {
   const columns = useMemo<TableColumn<EvidenceRow>[]>(
     () => [
@@ -187,6 +191,8 @@ export function EvidencePanel({
         onSelect={onShow}
         sort={sort}
         onSortChange={onSort}
+        onAction={onEdit}
+        actionHint={t('evidenceActionHint')}
         emptyLabel={t('evidenceNone')}
         sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
       />

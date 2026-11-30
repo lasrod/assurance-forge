@@ -152,3 +152,120 @@ test('a case with no evidence says so', async ({ page }) => {
   await expect(rows(page)).toHaveCount(0);
   await expect(table(page)).toContainText('The case has no evidence.');
 });
+
+// G4: the location in Element Properties (EV10; W45, W46).
+const location = (page: Page) => page.getByTestId('element-location');
+const status = (page: Page) => page.getByTestId('status');
+
+test('a location is changed in Element Properties, the row follows, and Undo takes it back', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn1');
+  await expect(location(page)).toHaveValue('https://example.org/reports/brake-0412.pdf');
+  await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 3”; Resource “Report file”');
+  await location(page).fill('https://example.org/reports/brake-0413.pdf');
+  await location(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Location changed.');
+  await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0413.pdf');
+  await page.locator('canvas.af-canvas').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0412.pdf');
+  await expect(location(page)).toHaveValue('https://example.org/reports/brake-0412.pdf');
+});
+
+test('evidence with no location is given one, and clearing it keeps what it cites', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn7');
+  await expect(location(page)).toHaveValue('');
+  await expect(page.getByTestId('element-cites')).toHaveText('Cites nothing');
+  await location(page).fill('reviews/judgement.md');
+  await location(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  // A new Resource, which it now cites (EV7); the field keeps the focus.
+  await expect(cells(page, 'Sn7').nth(3)).toHaveText('reviews/judgement.md');
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Resource');
+  await expect(location(page)).toBeFocused();
+  // Cleared: the location goes, the Resource stays cited (EV9).
+  await location(page).fill('');
+  await location(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(cells(page, 'Sn7').nth(3)).toHaveText('None');
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Resource');
+  // Given again, into that Resource.
+  await location(page).fill('reviews/judgement-2.md');
+  await location(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(cells(page, 'Sn7').nth(3)).toHaveText('reviews/judgement-2.md');
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Resource');
+});
+
+test('a location other evidence shares says so, and changes for it too', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn4');
+  await expect(page.getByTestId('location-shared')).toHaveText('Also the location of Sn5: a change here changes it for them too.');
+  await location(page).fill('field/2027/braking-events.csv');
+  await location(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(cells(page, 'Sn4').nth(3)).toHaveText('field/2027/braking-events.csv');
+  await expect(cells(page, 'Sn5').nth(3)).toHaveText('field/2027/braking-events.csv');
+  // Evidence citing two Resources has a field for each.
+  await choose(page, 'Sn6');
+  await expect(location(page)).toHaveCount(2);
+  await expect(location(page).nth(1)).toHaveValue('reviews/fta-esc.md');
+});
+
+test('a location that is a term of the glossary is not changed as text, and says why', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn8');
+  await expect(location(page)).toHaveValue('rigs/hil-04');
+  await location(page).fill('rigs/hil-05');
+  await location(page).press('Enter');
+  await expect(status(page)).toContainText('The location is a term of the glossary');
+  expect(await revision(page)).toBe(1);
+  await expect(cells(page, 'Sn8').nth(3)).toHaveText('rigs/hil-04');
+});
+
+test('Enter on a row puts the focus in its location, ready to type', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn3');
+  await page.keyboard.press('Enter');
+  await expect(location(page)).toBeFocused();
+  await expect(location(page)).toHaveValue('manuals/en/esc-controller.pdf');
+  // Typed over, as a field made ready is.
+  await page.keyboard.type('manuals/en/esc-controller-v2.pdf');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(cells(page, 'Sn3').nth(3)).toHaveText('manuals/en/esc-controller-v2.pdf');
+});
+
+test('Enter on a row of a package not shown opens the whole case with the location ready', async ({ page }) => {
+  await opened(page, 'oasc-ja.sacm.xmi');
+  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /Vehicle Safety/ }).click();
+  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBe('ARG_VehicleSafety');
+  const drawn = new Set((await hook(page)).diagram!.diagram.nodes.map((node) => node.id));
+  const other = (await ids(page)).find((id) => id !== null && !drawn.has(id))!;
+  await row(page, other).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await row(page, other).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBeNull();
+  await expect.poll(() => selected(page)).toBe(other);
+  await expect(location(page)).toBeFocused();
+});
+
+test('in Japanese, the location changed is the Japanese one, the English kept', async ({ page }) => {
+  await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
+  await table(page, '証拠').locator('tbody tr[data-id="Sn3"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await table(page, '証拠').locator('tbody tr[data-id="Sn3"]').click();
+  await expect(location(page)).toHaveValue('manuals/ja/esc-controller.pdf');
+  await location(page).fill('manuals/ja/esc-controller-v2.pdf');
+  await location(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('場所を変更しました。');
+  // The other language is untouched.
+  await page.getByRole('menuitem', { name: '表示', exact: true }).click();
+  await page.getByRole('menuitem', { name: '外観' }).click();
+  await page.getByRole('menuitem', { name: '言語' }).click();
+  await page.getByRole('menuitemradio', { name: 'English' }).click();
+  await expect(cells(page, 'Sn3').nth(3)).toHaveText('manuals/en/esc-controller.pdf');
+});
