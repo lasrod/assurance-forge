@@ -1217,7 +1217,8 @@ impl Core {
         }
         // Each proposal saying whether it is current against the case kept
         // (PP11).
-        let review = (!open.review.is_empty()).then(|| open.review.kept(open.case().document()));
+        let review =
+            (!open.review.is_empty()).then(|| open.review.kept(open.case().document(), written_at));
         let copy = checked_xmi(open.case().document()).ok().and_then(|xmi| {
             recovery::Envelope::new(name, &open.base, written_at, xmi, review).to_json()
         });
@@ -1642,6 +1643,9 @@ impl Core {
     /// It is kept, unless it was started in this opening and changes
     /// nothing.
     pub fn close_proposal(&mut self, at: f64) -> EditResult {
+        if self.open.is_none() {
+            return refused(NOTHING_OPEN);
+        }
         if !self.closed(at) {
             return refused(af_review::PROPOSAL_OPEN);
         }
@@ -1659,13 +1663,19 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
-        let open_here = self
-            .open
-            .as_ref()
-            .and_then(|open| open.proposed.as_ref())
-            .is_some_and(|proposed| proposed.id == id);
-        if open_here && self.closed(at) {
-            self.show(None);
+        let Some(open) = self.open.as_ref() else {
+            return refused(NOTHING_OPEN);
+        };
+        if let Some(proposed) = open.proposed.as_ref().filter(|proposed| proposed.id == id) {
+            // What the accept would refuse of the proposal open, refused
+            // before it is closed, so a refusal leaves it shown: open, it is
+            // undecided and current, since the case waits unchanged.
+            if open.session.document() == proposed.case.document() {
+                return refused(af_review::PROPOSAL_EMPTY);
+            }
+            if self.closed(at) {
+                self.show(None);
+            }
         }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
@@ -1680,7 +1690,8 @@ impl Core {
     }
 
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
-    /// proposal open is not rejected: it is closed first.
+    /// proposal open is refused (`AF-REVIEW-016`): the interface closes it
+    /// first.
     pub fn reject_proposal(
         &mut self,
         id: &str,
@@ -1775,6 +1786,18 @@ impl Core {
         }
         let mut removed = Vec::new();
         for id in changes.deleted_ids() {
+            // A line removed, its nodes kept: they changed.
+            for edge in case_view
+                .edges
+                .iter()
+                .filter(|edge| edge.relationship == id.as_str())
+            {
+                for end in [&edge.from, &edge.to] {
+                    if open.view.nodes.iter().any(|node| node.id == *end) {
+                        note(end.clone(), false);
+                    }
+                }
+            }
             match case_view.nodes.iter().find(|node| node.id == id.as_str()) {
                 Some(node) => removed.push(contract::ProblemElement {
                     id: node.id.clone(),

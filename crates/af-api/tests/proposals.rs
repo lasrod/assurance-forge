@@ -310,3 +310,69 @@ fn pp4_a_first_statement_on_a_node_the_case_has_is_a_change_not_an_addition() {
     assert_eq!(proposing.changed, vec![goal.clone()], "{proposing:?}");
     assert!(proposing.added.is_empty(), "{proposing:?}");
 }
+
+#[test]
+fn pp5_accepting_the_open_proposal_that_changes_nothing_leaves_it_shown() {
+    let mut core = opened(&sample());
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.set_text("G3", TextField::Statement, PROPOSED));
+    applied(&core.undo());
+    let revision = core.revision();
+    assert_eq!(
+        code(core.accept_proposal("P1", None, None, AT)),
+        "AF-REVIEW-017"
+    );
+    assert_eq!(
+        core.history().proposal.as_deref(),
+        Some("P1"),
+        "still shown"
+    );
+    assert_eq!(core.revision(), revision);
+}
+
+#[test]
+fn pp4_a_line_removed_changes_the_nodes_at_its_ends() {
+    let mut core = opened(&sample());
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.remove_line("I2", "G2", "G4", core.revision()));
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    assert!(
+        proposing.changed.contains(&"G2".to_owned()),
+        "{proposing:?}"
+    );
+    assert!(
+        proposing.changed.contains(&"G4".to_owned()),
+        "{proposing:?}"
+    );
+    assert!(
+        proposing.removed.is_empty(),
+        "no node removed: {proposing:?}"
+    );
+}
+
+#[test]
+fn pp11_a_proposal_started_and_unchanged_is_not_kept_and_the_open_ones_edit_is() {
+    let mut core = opened(&sample());
+    shown(core.start_proposal(None, None, AT));
+    assert!(!core.has_findings(), "nothing would be lost");
+    assert!(matches!(
+        core.recovery_copy("case.sacm.xmi", AT),
+        RecoveryCopy::Remove { .. }
+    ));
+    applied(&core.set_text("G3", TextField::Statement, PROPOSED));
+    assert!(core.has_findings());
+    // A crash never closes it: the copy says when it was edited.
+    let copy = match core.recovery_copy("case.sacm.xmi", AT + 5.0) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["review"]["proposals"][0]["editedAt"], AT + 5.0);
+}
+
+#[test]
+fn closing_with_nothing_open_says_nothing_is_open() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert_eq!(code(core.close_proposal(AT)), "AF-EDIT-007");
+}

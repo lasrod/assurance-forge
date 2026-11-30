@@ -349,15 +349,38 @@ impl Review {
         Ok(&self.proposals[index])
     }
 
-    /// This review as a recovery copy keeps it: each proposal saying
-    /// whether it is current against `case` (PP11).
+    /// This review as a recovery copy keeps it, at `at` (PP11): each
+    /// proposal saying whether it is current against `case`; the open one
+    /// as it stands, edited at `at` if its commands changed since it was
+    /// opened, since a crash never closes it; and a proposal started and
+    /// not yet changed left out, as its close would drop it.
     #[must_use]
-    pub fn kept(&self, case: &Document) -> Review {
+    pub fn kept(&self, case: &Document, at: f64) -> Review {
         let mut kept = self.clone();
+        kept.proposals.retain(|proposal| self.holds(proposal));
         for proposal in &mut kept.proposals {
             proposal.current = proposal.against.as_ref() == Some(case);
+            if self.open.as_deref() == Some(proposal.id.as_str())
+                && proposal.steps != self.opened_steps
+            {
+                proposal.edited_at = Some(at);
+            }
         }
         kept
+    }
+
+    /// The proposals that would be lost unkept: every one but a proposal
+    /// started in this opening that holds no command yet.
+    pub(crate) fn held(&self) -> impl Iterator<Item = &Proposal> {
+        self.proposals
+            .iter()
+            .filter(|proposal| self.holds(proposal))
+    }
+
+    fn holds(&self, proposal: &Proposal) -> bool {
+        !(self.started
+            && self.open.as_deref() == Some(proposal.id.as_str())
+            && proposal.steps.is_empty())
     }
 
     /// Refused with `code` while a proposal is open.

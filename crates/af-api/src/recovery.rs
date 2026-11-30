@@ -128,12 +128,22 @@ mod tests {
         if let Err(refusal) = review.start(&case, None, None, 1.0) {
             panic!("{refusal:?}");
         }
+        // One that holds a command: one started and unchanged is not kept.
+        let step = af_session::Step {
+            command: af_session::Command::Remove {
+                element: "G1".to_owned(),
+            },
+            created: Vec::new(),
+        };
+        if let Err(refusal) = review.record(vec![step]) {
+            panic!("{refusal:?}");
+        }
         let proposing = Envelope::new(
             "a.sacm",
             "sha256:00",
             1.5e12,
             "<x/>".to_owned(),
-            Some(review.kept(&case)),
+            Some(review.kept(&case, 1.0)),
         );
         let proposing_json = proposing.to_json().unwrap_or_default();
         assert!(proposing_json.contains("\"version\":3"), "{proposing_json}");

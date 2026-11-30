@@ -271,8 +271,10 @@ impl Review {
     }
 
     /// Whether it holds no finding and no proposal.
+    /// A proposal started and not yet changed is not counted: closed, it
+    /// is dropped, so nothing would be lost (PP8).
     pub fn is_empty(&self) -> bool {
-        self.findings.is_empty() && self.proposals.is_empty()
+        self.findings.is_empty() && self.held().next().is_none()
     }
 
     /// Goes up with every change to the findings or the proposals, or to

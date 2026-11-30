@@ -495,7 +495,7 @@ fn pp11_a_copy_keeps_which_proposals_were_current_and_ids_go_on() {
     set_statement(&mut case, "G1", "Changed.");
     let current = propose(&mut review, &case, "Detected sooner.");
 
-    let json = serde_json::to_string(&review.kept(case.document()))
+    let json = serde_json::to_string(&review.kept(case.document(), 9.0))
         .unwrap_or_else(|error| panic!("{error}"));
     let read: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
     let mut restored = Review::new();
