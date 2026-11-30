@@ -99,7 +99,6 @@ const TEXT_FIELDS: Record<TextField, MessageKey> = {
   statement: 'propertyStatement',
 };
 
-/** An `AF-RECOVER-*` code in words; another code as it is. */
 /** A field of Element Properties that an action leaves ready to type in. */
 type TypedField = 'name' | 'statement' | 'location';
 
@@ -110,6 +109,7 @@ function typeInto(field: TypedField) {
   input?.select();
 }
 
+/** An `AF-RECOVER-*` code in words; another code as it is. */
 function recoveryReason(code: string, t: T): string {
   return /^AF-RECOVER-00[1-4]$/.test(code) ? t(code as MessageKey) : code;
 }
@@ -246,6 +246,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
+    rows: evidence?.rows ?? [],
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
   };
   // Where the statements use its terms: Element Properties lists the

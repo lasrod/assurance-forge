@@ -269,3 +269,27 @@ test('in Japanese, the location changed is the Japanese one, the English kept', 
   await page.getByRole('menuitemradio', { name: 'English' }).click();
   await expect(cells(page, 'Sn3').nth(3)).toHaveText('manuals/en/esc-controller.pdf');
 });
+
+test('clearing one of two locations leaves the other, and the Resource cleared keeps its field', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn6');
+  await expect(location(page)).toHaveCount(2);
+  await location(page).first().fill('');
+  await location(page).first().press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(cells(page, 'Sn6').nth(3)).toHaveText('reviews/fta-esc.md');
+  // Both fields stay, each on its own Resource: leaving the first sends nothing for the second.
+  await expect(location(page)).toHaveCount(2);
+  await expect(location(page).nth(0)).toHaveValue('');
+  await expect(location(page).nth(1)).toHaveValue('reviews/fta-esc.md');
+  await location(page).nth(1).focus();
+  await page.locator('canvas.af-canvas').focus();
+  await expect(cells(page, 'Sn6').nth(3)).toHaveText('reviews/fta-esc.md');
+  expect(await revision(page)).toBe(2);
+  // Given again, into the Resource cleared, not a new one.
+  await location(page).nth(0).fill('safety/fta/esc-v2.fta');
+  await location(page).nth(0).press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(cells(page, 'Sn6').nth(3)).toHaveText('safety/fta/esc-v2.fta; reviews/fta-esc.md');
+  await expect(cells(page, 'Sn6').nth(2)).toHaveText('Resource “Fault tree”; Resource “Fault tree review”; standards.sacm.xmi#iso26262');
+});

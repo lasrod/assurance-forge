@@ -200,47 +200,66 @@ function TermsSection({
 export interface EvidenceShown {
   /** Null when the element selected is no Solution. */
   row: EvidenceRow | null;
+  /** Every row of the register: which others cite a Resource (EV8). */
+  rows: readonly EvidenceRow[];
   /** Sets the location in the Resource `resource`, or in a new one; answers what the core made of it. */
   onLocation: (evidence: string, resource: string | null, text: string) => Promise<TextOutcome>;
 }
 
 /** A location field: the Resource it is of (null for a first one, in a new Resource), its text, and the others citing it. */
-interface LocationField {
+export interface LocationField {
   resource: string | null;
   text: string;
   sharedWith: string[];
 }
 
 /**
- * The fields of a row's locations: one for each it has (EV6), each changed
- * in its own Resource; with none, one empty field, which writes to the
- * Resource the evidence cites first, or to a new one when it cites none
- * (EV7).
+ * The fields of a row's locations: one for each `Resource` it cites, in the
+ * order cited, with its location (EV6) or empty, each changed in its own
+ * `Resource`; with none cited, one empty field, which gives a new one (EV7).
+ * Under each, the identifiers of the other rows citing its `Resource` (EV8).
  */
-export function locationFields(row: EvidenceRow): LocationField[] {
-  if (row.locations.length > 0) return row.locations.map(({ resource, text, sharedWith }) => ({ resource, text, sharedWith }));
-  const cited = row.cites.find((each) => each.class === 'Resource');
-  return [{ resource: cited?.id ?? null, text: '', sharedWith: [] }];
+export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): LocationField[] {
+  const resources = [...new Set(row.cites.filter((cited) => cited.class === 'Resource').map((cited) => cited.id))];
+  if (resources.length === 0) return [{ resource: null, text: '', sharedWith: [] }];
+  return resources.map((resource) => ({
+    resource,
+    text: row.locations.find((location) => location.resource === resource)?.text ?? '',
+    sharedWith: rows
+      .filter((other) => other.id !== row.id && other.cites.some((cited) => cited.class === 'Resource' && cited.id === resource))
+      .map((other) => other.identifier),
+  }));
 }
 
 /**
- * The evidence a Solution is (EV10): each location, typed in full and never
- * opened (EV12), with the others whose location it is too (EV8); and what it
- * cites.
+ * The evidence a Solution is (EV10): a location for each `Resource` it
+ * cites, typed in full and never opened (EV12), with the others whose
+ * location it is too (EV8); and what it cites.
  */
-function EvidenceSection({ row, onLocation, t }: { row: EvidenceRow; onLocation: EvidenceShown['onLocation']; t: T }) {
-  const fields = locationFields(row);
+function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows: readonly EvidenceRow[]; onLocation: EvidenceShown['onLocation']; t: T }) {
+  const fields = locationFields(row, rows);
+  // Each field is keyed by its Resource, so a draft never moves to another
+  // Resource when one before it changes. The empty field of evidence that
+  // cites none is keyed "new", and so is the Resource it then makes, which
+  // was not cited before: the field stays, and keeps its focus.
+  const made = useRef<{ row: string; before: Set<string> } | null>(null);
+  if (made.current && made.current.row !== row.id) made.current = null;
+  const key = (field: LocationField) =>
+    field.resource === null || (made.current !== null && !made.current.before.has(field.resource)) ? 'new' : field.resource;
+  const commit = (field: LocationField) => (text: string) => {
+    if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))) };
+    return onLocation(row.id, field.resource, text);
+  };
   return (
     <Section title={t('sectionEvidence')}>
-      {/* Keyed by the evidence, so a draft never moves to another; each
-          field by its place, so a first location given keeps its focus. */}
+      {/* Keyed by the evidence, so a draft never moves to another. */}
       <div className="af-text-properties" key={row.id} data-testid="element-evidence">
         {fields.map((field, index) => (
-          <Fragment key={index}>
+          <Fragment key={key(field)}>
             <TextProperty
               label={fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation')}
               value={field.text}
-              onCommit={(text) => onLocation(row.id, field.resource, text)}
+              onCommit={commit(field)}
               hint={`${t('fieldHint')} ${t('locationHint')}`}
               mono
               data-testid="element-location"
@@ -359,7 +378,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} onLocation={evidence.onLocation} t={t} />}
+      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} t={t} />}
       {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
     </div>
   );

@@ -108,26 +108,25 @@ describe('a row with nothing in the sorted column goes last, though its cell say
   });
 });
 
-describe('the location fields of Element Properties (EV7, EV10)', () => {
-  it('has one for each location, else one that writes to the first Resource cited, else to a new one', async () => {
+describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
+  const resource = (id: string) => ({ id, class: 'Resource', name: null });
+  it('has one for each Resource cited, in order, located or not', async () => {
     const { locationFields } = await import('./ElementProperties');
-    const located = row('Sn6', {
-      locations: [
-        { resource: 'r1', text: 'a.fta', sharedWith: [] },
-        { resource: 'r2', text: 'b.md', sharedWith: ['Sn5'] },
-      ],
-    });
-    expect(locationFields(located).map((field) => [field.resource, field.text])).toEqual([
-      ['r1', 'a.fta'],
-      ['r2', 'b.md'],
+    // An Artifact is no place for a location; a Resource cited twice has one field.
+    const cites = [{ id: 'art', class: 'Artifact', name: 'Report' }, resource('r1'), resource('r2'), resource('r1')];
+    const sn6 = row('Sn6', { cites, locations: [{ resource: 'r2', text: 'b.md', sharedWith: ['Sn5'] }] });
+    const sn5 = row('Sn5', { cites: [resource('r2')] });
+    expect(locationFields(sn6, [sn6, sn5])).toEqual([
+      { resource: 'r1', text: '', sharedWith: [] },
+      { resource: 'r2', text: 'b.md', sharedWith: ['Sn5'] },
     ]);
-    // Several cited, none with a location: the first Resource, not an Artifact before it.
-    const cites = [
-      { id: 'art', class: 'Artifact', name: 'Report' },
-      { id: 'r1', class: 'Resource', name: null },
-      { id: 'r2', class: 'Resource', name: null },
-    ];
-    expect(locationFields(row('Sn6', { cites }))).toEqual([{ resource: 'r1', text: '', sharedWith: [] }]);
-    expect(locationFields(row('Sn7'))).toEqual([{ resource: null, text: '', sharedWith: [] }]);
+  });
+
+  it('names the others citing a Resource, located or not, and gives a new one where none is cited', async () => {
+    const { locationFields } = await import('./ElementProperties');
+    const sn4 = row('Sn4', { cites: [resource('shared')] });
+    const sn5 = row('Sn5', { cites: [resource('shared')] });
+    expect(locationFields(sn4, [sn4, sn5])[0].sharedWith).toEqual(['Sn5']);
+    expect(locationFields(row('Sn7'), [])).toEqual([{ resource: null, text: '', sharedWith: [] }]);
   });
 });
