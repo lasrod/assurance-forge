@@ -5,7 +5,7 @@ import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Problem, Removal, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
-import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
+import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
@@ -15,6 +15,7 @@ import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { RecoveryDialog } from './RecoveryDialog';
 import { LosingDialog, UnsavedDialog } from './UnsavedDialog';
+import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './ProposalBanner';
 import {
   AnchoredTooltip,
   Button,
@@ -49,7 +50,7 @@ import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { ReviewPanel, type ReviewActions } from './ReviewPanel';
@@ -196,8 +197,11 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('undone') };
     case 'redone':
       return { text: t('redone') };
-    case 'editRefused':
-      return { text: t('editRefused', { reason: refusalText(state.code, state.about, t) }), tone: 'error' };
+    case 'editRefused': {
+      // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
+      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t);
+      return { text: t('editRefused', { reason }), tone: 'error' };
+    }
     case 'saved':
       return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
     case 'saveRefused': {
@@ -208,6 +212,14 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('restored') };
     case 'findingsRestored':
       return { text: t('findingsRestored') };
+    case 'proposalShown':
+      return { text: t('proposalShownStatus', { id: state.id }) };
+    case 'proposalClosed':
+      return { text: t('proposalClosedStatus', { id: state.id }) };
+    case 'proposalAccepted':
+      return { text: t('proposalAcceptedStatus', { id: state.id }) };
+    case 'proposalRejected':
+      return { text: t('proposalRejectedStatus', { id: state.id }) };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -327,7 +339,48 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     confirm: (id) => answered((on) => on.confirmFinding(id)),
     remove: (id) => answered((on) => on.removeFinding(id)),
     openGuideline: (id, role) => openGuideline(id, role),
+    // Set below, with the proposal open.
+    propose: null,
   };
+  // The proposal open (milestone 4, step 2): every view is of the case as
+  // it leaves it, and every edit goes into it (PP3). What it adds and
+  // changes is marked on the diagram of the revision it was read at (PP4).
+  const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
+  const proposing = useProposing(core, diagram);
+  const proposedMarks = useMemo<ProposedMarks | null>(() => {
+    if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
+    return { added: new Set(proposing.added), changed: new Set(proposing.changed) };
+  }, [proposing, diagram]);
+  // Accept… or Reject… asked of a proposal.
+  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' } | null>(null);
+  useEffect(() => {
+    setDeciding(null);
+  }, [opened]);
+  const proposal = doc.proposal;
+  /** Starts a proposal, answering `finding` if given, with `node` selected. */
+  const startProposal = (finding: string | null, node: string | null) => {
+    if (node) setSelected(node);
+    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit);
+  };
+  const closeProposal = (id: string) => void proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
+  const acceptProposal = (id: string, resolve: boolean) => {
+    setDeciding(null);
+    const note = resolve ? t('proposalResolvedNote', { id }) : null;
+    void proposal((on) => on.acceptProposal(id, note, named, Date.now()), { kind: 'proposalAccepted', id }, followEdit);
+  };
+  const rejectProposal = async (id: string, note: string) => {
+    setDeciding(null);
+    // The proposal open is closed first: the core does not reject it open.
+    if (proposalOpen === id) await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalRejected', id }, followEdit);
+    await doc.changeReview((on) => on.rejectProposal(id, named, note.trim() === '' ? null : note, Date.now()));
+  };
+  /** The open finding a proposal answers, which accepting it may resolve. */
+  const answeredOpen = (id: string): string | null => {
+    const answers = review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : null);
+    const finding = answers ? review?.findings.find((each) => each.id === answers) : undefined;
+    return finding && finding.status.status === 'open' ? finding.id : null;
+  };
+  reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
   // A finding opened from the Problems panel: chosen in the Review tab.
   const [reviewReveal, setReviewReveal] = useState<string | null>(null);
   const forgetReviewReveal = useCallback(() => setReviewReveal(null), []);
@@ -1385,6 +1438,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               // the canvas would cover the places to choose from.
               <div className="af-centre-header">
                 <ZoomBar t={t} scale={viewport?.scale ?? null} onZoomBy={zoomBy} onFit={fitAll} step={ZOOM_STEP} />
+                {proposalOpen && (
+                  <ProposalBanner
+                    id={proposalOpen}
+                    proposing={proposing && proposing.id === proposalOpen ? proposing : null}
+                    language={language}
+                    t={t}
+                    onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
+                    onReject={() => setDeciding({ id: proposalOpen, how: 'reject' })}
+                    onClose={() => closeProposal(proposalOpen)}
+                  />
+                )}
                 {moving && !moving.dragged && (
                   <div className="af-move-banner" role="status">
                     <span className="af-move-prompt">{t('movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}</span>
@@ -1456,7 +1520,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onUndeveloped={setUndeveloped}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
-                      guidelines={{ catalogue: guidelines, onOpen: openGuideline, candidates: selectedCandidates, findings: selectedFindings, onFile: startFiling }}
+                      guidelines={{
+                        catalogue: guidelines,
+                        onOpen: openGuideline,
+                        candidates: selectedCandidates,
+                        findings: selectedFindings,
+                        onFile: startFiling,
+                        onPropose: proposalOpen || !selectedElement ? null : () => startProposal(null, selectedElement.id),
+                      }}
                       language={language}
                     />
                   ),
@@ -1636,6 +1707,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onTermHover={pointTerm}
               onTermClick={clickTerm}
               problems={problemMarks}
+              proposed={proposalOpen ? proposedMarks : null}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
             />
@@ -1768,6 +1840,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 if (saved) then?.();
               });
             }}
+          />
+        )}
+        {hasFile && deciding?.how === 'accept' && (
+          <AcceptProposalDialog
+            key={deciding.id}
+            id={deciding.id}
+            finding={answeredOpen(deciding.id)}
+            open
+            t={t}
+            onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
+            onCancel={() => setDeciding(null)}
+          />
+        )}
+        {hasFile && deciding?.how === 'reject' && (
+          <RejectProposalDialog
+            key={deciding.id}
+            id={deciding.id}
+            open
+            t={t}
+            onReject={(note) => void rejectProposal(deciding.id, note)}
+            onCancel={() => setDeciding(null)}
           />
         )}
         {hasFile && (

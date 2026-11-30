@@ -65,6 +65,9 @@
     --af-diagram-on-error: #ffffff;
     --af-diagram-warning: var(--datum-status-warning);
     --af-diagram-on-warning: #ffffff;
+    /* What a proposal adds and changes (PP4): the status colour for
+       information, not the selection's. */
+    --af-diagram-proposed: var(--datum-status-info);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -191,6 +194,22 @@
     align-items: center;
     gap: var(--datum-space-8);
     min-inline-size: 0;
+  }
+
+  /* The proposal open (PP8): it says the case shown is the proposal's, so
+     it carries the proposal's colour, as its marks on the diagram do. */
+  .af-proposal-banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--datum-space-8);
+    min-inline-size: 0;
+    padding-inline-start: var(--datum-space-8);
+    border-inline-start: 3px solid var(--af-diagram-proposed);
+  }
+
+  .af-proposal-name {
+    font-weight: 600;
   }
 
   .af-move-prompt {

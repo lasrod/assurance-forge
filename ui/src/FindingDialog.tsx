@@ -50,6 +50,20 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedNoProblem');
     case 'AF-REVIEW-009':
       return t('reviewRefusedFinding');
+    case 'AF-REVIEW-012':
+      return t('reviewRefusedProposal');
+    case 'AF-REVIEW-013':
+      return t('reviewRefusedStale');
+    case 'AF-REVIEW-014':
+      return t('reviewRefusedNotMade');
+    case 'AF-REVIEW-015':
+      return t('reviewRefusedDecided');
+    case 'AF-REVIEW-016':
+      return t('reviewRefusedOpen');
+    case 'AF-REVIEW-017':
+      return t('reviewRefusedEmpty');
+    case 'AF-REVIEW-018':
+      return t('reviewRefusedProposing');
     case 'AF-REVIEW-011':
       return t('reviewNotAnswered');
     default:

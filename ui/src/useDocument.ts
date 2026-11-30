@@ -39,6 +39,7 @@ import type {
   GlossaryUses,
   TermField,
   TextStyle,
+  Proposing,
   Review,
   ReviewResult,
 } from './core/Core';
@@ -108,6 +109,11 @@ export type DocumentState =
   | { kind: 'saveRefused'; code: string }
   | { kind: 'restored' }
   | { kind: 'findingsRestored' }
+  /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
+  | { kind: 'proposalShown'; id: string }
+  | { kind: 'proposalClosed'; id: string }
+  | { kind: 'proposalAccepted'; id: string }
+  | { kind: 'proposalRejected'; id: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
@@ -472,7 +478,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const runEdit = useCallback(
     async (
       run: (on: Core) => Promise<EditResult>,
-      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | 'location' | TextField,
+      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | 'location' | 'proposal' | TextField,
       anchor: string | null,
       about: NodeKind | null,
       onShown: EditShown,
@@ -555,7 +561,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         );
       }
       if (said) setState(said);
-      else if (what === 'add') {
+      else if (what === 'proposal') {
+        if (result.result === 'shown' && result.proposal) setState({ kind: 'proposalShown', id: result.proposal });
+      } else if (what === 'add') {
         if (details) setState({ kind: 'added', added: details.kind, identifier: details.identifier });
       } else if (what === 'challenge') {
         if (details) setState({ kind: 'challenged', added: details.kind, identifier: details.identifier });
@@ -608,6 +616,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const redo = useCallback((onShown: EditShown) => track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
   /** Whether undos or redos are still on their way. */
   const editsPending = useCallback(() => editing.current > 0, []);
+  /**
+   * A proposal started, opened, closed, accepted or removed (milestone 4,
+   * step 2): another case is shown, or the case changed, and everything is
+   * read again as after an edit (PP3). `said` is the status it leaves.
+   */
+  const proposal = useCallback(
+    (run: (on: Core) => Promise<EditResult>, said: DocumentState | undefined, onShown: EditShown) =>
+      edit(run, 'proposal', null, null, onShown, said),
+    [edit],
+  );
   /**
    * Adds an element of `kind` under `parent` (null: at the top level), from
    * the add menu of `revision`; the core refuses it if that is not current.
@@ -1302,6 +1320,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     undo,
     redo,
     editsPending,
+    proposal,
     save,
     recovery,
     restoreRecovery,
@@ -1410,6 +1429,14 @@ export function useTermUses(core: Core | null, diagram: DiagramAt | null) {
 }
 
 /** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */
+/**
+ * The proposal open and what it adds, changes and removes (PP4), read at
+ * each revision; null when none is open.
+ */
+export function useProposing(core: Core | null, diagram: DiagramAt | null) {
+  return useRead<Proposing>(core, diagram, (at) => at.proposing());
+}
+
 export function useEvidence(core: Core | null, diagram: DiagramAt | null) {
   return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence());
 }

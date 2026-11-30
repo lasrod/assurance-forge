@@ -35,6 +35,8 @@ export interface Palette {
   onError: string;
   warning: string;
   onWarning: string;
+  /** What the proposal open adds and changes (PP4): its outline and lines. */
+  proposed: string;
 }
 
 /**
@@ -55,7 +57,22 @@ export interface Marks {
   terms?: { hovered: { node: string; occurrence: number } | null } | null;
   /** The nodes with an error or a warning, each with its worst (PL4). */
   problems?: ReadonlyMap<string, ProblemMarkSeverity> | null;
+  /**
+   * What the proposal open adds and changes (PP4): nodes by SACM id, lines
+   * by relationship id. An added node is outlined whole, a changed one in
+   * dashes, so they are told apart without the colour; an added line is
+   * drawn in the proposal's colour.
+   */
+  proposed?: ProposedMarks | null;
 }
+
+export interface ProposedMarks {
+  added: ReadonlySet<string>;
+  changed: ReadonlySet<string>;
+}
+
+/** How far outside its shape a proposed node's outline is, in CSS px, whatever the zoom. */
+const PROPOSED_GAP = 5;
 
 /** What a node's problem mark shows: its worst problem's severity (PL4). */
 export type ProblemMarkSeverity = 'error' | 'warning';
@@ -450,9 +467,38 @@ export function draw(
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
+  if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
   return drawn;
+}
+
+/**
+ * What the proposal open adds and changes (PP4): an outline a few pixels
+ * outside each node's shape, whole for an added node and dashed for a
+ * changed one, in the proposal's colour.
+ */
+function drawProposedMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  palette: Palette,
+  proposed: ProposedMarks,
+  scale: number,
+  visible: Rect,
+) {
+  context.save();
+  context.strokeStyle = palette.proposed;
+  context.lineWidth = 2 / scale;
+  const gap = PROPOSED_GAP / scale;
+  for (const node of diagram.nodes) {
+    const added = proposed.added.has(node.id);
+    if (!added && !proposed.changed.has(node.id)) continue;
+    if (!overlaps(node.bounds, visible)) continue;
+    const { rect } = node.shape;
+    context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
+    context.strokeRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2);
+  }
+  context.restore();
 }
 
 /**
@@ -625,9 +671,14 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
   // one under the pointer, where it would be dropped, the more.
   const place = marks.move?.lines?.has(edgeKey(edge)) === true;
   const selected = marks.selected === edgeKey(edge) || place;
-  const stroke = selected ? palette.selectedLine : palette.line;
+  // A line the proposal open adds (PP4). One of a relationship it changes
+  // is not marked: a relationship whose one source is removed would mark
+  // every other line of it, which did not change.
+  const proposed = marks.proposed?.added.has(edge.relationship) === true;
+  const stroke = selected ? palette.selectedLine : proposed ? palette.proposed : palette.line;
   context.strokeStyle = stroke;
-  const width = place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
+  const width =
+    place && hovered ? EDGE_WIDTH.dropOn : selected || proposed ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
   context.lineWidth = width / scale;
   context.lineCap = edge.line === 'dotted' ? 'round' : 'butt';
   context.setLineDash(DASHES[edge.line].map((length) => length / scale));

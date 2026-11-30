@@ -299,6 +299,12 @@ export interface GuidelinesShown {
   onOpen: (id: string, role: string) => void;
   /** File a finding on the node, with these guidelines and this problem to start from. */
   onFile: (guidelines: string[], problem: string) => void;
+  /**
+   * Start a proposal with the node selected (milestone 4, step 2); null
+   * while one is open, when findings wait too: they are filed on the case
+   * (PP8).
+   */
+  onPropose: (() => void) | null;
 }
 
 /**
@@ -372,7 +378,7 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                       </>
                     )}
                     {wordProblem(candidate, language)}{' '}
-                    {candidate.requirement && profile.guidelineIds.includes(candidate.requirement) && (
+                    {guidelines.onPropose && candidate.requirement && profile.guidelineIds.includes(candidate.requirement) && (
                       <Button variant="ghost" data-testid="element-candidate-file" onClick={() => guidelines.onFile([candidate.requirement ?? ''], wordProblem(candidate, language))}>
                         {t('reviewFileAsFinding')}
                       </Button>
@@ -389,11 +395,20 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                 ))}
             </div>
           )}
-          <div className="af-element-actions">
-            <Button data-testid="element-review-file" onClick={() => guidelines.onFile([], '')}>
-              {t('reviewFileFinding')}
-            </Button>
-          </div>
+          {guidelines.onPropose ? (
+            <div className="af-element-actions">
+              <Button data-testid="element-review-file" onClick={() => guidelines.onFile([], '')}>
+                {t('reviewFileFinding')}
+              </Button>
+              <Button data-testid="element-review-propose" onClick={() => guidelines.onPropose?.()}>
+                {t('proposalPropose')}
+              </Button>
+            </div>
+          ) : (
+            <p className="datum-meta" data-testid="element-review-proposing">
+              {t('proposalFindingsWait')}
+            </p>
+          )}
         </>
       )}
       <p className="datum-meta" lang={language}>

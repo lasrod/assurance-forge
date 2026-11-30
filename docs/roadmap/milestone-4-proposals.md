@@ -152,7 +152,7 @@ time.
       accept, reject, remove, Make again, findings refused while a proposal
       is open, the envelope's version 3 read and written, the wasm and
       desktop calls, the bindings.
-- [ ] **G3.** Making and deciding a proposal (PP5, PP8 to PP10): the
+- [x] **G3.** Making and deciding a proposal (PP5, PP8 to PP10): the
       banner, the marks on the canvas, Propose a change… from a finding,
       a node and the Review tab, the accept dialog resolving the finding, the
       reject note, Undo inside a proposal; browser tests in both languages.
