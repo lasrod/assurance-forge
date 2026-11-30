@@ -16,7 +16,7 @@ fn catalogue() -> &'static af_sccg::Catalogue {
 }
 
 #[test]
-fn sg1_the_built_in_catalogue_is_sccg_0_10_0() {
+fn sg1_the_built_in_catalogue_is_sccg_0_11_0() {
     let catalogue = catalogue();
     assert_eq!(
         (

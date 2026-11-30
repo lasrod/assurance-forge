@@ -58,7 +58,7 @@ guideline ids.
 
 ## What SCCG says a tool does
 
-Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
+Read on 30 November 2026 from SCCG 0.10.0, and checked against 0.11.0, whose only change is AR.2's pre-check (SG1) (`tool-integration.md`, `docs/`,
 `schemas/`, and `dist/sccg.full.json`):
 
 - **One file.** `dist/sccg.full.json` is sufficient on its own and carries

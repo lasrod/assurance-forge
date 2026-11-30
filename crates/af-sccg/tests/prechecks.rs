@@ -164,3 +164,39 @@ fn a_name_that_is_the_identifier_is_not_read_for_markers() {
     );
     assert_eq!(candidates(&document), []);
 }
+
+#[test]
+fn evidence_beside_a_sub_claim_does_not_silence_ar2() {
+    // SCCG 0.11.0 (V15): G1 is supported by the sub-claims G2 and G3 and by
+    // the Solution Sn1 directly, with no strategy between, so AR.2 fires on
+    // it. G2, supported by evidence alone, does not fire.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G2"><name content="E2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G1"><name content="I2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found: Vec<(String, String)> = candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == "check-explicit-strategy")
+        .collect();
+    assert!(
+        found.contains(&("check-explicit-strategy".to_owned(), "G1".to_owned())),
+        "{found:?}"
+    );
+    assert!(
+        !found.contains(&("check-explicit-strategy".to_owned(), "G2".to_owned())),
+        "{found:?}"
+    );
+}
