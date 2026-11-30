@@ -1376,6 +1376,12 @@ pub enum ProblemSource {
     Read,
     /// What the diagram does not draw, or draws neutral.
     Diagram,
+    /// The evidence register's (AF-REG-001 to 003).
+    Evidence,
+    /// The glossary's, in a case with one (AF-GLOS-001 to 003).
+    Glossary,
+    /// The CSE register's (AF-REG-004), only while the user has its tab on.
+    Cse,
 }
 
 /// The TypeScript declarations of every type above, in one module, as

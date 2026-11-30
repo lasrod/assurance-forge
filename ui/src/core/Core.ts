@@ -330,6 +330,12 @@ export interface Core {
   readonly closeGuard: { listen(ask: () => void): Promise<() => void>; quit(): Promise<void> } | null;
   /** A BCP 47 tag such as `en` or `ja`: the node text follows it. */
   setLanguage(language: string): Promise<void>;
+  /**
+   * Whether the problem list holds the CSE register's problems: while the
+   * user has the Claims and evidence tab on (PL2). The list of the revision
+   * is made again; read it with `problems`.
+   */
+  setCseProblems(on: boolean): Promise<void>;
   /** The diagram's text sizes in CSS px, from DATUM's type tokens. */
   setStyle(style: TextStyle): Promise<void>;
   /** Frees what the core holds. It is not used after. */

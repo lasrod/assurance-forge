@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_clean">
+  <name content="Clean" />
+  <!-- One undeveloped Goal: nothing is wrong and nothing is missing. -->
+  <argumentPackage xmi:id="pkg_clean">
+    <name content="Argument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1" assertionDeclaration="needsSupport">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The system is acceptably safe." /></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

@@ -32,8 +32,8 @@ export function ProblemsPanel({
   problems: Problems | null;
   language: Language;
   t: T;
-  /** Select the element with this SACM id and bring it into view. */
-  onShow: (id: string) => void;
+  /** Show the element with this SACM id, the first `problem` names. */
+  onShow: (id: string, problem: Problem) => void;
   /** Make the repair a problem of `revision` offers. */
   /**
    * Make the repair a problem of `revision` offers. It answers when it is
@@ -117,8 +117,9 @@ export function ProblemsPanel({
       value={value}
       onChange={(row) => {
         setChosen({ revision: problems.revision, row });
-        const first = problems.problems[Number(row)]?.elements[0];
-        if (first) onShow(first.id);
+        const problem = problems.problems[Number(row)];
+        const first = problem?.elements[0];
+        if (problem && first) onShow(first.id, problem);
       }}
     />
     </>

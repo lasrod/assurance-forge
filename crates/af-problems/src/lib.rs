@@ -1,12 +1,17 @@
 //! The problem list.
 //!
-//! Four sources make one list (plan decision P1,
-//! `docs/roadmap/milestone-1-problems.md`):
+//! Seven sources make one list (plan decision P1,
+//! `docs/roadmap/milestone-1-problems.md`, and PL1 of
+//! `docs/roadmap/milestone-3-problems.md`):
 //!
 //! - **Read**: what libSACM's strict read reported, about the file as read;
 //! - **SACM**: what libSACM's validation finds in the document;
 //! - **GSN**: where the argument breaks GSN's rules (`af_gsn::wellformed`);
-//! - **Diagram**: what the GSN view does not draw, or draws neutral.
+//! - **Diagram**: what the GSN view does not draw, or draws neutral;
+//! - **Evidence**: the evidence register's (`af_registers::problems`);
+//! - **Glossary**: the glossary's, in a case with one (`af_terms::problems`);
+//! - **Claims and evidence**: the CSE register's, only while the user has
+//!   its tab on (PL2, [`Options`]).
 //!
 //! Each problem is a code with its arguments and the SACM ids it is about;
 //! the frontend words it (P5). The list is ordered by severity, then by
@@ -38,6 +43,18 @@ pub enum Source {
     Sacm,
     Read,
     Diagram,
+    Evidence,
+    Glossary,
+    Cse,
+}
+
+/// What the list holds besides what every case is checked for: a setting
+/// of the session, never of the file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// The CSE register's problems: only while the user has its tab on
+    /// (CS11, PL2).
+    pub cse: bool,
 }
 
 /// A value a problem's words take.
@@ -73,16 +90,49 @@ pub struct Problem {
 }
 
 /// The list: `read`, what libSACM reported reading the file; the validation
-/// of `document`; the GSN checks of `view`, the view of `document`; and
-/// what `view` does not draw.
-pub fn problems(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Problem> {
+/// of `document`; the GSN checks of `view`, the view of `document`; what
+/// `view` does not draw; the evidence register's and the glossary's; and the
+/// CSE register's when `options` asks for it.
+pub fn problems(
+    read: &[Diagnostic],
+    document: &Document,
+    view: &View,
+    options: Options,
+) -> Vec<Problem> {
     let validation = sacm::validation::validate(document);
+    let nodes: Vec<af_terms::problems::Node<'_>> = view
+        .nodes
+        .iter()
+        .map(|node| af_terms::problems::Node {
+            id: &node.id,
+            identifier: &node.identifier,
+        })
+        .collect();
+    let cse = if options.cse {
+        af_registers::problems::cse(view)
+    } else {
+        Vec::new()
+    };
     let mut list: Vec<Problem> = wellformed::check(document, view)
         .into_iter()
         .map(gsn)
         .chain(validation.iter().map(|d| diagnostic(Source::Sacm, d)))
         .chain(read.iter().map(|d| diagnostic(Source::Read, d)))
         .chain(diagram(view))
+        .chain(
+            af_registers::problems::evidence(document, view)
+                .into_iter()
+                .map(|finding| register(document, Source::Evidence, finding)),
+        )
+        .chain(
+            af_terms::problems::problems(document, &nodes)
+                .into_iter()
+                .map(glossary),
+        )
+        .chain(
+            cse.into_iter()
+                .map(|finding| register(document, Source::Cse, finding)),
+        )
         .collect();
     // Stable: within a severity and source, the order found.
     list.sort_by_key(|problem| (problem.severity, problem.source));
@@ -153,6 +203,60 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
         relationship: None,
         line: location.map(|location| location.line()),
         column: location.map(|location| location.column()),
+    }
+}
+
+/// A finding of a register (PL3): a warning or information, about one
+/// element. An element the diagram does not draw, a `Resource`, is named by
+/// its name (T2) as `name`, when it has one.
+fn register(
+    document: &Document,
+    source: Source,
+    finding: af_registers::problems::Finding,
+) -> Problem {
+    let name = (finding.rule == af_registers::problems::Rule::ResourceUncited)
+        .then(|| document.get(&finding.element))
+        .flatten()
+        .and_then(|element| element.name())
+        .and_then(|name| name.content())
+        .filter(|name| !name.is_empty())
+        .map(|name| ("name".to_owned(), Value::Text(name.to_owned())));
+    Problem {
+        source,
+        severity: if finding.rule.is_warning() {
+            Severity::Warning
+        } else {
+            Severity::Info
+        },
+        code: finding.rule.code().to_owned(),
+        requirement: None,
+        template: None,
+        arguments: name.into_iter().collect(),
+        elements: vec![finding.element],
+        relationship: None,
+        line: None,
+        column: None,
+    }
+}
+
+/// A finding of the glossary (PL3): a warning or information, with the text
+/// it names (a term's text or label, or an acronym) as `text`.
+fn glossary(finding: af_terms::problems::Finding) -> Problem {
+    Problem {
+        source: Source::Glossary,
+        severity: if finding.rule.is_warning() {
+            Severity::Warning
+        } else {
+            Severity::Info
+        },
+        code: finding.rule.code().to_owned(),
+        requirement: None,
+        template: None,
+        arguments: vec![("text".to_owned(), Value::Text(finding.text))],
+        elements: finding.elements,
+        relationship: None,
+        line: None,
+        column: None,
     }
 }
 

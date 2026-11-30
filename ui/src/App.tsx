@@ -3,7 +3,7 @@ import { DiagramCanvas, ZOOM_STEP, type TermPointed } from './canvas/DiagramCanv
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Removal, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Problem, Removal, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
 import { boundsOf, edgeKey, findEdge } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
@@ -256,6 +256,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [optional, setOptional] = useState<Optional>(loadOptional);
   const cse = useCse(core, diagram, optional.cse);
   const [cseSort, setCseSort] = useState<TableSort | null>(null);
+  // Its problems are listed only while it is on (PL2): the core is told
+  // when it starts and whenever the user turns the tab on or off.
+  const { setCseProblems } = doc;
+  useEffect(() => setCseProblems(optional.cse), [setCseProblems, optional.cse]);
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const termUses = useTermUses(core, diagram);
@@ -954,6 +958,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setGlossaryReveal({ term, focus: from.focus });
     workspace.current?.showView('glossary');
   };
+  // A problem chosen (PL13): a term's opens it in the Glossary tab, as a
+  // term on the canvas does; a Resource is drawn nowhere yet, so nothing is
+  // selected; any other is shown on the diagram (P7).
+  const showProblem = (id: string, problem: Problem) => {
+    if (problem.code === 'AF-GLOS-001' || problem.code === 'AF-GLOS-002') openTerm(id, { focus: false });
+    else if (problem.code !== 'AF-REG-003') showNode(id);
+  };
   const termKey = (pointed: TermPointed) => `${pointed.node}:${pointed.occurrence}`;
   const pointTerm = (pointed: TermPointed | null) => {
     if (pointed && termClicked.current === termKey(pointed)) return;
@@ -1283,7 +1294,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       problems={doc.problems}
                       language={language}
                       t={t}
-                      onShow={showNode}
+                      onShow={showProblem}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question

@@ -895,4 +895,4 @@ identifier: string | null, kind: NodeKind | null, };
 
 export type ProblemSeverity = "error" | "warning" | "info";
 
-export type ProblemSource = "gsn" | "sacm" | "read" | "diagram";
+export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "cse";
