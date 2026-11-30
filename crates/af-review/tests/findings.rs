@@ -518,3 +518,131 @@ fn resolve_reopen_and_remove_and_ids_are_never_given_twice() {
     let next = file(&mut restored, &held, "G1", &pass[..1]).map(|finding| finding.id);
     assert_eq!(next, Ok("F4".to_owned()));
 }
+
+#[test]
+fn a_restore_goes_up_from_the_revision_it_replaces_and_gives_no_id_twice() {
+    let held = Held::new(parse(CASE));
+    let pass = guidelines_of("claim_review", Some(0));
+    let mut written = Review::new();
+    for _ in 0..3 {
+        file(&mut written, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    // A copy whose last id says less than the ids it holds.
+    let json = serde_json::to_string(&written).unwrap_or_else(|error| panic!("{error}"));
+    assert!(json.contains("\"last\":3"), "{json}");
+    let kept: Review = serde_json::from_str(&json.replace("\"last\":3", "\"last\":1"))
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    // Into a review of its own: the next id is above every id it holds.
+    let mut fresh = Review::new();
+    fresh.restore(kept.clone());
+    let next = file(&mut fresh, &held, "G1", &pass[..1]).map(|finding| finding.id);
+    assert_eq!(next, Ok("F4".to_owned()));
+
+    // In place of a review at revision 5: the revision goes on from there.
+    let mut review = Review::new();
+    for _ in 0..5 {
+        file(&mut review, &held, "G2", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    review.restore(kept);
+    assert_eq!(review.revision(), 6);
+    assert_eq!(review.findings().len(), 3);
+}
+
+#[test]
+fn new_guidelines_are_cited_from_the_catalogue_built_in() {
+    let held = Held::new(parse(CASE));
+    let pass = guidelines_of("claim_review", Some(0));
+    let mut written = Review::new();
+    file(&mut written, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // Written by a build with another catalogue.
+    let json = serde_json::to_string(&written).unwrap_or_else(|error| panic!("{error}"));
+    let older = json.replace(
+        &format!("\"sccgVersion\":\"{}\"", catalogue().sccg_version),
+        "\"sccgVersion\":\"0.9.0\"",
+    );
+    assert_ne!(older, json, "setup");
+    let mut review = Review::new();
+    review.restore(serde_json::from_str(&older).unwrap_or_else(|error| panic!("{error}")));
+    // Its texts alone: the version it was cited from stays.
+    let words = review
+        .edit(held.case(), "F1", content(&pass[..1], "Reworded."), 2.0)
+        .cloned();
+    assert_eq!(
+        words.map(|finding| finding.sccg_version),
+        Ok("0.9.0".to_owned())
+    );
+    // Other guidelines: cited from this catalogue.
+    let cited = review
+        .edit(held.case(), "F1", content(&pass[..2], "Reworded."), 3.0)
+        .cloned();
+    assert_eq!(
+        cited.map(|finding| finding.sccg_version),
+        Ok(catalogue().sccg_version.clone())
+    );
+}
+
+#[test]
+fn the_revision_goes_up_only_on_a_change() {
+    let held = Held::new(parse(CASE));
+    let pass = guidelines_of("claim_review", Some(0));
+    let mut review = Review::new();
+    file(&mut review, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(review.confirm(held.case(), "F1").is_ok());
+    assert_eq!(review.revision(), 1, "still applies to a current finding");
+    assert!(review.resolve("F1", Some("Bo"), None, 2.0).is_ok());
+    assert!(review.resolve("F1", Some("Bo"), None, 3.0).is_ok());
+    assert_eq!(review.revision(), 2, "resolved again the same");
+    assert!(review.resolve("F1", Some("Bo"), Some("Done."), 4.0).is_ok());
+    assert_eq!(review.revision(), 3, "resolved again with a note");
+}
+
+#[test]
+fn a_guideline_out_of_the_profile_or_in_another_pass_is_stale() {
+    // A review another build wrote: its catalogue placed the guidelines
+    // otherwise.
+    let held = Held::new(parse(CASE));
+    let pass = guidelines_of("claim_review", Some(0));
+    let mut written = Review::new();
+    let filed =
+        file(&mut written, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let json = serde_json::to_string(&written).unwrap_or_else(|error| panic!("{error}"));
+
+    let outside = guidelines_of("evidence_review", None)
+        .into_iter()
+        .find(|id| !guidelines_of("claim_review", None).contains(id))
+        .unwrap_or_default();
+    let mut review = Review::new();
+    review.restore(
+        serde_json::from_str(&json.replace(&format!("\"{}\"", pass[0]), &format!("\"{outside}\"")))
+            .unwrap_or_else(|error| panic!("{error}")),
+    );
+    let finding = review
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    assert_eq!(
+        review.state(held.case(), &finding),
+        State::Stale(vec![Change::Profile { id: outside }])
+    );
+
+    let was = filed.pass.clone().unwrap_or_default();
+    let mut review = Review::new();
+    review.restore(
+        serde_json::from_str(
+            &json.replace(&format!("\"pass\":\"{was}\""), "\"pass\":\"elsewhere\""),
+        )
+        .unwrap_or_else(|error| panic!("{error}")),
+    );
+    let finding = review
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    assert_eq!(
+        review.state(held.case(), &finding),
+        State::Stale(vec![Change::Pass])
+    );
+    // Still applies: filed in the pass that carries it now.
+    let confirmed = review.confirm(held.case(), "F1").cloned();
+    assert_eq!(confirmed.map(|finding| finding.pass), Ok(Some(was)));
+}

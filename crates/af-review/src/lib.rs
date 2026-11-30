@@ -191,6 +191,11 @@ pub enum Change {
         id: String,
         replaced_by: Vec<String>,
     },
+    /// A guideline it cites is published, but not in the profile of the
+    /// node's role.
+    Profile { id: String },
+    /// Its guidelines are in another pass of the profile now, or in several.
+    Pass,
 }
 
 /// A finding against the case as it is (FI4).
@@ -212,6 +217,7 @@ pub struct Review {
     /// The number of the last id given: the next is one more, so an id is
     /// never given twice, also after a review is restored.
     last: u32,
+    /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,
 }
@@ -238,6 +244,22 @@ impl Review {
     /// Goes up with every change to the findings, and only then.
     pub fn revision(&self) -> u32 {
         self.revision
+    }
+
+    /// Takes the findings of `kept`, a review read back (the recovery copy,
+    /// FI12), in place of these: a change, so the revision goes up from
+    /// this review's, never back to the one `kept` was written at. The next
+    /// id is above every id `kept` holds, whatever it says its last was.
+    pub fn restore(&mut self, kept: Review) {
+        let highest = kept
+            .findings
+            .iter()
+            .filter_map(|finding| finding.id.strip_prefix('F')?.parse::<u32>().ok())
+            .max()
+            .unwrap_or(0);
+        self.last = kept.last.max(highest).max(self.last);
+        self.findings = kept.findings;
+        self.revision += 1;
     }
 
     /// Files a finding on `node` (FI3): checked against the catalogue and
@@ -280,8 +302,10 @@ impl Review {
     /// Changes what finding `id` says (FI3). New guidelines are checked
     /// against its node as it is now, so they cannot be changed while the
     /// node is gone; a change of the texts alone is always accepted, so the
-    /// words of a stale or orphaned finding can be corrected. The node it
-    /// was filed against is kept.
+    /// words of a stale or orphaned finding can be corrected. Guidelines
+    /// checked again are cited from the catalogue built in, whose version
+    /// the finding then carries. The node it was filed against is kept:
+    /// **Still applies** ([`Review::confirm`]) takes the node as it is.
     pub fn edit(
         &mut self,
         case: Case<'_>,
@@ -293,8 +317,12 @@ impl Review {
         let finding = &self.findings[index];
         let cited: BTreeSet<&str> = finding.guidelines.iter().map(String::as_str).collect();
         let asked: BTreeSet<&str> = content.guidelines.iter().map(String::as_str).collect();
-        let (guidelines, pass) = if asked == cited {
-            (finding.guidelines.clone(), finding.pass.clone())
+        let (guidelines, pass, version) = if asked == cited {
+            (
+                finding.guidelines.clone(),
+                finding.pass.clone(),
+                finding.sccg_version.clone(),
+            )
         } else {
             let at_node = case
                 .node(&finding.node)
@@ -302,7 +330,8 @@ impl Review {
             if role(case.view, at_node).is_none() {
                 return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
             }
-            checked(case, at_node, &content.guidelines)?
+            let (guidelines, pass) = checked(case, at_node, &content.guidelines)?;
+            (guidelines, pass, case.catalogue.sccg_version.clone())
         };
         let problem = problem(&content.problem)?;
         let repair = text(content.repair.as_deref());
@@ -310,9 +339,11 @@ impl Review {
         if finding.guidelines == guidelines
             && finding.problem == problem
             && finding.repair == repair
+            && finding.sccg_version == version
         {
             return Ok(&self.findings[index]);
         }
+        finding.sccg_version = version;
         finding.guidelines = guidelines;
         finding.pass = pass;
         finding.problem = problem;
@@ -332,12 +363,14 @@ impl Review {
         at: f64,
     ) -> Result<&Finding, Refusal> {
         let index = self.index(id)?;
-        self.findings[index].status = Status::Resolved {
-            at,
-            by: text(by),
-            note: text(note),
-        };
-        self.revision += 1;
+        let (by, note) = (text(by), text(note));
+        let finding = &mut self.findings[index];
+        // Resolved already, by the same and with the same note: no change.
+        if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, .. } if *was_by == by && *was_note == note)
+        {
+            finding.status = Status::Resolved { at, by, note };
+            self.revision += 1;
+        }
         Ok(&self.findings[index])
     }
 
@@ -366,11 +399,18 @@ impl Review {
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.clone()]))?;
         let (guidelines, pass) = checked(case, at_node, &self.findings[index].guidelines)?;
         let finding = &mut self.findings[index];
-        finding.filed_against = filed_against;
-        finding.guidelines = guidelines;
-        finding.pass = pass;
-        finding.sccg_version = case.catalogue.sccg_version.clone();
-        self.revision += 1;
+        let version = &case.catalogue.sccg_version;
+        if finding.filed_against != filed_against
+            || finding.guidelines != guidelines
+            || finding.pass != pass
+            || finding.sccg_version != *version
+        {
+            finding.filed_against = filed_against;
+            finding.guidelines = guidelines;
+            finding.pass = pass;
+            finding.sccg_version = version.clone();
+            self.revision += 1;
+        }
         Ok(&self.findings[index])
     }
 
@@ -418,6 +458,25 @@ impl Review {
                 id: id.clone(),
                 replaced_by,
             });
+        }
+        // The role unchanged, the catalogue may have moved a guideline out
+        // of its profile, or into another pass (a review restored from a copy
+        // another build wrote).
+        if !changes.contains(&Change::Role)
+            && !changes
+                .iter()
+                .any(|change| matches!(change, Change::Guideline { .. }))
+        {
+            match checked(case, node, &finding.guidelines) {
+                Err(refusal) if refusal.code == GUIDELINE_NOT_IN_PROFILE => {
+                    changes.push(Change::Profile {
+                        id: refusal.arguments.first().cloned().unwrap_or_default(),
+                    });
+                }
+                Err(refusal) if refusal.code == PASSES_MIXED => changes.push(Change::Pass),
+                Ok((_, pass)) if pass != finding.pass => changes.push(Change::Pass),
+                _ => {}
+            }
         }
         if changes.is_empty() {
             State::Current
