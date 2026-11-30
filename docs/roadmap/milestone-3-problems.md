@@ -98,7 +98,7 @@ sources that report through them):
 | PL5 | Clicking a mark chooses the node's worst problem in the Problems panel (the first in list order), opens the panel, and turns on the filters it needs to show; pointing at it shows the count and that problem's words, with the stand-in the glossary uses until DATUM has a tooltip anchored at a rectangle | The C++ application reset its filter to All. Turning on only what is needed keeps the user's other filters |
 | PL6 | The marks are drawn by the canvas over the layout's geometry, from the node's bounds; they are not in the SVG export | The export is the argument, and a problem is the editor's state at a revision. The layout makes the geometry once; a mark adds none to it |
 | PL7 | A problem cannot be dismissed. It goes when what it reports is fixed; filters hide whole kinds | Decided by the user on 30 November 2026. Every user sees the same list for the same file, and nothing outside the file is kept about it |
-| PL8 | The panel filters by severity (errors, warnings, information) and by source: argument (GSN), file (SACM and read), diagram, evidence, glossary, and claims and evidence while that tab is on. Each is a toggle with its count; all are on at first. The choice is the user's, kept as the layout is | Decided by the user on 30 November 2026. Two filters combine, which one row of exclusive buttons could not. Source names say where to look, not which crate found it |
+| PL8 | The panel filters by severity (errors, warnings, information) and by source: argument (GSN), file (SACM and read), diagram, evidence, glossary, and claims and evidence while that tab is on. Each is a toggle with its count of the whole list; all are on at first. A source is offered while it has problems or is off. The choice is the user's, kept as the layout is, as what is turned off | Decided by the user on 30 November 2026. Two filters combine, which one row of exclusive buttons could not. Source names say where to look, not which crate found it |
 | PL9 | The tab's title and the status bar count the whole list, whatever the filters (P8). While a filter hides some, the panel says how many it shows of how many | One count everywhere; a hidden problem is not a fixed one |
 | PL10 | Glossary problems are raised only in a case with a glossary (a `TerminologyPackage` with a term) | A case that keeps no glossary is not asked to. Without one, every capitalised word would be an undefined acronym |
 | PL11 | Evidence linked to nothing is reported once, by the evidence register. The CSE register's "evidence for nothing" is that problem, and is not raised twice | One fact, one problem. The evidence register is always on, so the problem does not wait for the CSE tab |
@@ -156,7 +156,7 @@ sources that report through them):
       that a case without a glossary, and a session with the tab off, raise
       none; that turning the tab on and off at one revision changes the
       list; and that the list is the same in both languages.
-- [ ] **G2.** The filters (PL8, PL9): severity and source toggles with
+- [x] **G2.** The filters (PL8, PL9): severity and source toggles with
       counts on DATUM's parts, kept per user; the panel's "showing n of m";
       browser tests in three browsers.
 - [ ] **G3.** The marks (PL4 to PL6): drawn on the canvas, pointed at and

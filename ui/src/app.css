@@ -142,6 +142,27 @@
     flex: none;
   }
 
+  /* The Problems panel's filters (PL8): severities, then sources, each a
+     toggle with its count; they wrap in a narrow dock. */
+  .af-problem-filters {
+    flex-wrap: wrap;
+    padding: var(--datum-space-4) var(--datum-space-8);
+    border-bottom: 1px solid var(--datum-line-divider);
+  }
+
+  .af-problem-filters .datum-button[data-severity='error'] svg {
+    color: var(--datum-status-error);
+  }
+
+  .af-problem-filters .datum-button[data-severity='warning'] svg {
+    color: var(--datum-status-warning);
+  }
+
+  .af-filter-count {
+    font-family: var(--datum-font-family-mono);
+    color: var(--datum-text-secondary);
+  }
+
   /* The centre's header: the zoom controls, then what a move in progress
      asks of the user. */
   .af-centre-header {

@@ -104,3 +104,51 @@ export function saveOptional(optional: Optional) {
     // Storage is a convenience.
   }
 }
+
+/** A severity the Problems panel filters by (PL8). */
+export type SeverityFilter = 'error' | 'warning' | 'info';
+/** A source the Problems panel filters by: where to look, not which check found it (PL8). */
+export type SourceFilter = 'argument' | 'file' | 'diagram' | 'evidence' | 'glossary' | 'cse';
+
+export const SEVERITY_FILTERS: readonly SeverityFilter[] = ['error', 'warning', 'info'];
+export const SOURCE_FILTERS: readonly SourceFilter[] = ['argument', 'file', 'diagram', 'evidence', 'glossary', 'cse'];
+
+/**
+ * The Problems panel's filters, kept as the layout is (PL8): what is turned
+ * off, so that everything is on at first and a source added later is too.
+ */
+export interface ProblemFilters {
+  severities: SeverityFilter[];
+  sources: SourceFilter[];
+}
+
+const FILTERS_KEY = 'assurance-forge.problem-filters.v1';
+
+export const DEFAULT_FILTERS: ProblemFilters = { severities: [], sources: [] };
+
+/** Stored filters, checked: what is no filter is dropped. */
+export function readProblemFilters(value: unknown): ProblemFilters {
+  const stored = value as Partial<Record<keyof ProblemFilters, unknown>> | null;
+  if (!stored || typeof stored !== 'object') return DEFAULT_FILTERS;
+  const of = <F extends string>(list: unknown, known: readonly F[]): F[] =>
+    Array.isArray(list) ? known.filter((each) => list.includes(each)) : [];
+  return { severities: of(stored.severities, SEVERITY_FILTERS), sources: of(stored.sources, SOURCE_FILTERS) };
+}
+
+export function loadProblemFilters(): ProblemFilters {
+  try {
+    const stored = localStorage.getItem(FILTERS_KEY);
+    if (stored !== null) return readProblemFilters(JSON.parse(stored));
+  } catch {
+    // No storage, or something unreadable in it: the default.
+  }
+  return DEFAULT_FILTERS;
+}
+
+export function saveProblemFilters(filters: ProblemFilters) {
+  try {
+    localStorage.setItem(FILTERS_KEY, JSON.stringify(filters));
+  } catch {
+    // Storage is a convenience.
+  }
+}

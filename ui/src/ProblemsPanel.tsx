@@ -1,11 +1,50 @@
 import { useState } from 'react';
-import type { Problem, ProblemRepair, ProblemSeverity, Problems } from './core/Core';
+import type { Problem, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
 import { refusalText } from './addMenu';
-import { Button, CircleX, Info, ListBox, Menu, MenuItem, TriangleAlert } from './design';
+import { Button, CircleX, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
+import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
 import type { Language, MessageKey } from './i18n/messages';
 import { problemMeta, wordProblem } from './i18n/problems';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** Where a problem's source is looked for, as the filters name it (PL8). */
+export function sourceFilter(source: ProblemSource): SourceFilter {
+  switch (source) {
+    case 'gsn':
+      return 'argument';
+    case 'sacm':
+    case 'read':
+      return 'file';
+    default:
+      return source;
+  }
+}
+
+/** Whether the filters show a problem: its severity and its source both on. */
+export function shown(problem: Problem, filters: ProblemFilters): boolean {
+  return !filters.severities.includes(problem.severity) && !filters.sources.includes(sourceFilter(problem.source));
+}
+
+/** `filters` with one severity or source turned on, or off. */
+export function toggled(filters: ProblemFilters, filter: { severity: SeverityFilter } | { source: SourceFilter }): ProblemFilters {
+  if ('severity' in filter) {
+    const off = filters.severities.includes(filter.severity);
+    return { ...filters, severities: off ? filters.severities.filter((each) => each !== filter.severity) : [...filters.severities, filter.severity] };
+  }
+  const off = filters.sources.includes(filter.source);
+  return { ...filters, sources: off ? filters.sources.filter((each) => each !== filter.source) : [...filters.sources, filter.source] };
+}
+
+const SEVERITY_WORDS: Record<SeverityFilter, MessageKey> = { error: 'filterErrors', warning: 'filterWarnings', info: 'filterInfo' };
+const SOURCE_WORDS: Record<SourceFilter, MessageKey> = {
+  argument: 'filterArgument',
+  file: 'filterFile',
+  diagram: 'filterDiagram',
+  evidence: 'filterEvidence',
+  glossary: 'filterGlossary',
+  cse: 'filterCse',
+};
 
 /** The problems about a term (AF-GLOS-001, 002): opened in the Glossary tab (PL13). */
 const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002']);
@@ -32,6 +71,9 @@ export function ProblemsPanel({
   onShow,
   onRepair,
   onOpenTerm,
+  filters,
+  onFilters,
+  cseOn,
 }: {
   problems: Problems | null;
   language: Language;
@@ -47,6 +89,11 @@ export function ProblemsPanel({
   onRepair: (repair: ProblemRepair, revision: number, problem: Problem) => Promise<unknown> | void;
   /** Open a term in the Glossary tab, from a problem about it (PL13). */
   onOpenTerm: (term: string) => void;
+  /** What the user has turned off, kept as the layout is (PL8). */
+  filters: ProblemFilters;
+  onFilters: (filters: ProblemFilters) => void;
+  /** The Claims and evidence tab is on: its source is offered (CS11). */
+  cseOn: boolean;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -57,13 +104,20 @@ export function ProblemsPanel({
   if (!problems || problems.problems.length === 0) {
     return <p className="datum-meta af-dock-empty">{t('problemsNone')}</p>;
   }
-  const items = problems.problems.map((problem, index) => ({
-    value: String(index),
-    label: wordProblem(problem, language),
-    icon: <Mark problem={problem} t={t} />,
-    meta: problemMeta(problem, language),
-  }));
-  const value = chosen?.revision === problems.revision ? chosen.row : null;
+  const all = problems.problems;
+  // Each row keeps its place in the whole list as its value.
+  const items = all
+    .map((problem, index) => ({ problem, index }))
+    .filter(({ problem }) => shown(problem, filters))
+    .map(({ problem, index }) => ({
+      value: String(index),
+      label: wordProblem(problem, language),
+      icon: <Mark problem={problem} t={t} />,
+      meta: problemMeta(problem, language),
+    }));
+  const chosenRow = chosen?.revision === problems.revision ? chosen.row : null;
+  // A row the filters hide is not chosen.
+  const value = chosenRow !== null && items.some((item) => item.value === chosenRow) ? chosenRow : null;
   const picked = value === null ? undefined : problems.problems[Number(value)];
   const repairs = picked?.repairs ?? [];
   const offered = repairs.map((repair, index) => ({ repair, index })).filter(({ repair }) => refusalOf(repair) === null);
@@ -83,8 +137,49 @@ export function ProblemsPanel({
   // A problem about a term: the term is edited in the Glossary tab, opened
   // from here, not by choosing the row, so the arrows stay in the list.
   const term = picked && TERM_PROBLEMS.has(picked.code) ? picked.elements[0] : undefined;
+  // Each count is of the whole list, whatever the other filters (PL9).
+  const severityCount = (severity: SeverityFilter) => all.filter((problem) => problem.severity === severity).length;
+  const sourceCount = (source: SourceFilter) => all.filter((problem) => sourceFilter(problem.source) === source).length;
+  // A source is offered while it has problems, or while it is off, so that
+  // it can be turned on again; Claims and evidence only while its tab is on.
+  const sources = SOURCE_FILTERS.filter(
+    (source) => (source !== 'cse' || cseOn) && (sourceCount(source) > 0 || filters.sources.includes(source)),
+  );
+  const filtered = items.length < all.length;
   return (
     <>
+      <Toolbar label={t('problemFilters')} className="af-problem-filters">
+        <ToolbarGroup>
+          {SEVERITY_FILTERS.map((severity) => {
+            const { icon: Icon } = MARKS[severity];
+            return (
+              <Button
+                key={severity}
+                variant="ghost"
+                pressed={!filters.severities.includes(severity)}
+                icon={<Icon aria-hidden size="1em" />}
+                data-severity={severity}
+                onClick={() => onFilters(toggled(filters, { severity }))}
+              >
+                {t(SEVERITY_WORDS[severity])} <span className="af-filter-count">{severityCount(severity)}</span>
+              </Button>
+            );
+          })}
+        </ToolbarGroup>
+        <ToolbarGroup>
+          {sources.map((source) => (
+            <Button key={source} variant="ghost" pressed={!filters.sources.includes(source)} onClick={() => onFilters(toggled(filters, { source }))}>
+              {t(SOURCE_WORDS[source])} <span className="af-filter-count">{sourceCount(source)}</span>
+            </Button>
+          ))}
+        </ToolbarGroup>
+      </Toolbar>
+      {filtered && (
+        <div className="af-problem-repair" data-testid="problems-filtered">
+          <span>{t('problemsShowing', { shown: items.length, total: all.length })}</span>
+          <Button onClick={() => onFilters({ severities: [], sources: [] })}>{t('problemsShowAll')}</Button>
+        </div>
+      )}
       {term && (
         <div className="af-problem-repair" data-testid="problem-term">
           <span>{t('problemTermNote')}</span>
@@ -125,18 +220,22 @@ export function ProblemsPanel({
           <span>{t('repairNotHere', { reason: refusalText(refused, null, t) })}</span>
         </div>
       )}
-    <ListBox
-      label={t('problems')}
-      className="af-problems"
-      items={items}
-      value={value}
-      onChange={(row) => {
-        setChosen({ revision: problems.revision, row });
-        const problem = problems.problems[Number(row)];
-        const first = problem?.elements[0];
-        if (problem && first) onShow(first.id, problem);
-      }}
-    />
+      {items.length === 0 ? (
+        <p className="datum-meta af-dock-empty">{t('problemsNoneShown')}</p>
+      ) : (
+        <ListBox
+          label={t('problems')}
+          className="af-problems"
+          items={items}
+          value={value}
+          onChange={(row) => {
+            setChosen({ revision: problems.revision, row });
+            const problem = problems.problems[Number(row)];
+            const first = problem?.elements[0];
+            if (problem && first) onShow(first.id, problem);
+          }}
+        />
+      )}
     </>
   );
 }

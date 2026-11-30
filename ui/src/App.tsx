@@ -42,7 +42,7 @@ import {
 } from './design';
 import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
-import { loadLayout, loadOptional, saveLayout, saveOptional, type Optional } from './layout';
+import { loadLayout, loadOptional, loadProblemFilters, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
 import { editShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
@@ -256,6 +256,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [optional, setOptional] = useState<Optional>(loadOptional);
   const cse = useCse(core, diagram, optional.cse);
   const [cseSort, setCseSort] = useState<TableSort | null>(null);
+  // The Problems panel's filters: the user's own, kept as the layout is (PL8).
+  const [problemFilters, setProblemFilters] = useState<ProblemFilters>(loadProblemFilters);
+  const filterProblems = (filters: ProblemFilters) => {
+    saveProblemFilters(filters);
+    setProblemFilters(filters);
+  };
   // Its problems are listed only while it is on (PL2): the core is told
   // when it starts and whenever the user turns the tab on or off.
   const { setCseProblems } = doc;
@@ -1295,6 +1301,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       t={t}
                       onShow={showProblem}
                       onOpenTerm={(term) => openTerm(term, { focus: true })}
+                      filters={problemFilters}
+                      onFilters={filterProblems}
+                      cseOn={optional.cse}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question

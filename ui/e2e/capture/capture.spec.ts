@@ -244,6 +244,18 @@ test('11 the problems of the registers and the glossary', async ({ page }) => {
   await shot(page, 'app-11b-cse-problems', 'The same case with Claims and evidence turned on: its two problems listed, Goal G3 chosen and selected.');
 });
 
+test('12 the problem filters', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=light');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await tallerDock(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Problem filters' });
+  await shot(page, 'app-12a-filters-all', 'The large case: every problem, with each severity and source and its count.');
+  await toolbar.getByRole('button', { name: /^Information/ }).click();
+  await expect(page.getByTestId('problems-filtered')).toBeVisible();
+  await shot(page, 'app-12b-filters-no-information', 'The same with Information off: the errors and warnings alone, and how many of all are shown.');
+});
+
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).
 const FIXTURES: [string, string][] = [
   ['sacm_example_core_argument.sacm.xmi', 'en'],
