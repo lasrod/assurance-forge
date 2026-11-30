@@ -10,11 +10,11 @@ publish = false
 
 [dependencies]
 af-gsn = { path = "../af-gsn" }
+af-terms = { path = "../af-terms" }
+sacm = "0.5.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 
-[dev-dependencies]
-sacm = "0.5.0"
 
 [lints]
 workspace = true

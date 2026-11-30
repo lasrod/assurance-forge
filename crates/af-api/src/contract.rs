@@ -1396,6 +1396,8 @@ pub enum ProblemSource {
     Glossary,
     /// The CSE register's (AF-REG-004), only while the user has its tab on.
     Cse,
+    /// SCCG's pre-checks: candidates, by the check's id (milestone 3, step 5).
+    Guidelines,
 }
 
 /// The SCCG catalogue (milestone 3, step 5; SG1 to SG4, SG8, SG9): its

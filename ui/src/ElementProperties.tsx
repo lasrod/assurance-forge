@@ -8,13 +8,14 @@
 // (EV10 of the evidence plan; W45, W46).
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
+import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
 import { refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import type { Language, MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
+import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
@@ -286,6 +287,8 @@ function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows:
 /** The SCCG catalogue, as the Guidelines tab has it, and the way to open a guideline there (SG5). */
 export interface GuidelinesShown {
   catalogue: Guidelines | null | 'unavailable';
+  /** The pre-checks' candidates about the selected node, from the problem list (SG5, SG6). */
+  candidates: readonly Problem[];
   /** Open a guideline in the Guidelines tab, under the node's role. */
   onOpen: (id: string, role: string) => void;
 }
@@ -340,6 +343,26 @@ function GuidelinesSection({ details, guidelines, t, language }: { details: Elem
               </p>
             </div>
           </div>
+          {guidelines.candidates.length > 0 && (
+            <div className="af-element-pass" data-testid="element-sccg-candidates">
+              <h4>{t('sccgCandidates')}</h4>
+              <ul className="af-element-guidelines">
+                {guidelines.candidates.map((candidate) => (
+                  <li key={candidate.code}>
+                    {candidate.requirement && sccg && (
+                      <>
+                        <ReferenceLink mono onClick={() => guidelines.onOpen(candidate.requirement ?? '', sccg.role)}>
+                          {candidate.requirement}
+                        </ReferenceLink>{' '}
+                      </>
+                    )}
+                    {wordProblem(candidate, language)}
+                  </li>
+                ))}
+              </ul>
+              <p className="datum-meta">{t('sccgCandidatesNote')}</p>
+            </div>
+          )}
           {profile.passes.length > 0
             ? profile.passes.map((pass) => (
                 <div key={pass.id} className="af-element-pass" data-testid="element-sccg-pass">

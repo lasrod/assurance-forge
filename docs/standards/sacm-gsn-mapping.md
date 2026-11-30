@@ -438,6 +438,23 @@ holds it to the samples.
 | V13 | An undeveloped node | Its kind's role: undeveloped is a field of its packages (`undeveloped`), not a role | Decided (SG3) | SCCG 0.10.0 `data_packages` (`SELECTED_CLAIM` and others carry `undeveloped`); `check-evidence-trace` reads it |
 | V14 | A neutral node, and a node of another package drawn in this one | No role, and no profile: a neutral node's GSN type is not known (R11), and a node drawn from elsewhere is reviewed where it belongs | Decided (SG3); our reading | SCCG gives no role for an element whose type is unknown; a review is of one element, in its own argument |
 
+### SCCG pre-checks
+
+What each of SCCG 0.10.0's pre-checks reads (milestone 3, step 5, G4;
+[its plan](../roadmap/milestone-3-sccg.md), SG6, SG7). `af-sccg`
+(`prechecks`) runs them on the view and the document; the fixture is
+`testdata/sacm/prechecks.sacm.xmi`, held by `crates/af-sccg/tests/prechecks.rs`.
+Every text is read in all its languages, so the result is the same in either
+interface language. Each result is a candidate, listed as information.
+
+| Rule | Check | Read from | Status | Evidence |
+|---|---|---|---|---|
+| V15 | `check-explicit-strategy` (AR.2) | A claim (V10) with a `SupportedBy` line to a node drawn as a Goal: a sub-claim with no Strategy between. A claim supported directly by evidence does not fire | Decided by the user on 30 November 2026; our reading, pending [SCCG issue #26](https://github.com/lasrod/safety-case-core-guidelines/issues/26) | `fires_when` says "supporting child element"; AR.2's detection hint and bad example are about sub-claims, and a Goal supported by a Solution is ordinary GSN |
+| V16 | `check-evidence-trace` (EV.1) | A claim not marked undeveloped from which no node drawn as a Solution is reached by `SupportedBy` lines, through Strategies and claims at any depth. Challenges and context are not support | Decided | `fires_when` as published; undeveloped is R3 |
+| V17 | `check-evidence-citation-precision` (EV.4) | Evidence that cites something (a `referencedArtifactElement` or an `href`), none of whose texts holds one of EV.4's `citation_precision_marker` terms as a word: its name and statement, its `Resource`s' locations and its `href`s. `cited_section` has no SACM carrier; the text stands for it | Decided (SG7) | `fires_when`; the markers are the catalogue's (no word list of our own) |
+| V18 | `check-evidence-control-attributes` (EV.7) | Evidence that cites something, and has no location (a cited `Resource`'s location, or an `href`), no cited `Artifact` with a `version` or a `date`, and none of EV.7's `control_attribute_marker` terms in its texts. Owner and status have no SACM carrier, and count as given only when the text states them. The candidate names all five fields as missing | Decided by the user on 30 November 2026 (SG7) | §12.4 `Artifact.version` and `date`; §12.10 `Resource.location` |
+| V19 | `check-evidence-state-fixed` (EV.8) | Evidence whose texts hold one of EV.8's `mutable_source_marker` terms and none of its `fixing_marker` terms, and that cites no `Artifact` with a `version` | Decided (SG7) | `fires_when`; an `Artifact`'s version is the fixed state the marker would say |
+
 ### The rules decided in #493
 
 #### R5: an axiomatic Claim is a Justification

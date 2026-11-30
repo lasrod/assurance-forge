@@ -244,6 +244,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [guidelinesOrder, setGuidelinesOrder] = useState<GuidelinesOrder>('category');
   const [guidelineReveal, setGuidelineReveal] = useState<GuidelineReveal | null>(null);
   const forgetGuidelineReveal = useCallback(() => setGuidelineReveal(null), []);
+  // The pre-checks' candidates about the selected node, of the revision shown (SG5, SG6).
+  const selectedCandidates =
+    details?.type === 'element' && doc.problems && doc.problems.revision === details.revision
+      ? doc.problems.problems.filter((problem) => problem.source === 'guidelines' && problem.elements[0]?.id === details.element.id)
+      : [];
   // A guideline opened from Element Properties (SG5): shown in its tab, under
   // the node's role in the role order, the focus following.
   const openGuideline = (id: string, role: string) => {
@@ -1354,7 +1359,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onUndeveloped={setUndeveloped}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
-                      guidelines={{ catalogue: guidelines, onOpen: openGuideline }}
+                      guidelines={{ catalogue: guidelines, onOpen: openGuideline, candidates: selectedCandidates }}
                       language={language}
                     />
                   ),

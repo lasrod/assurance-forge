@@ -43,6 +43,7 @@ const SOURCE_WORDS: Record<SourceFilter, MessageKey> = {
   diagram: 'filterDiagram',
   evidence: 'filterEvidence',
   glossary: 'filterGlossary',
+  guidelines: 'filterGuidelines',
   cse: 'filterCse',
 };
 

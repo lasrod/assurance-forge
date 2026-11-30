@@ -108,10 +108,10 @@ export function saveOptional(optional: Optional) {
 /** A severity the Problems panel filters by (PL8). */
 export type SeverityFilter = 'error' | 'warning' | 'info';
 /** A source the Problems panel filters by: where to look, not which check found it (PL8). */
-export type SourceFilter = 'argument' | 'file' | 'diagram' | 'evidence' | 'glossary' | 'cse';
+export type SourceFilter = 'argument' | 'file' | 'diagram' | 'evidence' | 'glossary' | 'guidelines' | 'cse';
 
 export const SEVERITY_FILTERS: readonly SeverityFilter[] = ['error', 'warning', 'info'];
-export const SOURCE_FILTERS: readonly SourceFilter[] = ['argument', 'file', 'diagram', 'evidence', 'glossary', 'cse'];
+export const SOURCE_FILTERS: readonly SourceFilter[] = ['argument', 'file', 'diagram', 'evidence', 'glossary', 'guidelines', 'cse'];
 
 /**
  * The Problems panel's filters, kept as the layout is (PL8): what is turned
