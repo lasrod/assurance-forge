@@ -69,7 +69,7 @@ test('the filters are kept for the user, from one file to the next', async ({ pa
   await expect(page.getByTestId('problems-filtered')).toContainText('Showing 2 of 4.');
 });
 
-test('a source turned off stays offered while it has no problems, so it can be turned on again', async ({ page }) => {
+test('a source turned off stays offered while it has no problems, and turned on keeps its toggle and the focus', async ({ page }) => {
   await opened(page);
   await toggle(page, 'Glossary').click();
   // A case with no glossary: no glossary problems, the toggle still there.
@@ -77,8 +77,18 @@ test('a source turned off stays offered while it has no problems, so it can be t
   await expect.poll(() => revision(page)).toBe(1);
   await page.getByTestId('problem-counts').getByRole('button').click();
   await expect(toggle(page, 'Glossary')).toHaveAttribute('aria-pressed', 'false');
-  await toggle(page, 'Glossary').click();
-  await expect(toggle(page, 'Glossary')).toHaveCount(0);
+  // From the keyboard: the toggle stays, on, with the focus.
+  await toggle(page, 'Glossary').focus();
+  await page.keyboard.press('Space');
+  await expect(toggle(page, 'Glossary')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page, 'Glossary')).toBeFocused();
+});
+
+test('the filters stay in view while a long list scrolls', async ({ page }) => {
+  await opened(page, 'safety-case-sanitized-strict.sacm.xmi');
+  await rows(page).last().scrollIntoViewIfNeeded();
+  await expect(rows(page).last()).toBeInViewport();
+  await expect(filters(page)).toBeInViewport();
 });
 
 test('with Claims and evidence on, its source is offered and filters its problems', async ({ page }) => {

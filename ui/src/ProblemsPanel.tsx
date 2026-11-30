@@ -101,6 +101,9 @@ export function ProblemsPanel({
   // asked at: its repairs are off until the list of the repaired revision
   // comes, so a second click does not ask again. Other problems keep theirs.
   const [repairing, setRepairing] = useState<{ revision: number; row: string } | null>(null);
+  // The sources turned on from here: each keeps its toggle, so the focus is
+  // not lost when one with no problems is turned on.
+  const [kept, setKept] = useState<ReadonlySet<SourceFilter>>(new Set());
   if (!problems || problems.problems.length === 0) {
     return <p className="datum-meta af-dock-empty">{t('problemsNone')}</p>;
   }
@@ -141,10 +144,15 @@ export function ProblemsPanel({
   const severityCount = (severity: SeverityFilter) => all.filter((problem) => problem.severity === severity).length;
   const sourceCount = (source: SourceFilter) => all.filter((problem) => sourceFilter(problem.source) === source).length;
   // A source is offered while it has problems, or while it is off, so that
-  // it can be turned on again; Claims and evidence only while its tab is on.
+  // it can be turned on again, or once it is turned on from here; Claims and
+  // evidence only while its tab is on.
   const sources = SOURCE_FILTERS.filter(
-    (source) => (source !== 'cse' || cseOn) && (sourceCount(source) > 0 || filters.sources.includes(source)),
+    (source) => (source !== 'cse' || cseOn) && (sourceCount(source) > 0 || filters.sources.includes(source) || kept.has(source)),
   );
+  const toggleSource = (source: SourceFilter) => {
+    if (filters.sources.includes(source)) setKept((now) => new Set(now).add(source));
+    onFilters(toggled(filters, { source }));
+  };
   const filtered = items.length < all.length;
   return (
     <>
@@ -168,7 +176,7 @@ export function ProblemsPanel({
         </ToolbarGroup>
         <ToolbarGroup>
           {sources.map((source) => (
-            <Button key={source} variant="ghost" pressed={!filters.sources.includes(source)} onClick={() => onFilters(toggled(filters, { source }))}>
+            <Button key={source} variant="ghost" pressed={!filters.sources.includes(source)} onClick={() => toggleSource(source)}>
               {t(SOURCE_WORDS[source])} <span className="af-filter-count">{sourceCount(source)}</span>
             </Button>
           ))}
