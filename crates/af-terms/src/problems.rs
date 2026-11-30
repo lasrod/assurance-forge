@@ -47,12 +47,14 @@ pub struct Finding {
     pub text: String,
 }
 
-/// A node whose statement is read for acronyms: its SACM id and its GSN
-/// identifier.
+/// A node whose statement is read for acronyms: its SACM id, its GSN
+/// identifier, and, for a term context drawn with its term's definition as
+/// its statement (T4), that term's SACM id.
 #[derive(Clone, Copy, Debug)]
 pub struct Node<'a> {
     pub id: &'a str,
     pub identifier: &'a str,
+    pub statement_of: Option<&'a str>,
 }
 
 /// The glossary's findings for `document`, whose drawn nodes are `nodes` in
@@ -141,8 +143,9 @@ fn acronyms(
     let identifiers: HashSet<&str> = nodes.iter().map(|node| node.identifier).collect();
     let mut found = Vec::new();
     for node in nodes {
+        // The statement drawn: its own, or its term's definition (T4).
         let Some(content) = document
-            .get(node.id)
+            .get(node.statement_of.unwrap_or(node.id))
             .and_then(|element| element.descriptions().next())
             .and_then(|description| description.content())
         else {
@@ -176,14 +179,15 @@ fn acronyms(
 }
 
 /// The byte spans of the acronyms of `text`: each run of letters, digits,
-/// `_` and `-`, Han, hiragana and katakana excepted, with `_` and `-` taken
-/// off its ends, that is two or more characters, all ASCII capital letters,
-/// digits, `_` and `-`, with at least one letter. So an ASCII acronym is
-/// found between kana and kanji, and none in a word with other letters in it
-/// ("SÄKERHET").
+/// combining marks, `_` and `-`, Han, hiragana and katakana excepted, with
+/// `_` and `-` taken off its ends, that is two or more characters, all ASCII
+/// capital letters, digits, `_` and `-`, with at least one letter. So an
+/// ASCII acronym is found between kana and kanji, and none in a word with
+/// other letters in it ("SÄKERHET"), composed or decomposed.
 pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
     let in_run = |character: char| {
         (character.is_alphanumeric() && !crate::is_cjk(character))
+            || crate::is_combining(character)
             || character == '_'
             || character == '-'
     };
@@ -242,5 +246,7 @@ mod tests {
         assert_eq!(words("ASIL-Dを満たすＡＳＩＬ"), ["ASIL-D"]);
         // A word with other letters in it is no acronym, nor any part of it.
         assert!(words("SÄKERHETSKRAV, NAÏVE, ÜBERWACHUNG").is_empty());
+        // Decomposed: a letter, then its combining mark.
+        assert!(words("SA\u{308}KERHETSKRAV, NAI\u{308}VE, U\u{308}BERWACHUNG").is_empty());
     }
 }

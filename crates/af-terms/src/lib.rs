@@ -305,7 +305,7 @@ fn is_word(character: char) -> bool {
 
 /// A combining mark: the blocks of combining diacritics, so that "cafe" is
 /// not found in a decomposed "café".
-fn is_combining(character: char) -> bool {
+pub(crate) fn is_combining(character: char) -> bool {
     matches!(
         character,
         '\u{0300}'..='\u{036F}'

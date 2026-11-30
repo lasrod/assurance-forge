@@ -218,3 +218,31 @@ fn a_resource_named_by_a_term_reads_as_the_term_and_a_term_with_no_label_is_name
         [row("AF-GLOS-002", &["term_blank"], Some("term_blank"))]
     );
 }
+
+#[test]
+fn a_term_context_drawn_with_its_terms_definition_is_read_for_acronyms() {
+    // C1 has no statement of its own: the diagram draws its term's
+    // definition (T4), in which ECU is not defined.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_unit" value="brake unit">
+      <name content="Brake unit"/>
+      <description xmi:id="d_unit"><content><value lang="en" content="The ECU that applies the brakes."/></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="d_G1"><content><value lang="en" content="The brake unit is safe."/></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1" referencedArtifactElement="term_unit"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="C1" target="G1"><name content="AC1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = listed(&document, "en", false);
+    assert_eq!(
+        of(&found, Source::Glossary),
+        [row("AF-GLOS-003", &["C1"], Some("ECU"))]
+    );
+}

@@ -106,6 +106,12 @@ pub fn problems(
         .map(|node| af_terms::problems::Node {
             id: &node.id,
             identifier: &node.identifier,
+            // A term context drawn with its term's definition (T4).
+            statement_of: node
+                .term
+                .as_ref()
+                .filter(|term| term.statement)
+                .map(|term| term.term.as_str()),
         })
         .collect();
     let cse = if options.cse {
