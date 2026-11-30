@@ -15,13 +15,16 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * Cancel keeps everything as it is.
  */
 export function LosingDialog({
-  count,
+  findings,
+  proposals,
   open,
   t,
   onCancel,
   onClose,
 }: {
-  count: number;
+  findings: number;
+  /** And its proposals (PP11). */
+  proposals: number;
   open: boolean;
   t: T;
   onCancel: () => void;
@@ -44,7 +47,9 @@ export function LosingDialog({
         </>
       )}
     >
-      <p data-testid="losing-text">{t('losingText', { count })}</p>
+      <p data-testid="losing-text">
+        {proposals === 0 ? t('losingText', { count: findings }) : t('losingTextProposals', { findings, proposals })}
+      </p>
     </Dialog>
   );
 }

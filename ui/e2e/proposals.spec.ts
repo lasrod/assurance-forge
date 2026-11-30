@@ -160,3 +160,28 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toHaveText('提案 P1 を承認しました。');
 });
+
+test('closing the file with a proposal asks first, counting it', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await page.getByTestId('element-review-propose').click();
+  await expect(banner(page)).toContainText('Proposal P1');
+  await setStatement(page, PROPOSED);
+  await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('This review has 0 findings and 1 proposals, which are not saved with the case.');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(banner(page)).toBeVisible();
+});
+
+test('rejecting a proposal that changes nothing closes it, and nothing is rejected', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await page.getByTestId('element-review-propose').click();
+  await expect(banner(page)).toContainText('Proposal P1');
+  await page.getByTestId('proposal-reject').click();
+  await page.getByTestId('proposal-reject-confirm').click();
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Proposal P1 closed: the case is shown.');
+});

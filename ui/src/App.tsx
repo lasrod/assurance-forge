@@ -358,21 +358,35 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [opened]);
   const proposal = doc.proposal;
   /** Starts a proposal, answering `finding` if given, with `node` selected. */
+  const starting = useRef(false);
   const startProposal = (finding: string | null, node: string | null) => {
-    if (node) setSelected(node);
-    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit);
+    // A second click before the first is answered starts nothing more.
+    if (starting.current) return;
+    starting.current = true;
+    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit).then((outcome) => {
+      starting.current = false;
+      if (outcome === 'applied' && node) setSelected(node);
+    });
   };
   const closeProposal = (id: string) => void proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
   const acceptProposal = (id: string, resolve: boolean) => {
     setDeciding(null);
+    // The note is written into the finding as a reviewer's note is, in the
+    // interface language of the moment: a text kept, not translated (FI13).
     const note = resolve ? t('proposalResolvedNote', { id }) : null;
     void proposal((on) => on.acceptProposal(id, note, named, Date.now()), { kind: 'proposalAccepted', id }, followEdit);
   };
   const rejectProposal = async (id: string, note: string) => {
     setDeciding(null);
-    // The proposal open is closed first: the core does not reject it open.
-    if (proposalOpen === id) await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalRejected', id }, followEdit);
-    await doc.changeReview((on) => on.rejectProposal(id, named, note.trim() === '' ? null : note, Date.now()));
+    if (proposalOpen === id) {
+      // One that changes nothing is dropped as it closes: nothing to reject.
+      const empty = proposing?.id === id && proposing.commands === 0;
+      // The proposal open is closed first: the core does not reject it open.
+      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
+      if (closed !== 'applied' || empty) return;
+    }
+    const result = await doc.changeReview((on) => on.rejectProposal(id, named, note.trim() === '' ? null : note, Date.now()));
+    doc.say(result.result === 'done' ? { kind: 'proposalRejected', id } : { kind: 'editRefused', code: result.code, about: null });
   };
   /** The open finding a proposal answers, which accepting it may resolve. */
   const answeredOpen = (id: string): string | null => {
@@ -1251,10 +1265,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (!modified) setUnsaved(null);
   }, [modified]);
-  // Review findings are not saved with the case (FI11): closing the file,
-  // opening another or quitting with findings asks first, before the
-  // question about changes not saved.
-  const findingCount = review?.findings.length ?? 0;
+  // Review findings and proposals are not saved with the case (FI11,
+  // PP11): closing the file, opening another or quitting with any asks
+  // first, before the question about changes not saved. A proposal started
+  // and unchanged is not counted: closed, it is dropped.
+  const findingsHeld = review?.findings.length ?? 0;
+  const proposalsHeld =
+    review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
+  const findingCount = findingsHeld + proposalsHeld;
   const findingsNow = useRef(findingCount);
   findingsNow.current = findingCount;
   const [losing, setLosing] = useState<(() => void) | null>(null);
@@ -1441,7 +1459,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {proposalOpen && (
                   <ProposalBanner
                     id={proposalOpen}
-                    proposing={proposing && proposing.id === proposalOpen ? proposing : null}
+                    proposing={proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null}
                     language={language}
                     t={t}
                     onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
@@ -1638,7 +1656,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       reveal={guidelineReveal}
                       onRevealed={forgetGuidelineReveal}
                       fileOn={
-                        selectedElement?.sccg?.profile
+                        selectedElement?.sccg?.profile && !proposalOpen
                           ? {
                               name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
                               profile: selectedElement.sccg.profile,
@@ -1865,7 +1883,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         {hasFile && (
           <LosingDialog
-            count={findingCount}
+            findings={findingsHeld}
+            proposals={proposalsHeld}
             open={losing !== null}
             t={t}
             onCancel={() => setLosing(null)}

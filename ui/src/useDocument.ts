@@ -1321,6 +1321,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     redo,
     editsPending,
     proposal,
+    /** Says `state` in the status bar: for a change the caller ran itself. */
+    say: setState,
     save,
     recovery,
     restoreRecovery,
@@ -1428,7 +1430,6 @@ export function useTermUses(core: Core | null, diagram: DiagramAt | null) {
   return useRead<TermUses>(core, diagram, (at) => at.termUses());
 }
 
-/** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */
 /**
  * The proposal open and what it adds, changes and removes (PP4), read at
  * each revision; null when none is open.
@@ -1437,6 +1438,7 @@ export function useProposing(core: Core | null, diagram: DiagramAt | null) {
   return useRead<Proposing>(core, diagram, (at) => at.proposing());
 }
 
+/** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */
 export function useEvidence(core: Core | null, diagram: DiagramAt | null) {
   return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence());
 }

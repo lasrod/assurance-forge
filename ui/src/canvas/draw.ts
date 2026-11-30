@@ -677,8 +677,8 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
   const proposed = marks.proposed?.added.has(edge.relationship) === true;
   const stroke = selected ? palette.selectedLine : proposed ? palette.proposed : palette.line;
   context.strokeStyle = stroke;
-  const width =
-    place && hovered ? EDGE_WIDTH.dropOn : selected || proposed ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
+  // Its weight is a plain line's, so hover and selection still change it.
+  const width = place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
   context.lineWidth = width / scale;
   context.lineCap = edge.line === 'dotted' ? 'round' : 'butt';
   context.setLineDash(DASHES[edge.line].map((length) => length / scale));
