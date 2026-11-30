@@ -8,6 +8,7 @@ import type {
   CseRegister,
   EvidenceRegister,
   Glossary,
+  Guidelines,
   GlossaryUses,
   TermUses,
   AddChoices,
@@ -80,6 +81,7 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
       JSON.parse(core.setEvidenceLocation(evidence, resource ?? undefined, newPackageName, text)) as EditResult,
     cse: async () => parse<CseRegister>(core.cse()),
     glossary: async () => parse<Glossary>(core.glossary()),
+    guidelines: async () => parse<Guidelines>(core.guidelines()),
     termUses: async () => parse<TermUses>(core.termUses()),
     glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),
     addTerm: async (packageId, newPackageName, name, text) =>

@@ -14,7 +14,8 @@ Read first: [`ARCHITECTURE.md`](ARCHITECTURE.md) (shape and rules) and
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p af-gsn -p af-layout -p af-api -p af-wasm --target wasm32-unknown-unknown
+git submodule update --init external/safety-case-core-guidelines   # af-sccg builds the SCCG catalogue in from it
+cargo build -p af-gsn -p af-layout -p af-sccg -p af-api -p af-wasm --target wasm32-unknown-unknown
 ```
 
 The interface (`ui/`) needs DATUM, which is private and never enters this

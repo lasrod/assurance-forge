@@ -423,6 +423,21 @@ What the CSE register lists (milestone 3, step 3;
 | V8 | Its assurance claim points | The ACPs of its relationship (E11), shared with the other pairings of that relationship; the diagram draws them on the relationship's first line, which may be another pairing's or, through a Strategy, the line into the Strategy | Decided | E11. An ACP is about the relationship's support, which is what a pairing's assessment judges (V9) |
 | V9 | An assessment, once it is edited | A confidence `Claim` in the `metaClaim` of the pairing's relationship: an ACP on its line, written as W34 writes one. Left open for the step that builds it: what an assessment's status is and where it goes (a confidence Claim's `assertionDeclaration` is the nearest standard carrier, but reading it as a status is a mapping of its own); where an owner goes (a `Participant`, §12.13, is joined to an argument element by nothing standard); how a counter pairing is assessed, since GSN puts no ACP on a challenge (W33, AF-EDIT-029); and that the pairings of one Strategy share the inference's ACPs | Decided, not built (CS8) | Decided by the user on 30 November 2026. §11.10: every `Assertion` has `metaClaim:Claim[0..*]`, claims about it; GSN v3 §1:5 argues confidence in a goal's solution by an ACP on their line. The C++ application's `assuranceForge.cse.*` tagged values were not chosen: other tools keep them without understanding them |
 
+### SCCG element roles
+
+The SCCG `element_role` of a node, which chooses its one review profile
+(milestone 3, step 5; [its plan](../roadmap/milestone-3-sccg.md), SG3).
+`af-sccg` (`roles`) reads it from the view; `crates/af-sccg/tests/catalogue.rs`
+holds it to the samples.
+
+| Rule | Part | Read from | Status | Evidence |
+|---|---|---|---|---|
+| V10 | A Goal | `claim`; a Goal that a challenge line leaves (a counter goal, E5) is `challenge` | Decided (SG3) | SCCG 0.10.0 `selectable_elements`: GSN Goal is `claim`, GSN Counter Claim `challenge` |
+| V11 | Strategy, Solution, Context, Assumption, Justification | `strategy`, `evidence`, `context`, `assumption`, `justification`, by the view's kind (R1 to R16) | Decided (SG3) | SCCG 0.10.0 `selectable_elements` |
+| V12 | Counter evidence | `evidence`: a Solution that challenges keeps its kind's role, and is reviewed with `evidence_review`, whose packages it fills | Decided (SG3); our reading | SCCG lists only the counter claim as a challenge; counter evidence is a Solution (GSN v3 §1:6.3.5, E5) |
+| V13 | An undeveloped node | Its kind's role: undeveloped is a field of its packages (`undeveloped`), not a role | Decided (SG3) | SCCG 0.10.0 `data_packages` (`SELECTED_CLAIM` and others carry `undeveloped`); `check-evidence-trace` reads it |
+| V14 | A neutral node, and a node of another package drawn in this one | No role, and no profile: a neutral node's GSN type is not known (R11), and a node drawn from elsewhere is reviewed where it belongs | Decided (SG3); our reading | SCCG gives no role for an element whose type is unknown; a review is of one element, in its own argument |
+
 ### The rules decided in #493
 
 #### R5: an axiomatic Claim is a Justification

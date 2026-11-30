@@ -104,7 +104,7 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 
 ## The goals
 
-- [ ] **G1.** The catalogue (SG1 to SG3): the submodule at `0.10.0`,
+- [x] **G1.** The catalogue (SG1 to SG3): the submodule at `0.10.0`,
       `af-sccg` with its refusals tested against altered copies of the file,
       the role of each node kind, and `Core::guidelines` through both shells.
       CI checks the submodule out.

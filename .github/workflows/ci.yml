@@ -42,7 +42,7 @@ jobs:
           echo "$changed"
           rust=false
           docs=false
-          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|\.github/workflows/ci\.yml$)'; then rust=true; fi
+          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
@@ -54,6 +54,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
@@ -65,7 +67,7 @@ jobs:
       - run: cargo clippy --workspace --exclude af-desktop --all-targets -- -D warnings
       - run: cargo test --workspace --exclude af-desktop
       # The pure crates must build for the browser. Add each new pure crate here.
-      - run: cargo build -p af-gsn -p af-layout -p af-api -p af-wasm --target wasm32-unknown-unknown
+      - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-api -p af-wasm --target wasm32-unknown-unknown
 
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. CI cannot build the interface (DATUM is private), so the
@@ -78,6 +80,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
@@ -114,6 +118,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable

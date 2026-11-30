@@ -253,6 +253,14 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Guidelines` as JSON: the SCCG catalogue built in.
+    pub fn guidelines(&self) -> Result<Option<String>, JsError> {
+        self.core
+            .guidelines()
+            .map(|guidelines| json(&guidelines))
+            .transpose()
+    }
+
     /// `Glossary` as JSON: the case's terms; `None` when nothing is open.
     pub fn glossary(&self) -> Result<Option<String>, JsError> {
         self.core
