@@ -11,7 +11,11 @@
 //! - **Evidence**: the evidence register's (`af_registers::problems`);
 //! - **Glossary**: the glossary's, in a case with one (`af_terms::problems`);
 //! - **Claims and evidence**: the CSE register's, only while the user has
-//!   its tab on (PL2, [`Options`]).
+//!   its tab on (PL2, [`Options`]);
+//! - **Guidelines**: SCCG's pre-checks' candidates (SG6);
+//! - **Review**: the open findings of the session's review ([`with_review`],
+//!   FI10 of `docs/roadmap/milestone-4-findings.md`), which come from the
+//!   review, not from the file.
 //!
 //! Each problem is a code with its arguments and the SACM ids it is about;
 //! the frontend words it (P5). The list is ordered by severity, then by
@@ -48,6 +52,8 @@ pub enum Source {
     Cse,
     /// SCCG's deterministic pre-checks (milestone 3, step 5; SG6): candidates.
     Guidelines,
+    /// The review's open findings (milestone 4, step 1; FI10).
+    Review,
 }
 
 /// What the list holds besides what every case is checked for: a setting
@@ -213,6 +219,66 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
         line: location.map(|location| location.line()),
         column: location.map(|location| location.column()),
     }
+}
+
+/// An open finding on a node (FI10).
+pub const REVIEW_OPEN: &str = "AF-REVIEW-101";
+/// An open finding whose node, or catalogue, has changed since it was filed.
+pub const REVIEW_STALE: &str = "AF-REVIEW-102";
+
+/// `list` with the open findings of `review` (FI10): each a warning about
+/// its node, by its id (`finding`) and its problem's first line
+/// (`problem`), with its guideline ids, joined by ", ", as the requirement.
+/// A resolved finding is no problem; nor is one whose node is gone, which
+/// the Review tab lists apart. The list is ordered again as [`problems`]
+/// orders it.
+pub fn with_review(
+    mut list: Vec<Problem>,
+    document: &Document,
+    view: &View,
+    review: &af_review::Review,
+) -> Vec<Problem> {
+    let Ok(catalogue) = af_sccg::built_in() else {
+        return list;
+    };
+    let case = af_review::Case {
+        document,
+        view,
+        catalogue,
+    };
+    for finding in review.findings() {
+        if finding.status != af_review::Status::Open {
+            continue;
+        }
+        let code = match review.state(case, finding) {
+            af_review::State::Orphaned => continue,
+            af_review::State::Current => REVIEW_OPEN,
+            af_review::State::Stale(_) => REVIEW_STALE,
+        };
+        let first = finding
+            .problem
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or_default();
+        list.push(Problem {
+            source: Source::Review,
+            severity: Severity::Warning,
+            code: code.to_owned(),
+            requirement: Some(finding.guidelines.join(", ")),
+            template: None,
+            arguments: vec![
+                ("finding".to_owned(), Value::Text(finding.id.clone())),
+                ("problem".to_owned(), Value::Text(first.trim().to_owned())),
+            ],
+            elements: vec![finding.node.clone()],
+            relationship: None,
+            line: None,
+            column: None,
+        });
+    }
+    // Stable: within a severity and source, the order found.
+    list.sort_by_key(|problem| (problem.severity, problem.source));
+    list
 }
 
 /// SCCG's pre-checks (SG6): information, each a candidate, by the check's

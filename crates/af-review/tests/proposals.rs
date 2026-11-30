@@ -1,0 +1,611 @@
+//! Proposals (milestone 4, step 2, G1): started, recorded, closed, opened
+//! from their commands, accepted as one undo step, rejected, removed and
+//! made again, each refusal made to fire and made not to (PP1 to PP8); and
+//! current or stale against the case as it is, undo included (PP2), also
+//! after a recovery copy (PP11).
+
+use af_gsn::commands::TextField;
+use af_gsn::view::view;
+use af_review::{
+    Case, Content, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN,
+    PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSING, ProposalState, ProposalStatus, Refusal, Review,
+    Status,
+};
+use af_sccg::{Catalogue, built_in};
+use af_session::Session;
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+
+const CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1"/>
+      <description xmi:id="d_G1"><content><value lang="en" content="The brake is safe."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/>
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/>
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2"><name content="E1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+fn parse() -> Document {
+    match xmi::read(
+        CASE.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn catalogue() -> &'static Catalogue {
+    built_in().unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+fn first_guideline() -> Vec<String> {
+    let profile = catalogue()
+        .review_profiles
+        .iter()
+        .find(|each| each.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"));
+    profile.review_passes[0].guideline_ids[..1].to_vec()
+}
+
+fn content() -> Content {
+    Content {
+        guidelines: first_guideline(),
+        problem: "Vague.".to_owned(),
+        repair: None,
+    }
+}
+
+/// Files F1 on G2 against `case`.
+fn file(review: &mut Review, case: &Document) -> Result<String, Refusal> {
+    let view = view(case, "en");
+    let case = Case {
+        document: case,
+        view: &view,
+        catalogue: catalogue(),
+    };
+    review
+        .file(case, "G2", content(), Some("Ana"), 1.0)
+        .map(|finding| finding.id.clone())
+}
+
+fn set_statement(session: &mut Session, element: &str, text: &str) {
+    let now = view(session.document(), "en");
+    if let Err(error) = session.set_text(&now, element, TextField::Statement, text, "en") {
+        panic!("{error}");
+    }
+}
+
+fn code<T>(result: Result<T, Refusal>) -> &'static str {
+    match result {
+        Ok(_) => panic!("not refused"),
+        Err(refusal) => refusal.code,
+    }
+}
+
+/// A proposal answering F1 that sets G2's statement to `text`, made and
+/// closed on `case`: its id.
+fn propose(review: &mut Review, case: &Session, text: &str) -> String {
+    let id = review
+        .start(case.document(), Some("F1"), Some("Ana"), 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut draft = Session::unbounded(case.document().clone(), case.revision());
+    set_statement(&mut draft, "G2", text);
+    if let Err(refusal) = review.record(draft.steps()) {
+        panic!("{refusal:?}");
+    }
+    assert_eq!(
+        review.close(case.document(), draft.document(), 3.0),
+        Ok(true)
+    );
+    id
+}
+
+/// A case with F1 filed on G2.
+fn reviewed() -> (Session, Review) {
+    let case = Session::new(parse(), 1);
+    let mut review = Review::new();
+    file(&mut review, case.document()).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (case, review)
+}
+
+#[test]
+fn pp1_a_proposal_records_its_commands_its_finding_and_who_made_it() {
+    let (case, mut review) = reviewed();
+    let id = propose(
+        &mut review,
+        &case,
+        "Loss of braking is detected within 50 ms.",
+    );
+    assert_eq!(id, "P1");
+    let proposal = review
+        .proposal(&id)
+        .cloned()
+        .unwrap_or_else(|| panic!("P1"));
+    assert_eq!(proposal.answers.as_deref(), Some("F1"));
+    assert_eq!(proposal.by.as_deref(), Some("Ana"));
+    assert_eq!(proposal.made_at, 2.0);
+    assert_eq!(proposal.edited_at, Some(3.0));
+    assert_eq!(proposal.steps.len(), 1);
+    assert_eq!(proposal.status, ProposalStatus::Open);
+    assert_eq!(review.open_proposal(), None);
+    assert_eq!(
+        review.proposal_state(&proposal, case.document()),
+        ProposalState::Current
+    );
+
+    // One that changes nothing is dropped at close; its id is not given again.
+    let start = review.start(case.document(), None, None, 4.0).cloned();
+    assert_eq!(start.map(|proposal| proposal.id), Ok("P2".to_owned()));
+    assert_eq!(
+        review.close(case.document(), case.document(), 3.0),
+        Ok(false)
+    );
+    assert_eq!(review.proposals().len(), 1);
+    assert_eq!(
+        propose(&mut review, &case, "Another."),
+        "P3",
+        "ids are never reused"
+    );
+
+    // Answering a finding the review does not hold.
+    assert_eq!(
+        code(review.start(case.document(), Some("F9"), None, 5.0)),
+        af_review::FINDING_UNKNOWN
+    );
+    // Closing with none open.
+    assert_eq!(
+        code(review.close(case.document(), case.document(), 3.0)),
+        PROPOSAL_OPEN
+    );
+}
+
+#[test]
+fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
+    let (case, mut review) = reviewed();
+    let other = propose(&mut review, &case, "Other.");
+    let id = review
+        .start(case.document(), None, None, 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.open_proposal(), Some(id.as_str()));
+    let doc = case.document();
+
+    assert_eq!(code(file(&mut review, doc)), PROPOSING);
+    assert_eq!(code(review.resolve("F1", None, None, 3.0)), PROPOSING);
+    assert_eq!(code(review.reopen("F1")), PROPOSING);
+    assert_eq!(code(review.remove("F1")), PROPOSING);
+    let held = view(doc, "en");
+    let at = Case {
+        document: doc,
+        view: &held,
+        catalogue: catalogue(),
+    };
+    assert_eq!(code(review.edit(at, "F1", content(), 3.0)), PROPOSING);
+    assert_eq!(code(review.confirm(at, "F1")), PROPOSING);
+
+    assert_eq!(code(review.start(doc, None, None, 3.0)), PROPOSAL_OPEN);
+    assert_eq!(code(review.open(&other, doc, 1, "en")), PROPOSAL_OPEN);
+    let mut accepting = Session::new(doc.clone(), 1);
+    assert_eq!(
+        code(review.accept(&other, &mut accepting, "en", None, None, 3.0)),
+        PROPOSAL_OPEN
+    );
+    assert_eq!(code(review.reject(&other, None, None, 3.0)), PROPOSAL_OPEN);
+    assert_eq!(code(review.remake(&other, doc, "en", 3.0)), PROPOSAL_OPEN);
+    assert_eq!(code(review.remove_proposal(&other)), PROPOSAL_OPEN);
+
+    // Closed, each is made again.
+    assert_eq!(review.close(doc, doc, 3.0), Ok(false));
+    assert!(file(&mut review, doc).is_ok());
+    assert!(review.reject(&other, None, None, 3.0).is_ok());
+}
+
+#[test]
+fn pp3_a_proposal_opens_as_its_commands_made_again_on_the_case() {
+    let (mut case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected within 50 ms.");
+    assert_eq!(
+        code(review.open("P9", case.document(), 1, "en")),
+        PROPOSAL_UNKNOWN
+    );
+
+    let opened = review
+        .open(&id, case.document(), 7, "en")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // Its one command made again from revision 7.
+    assert_eq!(opened.revision(), 8);
+    assert_eq!(
+        opened.steps(),
+        review
+            .proposal(&id)
+            .map(|p| p.steps.clone())
+            .unwrap_or_default()
+    );
+    let statement = view(opened.document(), "en")
+        .nodes
+        .into_iter()
+        .find(|node| node.id == "G2")
+        .and_then(|node| node.statement);
+    assert_eq!(statement.as_deref(), Some("Detected within 50 ms."));
+    assert_eq!(review.open_proposal(), Some(id.as_str()));
+    assert_eq!(
+        review.close(case.document(), opened.document(), 3.0),
+        Ok(true)
+    );
+
+    // The case changes: the proposal is stale, and is not opened.
+    set_statement(&mut case, "G1", "The brake is safe enough.");
+    assert_eq!(
+        code(review.open(&id, case.document(), 9, "en")),
+        PROPOSAL_STALE
+    );
+    // Undo makes it current again, and it opens.
+    case.undo();
+    assert!(review.open(&id, case.document(), 9, "en").is_ok());
+}
+
+#[test]
+fn pp2_a_proposal_is_stale_while_the_case_is_not_what_it_was_made_against() {
+    let (mut case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected.");
+    let state = |review: &Review, case: &Session| {
+        let proposal = review
+            .proposal(&id)
+            .cloned()
+            .unwrap_or_else(|| panic!("P1"));
+        review.proposal_state(&proposal, case.document())
+    };
+    assert_eq!(state(&review, &case), ProposalState::Current);
+    set_statement(&mut case, "G1", "Changed.");
+    assert_eq!(state(&review, &case), ProposalState::Stale);
+    case.undo();
+    assert_eq!(state(&review, &case), ProposalState::Current);
+    case.redo();
+    assert_eq!(state(&review, &case), ProposalState::Stale);
+}
+
+#[test]
+fn pp5_an_accept_is_one_undo_step_and_resolves_the_finding_it_answers() {
+    let (mut case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected within 50 ms.");
+    let original = case.document().clone();
+
+    // Stale, it is refused; current again, it is accepted.
+    set_statement(&mut case, "G1", "Changed.");
+    assert_eq!(
+        code(review.accept(&id, &mut case, "en", Some("Accepted."), Some("Bo"), 4.0)),
+        PROPOSAL_STALE
+    );
+    case.undo();
+    let record = review
+        .accept(
+            &id,
+            &mut case,
+            "en",
+            Some("Proposal P1 accepted"),
+            Some("Bo"),
+            4.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(case.can_undo(), Some(record.revision));
+    assert!(*case.document() != original);
+    let proposal = review
+        .proposal(&id)
+        .cloned()
+        .unwrap_or_else(|| panic!("P1"));
+    assert_eq!(
+        proposal.status,
+        ProposalStatus::Accepted {
+            at: 4.0,
+            by: Some("Bo".to_owned()),
+            revision: record.revision
+        }
+    );
+    let resolved = review.finding("F1").map(|finding| finding.status.clone());
+    assert_eq!(
+        resolved,
+        Some(Status::Resolved {
+            at: 4.0,
+            by: Some("Bo".to_owned()),
+            note: Some("Proposal P1 accepted".to_owned())
+        })
+    );
+
+    // Undo takes back the change and leaves the review.
+    let revision = review.revision();
+    case.undo();
+    assert!(*case.document() == original);
+    assert_eq!(review.revision(), revision);
+    assert!(matches!(
+        review.proposal(&id).map(|p| &p.status),
+        Some(ProposalStatus::Accepted { .. })
+    ));
+    // Accepted, it is not accepted again.
+    assert_eq!(
+        code(review.accept(&id, &mut case, "en", None, None, 5.0)),
+        PROPOSAL_DECIDED
+    );
+}
+
+#[test]
+fn pp5_an_accept_without_resolving_leaves_the_finding_open() {
+    let (mut case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected.");
+    assert!(review.accept(&id, &mut case, "en", None, None, 4.0).is_ok());
+    assert_eq!(
+        review.finding("F1").map(|finding| finding.status.clone()),
+        Some(Status::Open)
+    );
+}
+
+#[test]
+fn pp5_a_proposal_that_changes_nothing_now_is_not_accepted() {
+    let (mut case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected.");
+    // The case makes the same change itself: stale, and made again it
+    // changes nothing.
+    set_statement(&mut case, "G2", "Detected.");
+    assert!(review.remake(&id, case.document(), "en", 5.0).is_ok());
+    assert_eq!(
+        code(review.accept(&id, &mut case, "en", None, None, 6.0)),
+        PROPOSAL_EMPTY
+    );
+    // Made to pass: a proposal that does change it.
+    let other = propose(&mut review, &case, "Detected sooner.");
+    assert!(
+        review
+            .accept(&other, &mut case, "en", None, None, 6.0)
+            .is_ok()
+    );
+}
+
+#[test]
+fn pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept() {
+    let (mut case, mut review) = reviewed();
+    let rejected = propose(&mut review, &case, "Detected.");
+    let proposal = review
+        .reject(&rejected, Some("Bo"), Some("Out of scope."), 4.0)
+        .cloned();
+    assert_eq!(
+        proposal.map(|p| p.status),
+        Ok(ProposalStatus::Rejected {
+            at: 4.0,
+            by: Some("Bo".to_owned()),
+            note: Some("Out of scope.".to_owned())
+        })
+    );
+    let doc = case.document().clone();
+    assert_eq!(
+        code(review.reject(&rejected, None, None, 5.0)),
+        PROPOSAL_DECIDED
+    );
+    assert_eq!(
+        code(review.open(&rejected, &doc, 1, "en")),
+        PROPOSAL_DECIDED
+    );
+    assert_eq!(
+        code(review.remake(&rejected, &doc, "en", 5.0)),
+        PROPOSAL_DECIDED
+    );
+    assert!(review.remove_proposal(&rejected).is_ok());
+    assert_eq!(code(review.remove_proposal(&rejected)), PROPOSAL_UNKNOWN);
+
+    let accepted = propose(&mut review, &case, "Detected sooner.");
+    assert!(
+        review
+            .accept(&accepted, &mut case, "en", None, None, 6.0)
+            .is_ok()
+    );
+    assert_eq!(code(review.remove_proposal(&accepted)), PROPOSAL_DECIDED);
+    assert_eq!(
+        code(review.reject(&accepted, None, None, 6.0)),
+        PROPOSAL_DECIDED
+    );
+
+    // The open proposal removed: closed, and nothing is open.
+    let open = review
+        .start(case.document(), None, None, 7.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(review.remove_proposal(&open).is_ok());
+    assert_eq!(review.open_proposal(), None);
+}
+
+#[test]
+fn pp7_made_again_on_the_case_as_it_is_or_refused_naming_the_command() {
+    let (mut case, mut review) = reviewed();
+    // P1 sets G2's statement; P2 removes Sn1.
+    let kept = propose(&mut review, &case, "Detected.");
+    let removing = review
+        .start(case.document(), None, None, 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut draft = Session::unbounded(case.document().clone(), case.revision());
+    let now = view(draft.document(), "en");
+    if let Err(error) = draft.remove(&now, "Sn1") {
+        panic!("{error}");
+    }
+    assert!(review.record(draft.steps()).is_ok());
+    assert_eq!(
+        review.close(case.document(), draft.document(), 3.0),
+        Ok(true)
+    );
+
+    // Current, made again it is left as it is.
+    let revision = review.revision();
+    assert!(review.remake(&kept, case.document(), "en", 4.0).is_ok());
+    assert_eq!(review.revision(), revision);
+
+    // The case removes Sn1 itself: both are stale.
+    let now = view(case.document(), "en");
+    if let Err(error) = case.remove(&now, "Sn1") {
+        panic!("{error}");
+    }
+    // P2's command no longer applies: refused, naming it, and unchanged.
+    let refusal = review.remake(&removing, case.document(), "en", 5.0).err();
+    let arguments = refusal.as_ref().map(|refusal| refusal.arguments.clone());
+    assert_eq!(refusal.map(|refusal| refusal.code), Some(PROPOSAL_NOT_MADE));
+    let arguments = arguments.unwrap_or_default();
+    assert_eq!(arguments[..2], [removing.clone(), "1".to_owned()]);
+    assert!(
+        arguments.len() == 3,
+        "with the command's own code: {arguments:?}"
+    );
+    let stale = review
+        .proposal(&removing)
+        .cloned()
+        .unwrap_or_else(|| panic!("P2"));
+    assert_eq!(
+        review.proposal_state(&stale, case.document()),
+        ProposalState::Stale
+    );
+
+    // P1's still applies: made again, it is current against the case now.
+    let made = review.remake(&kept, case.document(), "en", 5.0).cloned();
+    assert_eq!(made.as_ref().map(|p| p.edited_at), Ok(Some(5.0)));
+    let made = made.unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review.proposal_state(&made, case.document()),
+        ProposalState::Current
+    );
+    assert!(
+        review
+            .accept(&kept, &mut case, "en", None, None, 6.0)
+            .is_ok()
+    );
+}
+
+#[test]
+fn pp11_a_copy_keeps_which_proposals_were_current_and_ids_go_on() {
+    let (mut case, mut review) = reviewed();
+    let before = case.document().clone();
+    let stale = propose(&mut review, &case, "Detected.");
+    set_statement(&mut case, "G1", "Changed.");
+    let current = propose(&mut review, &case, "Detected sooner.");
+
+    let json = serde_json::to_string(&review.kept(case.document(), 9.0))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let read: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let mut restored = Review::new();
+    restored.restore(read, case.document());
+    let state = |review: &Review, id: &str, document: &Document| {
+        let proposal = review
+            .proposal(id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id}"));
+        review.proposal_state(&proposal, document)
+    };
+    assert_eq!(
+        state(&restored, &current, case.document()),
+        ProposalState::Current
+    );
+    assert_eq!(
+        state(&restored, &stale, case.document()),
+        ProposalState::Stale
+    );
+    // Stale when copied, it stays stale even against the case it was made on.
+    assert_eq!(state(&restored, &stale, &before), ProposalState::Stale);
+    assert_eq!(restored.open_proposal(), None);
+    let next = restored
+        .start(case.document(), None, None, 9.0)
+        .map(|proposal| proposal.id.clone());
+    assert_eq!(next, Ok("P3".to_owned()));
+}
+
+#[test]
+fn pp8_a_proposal_kept_before_is_kept_at_close_whatever_it_changes_now() {
+    let (case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected.");
+    let revision = review.revision();
+    let opened = review
+        .open(&id, case.document(), 1, "en")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        review.revision() > revision,
+        "opening changes what may be offered"
+    );
+    // Every change undone: it changes nothing, and is kept.
+    drop(opened);
+    assert!(review.record(Vec::new()).is_ok());
+    assert_eq!(
+        review.close(case.document(), case.document(), 3.0),
+        Ok(true)
+    );
+    let kept = review
+        .proposal(&id)
+        .cloned()
+        .unwrap_or_else(|| panic!("P1"));
+    assert!(kept.steps.is_empty());
+    assert_eq!(kept.answers.as_deref(), Some("F1"));
+}
+
+#[test]
+fn pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept() {
+    let (case, mut review) = reviewed();
+    let id = review
+        .start(case.document(), None, None, 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut draft = Session::unbounded(case.document().clone(), case.revision());
+    set_statement(&mut draft, "G2", "Detected.");
+    let mut steps = draft.steps();
+    steps.push(af_session::Step {
+        command: af_session::Command::Restore,
+        created: Vec::new(),
+    });
+    let refusal = review.record(steps.clone()).err();
+    assert_eq!(
+        refusal.map(|refusal| (refusal.code, refusal.arguments)),
+        Some((PROPOSAL_NOT_MADE, vec![id, "2".to_owned()]))
+    );
+    steps.pop();
+    assert!(review.record(steps).is_ok());
+}
+
+#[test]
+fn pp5_an_accept_leaves_a_finding_resolved_already_as_it_was() {
+    let (mut case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected.");
+    assert!(
+        review
+            .resolve("F1", Some("Ana"), Some("Fixed in rev B."), 3.0)
+            .is_ok()
+    );
+    let was = review.finding("F1").map(|finding| finding.status.clone());
+    assert!(
+        review
+            .accept(
+                &id,
+                &mut case,
+                "en",
+                Some("Proposal P1 accepted"),
+                Some("Bo"),
+                4.0
+            )
+            .is_ok()
+    );
+    assert_eq!(
+        review.finding("F1").map(|finding| finding.status.clone()),
+        was
+    );
+}
+
+#[test]
+fn a_review_without_proposals_is_written_as_step_1_wrote_it() {
+    let (_, review) = reviewed();
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    assert!(!json.contains("proposals"), "{json}");
+    assert!(!json.contains("lastProposal"), "{json}");
+}

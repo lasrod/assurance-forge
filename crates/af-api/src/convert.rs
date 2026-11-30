@@ -193,6 +193,81 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
     }
 }
 
+/// A finding of the review, with its state, in the contract's form.
+pub(crate) fn finding(
+    finding: &af_review::Finding,
+    state: af_review::State,
+    view: &af_gsn::view::View,
+    catalogue: &af_sccg::Catalogue,
+) -> crate::contract::ReviewFinding {
+    use crate::contract::{
+        FiledAgainst, FiledText, FindingChange, FindingState, FindingStatus, ProblemElement,
+        ReviewFinding,
+    };
+    let node = view.nodes.iter().find(|node| node.id == finding.node);
+    let profile = node
+        .and_then(|node| af_sccg::role(view, node))
+        .and_then(|role| af_sccg::profile_of(catalogue, role))
+        .map(|profile| profile.id.clone());
+    ReviewFinding {
+        profile,
+        id: finding.id.clone(),
+        node: ProblemElement {
+            id: finding.node.clone(),
+            identifier: node.map(|node| node.identifier.clone()),
+            kind: node.map(|node| node_kind(node.kind)),
+        },
+        guidelines: finding.guidelines.clone(),
+        pass: finding.pass.clone(),
+        problem: finding.problem.clone(),
+        repair: finding.repair.clone(),
+        reviewer: finding.reviewer.clone(),
+        filed_at: finding.filed_at,
+        edited_at: finding.edited_at,
+        sccg_version: finding.sccg_version.clone(),
+        filed_against: FiledAgainst {
+            role: finding.filed_against.role.clone(),
+            identifier: finding.filed_against.identifier.clone(),
+            statement: finding
+                .filed_against
+                .statement
+                .iter()
+                .map(|text| FiledText {
+                    lang: text.lang.clone(),
+                    text: text.text.clone(),
+                })
+                .collect(),
+        },
+        status: match &finding.status {
+            af_review::Status::Open => FindingStatus::Open,
+            af_review::Status::Resolved { at, by, note } => FindingStatus::Resolved {
+                at: *at,
+                by: by.clone(),
+                note: note.clone(),
+            },
+        },
+        state: match state {
+            af_review::State::Current => FindingState::Current,
+            af_review::State::Orphaned => FindingState::Orphaned,
+            af_review::State::Stale(changes) => FindingState::Stale {
+                changes: changes
+                    .into_iter()
+                    .map(|change| match change {
+                        af_review::Change::Role => FindingChange::Role,
+                        af_review::Change::Identifier => FindingChange::Identifier,
+                        af_review::Change::Statement => FindingChange::Statement,
+                        af_review::Change::Guideline { id, replaced_by } => {
+                            FindingChange::Guideline { id, replaced_by }
+                        }
+                        af_review::Change::Profile { id } => FindingChange::Profile { id },
+                        af_review::Change::Pass => FindingChange::Pass,
+                    })
+                    .collect(),
+            },
+        },
+    }
+}
+
 /// A problem of `af-problems`, with each element's identifier and kind when
 /// `view` draws it as a node.
 pub(crate) fn problem(
@@ -210,6 +285,7 @@ pub(crate) fn problem(
         af_problems::Source::Glossary => ProblemSource::Glossary,
         af_problems::Source::Cse => ProblemSource::Cse,
         af_problems::Source::Guidelines => ProblemSource::Guidelines,
+        af_problems::Source::Review => ProblemSource::Review,
     };
     crate::contract::Problem {
         source,
@@ -317,5 +393,92 @@ pub(crate) fn repair(
                 refusal: code(refusal),
             }
         }
+    }
+}
+
+/// A proposal of the review, with its state, in the contract's form. Each
+/// element its commands name is drawn from the first of `views` that has
+/// it as a node, or as an ACP's description (R17): the case shown, then the
+/// case itself.
+pub(crate) fn proposal(
+    proposal: &af_review::Proposal,
+    state: af_review::ProposalState,
+    views: &[&af_gsn::view::View],
+) -> crate::contract::ReviewProposal {
+    use crate::contract::{
+        ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
+    };
+    use af_session::Command;
+    let element = |id: String| {
+        let node = views.iter().find_map(|view| {
+            view.nodes
+                .iter()
+                .chain(&view.descriptions)
+                .find(|node| node.id == id)
+        });
+        ProblemElement {
+            identifier: node.map(|node| node.identifier.clone()),
+            kind: node.map(|node| node_kind(node.kind)),
+            id,
+        }
+    };
+    let changes = proposal
+        .steps
+        .iter()
+        .map(|step| {
+            let command = serde_json::to_value(&step.command)
+                .ok()
+                .and_then(|value| value.get("command")?.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            let kind = match &step.command {
+                Command::Add { kind, .. } | Command::Challenge { kind, .. } => element_kind(*kind),
+                _ => None,
+            };
+            let field = match &step.command {
+                Command::SetText { field, .. } => Some(match field {
+                    af_gsn::commands::TextField::Identifier => TextField::Identifier,
+                    af_gsn::commands::TextField::Name => TextField::Name,
+                    af_gsn::commands::TextField::Statement => TextField::Statement,
+                }),
+                _ => None,
+            };
+            ProposalChange {
+                command,
+                kind,
+                field,
+                // An add names its parent alone, not the package a top-level
+                // Goal goes into: the change in words needs only the node.
+                elements: match &step.command {
+                    Command::Add { parent, .. } => parent.iter().cloned().map(element).collect(),
+                    command => command.ids().into_iter().map(element).collect(),
+                },
+                created: step.created.clone(),
+            }
+        })
+        .collect();
+    ReviewProposal {
+        id: proposal.id.clone(),
+        answers: proposal.answers.clone(),
+        changes,
+        by: proposal.by.clone(),
+        made_at: proposal.made_at,
+        edited_at: proposal.edited_at,
+        status: match &proposal.status {
+            af_review::ProposalStatus::Open => ProposalStatus::Open,
+            af_review::ProposalStatus::Accepted { at, by, revision } => ProposalStatus::Accepted {
+                at: *at,
+                by: by.clone(),
+                revision: *revision,
+            },
+            af_review::ProposalStatus::Rejected { at, by, note } => ProposalStatus::Rejected {
+                at: *at,
+                by: by.clone(),
+                note: note.clone(),
+            },
+        },
+        state: match state {
+            af_review::ProposalState::Current => ProposalState::Current,
+            af_review::ProposalState::Stale => ProposalState::Stale,
+        },
     }
 }

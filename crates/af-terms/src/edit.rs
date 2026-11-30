@@ -105,7 +105,7 @@ pub struct Made {
 }
 
 /// A text of a term that can be changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TermField {
     /// Its name (W16).
     Name,

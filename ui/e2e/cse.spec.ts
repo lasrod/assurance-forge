@@ -73,7 +73,7 @@ test('it is off at first: no tab, no rail button, and View offers it unchecked',
   expect(await page.evaluate(() => localStorage.getItem('assurance-forge.optional.v1'))).toBeNull();
   // The other tabs are as they were.
   await page.getByRole('button', { name: 'Evidence', exact: true }).click();
-  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines']);
+  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines', 'Review']);
   await viewMenu(page).click();
   await expect(choice(page)).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('menu', { name: 'View' }).getByRole('group', { name: 'Optional panels' })).toBeVisible();

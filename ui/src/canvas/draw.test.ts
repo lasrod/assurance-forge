@@ -62,6 +62,9 @@ function recorder() {
   const widths: number[] = [];
   const dashes: number[][] = [];
   const rects: { style: string; x: number; y: number; width: number; height: number }[] = [];
+  /** Each outline stroked as a rectangle, with the dash pattern it was stroked in. */
+  const outlines: { style: string; dash: number[] }[] = [];
+  let dash: number[] = [];
   let lineWidth = 1;
   let font = '10px x';
   let fillStyle = '';
@@ -83,7 +86,12 @@ function recorder() {
             strokes.push(strokeStyle);
             widths.push(lineWidth);
           };
-        if (name === 'setLineDash') return (pattern: number[]) => dashes.push(pattern);
+        if (name === 'setLineDash')
+          return (pattern: number[]) => {
+            dashes.push(pattern);
+            dash = pattern;
+          };
+        if (name === 'strokeRect') return () => outlines.push({ style: strokeStyle, dash });
         if (name === 'fillRect') return (x: number, y: number, width: number, height: number) => rects.push({ style: fillStyle, x, y, width, height });
         return () => undefined;
       },
@@ -96,7 +104,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects, outlines };
 }
 
 const palette: Palette = {
@@ -114,6 +122,7 @@ const palette: Palette = {
   onError: '#fff',
   warning: '#fa0',
   onWarning: '#000',
+  proposed: '#08f',
 };
 const families: Families = { text: 'sans', identifier: 'mono' };
 
@@ -276,6 +285,34 @@ describe('selected and hovered', () => {
     });
     expect(hovered.fills).toEqual(['#eee']);
     expect(hovered.strokes).toEqual(['#000']);
+  });
+});
+
+describe('a proposal open', () => {
+  it('outlines a node it adds whole and one it changes in dashes, in its own colour', () => {
+    const at = { scale: 1, offsetX: 0, offsetY: 0 };
+    const size = { width: 800, height: 600, dpr: 1 };
+    const none = recorder();
+    draw(none.context, diagram, at, palette, families, size);
+    expect(none.outlines).toEqual([]);
+
+    const added = recorder();
+    draw(added.context, diagram, at, palette, families, size, {
+      selected: null,
+      hovered: null,
+      proposed: { added: new Set(['G1']), changed: new Set() },
+    });
+    expect(added.outlines).toEqual([{ style: '#08f', dash: [] }]);
+
+    const changed = recorder();
+    draw(changed.context, diagram, at, palette, families, size, {
+      selected: null,
+      hovered: null,
+      proposed: { added: new Set(), changed: new Set(['G1']) },
+    });
+    expect(changed.outlines).toHaveLength(1);
+    expect(changed.outlines[0]?.style).toBe('#08f');
+    expect(changed.outlines[0]?.dash.length).toBe(2);
   });
 });
 

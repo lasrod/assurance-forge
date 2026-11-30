@@ -9,6 +9,51 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * Save saves first and goes on only if the save was made; Don't save goes
  * on without; Cancel does neither.
  */
+/**
+ * Asks before the review's findings are lost (FI11): they are not saved with
+ * the case, and closing the file, opening another or quitting drops them.
+ * Cancel keeps everything as it is.
+ */
+export function LosingDialog({
+  findings,
+  proposals,
+  open,
+  t,
+  onCancel,
+  onClose,
+}: {
+  findings: number;
+  /** And its proposals (PP11). */
+  proposals: number;
+  open: boolean;
+  t: T;
+  onCancel: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      role="alertdialog"
+      title={t('losingTitle')}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant="danger" data-testid="losing-close" onClick={onClose}>
+            {t('losingClose')}
+          </Button>
+        </>
+      )}
+    >
+      <p data-testid="losing-text">
+        {proposals === 0 ? t('losingText', { count: findings }) : t('losingTextProposals', { findings, proposals })}
+      </p>
+    </Dialog>
+  );
+}
+
 export function UnsavedDialog({
   name,
   open,

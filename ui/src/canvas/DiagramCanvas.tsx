@@ -27,6 +27,7 @@ import {
   type MoveMarks,
   type Palette,
   type ProblemMarkSeverity,
+  type ProposedMarks,
   type TermHit,
   type Viewport,
 } from './draw';
@@ -70,6 +71,7 @@ function palette(element: Element, style: CanvasStyle): Palette {
     onError: color('on-error', 'MarkText'),
     warning: color('warning', 'Mark'),
     onWarning: color('on-warning', 'MarkText'),
+    proposed: color('proposed', 'Highlight'),
   };
 }
 
@@ -170,6 +172,7 @@ export function DiagramCanvas({
   onTermHover,
   onTermClick,
   problems = null,
+  proposed = null,
   onProblemHover,
   onProblemClick,
 }: {
@@ -205,6 +208,8 @@ export function DiagramCanvas({
   onTermClick?: (pointed: TermPointed) => void;
   /** The nodes with an error or a warning, each with its worst: marked (PL4). */
   problems?: ReadonlyMap<string, ProblemMarkSeverity> | null;
+  /** What the proposal open adds and changes: marked (PP4). */
+  proposed?: ProposedMarks | null;
   /** The pointer came onto a node's problem mark, or left the one it was on. */
   onProblemHover?: (pointed: ProblemPointed | null) => void;
   /** A click on a node's problem mark (PL5). */
@@ -267,9 +272,19 @@ export function DiagramCanvas({
       badge,
       terms: { hovered: termHover ? { node: termHover.node, occurrence: termHover.mark.occurrence } : null },
       problems,
+      proposed,
     });
-    report({ revision: diagram.revision, drawn, diagram, viewport, selected, hovered: shownHover, dragging: drag?.id ?? null });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems]);
+    report({
+      revision: diagram.revision,
+      drawn,
+      diagram,
+      viewport,
+      selected,
+      hovered: shownHover,
+      dragging: drag?.id ?? null,
+      proposed: proposed ? { added: [...proposed.added], changed: [...proposed.changed] } : null,
+    });
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems, proposed]);
 
   // The problem mark under the pointer, told once each time it changes; the
   // view or the diagram changing takes the pointer off it, as for a term.

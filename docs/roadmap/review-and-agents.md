@@ -131,7 +131,8 @@ record on its local agent bridge and MCP companion, and its live tests):
 - The review report's format, and whether opening one may restore proposals
   across a file's revisions (RA6).
 - How a proposal is previewed: on the diagram as the change would leave it,
-  marked, while the case stays as it is (RA5).
+  marked, while the case stays as it is (RA5). Decided in
+  [step 2's plan](milestone-4-proposals.md), PP3 and PP4.
 - Whether "propose" also allows an agent to write new nodes into a proposal
   from SCCG's `authoring_guidance`, or only to answer findings.
 - The hub and relay of Simulation Studio, if several clients at once prove
@@ -141,8 +142,8 @@ record on its local agent bridge and MCP companion, and its live tests):
 
 | Milestone | Step | What | Waits on |
 |---|---|---|---|
-| 4 | 1 | **Findings**: the model in `af-review`, the Review tab, manual findings citing guidelines, checked against the catalogue and the node's profile (RA4), stale when their node changes | Milestone 3, step 5 |
-| 4 | 2 | **Proposals**: a group of commands made in a proposal, previewed on the diagram, accepted as one undo step or rejected | Step 1 |
+| 4 | 1 | **Findings** ([its plan](milestone-4-findings.md)): the model in `af-review`, the Review tab, manual findings citing guidelines, checked against the catalogue and the node's profile (RA4), stale when their node changes | Milestone 3, step 5 |
+| 4 | 2 | **Proposals** ([its plan](milestone-4-proposals.md)): a group of commands made in a proposal, previewed on the diagram, accepted as one undo step or rejected | Step 1 |
 | 4 | 3 | **Review packets**: a node's packet built from the catalogue and the mapping, with the data package rows in the mapping record, and the packet checks of RA4 | Step 1 |
 | 4 | 4 | **Review reports**: Save Review… and opening a report | Steps 1 and 2 |
 | 5 | 1 | **af-mcp on a file**: the server, read tools, resources and prompts, headless in the folders the user allowed (RA8), with a scripted client in the tests | Milestone 4 |

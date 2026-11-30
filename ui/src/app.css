@@ -65,6 +65,9 @@
     --af-diagram-on-error: #ffffff;
     --af-diagram-warning: var(--datum-status-warning);
     --af-diagram-on-warning: #ffffff;
+    /* What a proposal adds and changes (PP4): the status colour for
+       information, not the selection's. */
+    --af-diagram-proposed: var(--datum-status-info);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -191,6 +194,22 @@
     align-items: center;
     gap: var(--datum-space-8);
     min-inline-size: 0;
+  }
+
+  /* The proposal open (PP8): it says the case shown is the proposal's, so
+     it carries the proposal's colour, as its marks on the diagram do. */
+  .af-proposal-banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--datum-space-8);
+    min-inline-size: 0;
+    padding-inline-start: var(--datum-space-8);
+    border-inline-start: 3px solid var(--af-diagram-proposed);
+  }
+
+  .af-proposal-name {
+    font-weight: 600;
   }
 
   .af-move-prompt {
@@ -342,6 +361,129 @@
 
   .af-guidelines-credit {
     margin-block-start: var(--datum-space-16);
+  }
+
+  /* The selected node's review in Element Properties (FI7): its role and
+     profile on one line, its findings, its candidates, File finding…. */
+  .af-review-profile {
+    margin: 0 0 var(--datum-space-8);
+  }
+
+  .af-element-findings {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-16);
+  }
+
+  .af-finding-tag {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-element-actions {
+    margin-block: var(--datum-space-8);
+  }
+
+  /* Filing a finding (FI8): the picker scrolls, the texts below it stay. */
+  .af-finding-dialog {
+    inline-size: min(40rem, 100%);
+  }
+
+  .af-finding-form {
+    display: grid;
+    gap: var(--datum-space-12);
+  }
+
+  .af-finding-form p {
+    margin: 0;
+  }
+
+  .af-finding-picker {
+    max-block-size: 16rem;
+    overflow-y: auto;
+    display: grid;
+    gap: var(--datum-space-8);
+  }
+
+  .af-finding-pass {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-finding-pass legend {
+    padding: 0;
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-finding-pass:disabled {
+    opacity: 0.6;
+  }
+
+  .af-finding-guideline .datum-meta {
+    padding-inline-start: var(--datum-space-24);
+  }
+
+  .af-finding-repairs ul {
+    margin: var(--datum-space-4) 0 0;
+    padding-inline-start: var(--datum-space-16);
+  }
+
+  .af-finding-refusal {
+    color: var(--datum-status-error);
+  }
+
+  /* A proposal's changes in words, in the order made (PP9): numbered, as
+     Make again names the one that no longer applies by its place. */
+  .af-proposal-changes {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-24);
+  }
+
+  /* The Review tab (FI9): the bar wraps in a narrow dock; a finding's texts
+     keep the reviewer's line breaks. */
+  .af-review .af-glossary-bar {
+    flex-wrap: wrap;
+  }
+
+  .af-review-reviewer {
+    margin-inline-start: auto;
+    min-inline-size: 10rem;
+  }
+
+  .af-finding h3 {
+    margin: 0 0 var(--datum-space-8);
+    font-size: var(--datum-type-control-size);
+  }
+
+  .af-finding h4 {
+    margin: var(--datum-space-12) 0 var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-finding p {
+    margin: 0 0 var(--datum-space-8);
+  }
+
+  .af-finding-text {
+    white-space: pre-wrap;
+  }
+
+  .af-finding-stale blockquote {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-finding-actions,
+  .af-finding-resolve {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--datum-space-8);
+    margin-block: var(--datum-space-12);
   }
 
   /* The terms a statement uses, in Element Properties (L6): each as a link
