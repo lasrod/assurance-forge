@@ -135,7 +135,7 @@ going stale when its node changes.
 
 ## The goals
 
-- [ ] **G1.** `af-review` (FI1 to FI4, FI6): the finding, filing and editing
+- [x] **G1.** `af-review` (FI1 to FI4, FI6): the finding, filing and editing
       with every refusal tested (each code made to fire and made not to),
       a finding under a profile with passes and one without, an edit of the
       texts of a stale and of an orphaned finding,
