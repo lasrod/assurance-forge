@@ -227,6 +227,23 @@ test('10 the claims and evidence register of a large case, and in Japanese', asy
   await shot(page, 'app-10b-cse-ja', 'cse.sacm.xmi in Japanese, the tab kept on from before (opened from its tab); the pairing through S1 chosen.');
 });
 
+test('11 the problems of the registers and the glossary', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'problems-registers.sacm.xmi', '&lang=en&theme=light');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const list = page.getByRole('listbox', { name: 'Problems' });
+  await expect(list).toBeVisible();
+  await tallerDock(page);
+  await list.getByRole('option').filter({ hasText: 'The term “Hazard analysis” has no definition.' }).click();
+  await expect(page.getByTestId('problem-term')).toBeVisible();
+  const count = await list.getByRole('option').count();
+  await shot(page, 'app-11a-register-problems', `problems-registers.sacm.xmi: ${count} problems of the evidence register and the glossary; a term's problem chosen, offering Open in Glossary.`);
+  await claimsAndEvidence(page);
+  await page.getByRole('tab', { name: /^Problems/ }).click();
+  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence' }).click();
+  await shot(page, 'app-11b-cse-problems', 'The same case with Claims and evidence turned on: its two problems listed, Goal G3 chosen and selected.');
+});
+
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).
 const FIXTURES: [string, string][] = [
   ['sacm_example_core_argument.sacm.xmi', 'en'],
