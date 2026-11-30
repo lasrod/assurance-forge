@@ -8,12 +8,12 @@ and the mapping record, and this page is removed.
 
 ## The outcome
 
-An optional tab of the bottom dock lists each pairing of a claim with the evidence for
-or against it: the claim, the evidence, whether the evidence supports or
-challenges the claim, the Strategy it supports through, the assurance claim
-points (ACPs) of the pairing's relationship, and the other pairings that
-share that relationship. Choosing a row selects the pairing's line on the diagram, and
-selecting that line chooses its row.
+An optional tab of the bottom dock lists each pairing of a claim with the
+evidence for or against it: the claim, the evidence, whether the evidence
+supports or challenges the claim, the Strategy it supports through, the
+assurance claim points (ACPs) of the pairing's relationship, and the other
+pairings that share that relationship. Choosing a row selects the pairing's
+line on the diagram, and selecting that line chooses its row.
 
 The register comes from a practice that few cases follow, so it is never
 pressed on anyone (CS11). It is off until a user turns it on from the View
