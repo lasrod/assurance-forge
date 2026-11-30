@@ -1,4 +1,4 @@
-//! The built-in catalogue (SG1, SG2): SCCG 0.10.0, read and checked; each
+//! The built-in catalogue (SG1, SG2): SCCG 0.11.0, read and checked; each
 //! check refusing an altered copy; and the role and profile of each kind of
 //! node (SG3).
 
@@ -16,14 +16,14 @@ fn catalogue() -> &'static af_sccg::Catalogue {
 }
 
 #[test]
-fn sg1_the_built_in_catalogue_is_sccg_0_10_0() {
+fn sg1_the_built_in_catalogue_is_sccg_0_11_0() {
     let catalogue = catalogue();
     assert_eq!(
         (
             catalogue.sccg_version.as_str(),
             catalogue.schema_version.as_str()
         ),
-        ("0.10.0", "3.1.0")
+        ("0.11.0", "3.1.0")
     );
     assert_eq!(catalogue.guidelines.len(), 45);
     assert_eq!(catalogue.categories.len(), 6);

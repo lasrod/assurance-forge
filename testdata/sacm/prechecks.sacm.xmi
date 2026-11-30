@@ -17,7 +17,7 @@
       <name content="G2" />
       <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated." /></content></description>
     </argumentElement>
-    <!-- Supported directly by evidence: no AR.2 (SCCG issue #26). -->
+    <!-- Supported directly by evidence: no AR.2 (SCCG 0.11.0). -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
       <name content="G4" />
       <description xmi:id="d_G4"><content><value lang="en" content="The brake monitor detects loss of pressure." /></content></description>

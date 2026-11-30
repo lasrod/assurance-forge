@@ -22,7 +22,7 @@ const guideline = (id: string, category: string): Guideline => ({
 });
 
 const catalogue: Guidelines = {
-  sccgVersion: '0.10.0',
+  sccgVersion: '0.11.0',
   schemaVersion: '3.1.0',
   title: 'Safety Case Core Guidelines',
   copyright: '© 2026',

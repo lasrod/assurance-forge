@@ -1,4 +1,4 @@
-// The Guidelines tab (milestone 3, step 5, G2; SG4, SG8, SG9): SCCG 0.10.0
+// The Guidelines tab (milestone 3, step 5, G2; SG4, SG8, SG9): SCCG 0.11.0
 // by category or by element role, a guideline whole beside the list, its
 // distinctions as links, and the catalogue's credit and licence.
 
@@ -70,7 +70,7 @@ test('by element role: a group for each role, a guideline under each that review
 test('the catalogue’s credit and licence are at the foot', async ({ page }) => {
   await opened(page);
   const credit = page.getByTestId('guidelines-credit');
-  await expect(credit).toContainText('Safety Case Core Guidelines 0.10.0');
+  await expect(credit).toContainText('Safety Case Core Guidelines 0.11.0');
   await expect(credit).toContainText('Jesper Brännström');
   await expect(credit.getByRole('link', { name: 'Licensed under CC BY 4.0.' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
 });
