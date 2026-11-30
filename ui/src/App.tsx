@@ -985,6 +985,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     return marks;
   }, [listed, diagram, problemFilters]);
+  /** How many errors and warnings the filters hide, with their marks. */
+  const hiddenByFilters = (listed?.problems ?? []).filter((problem) => problem.severity !== 'info' && !shown(problem, problemFilters)).length;
   /** The errors and warnings the filters show that name `node`, in list order, each with its place in the list. */
   const problemsOf = (node: string) =>
     (listed?.problems ?? [])
@@ -1635,6 +1637,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onClick={() => workspace.current?.showView('problems')}
             >
               {t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
+            </button>
+          </Status>
+        )}
+        {hasFile && hiddenByFilters > 0 && (
+          // The filters hide errors or warnings, and so their marks (PL4):
+          // said, since the filters are kept from one session to the next.
+          <Status data-testid="problems-hidden">
+            <button type="button" className="af-status-button" title={t('problemsHiddenTip')} onClick={() => workspace.current?.showView('problems')}>
+              {t('problemsHidden', { count: hiddenByFilters })}
             </button>
           </Status>
         )}

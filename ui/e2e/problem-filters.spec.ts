@@ -109,3 +109,24 @@ test('in Japanese', async ({ page }) => {
   await toggle(page, '情報', '問題の絞り込み').click();
   await expect(page.getByTestId('problems-filtered')).toContainText('11 件中 2 件を表示しています。');
 });
+
+test('the status bar says how many errors and warnings the filters hide, and opens the panel', async ({ page }) => {
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  const hidden = page.getByTestId('problems-hidden');
+  await expect(hidden).toHaveCount(0);
+  // Information hidden: no marks hidden, nothing said.
+  await toggle(page, 'Information').click();
+  await expect(hidden).toHaveCount(0);
+  await toggle(page, 'Errors').click();
+  await expect(hidden).toHaveText('1 hidden by filters');
+  await toggle(page, 'Warnings').click();
+  await expect(hidden).toHaveText('2 hidden by filters');
+  // Kept to the next session: still said, and it opens the panel.
+  await page.reload();
+  await expect.poll(() => revision(page)).toBe(1);
+  await expect(hidden).toHaveText('2 hidden by filters');
+  await hidden.getByRole('button').click();
+  await expect(filters(page)).toBeVisible();
+  await page.getByTestId('problems-filtered').getByRole('button', { name: 'Show all' }).click();
+  await expect(hidden).toHaveCount(0);
+});
