@@ -152,6 +152,12 @@ test('7 changes not saved, and the question before they are lost', async ({ page
   await shot(page, 'app-7b-unsaved-question', 'File ▸ Close with the change not saved: Cancel, Don’t save, Save.');
 });
 
+test('6 the dark theme', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'challenges.sacm.xmi', '&lang=en&theme=dark');
+  await shot(page, 'app-6-dark', 'challenges.sacm.xmi at fit in the dark theme.');
+});
+
 test('8 the evidence register of a large case', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=light');
@@ -171,12 +177,6 @@ test('8 the evidence register of a large case', async ({ page }) => {
   await first.click();
   await expect.poll(async () => (await hook(page)).selected).toBe(await first.getAttribute('data-id'));
   await shot(page, 'app-8b-evidence-chosen', 'Sorted by identifier, the first row chosen: its Solution selected and shown.');
-});
-
-test('6 the dark theme', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await opened(page, 'challenges.sacm.xmi', '&lang=en&theme=dark');
-  await shot(page, 'app-6-dark', 'challenges.sacm.xmi at fit in the dark theme.');
 });
 
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).

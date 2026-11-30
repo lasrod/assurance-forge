@@ -37,17 +37,23 @@ export function targetText(target: EvidenceTarget, t: T): string {
       return target.identifier;
     case 'line':
       return t('lineBetween', { from: target.from.identifier, to: targetText(target.to, t) });
+    // Not drawn, so it has no ends to name; its SACM id is often generated.
     case 'relationship':
-      return t('evidenceRelationship', { id: target.relationship });
+      return t('evidenceRelationship');
   }
 }
 
-/** What a row supports, then what it challenges; or that it is linked to nothing (V2). */
-export function arguesText(row: EvidenceRow, t: T): string {
+/** What a row supports, then what it challenges (V2); empty when it is linked to nothing. */
+export function argues(row: EvidenceRow, t: T): string {
   const parts: string[] = [];
   if (row.supports.length > 0) parts.push(row.supports.map((target) => targetText(target, t)).join(', '));
   if (row.challenges.length > 0) parts.push(t('evidenceChallenges', { targets: row.challenges.map((target) => targetText(target, t)).join(', ') }));
-  return parts.length > 0 ? parts.join('; ') : t('evidenceUnlinked');
+  return parts.join('; ');
+}
+
+/** The cell: what it argues, or that it is linked to nothing. */
+export function arguesText(row: EvidenceRow, t: T): string {
+  return argues(row, t) || t('evidenceUnlinked');
 }
 
 /** One element a reference cites: its class and name, or its id when the file has no such element (V3). */
@@ -58,10 +64,14 @@ export function citedText(cited: EvidenceCited, t: T): string {
   return cited.name ? t('evidenceCitedNamed', { class: name, name: cited.name }) : name;
 }
 
-/** What a row's reference cites, in order, then what it cites in other documents, as written; or that it cites nothing (EV5). */
+/** What a row's reference cites, in order, then what it cites in other documents, as written (EV5); empty when it cites nothing. */
+export function cites(row: EvidenceRow, t: T): string {
+  return [...row.cites.map((cited) => citedText(cited, t)), ...row.hrefs].join('; ');
+}
+
+/** The cell: what it cites, or that it cites nothing. */
 export function citesText(row: EvidenceRow, t: T): string {
-  const parts = [...row.cites.map((cited) => citedText(cited, t)), ...row.hrefs];
-  return parts.length > 0 ? parts.join('; ') : t('evidenceCitesNothing');
+  return cites(row, t) || t('evidenceCitesNothing');
 }
 
 /** Each location the row has, in full (EV6, EV12); empty when it has none. */
@@ -69,8 +79,19 @@ export function locationText(row: EvidenceRow): string {
   return row.locations.map((location) => location.text).join('; ');
 }
 
-/** The text a column sorts a row by. */
+/** The text a column sorts a row by: empty when the row has nothing there, not the words that say so. */
 type SortKey = (row: EvidenceRow) => string;
+
+/** Each sortable column's key. */
+export function sortKeys(t: T): Record<string, SortKey> {
+  return {
+    identifier: (row) => row.identifier,
+    evidence: evidenceText,
+    cites: (row) => cites(row, t),
+    location: locationText,
+    argues: (row) => argues(row, t),
+  };
+}
 
 /**
  * The rows as the table shows them: in document order, or sorted by a
@@ -149,18 +170,12 @@ export function EvidencePanel({
     ],
     [t],
   );
-  const keys = useMemo<Record<string, SortKey>>(
-    () => ({
-      identifier: (row) => row.identifier,
-      evidence: evidenceText,
-      cites: (row) => citesText(row, t),
-      location: locationText,
-      argues: (row) => arguesText(row, t),
-    }),
-    [t],
-  );
+  const keys = useMemo(() => sortKeys(t), [t]);
   const rows = useMemo(() => sortedRows(register?.rows ?? [], sort, keys, language), [register, sort, keys, language]);
   const chosen = selected !== null && rows.some((row) => row.id === selected) ? selected : null;
+  // Not read yet, or not read at all: nothing is said, rather than that the
+  // case has no evidence.
+  if (!register) return <div className="af-evidence" data-testid="evidence-panel" />;
   return (
     <div className="af-evidence" data-testid="evidence-panel">
       <Table

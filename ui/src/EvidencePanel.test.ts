@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EvidenceRow } from './core/Core';
-import { arguesText, citesText, evidenceText, locationText, sortedRows, targetText } from './EvidencePanel';
+import { arguesText, citesText, evidenceText, locationText, sortKeys, sortedRows, targetText } from './EvidencePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -33,7 +33,8 @@ describe('what a piece of evidence supports or challenges (V2)', () => {
     expect(targetText({ type: 'line', relationship: 'K2', from: { id: 'ce2', identifier: 'CE2' }, to: line }, t)).toBe(
       'the line from CE2 to the line from G2 to Sn2',
     );
-    expect(targetText({ type: 'relationship', relationship: 'AE9' }, t)).toBe('relationship AE9');
+    // Not drawn: no ends to name, and its id is not shown.
+    expect(targetText({ type: 'relationship', relationship: '_5c1e9b2a' }, t)).toBe('a relationship not on the diagram');
   });
 
   it('says what it supports, then what it challenges, or that it is linked to nothing', () => {
@@ -88,5 +89,21 @@ describe('the rows are sorted by the frontend (EV11)', () => {
     const ids = (direction: 'ascending' | 'descending') => sortedRows(rows, { column: 'location', direction }, keys, 'en').map((each) => each.id);
     expect(ids('ascending')).toEqual(['Sn1', 'Sn2', 'Sn10', 'CE1']);
     expect(ids('descending')).toEqual(['Sn2', 'Sn1', 'Sn10', 'CE1']);
+  });
+});
+
+describe('a row with nothing in the sorted column goes last, though its cell says so', () => {
+  const linked = row('Sn1', { supports: [node('G1')], cites: [{ id: 'a', class: 'Artifact', name: 'Zeta' }] });
+  const bare = row('Sn7');
+  const other = row('Sn2', { supports: [node('G2')], cites: [{ id: 'r', class: 'Resource', name: 'Alpha' }] });
+  const rows = [bare, linked, other];
+
+  it.each(['cites', 'argues'])('by %s, in either direction', (column) => {
+    for (const direction of ['ascending', 'descending'] as const) {
+      const sorted = sortedRows(rows, { column, direction }, sortKeys(t), 'en').map((each) => each.id);
+      expect(sorted.at(-1)).toBe('Sn7');
+    }
+    // In Japanese too, whose words for nothing sort elsewhere.
+    expect(sortedRows(rows, { column, direction: 'descending' }, sortKeys(words('ja')), 'ja').at(-1)?.id).toBe('Sn7');
   });
 });
