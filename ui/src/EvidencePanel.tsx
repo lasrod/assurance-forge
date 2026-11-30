@@ -1,0 +1,197 @@
+// The Evidence tab of the bottom dock (milestone 3, step 2, G2): each node the
+// view draws as a Solution, counter evidence included (EV1, EV2), with what it
+// says, what it cites, where it is and what it supports or challenges (EV4).
+// It is read-only. The core sends the rows in document order and the table
+// sorts them (EV11). The selection is the canvas's: choosing a row shows its
+// node as choosing a problem does (M4), and a Solution selected on the
+// diagram is the row chosen here.
+
+import { useMemo } from 'react';
+import type { EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
+import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
+import type { Language, MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** The SACM classes a reference cites that have words of their own; another is shown by its class. */
+const CLASSES: Record<string, MessageKey> = {
+  Artifact: 'classArtifact',
+  Resource: 'classResource',
+  Activity: 'classActivity',
+  Event: 'classEvent',
+  Technique: 'classTechnique',
+  Participant: 'classParticipant',
+  Term: 'classTerm',
+  Expression: 'classExpression',
+};
+
+/** What a row says: its name, else its statement (EV4). */
+export function evidenceText(row: EvidenceRow): string {
+  return row.name ?? row.statement ?? '';
+}
+
+/** What a piece of evidence supports or challenges: a node by its identifier, a line by its ends. */
+export function targetText(target: EvidenceTarget, t: T): string {
+  switch (target.type) {
+    case 'node':
+      return target.identifier;
+    case 'line':
+      return t('lineBetween', { from: target.from.identifier, to: targetText(target.to, t) });
+    // Not drawn, so it has no ends to name; its SACM id is often generated.
+    case 'relationship':
+      return t('evidenceRelationship');
+  }
+}
+
+/** What a row supports, then what it challenges (V2); empty when it is linked to nothing. */
+export function argues(row: EvidenceRow, t: T): string {
+  const parts: string[] = [];
+  if (row.supports.length > 0) parts.push(row.supports.map((target) => targetText(target, t)).join(', '));
+  if (row.challenges.length > 0) parts.push(t('evidenceChallenges', { targets: row.challenges.map((target) => targetText(target, t)).join(', ') }));
+  return parts.join('; ');
+}
+
+/** The cell: what it argues, or that it is linked to nothing. */
+export function arguesText(row: EvidenceRow, t: T): string {
+  return argues(row, t) || t('evidenceUnlinked');
+}
+
+/** One element a reference cites: its class and name, or its id when the file has no such element (V3). */
+export function citedText(cited: EvidenceCited, t: T): string {
+  if (cited.class === null) return t('evidenceCitedMissing', { id: cited.id });
+  const key = CLASSES[cited.class];
+  const name = key ? t(key) : cited.class;
+  return cited.name ? t('evidenceCitedNamed', { class: name, name: cited.name }) : name;
+}
+
+/** What a row's reference cites, in order, then what it cites in other documents, as written (EV5); empty when it cites nothing. */
+export function cites(row: EvidenceRow, t: T): string {
+  return [...row.cites.map((cited) => citedText(cited, t)), ...row.hrefs].join('; ');
+}
+
+/** The cell: what it cites, or that it cites nothing. */
+export function citesText(row: EvidenceRow, t: T): string {
+  return cites(row, t) || t('evidenceCitesNothing');
+}
+
+/** Each location the row has, in full (EV6, EV12); empty when it has none. */
+export function locationText(row: EvidenceRow): string {
+  return row.locations.map((location) => location.text).join('; ');
+}
+
+/** The text a column sorts a row by: empty when the row has nothing there, not the words that say so. */
+type SortKey = (row: EvidenceRow) => string;
+
+/** Each sortable column's key. */
+export function sortKeys(t: T): Record<string, SortKey> {
+  return {
+    identifier: (row) => row.identifier,
+    evidence: evidenceText,
+    cites: (row) => cites(row, t),
+    location: locationText,
+    argues: (row) => argues(row, t),
+  };
+}
+
+/**
+ * The rows as the table shows them: in document order, or sorted by a
+ * column's text in the interface language, numbers in identifiers by their
+ * value (Sn2 before Sn10). Rows that sort alike keep their document order;
+ * a row with no location goes last in either direction.
+ */
+export function sortedRows(
+  rows: readonly EvidenceRow[],
+  sort: TableSort | null,
+  keys: Record<string, SortKey>,
+  language: Language,
+): readonly EvidenceRow[] {
+  const key = sort ? keys[sort.column] : undefined;
+  if (!sort || !key) return rows;
+  const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' });
+  const sign = sort.direction === 'ascending' ? 1 : -1;
+  return rows
+    .map((row, index) => ({ row, index, text: key(row) }))
+    .sort((a, b) => {
+      // Nothing to sort by: after the rest, whichever the direction.
+      if ((a.text === '') !== (b.text === '')) return a.text === '' ? 1 : -1;
+      return sign * collator.compare(a.text, b.text) || a.index - b.index;
+    })
+    .map((entry) => entry.row);
+}
+
+export function EvidencePanel({
+  register,
+  language,
+  t,
+  selected,
+  onShow,
+  sort,
+  onSort,
+}: {
+  register: EvidenceRegister | null;
+  language: Language;
+  t: T;
+  /** The element selected on the canvas: its row is the one chosen. */
+  selected: string | null;
+  /** Select the element with this SACM id and bring it into view. */
+  onShow: (id: string) => void;
+  sort: TableSort | null;
+  onSort: (sort: TableSort) => void;
+}) {
+  const columns = useMemo<TableColumn<EvidenceRow>[]>(
+    () => [
+      {
+        id: 'identifier',
+        header: t('evidenceIdentifier'),
+        cell: (row) => row.identifier,
+        icon: (row) =>
+          row.counter ? (
+            <span className="af-evidence-counter" role="img" aria-label={t('evidenceCounter')} title={t('evidenceCounter')}>
+              <CircleMinus aria-hidden size="1em" />
+            </span>
+          ) : null,
+        width: '7rem',
+        sortable: true,
+        rowHeader: true,
+        className: 'datum-mono',
+      },
+      { id: 'evidence', header: t('evidenceWhat'), cell: evidenceText, share: 2, minWidth: '10rem', sortable: true },
+      { id: 'cites', header: t('evidenceCites'), cell: (row) => citesText(row, t), share: 2, minWidth: '9rem', sortable: true },
+      {
+        id: 'location',
+        header: t('evidenceLocation'),
+        cell: (row) => locationText(row) || <span className="datum-meta">{t('evidenceNoLocation')}</span>,
+        share: 2,
+        minWidth: '9rem',
+        truncate: true,
+        sortable: true,
+      },
+      { id: 'argues', header: t('evidenceArgues'), cell: (row) => arguesText(row, t), share: 1.5, minWidth: '8rem', sortable: true },
+    ],
+    [t],
+  );
+  const keys = useMemo(() => sortKeys(t), [t]);
+  const rows = useMemo(() => sortedRows(register?.rows ?? [], sort, keys, language), [register, sort, keys, language]);
+  const chosen = selected !== null && rows.some((row) => row.id === selected) ? selected : null;
+  // Not read yet, or not read at all: nothing is said, rather than that the
+  // case has no evidence.
+  if (!register) return <div className="af-evidence" data-testid="evidence-panel" />;
+  return (
+    <div className="af-evidence" data-testid="evidence-panel">
+      <Table
+        label={t('evidence')}
+        columns={columns}
+        rows={rows}
+        getRowId={rowId}
+        selected={chosen}
+        onSelect={onShow}
+        sort={sort}
+        onSortChange={onSort}
+        emptyLabel={t('evidenceNone')}
+        sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
+      />
+    </div>
+  );
+}
+
+const rowId = (row: EvidenceRow) => row.id;

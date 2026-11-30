@@ -736,6 +736,19 @@
     color: var(--datum-status-info);
   }
 
+  /* The Evidence tab: DATUM's table, which has no scroller of its own, in
+     the view's body, which scrolls. Counter evidence is marked before its
+     identifier, in the colour of the text, as the canvas draws a challenge. */
+  .af-evidence {
+    min-inline-size: 0;
+  }
+
+  .af-evidence-counter {
+    display: inline-flex;
+    align-items: center;
+    color: var(--datum-text-secondary);
+  }
+
   /* The message wraps, as DATUM's names do; the code and its requirement
      keep to one line, or they break at every hyphen. */
   .af-problems .datum-list-item-meta {

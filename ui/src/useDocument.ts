@@ -31,6 +31,7 @@ import type {
   MoveTargets,
   Removal,
   TextField,
+  EvidenceRegister,
   Glossary,
   TermUses,
   GlossaryUses,
@@ -1238,56 +1239,49 @@ export interface GlossaryAnswer {
 }
 
 /**
- * The case's glossary, read again when the diagram is: at each revision, and
- * in the interface language after a change of it. The answers are shown in
- * the order they were asked, an older one only before a newer: none is
- * skipped, so a field that shows a text sees each value it had (a text set,
- * then taken back at once, is seen set and then taken back).
+ * What the core reads of the case, read again whenever the diagram is: at
+ * each revision, in the interface language after a change of it, and after a
+ * layout. The answers are shown in the order they were asked, an older one
+ * only before a newer: none is skipped, so a field that shows a text sees
+ * each value it had (a text set, then taken back at once, is seen set and
+ * then taken back).
  */
-export function useGlossary(core: Core | null, diagram: DiagramAt | null) {
-  const [glossary, setGlossary] = useState<Glossary | null>(null);
+function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: Core) => Promise<V | null>) {
+  const [value, setValue] = useState<V | null>(null);
   const asked = useRef(0);
   const shown = useRef(0);
+  const latest = useRef(read);
+  latest.current = read;
   useEffect(() => {
     asked.current += 1;
     const request = asked.current;
-    const show = (next: Glossary | null) => {
+    const show = (next: V | null) => {
       if (request < shown.current) return;
       shown.current = request;
-      setGlossary(next);
+      setValue(next);
     };
     if (!core || !diagram) {
       show(null);
       return;
     }
-    core.glossary().then(show, () => show(null));
+    latest.current(core).then(show, () => show(null));
   }, [core, diagram]);
-  return glossary;
+  return value;
 }
 
-/**
- * Where the statements use the glossary's terms (L4), read again whenever the
- * diagram is: a revision, a change of language or a layout.
- */
+/** The case's glossary. */
+export function useGlossary(core: Core | null, diagram: DiagramAt | null) {
+  return useRead<Glossary>(core, diagram, (at) => at.glossary());
+}
+
+/** Where the statements use the glossary's terms (L4). */
 export function useTermUses(core: Core | null, diagram: DiagramAt | null) {
-  const [uses, setUses] = useState<TermUses | null>(null);
-  const asked = useRef(0);
-  const shown = useRef(0);
-  useEffect(() => {
-    asked.current += 1;
-    const request = asked.current;
-    const show = (next: TermUses | null) => {
-      if (request < shown.current) return;
-      shown.current = request;
-      setUses(next);
-    };
-    if (!core || !diagram) {
-      show(null);
-      return;
-    }
-    core.termUses().then(show, () => show(null));
-  }, [core, diagram]);
-  return uses;
+  return useRead<TermUses>(core, diagram, (at) => at.termUses());
+}
+
+/** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */
+export function useEvidence(core: Core | null, diagram: DiagramAt | null) {
+  return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence());
 }
 
 /**

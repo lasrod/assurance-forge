@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import type { EvidenceRow } from './core/Core';
+import { arguesText, citesText, evidenceText, locationText, sortKeys, sortedRows, targetText } from './EvidencePanel';
+import { translate, type Language, type MessageKey } from './i18n/messages';
+
+const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+const t = words('en');
+
+function row(id: string, fields: Partial<EvidenceRow> = {}): EvidenceRow {
+  return {
+    id,
+    identifier: id,
+    name: null,
+    statement: null,
+    counter: false,
+    package: null,
+    supports: [],
+    challenges: [],
+    cites: [],
+    hrefs: [],
+    locations: [],
+    ...fields,
+  };
+}
+
+const node = (identifier: string) => ({ type: 'node' as const, id: identifier, identifier });
+
+describe('what a piece of evidence supports or challenges (V2)', () => {
+  it('names a node by its identifier, a line by its ends, and a line of a line in turn', () => {
+    expect(targetText(node('G1'), t)).toBe('G1');
+    const line = { type: 'line' as const, relationship: 'AE2', from: { id: 'g2', identifier: 'G2' }, to: node('Sn2') };
+    expect(targetText(line, t)).toBe('the line from G2 to Sn2');
+    expect(targetText({ type: 'line', relationship: 'K2', from: { id: 'ce2', identifier: 'CE2' }, to: line }, t)).toBe(
+      'the line from CE2 to the line from G2 to Sn2',
+    );
+    // Not drawn: no ends to name, and its id is not shown.
+    expect(targetText({ type: 'relationship', relationship: '_5c1e9b2a' }, t)).toBe('a relationship not on the diagram');
+  });
+
+  it('says what it supports, then what it challenges, or that it is linked to nothing', () => {
+    expect(arguesText(row('Sn1', { supports: [node('G2'), node('G3')] }), t)).toBe('G2, G3');
+    expect(arguesText(row('CE1', { counter: true, challenges: [node('G1')] }), t)).toBe('Challenges G1');
+    expect(arguesText(row('Sn9'), t)).toBe('Linked to nothing');
+    expect(arguesText(row('CE1', { challenges: [node('G1')] }), words('ja'))).toBe('G1 に異議');
+  });
+});
+
+describe('what a reference cites (V3, EV5)', () => {
+  it('names each element by its class and name, an id of nothing as such, then each href as written', () => {
+    const cites = [
+      { id: 'a', class: 'Artifact', name: 'Test report' },
+      { id: 'r', class: 'Resource', name: null },
+      { id: 'x', class: 'ArtifactAssetRelationship', name: 'holds' },
+      { id: 'gone', class: null, name: null },
+    ];
+    expect(citesText(row('Sn1', { cites, hrefs: ['other.sacm.xmi#A'] }), t)).toBe(
+      'Artifact “Test report”; Resource; ArtifactAssetRelationship “holds”; gone, not in the file; other.sacm.xmi#A',
+    );
+    expect(citesText(row('Sn1', { cites: cites.slice(0, 1) }), words('ja'))).toBe('成果物「Test report」');
+    expect(citesText(row('Sn7'), t)).toBe('Cites nothing');
+  });
+});
+
+describe('the evidence and its locations (EV4, EV6)', () => {
+  it('reads its name, else its statement, and each location in full', () => {
+    expect(evidenceText(row('Sn1', { name: 'Tests', statement: 'Test results' }))).toBe('Tests');
+    expect(evidenceText(row('Sn1', { statement: 'Test results' }))).toBe('Test results');
+    const locations = [
+      { resource: 'r1', text: 'https://example.org/a', sharedWith: [] },
+      { resource: 'r2', text: 'b.pdf', sharedWith: ['Sn5'] },
+    ];
+    expect(locationText(row('Sn6', { locations }))).toBe('https://example.org/a; b.pdf');
+    expect(locationText(row('Sn7'))).toBe('');
+  });
+});
+
+describe('the rows are sorted by the frontend (EV11)', () => {
+  const rows = [row('Sn10'), row('Sn2', { locations: [{ resource: 'r', text: 'b', sharedWith: [] }] }), row('CE1'), row('Sn1', { locations: [{ resource: 'q', text: 'a', sharedWith: [] }] })];
+  const keys = { identifier: (each: EvidenceRow) => each.identifier, location: locationText };
+
+  it('keeps document order with no sort, and sorts numbers in identifiers by value', () => {
+    expect(sortedRows(rows, null, keys, 'en')).toBe(rows);
+    const ids = (direction: 'ascending' | 'descending') => sortedRows(rows, { column: 'identifier', direction }, keys, 'en').map((each) => each.id);
+    expect(ids('ascending')).toEqual(['CE1', 'Sn1', 'Sn2', 'Sn10']);
+    expect(ids('descending')).toEqual(['Sn10', 'Sn2', 'Sn1', 'CE1']);
+  });
+
+  it('puts a row with nothing to sort by last in either direction, in document order', () => {
+    const ids = (direction: 'ascending' | 'descending') => sortedRows(rows, { column: 'location', direction }, keys, 'en').map((each) => each.id);
+    expect(ids('ascending')).toEqual(['Sn1', 'Sn2', 'Sn10', 'CE1']);
+    expect(ids('descending')).toEqual(['Sn2', 'Sn1', 'Sn10', 'CE1']);
+  });
+});
+
+describe('a row with nothing in the sorted column goes last, though its cell says so', () => {
+  const linked = row('Sn1', { supports: [node('G1')], cites: [{ id: 'a', class: 'Artifact', name: 'Zeta' }] });
+  const bare = row('Sn7');
+  const other = row('Sn2', { supports: [node('G2')], cites: [{ id: 'r', class: 'Resource', name: 'Alpha' }] });
+  const rows = [bare, linked, other];
+
+  it.each(['cites', 'argues'])('by %s, in either direction', (column) => {
+    for (const direction of ['ascending', 'descending'] as const) {
+      const sorted = sortedRows(rows, { column, direction }, sortKeys(t), 'en').map((each) => each.id);
+      expect(sorted.at(-1)).toBe('Sn7');
+    }
+    // In Japanese too, whose words for nothing sort elsewhere.
+    expect(sortedRows(rows, { column, direction: 'descending' }, sortKeys(words('ja')), 'ja').at(-1)?.id).toBe('Sn7');
+  });
+});

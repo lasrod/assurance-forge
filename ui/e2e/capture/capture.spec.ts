@@ -158,6 +158,27 @@ test('6 the dark theme', async ({ page }) => {
   await shot(page, 'app-6-dark', 'challenges.sacm.xmi at fit in the dark theme.');
 });
 
+test('8 the evidence register of a large case', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=light');
+  await page.getByRole('button', { name: 'Evidence', exact: true }).click();
+  const table = page.getByRole('grid', { name: 'Evidence' });
+  await expect(table.locator('tbody tr[data-id]').first()).toBeVisible();
+  // The dock taller, so that rows show: its splitter, from the keyboard.
+  const splitter = page.getByRole('separator', { name: /problems, glossary and evidence/i });
+  const before = Number(await splitter.getAttribute('aria-valuenow'));
+  await splitter.focus();
+  for (let step = 0; step < 16; step += 1) await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => Number(await splitter.getAttribute('aria-valuenow'))).toBeGreaterThan(before);
+  const count = await table.locator('tbody tr[data-id]').count();
+  await shot(page, 'app-8a-evidence', `The Evidence tab of the large case: ${count} rows, in document order.`);
+  await table.getByRole('columnheader', { name: 'Identifier' }).getByRole('button').click();
+  const first = table.locator('tbody tr[data-id]').first();
+  await first.click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(await first.getAttribute('data-id'));
+  await shot(page, 'app-8b-evidence-chosen', 'Sorted by identifier, the first row chosen: its Solution selected and shown.');
+});
+
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).
 const FIXTURES: [string, string][] = [
   ['sacm_example_core_argument.sacm.xmi', 'en'],
