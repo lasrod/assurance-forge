@@ -12,10 +12,10 @@ and this page is removed.
 The problem list gains three sources: the evidence register, the glossary,
 and the claims and evidence (CSE) register, the last only while a user has
 its tab on. Their problems are mostly information: what is missing is
-information, and what contradicts itself is a warning. The diagram marks
-each node that has an error or a warning, and clicking the mark chooses that
-problem in the Problems panel. The panel filters by severity and by source,
-each user's filters kept as the layout is.
+information, and what contradicts itself is a warning. The panel filters by
+severity and by source, each user's filters kept as the layout is. The
+diagram marks each node that has an error or a warning the filters show, and
+clicking the mark chooses that problem in the Problems panel.
 
 It is the fourth step of [milestone 3](milestone-3.md), after the glossary
 ([step 1](milestone-3-terminology.md)), the evidence register

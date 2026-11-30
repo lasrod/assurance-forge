@@ -294,6 +294,13 @@ export function DiagramCanvas({
     problemHovered.current = null;
     onProblemHover?.(null);
   }, [viewport, diagram]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A filter turned off takes a mark away from under the pointer: its tip goes too.
+  useEffect(() => {
+    const pointed = problemHovered.current;
+    if (pointed === null || problems?.has(pointed)) return;
+    problemHovered.current = null;
+    onProblemHover?.(null);
+  }, [problems]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The use of a term under the pointer, told once each time it changes. The
   // view or the diagram changing under it takes the pointer off it, and

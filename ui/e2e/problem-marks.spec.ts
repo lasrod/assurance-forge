@@ -1,8 +1,9 @@
 // The problem marks on the diagram (milestone 3, step 4, G3; PL4 to PL6): a
-// node with an error or a warning has a mark in its worst severity on the
-// top right corner of its shape; pointing at it says what is wrong; a click
-// chooses that problem in the Problems panel, turning on the filters it
-// needs. Information marks nothing.
+// node with an error or a warning the Problems panel's filters show has a
+// mark in its worst severity on the top right corner of its shape; turning a
+// kind off takes its marks away; pointing at a mark says what is wrong; a
+// click chooses that problem in the Problems panel, which opens. Information
+// marks nothing.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -108,6 +109,8 @@ test('the marks follow the filters: a kind turned off takes its marks away', asy
     return r - b;
   };
   expect(await red('cl_sub_1')).toBeGreaterThan(60);
+  expect(await red('cl_assumption_1')).toBeGreaterThan(60);
+  expect(await amber('cl_sub_2')).toBeGreaterThan(60);
   // Errors off: their marks go; the warning's stays.
   await toggle(page, 'Errors').click();
   await expect.poll(() => red('cl_sub_1')).toBeLessThan(40);
@@ -192,4 +195,21 @@ test('a mark whose problem is far down a long list brings it into view', async (
   const chosen = list(page).getByRole('option', { selected: true });
   await expect(chosen).toHaveCount(1);
   await expect(chosen).toBeInViewport();
+});
+
+test('a filter that takes away the mark under the pointer takes its tip away too', async ({ page }) => {
+  await opened(page);
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const at = await markOf(page, 'cl_sub_2');
+  await page.mouse.move(at.x, at.y);
+  await expect(page.getByTestId('problem-mark-tip')).toBeVisible();
+  // From the keyboard, the pointer still where it was.
+  await toggle(page, 'Warnings').focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('problem-mark-tip')).toBeHidden();
+  // Turned on again, it does not come back on its own.
+  await page.keyboard.press('Space');
+  await expect(toggle(page, 'Warnings')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('problem-mark-tip')).toBeHidden();
 });
