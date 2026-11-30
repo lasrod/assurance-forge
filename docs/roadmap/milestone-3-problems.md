@@ -33,11 +33,12 @@ for behaviour.
    problems of the table below, each a code with its arguments (P5), worded
    in English and Japanese, and listed in the Problems panel.
 2. While the Claims and evidence tab is off, no CSE problem is listed or
-   counted anywhere (CS11); a case with no glossary raises no glossary
-   problem.
+   counted anywhere (CS11), and turning it on or off changes the list at
+   once, with no edit; a case with no glossary raises no glossary problem.
+   The list is the same in either interface language.
 3. Each node with an error or a warning has a mark in its worst severity;
    clicking the mark chooses that problem in the Problems panel, opening the
-   panel and clearing the filters that hide it.
+   panel and turning on the filters it needs, the others left as they were.
 4. The panel filters by severity and by source, each with its count; the
    filters stay as each user left them; the tab and the status bar keep
    counting the whole list (P8).
@@ -91,7 +92,7 @@ sources that report through them):
 | | Decision | Why |
 |---|---|---|
 | PL1 | Three sources join the four of P1, in this order after them: **Evidence**, **Glossary**, **Claims and evidence**. Each is derived at every revision from the view and the document, as the others are | The registers and the glossary read the same view (EV13, L4, CS10); P6 puts the argument's own sources first |
-| PL2 | The CSE source is computed only while the user has the Claims and evidence tab on: the frontend tells the core, as a setting of the session, never of the file. While it is off, its problems are in no list or count | CS11: nothing names the register while it is off. Filtering in the frontend would leave the core's counts (P8) naming it |
+| PL2 | The CSE source is computed only while the user has the Claims and evidence tab on: the frontend tells the core, as a setting of the session, never of the file. While it is off, its problems are in no list or count. Changing the setting derives the list again at the same revision, and the frontend reads it again | CS11: nothing names the register while it is off. Filtering in the frontend would leave the core's counts (P8) naming it. The list is kept once per revision today, so a setting that changes it must make it again |
 | PL3 | Severity: what is missing is information; what contradicts itself, or cannot be read as the user meant, is a warning; none of these is an error. The rules are the table below | Decided by the user on 30 November 2026. A register's gaps are not defects in the argument, and the C++ application's warnings for them were noise on cases that keep no such records |
 | PL4 | The diagram marks each node with an error or a warning: one mark at the middle of its top edge, in the node's worst severity, as the panel marks it (a cross for an error, a triangle for a warning). A problem marks the nodes it names that the diagram draws; information marks nothing; lines have no mark | Decided by the user on 30 November 2026. The C++ application's place and shapes. Information marks would cover a case that records no locations |
 | PL5 | Clicking a mark chooses the node's worst problem in the Problems panel (the first in list order), opens the panel, and turns on the filters it needs to show; pointing at it shows the count and that problem's words, with the stand-in the glossary uses until DATUM has a tooltip anchored at a rectangle | The C++ application reset its filter to All. Turning on only what is needed keeps the user's other filters |
@@ -101,6 +102,7 @@ sources that report through them):
 | PL9 | The tab's title and the status bar count the whole list, whatever the filters (P8). While a filter hides some, the panel says how many it shows of how many | One count everywhere; a hidden problem is not a fixed one |
 | PL10 | Glossary problems are raised only in a case with a glossary (a `TerminologyPackage` with a term) | A case that keeps no glossary is not asked to. Without one, every capitalised word would be an undefined acronym |
 | PL11 | Evidence linked to nothing is reported once, by the evidence register. The CSE register's "evidence for nothing" is that problem, and is not raised twice | One fact, one problem. The evidence register is always on, so the problem does not wait for the CSE tab |
+| PL12 | The list does not depend on the interface language: a rule that reads text reads every language's value of it | PL7: every user sees the same list for the same file. T3 falls back to another language's text, so "none in this language" is not "none" |
 
 ### The rules (PL3)
 
@@ -109,20 +111,29 @@ sources that report through them):
 | AF-REG-001 | Evidence | Warning | A node drawn as a Solution supports and challenges nothing (V2 is empty): it is evidence for nothing | The node |
 | AF-REG-002 | Evidence | Information | A piece of evidence has no location: its reference cites no `Resource` with a location (EV6) and no other document (`href`) | The node |
 | AF-REG-003 | Evidence | Information | A `Resource` that no reference cites, directly or through an `Artifact` | The `Resource` |
-| AF-GLOS-001 | Glossary | Warning | Two terms have the same text (L2), so an occurrence of it (L3) could be either | Both terms |
-| AF-GLOS-002 | Glossary | Information | A term has no definition in the interface language (L2) | The term |
-| AF-GLOS-003 | Glossary | Information | A node's statement has a word of two or more characters, all capital letters, digits, `_` or `-` with at least one letter, that is no term's text and in no occurrence (L3): an acronym the glossary does not define | The node, and the word |
-| AF-REG-004 | Claims and evidence | Information | A Goal is supported by nothing and is not marked undeveloped: a claim with no evidence and no argument below it | The Goal |
+| AF-GLOS-001 | Glossary | Warning | Two or more terms have the same text (L2), so an occurrence of it (L3) could be any of them. One problem per text | Every term with that text |
+| AF-GLOS-002 | Glossary | Information | A term has no definition in any language: its `description` is empty or absent (L2, PL12) | The term |
+| AF-GLOS-003 | Glossary | Information | A node's statement, in any of its languages, has an acronym that no term's text is and no occurrence (L3) covers: a run of two or more ASCII capital letters, digits, `_` and `-`, with at least one letter, not beginning or ending with `_` or `-`, and with no ASCII letter or digit on either side | The node, and the word |
+| AF-REG-004 | Claims and evidence | Information | A node drawn as a Goal has no `SupportedBy` line from it and is not marked undeveloped: a claim with no evidence and no argument below it. A challenge, and context, are not support | The Goal |
 
+- AF-REG-001 is a warning, not information: the file says the node is
+  evidence, and it is evidence for nothing, which cannot be what was meant.
+  An `ArtifactReference` that the file does not call a Solution and that
+  nothing reaches stays AF-VIEW-003 (EV3).
 - AF-REG-002 counts an `href` as a location: it says where the evidence is,
   in another document.
 - AF-REG-003 is information because clearing a location keeps its `Resource`
   (EV9), which may hold a description of its own.
 - AF-GLOS-003 is the C++ application's rule, but information, as a guess.
-  Each word is reported once per node.
+  Each word is reported once per node. A word that is the GSN identifier of
+  a node of the case ("G1") is not an acronym. Full-width letters are not
+  read: a Japanese statement's ASCII acronym is found between its kana and
+  kanji ("ASIL-Dを満たす" gives `ASIL-D`).
 - AF-REG-004 is the CSE register's question: a claim no evidence or
-  sub-argument answers. A Goal developed by sub-goals has evidence further
-  down, and an undeveloped one says so itself (GSN3-CORE-009).
+  sub-argument answers. An undeveloped Goal says so itself (GSN3-CORE-009).
+  A Goal whose only support is a Strategy with nothing below it is not
+  reported here: the Strategy is, as AF-GSN-008. Whether evidence is reached
+  further down is the SCCG catalogue's review (step 5), not this rule's.
 
 ## The pieces
 
@@ -137,11 +148,13 @@ sources that report through them):
 
 ## The goals
 
-- [ ] **G1.** The new problems (PL1 to PL3, PL10, PL11): the rules of the
-      table in the core, the CSE setting through both shells, their words in
-      both languages, and their rows in the Problems panel. The sample, and
-      tests that each rule fires and that a case without a glossary, and a
-      session with the tab off, raise none.
+- [ ] **G1.** The new problems (PL1 to PL3, PL10 to PL12): the rules of
+      the table in the core, the CSE setting through both shells and the list
+      made again when it changes, their words in both languages, and their
+      rows in the Problems panel. The sample, and tests that each rule fires;
+      that a case without a glossary, and a session with the tab off, raise
+      none; that turning the tab on and off at one revision changes the
+      list; and that the list is the same in both languages.
 - [ ] **G2.** The filters (PL8, PL9): severity and source toggles with
       counts on DATUM's parts, kept per user; the panel's "showing n of m";
       browser tests in three browsers.
