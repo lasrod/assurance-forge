@@ -8,12 +8,14 @@
 //! - [`Matcher`]: where a text uses a term, by the matching rules of L3.
 //! - [`edit`]: adding, changing and removing terms and categories (W40 to
 //!   W43), and what refers to one (L9).
+//! - [`problems`]: the glossary's problems, AF-GLOS-001 to 003 (step 4).
 //!
 //! It depends on libSACM alone, and does no I/O.
 
 use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 pub mod edit;
+pub mod problems;
 pub mod text;
 
 impl Term {
@@ -303,7 +305,7 @@ fn is_word(character: char) -> bool {
 
 /// A combining mark: the blocks of combining diacritics, so that "cafe" is
 /// not found in a decomposed "café".
-fn is_combining(character: char) -> bool {
+pub(crate) fn is_combining(character: char) -> bool {
     matches!(
         character,
         '\u{0300}'..='\u{036F}'
@@ -316,7 +318,7 @@ fn is_combining(character: char) -> bool {
 
 /// Han, hiragana or katakana: the scripts Japanese is written in, with no
 /// spaces between words.
-fn is_cjk(character: char) -> bool {
+pub(crate) fn is_cjk(character: char) -> bool {
     matches!(
         character,
         '\u{3005}'..='\u{3007}'   // 々, 〆, 〇

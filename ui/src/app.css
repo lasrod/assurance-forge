@@ -59,6 +59,12 @@
     --af-diagram-hover: #eef4fb;
     --af-diagram-selected-fill: #d9e8fb;
     --af-diagram-selected-line: #1a5fc4;
+    /* Problem marks (PL4): the status colours, and a glyph that reads on
+       each: light on the light theme's deep fills, dark on the dark's pale. */
+    --af-diagram-error: var(--datum-status-error);
+    --af-diagram-on-error: #ffffff;
+    --af-diagram-warning: var(--datum-status-warning);
+    --af-diagram-on-warning: #ffffff;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -72,6 +78,8 @@
       --af-diagram-hover: #25303d;
       --af-diagram-selected-fill: #1a3353;
       --af-diagram-selected-line: #74b4ff;
+      --af-diagram-on-error: #0a0d12;
+      --af-diagram-on-warning: #0a0d12;
     }
   }
 
@@ -85,6 +93,8 @@
     --af-diagram-hover: #25303d;
     --af-diagram-selected-fill: #1a3353;
     --af-diagram-selected-line: #74b4ff;
+    --af-diagram-on-error: #0a0d12;
+    --af-diagram-on-warning: #0a0d12;
   }
 
   /* The frame: the menu bar and the status bar sit on it, at its edges. */
@@ -140,6 +150,31 @@
 
   .af-problem-repair .datum-button {
     flex: none;
+  }
+
+  /* The Problems panel's filters (PL8): severities, then sources, each a
+     toggle with its count; they wrap in a narrow dock. */
+  .af-problem-filters {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex-wrap: wrap;
+    padding: var(--datum-space-4) var(--datum-space-8);
+    border-bottom: 1px solid var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
+  .af-problem-filters .datum-button[data-severity='error'] svg {
+    color: var(--datum-status-error);
+  }
+
+  .af-problem-filters .datum-button[data-severity='warning'] svg {
+    color: var(--datum-status-warning);
+  }
+
+  .af-filter-count {
+    font-family: var(--datum-font-family-mono);
+    color: var(--datum-text-secondary);
   }
 
   /* The centre's header: the zoom controls, then what a move in progress

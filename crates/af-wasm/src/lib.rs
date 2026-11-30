@@ -588,6 +588,13 @@ impl WasmCore {
         self.core.set_language(language);
     }
 
+    /// Whether the problem list holds the CSE register's problems: while the
+    /// user has the Claims and evidence tab on (PL2).
+    #[wasm_bindgen(js_name = setCseProblems)]
+    pub fn set_cse_problems(&mut self, on: bool) {
+        self.core.set_cse_problems(on);
+    }
+
     /// The text sizes in CSS pixels, from DATUM's type tokens as the page
     /// resolved them.
     #[wasm_bindgen(js_name = setStyle)]

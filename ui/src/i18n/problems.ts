@@ -22,6 +22,14 @@ const en: Words = {
   'AF-GSN-008': '{a} supports nothing: a Strategy needs a Goal under it.',
   'AF-GSN-009': '{all} share the ID {identifier}: in GSN each element has its own.',
   'AF-GSN-010': '{a} is marked undeveloped but is supported: the mark or the support is out of date.',
+  'AF-REG-001': '{a} is evidence for nothing: it supports and challenges nothing.',
+  'AF-REG-002': '{a} has no location: it cites no resource with a location, and no other document.',
+  'AF-REG-003': 'The resource “{name}” is cited by nothing.',
+  'AF-REG-003-id': 'A resource ({a}) is cited by nothing.',
+  'AF-REG-004': '{a} has no evidence and no argument under it, and is not marked undeveloped.',
+  'AF-GLOS-001': '{count} terms have the text “{text}”, so where it is used it could mean any of them.',
+  'AF-GLOS-002': 'The term “{text}” has no definition.',
+  'AF-GLOS-003': '{a} uses “{text}”, which the glossary does not define.',
   'AF-VIEW-001': '{a}: the GSN type the file records for it does not agree with what it is, so it is not used.',
   'AF-VIEW-002': '{a} is declared defeated or as cited, which the diagram does not draw yet: it is drawn neutral.',
   'AF-VIEW-003': '{a} is neither plainly evidence nor plainly context: it is drawn neutral.',
@@ -64,6 +72,14 @@ const ja: Words = {
   'AF-GSN-008': '{a} は何も支持していません。戦略の下にはゴールが必要です。',
   'AF-GSN-009': '{all} が ID {identifier} を共有しています。GSN では要素ごとに固有の ID を持ちます。',
   'AF-GSN-010': '{a} は未展開の印が付いていますが、支持されています。印か支持のどちらかが古くなっています。',
+  'AF-REG-001': '{a} は何も支持せず、何にも異議を唱えていない証拠です。',
+  'AF-REG-002': '{a} には場所がありません。場所のあるリソースも、他の文書も引用していません。',
+  'AF-REG-003': 'リソース「{name}」はどこからも引用されていません。',
+  'AF-REG-003-id': 'リソース（{a}）はどこからも引用されていません。',
+  'AF-REG-004': '{a} には証拠もその下の論証もなく、未展開の印もありません。',
+  'AF-GLOS-001': '{count} 個の用語が「{text}」という語を持つため、使われた箇所でどれを指すか決まりません。',
+  'AF-GLOS-002': '用語「{text}」に定義がありません。',
+  'AF-GLOS-003': '{a} が使う「{text}」は用語集で定義されていません。',
   'AF-VIEW-001': '{a}：ファイルに記録された GSN の種類が要素と一致しないため、使っていません。',
   'AF-VIEW-002': '{a} は反駁済みまたは引用として宣言されており、図ではまだ描けないため中立の形で描いています。',
   'AF-VIEW-003': '{a} は証拠ともコンテキストとも明確でないため、中立の形で描いています。',
@@ -134,7 +150,8 @@ export function elementName(element: ProblemElement, language: Language): string
 export function wordProblem(problem: Problem, language: Language): string {
   const words = language === 'ja' ? ja : en;
   const [a, b] = problem.elements;
-  const end = problem.arguments.find((argument) => argument.name === 'end')?.value.value;
+  const argument = (name: string) => problem.arguments.find((each) => each.name === name)?.value.value;
+  const end = argument('end');
   const key = variant(problem, end !== undefined);
   const known = words[key];
   if (known !== undefined) {
@@ -146,6 +163,9 @@ export function wordProblem(problem: Problem, language: Language): string {
       all: problem.elements.map((element) => elementName(element, language)).join(LIST[language]),
       identifier: a?.identifier ?? a?.id ?? '',
       end: end === undefined ? '' : String(end),
+      text: String(argument('text') ?? ''),
+      name: String(argument('name') ?? ''),
+      count: String(problem.elements.length),
     };
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.
@@ -160,6 +180,7 @@ function variant(problem: Problem, hasEnd: boolean): string {
   if (problem.code === 'AF-GSN-001' && !many) return 'AF-GSN-001-self';
   if (problem.code === 'AF-GSN-007' && many) return 'AF-GSN-007-many';
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
+  if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';
   return problem.code;
 }
 

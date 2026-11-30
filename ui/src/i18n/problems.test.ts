@@ -93,3 +93,38 @@ describe('problem words', () => {
     }
   });
 });
+
+describe('the problems of the registers and the glossary (step 4)', () => {
+  const text = (value: string) => ({ name: 'text', value: { type: 'text' as const, value } });
+
+  it('words the evidence register’s, a Resource by its name or else its id', () => {
+    const sn9 = [element('Sn9', 'Sn9', 'solution')];
+    expect(wordProblem(problem({ source: 'evidence', code: 'AF-REG-001', elements: sn9 }), 'en')).toBe(
+      'Solution Sn9 is evidence for nothing: it supports and challenges nothing.',
+    );
+    expect(wordProblem(problem({ source: 'evidence', code: 'AF-REG-002', elements: sn9 }), 'ja')).toContain('場所がありません');
+    const named = problem({
+      source: 'evidence',
+      code: 'AF-REG-003',
+      elements: [element('RES_old', null, null)],
+      arguments: [{ name: 'name', value: { type: 'text', value: 'Old report' } }],
+    });
+    expect(wordProblem(named, 'en')).toBe('The resource “Old report” is cited by nothing.');
+    const unnamed = problem({ source: 'evidence', code: 'AF-REG-003', elements: [element('RES_x', null, null)] });
+    expect(wordProblem(unnamed, 'en')).toBe('A resource (RES_x) is cited by nothing.');
+  });
+
+  it('words the glossary’s with the text it names, and how many terms share one', () => {
+    const odd = problem({ source: 'glossary', code: 'AF-GLOS-001', elements: [element('a', null, null), element('b', null, null)], arguments: [text('ODD')] });
+    expect(wordProblem(odd, 'en')).toBe('2 terms have the text “ODD”, so where it is used it could mean any of them.');
+    const undefinedTerm = problem({ source: 'glossary', code: 'AF-GLOS-002', elements: [element('t', null, null)], arguments: [text('Hazard analysis')] });
+    expect(wordProblem(undefinedTerm, 'ja')).toBe('用語「Hazard analysis」に定義がありません。');
+    const acronym = problem({ source: 'glossary', code: 'AF-GLOS-003', elements: [element('G2', 'G2', 'goal')], arguments: [text('ECU')] });
+    expect(wordProblem(acronym, 'en')).toBe('Goal G2 uses “ECU”, which the glossary does not define.');
+  });
+
+  it('words the CSE register’s', () => {
+    const g3 = problem({ source: 'cse', code: 'AF-REG-004', elements: [element('G3', 'G3', 'goal')] });
+    expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped.');
+  });
+});

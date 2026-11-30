@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_problems">
+  <name content="RegisterProblems" />
+  <!-- The glossary: a term with a definition; one with none (AF-GLOS-002);
+       one whose only definition is empty (AF-GLOS-002); and two with the
+       text ODD (AF-GLOS-001), one defined in Japanese only, which is a
+       definition all the same (PL12). -->
+  <terminologyPackage xmi:id="tp_glossary">
+    <name content="Glossary" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_asil" value="ASIL">
+      <name content="Automotive safety integrity level" />
+      <description xmi:id="d_term_asil"><content><value lang="en" content="A risk class of ISO 26262." /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_hara" value="HARA">
+      <name content="Hazard analysis" />
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_fmea" value="FMEA">
+      <name />
+      <description xmi:id="d_term_fmea"><content><value lang="en" content="" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_odd" value="ODD">
+      <name content="Operational design domain" />
+      <description xmi:id="d_term_odd"><content><value lang="en" content="Where the system is designed to operate." /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_odd_ja" value="ODD">
+      <name content="運行設計領域" />
+      <description xmi:id="d_term_odd_ja"><content><value lang="ja" content="システムが動作するよう設計された条件。" /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg_problems">
+    <name content="Argument" />
+    <!-- Terms used, no acronym left over. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The steering function meets its ASIL from the HARA." /></content></description>
+    </argumentElement>
+    <!-- Acronyms: ECU and ISO in English, SOTIF in Japanese only, each once
+         (AF-GLOS-003); ASIL-D begins with a term; G3 is an identifier. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="G2" />
+      <description xmi:id="d_G2"><content><value lang="en" content="The ECU meets ISO 26262 at ASIL-D, as G3 asks." /><value lang="ja" content="ECUはASIL-DとSOTIFを満たす。" /></content></description>
+    </argumentElement>
+    <!-- A claim with nothing under it (AF-REG-004). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="G3" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Unintended steering torque is mitigated." /></content></description>
+    </argumentElement>
+    <!-- Undeveloped: it says so itself, no AF-REG-004. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" assertionDeclaration="needsSupport">
+      <name content="G4" />
+      <description xmi:id="d_G4"><content><value lang="en" content="The torque sensor is diagnosed." /></content></description>
+    </argumentElement>
+    <!-- Only challenged: a challenge is not support (AF-REG-004). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name content="G5" />
+      <description xmi:id="d_G5"><content><value lang="en" content="The driver can always override." /></content></description>
+    </argumentElement>
+    <!-- Evidence with a location. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="RES_tests">
+      <name content="Sn1" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Fault injection results" /></content></description>
+    </argumentElement>
+    <!-- Evidence that cites nothing (AF-REG-002). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2">
+      <name content="Sn2" />
+      <description xmi:id="d_Sn2"><content><value lang="en" content="Vehicle test results" /></content></description>
+    </argumentElement>
+    <!-- Evidence in another document: an href is a location. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3">
+      <name content="Sn3" />
+      <description xmi:id="d_Sn3"><content><value lang="en" content="Supplier report" /></content></description>
+      <referencedArtifactElement href="supplier.sacm.xmi#report" />
+    </argumentElement>
+    <!-- Recorded as a Solution and linked to nothing, with no location
+         (AF-REG-001, AF-REG-002). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9">
+      <name content="Sn9" />
+      <description xmi:id="d_Sn9"><content><value lang="en" content="Planned simulation" /></content></description>
+      <taggedValue xmi:id="tv_Sn9"><key><value content="sacm.import.extensionType" /></key><content><value content="{http://acwg.org/3.0/gsn}Solution" /></content></taggedValue>
+    </argumentElement>
+    <!-- Counter evidence with a location. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE1" referencedArtifactElement="RES_field">
+      <name content="CE1" />
+      <description xmi:id="d_CE1"><content><value lang="en" content="Field report of a missed override" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 G4 G5" target="G1"><name content="I1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3" target="G2"><name content="AE1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K1" source="CE1" target="G5" isCounter="true"><name content="K1" /></argumentElement>
+  </argumentPackage>
+  <!-- Two Resources nothing cites, one named and one not (AF-REG-003). -->
+  <artifactPackage xmi:id="arp_problems">
+    <name content="Artifacts" />
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_tests"><name content="Test log" /><location xmi:id="l_tests"><value lang="en" content="tests/fault-injection.log" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_field"><name content="Field data" /><location xmi:id="l_field"><value lang="en" content="field/overrides.csv" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_old"><name content="Old report" /><location xmi:id="l_old"><value lang="en" content="reports/old.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_unnamed"><name /><location xmi:id="l_unnamed"><value lang="en" content="scratch/notes.txt" /></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

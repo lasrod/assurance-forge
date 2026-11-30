@@ -4,7 +4,7 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::{self, Target};
 use af_gsn::view::view;
-use af_problems::{Problem, Severity, Source, problems};
+use af_problems::{Options, Problem, Severity, Source, problems};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 fn read(name: &str) -> (Vec<sacm::diagnostic::Diagnostic>, sacm::model::Document) {
@@ -18,7 +18,12 @@ fn read(name: &str) -> (Vec<sacm::diagnostic::Diagnostic>, sacm::model::Document
 
 fn list(name: &str) -> Vec<Problem> {
     let (diagnostics, document) = read(name);
-    problems(&diagnostics, &document, &view(&document, "en"))
+    problems(
+        &diagnostics,
+        &document,
+        &view(&document, "en"),
+        Options::default(),
+    )
 }
 
 const SAMPLES: [&str; 7] = [
@@ -129,7 +134,12 @@ fn a_read_diagnostic_is_listed_with_where_it_is_in_the_file() {
     let diagnostics = output.diagnostics().to_vec();
     assert_eq!(diagnostics.len(), 1, "setup: {diagnostics:?}");
     let document = output.into_document();
-    let found = problems(&diagnostics, &document, &view(&document, "en"));
+    let found = problems(
+        &diagnostics,
+        &document,
+        &view(&document, "en"),
+        Options::default(),
+    );
     let read: Vec<&Problem> = found
         .iter()
         .filter(|problem| problem.source == Source::Read)
@@ -160,7 +170,7 @@ fn the_editors_own_placeholder_is_not_a_problem_but_the_strategy_without_a_goal_
         Err(error) => panic!("setup: {error}"),
     };
     let after = view(&document, "en");
-    let found = problems(&[], &document, &after);
+    let found = problems(&[], &document, &after, Options::default());
     assert!(
         found.iter().all(|problem| problem.code != "AF-VIEW-014"),
         "{found:#?}"

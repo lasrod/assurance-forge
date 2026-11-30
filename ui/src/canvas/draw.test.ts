@@ -14,12 +14,15 @@ import {
   hitEdge,
   hitOneEdge,
   hitId,
+  hitProblemMark,
   hitTerm,
   hitTest,
   insideShape,
   MAX_SCALE,
   MIN_SCALE,
   pan,
+  problemMarkCentre,
+  problemMarkSize,
   toDiagram,
   zoomAbout,
   type Families,
@@ -107,6 +110,10 @@ const palette: Palette = {
   selectedFill: '#def',
   selectedLine: '#00f',
   forced: false,
+  error: '#c00',
+  onError: '#fff',
+  warning: '#fa0',
+  onWarning: '#000',
 };
 const families: Families = { text: 'sans', identifier: 'mono' };
 
@@ -450,5 +457,81 @@ describe('reveal and keepInPlace', () => {
     expect(25 * kept.scale + kept.offsetX).toBe(5 * view.scale + view.offsetX);
     expect(-5 * kept.scale + kept.offsetY).toBe(5 * view.scale + view.offsetY);
     expect(kept.scale).toBe(2);
+  });
+});
+
+describe('problem marks (PL4, PL5)', () => {
+  const view = { scale: 0.5, offsetX: 10, offsetY: 20 };
+  const marks = new Map([['G1', 'error' as const]]);
+
+  it('sit on the top right corner of the shape, 16 px on screen, shrinking to 8 px far out', () => {
+    // G1 is 200 wide at 0, 0: its top right corner at half scale.
+    expect(problemMarkCentre(diagram.nodes[0], view)).toEqual({ x: 110, y: 20 });
+    // On an ellipse, on its curve at the top right.
+    const round = { ...diagram.nodes[0], shape: { type: 'ellipse' as const, rect: { x: 0, y: 0, width: 200, height: 80 } } };
+    const on = problemMarkCentre(round, { scale: 1, offsetX: 0, offsetY: 0 });
+    expect(((on.x - 100) / 100) ** 2 + ((on.y - 40) / 40) ** 2).toBeCloseTo(1);
+    expect(on.x).toBeGreaterThan(150);
+    expect(on.y).toBeLessThan(20);
+    expect(problemMarkSize(4)).toBe(16);
+    expect(problemMarkSize(0.5)).toBe(16);
+    expect(problemMarkSize(0.375)).toBe(12);
+    expect(problemMarkSize(0.25)).toBe(8);
+    expect(problemMarkSize(0.1)).toBe(8);
+  });
+
+  it('are hit within their size and a margin, and only on a node that has one', () => {
+    expect(hitProblemMark(diagram, view, 110, 20, marks)?.id).toBe('G1');
+    expect(hitProblemMark(diagram, view, 110 + 9, 20 - 9, marks)?.id).toBe('G1');
+    expect(hitProblemMark(diagram, view, 110 + 11, 20, marks)).toBeNull();
+    // The middle of the top, where a line arrives, is the node's, not the mark's.
+    expect(hitProblemMark(diagram, view, 60, 20, marks)).toBeNull();
+    expect(hitProblemMark(diagram, view, 110, 20, new Map())).toBeNull();
+    expect(hitProblemMark(diagram, view, 110, 20, null)).toBeNull();
+  });
+
+  it('where two overlap, the one drawn on top is the one hit', () => {
+    const near: Diagram = { nodes: [node('A', 0), node('B', 6)], edges: [], bounds: { x: 0, y: 0, width: 206, height: 80 } };
+    const both = new Map([
+      ['A', 'error' as const],
+      ['B', 'warning' as const],
+    ]);
+    // A's corner is at 200, B's at 206: a point between is on both.
+    expect(hitProblemMark(near, { scale: 1, offsetX: 0, offsetY: 0 }, 203, 0, both)?.id).toBe('B');
+  });
+
+  it('in forced colours, are outlined in the line colour before the glyph is drawn', () => {
+    const forced = { ...palette, forced: true };
+    const one = new Map([['G1', 'error' as const]]);
+    const drawn = recorder();
+    draw(drawn.context, diagram, { scale: 1, offsetX: 0, offsetY: 100 }, forced, families, { width: 800, height: 600, dpr: 1 }, { selected: null, hovered: null, problems: one });
+    const outline = drawn.strokes.lastIndexOf(forced.line);
+    const cross = drawn.strokes.lastIndexOf(forced.onError);
+    expect(outline).toBeGreaterThan(-1);
+    expect(cross).toBeGreaterThan(outline);
+  });
+
+  it('are drawn in the status colours, a warning too, and not while a move is chosen', () => {
+    const size = { width: 800, height: 600, dpr: 1 };
+    const both = new Map([
+      ['G1', 'error' as const],
+      ['G2', 'warning' as const],
+    ]);
+    const near = { scale: 1, offsetX: -4900, offsetY: 100 };
+    const drawn = recorder();
+    draw(drawn.context, diagram, { scale: 1, offsetX: 0, offsetY: 100 }, palette, families, size, { selected: null, hovered: null, problems: both });
+    expect(drawn.fills).toContain(palette.error);
+    const warned = recorder();
+    draw(warned.context, diagram, near, palette, families, size, { selected: null, hovered: null, problems: both });
+    expect(warned.fills).toContain(palette.warning);
+    expect(warned.fills).not.toContain(palette.error);
+    const moving = recorder();
+    draw(moving.context, diagram, { scale: 1, offsetX: 0, offsetY: 100 }, palette, families, size, {
+      selected: null,
+      hovered: null,
+      problems: both,
+      move: { source: 'G2', allowed: new Set() },
+    });
+    expect(moving.fills).not.toContain(palette.error);
   });
 });

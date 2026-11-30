@@ -30,6 +30,11 @@ export interface Palette {
   selectedLine: string;
   /** Forced colours are on: the selected outline is heavier, since there is no fill to see. */
   forced: boolean;
+  /** A problem mark (PL4): its fill for an error and a warning, and the glyph on each. */
+  error: string;
+  onError: string;
+  warning: string;
+  onWarning: string;
 }
 
 /**
@@ -48,6 +53,58 @@ export interface Marks {
    * under the pointer, drawn heavier on every line it is on.
    */
   terms?: { hovered: { node: string; occurrence: number } | null } | null;
+  /** The nodes with an error or a warning, each with its worst (PL4). */
+  problems?: ReadonlyMap<string, ProblemMarkSeverity> | null;
+}
+
+/** What a node's problem mark shows: its worst problem's severity (PL4). */
+export type ProblemMarkSeverity = 'error' | 'warning';
+
+/** A problem mark's size, in CSS px: this at 50% and nearer, whatever the zoom. */
+export const PROBLEM_MARK = 16;
+/** Its smallest, zoomed far out, where a node is a few times its size. */
+export const PROBLEM_MARK_SMALLEST = 8;
+
+/** A problem mark's size at `scale`: 16 px from 50%, shrinking to 8 px by 25%, so far out it does not cover the nodes. */
+export function problemMarkSize(scale: number): number {
+  return clamp(PROBLEM_MARK * 2 * scale, PROBLEM_MARK_SMALLEST, PROBLEM_MARK);
+}
+
+/**
+ * Where a node's problem mark is, in CSS px of the canvas: its centre on the
+ * top right corner of the node's shape (PL4), where no line arrives (a line
+ * of support arrives at the middle of the top). A box's corner; on an
+ * ellipse or a circle, the point of the curve half way round to the right.
+ */
+export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point {
+  const { rect } = node.shape;
+  const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
+  const corner = round
+    ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
+    : { x: rect.x + rect.width, y: rect.y };
+  return { x: corner.x * viewport.scale + viewport.offsetX, y: corner.y * viewport.scale + viewport.offsetY };
+}
+
+/**
+ * The node whose problem mark is under the canvas point, with a margin of
+ * 2 px, or null. The mark is over its node, so it is asked first.
+ */
+export function hitProblemMark(
+  diagram: Diagram,
+  viewport: Viewport,
+  x: number,
+  y: number,
+  problems: ReadonlyMap<string, ProblemMarkSeverity> | null | undefined,
+): DiagramNode | null {
+  if (!problems || problems.size === 0) return null;
+  const reach = problemMarkSize(viewport.scale) / 2 + 2;
+  // The last drawn is on top: asked first.
+  for (const node of [...diagram.nodes].reverse()) {
+    if (!problems.has(node.id)) continue;
+    const centre = problemMarkCentre(node, viewport);
+    if (Math.abs(x - centre.x) <= reach && Math.abs(y - centre.y) <= reach) return node;
+  }
+  return null;
 }
 
 /** A use of a term under a canvas point: its node, and the mark under the point. */
@@ -393,8 +450,79 @@ export function draw(
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
+  if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
   return drawn;
+}
+
+/**
+ * The problem marks (PL4), over the nodes in CSS px whatever the zoom: an
+ * error a circle with a cross, a warning a triangle with a bar and a dot, as
+ * the Problems panel marks them, each in its status colour. Not drawn while
+ * a move is chosen, which has marks of its own.
+ */
+function drawProblemMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  viewport: Viewport,
+  palette: Palette,
+  problems: ReadonlyMap<string, ProblemMarkSeverity>,
+  size: { width: number; height: number; dpr: number },
+) {
+  context.save();
+  context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  const half = problemMarkSize(viewport.scale) / 2;
+  for (const node of diagram.nodes) {
+    const severity = problems.get(node.id);
+    if (!severity) continue;
+    const { x, y } = problemMarkCentre(node, viewport);
+    if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
+    context.lineCap = 'round';
+    // Forced colours: an outline of the shape, since the fills are the system's.
+    const outline = () => {
+      if (!palette.forced) return;
+      context.strokeStyle = palette.line;
+      context.lineWidth = 1;
+      context.stroke();
+    };
+    const glyph = half > 6 ? 1.75 : 1.25;
+    if (severity === 'error') {
+      context.fillStyle = palette.error;
+      context.beginPath();
+      context.arc(x, y, half, 0, Math.PI * 2);
+      context.fill();
+      outline();
+      context.lineWidth = glyph;
+      context.strokeStyle = palette.onError;
+      const arm = half * 0.4;
+      context.beginPath();
+      context.moveTo(x - arm, y - arm);
+      context.lineTo(x + arm, y + arm);
+      context.moveTo(x + arm, y - arm);
+      context.lineTo(x - arm, y + arm);
+      context.stroke();
+    } else {
+      context.fillStyle = palette.warning;
+      context.beginPath();
+      context.moveTo(x, y - half);
+      context.lineTo(x + half, y + half * 0.8);
+      context.lineTo(x - half, y + half * 0.8);
+      context.closePath();
+      context.fill();
+      outline();
+      context.lineWidth = glyph;
+      context.strokeStyle = palette.onWarning;
+      context.beginPath();
+      context.moveTo(x, y - half * 0.3);
+      context.lineTo(x, y + half * 0.2);
+      context.stroke();
+      context.fillStyle = palette.onWarning;
+      context.beginPath();
+      context.arc(x, y + half * 0.5, 1.1, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+  context.restore();
 }
 
 /** Beside the pointer, not under it: the place below stays readable. */

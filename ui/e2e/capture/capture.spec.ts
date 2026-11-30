@@ -227,6 +227,57 @@ test('10 the claims and evidence register of a large case, and in Japanese', asy
   await shot(page, 'app-10b-cse-ja', 'cse.sacm.xmi in Japanese, the tab kept on from before (opened from its tab); the pairing through S1 chosen.');
 });
 
+test('11 the problems of the registers and the glossary', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'problems-registers.sacm.xmi', '&lang=en&theme=light');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const list = page.getByRole('listbox', { name: 'Problems' });
+  await expect(list).toBeVisible();
+  await tallerDock(page);
+  await list.getByRole('option').filter({ hasText: 'The term “Hazard analysis” has no definition.' }).click();
+  await expect(page.getByTestId('problem-term')).toBeVisible();
+  const count = await list.getByRole('option').count();
+  await shot(page, 'app-11a-register-problems', `problems-registers.sacm.xmi: ${count} problems of the evidence register and the glossary; a term's problem chosen, offering Open in Glossary.`);
+  await claimsAndEvidence(page);
+  await page.getByRole('tab', { name: /^Problems/ }).click();
+  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence' }).click();
+  await shot(page, 'app-11b-cse-problems', 'The same case with Claims and evidence turned on: its two problems listed, Goal G3 chosen and selected.');
+});
+
+test('12 the problem filters', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=light');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await tallerDock(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Problem filters' });
+  await shot(page, 'app-12a-filters-all', 'The large case: every problem, with each severity and source and its count.');
+  await toolbar.getByRole('button', { name: /^Information/ }).click();
+  await expect(page.getByTestId('problems-filtered')).toBeVisible();
+  await shot(page, 'app-12b-filters-no-information', 'The same with Information off: the errors and warnings alone, and how many of all are shown.');
+});
+
+test('13 the problem marks on the diagram', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'sacm_example_core_argument.sacm.xmi', '&lang=en&theme=light');
+  const { viewport: view, diagram } = await hook(page);
+  const box = (await canvas(page).boundingBox())!;
+  const node = diagram.nodes.find((candidate) => candidate.id === 'cl_sub_2')!;
+  const { x, y, width } = node.shape.rect;
+  await page.mouse.move(box.x + (x + width) * view.scale + view.offsetX, box.y + y * view.scale + view.offsetY);
+  await expect(page.getByTestId('problem-mark-tip')).toBeVisible();
+  await shot(page, 'app-13a-marks', 'The core sample: an error marked on Goal cl_sub_1 and the Assumption, a warning on Goal cl_sub_2, pointed at; the evidence has only information, so no mark.');
+  await page.mouse.click(box.x + (x + width) * view.scale + view.offsetX, box.y + y * view.scale + view.offsetY);
+  await expect(page.getByRole('listbox', { name: 'Problems' })).toBeVisible();
+  await shot(page, 'app-13b-mark-clicked', 'The warning’s mark clicked: its problem chosen in the Problems panel, which opened, and Goal cl_sub_2 selected.');
+  await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=dark');
+  await shot(page, 'app-13c-marks-large-dark', 'The large case at fit in the dark theme: the marks at their smallest, 8 px, at 10%.');
+  // The marks follow the filters: the file's warnings turned off.
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: /^File/ }).click();
+  await expect(page.getByTestId('problems-filtered')).toBeVisible();
+  await shot(page, 'app-13d-marks-follow-filters', 'The same with File turned off in the Problems panel: the 162 SACM-MULT-001 warnings hidden, and their marks with them.');
+});
+
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).
 const FIXTURES: [string, string][] = [
   ['sacm_example_core_argument.sacm.xmi', 'en'],

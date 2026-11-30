@@ -139,6 +139,7 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     saveAs: null,
     closeGuard: null,
     setLanguage: async (language) => core.setLanguage(language),
+    setCseProblems: async (on) => core.setCseProblems(on),
     setStyle: async (style) =>
       core.setStyle(style.textSize, style.textLineHeight, style.identifierSize, style.identifierLineHeight),
     dispose: () => core.free(),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LAYOUT, DEFAULT_OPTIONAL, readLayout, readOptional } from './layout';
+import { DEFAULT_FILTERS, DEFAULT_LAYOUT, DEFAULT_OPTIONAL, readLayout, readOptional, readProblemFilters } from './layout';
 
 // The earlier version's `{ layout }` wrapper is unwrapped by loadLayout, by its key.
 
@@ -32,5 +32,14 @@ describe('readOptional (CS11)', () => {
     expect(readOptional({})).toEqual({ cse: false });
     expect(readOptional(null)).toEqual({ cse: false });
     expect(readOptional('nonsense')).toEqual({ cse: false });
+  });
+});
+
+describe('readProblemFilters (PL8)', () => {
+  it('keeps what is turned off, and drops what is no filter', () => {
+    expect(DEFAULT_FILTERS).toEqual({ severities: [], sources: [] });
+    expect(readProblemFilters({ severities: ['info', 'nonsense'], sources: ['glossary', 3] })).toEqual({ severities: ['info'], sources: ['glossary'] });
+    expect(readProblemFilters({ severities: 'info' })).toEqual({ severities: [], sources: [] });
+    expect(readProblemFilters(null)).toEqual(DEFAULT_FILTERS);
   });
 });

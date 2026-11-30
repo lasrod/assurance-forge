@@ -91,10 +91,12 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
     };
     assert_eq!(revision, 1);
     // The problem list's counts (P8): an Assumption as an inference's premise
-    // (AF-GSN-004) and an undeveloped Goal that is supported (AF-GSN-010).
+    // (AF-GSN-004) and an undeveloped Goal that is supported (AF-GSN-010);
+    // and, as information, its two pieces of evidence with no location
+    // (AF-REG-002).
     assert_eq!(
         (diagnostics.errors, diagnostics.warnings, diagnostics.infos),
-        (1, 1, 0)
+        (1, 1, 2)
     );
     assert_eq!((nodes, edges, view_codes), (8, 7, 0));
 
@@ -2298,4 +2300,40 @@ fn the_cse_register_lists_each_pairing_with_its_relationship_line_and_acps() {
     assert_eq!(json["rows"][3]["claim"]["identifier"], "G1");
     assert_eq!(json["rows"][5]["claim"]["type"], "line");
     assert_eq!(json["rows"][5]["line"]["to"], "AE1");
+}
+
+#[test]
+fn the_cse_problems_follow_the_setting_at_one_revision() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/problems-registers.sacm.xmi"));
+    let cse = |core: &mut Core| -> Vec<String> {
+        core.problems()
+            .map(|listed| {
+                listed
+                    .problems
+                    .into_iter()
+                    .filter(|problem| problem.source == af_api::contract::ProblemSource::Cse)
+                    .map(|problem| problem.elements[0].id.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    // Off at first (CS11): none, and none counted.
+    assert!(cse(&mut core).is_empty());
+    let off = core.problems().map(|listed| listed.counts.infos);
+    // On: made again at the same revision.
+    core.set_cse_problems(true);
+    assert_eq!(cse(&mut core), ["G3", "G5"]);
+    assert_eq!(core.problems().map(|listed| listed.revision), Some(1));
+    assert_eq!(
+        core.problems().map(|listed| listed.counts.infos),
+        off.map(|infos| infos + 2)
+    );
+    // Off again: gone.
+    core.set_cse_problems(false);
+    assert!(cse(&mut core).is_empty());
+    // A setting of the session: the next file opens with it.
+    core.set_cse_problems(true);
+    core.open(&testdata("sacm/problems-registers.sacm.xmi"));
+    assert_eq!(cse(&mut core), ["G3", "G5"]);
 }

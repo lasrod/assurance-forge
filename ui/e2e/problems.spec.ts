@@ -18,19 +18,22 @@ async function opened(page: Page, sample = SAMPLE, query = '') {
 test('the status bar counts the problems and opens the panel, which lists them errors first', async ({ page }) => {
   await opened(page);
   // The sample gives an Assumption as an inference's premise (an error) and
-  // supports a Goal marked undeveloped (a warning).
+  // supports a Goal marked undeveloped (a warning); and, as information, its
+  // two pieces of evidence have no location (AF-REG-002).
   await expect(counts(page)).toHaveText('1 errors, 1 warnings');
   await expect(list(page)).toBeHidden();
   await counts(page).getByRole('button').click();
   await expect(list(page)).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Problems (2)', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Problems (4)', exact: true })).toHaveAttribute('aria-selected', 'true');
   const rows = list(page).getByRole('option');
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText('is supported by Assumption cl_assumption_1');
   await expect(rows.nth(0)).toContainText('AF-GSN-004 · GSN3-CORE-015');
   await expect(rows.nth(0).getByRole('img', { name: 'Error' })).toBeVisible();
   await expect(rows.nth(1)).toContainText('Goal cl_sub_2 is marked undeveloped but is supported');
   await expect(rows.nth(1).getByRole('img', { name: 'Warning' })).toBeVisible();
+  await expect(rows.nth(2)).toContainText('has no location');
+  await expect(rows.nth(2).getByRole('img', { name: 'Information' })).toBeVisible();
 });
 
 test('choosing a problem selects its element, and the keyboard moves through the list', async ({ page }) => {
@@ -58,17 +61,17 @@ test('the list follows an edit and its undo', async ({ page }) => {
   );
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add Strategy' }).click();
   await expect(counts(page)).toHaveText('1 errors, 2 warnings');
-  await expect(list(page).getByRole('option')).toHaveCount(3);
+  await expect(list(page).getByRole('option')).toHaveCount(5);
   await expect(list(page).getByRole('option').nth(2)).toContainText('supports nothing: a Strategy needs a Goal under it.');
   await expect(list(page).getByRole('option').nth(2)).toContainText('AF-GSN-008');
 
   await page.keyboard.press('Control+z');
   await expect(counts(page)).toHaveText('1 errors, 1 warnings');
-  await expect(list(page).getByRole('option')).toHaveCount(2);
+  await expect(list(page).getByRole('option')).toHaveCount(4);
 });
 
 test('a case with no problems says so', async ({ page }) => {
-  await opened(page, 'gallery-shared-support.sacm.xmi');
+  await opened(page, 'no-problems.sacm.xmi');
   await expect(counts(page)).toHaveText('0 errors, 0 warnings');
   await counts(page).getByRole('button').click();
   await expect(page.getByText('No problems found.')).toBeVisible();

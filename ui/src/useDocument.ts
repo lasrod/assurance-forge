@@ -193,6 +193,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       () => undefined,
     );
   }, []);
+  /**
+   * Whether the problem list holds the CSE register's problems, as the user
+   * has the Claims and evidence tab on or off (PL2): the core makes the list
+   * of the revision again, and it is read again.
+   */
+  const setCseProblems = useCallback(
+    (on: boolean) => {
+      if (!core) return;
+      const request = latest.current;
+      core.setCseProblems(on).then(
+        () => readProblems(core, request),
+        () => undefined,
+      );
+    },
+    [core, readProblems],
+  );
   const refreshRecent = useCallback((on: Core) => {
     on.recent.list().then(setRecent, () => setRecent([]));
   }, []);
@@ -1191,6 +1207,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     outline,
     packages,
     problems,
+    setCseProblems,
     fileName,
     recent,
     reading,

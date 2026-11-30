@@ -1366,6 +1366,13 @@ fn set_language(language: String, state: Shared<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the problem list holds the CSE register's problems (PL2).
+#[tauri::command]
+fn set_cse_problems(on: bool, state: Shared<'_>) -> Result<(), String> {
+    lock(&state)?.core.set_cse_problems(on);
+    Ok(())
+}
+
 /// The text sizes in CSS px, from DATUM's type tokens as the page resolved them.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1468,6 +1475,7 @@ pub fn run(args: Args) -> i32 {
             quit,
             close_heard,
             set_language,
+            set_cse_problems,
             set_style
         ])
         .on_window_event(|window, event| match event {

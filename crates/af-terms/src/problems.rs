@@ -1,0 +1,252 @@
+//! The glossary's problems (milestone 3, step 4; PL3, PL10 and PL12 of
+//! `docs/roadmap/milestone-3-problems.md`): AF-GLOS-001 to 003.
+//!
+//! They are raised only in a case with a glossary (PL10), and read every
+//! language's value of a text, so that the list is the same in any interface
+//! language (PL12).
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use sacm::model::Document;
+
+use crate::{Glossary, Matcher, glossary, text};
+
+/// A rule of the glossary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    /// AF-GLOS-001: two or more terms have the same text.
+    SameText,
+    /// AF-GLOS-002: a term has no definition in any language.
+    NoDefinition,
+    /// AF-GLOS-003: a statement has an acronym the glossary does not define.
+    UndefinedAcronym,
+}
+
+impl Rule {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::SameText => "AF-GLOS-001",
+            Self::NoDefinition => "AF-GLOS-002",
+            Self::UndefinedAcronym => "AF-GLOS-003",
+        }
+    }
+
+    /// A warning, else information (PL3): none is an error.
+    pub const fn is_warning(self) -> bool {
+        matches!(self, Self::SameText)
+    }
+}
+
+/// One finding: the rule, the SACM ids it is about, and the text it names:
+/// the terms' text (AF-GLOS-001), the term's label (AF-GLOS-002), or the
+/// acronym (AF-GLOS-003).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    pub rule: Rule,
+    pub elements: Vec<String>,
+    pub text: String,
+}
+
+/// A node whose statement is read for acronyms: its SACM id, its GSN
+/// identifier, and, for a term context drawn with its term's definition as
+/// its statement (T4), that term's SACM id.
+#[derive(Clone, Copy, Debug)]
+pub struct Node<'a> {
+    pub id: &'a str,
+    pub identifier: &'a str,
+    pub statement_of: Option<&'a str>,
+}
+
+/// The glossary's findings for `document`, whose drawn nodes are `nodes` in
+/// order: AF-GLOS-001 for each text two or more terms have, in the order of
+/// its first term; AF-GLOS-002 for each term with no definition; AF-GLOS-003
+/// for each node, each acronym once. None in a case with no glossary (PL10).
+pub fn problems(document: &Document, nodes: &[Node<'_>]) -> Vec<Finding> {
+    let glossary = glossary(document, "en");
+    let terms: Vec<&crate::Term> = glossary
+        .packages
+        .iter()
+        .flat_map(|package| &package.terms)
+        .collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let mut found = same_text(&terms);
+    found.extend(
+        terms
+            .iter()
+            .filter(|term| !has_definition(document, &term.id))
+            .map(|term| Finding {
+                rule: Rule::NoDefinition,
+                elements: vec![term.id.clone()],
+                // A term with no name and an empty text: its id.
+                text: Some(term.label())
+                    .filter(|label| !label.trim().is_empty())
+                    .unwrap_or(&term.id)
+                    .to_owned(),
+            }),
+    );
+    found.extend(acronyms(document, &glossary, &terms, nodes));
+    found
+}
+
+/// AF-GLOS-001: one finding per text that two or more terms have, naming
+/// each of them. A term with an empty text is found nowhere (L3).
+fn same_text(terms: &[&crate::Term]) -> Vec<Finding> {
+    let mut order: Vec<&str> = Vec::new();
+    let mut by_text: HashMap<&str, Vec<String>> = HashMap::new();
+    for term in terms.iter().filter(|term| !term.value.is_empty()) {
+        let ids = by_text.entry(term.value.as_str()).or_default();
+        if ids.is_empty() {
+            order.push(&term.value);
+        }
+        ids.push(term.id.clone());
+    }
+    order
+        .into_iter()
+        .filter_map(|value| {
+            let ids = by_text.remove(value)?;
+            (ids.len() > 1).then(|| Finding {
+                rule: Rule::SameText,
+                elements: ids,
+                text: value.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Whether the term `id` has a definition in some language: a value of its
+/// description that reads as something.
+fn has_definition(document: &Document, id: &str) -> bool {
+    document
+        .get(id)
+        .and_then(|term| term.descriptions().next())
+        .and_then(|description| description.content())
+        .is_some_and(|content| {
+            content.values().iter().any(|value| {
+                text::value_text(document, value).is_some_and(|text| !text.trim().is_empty())
+            })
+        })
+}
+
+/// AF-GLOS-003: for each node, each acronym its statement has in any of its
+/// languages that no term's text is and no occurrence covers, once, in the
+/// order first found. The GSN identifier of any node is not an acronym.
+fn acronyms(
+    document: &Document,
+    glossary: &Glossary,
+    terms: &[&crate::Term],
+    nodes: &[Node<'_>],
+) -> Vec<Finding> {
+    let matcher = Matcher::new(glossary);
+    let texts: HashSet<&str> = terms.iter().map(|term| term.value.as_str()).collect();
+    let identifiers: HashSet<&str> = nodes.iter().map(|node| node.identifier).collect();
+    let mut found = Vec::new();
+    for node in nodes {
+        // The statement drawn: its own, or its term's definition (T4).
+        let Some(content) = document
+            .get(node.statement_of.unwrap_or(node.id))
+            .and_then(|element| element.descriptions().next())
+            .and_then(|description| description.content())
+        else {
+            continue;
+        };
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for value in content.values() {
+            let Some(statement) = text::value_text(document, value) else {
+                continue;
+            };
+            let occurrences = matcher.find(statement);
+            for (start, end) in acronym_spans(statement) {
+                let word = &statement[start..end];
+                let covered = occurrences
+                    .iter()
+                    .any(|occurrence| occurrence.start < end && start < occurrence.end);
+                if covered || texts.contains(word) || identifiers.contains(word) {
+                    continue;
+                }
+                if seen.insert(word.to_owned()) {
+                    found.push(Finding {
+                        rule: Rule::UndefinedAcronym,
+                        elements: vec![node.id.to_owned()],
+                        text: word.to_owned(),
+                    });
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The byte spans of the acronyms of `text`: each run of letters, digits,
+/// combining marks, `_` and `-`, Han, hiragana and katakana excepted, with
+/// `_` and `-` taken off its ends, that is two or more characters, all ASCII
+/// capital letters, digits, `_` and `-`, with at least one letter. So an
+/// ASCII acronym is found between kana and kanji, and none in a word with
+/// other letters in it ("SÄKERHET"), composed or decomposed.
+pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
+    let in_run = |character: char| {
+        (character.is_alphanumeric() && !crate::is_cjk(character))
+            || crate::is_combining(character)
+            || character == '_'
+            || character == '-'
+    };
+    let mut spans = Vec::new();
+    let mut start: Option<usize> = None;
+    for (at, character) in text
+        .char_indices()
+        .chain(std::iter::once((text.len(), ' ')))
+    {
+        match (start, in_run(character)) {
+            (None, true) => start = Some(at),
+            (Some(from), false) => {
+                start = None;
+                let run = &text[from..at];
+                let trimmed = run.trim_matches(['_', '-']);
+                let offset = from + (run.len() - run.trim_start_matches(['_', '-']).len());
+                let acronym = trimmed.len() >= 2
+                    && trimmed.chars().any(|c| c.is_ascii_uppercase())
+                    && trimmed.chars().all(|c| {
+                        c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_' || c == '-'
+                    });
+                if acronym {
+                    spans.push((offset, offset + trimmed.len()));
+                }
+            }
+            _ => {}
+        }
+    }
+    spans
+}
+
+#[cfg(test)]
+mod tests {
+    use super::acronym_spans;
+
+    fn words(text: &str) -> Vec<&str> {
+        acronym_spans(text)
+            .into_iter()
+            .map(|(start, end)| &text[start..end])
+            .collect()
+    }
+
+    #[test]
+    fn an_acronym_is_a_run_of_capitals_digits_and_joiners_with_a_letter() {
+        assert_eq!(
+            words("The ASIL-D rating of the ECU, per ISO 26262."),
+            ["ASIL-D", "ECU", "ISO"]
+        );
+        // Lower case in the run, or one character, is no acronym.
+        assert!(words("ASIL-based, A, Rx, abc").is_empty());
+        // The joiners at the ends are taken off.
+        assert_eq!(words("-HARA_ and __FMEA"), ["HARA", "FMEA"]);
+        // Digits alone are no acronym; a digit in one is.
+        assert_eq!(words("26262 and 2oo3 and 1OO2"), ["1OO2"]);
+        // Between kana and kanji; full-width letters not read.
+        assert_eq!(words("ASIL-Dを満たすＡＳＩＬ"), ["ASIL-D"]);
+        // A word with other letters in it is no acronym, nor any part of it.
+        assert!(words("SÄKERHETSKRAV, NAÏVE, ÜBERWACHUNG").is_empty());
+        // Decomposed: a letter, then its combining mark.
+        assert!(words("SA\u{308}KERHETSKRAV, NAI\u{308}VE, U\u{308}BERWACHUNG").is_empty());
+    }
+}

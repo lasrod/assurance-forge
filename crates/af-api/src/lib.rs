@@ -64,6 +64,10 @@ pub struct Core {
     /// Counts layouts, which change with the language and the text sizes.
     layout: u32,
     open: Option<Open>,
+    /// What the problem list holds besides what every case is checked for:
+    /// the CSE register's problems while the user has its tab on (PL2). A
+    /// setting of the session, kept from one file to the next.
+    problem_options: af_problems::Options,
 }
 
 struct Open {
@@ -108,6 +112,7 @@ impl Core {
             revision: 0,
             layout: 0,
             open: None,
+            problem_options: af_problems::Options::default(),
         }
     }
 
@@ -153,7 +158,8 @@ impl Core {
         let view = view::view(&document, &self.language);
         // The problem list, derived once: the open's counts are its counts
         // (P8), and `problems` answers it until the document changes.
-        let problems = derive_problems(&read, &document, &view, self.revision);
+        let problems =
+            derive_problems(&read, &document, &view, self.revision, self.problem_options);
         let result = OpenResult::Opened {
             revision: self.revision,
             diagnostics: problems.counts,
@@ -1201,13 +1207,34 @@ impl Core {
         }
     }
 
+    /// Whether the problem list holds the CSE register's problems: while the
+    /// user has the Claims and evidence tab on (PL2). A setting of the
+    /// session, not of the file. A change makes the list again at the same
+    /// revision, which [`Core::problems`] then answers.
+    pub fn set_cse_problems(&mut self, on: bool) {
+        if self.problem_options.cse == on {
+            return;
+        }
+        self.problem_options.cse = on;
+        if let Some(open) = self.open.as_mut() {
+            open.problems = None;
+        }
+    }
+
     /// The problem list of the open document at its revision, derived once
     /// per revision. `None` when nothing is open.
     pub fn problems(&mut self) -> Option<contract::Problems> {
         let revision = self.revision;
+        let options = self.problem_options;
         let open = self.open.as_mut()?;
         let problems = open.problems.get_or_insert_with(|| {
-            derive_problems(&open.read, open.session.document(), &open.view, revision)
+            derive_problems(
+                &open.read,
+                open.session.document(),
+                &open.view,
+                revision,
+                options,
+            )
         });
         Some(problems.clone())
     }
@@ -1715,9 +1742,10 @@ fn derive_problems(
     document: &sacm::model::Document,
     view: &View,
     revision: u32,
+    options: af_problems::Options,
 ) -> contract::Problems {
     let mut counts = DiagnosticCounts::default();
-    let problems = af_problems::problems(read, document, view)
+    let problems = af_problems::problems(read, document, view, options)
         .into_iter()
         .map(|problem| {
             let severity = match problem.severity {

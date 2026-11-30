@@ -1,0 +1,248 @@
+//! The problems of the registers and the glossary (milestone 3, step 4; PL1
+//! to PL3 and PL10 to PL12 of `docs/roadmap/milestone-3-problems.md`),
+//! against `testdata/sacm/problems-registers.sacm.xmi`.
+
+use af_gsn::view::view;
+use af_problems::{Options, Problem, Severity, Source, Value, problems};
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+
+fn read(name: &str) -> Document {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => {
+            assert!(
+                output.diagnostics().is_empty(),
+                "{:?}",
+                output.diagnostics()
+            );
+            output.into_document()
+        }
+        Err(error) => panic!("setup: a strict read refused {name}: {error:?}"),
+    }
+}
+
+fn listed(document: &Document, language: &str, cse: bool) -> Vec<Problem> {
+    problems(&[], document, &view(document, language), Options { cse })
+}
+
+/// The problems of `source`, as code, elements and the text they name.
+fn of(found: &[Problem], source: Source) -> Vec<(String, Vec<String>, Option<String>)> {
+    found
+        .iter()
+        .filter(|problem| problem.source == source)
+        .map(|problem| {
+            let text = problem
+                .arguments
+                .iter()
+                .find(|(name, _)| name == "text" || name == "name")
+                .map(|(_, value)| match value {
+                    Value::Text(text) => text.clone(),
+                    Value::Count(count) => count.to_string(),
+                });
+            (problem.code.clone(), problem.elements.clone(), text)
+        })
+        .collect()
+}
+
+fn row(code: &str, elements: &[&str], text: Option<&str>) -> (String, Vec<String>, Option<String>) {
+    (
+        code.to_owned(),
+        elements.iter().map(|id| (*id).to_owned()).collect(),
+        text.map(str::to_owned),
+    )
+}
+
+#[test]
+fn the_sample_is_valid_sacm() {
+    assert_eq!(
+        sacm::validation::validate(&read("problems-registers.sacm.xmi")),
+        []
+    );
+}
+
+#[test]
+fn the_evidence_register_reports_evidence_for_nothing_no_location_and_a_resource_cited_by_nothing()
+{
+    let found = listed(&read("problems-registers.sacm.xmi"), "en", false);
+    assert_eq!(
+        of(&found, Source::Evidence),
+        [
+            // The warning first (P6). Sn1 and CE1 have locations; Sn3's
+            // href is one.
+            row("AF-REG-001", &["Sn9"], None),
+            row("AF-REG-002", &["Sn2"], None),
+            row("AF-REG-002", &["Sn9"], None),
+            // A Resource is named by its name, when it has one.
+            row("AF-REG-003", &["RES_old"], Some("Old report")),
+            row("AF-REG-003", &["RES_unnamed"], None),
+        ]
+    );
+}
+
+#[test]
+fn the_glossary_reports_one_text_of_several_terms_a_term_with_no_definition_and_undefined_acronyms()
+{
+    let found = listed(&read("problems-registers.sacm.xmi"), "en", false);
+    assert_eq!(
+        of(&found, Source::Glossary),
+        [
+            // Once for the text, naming both terms.
+            row("AF-GLOS-001", &["term_odd", "term_odd_ja"], Some("ODD")),
+            // By its label: its name, else its text. A definition in Japanese
+            // only is a definition; an empty one is none.
+            row("AF-GLOS-002", &["term_hara"], Some("Hazard analysis")),
+            row("AF-GLOS-002", &["term_fmea"], Some("FMEA")),
+            // In either language, each once; not ASIL-D, which a term
+            // begins, nor the identifier G3.
+            row("AF-GLOS-003", &["G2"], Some("ECU")),
+            row("AF-GLOS-003", &["G2"], Some("ISO")),
+            row("AF-GLOS-003", &["G2"], Some("SOTIF")),
+        ]
+    );
+}
+
+#[test]
+fn the_cse_register_reports_a_claim_with_nothing_under_it_only_when_asked() {
+    let document = read("problems-registers.sacm.xmi");
+    // Off (CS11): none.
+    assert!(of(&listed(&document, "en", false), Source::Cse).is_empty());
+    // On: G3, and G5, which is only challenged; not G4, undeveloped.
+    assert_eq!(
+        of(&listed(&document, "en", true), Source::Cse),
+        [
+            row("AF-REG-004", &["G3"], None),
+            row("AF-REG-004", &["G5"], None)
+        ]
+    );
+}
+
+#[test]
+fn none_is_an_error_and_only_contradictions_are_warnings() {
+    let found = listed(&read("problems-registers.sacm.xmi"), "en", true);
+    for problem in found.iter().filter(|problem| {
+        matches!(
+            problem.source,
+            Source::Evidence | Source::Glossary | Source::Cse
+        )
+    }) {
+        let warning = matches!(problem.code.as_str(), "AF-REG-001" | "AF-GLOS-001");
+        let expected = if warning {
+            Severity::Warning
+        } else {
+            Severity::Info
+        };
+        assert_eq!(problem.severity, expected, "{}", problem.code);
+    }
+}
+
+#[test]
+fn the_list_is_the_same_in_either_language() {
+    let document = read("problems-registers.sacm.xmi");
+    assert_eq!(listed(&document, "en", true), listed(&document, "ja", true));
+}
+
+#[test]
+fn a_case_with_no_glossary_raises_no_glossary_problem() {
+    // Its statements have capitals, but it keeps no glossary (PL10).
+    let found = listed(&read("acps.sacm.xmi"), "en", true);
+    assert!(of(&found, Source::Glossary).is_empty());
+}
+
+fn parse(text: &str) -> Document {
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn evidence_whose_relationship_is_not_drawn_is_not_evidence_for_nothing() {
+    // Sn1 supports a Goal in another document, and CE challenges that
+    // support: the view draws neither line, but the file says both are
+    // evidence for something.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Tests"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1"><name content="AE1"/><target href="other.sacm.xmi#G9"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE">
+      <name content="Doubt"/>
+      <taggedValue xmi:id="tv"><key><value content="sacm.import.extensionType"/></key><content><value content="{http://acwg.org/3.0/gsn}Solution"/></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K" source="CE" target="AE1" isCounter="true"><name content="K"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = listed(&document, "en", false);
+    assert!(
+        of(&found, Source::Evidence)
+            .iter()
+            .all(|(code, _, _)| code != "AF-REG-001"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_resource_named_by_a_term_reads_as_the_term_and_a_term_with_no_label_is_named_by_its_id() {
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_rig" value="test rig">
+      <name content="Rig"/>
+      <description xmi:id="d_rig"><content><value lang="en" content="The bench the tests run on."/></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_blank" value=""><name/></terminologyElement>
+  </terminologyPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_rig"><name xmi:type="sacm:ExpressionLangString" lang="en" expression="term_rig"/></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = listed(&document, "en", false);
+    assert_eq!(
+        of(&found, Source::Evidence),
+        [row("AF-REG-003", &["RES_rig"], Some("test rig"))]
+    );
+    assert_eq!(
+        of(&found, Source::Glossary),
+        [row("AF-GLOS-002", &["term_blank"], Some("term_blank"))]
+    );
+}
+
+#[test]
+fn a_term_context_drawn_with_its_terms_definition_is_read_for_acronyms() {
+    // C1 has no statement of its own: the diagram draws its term's
+    // definition (T4), in which ECU is not defined.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_unit" value="brake unit">
+      <name content="Brake unit"/>
+      <description xmi:id="d_unit"><content><value lang="en" content="The ECU that applies the brakes."/></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="d_G1"><content><value lang="en" content="The brake unit is safe."/></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1" referencedArtifactElement="term_unit"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="C1" target="G1"><name content="AC1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = listed(&document, "en", false);
+    assert_eq!(
+        of(&found, Source::Glossary),
+        [row("AF-GLOS-003", &["C1"], Some("ECU"))]
+    );
+}
