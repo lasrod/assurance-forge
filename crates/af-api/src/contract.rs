@@ -150,6 +150,20 @@ pub struct ElementDetails {
     pub term_context_refusal: Option<String>,
     /// Its term contexts (T4), in the order of its lines.
     pub term_contexts: Vec<TermContextOf>,
+    /// Its SCCG element role and the review profile it chooses (milestone
+    /// 3, step 5; SG3, SG5); null for a node with no role, and for a
+    /// confidence Claim shown as an ACP's description.
+    pub sccg: Option<ElementSccg>,
+}
+
+/// A node's SCCG element role, such as `claim`, and the id of the one
+/// review profile it chooses, such as `claim_review` (SG3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ElementSccg {
+    pub role: String,
+    pub profile: Option<String>,
 }
 
 /// The term a term context names (T4).
@@ -1529,6 +1543,7 @@ pub fn typescript() -> String {
         OpenResult::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),
+        ElementSccg::decl(&cfg),
         GuidelineLicence::decl(&cfg),
         GuidelineCategory::decl(&cfg),
         Guideline::decl(&cfg),

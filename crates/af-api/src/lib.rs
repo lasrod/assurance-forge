@@ -331,6 +331,20 @@ impl Core {
                     })
                 })
                 .collect(),
+            // A node of the view (not an ACP's description): its role, and
+            // the profile the catalogue gives it (SG3, SG5).
+            sccg: view
+                .nodes
+                .iter()
+                .find(|drawn| drawn.id == id)
+                .and_then(|drawn| af_sccg::role(view, drawn))
+                .map(|role| contract::ElementSccg {
+                    role: role.as_str().to_owned(),
+                    profile: af_sccg::built_in()
+                        .ok()
+                        .and_then(|catalogue| af_sccg::profile_of(catalogue, role))
+                        .map(|profile| profile.id.clone()),
+                }),
         })
     }
 

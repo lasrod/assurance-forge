@@ -111,7 +111,7 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 - [x] **G2.** The Guidelines tab (SG4, SG8, SG9): both orders, the detail,
       links, the attribution in the tab and the third-party notices, both
       languages, browser tests.
-- [ ] **G3.** The element section (SG5): role, profile and guidelines of the
+- [x] **G3.** The element section (SG5): role, profile and guidelines of the
       selected node, opening in the tab.
 - [ ] **G4.** The pre-checks (SG6, SG7): each `fires_when` implemented and
       tested on cases that fire it and cases that do not, and on its

@@ -288,6 +288,9 @@ test('14 the SCCG guidelines', async ({ page }) => {
   await shot(page, 'app-14a-guidelines', 'The Guidelines tab: SCCG 0.10.0 by category, RD.2 chosen and shown whole, with the guideline it is told apart from.');
   await page.getByRole('radio', { name: 'By element role' }).click();
   await shot(page, 'app-14b-guidelines-by-role', 'The same by element role: RD.2 under the claim role, still chosen.');
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /SubClaim_Architecture/ }).click();
+  await expect(page.getByTestId('element-guidelines')).toBeVisible();
+  await shot(page, 'app-14c-element-guidelines', 'Goal cl_sub_1 selected: its SCCG role, its profile and its guidelines by pass in Element Properties.');
 });
 
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).

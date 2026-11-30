@@ -244,6 +244,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [guidelinesOrder, setGuidelinesOrder] = useState<GuidelinesOrder>('category');
   const [guidelineReveal, setGuidelineReveal] = useState<GuidelineReveal | null>(null);
   const forgetGuidelineReveal = useCallback(() => setGuidelineReveal(null), []);
+  // A guideline opened from Element Properties (SG5): shown in its tab.
+  const openGuideline = (id: string) => {
+    setGuidelineReveal({ id });
+    workspace.current?.showView('guidelines');
+  };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -1340,7 +1345,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               nameInText: t('elementPropertiesInText'),
               min: 14,
               icons: { hide: <PanelRightClose />, show: <PanelRightOpen /> },
-              views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} evidence={selectedEvidence} /> }],
+              views: [{ id: 'elementProperties', label: t('elementProperties'), content: (
+                    <ElementProperties
+                      details={details}
+                      t={t}
+                      onText={setText}
+                      onUndeveloped={setUndeveloped}
+                      terms={selectedTerms}
+                      evidence={selectedEvidence}
+                      guidelines={{ catalogue: guidelines, onOpen: openGuideline }}
+                      language={language}
+                    />
+                  ),
+                },
+              ],
             }}
             bottom={{
               // Problems, the Glossary, the Evidence and the Guidelines, as tabs, and Claims and

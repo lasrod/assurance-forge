@@ -33,6 +33,8 @@ retired: Array<RetiredGuideline>,
  */
 profiles: Array<GuidelineProfile>, };
 
+export type ElementSccg = { role: string, profile: string | null, };
+
 export type GuidelineLicence = { id: string, name: string, url: string, };
 
 export type GuidelineCategory = { 
@@ -175,7 +177,13 @@ termContextRefusal: string | null,
 /**
  * Its term contexts (T4), in the order of its lines.
  */
-termContexts: Array<TermContextOf>, };
+termContexts: Array<TermContextOf>, 
+/**
+ * Its SCCG element role and the review profile it chooses (milestone
+ * 3, step 5; SG3, SG5); null for a node with no role, and for a
+ * confidence Claim shown as an ACP's description.
+ */
+sccg: ElementSccg | null, };
 
 export type ElementTerm = { 
 /**
