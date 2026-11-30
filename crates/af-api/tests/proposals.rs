@@ -372,6 +372,27 @@ fn pp11_a_proposal_started_and_unchanged_is_not_kept_and_the_open_ones_edit_is()
 }
 
 #[test]
+fn pp10_an_add_names_its_parent_alone_and_a_top_level_goal_nothing() {
+    let mut core = opened(&sample());
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.add(Some("G3"), ElementKind::Solution, core.revision()));
+    applied(&core.add(None, ElementKind::Goal, core.revision()));
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    let changes = &review.proposals[0].changes;
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    assert_eq!(changes[0].command, "add");
+    assert_eq!(changes[0].kind, Some(ElementKind::Solution));
+    let named: Vec<_> = changes[0]
+        .elements
+        .iter()
+        .map(|element| element.identifier.as_deref())
+        .collect();
+    assert_eq!(named, vec![Some("G3")]);
+    // Not the package the new Goal goes into.
+    assert!(changes[1].elements.is_empty(), "{changes:?}");
+}
+
+#[test]
 fn closing_with_nothing_open_says_nothing_is_open() {
     let mut core = Core::without_fonts(Style::default(), "en");
     assert_eq!(code(core.close_proposal(AT)), "AF-EDIT-007");

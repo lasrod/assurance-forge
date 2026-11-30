@@ -1630,7 +1630,8 @@ pub struct ProposalChange {
     pub field: Option<TextField>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the
-    /// proposal open, draws one as a node.
+    /// proposal open, draws one as a node. An add names its parent alone
+    /// (none at the top level), not the package it goes into.
     pub elements: Vec<ProblemElement>,
 }
 

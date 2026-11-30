@@ -434,6 +434,13 @@
     color: var(--datum-status-error);
   }
 
+  /* A proposal's changes in words, in the order made (PP9): numbered, as
+     Make again names the one that no longer applies by its place. */
+  .af-proposal-changes {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-24);
+  }
+
   /* The Review tab (FI9): the bar wraps in a narrow dock; a finding's texts
      keep the reviewer's line breaks. */
   .af-review .af-glossary-bar {

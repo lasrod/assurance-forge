@@ -53,7 +53,8 @@ import { report } from './testHook';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
-import { ReviewPanel, type ReviewActions } from './ReviewPanel';
+import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
+import { changeWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
@@ -220,6 +221,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('proposalAcceptedStatus', { id: state.id }) };
     case 'proposalRejected':
       return { text: t('proposalRejectedStatus', { id: state.id }) };
+    case 'proposalRemoved':
+      return { text: t('proposalRemovedStatus', { id: state.id }) };
+    case 'proposalRemade':
+      return { text: t('proposalRemadeStatus', { id: state.id }) };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -341,6 +346,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     openGuideline: (id, role) => openGuideline(id, role),
     // Set below, with the proposal open.
     propose: null,
+    proposals: {
+      open: () => undefined,
+      accept: () => undefined,
+      reject: () => undefined,
+      remake: () => Promise.resolve(null),
+      remove: () => Promise.resolve(null),
+    },
   };
   // The proposal open (milestone 4, step 2): every view is of the case as
   // it leaves it, and every edit goes into it (PP3). What it adds and
@@ -395,11 +407,53 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     return finding && finding.status.status === 'open' ? finding.id : null;
   };
   reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
-  // A finding opened from the Problems panel: chosen in the Review tab.
-  const [reviewReveal, setReviewReveal] = useState<string | null>(null);
+  // A term or category named in a change, from the glossary shown (PP10).
+  const termName: TermName = (id) => {
+    for (const held of glossary?.packages ?? []) {
+      const term = held.terms.find((each) => each.id === id);
+      if (term) return term.name ?? term.value;
+      const category = held.categories.find((each) => each.id === id);
+      if (category) return category.name;
+    }
+    return null;
+  };
+  // A proposal not open, from the Review tab's detail (PP6, PP7, PP9).
+  reviewActions.proposals = {
+    open: (id) => void proposal((on) => on.openProposal(id), undefined, followEdit),
+    accept: (id) => setDeciding({ id, how: 'accept' }),
+    reject: (id) => setDeciding({ id, how: 'reject' }),
+    remake: async (id) => {
+      const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
+      if (result.result === 'done') {
+        doc.say({ kind: 'proposalRemade', id });
+        return null;
+      }
+      // The change that no longer applies, by its place, in words (PP7).
+      const place = Number(result.arguments[1]);
+      const change = review?.proposals.find((each) => each.id === id)?.changes[place - 1];
+      if (result.code !== 'AF-REVIEW-014' || !change) return reviewRefusal(result.code, result.arguments, t);
+      const words = changeWords(change, t, termName);
+      const own = result.arguments[2];
+      return own
+        ? t('reviewRefusedNotMadeBecause', { place, change: words, reason: refusalText(own, null, t) })
+        : t('reviewRefusedNotMadeAt', { place, change: words });
+    },
+    remove: async (id) => {
+      // The open one is closed first; the core answers what is shown then.
+      const outcome = await proposal((on) => on.removeProposal(id, Date.now()), undefined, followEdit);
+      if (outcome === 'applied') doc.say({ kind: 'proposalRemoved', id });
+      return null;
+    },
+  };
+  // A finding or a proposal opened from another panel: chosen in the Review tab.
+  const [reviewReveal, setReviewReveal] = useState<ReviewReveal | null>(null);
   const forgetReviewReveal = useCallback(() => setReviewReveal(null), []);
   const openFinding = (id: string) => {
-    setReviewReveal(id);
+    setReviewReveal({ kind: 'finding', id });
+    workspace.current?.showView('review');
+  };
+  const openProposalDetail = (id: string) => {
+    setReviewReveal({ kind: 'proposal', id });
     workspace.current?.showView('review');
   };
   // As the tab's list shows them at first: open, their node there.
@@ -1545,6 +1599,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         findings: selectedFindings,
                         onFile: startFiling,
                         onPropose: proposalOpen || !selectedElement ? null : () => startProposal(null, selectedElement.id),
+                        proposals: selectedElement ? touching(review?.proposals ?? [], review?.findings ?? [], selectedElement.id) : [],
+                        onShowProposal: openProposalDetail,
+                        termName,
                       }}
                       language={language}
                     />
@@ -1684,6 +1741,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       reviewer={reviewer}
                       onReviewer={setReviewer}
                       actions={reviewActions}
+                      termName={termName}
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
                     />

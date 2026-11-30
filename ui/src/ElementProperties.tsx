@@ -8,13 +8,14 @@
 // (EV10 of the evidence plan; W45, W46).
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, TextField } from './core/Core';
+import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
 import { refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import type { Language, MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
+import { proposalSummary, type TermName } from './proposalWords';
 import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
@@ -305,6 +306,12 @@ export interface GuidelinesShown {
    * (PP8).
    */
   onPropose: (() => void) | null;
+  /** The open proposals that touch the node: a change names it, or it answers one of its findings (PP9). */
+  proposals: readonly ReviewProposal[];
+  /** Show a proposal in the Review tab. */
+  onShowProposal: (id: string) => void;
+  /** A term or category's name, for a change in words. */
+  termName: TermName;
 }
 
 /**
@@ -410,6 +417,27 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
             </p>
           )}
         </>
+      )}
+      {guidelines.proposals.length > 0 && (
+        <div className="af-element-pass" data-testid="element-review-proposals">
+          <h4>{t('proposalsCount', { count: guidelines.proposals.length })}</h4>
+          <ul className="af-element-findings">
+            {guidelines.proposals.map((proposal) => (
+              <li key={proposal.id}>
+                <ReferenceLink mono onClick={() => guidelines.onShowProposal(proposal.id)}>
+                  {proposal.id}
+                </ReferenceLink>{' '}
+                {proposalSummary(proposal, t, guidelines.termName)}
+                {proposal.state === 'stale' && (
+                  <span className="af-finding-tag">
+                    {' '}
+                    {t('proposalStaleTag')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <p className="datum-meta" lang={language}>
         {t('sccgVersion', { version: catalogue.sccgVersion })}

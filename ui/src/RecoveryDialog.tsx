@@ -12,6 +12,8 @@ export interface OfferedRecovery {
   baseMatches: boolean;
   /** How many review findings it holds (FI12). */
   findings: number;
+  /** And proposals (PP11). */
+  proposals: number;
 }
 
 /**
@@ -61,7 +63,11 @@ export function RecoveryDialog({
       {offered && !offered.baseMatches && (
         <p data-testid="recovery-base-changed">{t(asksWhere ? 'recoveryBaseChanged' : 'recoveryBaseChangedWeb')}</p>
       )}
-      {offered && offered.findings > 0 && <p data-testid="recovery-findings">{t('recoveryFindings', { count: offered.findings })}</p>}
+      {offered && offered.proposals > 0 ? (
+        <p data-testid="recovery-findings">{t('recoveryFindingsProposals', { findings: offered.findings, proposals: offered.proposals })}</p>
+      ) : (
+        offered && offered.findings > 0 && <p data-testid="recovery-findings">{t('recoveryFindings', { count: offered.findings })}</p>
+      )}
       <p>{t('recoveryUndo')}</p>
     </Dialog>
   );

@@ -442,7 +442,12 @@ pub(crate) fn proposal(
                 command,
                 kind,
                 field,
-                elements: step.command.ids().into_iter().map(element).collect(),
+                // An add names its parent alone, not the package a top-level
+                // Goal goes into: the change in words needs only the node.
+                elements: match &step.command {
+                    Command::Add { parent, .. } => parent.iter().cloned().map(element).collect(),
+                    command => command.ids().into_iter().map(element).collect(),
+                },
             }
         })
         .collect();

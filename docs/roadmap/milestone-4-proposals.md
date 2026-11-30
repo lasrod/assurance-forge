@@ -156,7 +156,7 @@ time.
       banner, the marks on the canvas, Propose a change… from a finding,
       a node and the Review tab, the accept dialog resolving the finding, the
       reject note, Undo inside a proposal; browser tests in both languages.
-- [ ] **G4.** Listing and keeping proposals (PP6, PP7, PP9, PP11): the
+- [x] **G4.** Listing and keeping proposals (PP6, PP7, PP9, PP11): the
       Review tab's proposals and their detail, a finding's proposals,
       Element Properties' proposals, Make again, the closing question
       counting proposals in both shells, a recovery copy restored with its
