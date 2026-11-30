@@ -8,12 +8,14 @@
 // (EV10 of the evidence plan; W45, W46).
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, NodeKind, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
+import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
 import { refusalText } from './addMenu';
 import { definitionOf } from './terms';
-import type { MessageKey } from './i18n/messages';
+import type { Language, MessageKey } from './i18n/messages';
+import { roleText } from './GuidelinesPanel';
+import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
@@ -282,6 +284,108 @@ function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows:
   );
 }
 
+/** The SCCG catalogue, as the Guidelines tab has it, and the way to open a guideline there (SG5). */
+export interface GuidelinesShown {
+  catalogue: Guidelines | null | 'unavailable';
+  /** The pre-checks' candidates about the selected node, from the problem list (SG5, SG6). */
+  candidates: readonly Problem[];
+  /** Open a guideline in the Guidelines tab, under the node's role. */
+  onOpen: (id: string, role: string) => void;
+}
+
+/**
+ * What the selected node is reviewed against (SG5): its SCCG role, its
+ * profile, and the profile's guidelines, by pass where it has passes, each
+ * opening in the Guidelines tab. The catalogue's names are English, as
+ * published (SG8). A node with no role says SCCG reviews none such.
+ */
+function GuidelinesSection({ details, guidelines, t, language }: { details: ElementDetails; guidelines: GuidelinesShown; t: T; language: Language }) {
+  const catalogue = guidelines.catalogue;
+  if (!catalogue || catalogue === 'unavailable' || details.acpDescription) return null;
+  const sccg = details.sccg;
+  const profile = sccg?.profile ? catalogue.profiles.find((each) => each.id === sccg.profile) : undefined;
+  // Each guideline the catalogue publishes; an id it does not is left out.
+  const list = (ids: readonly string[]) => (
+    <ul className="af-element-guidelines">
+      {ids.flatMap((id) => {
+        const guideline = catalogue.guidelines.find((each) => each.id === id);
+        return guideline && sccg
+          ? [
+              <li key={id}>
+                <ReferenceLink mono onClick={() => guidelines.onOpen(id, sccg.role)}>
+                  {id}
+                </ReferenceLink>{' '}
+                <span lang="en">{guideline.title}</span>
+              </li>,
+            ]
+          : [];
+      })}
+    </ul>
+  );
+  return (
+    <Section title={t('sectionGuidelines')} data-testid="element-guidelines">
+      {!sccg || !profile ? (
+        <p className="datum-meta">{t('sccgNoProfile')}</p>
+      ) : (
+        <>
+          <div className="af-text-properties">
+            <div className="af-text-property">
+              <span className="af-text-label">{t('sccgRole')}</span>
+              <p className="af-text-value" data-testid="element-sccg-role">
+                {roleText(sccg.role, t)}
+              </p>
+            </div>
+            <div className="af-text-property">
+              <span className="af-text-label">{t('sccgProfile')}</span>
+              <p className="af-text-value" data-testid="element-sccg-profile">
+                <span lang="en">{profile.displayName}</span>
+                {t('sccgCountShort', { count: profile.guidelineIds.length })}
+              </p>
+            </div>
+          </div>
+          {guidelines.candidates.length > 0 && (
+            <div className="af-element-pass" data-testid="element-sccg-candidates">
+              <h4>{t('sccgCandidates')}</h4>
+              <ul className="af-element-guidelines">
+                {guidelines.candidates.map((candidate) => (
+                  <li key={candidate.code}>
+                    {candidate.requirement && sccg && (
+                      <>
+                        <ReferenceLink mono onClick={() => guidelines.onOpen(candidate.requirement ?? '', sccg.role)}>
+                          {candidate.requirement}
+                        </ReferenceLink>{' '}
+                      </>
+                    )}
+                    {wordProblem(candidate, language)}
+                  </li>
+                ))}
+              </ul>
+              {[...new Set(guidelines.candidates.map((candidate) => catalogue.prechecks.find((each) => each.id === candidate.code)?.interpretation))]
+            .filter((interpretation): interpretation is string => !!interpretation)
+            .map((interpretation) => (
+              <p key={interpretation} className="datum-meta" lang="en">
+                {interpretation}
+              </p>
+            ))}
+            </div>
+          )}
+          {profile.passes.length > 0
+            ? profile.passes.map((pass) => (
+                <div key={pass.id} className="af-element-pass" data-testid="element-sccg-pass">
+                  <h4 lang="en">{pass.displayName}</h4>
+                  {list(pass.guidelineIds)}
+                </div>
+              ))
+            : list(profile.guidelineIds)}
+        </>
+      )}
+      <p className="datum-meta" lang={language}>
+        {t('sccgVersion', { version: catalogue.sccgVersion })}
+      </p>
+    </Section>
+  );
+}
+
 function ElementSection({
   details,
   revision,
@@ -290,6 +394,8 @@ function ElementSection({
   onUndeveloped,
   terms,
   evidence,
+  guidelines,
+  language,
 }: {
   details: ElementDetails;
   /** The revision the details are of. */
@@ -299,6 +405,8 @@ function ElementSection({
   onUndeveloped: OnUndeveloped;
   terms: TermsShown;
   evidence: EvidenceShown;
+  guidelines: GuidelinesShown;
+  language: Language;
 }) {
   const set = (field: TextField) => (text: string) => onText(details.id, field, text, details.kind);
   const term = details.term;
@@ -380,6 +488,7 @@ function ElementSection({
       </Section>
       {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} t={t} />}
       {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
+      <GuidelinesSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>
   );
 }
@@ -424,6 +533,8 @@ export function ElementProperties({
   onUndeveloped,
   terms,
   evidence,
+  guidelines,
+  language,
 }: {
   details: Details | null;
   t: T;
@@ -433,10 +544,23 @@ export function ElementProperties({
   terms: TermsShown;
   /** The selected Solution's evidence, and its location. */
   evidence: EvidenceShown;
+  /** The SCCG catalogue, for the selected node's profile (SG5). */
+  guidelines: GuidelinesShown;
+  language: Language;
 }) {
   if (!details) return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
   return details.type === 'element' ? (
-    <ElementSection details={details.element} revision={details.revision} t={t} onText={onText} onUndeveloped={onUndeveloped} terms={terms} evidence={evidence} />
+    <ElementSection
+      details={details.element}
+      revision={details.revision}
+      t={t}
+      onText={onText}
+      onUndeveloped={onUndeveloped}
+      terms={terms}
+      evidence={evidence}
+      guidelines={guidelines}
+      language={language}
+    />
   ) : (
     <RelationshipSection selected={details} t={t} />
   );

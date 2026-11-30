@@ -80,9 +80,15 @@ function rowOf(tree: TreeNode<Row>[], id: string | null, preferred: Row | null):
   return null;
 }
 
-/** A guideline to open, from another panel: shown, its group open, its detail in front (SG5). */
+/**
+ * A guideline to open, from another panel: shown, its group open, its
+ * detail in front (SG5); in the role order, under `role` when that role
+ * reviews it; the focus on it when asked.
+ */
 export interface GuidelineReveal {
   id: string;
+  role?: string;
+  focus?: boolean;
 }
 
 export function GuidelinesPanel({
@@ -137,8 +143,9 @@ export function GuidelinesPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order]);
   // Opening a guideline: its row, its group open, its detail from the top.
-  const open = (id: string) => {
-    const target = rowOf(tree, id, null);
+  const open = (id: string, role?: string) => {
+    const under = role && order === 'role' ? (`g:${role}:${id}` as Row) : null;
+    const target = rowOf(tree, id, under);
     if (!target) return;
     setRow(target);
     openGroup(target);
@@ -148,11 +155,30 @@ export function GuidelinesPanel({
   useEffect(() => {
     if (!reveal || !catalogue) return;
     onRevealed?.();
-    open(reveal.id);
+    open(reveal.id, reveal.role);
     setPane('detail');
+    // As a term opened from Element Properties: the focus follows, once its
+    // row is drawn (below).
+    if (reveal.focus) setFocusAfter(true);
     // `open` reads the tree of this render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal, catalogue, onRevealed]);
+  // The focus asked for: on the row chosen once its group is open and it is
+  // drawn, or on the way back where the list is not shown.
+  const [focusAfter, setFocusAfter] = useState(false);
+  useEffect(() => {
+    if (!focusAfter) return;
+    const shownRow = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    const group = groupOf(shown);
+    if (!shownRow && group && closed.has(group)) return;
+    setFocusAfter(false);
+    if (shownRow && shownRow.getClientRects().length > 0) {
+      shownRow.scrollIntoView?.({ block: 'nearest' });
+      shownRow.focus();
+    } else detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
+    // `groupOf` reads the tree of this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusAfter, shown, closed, pane]);
   // One pane at a time in a narrow dock: to the detail with its way back
   // focused, and back to the list with its row focused.
   const toDetail = () => {

@@ -2392,3 +2392,38 @@ fn the_sccg_catalogue_is_given_with_no_case_open() {
             .all(|guideline| guideline.id != "AR.3")
     );
 }
+
+#[test]
+fn an_element_gives_its_sccg_role_and_profile() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/challenges.sacm.xmi"));
+    let sccg = |core: &Core, id: &str| {
+        core.element(id)
+            .and_then(|details| details.sccg)
+            .map(|sccg| (sccg.role, sccg.profile))
+    };
+    assert_eq!(
+        sccg(&core, "g_top"),
+        Some(("claim".to_owned(), Some("claim_review".to_owned())))
+    );
+    // A counter goal is a challenge.
+    assert_eq!(
+        sccg(&core, "cg_thin"),
+        Some(("challenge".to_owned(), Some("challenge_review".to_owned())))
+    );
+    core.open(&testdata("sacm/evidence.sacm.xmi"));
+    // Drawn neutral: no role.
+    assert_eq!(core.element("X1").map(|details| details.sccg), Some(None));
+    assert_eq!(
+        sccg(&core, "Sn1"),
+        Some(("evidence".to_owned(), Some("evidence_review".to_owned())))
+    );
+    // A confidence Claim shown as an ACP's description: not a node, no role.
+    core.open(&testdata("sacm/acps.sacm.xmi"));
+    let acp = core.element("ACP1");
+    assert!(
+        acp.as_ref().is_some_and(|details| details.acp_description),
+        "{acp:?}"
+    );
+    assert_eq!(acp.map(|details| details.sccg), Some(None));
+}

@@ -53,8 +53,8 @@ test('turning the Claims and evidence tab on lists its problems at once, and off
   await page.getByRole('tab', { name: /^Problems/ }).click();
   await expect(row(page, 'Goal G3 has no evidence and no argument under it')).toHaveCount(1);
   // Only challenged is not supported; undeveloped says so itself.
-  await expect(row(page, 'Goal G5 has no evidence')).toHaveCount(1);
-  await expect(row(page, 'Goal G4 has no evidence')).toHaveCount(0);
+  await expect(row(page, 'Goal G5 has no evidence and no argument under it')).toHaveCount(1);
+  await expect(row(page, 'Goal G4 has no evidence and no argument under it')).toHaveCount(0);
   await expect(rows(page)).toHaveCount(before + 2);
   await expect(page.getByRole('tab', { name: `Problems (${before + 2})` })).toBeVisible();
   expect(await revision(page)).toBe(1);

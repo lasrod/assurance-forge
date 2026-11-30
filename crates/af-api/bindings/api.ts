@@ -31,7 +31,13 @@ retired: Array<RetiredGuideline>,
 /**
  * The review profiles, each with the element role it is for.
  */
-profiles: Array<GuidelineProfile>, };
+profiles: Array<GuidelineProfile>, 
+/**
+ * The deterministic pre-checks, each with what its result means (SG6).
+ */
+prechecks: Array<GuidelinePrecheck>, };
+
+export type ElementSccg = { role: string, profile: string | null, };
 
 export type GuidelineLicence = { id: string, name: string, url: string, };
 
@@ -84,6 +90,8 @@ export type GuidelineProfile = { id: string, displayName: string, description: s
 roles: Array<string>, guidelineIds: Array<string>, passes: Array<GuidelinePass>, };
 
 export type GuidelinePass = { id: string, displayName: string, question: string, guidelineIds: Array<string>, };
+
+export type GuidelinePrecheck = { id: string, displayName: string, guidelineIds: Array<string>, interpretation: string, };
 
 export type DiagnosticCounts = { errors: number, warnings: number, infos: number, };
 
@@ -175,7 +183,13 @@ termContextRefusal: string | null,
 /**
  * Its term contexts (T4), in the order of its lines.
  */
-termContexts: Array<TermContextOf>, };
+termContexts: Array<TermContextOf>, 
+/**
+ * Its SCCG element role and the review profile it chooses (milestone
+ * 3, step 5; SG3, SG5); null for a node with no role, and for a
+ * confidence Claim shown as an ACP's description.
+ */
+sccg: ElementSccg | null, };
 
 export type ElementTerm = { 
 /**
@@ -965,4 +979,4 @@ identifier: string | null, kind: NodeKind | null, };
 
 export type ProblemSeverity = "error" | "warning" | "info";
 
-export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "cse";
+export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "cse" | "guidelines";

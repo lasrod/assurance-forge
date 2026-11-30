@@ -37,6 +37,7 @@ const catalogue: Guidelines = {
     { id: 'claim_review', displayName: 'Claim review', description: '', roles: ['claim'], guidelineIds: ['CL.1', 'EV.1'], passes: [] },
     { id: 'evidence_review', displayName: 'Evidence review', description: '', roles: ['evidence'], guidelineIds: ['EV.1', 'EV.2'], passes: [] },
   ],
+  prechecks: [],
 };
 
 const shape = (tree: ReturnType<typeof guidelineTree>) => tree.map((group) => [group.value, group.meta, (group.children ?? []).map((child) => child.value)]);

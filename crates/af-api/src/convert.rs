@@ -209,6 +209,7 @@ pub(crate) fn problem(
         af_problems::Source::Evidence => ProblemSource::Evidence,
         af_problems::Source::Glossary => ProblemSource::Glossary,
         af_problems::Source::Cse => ProblemSource::Cse,
+        af_problems::Source::Guidelines => ProblemSource::Guidelines,
     };
     crate::contract::Problem {
         source,

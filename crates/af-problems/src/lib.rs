@@ -46,6 +46,8 @@ pub enum Source {
     Evidence,
     Glossary,
     Cse,
+    /// SCCG's deterministic pre-checks (milestone 3, step 5; SG6): candidates.
+    Guidelines,
 }
 
 /// What the list holds besides what every case is checked for: a setting
@@ -139,6 +141,7 @@ pub fn problems(
             cse.into_iter()
                 .map(|finding| register(document, Source::Cse, finding)),
         )
+        .chain(prechecks(document, view))
         .collect();
     // Stable: within a severity and source, the order found.
     list.sort_by_key(|problem| (problem.severity, problem.source));
@@ -210,6 +213,31 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
         line: location.map(|location| location.line()),
         column: location.map(|location| location.column()),
     }
+}
+
+/// SCCG's pre-checks (SG6): information, each a candidate, by the check's
+/// id with the guideline it relates to as its requirement; the frontend
+/// words it, with the catalogue's interpretation. None when the catalogue
+/// built in is refused, which its tests do not let pass.
+fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
+    let Ok(catalogue) = af_sccg::built_in() else {
+        return Vec::new();
+    };
+    af_sccg::prechecks::prechecks(document, view, catalogue)
+        .into_iter()
+        .map(|candidate| Problem {
+            source: Source::Guidelines,
+            severity: Severity::Info,
+            code: candidate.check.to_owned(),
+            requirement: Some(candidate.guideline),
+            template: None,
+            arguments: Vec::new(),
+            elements: vec![candidate.element],
+            relationship: None,
+            line: None,
+            column: None,
+        })
+        .collect()
 }
 
 /// A finding of a register (PL3): a warning or information, about one

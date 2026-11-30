@@ -152,8 +152,18 @@ fn a_read_diagnostic_is_listed_with_where_it_is_in_the_file() {
     assert!(problem.column.is_some());
     assert!(problem.template.is_some());
     assert_eq!(problem.elements.len(), 1);
-    // Information comes after the GSN problems and libSACM's validation.
-    assert_eq!(found.last().map(|last| last.source), Some(Source::Read));
+    // Information comes after the GSN problems and libSACM's validation,
+    // and before the sources after it (P6, PL1): here a pre-check's.
+    let at = |source: Source| found.iter().position(|problem| problem.source == source);
+    let read_at = at(Source::Read);
+    assert!(
+        found
+            .iter()
+            .enumerate()
+            .filter(|(_, problem)| matches!(problem.source, Source::Gsn | Source::Sacm))
+            .all(|(index, _)| Some(index) < read_at)
+    );
+    assert!(read_at < at(Source::Guidelines), "{found:#?}");
 }
 
 #[test]

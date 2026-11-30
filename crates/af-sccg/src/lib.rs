@@ -6,10 +6,13 @@
 //!   requires.
 //! - [`roles`]: the SCCG element role of a node of the GSN view, and the one
 //!   review profile that role chooses (SG3).
+//! - [`prechecks`]: SCCG's deterministic pre-checks, as candidates (SG6,
+//!   SG7).
 //!
 //! It does no I/O: the catalogue is in the binary.
 
 pub mod catalogue;
+pub mod prechecks;
 pub mod roles;
 
 pub use catalogue::{Catalogue, CatalogueError, built_in, read};

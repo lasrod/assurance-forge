@@ -244,6 +244,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [guidelinesOrder, setGuidelinesOrder] = useState<GuidelinesOrder>('category');
   const [guidelineReveal, setGuidelineReveal] = useState<GuidelineReveal | null>(null);
   const forgetGuidelineReveal = useCallback(() => setGuidelineReveal(null), []);
+  // The pre-checks' candidates about the selected node, of the revision shown (SG5, SG6).
+  const selectedCandidates =
+    details?.type === 'element' && doc.problems && doc.problems.revision === details.revision
+      ? doc.problems.problems.filter((problem) => problem.source === 'guidelines' && problem.elements[0]?.id === details.element.id)
+      : [];
+  // A guideline opened from Element Properties (SG5): shown in its tab, under
+  // the node's role in the role order, the focus following.
+  const openGuideline = (id: string, role: string) => {
+    setGuidelineReveal({ id, role, focus: true });
+    workspace.current?.showView('guidelines');
+  };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -1340,7 +1351,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               nameInText: t('elementPropertiesInText'),
               min: 14,
               icons: { hide: <PanelRightClose />, show: <PanelRightOpen /> },
-              views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} evidence={selectedEvidence} /> }],
+              views: [{ id: 'elementProperties', label: t('elementProperties'), content: (
+                    <ElementProperties
+                      details={details}
+                      t={t}
+                      onText={setText}
+                      onUndeveloped={setUndeveloped}
+                      terms={selectedTerms}
+                      evidence={selectedEvidence}
+                      guidelines={{ catalogue: guidelines, onOpen: openGuideline, candidates: selectedCandidates }}
+                      language={language}
+                    />
+                  ),
+                },
+              ],
             }}
             bottom={{
               // Problems, the Glossary, the Evidence and the Guidelines, as tabs, and Claims and
@@ -1366,6 +1390,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       cseOn={optional.cse}
                       reveal={problemReveal}
                       onRevealed={forgetProblemReveal}
+                      prechecks={
+                        guidelines && guidelines !== 'unavailable'
+                          ? {
+                              interpretation: (check) => guidelines.prechecks.find((each) => each.id === check)?.interpretation ?? null,
+                              onOpen: (id) => {
+                                setGuidelineReveal({ id, focus: true });
+                                workspace.current?.showView('guidelines');
+                              },
+                            }
+                          : null
+                      }
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question

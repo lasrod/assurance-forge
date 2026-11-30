@@ -327,6 +327,19 @@
     margin: 0;
   }
 
+  /* The selected node's guidelines in Element Properties (SG5): by pass,
+     each a link to the Guidelines tab. */
+  .af-element-guidelines {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-16);
+  }
+
+  .af-element-pass h4 {
+    margin: var(--datum-space-8) 0 var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
   .af-guidelines-credit {
     margin-block-start: var(--datum-space-16);
   }

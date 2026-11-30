@@ -288,6 +288,14 @@ test('14 the SCCG guidelines', async ({ page }) => {
   await shot(page, 'app-14a-guidelines', 'The Guidelines tab: SCCG 0.10.0 by category, RD.2 chosen and shown whole, with the guideline it is told apart from.');
   await page.getByRole('radio', { name: 'By element role' }).click();
   await shot(page, 'app-14b-guidelines-by-role', 'The same by element role: RD.2 under the claim role, still chosen.');
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /SubClaim_Architecture/ }).click();
+  await expect(page.getByTestId('element-guidelines')).toBeVisible();
+  await shot(page, 'app-14c-element-guidelines', 'Goal cl_sub_1 selected: its SCCG role, its profile and its guidelines by pass in Element Properties.');
+  await opened(page, 'prechecks.sacm.xmi', '&lang=en&theme=light');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Sn2/ }).click();
+  await expect(page.getByTestId('element-sccg-candidates')).toBeVisible();
+  await shot(page, 'app-14d-prechecks', 'prechecks.sacm.xmi: SCCG pre-check candidates in the Problems list (Guidelines source, information), and Solution Sn2 selected with its two candidates in Element Properties.');
 });
 
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).

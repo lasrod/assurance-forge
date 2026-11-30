@@ -88,7 +88,7 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 | SG4 | The Guidelines tab: a tab of the bottom dock, a tree of the guidelines by category or by element role, and the chosen guideline's detail beside it; `distinguish_from` and `replaced_by` are links | Decided by the user on 30 November 2026. As the Glossary tab (M4) |
 | SG5 | Element Properties gains a section for the selected node: its role, its profile, the profile's guidelines (each opening in the Guidelines tab), and the pre-check candidates for it | Decided by the user on 30 November 2026. The reader of a node asks what it is reviewed against |
 | SG6 | The pre-checks are a problem source of their own, **Guidelines**: information, never marked on the diagram, filterable as the others (PL8). Each is worded as a candidate with its guideline id and carries its `interpretation` | Decided by the user on 30 November 2026. SCCG: a candidate, not a finding; they work without any model |
-| SG7 | A pre-check runs only on data the mapping record gives a carrier for. One whose fields have none is not run, and says so where the checks are listed (not reported as passing) | SCCG: `not_implemented` is never a finding. The mapping record says which SACM data each field is read from, as for every other reading |
+| SG7 | A pre-check runs only on data the mapping record gives a carrier for. One whose fields have none is not run, and says so where the checks are listed (not reported as passing). All five run in 0.10.0 (V15 to V19): `check-explicit-strategy` on sub-claims only, pending SCCG issue #26; `check-evidence-control-attributes` on location, an `Artifact`'s version and date, and the text, owner and status having no carrier (decided by the user on 30 November 2026) | SCCG: `not_implemented` is never a finding. The mapping record says which SACM data each field is read from, as for every other reading |
 | SG8 | The catalogue's content is shown in English, as published; the tab's labels are translated | SCCG publishes English only; a translation of our own would be a second catalogue |
 | SG9 | The attribution is the catalogue's `document` block, shown in the Guidelines tab's footer with the licence link, and recorded in the repository's third-party notices | CC BY 4.0's condition, and what the tool contract asks. The application has no About box yet; when it has, the attribution goes there too |
 
@@ -111,9 +111,9 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 - [x] **G2.** The Guidelines tab (SG4, SG8, SG9): both orders, the detail,
       links, the attribution in the tab and the third-party notices, both
       languages, browser tests.
-- [ ] **G3.** The element section (SG5): role, profile and guidelines of the
+- [x] **G3.** The element section (SG5): role, profile and guidelines of the
       selected node, opening in the tab.
-- [ ] **G4.** The pre-checks (SG6, SG7): each `fires_when` implemented and
+- [x] **G4.** The pre-checks (SG6, SG7): each `fires_when` implemented and
       tested on cases that fire it and cases that do not, and on its
       guideline's `examples` where they are text the check reads (fires on
       the bad, silent on the good), the mapping rows, the Guidelines problem source and filter, and
