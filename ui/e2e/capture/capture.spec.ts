@@ -256,6 +256,23 @@ test('12 the problem filters', async ({ page }) => {
   await shot(page, 'app-12b-filters-no-information', 'The same with Information off: the errors and warnings alone, and how many of all are shown.');
 });
 
+test('13 the problem marks on the diagram', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'sacm_example_core_argument.sacm.xmi', '&lang=en&theme=light');
+  const { viewport: view, diagram } = await hook(page);
+  const box = (await canvas(page).boundingBox())!;
+  const node = diagram.nodes.find((candidate) => candidate.id === 'cl_sub_2')!;
+  const { x, y, width } = node.shape.rect;
+  await page.mouse.move(box.x + (x + width) * view.scale + view.offsetX, box.y + y * view.scale + view.offsetY);
+  await expect(page.getByTestId('problem-mark-tip')).toBeVisible();
+  await shot(page, 'app-13a-marks', 'The core sample: an error marked on Goal cl_sub_1 and the Assumption, a warning on Goal cl_sub_2, pointed at; the evidence has only information, so no mark.');
+  await page.mouse.click(box.x + (x + width) * view.scale + view.offsetX, box.y + y * view.scale + view.offsetY);
+  await expect(page.getByRole('listbox', { name: 'Problems' })).toBeVisible();
+  await shot(page, 'app-13b-mark-clicked', 'The warning’s mark clicked: its problem chosen in the Problems panel, which opened, and Goal cl_sub_2 selected.');
+  await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=dark');
+  await shot(page, 'app-13c-marks-large-dark', 'The large case at fit in the dark theme: the marks keep their size at 10%.');
+});
+
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).
 const FIXTURES: [string, string][] = [
   ['sacm_example_core_argument.sacm.xmi', 'en'],

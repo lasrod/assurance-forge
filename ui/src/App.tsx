@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { DiagramCanvas, ZOOM_STEP, type TermPointed } from './canvas/DiagramCanvas';
+import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Problem, Removal, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
-import { boundsOf, edgeKey, findEdge } from './canvas/draw';
+import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
-import { ProblemsPanel } from './ProblemsPanel';
+import { ProblemsPanel, sourceFilter } from './ProblemsPanel';
+import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { RecoveryDialog } from './RecoveryDialog';
@@ -273,6 +274,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // just clicked, whose definition does not show again until the pointer
   // has left it.
   const [termPointed, setTermPointed] = useState<TermPointed | null>(null);
+  // The problem mark under the pointer, and a problem a mark asked the panel to choose (PL5).
+  const [problemPointed, setProblemPointed] = useState<ProblemPointed | null>(null);
+  const [problemReveal, setProblemReveal] = useState<{ revision: number; row: number } | null>(null);
+  const forgetProblemReveal = useCallback(() => setProblemReveal(null), []);
   const termClicked = useRef<string | null>(null);
   // The case has changes that are not saved: the title and the status bar say so.
   const modified = diagram !== null && (history?.modified ?? false);
@@ -967,6 +972,46 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // A problem chosen (PL13): one about a term or a Resource names nothing
   // the diagram draws, so nothing is selected (a term's is opened from the
   // panel); any other is shown on the diagram (P7).
+  // The nodes the diagram draws with an error or a warning, each with its
+  // worst: the first in the list, which is in order of severity (PL4).
+  const listed = doc.problems;
+  const problemMarks = useMemo(() => {
+    const marks = new Map<string, ProblemMarkSeverity>();
+    if (!listed || !diagram || listed.revision !== diagram.revision) return marks;
+    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
+    for (const problem of listed.problems) {
+      if (problem.severity === 'info') continue;
+      for (const element of problem.elements) {
+        if (drawn.has(element.id) && !marks.has(element.id)) marks.set(element.id, problem.severity);
+      }
+    }
+    return marks;
+  }, [listed, diagram]);
+  /** The errors and warnings that name `node`, in list order, each with its place in the list. */
+  const problemsOf = (node: string) =>
+    (listed?.problems ?? [])
+      .map((problem, row) => ({ problem, row }))
+      .filter(({ problem }) => problem.severity !== 'info' && problem.elements.some((element) => element.id === node));
+  const pointedProblems = problemPointed ? problemsOf(problemPointed.node) : [];
+  // A mark clicked (PL5): its node's worst problem chosen in the Problems
+  // panel, which opens, with the filters it needs turned on and the others
+  // left as they were.
+  const clickProblemMark = (node: string) => {
+    const worst = problemsOf(node)[0];
+    if (!listed || !worst) return;
+    const { problem, row } = worst;
+    const source = sourceFilter(problem.source);
+    if (problemFilters.severities.includes(problem.severity) || problemFilters.sources.includes(source)) {
+      filterProblems({
+        severities: problemFilters.severities.filter((severity) => severity !== problem.severity),
+        sources: problemFilters.sources.filter((each) => each !== source),
+      });
+    }
+    setProblemPointed(null);
+    setSelected(node);
+    setProblemReveal({ revision: listed.revision, row });
+    workspace.current?.showView('problems');
+  };
   const showProblem = (id: string, problem: Problem) => {
     if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-REG-003'].includes(problem.code)) showNode(id);
   };
@@ -1304,6 +1349,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       filters={problemFilters}
                       onFilters={filterProblems}
                       cseOn={optional.cse}
+                      reveal={problemReveal}
+                      onRevealed={forgetProblemReveal}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question
@@ -1393,12 +1440,30 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onDragEnd={endDrag}
               onTermHover={pointTerm}
               onTermClick={clickTerm}
+              problems={problemMarks}
+              onProblemHover={setProblemPointed}
+              onProblemClick={clickProblemMark}
             />
           </Workspace>
         )}
         {hasFile && (
           <AnchoredTooltip anchor={termPointed?.box ?? null} subject={termPointed && pointedTerm ? termKey(termPointed) : null} delay={TERM_DELAY_MS} data-testid="term-definition">
             {pointedTerm ? (definitionOf(pointedTerm) ?? t('termNoDefinition')) : null}
+          </AnchoredTooltip>
+        )}
+        {hasFile && (
+          // A problem mark pointed at (PL5): how many, and the worst's words.
+          <AnchoredTooltip
+            anchor={problemPointed?.box ?? null}
+            subject={problemPointed && pointedProblems.length > 0 ? problemPointed.node : null}
+            delay={TERM_DELAY_MS}
+            data-testid="problem-mark-tip"
+          >
+            {pointedProblems[0]
+              ? pointedProblems.length === 1
+                ? wordProblem(pointedProblems[0].problem, language)
+                : t('problemMarkMany', { count: pointedProblems.length, words: wordProblem(pointedProblems[0].problem, language) })
+              : null}
           </AnchoredTooltip>
         )}
         {hasFile && (

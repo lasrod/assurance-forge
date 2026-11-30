@@ -1,0 +1,132 @@
+// The problem marks on the diagram (milestone 3, step 4, G3; PL4 to PL6): a
+// node with an error or a warning has a mark in its worst severity on the
+// top right corner of its shape; pointing at it says what is wrong; a click
+// chooses that problem in the Problems panel, turning on the filters it
+// needs. Information marks nothing.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
+const list = (page: Page) => page.getByRole('listbox', { name: 'Problems' });
+const toggle = (page: Page, name: string) => page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
+
+async function opened(page: Page, query = '&lang=en&theme=light') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+}
+
+/** Where a node's mark is on the page: the top right corner of its shape, on the curve of an ellipse. */
+async function markOf(page: Page, id: string) {
+  const state = await hook(page);
+  const node = state.diagram!.diagram.nodes.find((each) => each.id === id)!;
+  const box = (await canvas(page).boundingBox())!;
+  const view = state.viewport!;
+  const { rect } = node.shape;
+  const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
+  const x = round ? rect.x + (rect.width / 2) * (1 + Math.SQRT1_2) : rect.x + rect.width;
+  const y = round ? rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) : rect.y;
+  return { x: box.x + x * view.scale + view.offsetX, y: box.y + y * view.scale + view.offsetY };
+}
+
+/** The canvas's colour at a page point. */
+async function colour(page: Page, at: { x: number; y: number }) {
+  return canvas(page).evaluate((element: HTMLCanvasElement, point) => {
+    const rect = element.getBoundingClientRect();
+    const scale = element.width / rect.width;
+    const [r, g, b] = element.getContext('2d')!.getImageData(Math.round((point.x - rect.x) * scale), Math.round((point.y - rect.y) * scale), 1, 1).data;
+    return { r, g, b };
+  }, at);
+}
+
+/** The most red, as red less green, of the points `offsets` away from `at` along each axis. */
+async function reddest(page: Page, at: { x: number; y: number }, offsets: number[]) {
+  let most = -255;
+  for (const dx of offsets) {
+    for (const point of [{ x: at.x + dx, y: at.y }, { x: at.x, y: at.y + dx }]) {
+      const { r, g } = await colour(page, point);
+      most = Math.max(most, r - g);
+    }
+  }
+  return most;
+}
+
+/** A point a little in from the mark's edge, on its fill rather than its glyph. */
+const onFill = (at: { x: number; y: number }, dy = 5) => ({ x: at.x - 5, y: at.y + dy });
+
+test('a node with an error or a warning is marked in its worst severity; information marks nothing', async ({ page }) => {
+  await opened(page);
+  // AF-GSN-004 names cl_sub_1 and the Assumption: errors, in red.
+  for (const id of ['cl_sub_1', 'cl_assumption_1']) {
+    const { r, g } = await colour(page, onFill(await markOf(page, id), 0));
+    expect(r - g, id).toBeGreaterThan(60);
+  }
+  // AF-GSN-010 on cl_sub_2: a warning, in amber (red and green, little blue).
+  const warning = await colour(page, onFill(await markOf(page, 'cl_sub_2'), 4));
+  expect(warning.r - warning.b).toBeGreaterThan(60);
+  expect(warning.g - warning.b).toBeGreaterThan(30);
+  // ev_1 has only "no location", information: no mark, the ground or the line.
+  const none = await colour(page, onFill(await markOf(page, 'ev_1'), 0));
+  expect(Math.abs(none.r - none.g)).toBeLessThan(40);
+  // cl_top has no problem.
+  const top = await colour(page, onFill(await markOf(page, 'cl_top'), 0));
+  expect(Math.abs(top.r - top.g)).toBeLessThan(40);
+});
+
+test('pointing at a mark says what is wrong', async ({ page }) => {
+  await opened(page);
+  const at = await markOf(page, 'cl_sub_2');
+  await page.mouse.move(at.x, at.y);
+  await expect(page.getByTestId('problem-mark-tip')).toContainText('Goal cl_sub_2 is marked undeveloped but is supported');
+  await page.mouse.move(at.x - 200, at.y + 200);
+  await expect(page.getByTestId('problem-mark-tip')).toBeHidden();
+});
+
+test('a click on a mark chooses its problem in the Problems panel, which opens, and selects the node', async ({ page }) => {
+  await opened(page);
+  await expect(list(page)).toBeHidden();
+  const at = await markOf(page, 'cl_sub_2');
+  await page.mouse.click(at.x, at.y);
+  await expect(list(page)).toBeVisible();
+  await expect(list(page).getByRole('option', { selected: true })).toContainText('Goal cl_sub_2 is marked undeveloped');
+  await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_2');
+});
+
+test('a click on a mark turns on the filters its problem needs, and leaves the others', async ({ page }) => {
+  await opened(page);
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await toggle(page, 'Errors').click();
+  await toggle(page, 'Information').click();
+  await expect(list(page).getByRole('option')).toHaveCount(1);
+  const at = await markOf(page, 'cl_sub_1');
+  await page.mouse.click(at.x, at.y);
+  await expect(toggle(page, 'Errors')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page, 'Information')).toHaveAttribute('aria-pressed', 'false');
+  await expect(list(page).getByRole('option', { selected: true })).toContainText('Goal cl_sub_1 is supported by Assumption cl_assumption_1');
+});
+
+test('the marks shrink zoomed far out, and follow an edit', async ({ page }) => {
+  await opened(page);
+  await canvas(page).focus();
+  for (let step = 0; step < 6; step += 1) await page.keyboard.press('-');
+  await expect.poll(async () => (await hook(page)).viewport!.scale).toBeLessThan(0.25);
+  // 8 px across: red within 3 px of its centre, and none 6 px out.
+  const small = await markOf(page, 'cl_sub_1');
+  expect(await reddest(page, small, [-3, -2, 2, 3])).toBeGreaterThan(60);
+  expect(await reddest(page, small, [-7, -6, 6, 7])).toBeLessThan(40);
+  // Clearing the undeveloped mark of cl_sub_2 takes its warning, and its mark, away.
+  await opened(page);
+  const before = await colour(page, onFill(await markOf(page, 'cl_sub_2'), 4));
+  expect(before.r - before.b).toBeGreaterThan(60);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /SubClaim_Verification/ }).click();
+  await page.getByRole('checkbox', { name: 'Undeveloped' }).click();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => {
+    const after = await colour(page, onFill(await markOf(page, 'cl_sub_2'), 4));
+    return after.r - after.b;
+  }).toBeLessThan(40);
+});

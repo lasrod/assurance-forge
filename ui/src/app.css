@@ -59,6 +59,11 @@
     --af-diagram-hover: #eef4fb;
     --af-diagram-selected-fill: #d9e8fb;
     --af-diagram-selected-line: #1a5fc4;
+    /* Problem marks (PL4): the status colours, and a glyph that reads on each. */
+    --af-diagram-error: var(--datum-status-error);
+    --af-diagram-on-error: #ffffff;
+    --af-diagram-warning: var(--datum-status-warning);
+    --af-diagram-on-warning: #161c23;
   }
 
   @media (prefers-color-scheme: dark) {

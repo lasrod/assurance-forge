@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Problem, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
 import { refusalText } from './addMenu';
 import { Button, CircleX, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
@@ -74,6 +74,8 @@ export function ProblemsPanel({
   filters,
   onFilters,
   cseOn,
+  reveal = null,
+  onRevealed,
 }: {
   problems: Problems | null;
   language: Language;
@@ -94,6 +96,9 @@ export function ProblemsPanel({
   onFilters: (filters: ProblemFilters) => void;
   /** The Claims and evidence tab is on: its source is offered (CS11). */
   cseOn: boolean;
+  /** A problem to choose, by its place in the list of `revision`: a mark clicked on the diagram (PL5). */
+  reveal?: { revision: number; row: number } | null;
+  onRevealed?: () => void;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -104,6 +109,16 @@ export function ProblemsPanel({
   // The sources turned on from here: each keeps its toggle, so the focus is
   // not lost when one with no problems is turned on.
   const [kept, setKept] = useState<ReadonlySet<SourceFilter>>(new Set());
+  // A problem asked for from the diagram: chosen, and brought into view.
+  useEffect(() => {
+    if (!reveal) return;
+    setChosen({ revision: reveal.revision, row: String(reveal.row) });
+    onRevealed?.();
+    const frame = requestAnimationFrame(() =>
+      document.querySelector('.af-problems [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [reveal, onRevealed]);
   if (!problems || problems.problems.length === 0) {
     return <p className="datum-meta af-dock-empty">{t('problemsNone')}</p>;
   }

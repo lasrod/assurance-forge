@@ -5,13 +5,43 @@ import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
-import { boundsOf, draw, edgeKey, findEdge, fit, hitAcp, hitId, hitOneEdge, hitPackage, hitTerm, hitTest, pan, termBox, zoomAbout, type Badge, type MoveMarks, type Palette, type TermHit, type Viewport } from './draw';
+import {
+  boundsOf,
+  draw,
+  edgeKey,
+  findEdge,
+  fit,
+  hitAcp,
+  hitId,
+  hitOneEdge,
+  hitPackage,
+  hitProblemMark,
+  hitTerm,
+  hitTest,
+  pan,
+  problemMarkCentre,
+  problemMarkSize,
+  termBox,
+  zoomAbout,
+  type Badge,
+  type MoveMarks,
+  type Palette,
+  type ProblemMarkSeverity,
+  type TermHit,
+  type Viewport,
+} from './draw';
 
 /** A use of a term the pointer is on (L5), with its stretch of the line in client px. */
 export interface TermPointed {
   node: string;
   term: string;
   occurrence: number;
+  box: { x: number; y: number; width: number; height: number };
+}
+
+/** A node's problem mark under the pointer (PL5): the node, and where the mark is on the page. */
+export interface ProblemPointed {
+  node: string;
   box: { x: number; y: number; width: number; height: number };
 }
 
@@ -36,6 +66,10 @@ function palette(element: Element, style: CanvasStyle): Palette {
     selectedFill: color('selected-fill', 'Canvas'),
     selectedLine: color('selected-line', 'Highlight'),
     forced: style.forced,
+    error: color('error', 'Mark'),
+    onError: color('on-error', 'MarkText'),
+    warning: color('warning', 'Mark'),
+    onWarning: color('on-warning', 'MarkText'),
   };
 }
 
@@ -135,6 +169,9 @@ export function DiagramCanvas({
   onDragEnd,
   onTermHover,
   onTermClick,
+  problems = null,
+  onProblemHover,
+  onProblemClick,
 }: {
   diagram: DiagramAt | null;
   label: string;
@@ -166,6 +203,12 @@ export function DiagramCanvas({
   onTermHover?: (pointed: TermPointed | null) => void;
   /** A click on a use of a term, which takes the click from the node's selection. */
   onTermClick?: (pointed: TermPointed) => void;
+  /** The nodes with an error or a warning, each with its worst: marked (PL4). */
+  problems?: ReadonlyMap<string, ProblemMarkSeverity> | null;
+  /** The pointer came onto a node's problem mark, or left the one it was on. */
+  onProblemHover?: (pointed: ProblemPointed | null) => void;
+  /** A click on a node's problem mark (PL5). */
+  onProblemClick?: (node: string) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [style, setStyle] = useState<CanvasStyle | null>(null);
@@ -223,9 +266,34 @@ export function DiagramCanvas({
       move,
       badge,
       terms: { hovered: termHover ? { node: termHover.node, occurrence: termHover.mark.occurrence } : null },
+      problems,
     });
     report({ revision: diagram.revision, drawn, diagram, viewport, selected, hovered: shownHover, dragging: drag?.id ?? null });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover]);
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems]);
+
+  // The problem mark under the pointer, told once each time it changes; the
+  // view or the diagram changing takes the pointer off it, as for a term.
+  const problemHovered = useRef<string | null>(null);
+  const pointProblem = (node: string | null) => {
+    if (problemHovered.current === node) return;
+    problemHovered.current = node;
+    if (!node || !diagram || !viewport) {
+      onProblemHover?.(null);
+      return;
+    }
+    const shape = diagram.diagram.nodes.find((candidate) => candidate.id === node);
+    const rect = canvas.current?.getBoundingClientRect();
+    if (!shape) return;
+    const centre = problemMarkCentre(shape, viewport);
+    const mark = problemMarkSize(viewport.scale);
+    const half = mark / 2;
+    onProblemHover?.({ node, box: { x: centre.x - half + (rect?.left ?? 0), y: centre.y - half + (rect?.top ?? 0), width: mark, height: mark } });
+  };
+  useEffect(() => {
+    if (problemHovered.current === null) return;
+    problemHovered.current = null;
+    onProblemHover?.(null);
+  }, [viewport, diagram]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The use of a term under the pointer, told once each time it changes. The
   // view or the diagram changing under it takes the pointer off it, and
@@ -375,8 +443,11 @@ export function DiagramCanvas({
         // click would take: none on a trunk several relationships share.
         const node = move?.lines ? hitTest(diagram.diagram, viewport, point.x, point.y) : null;
         const line = move?.lines && !node ? hitOneEdge(diagram.diagram, viewport, point.x, point.y).edge : null;
-        setHovered(move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
-        pointTerm(onTermHover && !move ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null);
+        // A problem mark is over its node, and over a use of a term there.
+        const mark = move ? null : hitProblemMark(diagram.diagram, viewport, point.x, point.y, problems);
+        pointProblem(mark?.id ?? null);
+        setHovered(mark ? mark.id : move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
+        pointTerm(onTermHover && !move && !mark ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null);
       }
       return;
     }
@@ -460,6 +531,13 @@ export function DiagramCanvas({
       if (node && node.id !== move.source) onMoveTo?.(node.id);
       const line = !node && move.lines ? hitOneEdge(diagram.diagram, viewport, point.x, point.y).edge : null;
       if (line) onMoveToLine?.(line);
+      return;
+    }
+    // A problem mark: its problem is chosen in the Problems panel (PL5).
+    const mark = hitProblemMark(diagram.diagram, viewport, point.x, point.y, problems);
+    if (mark && onProblemClick) {
+      pointProblem(null);
+      onProblemClick(mark.id);
       return;
     }
     // An ACP: its argument is shown.
@@ -649,6 +727,7 @@ export function DiagramCanvas({
         onPointerLeave={() => {
           setHovered(null);
           pointTerm(null);
+          pointProblem(null);
         }}
         onAuxClick={(event) => event.preventDefault()}
         onContextMenu={onContext}
