@@ -18,7 +18,8 @@ export type ReviewOrder = 'node' | 'guideline';
 
 /** What the tab can do to a finding; each answers why not, in words, or null. */
 export interface ReviewActions {
-  edit: (finding: ReviewFinding) => void;
+  /** Opens the finding in the dialog; answers why it cannot, in words, or null. */
+  edit: (finding: ReviewFinding) => string | null;
   resolve: (id: string, note: string) => Promise<string | null>;
   reopen: (id: string) => Promise<string | null>;
   confirm: (id: string) => Promise<string | null>;
@@ -175,6 +176,9 @@ export function ReviewPanel({
             onKeyDown={(event) => {
               if (event.key === 'Enter' && finding) setPane('detail');
             }}
+            onDoubleClick={() => {
+              if (finding) setPane('detail');
+            }}
           >
             {list.length === 0 ? (
               <p className="datum-meta af-dock-empty">{t('reviewNoneShown')}</p>
@@ -206,7 +210,8 @@ export function ReviewPanel({
             ref={detail}
             data-testid="review-detail"
             onKeyDown={(event) => {
-              if (event.key === 'Escape' && pane === 'detail') setPane('list');
+              const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+              if (event.key === 'Escape' && pane === 'detail' && !typing) setPane('list');
             }}
           >
             <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => setPane('list')}>
@@ -279,7 +284,7 @@ export function ReviewPanel({
                   </p>
                 )}
                 <div className="af-finding-actions">
-                  <Button data-testid="review-edit" onClick={() => actions.edit(finding)}>
+                  <Button data-testid="review-edit" onClick={() => setRefusal(actions.edit(finding))}>
                     {t('reviewEdit')}
                   </Button>
                   {finding.state.state === 'stale' && (
@@ -311,7 +316,10 @@ export function ReviewPanel({
                     className="af-finding-resolve"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      run(() => actions.resolve(finding.id, note));
+                      void actions.resolve(finding.id, note).then((why) => {
+                        setRefusal(why);
+                        if (why === null) setNote('');
+                      });
                     }}
                   >
                     <Field label={t('reviewResolveNote')} value={note} autoComplete="off" onChange={(event) => setNote(event.target.value)} data-testid="review-resolve-note" />

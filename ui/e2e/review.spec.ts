@@ -119,6 +119,29 @@ test('a finding whose node changed is stale until it still applies; one filed by
   await expect(panel(page)).toContainText('No findings yet.');
 });
 
+test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await page.locator('canvas.af-canvas').focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await reviewTab(page);
+  // Not counted in the tab, not listed until asked for.
+  await expect(page.getByRole('tab', { name: 'Review', exact: true })).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  await page.getByTestId('review-show-orphaned').click();
+  await rows(page).first().click();
+  await expect(page.getByTestId('review-finding-orphaned')).toBeVisible();
+  await page.getByTestId('review-edit').click();
+  await expect(detail(page).getByRole('alert')).toHaveText('Its node is gone, or has no review profile now: the finding can be resolved or removed.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Undo brings the node back, and the finding with it.
+  await page.locator('canvas.af-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('tab', { name: 'Review (1)' })).toBeVisible();
+});
+
 test('a finding in the Problems panel opens in the Review tab', async ({ page }) => {
   await opened(page);
   await select(page, /^G3/, 'G3');

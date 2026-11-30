@@ -1601,6 +1601,9 @@ pub struct ReviewFinding {
     pub edited_at: Option<f64>,
     pub sccg_version: String,
     pub filed_against: FiledAgainst,
+    /// The review profile of the node's role now: what an edit's guidelines
+    /// are checked against. Null when the node is gone or has no profile.
+    pub profile: Option<String>,
     pub status: FindingStatus,
     pub state: FindingState,
 }

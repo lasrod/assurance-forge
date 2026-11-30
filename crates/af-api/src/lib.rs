@@ -1438,7 +1438,12 @@ impl Core {
                 .findings()
                 .iter()
                 .map(|finding| {
-                    convert::finding(finding, open.review.state(case, finding), &open.view)
+                    convert::finding(
+                        finding,
+                        open.review.state(case, finding),
+                        &open.view,
+                        catalogue,
+                    )
                 })
                 .collect(),
         })

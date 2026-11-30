@@ -344,3 +344,22 @@ fn fi12_a_copy_without_findings_is_version_1_and_versions_say_what_they_hold() {
         FoundRecovery::Unreadable { .. }
     ));
 }
+
+#[test]
+fn a_finding_carries_its_nodes_profile_now_and_none_once_the_node_is_gone() {
+    let mut core = opened(&sample());
+    done(file(&mut core, "G3"));
+    let profile = |core: &Core| {
+        core.review()
+            .and_then(|review| review.findings.into_iter().next())
+            .and_then(|finding| finding.profile)
+    };
+    assert_eq!(profile(&core).as_deref(), Some("claim_review"));
+    let revision = core.revision();
+    assert!(matches!(
+        core.remove("G3", revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(state(&core, "F1"), FindingState::Orphaned);
+    assert_eq!(profile(&core), None);
+}

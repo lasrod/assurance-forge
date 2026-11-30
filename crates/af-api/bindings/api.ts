@@ -1025,7 +1025,12 @@ problem: string, repair: string | null, reviewer: string | null,
 /**
  * Milliseconds since 1970, by the frontend's clock.
  */
-filedAt: number, editedAt: number | null, sccgVersion: string, filedAgainst: FiledAgainst, status: FindingStatus, state: FindingState, };
+filedAt: number, editedAt: number | null, sccgVersion: string, filedAgainst: FiledAgainst, 
+/**
+ * The review profile of the node's role now: what an edit's guidelines
+ * are checked against. Null when the node is gone or has no profile.
+ */
+profile: string | null, status: FindingStatus, state: FindingState, };
 
 export type FiledAgainst = { 
 /**

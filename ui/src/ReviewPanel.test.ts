@@ -14,6 +14,7 @@ const finding = (id: string, node: string, guideline: string, extra: Partial<Rev
   editedAt: null,
   sccgVersion: '0.11.0',
   filedAgainst: { role: 'claim', identifier: node, statement: [] },
+  profile: 'claim_review',
   status: { status: 'open' },
   state: { state: 'current' },
   ...extra,

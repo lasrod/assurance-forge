@@ -57,6 +57,9 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
   }
 }
 
+/** The group of guidelines cited outside the profile, in an edit. */
+const OUTSIDE = '\u0000outside';
+
 /** The groups the picker shows: the profile's passes, or the profile as one. */
 function groups(profile: GuidelineProfile): { id: string | null; name: string | null; ids: string[] }[] {
   return profile.passes.length > 0
@@ -100,10 +103,16 @@ export function FindingDialog({
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
   const byId = useMemo(() => new Map(catalogue.guidelines.map((guideline) => [guideline.id, guideline])), [catalogue]);
   if (!filing || !profile) return null;
-  const all = groups(profile);
+  // In an edit, guidelines it cites that the profile does not hold: a
+  // retired one, or one of the node's profile before its kind changed.
+  // Shown, so they can be taken off.
+  const outside = chosen.filter((id) => !profile.guidelineIds.includes(id));
+  const all = outside.length > 0 ? [...groups(profile), { id: OUTSIDE, name: t('reviewOutsideProfile'), ids: outside }] : groups(profile);
   // Once one is chosen, only its pass can be (FI2).
   const passOf = (id: string) => all.find((group) => group.ids.includes(id))?.id ?? null;
-  const chosenPass = chosen.length > 0 ? passOf(chosen[0] ?? '') : null;
+  // The pass the profile's guidelines chosen are in: those outside it do not count.
+  const inside = chosen.filter((id) => !outside.includes(id));
+  const chosenPass = inside.length > 0 ? passOf(inside[0] ?? '') : null;
   const ready = chosen.length > 0 && problem.trim() !== '' && !busy;
   const file = () => {
     if (!ready) return;
@@ -147,6 +156,26 @@ export function FindingDialog({
         />
         <div className="af-finding-picker" role="group" aria-label={t('reviewGuidelines')} data-testid="finding-picker">
           {all.map((group) => {
+            if (group.id === OUTSIDE) {
+              return (
+                <fieldset key={OUTSIDE} className="af-finding-pass" data-testid="finding-outside">
+                  <legend>{group.name}</legend>
+                  {group.ids.map((id) => (
+                    <div key={id} className="af-finding-guideline">
+                      <Checkbox
+                        label={
+                          <span lang="en">
+                            <span className="datum-mono">{id}</span> {byId.get(id)?.title ?? catalogue.retired.find((each) => each.id === id)?.title ?? ''}
+                          </span>
+                        }
+                        checked={chosen.includes(id)}
+                        onChange={(event) => toggle(id, event.target.checked)}
+                      />
+                    </div>
+                  ))}
+                </fieldset>
+              );
+            }
             const shown = group.ids.map((id) => byId.get(id)).filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen.includes(guideline.id)));
             if (shown.length === 0) return null;
             const other = chosenPass !== null && group.id !== chosenPass;

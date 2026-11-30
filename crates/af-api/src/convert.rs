@@ -198,13 +198,19 @@ pub(crate) fn finding(
     finding: &af_review::Finding,
     state: af_review::State,
     view: &af_gsn::view::View,
+    catalogue: &af_sccg::Catalogue,
 ) -> crate::contract::ReviewFinding {
     use crate::contract::{
         FiledAgainst, FiledText, FindingChange, FindingState, FindingStatus, ProblemElement,
         ReviewFinding,
     };
     let node = view.nodes.iter().find(|node| node.id == finding.node);
+    let profile = node
+        .and_then(|node| af_sccg::role(view, node))
+        .and_then(|role| af_sccg::profile_of(catalogue, role))
+        .map(|profile| profile.id.clone());
     ReviewFinding {
+        profile,
         id: finding.id.clone(),
         node: ProblemElement {
             id: finding.node.clone(),

@@ -308,9 +308,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   const reviewActions: ReviewActions = {
     edit: (finding) => {
-      const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
-      const profile = catalogue?.profiles.find((each) => each.roles.includes(finding.filedAgainst.role))?.id;
-      if (!profile) return;
+      // The node's profile now: what the core checks new guidelines against.
+      const profile = finding.profile;
+      if (!profile || !guidelines || guidelines === 'unavailable') return t('reviewEditNoProfile');
       setFiling({
         node: finding.node.id,
         name: elementName(finding.node, language),
@@ -320,6 +320,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         repair: finding.repair ?? '',
         edit: finding.id,
       });
+      return null;
     },
     resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
     reopen: (id) => answered((on) => on.reopenFinding(id)),
@@ -334,7 +335,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setReviewReveal(id);
     workspace.current?.showView('review');
   };
-  const openFindings = review?.findings.filter((finding) => finding.status.status === 'open').length ?? 0;
+  // As the tab's list shows them at first: open, their node there.
+  const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -1582,6 +1584,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   nameInText: t('reviewInText'),
                   content: (
                     <ReviewPanel
+                      // Another file: nothing chosen, nothing half typed.
+                      key={opened}
                       review={review}
                       language={language}
                       t={t}
