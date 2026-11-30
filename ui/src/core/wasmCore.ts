@@ -9,6 +9,8 @@ import type {
   EvidenceRegister,
   Glossary,
   Guidelines,
+  Review,
+  ReviewResult,
   GlossaryUses,
   TermUses,
   AddChoices,
@@ -82,6 +84,15 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     cse: async () => parse<CseRegister>(core.cse()),
     glossary: async () => parse<Glossary>(core.glossary()),
     guidelines: async () => parse<Guidelines>(core.guidelines()),
+    review: async () => parse<Review>(core.review()),
+    fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
+      JSON.parse(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)) as ReviewResult,
+    editFinding: async (id, guidelines, problem, repair, at) =>
+      JSON.parse(core.editFinding(id, guidelines, problem, repair ?? undefined, at)) as ReviewResult,
+    resolveFinding: async (id, by, note, at) => JSON.parse(core.resolveFinding(id, by ?? undefined, note ?? undefined, at)) as ReviewResult,
+    reopenFinding: async (id) => JSON.parse(core.reopenFinding(id)) as ReviewResult,
+    confirmFinding: async (id) => JSON.parse(core.confirmFinding(id)) as ReviewResult,
+    removeFinding: async (id) => JSON.parse(core.removeFinding(id)) as ReviewResult,
     termUses: async () => parse<TermUses>(core.termUses()),
     glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),
     addTerm: async (packageId, newPackageName, name, text) =>

@@ -87,8 +87,11 @@ struct Open {
     /// What libSACM reported reading the file: about the file as read, so
     /// kept until the next open.
     read: Vec<sacm::diagnostic::Diagnostic>,
-    /// The problem list, derived once per revision.
+    /// The problem list, derived once per revision of the document and of
+    /// the review.
     problems: Option<contract::Problems>,
+    /// The review of this case: its findings, not part of the file (FI6).
+    review: af_review::Review,
 }
 
 impl Core {
@@ -158,8 +161,15 @@ impl Core {
         let view = view::view(&document, &self.language);
         // The problem list, derived once: the open's counts are its counts
         // (P8), and `problems` answers it until the document changes.
-        let problems =
-            derive_problems(&read, &document, &view, self.revision, self.problem_options);
+        let review = af_review::Review::new();
+        let problems = derive_problems(
+            &read,
+            &document,
+            &view,
+            self.revision,
+            self.problem_options,
+            &review,
+        );
         let result = OpenResult::Opened {
             revision: self.revision,
             diagnostics: problems.counts,
@@ -190,6 +200,7 @@ impl Core {
             written: None,
             read,
             problems: Some(problems),
+            review,
         });
         result
     }
@@ -1157,14 +1168,17 @@ impl Core {
                 code: RECOVER_NOTHING_OPEN.to_owned(),
             };
         };
-        if !open.session.is_modified() {
+        // Kept while the document has changes that are not saved, or the
+        // review has findings, which nothing else keeps (FI12).
+        if !open.session.is_modified() && open.review.is_empty() {
             return RecoveryCopy::Remove {
                 revision: self.revision,
             };
         }
-        let copy = checked_xmi(open.session.document())
-            .ok()
-            .and_then(|xmi| recovery::Envelope::new(name, &open.base, written_at, xmi).to_json());
+        let review = (!open.review.is_empty()).then(|| open.review.clone());
+        let copy = checked_xmi(open.session.document()).ok().and_then(|xmi| {
+            recovery::Envelope::new(name, &open.base, written_at, xmi, review).to_json()
+        });
         match copy {
             Some(copy) => RecoveryCopy::Keep {
                 revision: self.revision,
@@ -1187,9 +1201,13 @@ impl Core {
         };
         match read_copy(copy) {
             Ok((envelope, _)) => FoundRecovery::Found {
+                base_matches: envelope.base == open.base,
+                findings: envelope
+                    .review
+                    .as_ref()
+                    .map_or(0, |review| count(review.findings().len())),
                 name: envelope.name,
                 written_at: envelope.written_at,
-                base_matches: envelope.base == open.base,
             },
             Err(code) => FoundRecovery::Unreadable {
                 code: code.to_owned(),
@@ -1199,7 +1217,10 @@ impl Core {
 
     /// Replaces the open document by the one the recovery copy `copy` kept,
     /// as one command that Edit ▸ Undo takes back (R5). `Unchanged` when it
-    /// is that document already.
+    /// is that document already. The findings it carries replace the
+    /// review's, outside that command (FI12): undoing it leaves them, and a
+    /// copy of the same document restores them alone, the review's revision
+    /// going up.
     pub fn restore(&mut self, copy: &[u8]) -> EditResult {
         let Some(open) = self.open.as_mut() else {
             return refused(RECOVER_NOTHING_OPEN);
@@ -1208,6 +1229,10 @@ impl Core {
             Ok(read) => read,
             Err(code) => return refused(code),
         };
+        if let Some(review) = envelope.review.clone() {
+            open.review.restore(review);
+            open.problems = None;
+        }
         match open.session.restore(document) {
             Some(record) => {
                 // The changes began from the copy's base, not from what the
@@ -1248,6 +1273,7 @@ impl Core {
                 &open.view,
                 revision,
                 options,
+                &open.review,
             )
         });
         Some(problems.clone())
@@ -1380,6 +1406,147 @@ impl Core {
     pub fn guidelines(&self) -> Option<contract::Guidelines> {
         static MADE: std::sync::OnceLock<Option<contract::Guidelines>> = std::sync::OnceLock::new();
         MADE.get_or_init(guidelines).clone()
+    }
+
+    /// The review of the open case (FI1, FI4): every finding with its state
+    /// against the case as it is. `None` when nothing is open.
+    pub fn review(&self) -> Option<contract::Review> {
+        let open = self.open.as_ref()?;
+        let catalogue = af_sccg::built_in().ok()?;
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue,
+        };
+        Some(contract::Review {
+            revision: open.review.revision(),
+            sccg_version: catalogue.sccg_version.clone(),
+            findings: open
+                .review
+                .findings()
+                .iter()
+                .map(|finding| {
+                    convert::finding(finding, open.review.state(case, finding), &open.view)
+                })
+                .collect(),
+        })
+    }
+
+    /// Files a finding on the node `node` (FI3), at `at` (milliseconds since
+    /// 1970, by the frontend's clock).
+    pub fn file_finding(
+        &mut self,
+        node: &str,
+        guidelines: &[String],
+        problem: &str,
+        repair: Option<&str>,
+        reviewer: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        let content = af_review::Content {
+            guidelines: guidelines.to_vec(),
+            problem: problem.to_owned(),
+            repair: repair.map(str::to_owned),
+        };
+        self.reviewed(|review, case| {
+            review
+                .file(case, node, content, reviewer, at)
+                .map(|finding| Some(finding.id.clone()))
+        })
+    }
+
+    /// Changes what the finding `id` says (FI3).
+    pub fn edit_finding(
+        &mut self,
+        id: &str,
+        guidelines: &[String],
+        problem: &str,
+        repair: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        let content = af_review::Content {
+            guidelines: guidelines.to_vec(),
+            problem: problem.to_owned(),
+            repair: repair.map(str::to_owned),
+        };
+        self.reviewed(|review, case| {
+            review
+                .edit(case, id, content, at)
+                .map(|finding| Some(finding.id.clone()))
+        })
+    }
+
+    /// Resolves the finding `id`, by `by`, with an optional note.
+    pub fn resolve_finding(
+        &mut self,
+        id: &str,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, _| {
+            review
+                .resolve(id, by, note, at)
+                .map(|finding| Some(finding.id.clone()))
+        })
+    }
+
+    /// Opens the finding `id` again.
+    pub fn reopen_finding(&mut self, id: &str) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.reopen(id).map(|finding| Some(finding.id.clone())))
+    }
+
+    /// The reviewer says the finding `id` still applies to its node as it is
+    /// (FI4).
+    pub fn confirm_finding(&mut self, id: &str) -> contract::ReviewResult {
+        self.reviewed(|review, case| {
+            review
+                .confirm(case, id)
+                .map(|finding| Some(finding.id.clone()))
+        })
+    }
+
+    /// Removes the finding `id`, one filed by mistake.
+    pub fn remove_finding(&mut self, id: &str) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.remove(id).map(|_| None))
+    }
+
+    /// Runs `change` on the open review; the problem list is made again
+    /// when the review changed (FI10).
+    fn reviewed(
+        &mut self,
+        change: impl FnOnce(
+            &mut af_review::Review,
+            af_review::Case<'_>,
+        ) -> Result<Option<String>, af_review::Refusal>,
+    ) -> contract::ReviewResult {
+        let (Some(open), Ok(catalogue)) = (self.open.as_mut(), af_sccg::built_in()) else {
+            return contract::ReviewResult::Refused {
+                code: REVIEW_UNAVAILABLE.to_owned(),
+                arguments: Vec::new(),
+            };
+        };
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue,
+        };
+        let before = open.review.revision();
+        match change(&mut open.review, case) {
+            Ok(finding) => {
+                if open.review.revision() != before {
+                    open.problems = None;
+                }
+                contract::ReviewResult::Done {
+                    revision: open.review.revision(),
+                    finding,
+                }
+            }
+            Err(refusal) => contract::ReviewResult::Refused {
+                code: refusal.code.to_owned(),
+                arguments: refusal.arguments,
+            },
+        }
     }
 
     /// The case's glossary (L1, L2), its definitions in the interface
@@ -1749,6 +1916,8 @@ const SAVE_NOT_READ_BACK: &str = "AF-SAVE-003";
 
 /// AF-RECOVER-001: nothing is open.
 const RECOVER_NOTHING_OPEN: &str = "AF-RECOVER-001";
+/// Nothing is open to review, or the catalogue built in is not there.
+const REVIEW_UNAVAILABLE: &str = "AF-REVIEW-010";
 /// AF-RECOVER-002: not a recovery copy this version reads.
 const RECOVER_UNKNOWN: &str = "AF-RECOVER-002";
 /// AF-RECOVER-003: the copy's SACM is refused by a strict read.
@@ -1909,9 +2078,11 @@ fn derive_problems(
     view: &View,
     revision: u32,
     options: af_problems::Options,
+    review: &af_review::Review,
 ) -> contract::Problems {
     let mut counts = DiagnosticCounts::default();
-    let problems = af_problems::problems(read, document, view, options)
+    let listed = af_problems::problems(read, document, view, options);
+    let problems = af_problems::with_review(listed, document, view, review)
         .into_iter()
         .map(|problem| {
             let severity = match problem.severity {
@@ -1953,6 +2124,7 @@ fn derive_problems(
         .collect();
     contract::Problems {
         revision,
+        review_revision: review.revision(),
         problems,
         counts,
     }

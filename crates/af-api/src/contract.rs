@@ -879,6 +879,8 @@ pub enum FoundRecovery {
         name: String,
         written_at: f64,
         base_matches: bool,
+        /// How many review findings it carries (FI12).
+        findings: u32,
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), or SACM a strict read refuses
@@ -911,6 +913,9 @@ pub enum KeepResult {
 #[serde(rename_all = "camelCase")]
 pub struct Problems {
     pub revision: u32,
+    /// The review's revision the list was made at: its Review source comes
+    /// from the review, which changes on its own (FI6).
+    pub review_revision: u32,
     pub problems: Vec<Problem>,
     /// How many of each severity, what the status bar shows: every problem,
     /// those of the diagram among the information.
@@ -1398,6 +1403,9 @@ pub enum ProblemSource {
     Cse,
     /// SCCG's pre-checks: candidates, by the check's id (milestone 3, step 5).
     Guidelines,
+    /// The review's open findings (`AF-REVIEW-101`, `AF-REVIEW-102`; milestone
+    /// 4, step 1, FI10): from the session's review, not from the file.
+    Review,
 }
 
 /// The SCCG catalogue (milestone 3, step 5; SG1 to SG4, SG8, SG9): its
@@ -1550,6 +1558,141 @@ pub struct GuidelinePass {
     pub guideline_ids: Vec<String>,
 }
 
+/// The review of the open case (milestone 4, step 1;
+/// `docs/roadmap/milestone-4-findings.md`): its findings, in the order they
+/// were filed, each with its state against the case as it is (FI4). Not part
+/// of the file: it has a revision of its own (FI6).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    /// Goes up with every change to the findings, and only then.
+    pub revision: u32,
+    /// The catalogue new findings cite.
+    pub sccg_version: String,
+    pub findings: Vec<ReviewFinding>,
+}
+
+/// A finding (FI1).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewFinding {
+    /// `F1`, `F2`, …: never given twice in a review.
+    pub id: String,
+    /// The node: its SACM id, and its identifier and kind while the diagram
+    /// draws it.
+    pub node: ProblemElement,
+    /// The guideline ids, in the profile's order.
+    pub guidelines: Vec<String>,
+    /// The pass that carries them; null where the profile has none.
+    pub pass: Option<String>,
+    /// As the reviewer wrote them.
+    pub problem: String,
+    pub repair: Option<String>,
+    pub reviewer: Option<String>,
+    /// Milliseconds since 1970, by the frontend's clock.
+    pub filed_at: f64,
+    pub edited_at: Option<f64>,
+    pub sccg_version: String,
+    pub filed_against: FiledAgainst,
+    pub status: FindingStatus,
+    pub state: FindingState,
+}
+
+/// The node as it was when the finding was filed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FiledAgainst {
+    /// Its SCCG element role.
+    pub role: String,
+    pub identifier: String,
+    /// Its statement in each language the file held.
+    pub statement: Vec<FiledText>,
+}
+
+/// A text in one language; `lang` is null when the file gave none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FiledText {
+    pub lang: Option<String>,
+    pub text: String,
+}
+
+/// Open, or resolved.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum FindingStatus {
+    Open,
+    #[serde(rename_all = "camelCase")]
+    Resolved {
+        at: f64,
+        by: Option<String>,
+        note: Option<String>,
+    },
+}
+
+/// A finding against the case as it is (FI4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum FindingState {
+    Current,
+    /// What has changed since it was filed.
+    Stale {
+        changes: Vec<FindingChange>,
+    },
+    /// Its node is not in the case.
+    Orphaned,
+}
+
+/// Why a finding is stale (FI4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "change", rename_all = "camelCase")]
+pub enum FindingChange {
+    /// The node's role is another.
+    Role,
+    Identifier,
+    Statement,
+    /// The catalogue does not publish a guideline it cites; for a retired
+    /// one, what replaced it.
+    #[serde(rename_all = "camelCase")]
+    Guideline {
+        id: String,
+        replaced_by: Vec<String>,
+    },
+    /// A guideline it cites is not in the profile of the node's role.
+    Profile {
+        id: String,
+    },
+    /// Its guidelines are in another pass now, or in several.
+    Pass,
+}
+
+/// What a change to the review did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum ReviewResult {
+    /// Done: the review is at `revision`; `finding` is the finding filed or
+    /// changed (null for a removal).
+    #[serde(rename_all = "camelCase")]
+    Done {
+        revision: u32,
+        finding: Option<String>,
+    },
+    /// Refused, with an `AF-REVIEW-*` code and what it names (FI3):
+    /// `AF-REVIEW-010` when nothing is open or the catalogue is not there.
+    Refused {
+        code: String,
+        arguments: Vec<String>,
+    },
+}
+
 /// The TypeScript declarations of every type above, in one module, as
 /// `bindings/api.ts` holds them.
 #[cfg(feature = "typescript")]
@@ -1654,6 +1797,14 @@ pub fn typescript() -> String {
         ProblemElement::decl(&cfg),
         ProblemSeverity::decl(&cfg),
         ProblemSource::decl(&cfg),
+        Review::decl(&cfg),
+        ReviewFinding::decl(&cfg),
+        FiledAgainst::decl(&cfg),
+        FiledText::decl(&cfg),
+        FindingStatus::decl(&cfg),
+        FindingState::decl(&cfg),
+        FindingChange::decl(&cfg),
+        ReviewResult::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

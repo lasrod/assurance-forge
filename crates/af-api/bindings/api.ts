@@ -922,11 +922,20 @@ export type SaveResult = { "result": "saved", revision: number, name: string, } 
 
 export type RecoveryCopy = { "result": "keep", revision: number, copy: string, } | { "result": "remove", revision: number, } | { "result": "refused", code: string, };
 
-export type FoundRecovery = { "result": "found", name: string, writtenAt: number, baseMatches: boolean, } | { "result": "unreadable", code: string, };
+export type FoundRecovery = { "result": "found", name: string, writtenAt: number, baseMatches: boolean, 
+/**
+ * How many review findings it carries (FI12).
+ */
+findings: number, } | { "result": "unreadable", code: string, };
 
 export type KeepResult = { "result": "kept" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
 
-export type Problems = { revision: number, problems: Array<Problem>, 
+export type Problems = { revision: number, 
+/**
+ * The review's revision the list was made at: its Review source comes
+ * from the review, which changes on its own (FI6).
+ */
+reviewRevision: number, problems: Array<Problem>, 
 /**
  * How many of each severity, what the status bar shows: every problem,
  * those of the diagram among the information.
@@ -979,4 +988,61 @@ identifier: string | null, kind: NodeKind | null, };
 
 export type ProblemSeverity = "error" | "warning" | "info";
 
-export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "cse" | "guidelines";
+export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "cse" | "guidelines" | "review";
+
+export type Review = { 
+/**
+ * Goes up with every change to the findings, and only then.
+ */
+revision: number, 
+/**
+ * The catalogue new findings cite.
+ */
+sccgVersion: string, findings: Array<ReviewFinding>, };
+
+export type ReviewFinding = { 
+/**
+ * `F1`, `F2`, …: never given twice in a review.
+ */
+id: string, 
+/**
+ * The node: its SACM id, and its identifier and kind while the diagram
+ * draws it.
+ */
+node: ProblemElement, 
+/**
+ * The guideline ids, in the profile's order.
+ */
+guidelines: Array<string>, 
+/**
+ * The pass that carries them; null where the profile has none.
+ */
+pass: string | null, 
+/**
+ * As the reviewer wrote them.
+ */
+problem: string, repair: string | null, reviewer: string | null, 
+/**
+ * Milliseconds since 1970, by the frontend's clock.
+ */
+filedAt: number, editedAt: number | null, sccgVersion: string, filedAgainst: FiledAgainst, status: FindingStatus, state: FindingState, };
+
+export type FiledAgainst = { 
+/**
+ * Its SCCG element role.
+ */
+role: string, identifier: string, 
+/**
+ * Its statement in each language the file held.
+ */
+statement: Array<FiledText>, };
+
+export type FiledText = { lang: string | null, text: string, };
+
+export type FindingStatus = { "status": "open" } | { "status": "resolved", at: number, by: string | null, note: string | null, };
+
+export type FindingState = { "state": "current" } | { "state": "stale", changes: Array<FindingChange>, } | { "state": "orphaned" };
+
+export type FindingChange = { "change": "role" } | { "change": "identifier" } | { "change": "statement" } | { "change": "guideline", id: string, replacedBy: Array<string>, } | { "change": "profile", id: string, } | { "change": "pass" };
+
+export type ReviewResult = { "result": "done", revision: number, finding: string | null, } | { "result": "refused", code: string, arguments: Array<string>, };

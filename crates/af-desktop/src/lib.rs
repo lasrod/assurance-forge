@@ -1158,6 +1158,77 @@ fn guidelines(state: Shared<'_>) -> Result<Option<af_api::contract::Guidelines>,
     Ok(lock(&state)?.core.guidelines())
 }
 
+/// The open case's review: its findings with their states.
+#[tauri::command]
+fn review(state: Shared<'_>) -> Result<Option<af_api::contract::Review>, String> {
+    Ok(lock(&state)?.core.review())
+}
+
+#[tauri::command]
+fn file_finding(
+    node: String,
+    guidelines: Vec<String>,
+    problem: String,
+    repair: Option<String>,
+    reviewer: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.file_finding(
+        &node,
+        &guidelines,
+        &problem,
+        repair.as_deref(),
+        reviewer.as_deref(),
+        at,
+    ))
+}
+
+#[tauri::command]
+fn edit_finding(
+    id: String,
+    guidelines: Vec<String>,
+    problem: String,
+    repair: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .edit_finding(&id, &guidelines, &problem, repair.as_deref(), at))
+}
+
+#[tauri::command]
+fn resolve_finding(
+    id: String,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .resolve_finding(&id, by.as_deref(), note.as_deref(), at))
+}
+
+#[tauri::command]
+fn reopen_finding(id: String, state: Shared<'_>) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.reopen_finding(&id))
+}
+
+#[tauri::command]
+fn confirm_finding(
+    id: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.confirm_finding(&id))
+}
+
+#[tauri::command]
+fn remove_finding(id: String, state: Shared<'_>) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.remove_finding(&id))
+}
+
 #[tauri::command]
 fn glossary(state: Shared<'_>) -> Result<Option<af_api::contract::Glossary>, String> {
     Ok(lock(&state)?.core.glossary())
@@ -1419,6 +1490,13 @@ pub fn run(args: Args) -> i32 {
         .manage(CloseHold::default())
         .invoke_handler(tauri::generate_handler![
             start,
+            review,
+            file_finding,
+            edit_finding,
+            resolve_finding,
+            reopen_finding,
+            confirm_finding,
+            remove_finding,
             initial_file,
             open,
             open_dialog,

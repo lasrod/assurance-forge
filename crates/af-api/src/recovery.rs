@@ -9,9 +9,12 @@ use sha2::{Digest as _, Sha256};
 
 /// What names the format, so another JSON file is not taken for a copy.
 const FORMAT: &str = "assurance-forge-recovery";
-/// The version this core writes and reads. A copy of a later one is set
-/// aside, not read wrongly (R7).
+/// The versions this core writes and reads. A copy of a later one is set
+/// aside, not read wrongly (R7). Version 2 carries the review's findings
+/// (FI12 of `docs/roadmap/milestone-4-findings.md`); a copy without findings
+/// is still written as version 1, so a build before them reads it.
 const VERSION: u32 = 1;
+const VERSION_REVIEW: u32 = 2;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -27,17 +30,31 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
+    /// The review's findings, in a version 2 copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) review: Option<af_review::Review>,
 }
 
 impl Envelope {
-    pub(crate) fn new(name: &str, base: &str, written_at: f64, xmi: String) -> Self {
+    pub(crate) fn new(
+        name: &str,
+        base: &str,
+        written_at: f64,
+        xmi: String,
+        review: Option<af_review::Review>,
+    ) -> Self {
         Self {
             format: FORMAT.to_owned(),
-            version: VERSION,
+            version: if review.is_some() {
+                VERSION_REVIEW
+            } else {
+                VERSION
+            },
             name: name.to_owned(),
             base: base.to_owned(),
             written_at,
             xmi,
+            review,
         }
     }
 
@@ -49,7 +66,13 @@ impl Envelope {
     /// The envelope in `bytes`, if they are one of this version.
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let envelope: Self = serde_json::from_slice(bytes).ok()?;
-        (envelope.format == FORMAT && envelope.version == VERSION).then_some(envelope)
+        // A version 1 copy has no findings, whatever it holds.
+        let known = match envelope.version {
+            VERSION => envelope.review.is_none(),
+            VERSION_REVIEW => envelope.review.is_some(),
+            _ => false,
+        };
+        (envelope.format == FORMAT && known).then_some(envelope)
     }
 }
 
@@ -82,7 +105,7 @@ mod tests {
 
     #[test]
     fn an_envelope_reads_back_and_another_version_or_format_does_not() {
-        let envelope = Envelope::new("a.sacm", "sha256:00", 1.5e12, "<x/>".to_owned());
+        let envelope = Envelope::new("a.sacm", "sha256:00", 1.5e12, "<x/>".to_owned(), None);
         let json = envelope.to_json().unwrap_or_default();
         assert_eq!(Envelope::read(json.as_bytes()), Some(envelope));
         let later = json.replace("\"version\":1", "\"version\":2");

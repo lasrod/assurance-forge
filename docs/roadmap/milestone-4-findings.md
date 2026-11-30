@@ -121,6 +121,7 @@ going stale when its node changes.
 | AF-REVIEW-007 | No guideline |
 | AF-REVIEW-008 | The problem is blank |
 | AF-REVIEW-009 | No finding with this id (edit, resolve, reopen, remove) |
+| AF-REVIEW-010 | Nothing is open to review, or the catalogue built in is not there |
 | AF-REVIEW-101 | Problem list: an open finding on a node |
 | AF-REVIEW-102 | Problem list: an open finding whose node has changed since it was filed |
 
@@ -141,7 +142,7 @@ going stale when its node changes.
       texts of a stale and of an orphaned finding,
       resolve, reopen, still applies, remove, staleness and orphaning from a
       document and its view, including undo bringing a finding back.
-- [ ] **G2.** The core and the shells (FI6, FI10, FI12): the review in
+- [x] **G2.** The core and the shells (FI6, FI10, FI12): the review in
       `af-api` with its revision, the Review problem source, the recovery
       envelope's version 2 read and written (and version 1 still read), a
       copy kept for findings alone and offered, a restore then undone, a

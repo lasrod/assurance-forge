@@ -261,6 +261,86 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Review` as JSON: the open case's findings with their states; `None`
+    /// when nothing is open.
+    pub fn review(&self) -> Result<Option<String>, JsError> {
+        self.core.review().map(|review| json(&review)).transpose()
+    }
+
+    /// Files a finding on `node`, citing `guidelines`; `at` is milliseconds
+    /// since 1970. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = fileFinding)]
+    pub fn file_finding(
+        &mut self,
+        node: &str,
+        guidelines: Vec<String>,
+        problem: &str,
+        repair: Option<String>,
+        reviewer: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(&self.core.file_finding(
+            node,
+            &guidelines,
+            problem,
+            repair.as_deref(),
+            reviewer.as_deref(),
+            at,
+        ))
+    }
+
+    /// Changes what the finding `id` says. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = editFinding)]
+    pub fn edit_finding(
+        &mut self,
+        id: &str,
+        guidelines: Vec<String>,
+        problem: &str,
+        repair: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .edit_finding(id, &guidelines, problem, repair.as_deref(), at),
+        )
+    }
+
+    /// Resolves the finding `id`. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = resolveFinding)]
+    pub fn resolve_finding(
+        &mut self,
+        id: &str,
+        by: Option<String>,
+        note: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .resolve_finding(id, by.as_deref(), note.as_deref(), at),
+        )
+    }
+
+    /// Opens the finding `id` again. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = reopenFinding)]
+    pub fn reopen_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.reopen_finding(id))
+    }
+
+    /// The finding `id` still applies to its node as it is. `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = confirmFinding)]
+    pub fn confirm_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.confirm_finding(id))
+    }
+
+    /// Removes the finding `id`. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = removeFinding)]
+    pub fn remove_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.remove_finding(id))
+    }
+
     /// `Glossary` as JSON: the case's terms; `None` when nothing is open.
     pub fn glossary(&self) -> Result<Option<String>, JsError> {
         self.core

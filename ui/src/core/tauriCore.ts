@@ -30,6 +30,8 @@ import type {
   Glossary,
   GlossaryUses,
   Guidelines,
+  Review,
+  ReviewResult,
   TermUses,
   SaveResult,
 } from './Core';
@@ -79,6 +81,14 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     cse: () => invoke<CseRegister | null>('cse'),
     glossary: () => invoke<Glossary | null>('glossary'),
     guidelines: () => invoke<Guidelines | null>('guidelines'),
+    review: () => invoke<Review | null>('review'),
+    fileFinding: (node, guidelines, problem, repair, reviewer, at) =>
+      invoke<ReviewResult>('file_finding', { node, guidelines, problem, repair, reviewer, at }),
+    editFinding: (id, guidelines, problem, repair, at) => invoke<ReviewResult>('edit_finding', { id, guidelines, problem, repair, at }),
+    resolveFinding: (id, by, note, at) => invoke<ReviewResult>('resolve_finding', { id, by, note, at }),
+    reopenFinding: (id) => invoke<ReviewResult>('reopen_finding', { id }),
+    confirmFinding: (id) => invoke<ReviewResult>('confirm_finding', { id }),
+    removeFinding: (id) => invoke<ReviewResult>('remove_finding', { id }),
     termUses: () => invoke<TermUses | null>('term_uses'),
     glossaryUses: (id) => invoke<GlossaryUses | null>('glossary_uses', { id }),
     addTerm: (packageId, newPackageName, name, text) =>

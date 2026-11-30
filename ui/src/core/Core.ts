@@ -29,6 +29,8 @@ import type {
   Glossary,
   GlossaryUses,
   Guidelines,
+  Review,
+  ReviewResult,
   TermField,
   TermUses,
   SaveResult,
@@ -151,6 +153,27 @@ export interface Core {
   glossary(): Promise<Glossary | null>;
   /** The SCCG catalogue built in (milestone 3, step 5): the same for every case, with none open too. */
   guidelines(): Promise<Guidelines | null>;
+  /**
+   * The open case's review (milestone 4, step 1): its findings, each with its
+   * state against the case as it is; null when nothing is open. Not part of
+   * the file: it has a revision of its own (FI6).
+   */
+  review(): Promise<Review | null>;
+  /**
+   * Files a finding on the node `node`, citing `guidelines` of its profile
+   * (FI3); `at` is the time, milliseconds since 1970 (the core has no clock).
+   */
+  fileFinding(node: string, guidelines: string[], problem: string, repair: string | null, reviewer: string | null, at: number): Promise<ReviewResult>;
+  /** Changes what the finding `id` says (FI3). */
+  editFinding(id: string, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
+  /** Resolves the finding `id`, by `by`, with an optional note. */
+  resolveFinding(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  /** Opens the finding `id` again. */
+  reopenFinding(id: string): Promise<ReviewResult>;
+  /** The finding `id` still applies to its node as it is now (FI4). */
+  confirmFinding(id: string): Promise<ReviewResult>;
+  /** Removes the finding `id`, one filed by mistake. */
+  removeFinding(id: string): Promise<ReviewResult>;
   /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */
   termUses(): Promise<TermUses | null>;
   /** What refers to a term or a category, which is not removed while anything does; null when nothing is open. */
