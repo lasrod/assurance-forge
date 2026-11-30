@@ -4,7 +4,7 @@
 // beside the list, with what can be done to it. The reviewer's name is set
 // in the tab's bar (FI5). As the Glossary and Guidelines tabs, one pane at a
 // time in a narrow dock. Beside the findings, the proposals (PP9 of
-// milestone-4-proposals.md): each with its status and its changes in words,
+// ARCHITECTURE.md): each with its status and its changes in words,
 // opened, decided, made again or removed from its detail.
 
 import { useEffect, useRef, useState } from 'react';
