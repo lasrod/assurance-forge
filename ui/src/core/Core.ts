@@ -136,6 +136,13 @@ export interface Core {
   packages(): Promise<Package[]>;
   /** The evidence register: each node drawn as a Solution, with its locations; null when nothing is open. */
   evidence(): Promise<EvidenceRegister | null>;
+  /**
+   * Sets the location of the evidence `evidence`, in the interface language
+   * (W45, W46): in the Resource `resource` it cites, or with none in a new
+   * one, in an artifact package named `newPackageName` when the file has
+   * none. An empty text clears it.
+   */
+  setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string): Promise<EditResult>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */
   glossary(): Promise<Glossary | null>;
   /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */

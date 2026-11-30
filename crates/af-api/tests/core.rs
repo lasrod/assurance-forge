@@ -2161,3 +2161,95 @@ fn the_evidence_register_lists_each_solution_with_what_it_cites_and_where_it_is(
     assert_eq!(after.revision, revision);
     assert!(after.rows.iter().all(|row| row.id != "Sn7"));
 }
+
+#[test]
+fn a_location_is_given_changed_and_cleared_each_one_undo_step_and_a_refusal_is_a_code() {
+    use af_api::contract::WriteResult;
+    let mut core = core("en");
+    assert!(matches!(
+        core.set_evidence_location("Sn7", None, "Evidence", "a.md"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/evidence.sacm.xmi"));
+    let location = |core: &Core, id: &str| -> Vec<String> {
+        core.evidence()
+            .and_then(|register| register.rows.into_iter().find(|row| row.id == id))
+            .map(|row| {
+                row.locations
+                    .into_iter()
+                    .map(|location| location.text)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+
+    // Given: a new Resource, which nothing selects.
+    let EditResult::Applied {
+        revision,
+        element,
+        created,
+        ..
+    } = core.set_evidence_location("Sn7", None, "Evidence", "reviews/judgement.md")
+    else {
+        panic!("not given");
+    };
+    assert_eq!((revision, element, created.len()), (2, None, 1));
+    assert_eq!(location(&core, "Sn7"), ["reviews/judgement.md"]);
+    // Changed, in the Resource it now cites, and the same again is Unchanged.
+    let resource = created[0].clone();
+    assert!(matches!(
+        core.set_evidence_location("Sn7", Some(&resource), "Evidence", "reviews/judgement-2.md"),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    assert!(matches!(
+        core.set_evidence_location("Sn7", Some(&resource), "Evidence", "reviews/judgement-2.md"),
+        EditResult::Unchanged
+    ));
+    // Cleared.
+    assert!(matches!(
+        core.set_evidence_location("Sn7", Some(&resource), "Evidence", ""),
+        EditResult::Applied { revision: 4, .. }
+    ));
+    assert!(location(&core, "Sn7").is_empty());
+
+    // Each refusal is its code; a character a file cannot hold is AF-EDIT-045.
+    for (evidence, resource, text, code) in [
+        ("G1", None, "a.md", "AF-EVID-001"),
+        ("Sn1", Some("RES_shared"), "a.md", "AF-EVID-002"),
+        ("Sn8", Some("RES_rig"), "a.md", "AF-EVID-003"),
+        ("Sn6", None, "a.md", "AF-EVID-004"),
+        ("Sn1", Some("RES_report"), "a\u{FFFF}", "AF-EDIT-045"),
+    ] {
+        let result = core.set_evidence_location(evidence, resource, "Evidence", text);
+        assert!(
+            matches!(result, EditResult::Refused { code: ref got } if got == code),
+            "{evidence}: {result:?}"
+        );
+    }
+
+    // Saved and opened again, the change is there.
+    assert!(matches!(
+        core.set_evidence_location("Sn1", Some("RES_report"), "Evidence", "reports/b.pdf"),
+        EditResult::Applied { revision: 5, .. }
+    ));
+    let WriteResult::Written { xmi, .. } = core.write() else {
+        panic!("not written");
+    };
+    let mut again = self::core("en");
+    again.open(xmi.as_bytes());
+    assert_eq!(location(&again, "Sn1"), ["reports/b.pdf"]);
+
+    // One undo step each, back to the file as opened.
+    for _ in 0..4 {
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    }
+    assert_eq!(
+        location(&core, "Sn1"),
+        ["https://example.org/reports/brake-0412.pdf"]
+    );
+    assert!(location(&core, "Sn7").is_empty());
+    let sn7 = core
+        .evidence()
+        .and_then(|register| register.rows.into_iter().find(|row| row.id == "Sn7"));
+    assert!(sn7.is_some_and(|row| row.cites.is_empty()));
+}

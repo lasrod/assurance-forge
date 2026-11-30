@@ -1257,6 +1257,36 @@ impl Core {
         })
     }
 
+    /// Sets the location of the evidence `evidence`, in the interface
+    /// language, to `text` (W45, W46): in the `Resource` `resource` it cites,
+    /// or, with none, in a new one, placed in an artifact package named
+    /// `new_package_name` when the file has none. An empty text clears it.
+    /// `Unchanged` when it was that already.
+    pub fn set_evidence_location(
+        &mut self,
+        evidence: &str,
+        resource: Option<&str>,
+        new_package_name: &str,
+        text: &str,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let place = af_registers::edit::Place {
+            resource,
+            new_package_name,
+        };
+        match open
+            .session
+            .set_evidence_location(&open.view, evidence, place, text, &self.language)
+        {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// The case's glossary (L1, L2), its definitions in the interface
     /// language; `None` when nothing is open.
     pub fn glossary(&self) -> Option<contract::Glossary> {

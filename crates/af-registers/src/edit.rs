@@ -1,0 +1,336 @@
+//! Giving a piece of evidence a location (EV7, EV9 of
+//! `docs/roadmap/milestone-3-evidence.md`; W45 and W46 of
+//! `docs/standards/sacm-gsn-mapping.md`), as one `sacm::edit::batch`, so all
+//! of it is applied or none is.
+//!
+//! A location is a `Resource`'s (§12.10), and the evidence reads it from the
+//! `Resource`s its reference cites directly (V4). A location is changed or
+//! cleared in the `Resource` named, which every piece of evidence citing it
+//! shares (EV8); a first one is given to a new `Resource` the reference
+//! cites (EV7). Clearing removes a value, never the `Resource` (EV9).
+
+use std::fmt;
+
+use af_gsn::view::{NodeKind, View};
+use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
+use sacm::edit::{
+    self, AddReference, BatchError, BatchMutation, CreateArtifactPackage, CreateResource,
+    EditError, SetLocation,
+};
+use sacm::model::{
+    Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
+    SacmElement,
+};
+
+/// Why a location is not given. The document is unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The id is of no node the view draws as a Solution (EV1).
+    NotEvidence,
+    /// The `Resource` named is not one the evidence cites directly (V4).
+    NotCited,
+    /// The value it would change is an `ExpressionLangString`, whose text is
+    /// its term's (L8).
+    IsExpression,
+    /// No `Resource` was named, and the evidence cites several: which one
+    /// is changed is the caller's to say.
+    ChooseResource,
+    /// Something in the file refers to the location, or to a value of it,
+    /// that a clear would remove (libSACM's `PartReference`,
+    /// `MetadataReference`).
+    Referred,
+}
+
+impl Refusal {
+    /// The `AF-EVID-*` code, which the interface words.
+    pub fn code(self) -> &'static str {
+        match self {
+            Refusal::NotEvidence => "AF-EVID-001",
+            Refusal::NotCited => "AF-EVID-002",
+            Refusal::IsExpression => "AF-EVID-003",
+            Refusal::ChooseResource => "AF-EVID-004",
+            Refusal::Referred => "AF-EVID-005",
+        }
+    }
+}
+
+/// Why a location was not given. The document is unchanged.
+#[derive(Debug)]
+pub enum LocationError {
+    Refused(Refusal),
+    /// libSACM refused an operation: a text holding a character a file
+    /// cannot hold (`EditError::UnrepresentableCharacter`), which the user
+    /// typed; any other refusal is a bug in these rules.
+    Edit(BatchError),
+}
+
+impl fmt::Display for LocationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LocationError::Refused(refusal) => write!(f, "{}", refusal.code()),
+            LocationError::Edit(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for LocationError {}
+
+impl From<Refusal> for LocationError {
+    fn from(refusal: Refusal) -> Self {
+        LocationError::Refused(refusal)
+    }
+}
+
+impl From<BatchError> for LocationError {
+    /// A value or a location something refers to, which a clear would
+    /// remove, is AF-EVID-005; any other refusal is libSACM's.
+    fn from(error: BatchError) -> Self {
+        match error.error() {
+            EditError::PartReference { .. } | EditError::MetadataReference { .. } => {
+                LocationError::Refused(Refusal::Referred)
+            }
+            _ => LocationError::Edit(error),
+        }
+    }
+}
+
+/// Which location is set, and where a first one goes.
+#[derive(Clone, Copy, Debug)]
+pub struct Place<'a> {
+    /// The `Resource`, cited by the evidence, whose location is set; `None`
+    /// for a first one, in a new `Resource`.
+    pub resource: Option<&'a str>,
+    /// The name of the `ArtifactPackage` made when the file has none, in the
+    /// interface language: the frontend's word for evidence (EV7).
+    pub new_package_name: &'a str,
+}
+
+/// What a location set changed.
+#[derive(Clone, Debug)]
+pub struct Located {
+    /// The SACM id of the `Resource` whose location it is: the one named,
+    /// or the one made.
+    pub resource: String,
+    pub mutation: BatchMutation,
+}
+
+/// W45 and W46: sets the location of the evidence `evidence` to `text`,
+/// without the space around it, as T3 reads it in `language` (W17).
+///
+/// - **A `Resource` named** (`place.resource`), or none named and the
+///   evidence cites exactly one: the value read in `language` is replaced,
+///   the others kept (W45). An empty text clears that value (W46): the whole
+///   `location` goes when no other value reads as a text; else the value is
+///   removed when no id would move to another value (libSACM keeps a
+///   location's ids by position), and emptied where it is when one would.
+///   The `Resource` stays cited (EV9).
+/// - **None named**, and the evidence cites none: a new `Resource`, its
+///   location the text tagged as W16 tags a text first written, with no
+///   name (W12), in the `ArtifactPackage` of the first `Artifact` the
+///   reference cites, else the file's first `ArtifactPackage`, else a new one
+///   named `place.new_package_name` in the file's first
+///   `AssuranceCasePackage` (a root when it has none); the reference cites
+///   it after what it cites already (W45, EV7).
+///
+/// `None` when the location was that already, or an empty text clears
+/// nothing.
+///
+/// # Errors
+///
+/// AF-EVID-001 when `evidence` is no Solution of `view`; AF-EVID-002 for a
+/// `Resource` it does not cite; AF-EVID-003 for a value that is an
+/// `ExpressionLangString`; AF-EVID-004 for none named when it cites
+/// several; AF-EVID-005 when something refers to what a clear removes.
+pub fn set_location(
+    document: &mut Document,
+    view: &View,
+    evidence: &str,
+    place: Place<'_>,
+    text: &str,
+    language: &str,
+) -> Result<Option<Located>, LocationError> {
+    let text = text.trim();
+    let is_solution = view
+        .nodes
+        .iter()
+        .any(|node| node.id == evidence && node.kind == NodeKind::Solution);
+    let reference = document
+        .get(evidence)
+        .filter(|element| is_solution && element.kind() == SacmKind::ArtifactReference)
+        .ok_or(Refusal::NotEvidence)?;
+    let cited = cited_resources(document, reference);
+    let resource = match (place.resource, cited.as_slice()) {
+        (Some(resource), _) if cited.iter().any(|id| id.as_str() == resource) => resource,
+        (Some(_), _) => return Err(Refusal::NotCited.into()),
+        (None, [only]) => only.as_str(),
+        (None, []) if text.is_empty() => return Ok(None),
+        (None, []) => {
+            return first_location(document, evidence, text, place.new_package_name).map(Some);
+        }
+        (None, _) => return Err(Refusal::ChooseResource.into()),
+    };
+    let Some(element) = document.get(resource) else {
+        return Err(Refusal::NotCited.into());
+    };
+    let values: Vec<LangString> = element
+        .location()
+        .map(|location| location.values().to_vec())
+        .unwrap_or_default();
+    let operation = if text.is_empty() {
+        let Some(index) = text::in_language_index(document, &values, language) else {
+            return Ok(None);
+        };
+        if values[index].is_expression_lang_string() {
+            return Err(Refusal::IsExpression.into());
+        }
+        cleared(document, element, &values, index)
+    } else {
+        match text::written(document, &values, text, language) {
+            Written::Values(values) => SetLocation::new(
+                element.id().clone(),
+                values.into_iter().collect::<MultiLangString>(),
+            ),
+            Written::Unchanged => return Ok(None),
+            Written::Expression => return Err(Refusal::IsExpression.into()),
+        }
+    };
+    let resource = element.id().as_str().to_owned();
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        tx.apply(operation)?;
+        Ok(())
+    })?;
+    Ok(Some(Located { resource, mutation }))
+}
+
+/// W46: the location of `resource` without the value at `index`.
+///
+/// - No other value reads as a text: the location is removed, so none is
+///   left that names nothing.
+/// - Removing the value moves no id to another value (libSACM keeps a
+///   location's value ids by position: it is the last, or it and those after
+///   it have none): it is removed.
+/// - Else it is emptied where it is, as W17 clears a text, so every value
+///   keeps its id.
+fn cleared(
+    document: &Document,
+    resource: SacmElement<'_>,
+    values: &[LangString],
+    index: usize,
+) -> SetLocation {
+    let others_read = values
+        .iter()
+        .enumerate()
+        .any(|(at, value)| at != index && text::value_text(document, value).is_some());
+    if !others_read {
+        return SetLocation::remove(resource.id().clone());
+    }
+    let ids = resource.location_value_ids();
+    let moves = index + 1 < values.len() && ids.iter().skip(index).any(Option::is_some);
+    let kept: Vec<LangString> = if moves {
+        let mut kept = values.to_vec();
+        kept[index].set_content(Some(String::new()));
+        kept
+    } else {
+        values
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != index)
+            .map(|(_, value)| value.clone())
+            .collect()
+    };
+    SetLocation::new(
+        resource.id().clone(),
+        kept.into_iter().collect::<MultiLangString>(),
+    )
+}
+
+/// The `Resource`s the reference cites directly, in the order cited.
+fn cited_resources(document: &Document, reference: SacmElement<'_>) -> Vec<ElementId> {
+    reference
+        .references(ReferenceEnd::ReferencedArtifactElement)
+        .iter()
+        .filter(|id| {
+            document
+                .get(id.as_str())
+                .is_some_and(|element| element.kind() == SacmKind::Resource)
+        })
+        .cloned()
+        .collect()
+}
+
+/// W45 with no `Resource`: a new one, cited by the reference `evidence`.
+fn first_location(
+    document: &mut Document,
+    evidence: &str,
+    text: &str,
+    new_package_name: &str,
+) -> Result<Located, LocationError> {
+    let package = artifact_package_for(document, evidence);
+    let mut made = None;
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        let package = match &package {
+            Some(package) => package.clone(),
+            None => make_package(tx, new_package_name)?,
+        };
+        let location = LangString::new(text).with_lang(DEFAULT_LANGUAGE);
+        let created =
+            tx.apply(CreateResource::new(package, LangString::default()).with_location(location))?;
+        let resource = created.created_ids()[0].clone();
+        tx.apply(AddReference::new(
+            evidence,
+            ReferenceEnd::ReferencedArtifactElement,
+            resource.clone(),
+        ))?;
+        made = Some(resource.as_str().to_owned());
+        Ok(())
+    })?;
+    let Some(resource) = made else {
+        unreachable!("a batch that succeeded made the Resource");
+    };
+    Ok(Located { resource, mutation })
+}
+
+/// Where a new `Resource` of the reference `evidence` goes: the
+/// `ArtifactPackage` holding the first `Artifact` it cites, else the file's
+/// first `ArtifactPackage`; `None` when the file has none. An interface or
+/// a binding is never one (§12.2).
+fn artifact_package_for(document: &Document, evidence: &str) -> Option<ElementId> {
+    let held = document.get(evidence).and_then(|reference| {
+        reference
+            .references(ReferenceEnd::ReferencedArtifactElement)
+            .iter()
+            .filter_map(|id| document.get(id.as_str()))
+            .find(|element| element.kind() == SacmKind::Artifact)
+            .and_then(|artifact| artifact.parent())
+            .filter(|parent| parent.kind() == SacmKind::ArtifactPackage)
+            .map(|parent| parent.id().clone())
+    });
+    held.or_else(|| {
+        document
+            .elements()
+            .find(|element| element.kind() == SacmKind::ArtifactPackage)
+            .map(|package| package.id().clone())
+    })
+}
+
+/// Makes the file's first `ArtifactPackage`, named `name` as a new term is
+/// named, in its first `AssuranceCasePackage`, or a root when it has none,
+/// as W40 makes a glossary.
+fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, BatchError> {
+    let case = tx
+        .document()
+        .roots()
+        .find(|root| root.kind() == SacmKind::AssuranceCasePackage)
+        .map(|case| case.id().clone());
+    let name = name.trim();
+    let name = if name.is_empty() {
+        LangString::default()
+    } else {
+        LangString::new(name).with_lang(DEFAULT_LANGUAGE)
+    };
+    let created = tx.apply(match case {
+        Some(case) => CreateArtifactPackage::new(case, name),
+        None => CreateArtifactPackage::root(name),
+    })?;
+    Ok(created.created_ids()[0].clone())
+}

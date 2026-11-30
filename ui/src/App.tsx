@@ -6,7 +6,7 @@ import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Removal, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
 import { boundsOf, edgeKey, findEdge } from './canvas/draw';
-import { ElementProperties } from './ElementProperties';
+import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
 import { ProblemsPanel } from './ProblemsPanel';
@@ -99,6 +99,16 @@ const TEXT_FIELDS: Record<TextField, MessageKey> = {
   statement: 'propertyStatement',
 };
 
+/** A field of Element Properties that an action leaves ready to type in. */
+type TypedField = 'name' | 'statement' | 'location';
+
+/** Focuses Element Properties' first field `field` of the element shown, its text selected. */
+function typeInto(field: TypedField) {
+  const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="element-${field}"]`);
+  input?.focus();
+  input?.select();
+}
+
 /** An `AF-RECOVER-*` code in words; another code as it is. */
 function recoveryReason(code: string, t: T): string {
   return /^AF-RECOVER-00[1-4]$/.test(code) ? t(code as MessageKey) : code;
@@ -169,6 +179,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('categoryRemoved', { name: state.name }) };
     case 'glossaryChanged':
       return { text: t('glossaryChanged') };
+    case 'locationChanged':
+      return { text: t('locationChanged') };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired':
@@ -231,6 +243,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // here so that it stays while the tab is not shown.
   const evidence = useEvidence(core, diagram);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
+  // The selected Solution's row, whose locations Element Properties edits (EV10).
+  const selectedEvidence: EvidenceShown = {
+    row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
+    rows: evidence?.rows ?? [],
+    onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
+  };
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const termUses = useTermUses(core, diagram);
@@ -649,9 +667,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // name, or an ACP description's text, is to be ready to type once its
   // details are shown. Set only when the add is shown: a refused add leaves
   // nothing to type in.
-  const typeAfter = useRef<{ id: string; field: 'name' | 'statement' } | null>(null);
+  const typeAfter = useRef<{ id: string; field: TypedField } | null>(null);
   // `showIn`, which is declared below with the package diagrams.
-  const showInRef = useRef<(id: string, pkg: string | null, field?: 'name' | 'statement') => void>(() => undefined);
+  const showInRef = useRef<(id: string, pkg: string | null, field?: TypedField) => void>(() => undefined);
   /**
    * The view follows an add. One the package shown does not draw, made
    * under a node of another package, is shown in its own package.
@@ -677,9 +695,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const wanted = typeAfter.current;
     if (wanted === null || details?.type !== 'element' || details.element.id !== wanted.id) return;
     typeAfter.current = null;
-    const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="element-${wanted.field}"]`);
-    input?.focus();
-    input?.select();
+    typeInto(wanted.field);
   }, [details]);
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
@@ -823,8 +839,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // An element asked for in another diagram than the one shown: that
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
-  const wanted = useRef<{ id: string; package: string | null; field?: 'name' | 'statement' } | null>(null);
-  const showIn = (id: string, pkg: string | null, field?: 'name' | 'statement') => {
+  const wanted = useRef<{ id: string; package: string | null; field?: TypedField } | null>(null);
+  const showIn = (id: string, pkg: string | null, field?: TypedField) => {
     // The package is shown already: no new diagram will come.
     if (pkg === shownPackage) {
       selectAndShow(id);
@@ -837,6 +853,25 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     });
   };
   showInRef.current = showIn;
+  /**
+   * Enter on a row of the Evidence tab (EV10): the row's Solution, which
+   * choosing the row selected, has its location ready to type in Element
+   * Properties, which is shown if it was hidden.
+   */
+  const editLocation = (id: string) => {
+    workspace.current?.showView('elementProperties');
+    // Shown in another diagram: its location once that diagram is shown.
+    if (wanted.current?.id === id) {
+      wanted.current.field = 'location';
+      return;
+    }
+    // Its details are shown already: no new ones will come.
+    if (details?.type === 'element' && details.element.id === id) {
+      requestAnimationFrame(() => typeInto('location'));
+      return;
+    }
+    typeAfter.current = { id, field: 'location' };
+  };
   /** A node asked for: in the diagram shown, or else in the whole case, if it draws it. */
   const showNode = (id: string) => {
     const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
@@ -1204,7 +1239,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               nameInText: t('elementPropertiesInText'),
               min: 14,
               icons: { hide: <PanelRightClose />, show: <PanelRightOpen /> },
-              views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} /> }],
+              views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} evidence={selectedEvidence} /> }],
             }}
             bottom={{
               // Problems, the Glossary and the Evidence, as tabs; the dock's own name is
@@ -1271,6 +1306,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       t={t}
                       selected={selected}
                       onShow={showNode}
+                      onEdit={editLocation}
                       sort={evidenceSort}
                       onSort={setEvidenceSort}
                     />

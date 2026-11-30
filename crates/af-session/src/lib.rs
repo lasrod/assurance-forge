@@ -4,7 +4,8 @@
 //! is a command: the session expands it into SACM operations (through
 //! `af-gsn`), applies them all or none, gives the document a new revision and
 //! keeps one [`ChangeRecord`] of it; a change of the glossary goes through
-//! `af-terms` in the same way. Undo and redo are commands too, and make
+//! `af-terms`, and a location of evidence through `af-registers`, in the same
+//! way. Undo and redo are commands too, and make
 //! revisions of their own: a revision only ever goes up, so an answer the
 //! interface holds for an earlier one is always recognisably old.
 //!
@@ -25,6 +26,7 @@ use af_gsn::commands::{
     TextSet,
 };
 use af_gsn::view::View;
+use af_registers::edit::{self as registers, LocationError};
 use af_terms::edit::{self as terms, Made, Place, TermError, TermField};
 use sacm::model::Document;
 
@@ -164,6 +166,18 @@ pub enum Command {
     SetCategoryName { element: String, name: String },
     /// Remove the category `element` (W43).
     RemoveCategory { element: String },
+    /// Set the location of the evidence `evidence`, in the `Resource`
+    /// `resource` it cites, or in a new one (W45, W46).
+    SetEvidenceLocation {
+        evidence: String,
+        resource: Option<String>,
+        /// The name of the `ArtifactPackage` made when the file has none.
+        new_package_name: String,
+        text: String,
+        /// The interface language: which of the location's values it
+        /// changed (W17).
+        language: String,
+    },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
@@ -782,6 +796,34 @@ impl Session {
             element: element.to_owned(),
         };
         Ok(self.made(before, command, &mutation))
+    }
+
+    /// Sets the location of the evidence `evidence` (W45, W46). `None` when
+    /// it was that already: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`registers::set_location`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_evidence_location(
+        &mut self,
+        view: &View,
+        evidence: &str,
+        place: registers::Place<'_>,
+        text: &str,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, LocationError> {
+        let before = self.document.clone();
+        let set =
+            registers::set_location(&mut self.document, view, evidence, place, text, language)?;
+        let command = Command::SetEvidenceLocation {
+            evidence: evidence.to_owned(),
+            resource: place.resource.map(str::to_owned),
+            new_package_name: place.new_package_name.to_owned(),
+            text: text.to_owned(),
+            language: language.to_owned(),
+        };
+        Ok(set.map(|located| self.made(before, command, &located.mutation)))
     }
 
     /// Replaces the document by `document`, the one a recovery copy kept, as

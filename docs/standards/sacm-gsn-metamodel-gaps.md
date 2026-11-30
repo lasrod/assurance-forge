@@ -248,6 +248,46 @@ hid:
   deleting the sub-goal element itself; deletion-driven source removal is
   covered.
 
+## Evidence and where it is (milestone 3, step 2)
+
+Building the evidence register
+([its plan](../roadmap/milestone-3-evidence.md); V1 to V4, W45 and W46 of
+`sacm-gsn-mapping.md`) against SACM 2.3 (`formal/23-05-08`, §11.9, §12.1 to
+§12.14) found four places where a tool has to choose what the standard does
+not say. Read on 29 and 30 November 2026.
+
+- **There is no kind of evidence.** An `Artifact` has a `version` and a `date`
+  (§12.7); "a diagram, a plan, a report" appear only in its Semantics prose,
+  with no attribute to hold which one it is. Tools that type evidence write a
+  private tag (the C++ application wrote `assuranceForge.evidence.type`) or
+  read meaning into an `ArtifactGroup` (§12.3, "a common type or purpose"),
+  which groups made for other purposes then also carry. Assurance Forge shows
+  what a reference cites, by SACM class and name, and records no type until
+  the assessments of milestone 3 decide one (EV5).
+- **An artifact's location is reachable only by a guess.** Only a `Resource`
+  has a `location` (§12.10). An `Artifact` and the `Resource` that holds it are
+  joined only by an `ArtifactAssetRelationship`, whose meaning is its name
+  (§12.14): there is no standard "is held at". A tool reading an `Artifact`
+  cannot find where it is without assuming what a relationship's name means,
+  and two tools that name it differently cannot read each other's. Assurance
+  Forge reads a location only from a `Resource` an `ArtifactReference` cites
+  directly (§11.9), and writes a new location the same way (EV6, EV7). A
+  standard relationship kind, or a `location` on `Artifact`, would close it.
+- **The machine-readable model omits `location`.** §12.10 declares
+  `location: Base::MultiLangString` on `Resource`; the machine-readable model
+  (`ptc/22-03-13`) has no such feature, so a tool generated from the model has
+  nowhere to keep one. libSACM follows the text.
+- **Evidence has no assessment fields.** Owner, maturity, controlled
+  environment and review notes, which evidence registers keep, have no SACM
+  2.3 feature; an `Artifact`'s `Property` (§12.8) holds a name only. They wait
+  for the assessments of milestone 3 (M3).
+
+One finding is libSACM's, not the standard's: libSACM 0.5.0 keeps a
+location's value ids by position and has no operation that removes one value
+of a `MultiLangString`. Removing a value before one that has an id would give
+that id to another value, so Assurance Forge empties such a value where it is
+instead (W46).
+
 ## Submitting this
 
 - **SCSC ACWG** — chair Jane Fenn (BAE Systems), `jane.fenn@scsc.uk`; the named

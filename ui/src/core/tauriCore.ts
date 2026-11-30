@@ -72,6 +72,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     outline: () => invoke<Outline | null>('outline'),
     packages: () => invoke<Package[]>('packages'),
     evidence: () => invoke<EvidenceRegister | null>('evidence'),
+    setEvidenceLocation: (evidence, resource, newPackageName, text) =>
+      invoke<EditResult>('set_evidence_location', { evidence, resource, newPackageName, text }),
     glossary: () => invoke<Glossary | null>('glossary'),
     termUses: () => invoke<TermUses | null>('term_uses'),
     glossaryUses: (id) => invoke<GlossaryUses | null>('glossary_uses', { id }),
