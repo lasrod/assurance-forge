@@ -69,6 +69,8 @@ test('it is off at first: no tab, no rail button, and View offers it unchecked',
   await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Claims and evidence', exact: true })).toHaveCount(0);
   await expect(page.getByTestId('cse-panel')).toHaveCount(0);
+  // A choice not made is not written.
+  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.optional.v1'))).toBeNull();
   // The other tabs are as they were.
   await page.getByRole('button', { name: 'Evidence', exact: true }).click();
   await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence']);

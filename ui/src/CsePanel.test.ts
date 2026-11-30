@@ -81,6 +81,16 @@ describe('choosing a pairing (CS7)', () => {
     expect(chosenPairing(all, 'I2 G1 S1')).toBeNull();
     expect(chosenPairing(all, null)).toBeNull();
   });
+
+  it('keeps the row picked when its line is several pairings, whichever the sort', () => {
+    const toG3 = { ...sn4, claim: node('G3') };
+    // Picked here: that row, not the first drawn as the line, in either order.
+    expect(chosenPairing([sn4, toG3], 'I1 S1 Sn4', pairingId(toG3))).toBe(pairingId(toG3));
+    expect(chosenPairing([toG3, sn4], 'I1 S1 Sn4', pairingId(toG3))).toBe(pairingId(toG3));
+    // Another line selected since, on the canvas: the row picked is not chosen.
+    expect(chosenPairing([sn4, toG3, sn1], 'AE1 G2 Sn1', pairingId(toG3))).toBe(pairingId(sn1));
+    expect(chosenPairing([sn4, toG3], 'AE1 G2 Sn1', pairingId(toG3))).toBeNull();
+  });
 });
 
 describe('sorting the pairings (CS6)', () => {

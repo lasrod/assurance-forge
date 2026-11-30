@@ -6,7 +6,7 @@
 // drawn as a line: choosing a row selects that line, and a line selected on
 // the diagram is the row chosen here (CS7).
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { edgeKey } from './canvas/draw';
 import type { CsePairing, CseRegister, CseSide, EvidenceTarget } from './core/Core';
 import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
@@ -28,9 +28,16 @@ export function pairingId(pairing: CsePairing): string {
   return `${edgeKey(pairing.line)} ${targetId(pairing.claim)}`;
 }
 
-/** The row a selection on the canvas chooses: the first drawn as that line, if any (CS7). */
-export function chosenPairing(rows: readonly CsePairing[], selected: string | null): string | null {
+/**
+ * The row a selection chooses (CS7): the row the user picked here, while its
+ * line is the one selected; else the first row drawn as the line selected,
+ * if any. A line can be several pairings (CS3), and the one picked stays
+ * chosen whichever way the rows are sorted.
+ */
+export function chosenPairing(rows: readonly CsePairing[], selected: string | null, picked: string | null = null): string | null {
   if (selected === null) return null;
+  const mine = picked === null ? undefined : rows.find((pairing) => pairingId(pairing) === picked);
+  if (mine && edgeKey(mine.line) === selected) return picked;
   const row = rows.find((pairing) => edgeKey(pairing.line) === selected);
   return row ? pairingId(row) : null;
 }
@@ -160,14 +167,14 @@ export function CsePanel({
       {
         id: 'acps',
         header: t('cseAcps'),
-        cell: (row) => (row.acps.length > 0 ? <span className="datum-mono">{acps(row)}</span> : <span className="datum-meta">{t('cseNoAcps')}</span>),
+        cell: (row) => (row.acps.length > 0 ? <span className="datum-mono">{acps(row)}</span> : <span className="datum-meta">{t('cseNothing')}</span>),
         width: '5rem',
         sortable: true,
       },
       {
         id: 'shares',
         header: t('cseShares'),
-        cell: (row) => shares(row, all, t) || <span className="datum-meta">{t('cseSharesNothing')}</span>,
+        cell: (row) => shares(row, all, t) || <span className="datum-meta">{t('cseNothing')}</span>,
         share: 1.25,
         minWidth: '10rem',
         sortable: true,
@@ -176,10 +183,14 @@ export function CsePanel({
     [t, all],
   );
   const rows = useMemo(() => sortedPairings(all, sort, language, t), [all, sort, language, t]);
-  const chosen = chosenPairing(rows, selected);
+  // The row last picked here, which a line of several pairings keeps chosen.
+  const [picked, setPicked] = useState<string | null>(null);
+  const chosen = chosenPairing(rows, selected, picked);
   const choose = (id: string) => {
     const row = rows.find((pairing) => pairingId(pairing) === id);
-    if (row) onShow(edgeKey(row.line));
+    if (!row) return;
+    setPicked(id);
+    onShow(edgeKey(row.line));
   };
   // Not read yet: nothing is said, rather than that the case has no pairing.
   if (!register) return <div className="af-evidence" data-testid="cse-panel" />;
@@ -195,7 +206,7 @@ export function CsePanel({
         sort={sort}
         onSortChange={onSort}
         emptyLabel={t('cseNone')}
-        sortedLabel={(column, direction) => t('cseSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
+        sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
       />
     </div>
   );

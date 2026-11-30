@@ -987,10 +987,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const cseOn = ids.includes('cse');
     if (cseOn === optional.cse) return;
     if (cseOn) showOptional.current = 'cse';
-    setOptional({ ...optional, cse: cseOn });
+    // Kept only when the user changes it: a choice not made is not written.
+    const next = { ...optional, cse: cseOn };
+    saveOptional(next);
+    setOptional(next);
   };
   useEffect(() => {
-    saveOptional(optional);
     const shown = showOptional.current;
     showOptional.current = null;
     if (shown) workspace.current?.showView(shown);
