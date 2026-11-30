@@ -80,6 +80,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "af-review"
+version = "0.4.0-dev"
+dependencies = [
+ "af-gsn",
+ "af-sccg",
+ "af-session",
+ "af-terms",
+ "sacm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "af-sccg"
 version = "0.4.0-dev"
 dependencies = [

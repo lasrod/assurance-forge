@@ -1,0 +1,520 @@
+//! Findings (milestone 4, step 1, G1): filing checked against the catalogue
+//! and the node's profile with a code for each refusal (FI2, FI3), editing,
+//! resolving, removing, and a finding's state against the case as it is
+//! (FI4), undo included.
+
+use af_gsn::commands::TextField;
+use af_gsn::view::{View, view};
+use af_review::{Case, Change, Content, Finding, Refusal, Review, State, Status};
+use af_sccg::{Catalogue, built_in};
+use af_session::Session;
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+
+const CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1"/>
+      <description xmi:id="d_G1"><content><value lang="en" content="The brake is safe."/><value lang="ja" content="ブレーキは安全である。"/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/>
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9" assertionDeclaration="asCited"><name content="G9"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/>
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G9" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2"><name content="E1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+fn parse(text: &str) -> Document {
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn catalogue() -> &'static Catalogue {
+    built_in().unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+/// The guideline ids of `profile`'s pass `index`, or of the profile itself
+/// when `index` is `None`.
+fn guidelines_of(profile: &str, index: Option<usize>) -> Vec<String> {
+    let profile = catalogue()
+        .review_profiles
+        .iter()
+        .find(|each| each.id == profile)
+        .unwrap_or_else(|| panic!("no profile {profile}"));
+    match index {
+        Some(index) => profile.review_passes[index].guideline_ids.clone(),
+        None => profile.guideline_ids.clone(),
+    }
+}
+
+/// A case: its document and its view, held together.
+struct Held {
+    document: Document,
+    view: View,
+}
+
+impl Held {
+    fn new(document: Document) -> Self {
+        let view = view(&document, "en");
+        Self { document, view }
+    }
+
+    fn case(&self) -> Case<'_> {
+        Case {
+            document: &self.document,
+            view: &self.view,
+            catalogue: catalogue(),
+        }
+    }
+}
+
+fn content(guidelines: &[String], problem: &str) -> Content {
+    Content {
+        guidelines: guidelines.to_vec(),
+        problem: problem.to_owned(),
+        repair: None,
+    }
+}
+
+fn file(
+    review: &mut Review,
+    held: &Held,
+    node: &str,
+    guidelines: &[String],
+) -> Result<Finding, Refusal> {
+    review
+        .file(
+            held.case(),
+            node,
+            content(guidelines, "Vague."),
+            Some("Ana"),
+            1000.0,
+        )
+        .cloned()
+}
+
+fn refused(result: Result<Finding, Refusal>) -> (String, Vec<String>) {
+    match result {
+        Ok(finding) => panic!("filed: {finding:?}"),
+        Err(refusal) => (refusal.code.to_owned(), refusal.arguments),
+    }
+}
+
+#[test]
+fn fi1_a_finding_records_its_node_guidelines_pass_and_catalogue() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let pass = guidelines_of("claim_review", Some(1));
+    // Asked out of order and twice: kept once each, in the profile's order.
+    let asked = vec![pass[1].clone(), pass[0].clone(), pass[1].clone()];
+    let finding =
+        file(&mut review, &held, "G1", &asked).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(finding.id, "F1");
+    assert_eq!(finding.node, "G1");
+    assert_eq!(finding.guidelines, vec![pass[0].clone(), pass[1].clone()]);
+    let profile = catalogue()
+        .review_profiles
+        .iter()
+        .find(|each| each.id == "claim_review");
+    assert_eq!(
+        finding.pass,
+        profile.map(|profile| profile.review_passes[1].id.clone())
+    );
+    assert_eq!(finding.problem, "Vague.");
+    assert_eq!(finding.repair, None);
+    assert_eq!(finding.reviewer.as_deref(), Some("Ana"));
+    assert_eq!(finding.filed_at, 1000.0);
+    assert_eq!(finding.sccg_version, catalogue().sccg_version);
+    assert_eq!(finding.filed_against.role, "claim");
+    assert_eq!(finding.filed_against.identifier, "G1");
+    let statement: Vec<(Option<&str>, &str)> = finding
+        .filed_against
+        .statement
+        .iter()
+        .map(|text| (text.lang.as_deref(), text.text.as_str()))
+        .collect();
+    assert_eq!(
+        statement,
+        vec![
+            (Some("en"), "The brake is safe."),
+            (Some("ja"), "ブレーキは安全である。")
+        ]
+    );
+    assert_eq!(finding.status, Status::Open);
+    assert_eq!(review.revision(), 1);
+}
+
+#[test]
+fn fi2_a_profile_without_passes_gives_no_pass() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let evidence = guidelines_of("evidence_review", None);
+    assert!(
+        catalogue()
+            .review_profiles
+            .iter()
+            .any(|profile| profile.id == "evidence_review" && profile.review_passes.is_empty()),
+        "setup: evidence_review has passes now; pick a profile without"
+    );
+    let finding = file(&mut review, &held, "Sn1", &evidence[..2])
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(finding.pass, None);
+    assert_eq!(finding.filed_against.role, "evidence");
+}
+
+#[test]
+fn fi3_each_refusal_has_its_code() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let claim = guidelines_of("claim_review", None);
+    let first = &claim[..1];
+
+    assert_eq!(
+        refused(file(&mut review, &held, "G404", first)),
+        ("AF-REVIEW-001".to_owned(), vec!["G404".to_owned()])
+    );
+    // Drawn neutral (cited): no role, no profile.
+    assert_eq!(
+        refused(file(&mut review, &held, "G9", first)),
+        ("AF-REVIEW-002".to_owned(), vec!["G9".to_owned()])
+    );
+    assert_eq!(
+        refused(file(&mut review, &held, "G1", &["XX.99".to_owned()])),
+        ("AF-REVIEW-003".to_owned(), vec!["XX.99".to_owned()])
+    );
+    let retired = &catalogue().retired_guidelines[0];
+    let mut named = vec![retired.id.clone()];
+    named.extend(retired.replaced_by.iter().cloned());
+    assert_eq!(
+        refused(file(
+            &mut review,
+            &held,
+            "G1",
+            std::slice::from_ref(&retired.id)
+        )),
+        ("AF-REVIEW-004".to_owned(), named)
+    );
+    let outside = guidelines_of("evidence_review", None)
+        .into_iter()
+        .find(|id| !claim.contains(id))
+        .unwrap_or_else(|| panic!("setup: every evidence guideline is a claim guideline"));
+    assert_eq!(
+        refused(file(
+            &mut review,
+            &held,
+            "G1",
+            std::slice::from_ref(&outside)
+        )),
+        (
+            "AF-REVIEW-005".to_owned(),
+            vec![outside, "claim_review".to_owned()]
+        )
+    );
+    let mixed = vec![
+        guidelines_of("claim_review", Some(0))[0].clone(),
+        guidelines_of("claim_review", Some(2))[0].clone(),
+    ];
+    assert_eq!(
+        refused(file(&mut review, &held, "G1", &mixed)).0,
+        "AF-REVIEW-006"
+    );
+    assert_eq!(
+        refused(file(&mut review, &held, "G1", &[])),
+        ("AF-REVIEW-007".to_owned(), vec![])
+    );
+    let blank = review
+        .file(held.case(), "G1", content(first, " \n "), None, 0.0)
+        .cloned();
+    assert_eq!(refused(blank), ("AF-REVIEW-008".to_owned(), vec![]));
+    assert_eq!(
+        refused(review.resolve("F7", None, None, 0.0).cloned()).0,
+        "AF-REVIEW-009"
+    );
+
+    // Nothing was filed, and the review did not change.
+    assert!(review.is_empty());
+    assert_eq!(review.revision(), 0);
+    // The same filing with each fault taken away is accepted.
+    assert!(file(&mut review, &held, "G1", first).is_ok());
+}
+
+#[test]
+fn fi3_an_edit_is_checked_for_what_it_changes() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let pass = guidelines_of("claim_review", Some(0));
+    let filed =
+        file(&mut review, &held, "G2", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+
+    // The same content again changes nothing.
+    let same = Content {
+        guidelines: filed.guidelines.clone(),
+        problem: filed.problem.clone(),
+        repair: None,
+    };
+    let unchanged = review.edit(held.case(), "F1", same, 2000.0).cloned();
+    assert_eq!(unchanged.map(|finding| finding.edited_at), Ok(None));
+    assert_eq!(review.revision(), 1);
+
+    let edited = review
+        .edit(
+            held.case(),
+            "F1",
+            Content {
+                guidelines: pass[..2].to_vec(),
+                problem: "Vaguer.".to_owned(),
+                repair: Some("Say what is mitigated.".to_owned()),
+            },
+            2000.0,
+        )
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(edited.guidelines, pass[..2].to_vec());
+    assert_eq!(edited.repair.as_deref(), Some("Say what is mitigated."));
+    assert_eq!(edited.edited_at, Some(2000.0));
+    assert_eq!(edited.filed_at, 1000.0);
+    assert_eq!(review.revision(), 2);
+
+    let outside = guidelines_of("evidence_review", None)
+        .into_iter()
+        .find(|id| !guidelines_of("claim_review", None).contains(id))
+        .unwrap_or_default();
+    let refusal = review
+        .edit(held.case(), "F1", content(&[outside], "Vaguer."), 3000.0)
+        .cloned();
+    assert_eq!(refused(refusal).0, "AF-REVIEW-005");
+
+    // With its node gone, the texts can still be corrected, the guidelines not.
+    let gone = Held::new(parse(&CASE.replace(r#"source="G2 G9""#, r#"source="G9""#).replace(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/>
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated."/></content></description>
+    </argumentElement>"#,
+        "",
+    ).replace(r#" target="G2""#, r#" target="G1""#)));
+    assert_eq!(review.state(gone.case(), &edited), State::Orphaned);
+    let words = review
+        .edit(
+            gone.case(),
+            "F1",
+            content(&edited.guidelines, "Typo fixed."),
+            4000.0,
+        )
+        .cloned();
+    assert_eq!(
+        words.map(|finding| finding.problem),
+        Ok("Typo fixed.".to_owned())
+    );
+    let moved = review
+        .edit(
+            gone.case(),
+            "F1",
+            content(&pass[..1], "Typo fixed."),
+            5000.0,
+        )
+        .cloned();
+    assert_eq!(refused(moved).0, "AF-REVIEW-001");
+}
+
+#[test]
+fn fi4_a_finding_goes_stale_with_its_node_and_undo_brings_it_back() {
+    let document = parse(CASE);
+    let mut session = Session::new(document, 1);
+    let mut review = Review::new();
+    let pass = guidelines_of("claim_review", Some(0));
+    let finding = {
+        let held = Held::new(session.document().clone());
+        file(&mut review, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    let state = |session: &Session, review: &Review| {
+        let held = Held::new(session.document().clone());
+        review.state(held.case(), &finding)
+    };
+    assert_eq!(state(&session, &review), State::Current);
+
+    // The Japanese statement changes: stale.
+    let at = view(session.document(), "ja");
+    session
+        .set_text(
+            &at,
+            "G1",
+            TextField::Statement,
+            "ブレーキは十分に安全である。",
+            "ja",
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(
+        state(&session, &review),
+        State::Stale(vec![Change::Statement])
+    );
+    // Undone: current again.
+    assert!(session.undo().is_some());
+    assert_eq!(state(&session, &review), State::Current);
+
+    // The identifier changes.
+    let at = view(session.document(), "en");
+    session
+        .set_text(&at, "G1", TextField::Identifier, "G1a", "en")
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(
+        state(&session, &review),
+        State::Stale(vec![Change::Identifier])
+    );
+    assert!(session.undo().is_some());
+
+    // Removed: orphaned; undone: current.
+    let at = view(session.document(), "en");
+    session
+        .remove(&at, "G1")
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(state(&session, &review), State::Orphaned);
+    assert!(session.undo().is_some());
+    assert_eq!(state(&session, &review), State::Current);
+}
+
+#[test]
+fn fi4_another_role_is_stale_and_still_applies_takes_the_node_as_it_is() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let claim = guidelines_of("claim_review", Some(0));
+    // A guideline of evidence only, so that it is not a claim's.
+    let evidence: Vec<String> = guidelines_of("evidence_review", None)
+        .into_iter()
+        .filter(|id| !guidelines_of("claim_review", None).contains(id))
+        .collect();
+    file(&mut review, &held, "Sn1", &evidence[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    file(&mut review, &held, "G2", &claim[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+
+    // Sn1 becomes a claim, and G2's statement changes.
+    let changed = Held::new(parse(
+        &CASE
+            .replace(
+                r#"xmi:type="sacm:ArtifactReference" xmi:id="Sn1""#,
+                r#"xmi:type="sacm:Claim" xmi:id="Sn1""#,
+            )
+            .replace(
+                r#"xmi:type="sacm:AssertedEvidence" xmi:id="E1""#,
+                r#"xmi:type="sacm:AssertedInference" xmi:id="E1""#,
+            )
+            .replace(
+                "Loss of braking is mitigated.",
+                "Loss of braking is detected.",
+            ),
+    ));
+    let sn1 = review
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    assert_eq!(
+        review.state(changed.case(), &sn1),
+        State::Stale(vec![Change::Role])
+    );
+    // Its guidelines are not a claim's: it cannot be said to still apply.
+    assert_eq!(
+        refused(review.confirm(changed.case(), "F1").cloned()).0,
+        "AF-REVIEW-005"
+    );
+
+    let g2 = review
+        .finding("F2")
+        .cloned()
+        .unwrap_or_else(|| panic!("F2"));
+    assert_eq!(
+        review.state(changed.case(), &g2),
+        State::Stale(vec![Change::Statement])
+    );
+    let revision = review.revision();
+    let confirmed = review
+        .confirm(changed.case(), "F2")
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.state(changed.case(), &confirmed), State::Current);
+    assert_eq!(
+        confirmed.filed_against.statement[0].text,
+        "Loss of braking is detected."
+    );
+    assert_eq!(review.revision(), revision + 1);
+}
+
+#[test]
+fn fi4_a_guideline_this_catalogue_does_not_publish_is_stale_naming_its_replacement() {
+    // A finding restored from a copy another build wrote, citing a guideline
+    // this catalogue has retired.
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let pass = guidelines_of("claim_review", Some(0));
+    file(&mut review, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let retired = &catalogue().retired_guidelines[0];
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let json = json.replace(&format!("\"{}\"", pass[0]), &format!("\"{}\"", retired.id));
+    let restored: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let finding = restored
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    assert_eq!(
+        restored.state(held.case(), &finding),
+        State::Stale(vec![Change::Guideline {
+            id: retired.id.clone(),
+            replaced_by: retired.replaced_by.clone(),
+        }])
+    );
+}
+
+#[test]
+fn resolve_reopen_and_remove_and_ids_are_never_given_twice() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let pass = guidelines_of("claim_review", Some(0));
+    for _ in 0..2 {
+        file(&mut review, &held, "G1", &pass[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    let resolved = review
+        .resolve("F1", Some("Bo"), Some("Reworded."), 3000.0)
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        resolved.status,
+        Status::Resolved {
+            at: 3000.0,
+            by: Some("Bo".to_owned()),
+            note: Some("Reworded.".to_owned())
+        }
+    );
+    let revision = review.revision();
+    assert_eq!(
+        review.reopen("F1").map(|finding| finding.status.clone()),
+        Ok(Status::Open)
+    );
+    assert_eq!(review.revision(), revision + 1);
+    // Reopening an open finding changes nothing.
+    assert!(review.reopen("F1").is_ok());
+    assert_eq!(review.revision(), revision + 1);
+
+    assert_eq!(
+        review.remove("F2").map(|finding| finding.id),
+        Ok("F2".to_owned())
+    );
+    assert_eq!(refused(review.remove("F2")).0, "AF-REVIEW-009");
+    let next = file(&mut review, &held, "G1", &pass[..1]).map(|finding| finding.id);
+    assert_eq!(next, Ok("F3".to_owned()));
+
+    // Kept and read back (the recovery copy, FI12): the next id goes on.
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let mut restored: Review =
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(restored.findings(), review.findings());
+    let next = file(&mut restored, &held, "G1", &pass[..1]).map(|finding| finding.id);
+    assert_eq!(next, Ok("F4".to_owned()));
+}

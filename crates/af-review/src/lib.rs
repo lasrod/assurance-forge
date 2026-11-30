@@ -1,0 +1,523 @@
+//! Review findings (milestone 4, step 1; `docs/roadmap/milestone-4-findings.md`).
+//!
+//! A [`Finding`] names one node of the case and cites one or more guidelines
+//! of that node's SCCG review profile, all from one pass where the profile
+//! has passes (FI1, FI2). It says what is wrong and, if the reviewer wants,
+//! how to repair it. Filing and editing are checked against the catalogue
+//! and the node (FI3, RA4), and each refusal is a code. A finding is open
+//! until it is resolved.
+//!
+//! A [`Review`] holds the findings of one open case. They are not part of
+//! the SACM document: a change to them has a revision of its own and is not
+//! in the document's undo history (FI6). Whether a finding is current, stale
+//! or orphaned is worked out from the case as it is ([`Review::state`],
+//! FI4), never stored, so undoing a change to its node makes it current
+//! again.
+//!
+//! It does no I/O and has no clock: every time is given by the caller, in
+//! milliseconds since 1970.
+
+use std::collections::BTreeSet;
+
+use af_gsn::view::{Node, View};
+use af_sccg::catalogue::Profile;
+use af_sccg::{Catalogue, profile_of, role};
+use sacm::model::Document;
+use serde::{Deserialize, Serialize};
+
+/// No node with this id in the case.
+pub const NODE_UNKNOWN: &str = "AF-REVIEW-001";
+/// The node has no SCCG profile (SG3).
+pub const NO_PROFILE: &str = "AF-REVIEW-002";
+/// A guideline id the catalogue does not publish.
+pub const GUIDELINE_UNKNOWN: &str = "AF-REVIEW-003";
+/// A retired guideline; its replacements follow it in the arguments.
+pub const GUIDELINE_RETIRED: &str = "AF-REVIEW-004";
+/// A guideline not in the node's profile.
+pub const GUIDELINE_NOT_IN_PROFILE: &str = "AF-REVIEW-005";
+/// Guidelines of more than one pass, in a profile that has passes.
+pub const PASSES_MIXED: &str = "AF-REVIEW-006";
+/// No guideline.
+pub const NO_GUIDELINE: &str = "AF-REVIEW-007";
+/// The problem is blank.
+pub const NO_PROBLEM: &str = "AF-REVIEW-008";
+/// No finding with this id.
+pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
+
+/// Why a filing or a change was not made: a code, and what it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub code: &'static str,
+    pub arguments: Vec<String>,
+}
+
+impl Refusal {
+    fn new(code: &'static str, arguments: Vec<String>) -> Self {
+        Self { code, arguments }
+    }
+}
+
+/// The case a finding is about: the document, its view (of the whole case)
+/// and the catalogue.
+#[derive(Clone, Copy)]
+pub struct Case<'a> {
+    pub document: &'a Document,
+    pub view: &'a View,
+    pub catalogue: &'a Catalogue,
+}
+
+impl<'a> Case<'a> {
+    fn node(&self, id: &str) -> Option<&'a Node> {
+        self.view.nodes.iter().find(|node| node.id == id)
+    }
+}
+
+/// A text in one language, as the file holds it (`lang` is `None` for a
+/// text the file gave no language).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Text {
+    pub lang: Option<String>,
+    pub text: String,
+}
+
+/// The node as it was when a finding was filed (FI1): what tells whether it
+/// has changed since (FI4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FiledAgainst {
+    /// Its SCCG element role, as the catalogue writes it.
+    pub role: String,
+    pub identifier: String,
+    /// Its statement, in each language the file holds.
+    pub statement: Vec<Text>,
+}
+
+impl FiledAgainst {
+    /// `node` as it is in `case`, if it has a role.
+    fn read(case: Case<'_>, node: &Node) -> Option<Self> {
+        let role = role(case.view, node)?;
+        Some(Self {
+            role: role.as_str().to_owned(),
+            identifier: node.identifier.clone(),
+            statement: statement(case.document, &node.id),
+        })
+    }
+}
+
+/// The node's own statement, in every language: the first description's
+/// values, an expression read as its value. A term context with no
+/// statement of its own has none here; its term's definition is the
+/// glossary's, not the node's.
+fn statement(document: &Document, id: &str) -> Vec<Text> {
+    let Some(content) = document
+        .get(id)
+        .and_then(|element| element.descriptions().next())
+        .and_then(|description| description.content())
+    else {
+        return Vec::new();
+    };
+    content
+        .values()
+        .iter()
+        .filter_map(|value| {
+            af_terms::text::value_text(document, value).map(|text| Text {
+                lang: value.lang().map(str::to_owned),
+                text: text.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Whether a finding is open.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum Status {
+    Open,
+    /// Resolved at `at`, by `by`, with an optional note of how.
+    Resolved {
+        at: f64,
+        by: Option<String>,
+        note: Option<String>,
+    },
+}
+
+/// A finding (FI1).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    /// `F1`, `F2`, …: never reused in a review.
+    pub id: String,
+    /// The node's SACM id.
+    pub node: String,
+    /// The guideline ids cited, in the profile's order.
+    pub guidelines: Vec<String>,
+    /// The pass of the profile that carries them; `None` where the profile
+    /// has no passes.
+    pub pass: Option<String>,
+    /// What is wrong, as the reviewer wrote it.
+    pub problem: String,
+    /// How to repair it, if the reviewer said.
+    pub repair: Option<String>,
+    /// Who filed it, if they gave a name.
+    pub reviewer: Option<String>,
+    pub filed_at: f64,
+    pub edited_at: Option<f64>,
+    /// The catalogue's version the guidelines are cited from.
+    pub sccg_version: String,
+    pub filed_against: FiledAgainst,
+    #[serde(flatten)]
+    pub status: Status,
+}
+
+/// What a finding says: the guidelines it cites, its problem and repair.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Content {
+    pub guidelines: Vec<String>,
+    pub problem: String,
+    pub repair: Option<String>,
+}
+
+/// Why a finding is stale (FI4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// The node's role is another: it is reviewed under another profile.
+    Role,
+    /// Its identifier is another.
+    Identifier,
+    /// Its statement is another, in some language.
+    Statement,
+    /// The catalogue does not publish a guideline it cites; for a retired
+    /// one, what replaced it.
+    Guideline {
+        id: String,
+        replaced_by: Vec<String>,
+    },
+}
+
+/// A finding against the case as it is (FI4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+    Current,
+    /// Its node has changed since it was filed, or its catalogue has: each
+    /// change, in the order of [`Change`].
+    Stale(Vec<Change>),
+    /// Its node is not in the case.
+    Orphaned,
+}
+
+/// The findings of one open case, and the revision of the review.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    findings: Vec<Finding>,
+    /// The number of the last id given: the next is one more, so an id is
+    /// never given twice, also after a review is restored.
+    last: u32,
+    #[serde(skip)]
+    revision: u32,
+}
+
+impl Review {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The findings, in the order they were filed.
+    pub fn findings(&self) -> &[Finding] {
+        &self.findings
+    }
+
+    /// The finding `id`.
+    pub fn finding(&self, id: &str) -> Option<&Finding> {
+        self.findings.iter().find(|finding| finding.id == id)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.findings.is_empty()
+    }
+
+    /// Goes up with every change to the findings, and only then.
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    /// Files a finding on `node` (FI3): checked against the catalogue and
+    /// the node's profile, refused with a code if it does not pass.
+    pub fn file(
+        &mut self,
+        case: Case<'_>,
+        node: &str,
+        content: Content,
+        reviewer: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        let at_node = case
+            .node(node)
+            .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
+        let filed_against = FiledAgainst::read(case, at_node)
+            .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
+        let (guidelines, pass) = checked(case, at_node, &content.guidelines)?;
+        let problem = problem(&content.problem)?;
+        let id = self.last.saturating_add(1);
+        self.last = id;
+        self.findings.push(Finding {
+            id: format!("F{id}"),
+            node: node.to_owned(),
+            guidelines,
+            pass,
+            problem,
+            repair: text(content.repair.as_deref()),
+            reviewer: text(reviewer),
+            filed_at: at,
+            edited_at: None,
+            sccg_version: case.catalogue.sccg_version.clone(),
+            filed_against,
+            status: Status::Open,
+        });
+        self.revision += 1;
+        Ok(self.findings.last().unwrap_or_else(|| unreachable!()))
+    }
+
+    /// Changes what finding `id` says (FI3). New guidelines are checked
+    /// against its node as it is now, so they cannot be changed while the
+    /// node is gone; a change of the texts alone is always accepted, so the
+    /// words of a stale or orphaned finding can be corrected. The node it
+    /// was filed against is kept.
+    pub fn edit(
+        &mut self,
+        case: Case<'_>,
+        id: &str,
+        content: Content,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        let index = self.index(id)?;
+        let finding = &self.findings[index];
+        let cited: BTreeSet<&str> = finding.guidelines.iter().map(String::as_str).collect();
+        let asked: BTreeSet<&str> = content.guidelines.iter().map(String::as_str).collect();
+        let (guidelines, pass) = if asked == cited {
+            (finding.guidelines.clone(), finding.pass.clone())
+        } else {
+            let at_node = case
+                .node(&finding.node)
+                .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![finding.node.clone()]))?;
+            if role(case.view, at_node).is_none() {
+                return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
+            }
+            checked(case, at_node, &content.guidelines)?
+        };
+        let problem = problem(&content.problem)?;
+        let repair = text(content.repair.as_deref());
+        let finding = &mut self.findings[index];
+        if finding.guidelines == guidelines
+            && finding.problem == problem
+            && finding.repair == repair
+        {
+            return Ok(&self.findings[index]);
+        }
+        finding.guidelines = guidelines;
+        finding.pass = pass;
+        finding.problem = problem;
+        finding.repair = repair;
+        finding.edited_at = Some(at);
+        self.revision += 1;
+        Ok(&self.findings[index])
+    }
+
+    /// Resolves finding `id`, by `by`, with an optional note of how. A
+    /// resolved finding is resolved again with the new note.
+    pub fn resolve(
+        &mut self,
+        id: &str,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        let index = self.index(id)?;
+        self.findings[index].status = Status::Resolved {
+            at,
+            by: text(by),
+            note: text(note),
+        };
+        self.revision += 1;
+        Ok(&self.findings[index])
+    }
+
+    /// Opens finding `id` again.
+    pub fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
+        let index = self.index(id)?;
+        if self.findings[index].status != Status::Open {
+            self.findings[index].status = Status::Open;
+            self.revision += 1;
+        }
+        Ok(&self.findings[index])
+    }
+
+    /// The reviewer says finding `id` still applies to its node as it is
+    /// now (FI4): it is filed against the node's present text and role. Its
+    /// guidelines are checked against that role's profile, so a finding
+    /// whose node now has another profile is refused, and must be edited or
+    /// resolved instead.
+    pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
+        let index = self.index(id)?;
+        let node = self.findings[index].node.clone();
+        let at_node = case
+            .node(&node)
+            .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.clone()]))?;
+        let filed_against = FiledAgainst::read(case, at_node)
+            .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.clone()]))?;
+        let (guidelines, pass) = checked(case, at_node, &self.findings[index].guidelines)?;
+        let finding = &mut self.findings[index];
+        finding.filed_against = filed_against;
+        finding.guidelines = guidelines;
+        finding.pass = pass;
+        finding.sccg_version = case.catalogue.sccg_version.clone();
+        self.revision += 1;
+        Ok(&self.findings[index])
+    }
+
+    /// Removes finding `id`: one filed by mistake. Its id is not given again.
+    pub fn remove(&mut self, id: &str) -> Result<Finding, Refusal> {
+        let index = self.index(id)?;
+        self.revision += 1;
+        Ok(self.findings.remove(index))
+    }
+
+    /// Finding `id` against the case as it is (FI4).
+    pub fn state(&self, case: Case<'_>, finding: &Finding) -> State {
+        let Some(node) = case.node(&finding.node) else {
+            return State::Orphaned;
+        };
+        let mut changes = Vec::new();
+        let now = FiledAgainst::read(case, node);
+        let then = &finding.filed_against;
+        if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
+            changes.push(Change::Role);
+        }
+        if node.identifier != then.identifier {
+            changes.push(Change::Identifier);
+        }
+        if statement(case.document, &node.id) != then.statement {
+            changes.push(Change::Statement);
+        }
+        for id in &finding.guidelines {
+            if case
+                .catalogue
+                .guidelines
+                .iter()
+                .any(|guideline| guideline.id == *id)
+            {
+                continue;
+            }
+            let replaced_by = case
+                .catalogue
+                .retired_guidelines
+                .iter()
+                .find(|retired| retired.id == *id)
+                .map(|retired| retired.replaced_by.clone())
+                .unwrap_or_default();
+            changes.push(Change::Guideline {
+                id: id.clone(),
+                replaced_by,
+            });
+        }
+        if changes.is_empty() {
+            State::Current
+        } else {
+            State::Stale(changes)
+        }
+    }
+
+    fn index(&self, id: &str) -> Result<usize, Refusal> {
+        self.findings
+            .iter()
+            .position(|finding| finding.id == id)
+            .ok_or_else(|| Refusal::new(FINDING_UNKNOWN, vec![id.to_owned()]))
+    }
+}
+
+/// The guidelines `asked`, checked for `node` (FI2, FI3), in its profile's
+/// order with each once, and the pass that carries them.
+fn checked(
+    case: Case<'_>,
+    node: &Node,
+    asked: &[String],
+) -> Result<(Vec<String>, Option<String>), Refusal> {
+    let profile = role(case.view, node)
+        .and_then(|role| profile_of(case.catalogue, role))
+        .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.id.clone()]))?;
+    if asked.is_empty() {
+        return Err(Refusal::new(NO_GUIDELINE, Vec::new()));
+    }
+    for id in asked {
+        if let Some(retired) = case
+            .catalogue
+            .retired_guidelines
+            .iter()
+            .find(|retired| retired.id == *id)
+        {
+            let mut arguments = vec![id.clone()];
+            arguments.extend(retired.replaced_by.iter().cloned());
+            return Err(Refusal::new(GUIDELINE_RETIRED, arguments));
+        }
+        if !case
+            .catalogue
+            .guidelines
+            .iter()
+            .any(|guideline| guideline.id == *id)
+        {
+            return Err(Refusal::new(GUIDELINE_UNKNOWN, vec![id.clone()]));
+        }
+        if !profile.guideline_ids.contains(id) {
+            return Err(Refusal::new(
+                GUIDELINE_NOT_IN_PROFILE,
+                vec![id.clone(), profile.id.clone()],
+            ));
+        }
+    }
+    let guidelines: Vec<String> = profile
+        .guideline_ids
+        .iter()
+        .filter(|id| asked.contains(id))
+        .cloned()
+        .collect();
+    Ok((guidelines.clone(), pass(profile, &guidelines)?))
+}
+
+/// The one pass of `profile` that carries every guideline of `guidelines`,
+/// or `None` where the profile has no passes.
+fn pass(profile: &Profile, guidelines: &[String]) -> Result<Option<String>, Refusal> {
+    if profile.review_passes.is_empty() {
+        return Ok(None);
+    }
+    let passes: BTreeSet<&str> = guidelines
+        .iter()
+        .filter_map(|id| {
+            profile
+                .review_passes
+                .iter()
+                .find(|pass| pass.guideline_ids.contains(id))
+                .map(|pass| pass.id.as_str())
+        })
+        .collect();
+    match passes.len() {
+        1 => Ok(passes.first().map(|pass| (*pass).to_owned())),
+        _ => Err(Refusal::new(
+            PASSES_MIXED,
+            passes.into_iter().map(str::to_owned).collect(),
+        )),
+    }
+}
+
+/// The problem as written, refused when blank.
+fn problem(text: &str) -> Result<String, Refusal> {
+    if text.trim().is_empty() {
+        Err(Refusal::new(NO_PROBLEM, Vec::new()))
+    } else {
+        Ok(text.to_owned())
+    }
+}
+
+/// An optional text: `None` when blank.
+fn text(text: Option<&str>) -> Option<String> {
+    text.filter(|text| !text.trim().is_empty())
+        .map(str::to_owned)
+}
