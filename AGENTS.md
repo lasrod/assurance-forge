@@ -69,7 +69,9 @@ workspace before pushing.
 - **Pure crates do no I/O.** Everything down to `af-api` must build for
   `wasm32-unknown-unknown`: no file system, network, threads or clock. Those come
   in through traits implemented by the shells.
-- **`af-review` and `af-ai` never depend on each other.**
+- **No AI provider, no API key.** The application reaches a model only
+  through the user's own agent over MCP; it calls no provider and stores no
+  key (`docs/roadmap/review-and-agents.md`, RA1).
 - **The core sends codes, not sentences.** Text for users is produced and
   translated in the frontend.
 - **Never invent a GSN to SACM mapping.** Mappings are recorded with their

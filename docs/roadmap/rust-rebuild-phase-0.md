@@ -52,7 +52,9 @@ How it works with files:
 - **Working state lives in a folder beside the file** (for example
   `brake-system.sacm.af/`): the AI working draft, review items, translation
   review state and the recovery copy. Deleting it loses working state, never
-  argument content.
+  argument content. *Superseded for reviews on 30 November 2026: findings and
+  proposals live in the session and are saved as a review report
+  ([review-and-agents.md](review-and-agents.md), RA6).*
 
 ## Lessons from the C++ architecture
 
@@ -116,7 +118,9 @@ mutations and the origin (user, AI review or MCP session).
 - Undo starts as document snapshots behind a small interface, until libSACM
   settles its own mechanism.
 - A working draft is a second session with its own SACM document. Accepting it
-  is one ordinary, undoable change.
+  is one ordinary, undoable change. *Superseded on 30 November 2026: a
+  proposal is a group of commands in the session, accepted as one undo step
+  ([review-and-agents.md](review-and-agents.md), RA5).*
 - The tool keeps the stream in memory. It is a public interface of the core, so
   anything built on the core can subscribe to it.
 
@@ -133,10 +137,10 @@ mutations and the origin (user, AI review or MCP session).
 | `af-registers` | Evidence and CSE registers |
 | `af-terminology` | Terminology assist and term usage |
 | `af-review` | Review methods: scope, prompt and result contracts, result validation |
-| `af-ai` | Provider profiles and inference; knows nothing about SACM or GSN |
+| `af-ai` | Provider profiles and inference; knows nothing about SACM or GSN. *Not planned since 30 November 2026: the application calls no provider ([review-and-agents.md](review-and-agents.md), RA1)* |
 | `af-agent` | Operations an external agent may request |
 | `af-api` | The frontend contract: commands, queries, views |
-| `af-desktop` | Tauri shell: files, dialogs, secret storage, HTTP, local bridge |
+| `af-desktop` | Tauri shell: files, dialogs, secret storage, HTTP, local bridge. *Secret storage and HTTP are not planned since 30 November 2026 (RA1)* |
 | `af-mcp` | MCP server executable |
 | `af-wasm` | Browser wrapper around `af-api` |
 | `ui/` | React and DATUM frontend |
@@ -146,7 +150,8 @@ Rules, each checked in CI:
 - Every crate down to `af-api` is pure: no file system, network, threads or
   clock. Those arrive through traits the shells implement. These crates are
   built for WebAssembly on every pull request.
-- `af-review` and `af-ai` never depend on each other.
+- `af-review` and `af-ai` never depend on each other. *(`af-ai` is not planned
+  since 30 November 2026, RA1.)*
 - Only `af-desktop`, `af-mcp` and `af-wasm` touch the outside world.
 - A crate exists when it can be built and tested without the rest. `af-gsn` is
   kept clean enough to publish separately later.
@@ -224,8 +229,8 @@ work that exists by then.
 | **1. View** | Open a SACM file, see the GSN diagram with automatic layout, browse the tree and packages, read element details, see well-formedness and cycle problems, export SVG. English and Japanese, dark and light. | What exists now |
 | **2. Edit** | Create, change and delete elements and relationships, with menus that offer only valid edits. Undo, explicit save, recovery copy. Assurance claim points, challenges, defect repair, dual-language content. | Delete operations |
 | **3. Registers and guidance** | Evidence and CSE registers, per-case terminology with term detection, the SCCG guideline catalogue, the full problem list. | Artifact and Terminology models |
-| **4. AI review** | Provider profiles with keys in the system secret store, SCCG review, suggested changes in a working draft, accept and reject, consensus review. | Serialisable operations helps |
-| **5. External agents** | The MCP server: read a case, propose changes into the draft, SCCG guidance and checks, consent and session binding to the open file. | Nothing new |
+| **4. Review** | Review a node against its SCCG profile, findings citing guidelines, proposed changes previewed and accepted or rejected, review reports beside the case ([plan](review-and-agents.md)). | Serialisable operations helps |
+| **5. Agents over MCP** | The user's own AI agent reviews and proposes over MCP, live in the desktop and the web application or on a file; no API key in the application ([plan](review-and-agents.md)). | Nothing new |
 
 Some capabilities change shape instead of being ported:
 
