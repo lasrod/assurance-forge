@@ -1,4 +1,4 @@
-//! SCCG 0.10.0's pre-checks (SG6, SG7; V15 to V19 of the mapping record)
+//! SCCG 0.11.0's pre-checks (SG6, SG7; V15 to V19 of the mapping record)
 //! against `testdata/sacm/prechecks.sacm.xmi`: each fires where its
 //! `fires_when` says, and stays silent where it does not.
 

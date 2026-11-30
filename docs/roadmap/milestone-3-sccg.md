@@ -13,7 +13,7 @@ catalogue they read.
 
 ## The outcome
 
-The application carries SCCG 0.10.0, read from the catalogue's one published
+The application carries SCCG 0.11.0, read from the catalogue's one published
 file. A **Guidelines** tab of the bottom dock browses its 45 guidelines by
 category and by element role, each with its rule, rationale, review prompts,
 examples, repair and the guidelines it is told apart from. Element Properties
@@ -30,8 +30,8 @@ guideline ids.
 
 ### Done when
 
-1. The catalogue is SCCG 0.10.0 (`schema_version` 3.1.0), read from
-   `dist/sccg.full.json` of the submodule pinned to the tag `0.10.0`, and a
+1. The catalogue is SCCG 0.11.0 (`schema_version` 3.1.0), read from
+   `dist/sccg.full.json` of the submodule pinned to its release, and a
    catalogue of another contract major is refused.
 2. The Guidelines tab lists every published guideline by category and by
    element role; choosing one shows all it says; a retired guideline is not
@@ -82,13 +82,13 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 
 | | Decision | Why |
 |---|---|---|
-| SG1 | The submodule moves to the tag `0.10.0` (97bd90b), made on 30 November 2026 | Decided by the user on 30 November 2026: 0.11.0 will not come as expected. A tag is what a review record can cite |
+| SG1 | The submodule moves to the tag `0.10.0` (97bd90b), made on 30 November 2026; then to 0.11.0 (6309510), released the same day, which narrows AR.2's pre-check to sub-claims as V15 already read it. Its contract is 3.1.0 still | Decided by the user on 30 November 2026. A tag is what a review record can cite |
 | SG2 | `af-sccg` builds the catalogue in, from the submodule's `dist/sccg.full.json`, at compile time. It reads it once and refuses a contract major other than 3, and what the C++ loader refused: a profile without exactly one `selected_element` package, passes that do not partition their profile, a `review_pass_instruction` without `{question}` once, no `retired_guidelines`, a guideline both retired and published, a retirement or a `distinguish_from` naming an unknown id. A refusal fails the build's tests, not a user's session | A pure crate does no I/O; built in, it works offline in both shells. 232 KB. The C++ application's release packages once shipped without the catalogue; built in, they cannot |
 | SG3 | A node's role is read from the view by SCCG's own table: its kind, and for a counter goal (a Goal drawn with a challenge line from it) `challenge`. Counter evidence (a Solution that challenges) keeps `evidence`, whose packages it fills; SCCG lists only the counter claim as a challenge. An undeveloped node keeps its role. A neutral node, a citation, and a node of another package drawn in this one have no role here, and no profile: they are reviewed where they belong | One mapping, the catalogue's, as SCCG asks; the view already says what a node is (R1 to R16). The roles of counter evidence and of nodes drawn elsewhere are our reading, recorded in the mapping record |
 | SG4 | The Guidelines tab: a tab of the bottom dock, a tree of the guidelines by category or by element role, and the chosen guideline's detail beside it; `distinguish_from` and `replaced_by` are links | Decided by the user on 30 November 2026. As the Glossary tab (M4) |
 | SG5 | Element Properties gains a section for the selected node: its role, its profile, the profile's guidelines (each opening in the Guidelines tab), and the pre-check candidates for it | Decided by the user on 30 November 2026. The reader of a node asks what it is reviewed against |
 | SG6 | The pre-checks are a problem source of their own, **Guidelines**: information, never marked on the diagram, filterable as the others (PL8). Each is worded as a candidate with its guideline id and carries its `interpretation` | Decided by the user on 30 November 2026. SCCG: a candidate, not a finding; they work without any model |
-| SG7 | A pre-check runs only on data the mapping record gives a carrier for. One whose fields have none is not run, and says so where the checks are listed (not reported as passing). All five run in 0.10.0 (V15 to V19): `check-explicit-strategy` on sub-claims only, pending SCCG issue #26; `check-evidence-control-attributes` on location, an `Artifact`'s version and date, and the text, owner and status having no carrier (decided by the user on 30 November 2026) | SCCG: `not_implemented` is never a finding. The mapping record says which SACM data each field is read from, as for every other reading |
+| SG7 | A pre-check runs only on data the mapping record gives a carrier for. One whose fields have none is not run, and says so where the checks are listed (not reported as passing). All five run (V15 to V19): `check-explicit-strategy` on sub-claims only, as 0.11.0 publishes it; `check-evidence-control-attributes` on location, an `Artifact`'s version and date, and the text, owner and status having no carrier (decided by the user on 30 November 2026) | SCCG: `not_implemented` is never a finding. The mapping record says which SACM data each field is read from, as for every other reading |
 | SG8 | The catalogue's content is shown in English, as published; the tab's labels are translated | SCCG publishes English only; a translation of our own would be a second catalogue |
 | SG9 | The attribution is the catalogue's `document` block, shown in the Guidelines tab's footer with the licence link, and recorded in the repository's third-party notices | CC BY 4.0's condition, and what the tool contract asks. The application has no About box yet; when it has, the attribution goes there too |
 
@@ -104,7 +104,7 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 
 ## The goals
 
-- [x] **G1.** The catalogue (SG1 to SG3): the submodule at `0.10.0`,
+- [x] **G1.** The catalogue (SG1 to SG3): the submodule at its release,
       `af-sccg` with its refusals tested against altered copies of the file,
       the role of each node kind, and `Core::guidelines` through both shells.
       CI checks the submodule out.

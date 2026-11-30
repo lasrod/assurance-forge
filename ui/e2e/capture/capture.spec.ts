@@ -285,7 +285,7 @@ test('14 the SCCG guidelines', async ({ page }) => {
   await tallerDock(page);
   const tree = page.getByRole('tree', { name: 'Guidelines' });
   await tree.getByRole('treeitem', { name: /^RD\.2 / }).click();
-  await shot(page, 'app-14a-guidelines', 'The Guidelines tab: SCCG 0.10.0 by category, RD.2 chosen and shown whole, with the guideline it is told apart from.');
+  await shot(page, 'app-14a-guidelines', 'The Guidelines tab: SCCG 0.11.0 by category, RD.2 chosen and shown whole, with the guideline it is told apart from.');
   await page.getByRole('radio', { name: 'By element role' }).click();
   await shot(page, 'app-14b-guidelines-by-role', 'The same by element role: RD.2 under the claim role, still chosen.');
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /SubClaim_Architecture/ }).click();

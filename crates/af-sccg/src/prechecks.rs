@@ -1,4 +1,4 @@
-//! SCCG 0.10.0's deterministic pre-checks (milestone 3, step 5, G4; SG6,
+//! SCCG 0.11.0's deterministic pre-checks (milestone 3, step 5, G4; SG6,
 //! SG7; V15 to V19 of the mapping record). Each result is a candidate, not a
 //! finding: the catalogue's `interpretation` goes with it. Each check answers
 //! its `fires_when`, on the data the mapping record gives a carrier for, and
@@ -116,7 +116,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
 
 /// AR.2 (V15): a `SupportedBy` line from the claim reaches a claim, with no
 /// Strategy between. A claim supported directly by evidence does not
-/// fire (SCCG issue #26).
+/// fire, as SCCG 0.11.0's `fires_when` says.
 fn supported_by_claim(view: &View, node: &Node) -> bool {
     view.edges.iter().any(|edge| {
         edge.kind == EdgeKind::SupportedBy

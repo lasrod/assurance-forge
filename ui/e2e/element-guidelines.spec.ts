@@ -28,7 +28,7 @@ test('a claim: its role, its profile, and its guidelines in the profile’s four
   await expect(page.getByTestId('element-sccg-pass')).toHaveCount(4);
   await expect(page.getByTestId('element-sccg-pass').first()).toContainText('Wording');
   await expect(section(page).getByRole('button', { name: 'CL.1' })).toBeVisible();
-  await expect(section(page)).toContainText('SCCG 0.10.0');
+  await expect(section(page)).toContainText('SCCG 0.11.0');
 });
 
 test('a guideline opens in the Guidelines tab, shown whole', async ({ page }) => {
