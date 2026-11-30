@@ -12,7 +12,7 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// The versions this core writes and reads. A copy of a later one is set
 /// aside, not read wrongly (R7). Version 2 carries the review's findings
 /// (FI12 of `docs/roadmap/milestone-4-findings.md`), version 3 a review
-/// with proposals (PP11 of `milestone-4-proposals.md`); a copy is written
+/// with proposals (PP11 of `ARCHITECTURE.md`); a copy is written
 /// as the earliest version that holds it, so a build before what it holds
 /// reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;

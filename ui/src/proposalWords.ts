@@ -1,4 +1,4 @@
-// A proposal's changes in words (PP10 of docs/roadmap/milestone-4-proposals.md):
+// A proposal's changes in words (PP10 of ARCHITECTURE.md):
 // the core sends each command's name, the kind it adds, the text it sets and
 // the elements it names, in the order of the command's fields; the words are
 // made here. A node is named by its identifier as the view draws it; one the

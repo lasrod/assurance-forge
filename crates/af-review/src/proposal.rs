@@ -1,4 +1,4 @@
-//! Review proposals (milestone 4, step 2; `docs/roadmap/milestone-4-proposals.md`).
+//! Review proposals (milestone 4, step 2; "Review proposals" in `ARCHITECTURE.md`).
 //!
 //! A [`Proposal`] is a list of the interface's own commands, each with the
 //! ids it created ([`af_session::Step`]), and the case it was made against

@@ -99,7 +99,8 @@ flowchart LR
     sccg --> gsn
     sccg --> terms
     sccg --> sacm
-    review[af-review<br/>findings and their checks] --> sccg
+    review[af-review<br/>findings, proposals] --> sccg
+    review --> session
     review --> gsn
     review --> terms
     review --> sacm
@@ -141,6 +142,7 @@ and does no I/O. The shells read files and fonts and hand in bytes.
 | The SACM `Document` | `af-session`, held by `af-api`'s `Core` | a file is opened or closed, and each accepted command. It is the only model |
 | Revision | `af-api` | each open, and each accepted command (undo and redo included) |
 | Undo and redo | `af-session`: a snapshot of the document per command | each accepted command |
+| The review: findings and proposals, with a revision of its own | `af-review`'s `Review`, held by `af-api`'s `Core` beside the document; never written into the file | each finding or proposal command, and each edit in the open proposal |
 | The proposal open, and the case's session put by while it is (PP3) | `af-api`'s `Open`: the proposal's session is the one every query and edit reaches; saving, the recovery copy and whether the case is saved reach the case's | a proposal started, opened, closed, accepted or removed |
 | Which state of the document is saved | `af-session`, named by the revision of the command that made it, so undo back to it is saved again | a file is opened, and each save the shell reports (`mark_saved`) |
 | The file Save writes, and a hash of what it held when read or written | `af-desktop` | a file is opened from a path, saved, or closed; none for a dropped file, whose Save is Save As… |
@@ -158,7 +160,7 @@ and does no I/O. The shells read files and fonts and hand in bytes.
 | The problem list | `af-api`, derived by `af-problems` once per revision; what libSACM reported reading the file is kept from the open | open, each command |
 | Recent files | desktop: paths in the configuration directory (`af-desktop/src/recent.rs`); browser: copies in IndexedDB (`ui/src/core/webRecent.ts`) | each open |
 | The base: a SHA-256 of what the file held when opened or last saved | `af-api`'s `Core` | open, and each save the shell reports |
-| The recovery copy (an envelope the core makes and reads) | desktop: `<file name>.af/recovery.json` beside the file (`af-desktop/src/recovery.rs`); browser: IndexedDB, by file name (`ui/src/core/webRecovery.ts`) | about a second after each change not saved (the page's timer, `useDocument.ts`); removed on save, undo to the saved state, and a close the user chose |
+| The recovery copy (an envelope the core makes and reads) | desktop: `<file name>.af/recovery.json` beside the file (`af-desktop/src/recovery.rs`); browser: IndexedDB, by file name (`ui/src/core/webRecovery.ts`) | about a second after each change not saved and each change to the review (the page's timer, `useDocument.ts`; FI12, PP11); removed when nothing is unsaved and the review is empty, and on a close the user chose |
 | Theme and language | `ui/`; the language is sent to the core | the user |
 
 ### From a file to pixels
@@ -199,6 +201,56 @@ where it was.
 The interface never computes a position or a size of its own. To change how a
 diagram looks, change `af-layout`, and the canvas follows.
 
+### Review proposals
+
+Milestone 4, step 2 of the [plan for review and agents](docs/roadmap/review-and-agents.md),
+building on its RA5 to RA7 and on the findings of
+[step 1](docs/roadmap/milestone-4-findings.md) (FI1 to FI13). A reviewer shows
+the fix for a finding rather than only describing it: **Propose a change…**
+opens a proposal, and until it is closed the application shows and edits the
+case as the proposal leaves it. The case itself does not change until the
+proposal is accepted, as one undo step. The code cites these decisions by
+their numbers.
+
+| | Decision | Why |
+|---|---|---|
+| PP1 | A proposal holds an id the review gives (`P1`, `P2`, …, never reused); the finding it answers, if any; its commands in order, as `af-session` records them (every command but Undo, Redo, Restore and Accept), each with the ids it created; the case it was made against; who made it, and when it was made and last changed, by the frontend's clock; and its status: open, accepted (when, by whom, the case revision the accept made) or rejected (when, by whom, an optional note) | RA5. The commands are the change, in the vocabulary the interface and, in milestone 5, an agent use: one record whoever made it |
+| PP2 | A proposal is **current** while the case's document is equal to the one it was made against, and **stale** otherwise. This is worked out at each revision, not stored, so undoing the case back makes it current again, as FI4 does for findings. A proposal restored from a recovery copy that was stale then stays stale until made again (PP11) | A revision also counts undo and redo; the document's state is what matters, and `Document` equality is what libSACM gives |
+| PP3 | **Opening a proposal** gives the core a second `Session` over a copy of the case with the proposal's commands run again on it. While it is open, every query answers from that session and every edit, Undo and Redo goes into it; its history is unlimited, since the proposal is its commands. Each edit updates the proposal in the review. One revision counter runs over both sessions: the case's is moved forward to the core's when the proposal closes, so an answer for one is never taken for the other. Findings and their states are worked out against the case as shown. A stale proposal cannot be opened | The changed case is shown by the code that shows the case, so every panel is right without knowing proposals exist. The copy is the same type changed by the same commands: not a second model |
+| PP4 | **What changed** comes from the change records of the proposal's commands: what they created that the proposal still holds, what they changed that differs from the case (a text set and set back is not a change), and what they deleted that the case holds. `proposing` carries the nodes and lines added and changed, which the canvas marks, and the nodes removed, which the banner lists. The interface compares no documents | One comparison, from the core |
+| PP5 | **Accepting** is a command of the case, `Accept { proposal }`: the case's document is replaced by the proposal's, all or nothing, one step Undo takes back, as `Restore` is (R5). A stale proposal is refused, and so is one that changes nothing. The proposal is closed first; when it answers a finding, the dialog's **Resolve F1** is ticked and the finding is resolved with the note `Proposal P1 accepted`. Undo takes back the change to the case and leaves the review: the proposal stays accepted and the finding resolved | Decided by the user on 1 December 2026. RA5: one undo step. The review is not undone (FI6) |
+| PP6 | **Rejecting** keeps the proposal as rejected, with an optional note; it is not opened again, and its changes are read in its detail. **Remove** deletes an open or a rejected proposal, asking first. An accepted one is kept as the record of what changed the case | As a finding is open or resolved, with no state for "not applicable" |
+| PP7 | **Make again** runs a stale open proposal's commands on a copy of the case as it is now. An element an earlier command created may get another id this time; a later command naming it is given the new id, and nothing else in a command changes. If a command is refused, or creates a different number of elements while a later one names one of them, nothing changes and the refusal names the command's place and its own code. Otherwise the proposal is made against the case now, and is current. An accepted proposal is not made again | Never silently change an argument: a command is never adapted to make it apply. Without the ids it created, a command made again could change a node the case added since that got the same id |
+| PP8 | **While a proposal is open**, the banner shows its id, the finding it answers, how many changes it makes and the nodes it removes, with Accept…, Reject… and Close. Close keeps it, unless it was started in this opening and changes nothing. Opening or closing a file closes it first. Nothing else in the review changes meanwhile: findings are not filed, edited or resolved, and other proposals are not started, opened, accepted, rejected, made again or removed; removing the open one closes it first. **Save** writes the case, never the proposal, and the unsaved mark is the case's | Decided by the user on 1 December 2026. A finding filed on a node only the proposal has would name a node the case lacks |
+| PP9 | **Where proposals appear**: the Review tab's Findings and Proposals choice, each proposal a row with its status, the finding it answers, its first change in words and how many more, who made it and whether it is stale; its detail lists every change in words with Open, Accept…, Reject…, Make again and Remove. A finding's detail names the proposals that answer it. Element Properties lists the open proposals whose changes name the selected node or that answer one of its findings | Decided by the user on 1 December 2026. A finding and its answer side by side |
+| PP10 | A change in words is made by the interface (`ui/src/proposalWords.ts`) from what the core gives: each change's command, kind, field, the elements it names (an add its parent alone) as the case or the open proposal draws them, and the ids it created | The core sends codes, not sentences |
+| PP11 | **Keeping proposals** as findings are (FI11, FI12): the closing question counts findings and proposals; a recovery copy is kept while the document has unsaved changes or the review has findings or proposals. The envelope is version 1 with no review, 2 with findings alone and 3 with proposals, which an earlier build sets aside (R7). The open proposal is kept as it stands, and each proposal records whether it was current; one that was is current against the restored case, any other stale until made again | Decided by the user on 1 December 2026: one rule for the whole review |
+
+| Code | Refused when |
+|---|---|
+| AF-REVIEW-012 | No proposal has this id |
+| AF-REVIEW-013 | The proposal is stale (open, accept) |
+| AF-REVIEW-014 | Made again, a command was refused or created a different number of elements; its place and its own code are the arguments |
+| AF-REVIEW-015 | The proposal is accepted or rejected already (open, accept, reject) |
+| AF-REVIEW-016 | A proposal is open already (start, open, and accept, reject, Make again or remove of another), or none is (close) |
+| AF-REVIEW-017 | The proposal changes nothing (accept) |
+| AF-REVIEW-018 | Findings are not filed or changed while a proposal is open |
+
+Left out on purpose: proposals sent by an agent (milestone 5, which will use
+these commands); accepting part of a proposal (all or nothing; a change is
+taken out by opening the proposal and undoing it); two proposals open at
+once or one built on another (accepting one makes the others stale); merging
+a stale proposal with the case (Make again runs the commands, and refuses
+rather than guesses); a proposal answering several findings; and saving
+proposals, which waits for the review report (step 4, RA6).
+
+The C++ application's working draft (`cpp` branch, ADRs 0009, 0010 and 0016)
+first kept patch operations against a flat model and consulted the library
+only at accept, which let changes be staged that could never be accepted.
+Its second design, a SACM document edited with the library's own operations
+and accepted all or nothing, is what a proposal keeps, without its side file
+under `.af/drafts/`.
+
 ### How it is checked
 
 | What | Where | Runs in |
@@ -229,8 +281,12 @@ Solution's location is given, changed and cleared in Element Properties. The CSE
 register ([its plan](docs/roadmap/milestone-3-cse.md)), each pairing of evidence
 with a claim, is read by `af-registers` and listed, read-only, in the Claims and
 evidence tab, which a user turns on from the View menu. The SCCG catalogue is
-SCCG 0.11.0 ([its plan](docs/roadmap/milestone-3-sccg.md)), and review and
-agents over MCP follow ([their plan](docs/roadmap/review-and-agents.md)).
+SCCG 0.11.0 ([its plan](docs/roadmap/milestone-3-sccg.md)).
+
+Milestone 4, review ([its plan](docs/roadmap/review-and-agents.md)), has its
+first two steps built: findings ([their plan](docs/roadmap/milestone-4-findings.md))
+and proposals ([above](#review-proposals)). Review packets (step 3) and review
+reports (step 4) are next, and agents over MCP (milestone 5) after them.
 Nothing else in the planned shape below is started.
 
 Requirements editing places on the parts already built:
@@ -288,8 +344,7 @@ flowchart TD
 
 Planned additions to built crates: well-formedness checks in `af-gsn`; SVG
 export in `af-layout`; the change stream and the storage trait in
-`af-session`. Proposals in the session take the place of a working draft
-([plan](docs/roadmap/review-and-agents.md), RA5).
+`af-session`.
 
 A crate is added when it can be built and tested without the rest.
 
