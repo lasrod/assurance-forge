@@ -797,6 +797,11 @@ pub enum EditResult {
     /// A text was set to what it already was: the document, its revision and
     /// its history are as they were.
     Unchanged,
+    /// The document is as it was, and the review changed: a recovery copy of
+    /// the same document restored its findings alone (FI12). The review is
+    /// at `review_revision`.
+    #[serde(rename_all = "camelCase")]
+    Reviewed { review_revision: u32 },
 }
 
 /// What Edit ▸ Undo and Redo would do, at `revision`.

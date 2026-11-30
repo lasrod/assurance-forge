@@ -906,7 +906,7 @@ element: string | null,
 /**
  * The SACM ids the command created, changed and deleted.
  */
-created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, } | { "result": "unchanged" };
+created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, };
 
 export type History = { revision: number, canUndo: boolean, canRedo: boolean, 
 /**

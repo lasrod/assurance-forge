@@ -253,7 +253,10 @@ fn fi12_a_copy_is_kept_for_findings_alone_and_restores_them() {
     );
     let revision = again.revision();
     // The document is the file's: the findings come back alone.
-    assert_eq!(again.restore(copy.as_bytes()), EditResult::Unchanged);
+    assert_eq!(
+        again.restore(copy.as_bytes()),
+        EditResult::Reviewed { review_revision: 1 }
+    );
     assert_eq!(again.revision(), revision);
     let review = again.review().unwrap_or_else(|| panic!("open"));
     assert_eq!(review.revision, 1);

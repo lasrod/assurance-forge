@@ -484,6 +484,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       // A text set to what it was: nothing to show.
       if (result.result === 'unchanged') return 'unchanged';
+      // A recovery copy of the same document restored its findings alone
+      // (FI12): the problem list has them; the diagram is as it was.
+      if (result.result === 'reviewed') {
+        if (request === latest.current) {
+          readProblems(on, request);
+          if (said) setState(said);
+        }
+        return 'applied';
+      }
       const history = what === 'undo' || what === 'redo';
       if (result.result === 'refused') {
         // Edit ▸ Undo and Redo are greyed when there is nothing to do, so

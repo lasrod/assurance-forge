@@ -193,8 +193,6 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
     }
 }
 
-/// A problem of `af-problems`, with each element's identifier and kind when
-/// `view` draws it as a node.
 /// A finding of the review, with its state, in the contract's form.
 pub(crate) fn finding(
     finding: &af_review::Finding,
@@ -264,6 +262,8 @@ pub(crate) fn finding(
     }
 }
 
+/// A problem of `af-problems`, with each element's identifier and kind when
+/// `view` draws it as a node.
 pub(crate) fn problem(
     problem: af_problems::Problem,
     severity: crate::contract::ProblemSeverity,

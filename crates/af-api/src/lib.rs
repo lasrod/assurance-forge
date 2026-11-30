@@ -220,6 +220,14 @@ impl Core {
         Some((count(view.nodes.len()), count(view.edges.len())))
     }
 
+    /// Whether the open case's review has findings: what a recovery copy is
+    /// kept for, besides changes not saved (FI12).
+    pub fn has_findings(&self) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| !open.review.is_empty())
+    }
+
     /// The revision of what is open, or of the last refusal.
     pub fn revision(&self) -> u32 {
         self.revision
@@ -1217,10 +1225,10 @@ impl Core {
 
     /// Replaces the open document by the one the recovery copy `copy` kept,
     /// as one command that Edit ▸ Undo takes back (R5). `Unchanged` when it
-    /// is that document already. The findings it carries replace the
-    /// review's, outside that command (FI12): undoing it leaves them, and a
-    /// copy of the same document restores them alone, the review's revision
-    /// going up.
+    /// is that document already and the copy has no findings. The findings
+    /// it carries replace the review's, outside that command (FI12): undoing
+    /// it leaves them, and a copy of the same document restores them alone,
+    /// as `Reviewed`.
     pub fn restore(&mut self, copy: &[u8]) -> EditResult {
         let Some(open) = self.open.as_mut() else {
             return refused(RECOVER_NOTHING_OPEN);
@@ -1229,10 +1237,11 @@ impl Core {
             Ok(read) => read,
             Err(code) => return refused(code),
         };
-        if let Some(review) = envelope.review.clone() {
+        let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review);
             open.problems = None;
-        }
+            open.review.revision()
+        });
         match open.session.restore(document) {
             Some(record) => {
                 // The changes began from the copy's base, not from what the
@@ -1242,7 +1251,10 @@ impl Core {
                 open.base = envelope.base;
                 self.changed(&record, None)
             }
-            None => EditResult::Unchanged,
+            None => match reviewed {
+                Some(review_revision) => EditResult::Reviewed { review_revision },
+                None => EditResult::Unchanged,
+            },
         }
     }
 

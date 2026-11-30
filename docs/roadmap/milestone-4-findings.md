@@ -153,5 +153,6 @@ going stale when its node changes.
       finding on {node} in the Guidelines tab; browser tests in both languages.
 - [ ] **G4.** The Review tab and keeping findings (FI9, FI11): the tab, its
       toggles and detail, the reviewer's name, the closing question in both
-      shells, a recovery copy restored with its findings; browser tests, and
+      shells, the page asking for a copy after a change to the review (R2 as
+      FI12 amends it), a recovery copy restored with its findings; browser tests, and
       the desktop driven as an e2e run where the session allows.

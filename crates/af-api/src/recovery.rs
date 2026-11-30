@@ -108,9 +108,12 @@ mod tests {
         let envelope = Envelope::new("a.sacm", "sha256:00", 1.5e12, "<x/>".to_owned(), None);
         let json = envelope.to_json().unwrap_or_default();
         assert_eq!(Envelope::read(json.as_bytes()), Some(envelope));
-        let later = json.replace("\"version\":1", "\"version\":2");
+        let later = json.replace("\"version\":1", "\"version\":3");
         assert_ne!(later, json, "setup: the version is written");
         assert_eq!(Envelope::read(later.as_bytes()), None);
+        // Version 2 is the one that carries findings: one without is not it.
+        let without = json.replace("\"version\":1", "\"version\":2");
+        assert_eq!(Envelope::read(without.as_bytes()), None);
         let other = json.replace(FORMAT, "something-else");
         assert_eq!(Envelope::read(other.as_bytes()), None);
         assert_eq!(Envelope::read(b"not json"), None);

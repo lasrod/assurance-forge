@@ -456,12 +456,12 @@ impl Desktop {
     }
 
     /// The window has ended. Its copy goes when the user chose that: there
-    /// were no changes not saved, or the page asked and the user chose to
-    /// close (R3). A close the page did not ask about (it had stopped, so the
-    /// second close was not held) leaves the copy, as a crash does. No copy is
-    /// kept after.
+    /// were no changes not saved and no review findings, or the page asked
+    /// and the user chose to close (R3, FI12). A close the page did not ask
+    /// about (it had stopped, so the second close was not held) leaves the
+    /// copy, as a crash does. No copy is kept after.
     pub fn end(&mut self) {
-        if self.quit_chosen || !self.is_modified() {
+        if self.quit_chosen || (!self.is_modified() && !self.core.has_findings()) {
             self.give_up_recovery();
         }
         self.ended = true;
@@ -2282,6 +2282,37 @@ mod tests {
         assert!(copy.is_file());
         desktop.end();
         assert!(!copy.exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_window_that_ends_unasked_keeps_a_copy_held_for_findings() {
+        // FI12: no changes not saved, but the review has findings, which
+        // nothing else keeps.
+        let (directory, file) = scratch("recovery-findings");
+        let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+        let mut desktop = opened(&file);
+        let guideline = desktop
+            .core
+            .guidelines()
+            .and_then(|catalogue| {
+                catalogue
+                    .profiles
+                    .into_iter()
+                    .find(|profile| profile.id == "claim_review")
+            })
+            .and_then(|profile| profile.guideline_ids.into_iter().next())
+            .unwrap_or_else(|| panic!("setup: claim_review"));
+        assert!(matches!(
+            desktop
+                .core
+                .file_finding("cl_top", &[guideline], "Vague.", None, None, 0.0),
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+        assert!(!desktop.is_modified());
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        desktop.end();
+        assert!(copy.is_file(), "the findings' copy is kept");
         let _ = std::fs::remove_dir_all(&directory);
     }
 

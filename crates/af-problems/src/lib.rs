@@ -221,10 +221,6 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
     }
 }
 
-/// SCCG's pre-checks (SG6): information, each a candidate, by the check's
-/// id with the guideline it relates to as its requirement; the frontend
-/// words it, with the catalogue's interpretation. None when the catalogue
-/// built in is refused, which its tests do not let pass.
 /// An open finding on a node (FI10).
 pub const REVIEW_OPEN: &str = "AF-REVIEW-101";
 /// An open finding whose node, or catalogue, has changed since it was filed.
@@ -285,6 +281,10 @@ pub fn with_review(
     list
 }
 
+/// SCCG's pre-checks (SG6): information, each a candidate, by the check's
+/// id with the guideline it relates to as its requirement; the frontend
+/// words it, with the catalogue's interpretation. None when the catalogue
+/// built in is refused, which its tests do not let pass.
 fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
     let Ok(catalogue) = af_sccg::built_in() else {
         return Vec::new();

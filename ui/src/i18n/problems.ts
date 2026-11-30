@@ -180,6 +180,9 @@ export function wordProblem(problem: Problem, language: Language): string {
       text: String(argument('text') ?? ''),
       name: String(argument('name') ?? ''),
       count: String(problem.elements.length),
+      // A review finding (FI10): its id and its problem's first line.
+      finding: String(argument('finding') ?? ''),
+      problem: String(argument('problem') ?? ''),
     };
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.
