@@ -9,7 +9,7 @@ import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
-import { ProblemsPanel, sourceFilter } from './ProblemsPanel';
+import { ProblemsPanel, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
@@ -969,44 +969,38 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setGlossaryReveal({ term, focus: from.focus });
     workspace.current?.showView('glossary');
   };
-  // The nodes the diagram draws with an error or a warning, each with its
-  // worst: the first in the list, which is in order of severity (PL4).
+  // The nodes the diagram draws with an error or a warning the panel's
+  // filters show, each with its worst: the first in the list, which is in
+  // order of severity (PL4). A kind turned off takes its marks away.
   const listed = doc.problems;
   const problemMarks = useMemo(() => {
     const marks = new Map<string, ProblemMarkSeverity>();
     if (!listed || !diagram || listed.revision !== diagram.revision) return marks;
     const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
     for (const problem of listed.problems) {
-      if (problem.severity === 'info') continue;
+      if (problem.severity === 'info' || !shown(problem, problemFilters)) continue;
       for (const element of problem.elements) {
         if (drawn.has(element.id) && !marks.has(element.id)) marks.set(element.id, problem.severity);
       }
     }
     return marks;
-  }, [listed, diagram]);
-  /** The errors and warnings that name `node`, in list order, each with its place in the list. */
+  }, [listed, diagram, problemFilters]);
+  /** The errors and warnings the filters show that name `node`, in list order, each with its place in the list. */
   const problemsOf = (node: string) =>
     (listed?.problems ?? [])
       .map((problem, row) => ({ problem, row }))
-      .filter(({ problem }) => problem.severity !== 'info' && problem.elements.some((element) => element.id === node));
+      .filter(
+        ({ problem }) => problem.severity !== 'info' && shown(problem, problemFilters) && problem.elements.some((element) => element.id === node),
+      );
   const pointedProblems = problemPointed ? problemsOf(problemPointed.node) : [];
-  // A mark clicked (PL5): its node's worst problem chosen in the Problems
-  // panel, which opens, with the filters it needs turned on and the others
-  // left as they were.
+  // A mark clicked (PL5): its node's worst problem the filters show chosen
+  // in the Problems panel, which opens.
   const clickProblemMark = (node: string) => {
     const worst = problemsOf(node)[0];
     if (!listed || !worst) return;
-    const { problem, row } = worst;
-    const source = sourceFilter(problem.source);
-    if (problemFilters.severities.includes(problem.severity) || problemFilters.sources.includes(source)) {
-      filterProblems({
-        severities: problemFilters.severities.filter((severity) => severity !== problem.severity),
-        sources: problemFilters.sources.filter((each) => each !== source),
-      });
-    }
     setProblemPointed(null);
     setSelected(node);
-    setProblemReveal({ revision: listed.revision, row });
+    setProblemReveal({ revision: listed.revision, row: worst.row });
     workspace.current?.showView('problems');
   };
   // A problem chosen (PL13): one about a term or a Resource names nothing

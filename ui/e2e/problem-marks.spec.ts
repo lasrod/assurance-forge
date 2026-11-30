@@ -96,17 +96,34 @@ test('a click on a mark chooses its problem in the Problems panel, which opens, 
   await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_2');
 });
 
-test('a click on a mark turns on the filters its problem needs, and leaves the others', async ({ page }) => {
+test('the marks follow the filters: a kind turned off takes its marks away', async ({ page }) => {
   await opened(page);
   await page.getByTestId('problem-counts').getByRole('button').click();
+  const red = async (id: string) => {
+    const { r, g } = await colour(page, onFill(await markOf(page, id), 0));
+    return r - g;
+  };
+  const amber = async (id: string) => {
+    const { r, b } = await colour(page, onFill(await markOf(page, id), 4));
+    return r - b;
+  };
+  expect(await red('cl_sub_1')).toBeGreaterThan(60);
+  // Errors off: their marks go; the warning's stays.
   await toggle(page, 'Errors').click();
-  await toggle(page, 'Information').click();
-  await expect(list(page).getByRole('option')).toHaveCount(1);
-  const at = await markOf(page, 'cl_sub_1');
+  await expect.poll(() => red('cl_sub_1')).toBeLessThan(40);
+  await expect.poll(() => red('cl_assumption_1')).toBeLessThan(40);
+  expect(await amber('cl_sub_2')).toBeGreaterThan(60);
+  // A click on the mark left chooses its problem, which the list shows.
+  const at = await markOf(page, 'cl_sub_2');
   await page.mouse.click(at.x, at.y);
-  await expect(toggle(page, 'Errors')).toHaveAttribute('aria-pressed', 'true');
-  await expect(toggle(page, 'Information')).toHaveAttribute('aria-pressed', 'false');
-  await expect(list(page).getByRole('option', { selected: true })).toContainText('Goal cl_sub_1 is supported by Assumption cl_assumption_1');
+  await expect(list(page).getByRole('option', { selected: true })).toContainText('Goal cl_sub_2 is marked undeveloped');
+  await expect(toggle(page, 'Errors')).toHaveAttribute('aria-pressed', 'false');
+  // The source off: no mark at all; on again, they are back.
+  await toggle(page, 'Argument').click();
+  await expect.poll(() => amber('cl_sub_2')).toBeLessThan(40);
+  await page.getByTestId('problems-filtered').getByRole('button', { name: 'Show all' }).click();
+  await expect.poll(() => red('cl_sub_1')).toBeGreaterThan(60);
+  await expect.poll(() => amber('cl_sub_2')).toBeGreaterThan(60);
 });
 
 test('the marks shrink zoomed far out, and follow an edit', async ({ page }) => {

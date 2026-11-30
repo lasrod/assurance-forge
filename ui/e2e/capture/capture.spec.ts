@@ -271,6 +271,11 @@ test('13 the problem marks on the diagram', async ({ page }) => {
   await shot(page, 'app-13b-mark-clicked', 'The warning’s mark clicked: its problem chosen in the Problems panel, which opened, and Goal cl_sub_2 selected.');
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=dark');
   await shot(page, 'app-13c-marks-large-dark', 'The large case at fit in the dark theme: the marks at their smallest, 8 px, at 10%.');
+  // The marks follow the filters: the file's warnings turned off.
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: /^File/ }).click();
+  await expect(page.getByTestId('problems-filtered')).toBeVisible();
+  await shot(page, 'app-13d-marks-follow-filters', 'The same with File turned off in the Problems panel: the 162 SACM-MULT-001 warnings hidden, and their marks with them.');
 });
 
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).
