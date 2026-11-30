@@ -344,6 +344,77 @@
     margin-block-start: var(--datum-space-16);
   }
 
+  /* The selected node's review in Element Properties (FI7): its role and
+     profile on one line, its findings, its candidates, File finding…. */
+  .af-review-profile {
+    margin: 0 0 var(--datum-space-8);
+  }
+
+  .af-element-findings {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-16);
+  }
+
+  .af-finding-tag {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-element-actions {
+    margin-block: var(--datum-space-8);
+  }
+
+  /* Filing a finding (FI8): the picker scrolls, the texts below it stay. */
+  .af-finding-dialog {
+    inline-size: min(40rem, 100%);
+  }
+
+  .af-finding-form {
+    display: grid;
+    gap: var(--datum-space-12);
+  }
+
+  .af-finding-form p {
+    margin: 0;
+  }
+
+  .af-finding-picker {
+    max-block-size: 16rem;
+    overflow-y: auto;
+    display: grid;
+    gap: var(--datum-space-8);
+  }
+
+  .af-finding-pass {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-finding-pass legend {
+    padding: 0;
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-finding-pass:disabled {
+    opacity: 0.6;
+  }
+
+  .af-finding-guideline .datum-meta {
+    padding-inline-start: var(--datum-space-24);
+  }
+
+  .af-finding-repairs ul {
+    margin: var(--datum-space-4) 0 0;
+    padding-inline-start: var(--datum-space-16);
+  }
+
+  .af-finding-refusal {
+    color: var(--datum-status-error);
+  }
+
   /* The terms a statement uses, in Element Properties (L6): each as a link
      to it in the Glossary, its name when it differs, and its definition. */
   .af-terms {

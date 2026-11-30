@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { reviewRefusal } from './FindingDialog';
+import { translate, type MessageKey } from './i18n/messages';
+
+const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
+
+describe('review refusals (FI3)', () => {
+  it('words each code with what it names', () => {
+    expect(reviewRefusal('AF-REVIEW-004', ['AR.3', 'AR.7', 'AR.6'], en)).toBe('AR.3 is retired: cite AR.7, AR.6 instead.');
+    expect(reviewRefusal('AF-REVIEW-005', ['EV.4', 'claim_review'], en)).toBe('EV.4 is not a guideline of this node’s profile.');
+    expect(reviewRefusal('AF-REVIEW-006', ['structure', 'wording'], en)).toBe('A finding cites the guidelines of one pass.');
+    expect(reviewRefusal('AF-REVIEW-008', [], en)).toBe('Say what is wrong.');
+  });
+
+  it('words an unknown code as unavailable, and never leaves a placeholder', () => {
+    expect(reviewRefusal('AF-REVIEW-999', [], en)).toContain('Nothing is open to review');
+    for (let code = 1; code <= 10; code += 1) {
+      const id = `AF-REVIEW-${String(code).padStart(3, '0')}`;
+      expect(reviewRefusal(id, ['X.1', 'Y.2'], en)).not.toContain('{');
+      expect(reviewRefusal(id, ['X.1', 'Y.2'], (key, values) => translate('ja', key, values))).not.toContain('{');
+    }
+  });
+});

@@ -1,0 +1,106 @@
+// Filing review findings (milestone 4, step 1, G3; FI7, FI8, FI10): from
+// Element Properties' Review section, from a pre-check candidate, and from a
+// guideline in the Guidelines tab; the picker by pass, one pass at a time;
+// the finding listed on its node and as a warning in the Problems list.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'prechecks.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const section = (page: Page) => page.getByTestId('element-review');
+const dialog = (page: Page) => page.getByRole('dialog');
+
+async function opened(page: Page, query = '&lang=en') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+async function select(page: Page, name: RegExp, id: string) {
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+/** The guideline checkbox whose label starts with `id`. */
+const guideline = (page: Page, id: string) => dialog(page).getByRole('checkbox', { name: new RegExp(`^${id.replace('.', '\\.')} `) });
+
+test('a finding filed from Element Properties is listed on its node and in the Problems list', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await section(page).getByRole('button', { name: 'File finding…' }).click();
+  await expect(dialog(page)).toContainText('File a finding on Goal G3');
+  // The claim profile's four passes; File waits for a guideline and a problem.
+  await expect(page.getByTestId('finding-pass')).toHaveCount(4);
+  const file = page.getByTestId('finding-file');
+  await expect(file).toBeDisabled();
+  // Typing finds a guideline.
+  await page.getByTestId('finding-search').fill('CL.1');
+  await expect(guideline(page, 'CL.1')).toBeVisible();
+  await guideline(page, 'CL.1').check();
+  await page.getByTestId('finding-search').fill('');
+  // Once one is chosen, the other passes cannot be (FI2).
+  await expect(page.getByTestId('finding-pass').filter({ hasText: 'Another pass' })).toHaveCount(3);
+  await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
+  await expect(file).toBeEnabled();
+  await file.click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  const findings = page.getByTestId('element-review-findings');
+  await expect(findings).toContainText('Findings (1)');
+  await expect(findings).toContainText('F1');
+  await expect(findings.getByRole('button', { name: 'CL.1' })).toBeVisible();
+  // A warning in the Review source, and its count in the status bar.
+  await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const row = page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on Goal G3' });
+  await expect(row).toContainText('“Mitigated” says nothing of how far.');
+  // Filing is not an edit of the document.
+  expect((await hook(page)).revision).toBe(1);
+});
+
+test('a candidate is filed as a finding with its guideline and words', async ({ page }) => {
+  await opened(page);
+  await select(page, /^Sn2/, 'Sn2');
+  const candidates = page.getByTestId('element-sccg-candidates');
+  await candidates.getByRole('button', { name: 'File as finding' }).first().click();
+  await expect(dialog(page)).toContainText('File a finding on Solution Sn2');
+  const chosen = dialog(page).getByRole('checkbox', { checked: true });
+  await expect(chosen).toHaveCount(1);
+  await expect(page.getByTestId('finding-problem')).toHaveValue(/a candidate for EV\.\d/);
+  // The guideline's published repair can be copied into the repair.
+  const repairs = page.getByTestId('finding-repairs');
+  await repairs.getByRole('button', { name: 'Use' }).first().click();
+  await expect(page.getByTestId('finding-repair')).not.toHaveValue('');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByTestId('element-review-findings')).toContainText('F1');
+});
+
+test('a guideline of the selected node’s profile is filed from the Guidelines tab', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G2/, 'G2');
+  await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
+  await page.getByRole('tree', { name: 'Guidelines' }).getByRole('treeitem', { name: /^CL\.1 / }).click();
+  await page.getByTestId('guideline-file').click();
+  await expect(dialog(page)).toContainText('File a finding on Goal G2');
+  await expect(guideline(page, 'CL.1')).toBeChecked();
+  await page.getByTestId('finding-problem').fill('“Mitigated” is not a measurable property.');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByTestId('element-review-findings')).toContainText('CL.1');
+  // CL.1 is not a guideline of the evidence profile: with a Solution
+  // selected, its page offers no filing.
+  await select(page, /^Sn1/, 'Sn1');
+  await page.getByRole('tree', { name: 'Guidelines' }).getByRole('treeitem', { name: /^CL\.1 / }).click();
+  await expect(page.getByTestId('guideline-file')).toHaveCount(0);
+});
+
+test('in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await select(page, /^G3/, 'G3');
+  await section(page).getByRole('button', { name: '指摘を記録…' }).click();
+  await expect(dialog(page)).toContainText('ゴール G3 に指摘を記録');
+  await guideline(page, 'CL.1').check();
+  await page.getByTestId('finding-problem').fill('範囲が曖昧です。');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByTestId('element-review-findings')).toContainText('指摘（1 件）');
+});

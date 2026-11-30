@@ -148,7 +148,7 @@ going stale when its node changes.
       copy kept for findings alone and offered, a restore then undone, a
       restore followed by filing (no id reused), the
       wasm and desktop calls, the bindings.
-- [ ] **G3.** Filing and Element Properties (FI5, FI7, FI8, FI13): the Review
+- [x] **G3.** Filing and Element Properties (FI5, FI7, FI8, FI13): the Review
       section, the filing dialog and its picker, File as finding, File
       finding on {node} in the Guidelines tab; browser tests in both languages.
 - [ ] **G4.** The Review tab and keeping findings (FI9, FI11): the tab, its

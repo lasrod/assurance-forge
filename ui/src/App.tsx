@@ -49,7 +49,10 @@ import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
+import { loadReviewer } from './reviewer';
+import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './terms';
@@ -254,6 +257,35 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const openGuideline = (id: string, role: string) => {
     setGuidelineReveal({ id, role, focus: true });
     workspace.current?.showView('guidelines');
+  };
+  // The review (milestone 4, step 1): read again with the document and with
+  // the review's own revision, which the problem list carries (FI6).
+  const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null);
+  const selectedElement = details?.type === 'element' ? details.element : null;
+  const selectedFindings =
+    selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && finding.status.status === 'open') : [];
+  // The node a finding is being filed on (FI8), with what is chosen already.
+  const [filing, setFiling] = useState<Filing | null>(null);
+  const startFiling = (ids: string[], problem: string) => {
+    const profile = selectedElement?.sccg?.profile;
+    if (!selectedElement || !profile) return;
+    setFiling({
+      node: selectedElement.id,
+      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+      profile,
+      guidelines: ids,
+      problem,
+    });
+  };
+  const fileFinding = async (ids: string[], problem: string, repair: string): Promise<string | null> => {
+    if (!filing) return null;
+    const reviewer = loadReviewer().trim();
+    const result = await doc.changeReview((on) =>
+      on.fileFinding(filing.node, ids, problem, repair.trim() === '' ? null : repair, reviewer === '' ? null : reviewer, Date.now()),
+    );
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    setFiling(null);
+    return null;
   };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
@@ -1359,7 +1391,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onUndeveloped={setUndeveloped}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
-                      guidelines={{ catalogue: guidelines, onOpen: openGuideline, candidates: selectedCandidates }}
+                      guidelines={{ catalogue: guidelines, onOpen: openGuideline, candidates: selectedCandidates, findings: selectedFindings, onFile: startFiling }}
                       language={language}
                     />
                   ),
@@ -1468,6 +1500,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onOrder={setGuidelinesOrder}
                       reveal={guidelineReveal}
                       onRevealed={forgetGuidelineReveal}
+                      fileOn={
+                        selectedElement?.sccg?.profile
+                          ? {
+                              name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+                              profile: selectedElement.sccg.profile,
+                              onFile: (id) => startFiling([id], ''),
+                            }
+                          : null
+                      }
                     />
                   ),
                 },
@@ -1676,6 +1717,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               removeLineWith(relationship, ends, asked.removal, asked.named, followEdit);
             }}
           />
+        )}
+        {hasFile && guidelines && guidelines !== 'unavailable' && (
+          <FindingDialog filing={filing} catalogue={guidelines} t={t} onCancel={() => setFiling(null)} onFile={fileFinding} />
         )}
         {hasFile && (
           <RemoveDialog

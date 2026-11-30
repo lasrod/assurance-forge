@@ -1,0 +1,223 @@
+// Filing a review finding (FI8 of docs/roadmap/milestone-4-findings.md): the
+// node named at the top, the guidelines of its profile to choose from,
+// grouped by pass where the profile has passes and filtered by typing, the
+// problem and the repair. A guideline chosen offers its published repair
+// statements to copy; the repair is the reviewer's, never applied (SCCG).
+
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { Guideline, GuidelineProfile, Guidelines } from './core/Core';
+import { Button, Checkbox, Dialog, Field } from './design';
+import type { MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What the dialog is opened for: a node, and what is chosen already. */
+export interface Filing {
+  /** The node's SACM id. */
+  node: string;
+  /** The node as the interface names it, such as "Goal G3". */
+  name: string;
+  /** The profile its role chooses. */
+  profile: string;
+  /** Guidelines chosen already: a candidate's, or the one a guideline's page was on. */
+  guidelines: string[];
+  /** The problem, when a candidate's words start it. */
+  problem: string;
+}
+
+/** The refusal codes' words (FI3): what the core named, in the dialog. */
+export function reviewRefusal(code: string, args: readonly string[], t: T): string {
+  switch (code) {
+    case 'AF-REVIEW-001':
+      return t('reviewRefusedNode');
+    case 'AF-REVIEW-002':
+      return t('reviewRefusedProfile');
+    case 'AF-REVIEW-003':
+      return t('reviewRefusedUnknown', { id: args[0] ?? '' });
+    case 'AF-REVIEW-004':
+      return t('reviewRefusedRetired', { id: args[0] ?? '', replacements: args.slice(1).join(', ') });
+    case 'AF-REVIEW-005':
+      return t('reviewRefusedNotInProfile', { id: args[0] ?? '' });
+    case 'AF-REVIEW-006':
+      return t('reviewRefusedPasses');
+    case 'AF-REVIEW-007':
+      return t('reviewRefusedNoGuideline');
+    case 'AF-REVIEW-008':
+      return t('reviewRefusedNoProblem');
+    case 'AF-REVIEW-009':
+      return t('reviewRefusedFinding');
+    default:
+      return t('reviewRefusedUnavailable');
+  }
+}
+
+/** The groups the picker shows: the profile's passes, or the profile as one. */
+function groups(profile: GuidelineProfile): { id: string | null; name: string | null; ids: string[] }[] {
+  return profile.passes.length > 0
+    ? profile.passes.map((pass) => ({ id: pass.id, name: pass.displayName, ids: pass.guidelineIds }))
+    : [{ id: null, name: null, ids: profile.guidelineIds }];
+}
+
+/** Whether `guideline` is found by `query`: its id, title or short rule. */
+function matches(guideline: Guideline, query: string): boolean {
+  const words = query.trim().toLowerCase();
+  if (words === '') return true;
+  return [guideline.id, guideline.title, guideline.shortRule].some((text) => text.toLowerCase().includes(words));
+}
+
+export function FindingDialog({
+  filing,
+  catalogue,
+  t,
+  onCancel,
+  onFile,
+}: {
+  /** What is filed on; null while the dialog is closed. */
+  filing: Filing | null;
+  catalogue: Guidelines;
+  t: T;
+  onCancel: () => void;
+  /** Files it; answers why it was not filed, in words, or null. */
+  onFile: (guidelines: string[], problem: string, repair: string) => Promise<string | null>;
+}) {
+  const open = filing !== null;
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [problem, setProblem] = useState('');
+  const [repair, setRepair] = useState('');
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const problemId = useId();
+  const repairId = useId();
+  useEffect(() => {
+    if (!filing) return;
+    setChosen(filing.guidelines);
+    setQuery('');
+    setProblem(filing.problem);
+    setRepair('');
+    setRefusal(null);
+  }, [filing]);
+  const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
+  const byId = useMemo(() => new Map(catalogue.guidelines.map((guideline) => [guideline.id, guideline])), [catalogue]);
+  if (!filing || !profile) return null;
+  const all = groups(profile);
+  // Once one is chosen, only its pass can be (FI2).
+  const passOf = (id: string) => all.find((group) => group.ids.includes(id))?.id ?? null;
+  const chosenPass = chosen.length > 0 ? passOf(chosen[0] ?? '') : null;
+  const ready = chosen.length > 0 && problem.trim() !== '' && !busy;
+  const file = () => {
+    if (!ready) return;
+    setBusy(true);
+    void onFile(chosen, problem, repair).then((why) => {
+      setBusy(false);
+      setRefusal(why);
+    });
+  };
+  const toggle = (id: string, on: boolean) => {
+    setRefusal(null);
+    setChosen((before) => (on ? [...before.filter((each) => each !== id), id] : before.filter((each) => each !== id)));
+  };
+  // The published repair statements of what is chosen, each once.
+  const repairs = [...new Set(chosen.flatMap((id) => byId.get(id)?.repairs.map((each) => each.statement) ?? []))];
+  return (
+    <Dialog
+      title={t('reviewFileTitle', { node: filing.name })}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      className="af-finding-dialog"
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!ready} onClick={file} data-testid="finding-file">
+            {t('reviewFile')}
+          </Button>
+        </>
+      )}
+    >
+      <div className="af-finding-form" data-testid="finding-dialog">
+        <p className="datum-meta">{t('reviewFileProfile', { profile: profile.displayName })}</p>
+        <Field
+          label={t('reviewFindGuideline')}
+          value={query}
+          autoComplete="off"
+          onChange={(event) => setQuery(event.target.value)}
+          data-testid="finding-search"
+        />
+        <div className="af-finding-picker" role="group" aria-label={t('reviewGuidelines')} data-testid="finding-picker">
+          {all.map((group) => {
+            const shown = group.ids.map((id) => byId.get(id)).filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen.includes(guideline.id)));
+            if (shown.length === 0) return null;
+            const other = chosenPass !== null && group.id !== chosenPass;
+            return (
+              <fieldset key={group.id ?? 'all'} className="af-finding-pass" disabled={other} data-testid="finding-pass">
+                {group.name && <legend lang="en">{group.name}</legend>}
+                {other && <p className="datum-meta">{t('reviewOtherPass')}</p>}
+                {shown.map((guideline) => (
+                  <div key={guideline.id} className="af-finding-guideline">
+                    <Checkbox
+                      label={
+                        <span lang="en">
+                          <span className="datum-mono">{guideline.id}</span> {guideline.title}
+                        </span>
+                      }
+                      checked={chosen.includes(guideline.id)}
+                      onChange={(event) => toggle(guideline.id, event.target.checked)}
+                    />
+                    <p className="datum-meta" lang="en">
+                      {guideline.shortRule}
+                    </p>
+                  </div>
+                ))}
+              </fieldset>
+            );
+          })}
+        </div>
+        <div className="af-text-property" data-multiline="">
+          <label className="af-text-label" htmlFor={problemId}>
+            {t('reviewProblem')}
+          </label>
+          <textarea
+            id={problemId}
+            className="datum-input af-text-input"
+            rows={3}
+            value={problem}
+            aria-invalid={refusal !== null || undefined}
+            onChange={(event) => {
+              setProblem(event.target.value);
+              setRefusal(null);
+            }}
+            data-testid="finding-problem"
+          />
+        </div>
+        <div className="af-text-property" data-multiline="">
+          <label className="af-text-label" htmlFor={repairId}>
+            {t('reviewRepair')}
+          </label>
+          <textarea id={repairId} className="datum-input af-text-input" rows={2} value={repair} onChange={(event) => setRepair(event.target.value)} data-testid="finding-repair" />
+        </div>
+        {repairs.length > 0 && (
+          <div className="af-finding-repairs" data-testid="finding-repairs">
+            <p className="datum-meta">{t('reviewPublishedRepairs')}</p>
+            <ul>
+              {repairs.map((statement) => (
+                <li key={statement}>
+                  <span lang="en">{statement}</span>{' '}
+                  <Button variant="ghost" onClick={() => setRepair(statement)}>
+                    {t('reviewUseRepair')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {refusal && (
+          <p className="af-finding-refusal" role="alert" data-testid="finding-refusal">
+            {refusal}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}

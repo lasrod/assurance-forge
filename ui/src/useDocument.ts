@@ -39,6 +39,8 @@ import type {
   GlossaryUses,
   TermField,
   TextStyle,
+  Review,
+  ReviewResult,
 } from './core/Core';
 import { StartError } from './core/start';
 import type { Details } from './ElementProperties';
@@ -1209,10 +1211,33 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [core, showRelayout],
   );
 
+  /**
+   * A change to the review (milestone 4, step 1): not an edit of the
+   * document, so nothing of the diagram is read again; the problem list is,
+   * which carries the review's revision (FI6, FI10).
+   */
+  const changeReview = useCallback(
+    async (run: (on: Core) => Promise<ReviewResult>): Promise<ReviewResult> => {
+      const on = coreRef.current;
+      if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
+      const request = latest.current;
+      let result: ReviewResult;
+      try {
+        result = await run(on);
+      } catch {
+        return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
+      }
+      if (result.result === 'done' && request === latest.current) readProblems(on, request);
+      return result;
+    },
+    [readProblems],
+  );
+
   return {
     core,
     state,
     showPackage,
+    changeReview,
     diagram,
     outline,
     packages,
@@ -1334,6 +1359,33 @@ export function useGuidelines(core: Core | null) {
     };
   }, [core]);
   return guidelines;
+}
+
+/**
+ * The open case's review (milestone 4, step 1): read again when the
+ * document changes, since a finding's state is against the case as it is,
+ * and when the review does (`reviewRevision`, from the problem list).
+ */
+export function useReview(core: Core | null, diagram: DiagramAt | null, reviewRevision: number | null) {
+  const [review, setReview] = useState<Review | null>(null);
+  const asked = useRef(0);
+  useEffect(() => {
+    asked.current += 1;
+    const request = asked.current;
+    if (!core || !diagram) {
+      setReview(null);
+      return;
+    }
+    core.review().then(
+      (found) => {
+        if (request === asked.current) setReview(found);
+      },
+      () => {
+        if (request === asked.current) setReview(null);
+      },
+    );
+  }, [core, diagram, reviewRevision]);
+  return review;
 }
 
 /** The case's glossary. */
