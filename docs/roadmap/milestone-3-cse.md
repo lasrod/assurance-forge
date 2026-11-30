@@ -64,7 +64,8 @@ mapping record:
   every premise of the Strategy shares. A `reasoning` on an
   `AssertedEvidence` is not drawn (E8).
 - **Shared relationships.** A relationship has `source[1..*]` and
-  `target[1..*]` (§11.13), so one relationship can carry several pairings.
+  `target[1]` (§11.13), so one relationship can carry several pairings:
+  several pieces of evidence for one claim, or the premises of one Strategy.
   Whatever is said about the relationship is said about all of them.
 - **An assessment.** SACM 2.3 has no assessment. Every `Assertion`, each
   asserted relationship among them, has `metaClaim:Claim[0..*]` (§11.10):
