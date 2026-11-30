@@ -8,12 +8,17 @@ and the mapping record, and this page is removed.
 
 ## The outcome
 
-A tab of the bottom dock lists each pairing of a claim with the evidence for
+An optional tab of the bottom dock lists each pairing of a claim with the evidence for
 or against it: the claim, the evidence, whether the evidence supports or
 challenges the claim, the Strategy it supports through, the assurance claim
 points (ACPs) on the pairing's line, and the other pairings that share its
 relationship. Choosing a row selects the pairing's line on the diagram, and
 selecting that line chooses its row.
+
+The register comes from a practice that few cases follow, so it is never
+pressed on anyone (CS11). It is off until a user turns it on from the View
+menu, and while it is off nothing in the interface, the problem list or a
+file says anything of it.
 
 It is the third step of [milestone 3](milestone-3.md), on DATUM's table and
 on the evidence register of [step 2](milestone-3-evidence.md). The C++
@@ -36,6 +41,9 @@ assessment will be kept, and builds no editing of one.
    Japanese, with browser tests in Chromium, Firefox and WebKit.
 5. Where an assessment will be kept is in the mapping record, marked as
    decided and not built, with what it leaves open.
+6. The tab is off until a user turns it on from the View menu, and stays as
+   each user left it; while it is off, no tab, menu label, problem or count
+   names it, and opening and saving a file leave it as it was.
 
 ### Out of scope
 
@@ -91,6 +99,7 @@ mapping record:
 | CS8 | An assessment, once editable, is a confidence `Claim` in the `metaClaim` of the pairing's relationship: an ACP on its line, written as W34 writes one. This step shows each pairing's ACPs and builds no editing | Decided by the user on 30 November 2026. Standard SACM (§11.10) and GSN v3 §1:5, read by any SACM tool and already written by the editor. The C++ application's `assuranceForge.cse.*` tagged values were not chosen: other tools keep them without understanding them |
 | CS9 | The tab is named "Claims and evidence" (主張と証拠), and its register the CSE register in the documents | A reader of the tab need not know the abbreviation |
 | CS10 | The pairings are read by `af-registers` (`cse`), beside the evidence | EV13: the crate holds the registers; step 2's evidence rows are its input |
+| CS11 | The register is optional and off by default. View ▸ Claims and evidence turns it on and off for the user, remembered as the layout is, in the user's own settings and never in a file. While it is off there is no tab, and nothing else names it: no problem, count or prompt. It writes nothing to a file; an assessment is written only when a user writes one, as an ACP (CS8), which is plain GSN. Problems that only this register raises, if step 4 adds any, show only while it is on | Decided by the user on 30 November 2026: the CSE register comes from a standard that few cases follow, and must not feel enforced on those that do not. A setting of the case would be stored in the case, and so imposed on everyone who opens it |
 
 CS8 leaves four things to the step that builds it, recorded in the mapping
 record with it:
@@ -120,7 +129,8 @@ record with it:
       the sample, the mapping rows, and `Core::cse` through both shells. No
       interface. The mapping record gains the reading rows and CS8's rule,
       marked decided and not built, with what it leaves open.
-- [ ] **G2.** The CSE tab (CS5 to CS7, CS9), on DATUM's table: its columns,
-      sorting, the empty case, choosing a row and selecting a line both
-      ways, both languages, browser tests, the desktop, and the sanitized
-      case's rows in `verify`.
+- [ ] **G2.** The CSE tab (CS5 to CS7, CS9, CS11), on DATUM's table: off by
+      default and turned on from the View menu, remembered per user; its
+      columns, sorting, the empty case, choosing a row and selecting a line
+      both ways, both languages, browser tests, the desktop, and the
+      sanitized case's rows in `verify`.
