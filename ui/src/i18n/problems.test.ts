@@ -30,6 +30,25 @@ describe('problem words', () => {
     expect(wordProblem(contextual, 'ja')).toContain('ゴール G1 は 前提 A1 に支持されています');
   });
 
+  it('words a review finding by its id and its problem, open and stale (FI10)', () => {
+    const finding = problem({
+      source: 'review',
+      severity: 'warning',
+      code: 'AF-REVIEW-101',
+      requirement: 'CL.1',
+      arguments: [
+        { name: 'finding', value: { type: 'text', value: 'F1' } },
+        { name: 'problem', value: { type: 'text', value: 'Vague.' } },
+      ],
+      elements: [element('g', 'G3', 'goal')],
+    });
+    expect(wordProblem(finding, 'en')).toBe('Finding F1 on Goal G3: Vague.');
+    expect(wordProblem(finding, 'ja')).toBe('ゴール G3 への指摘 F1：Vague.');
+    const stale = { ...finding, code: 'AF-REVIEW-102' };
+    expect(wordProblem(stale, 'en')).toBe('Finding F1 on Goal G3, which has changed since it was filed: Vague.');
+    expect(wordProblem(stale, 'ja')).not.toContain('{');
+  });
+
   it('words a cycle of one and of several', () => {
     const one = problem({ code: 'AF-GSN-001', elements: [element('g', 'G1', 'goal')] });
     expect(wordProblem(one, 'en')).toBe('Circular support: Goal G1 supports itself, so it establishes nothing.');

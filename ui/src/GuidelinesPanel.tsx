@@ -99,6 +99,7 @@ export function GuidelinesPanel({
   onOrder,
   reveal = null,
   onRevealed,
+  fileOn = null,
 }: {
   /** The catalogue; null while it is asked for, `unavailable` when it could not be had. */
   guidelines: Guidelines | null | 'unavailable';
@@ -108,6 +109,8 @@ export function GuidelinesPanel({
   onOrder: (order: GuidelinesOrder) => void;
   reveal?: GuidelineReveal | null;
   onRevealed?: () => void;
+  /** The node selected, when it has a profile: a guideline of it can be filed as a finding on it (FI8). */
+  fileOn?: FileOn | null;
 }) {
   const catalogue = guidelines === 'unavailable' ? null : guidelines;
   // The row chosen: a group, or a guideline under one.
@@ -258,7 +261,7 @@ export function GuidelinesPanel({
             {t('glossaryBack')}
           </Button>
           {guideline ? (
-            <GuidelineDetail guideline={guideline} guidelines={catalogue} language={language} t={t} onOpen={open} />
+            <GuidelineDetail guideline={guideline} guidelines={catalogue} language={language} t={t} onOpen={open} fileOn={fileOn} />
           ) : (
             <p className="datum-meta">{t('sccgChoose')}</p>
           )}
@@ -274,6 +277,15 @@ export function GuidelinesPanel({
   );
 }
 
+/** The node selected, which a guideline can be filed on as a finding (FI8). */
+export interface FileOn {
+  /** As the interface names it, such as "Goal G3". */
+  name: string;
+  /** The profile its role chooses. */
+  profile: string;
+  onFile: (guideline: string) => void;
+}
+
 /** A guideline whole (SG4): everything the catalogue says of it, as published. */
 function GuidelineDetail({
   guideline,
@@ -281,13 +293,17 @@ function GuidelineDetail({
   language,
   t,
   onOpen,
+  fileOn,
 }: {
   guideline: Guideline;
   guidelines: Guidelines;
   language: Language;
   t: T;
   onOpen: (id: string) => void;
+  fileOn: FileOn | null;
 }) {
+  // A guideline of the selected node's profile can be filed on it.
+  const fileable = fileOn !== null && guidelines.profiles.some((profile) => profile.id === fileOn.profile && profile.guidelineIds.includes(guideline.id));
 
   const category = guidelines.categories.find((each) => each.id === guideline.category);
   const replaces = guidelines.retired.filter((retired) => retired.replacedBy.includes(guideline.id));
@@ -299,6 +315,13 @@ function GuidelineDetail({
         <span className="datum-mono">{guideline.id}</span> {guideline.title}
       </h3>
       {category && <p className="datum-meta">{category.title}</p>}
+      {fileable && fileOn && (
+        <p lang={language}>
+          <Button data-testid="guideline-file" onClick={() => fileOn.onFile(guideline.id)}>
+            {t('reviewFileOn', { node: fileOn.name })}
+          </Button>
+        </p>
+      )}
       <blockquote className="af-guideline-rule" data-testid="guideline-rule">
         {guideline.shortRule}
       </blockquote>

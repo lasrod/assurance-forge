@@ -17,6 +17,7 @@ dependencies = [
  "af-layout",
  "af-problems",
  "af-registers",
+ "af-review",
  "af-sccg",
  "af-session",
  "af-terms",
@@ -47,6 +48,7 @@ version = "0.4.0-dev"
 dependencies = [
  "af-terms",
  "sacm",
+ "serde",
 ]
 
 [[package]]
@@ -65,6 +67,7 @@ version = "0.4.0-dev"
 dependencies = [
  "af-gsn",
  "af-registers",
+ "af-review",
  "af-sccg",
  "af-terms",
  "sacm",
@@ -77,6 +80,19 @@ dependencies = [
  "af-gsn",
  "af-terms",
  "sacm",
+]
+
+[[package]]
+name = "af-review"
+version = "0.4.0-dev"
+dependencies = [
+ "af-gsn",
+ "af-sccg",
+ "af-session",
+ "af-terms",
+ "sacm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -98,6 +114,8 @@ dependencies = [
  "af-registers",
  "af-terms",
  "sacm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -105,6 +123,7 @@ name = "af-terms"
 version = "0.4.0-dev"
 dependencies = [
  "sacm",
+ "serde",
 ]
 
 [[package]]

@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 sacm = "0.5.0"
+serde = { version = "1.0.229", features = ["derive"] }
 
 [lints]
 workspace = true

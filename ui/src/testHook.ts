@@ -18,6 +18,8 @@ export interface TestState {
   hovered: string | null;
   /** The node being dragged to another place, or null. */
   dragging?: string | null;
+  /** What the proposal open adds and changes, as marked (PP4); null when none is. */
+  proposed?: { added: string[]; changed: string[] } | null;
   /** How many times the canvas was painted. */
   paints: number;
 }

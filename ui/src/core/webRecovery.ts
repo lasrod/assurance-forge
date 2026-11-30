@@ -91,7 +91,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         found = null;
         await remove(name);
       } else if (result.result !== 'refused') {
-        // The copy is the session's now: the next one is written over it.
+        // The copy is the session's now, its findings too ('reviewed'): the
+        // next one is written over it.
         found = null;
       }
       return result;

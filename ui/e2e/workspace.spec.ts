@@ -24,7 +24,7 @@ async function expectCanvasFillsCentre(page: Page) {
 for (const dock of [
   { name: 'Element Properties', hide: 'Hide element properties', reopen: 'Element Properties', grows: 'width' as const, startsClosed: false },
   // Problems starts closed while it has no problem list (src/layout.ts).
-  { name: 'Problems', hide: 'Hide problems, glossary, evidence and guidelines', reopen: 'Show problems, glossary, evidence and guidelines', grows: 'height' as const, startsClosed: true },
+  { name: 'Problems', hide: 'Hide problems, glossary, evidence, guidelines and review', reopen: 'Show problems, glossary, evidence, guidelines and review', grows: 'height' as const, startsClosed: true },
 ]) {
   test(`the ${dock.name} dock closes and reopens, and the canvas fills the centre`, async ({ page }) => {
     await opened(page);
@@ -100,7 +100,7 @@ test('the Problems panel starts closed with its rail showing, and stays open onc
   await opened(page);
   const problems = problemsTab(page);
   await expect(problems).toBeHidden();
-  await page.getByRole('button', { name: 'Show problems, glossary, evidence and guidelines', exact: true }).click();
+  await page.getByRole('button', { name: 'Show problems, glossary, evidence, guidelines and review', exact: true }).click();
   await expect(problems).toBeVisible();
   await expectCanvasFillsCentre(page);
   // The layout is kept: the user's choice holds after a reload.

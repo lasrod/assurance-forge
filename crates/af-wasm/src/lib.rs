@@ -261,6 +261,165 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Review` as JSON: the open case's findings with their states; `None`
+    /// when nothing is open.
+    pub fn review(&self) -> Result<Option<String>, JsError> {
+        self.core.review().map(|review| json(&review)).transpose()
+    }
+
+    /// Files a finding on `node`, citing `guidelines`; `at` is milliseconds
+    /// since 1970. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = fileFinding)]
+    pub fn file_finding(
+        &mut self,
+        node: &str,
+        guidelines: Vec<String>,
+        problem: &str,
+        repair: Option<String>,
+        reviewer: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(&self.core.file_finding(
+            node,
+            &guidelines,
+            problem,
+            repair.as_deref(),
+            reviewer.as_deref(),
+            at,
+        ))
+    }
+
+    /// Changes what the finding `id` says. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = editFinding)]
+    pub fn edit_finding(
+        &mut self,
+        id: &str,
+        guidelines: Vec<String>,
+        problem: &str,
+        repair: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .edit_finding(id, &guidelines, problem, repair.as_deref(), at),
+        )
+    }
+
+    /// Resolves the finding `id`. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = resolveFinding)]
+    pub fn resolve_finding(
+        &mut self,
+        id: &str,
+        by: Option<String>,
+        note: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .resolve_finding(id, by.as_deref(), note.as_deref(), at),
+        )
+    }
+
+    /// Opens the finding `id` again. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = reopenFinding)]
+    pub fn reopen_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.reopen_finding(id))
+    }
+
+    /// The finding `id` still applies to its node as it is. `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = confirmFinding)]
+    pub fn confirm_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.confirm_finding(id))
+    }
+
+    /// Removes the finding `id`. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = removeFinding)]
+    pub fn remove_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.remove_finding(id))
+    }
+
+    /// Starts a proposal and shows it (PP3). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = startProposal)]
+    pub fn start_proposal(
+        &mut self,
+        answers: Option<String>,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .start_proposal(answers.as_deref(), by.as_deref(), at),
+        )
+    }
+
+    /// Opens the proposal `id` and shows it. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = openProposal)]
+    pub fn open_proposal(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.open_proposal(id))
+    }
+
+    /// Closes the proposal open and shows the case. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = closeProposal)]
+    pub fn close_proposal(&mut self, at: f64) -> Result<String, JsError> {
+        json(&self.core.close_proposal(at))
+    }
+
+    /// Accepts the proposal `id` as one undo step (PP5). `EditResult` as
+    /// JSON.
+    #[wasm_bindgen(js_name = acceptProposal)]
+    pub fn accept_proposal(
+        &mut self,
+        id: &str,
+        resolve: Option<String>,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .accept_proposal(id, resolve.as_deref(), by.as_deref(), at),
+        )
+    }
+
+    /// Rejects the proposal `id`. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = rejectProposal)]
+    pub fn reject_proposal(
+        &mut self,
+        id: &str,
+        by: Option<String>,
+        note: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .reject_proposal(id, by.as_deref(), note.as_deref(), at),
+        )
+    }
+
+    /// Makes the proposal `id` again on the case as it is (PP7).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = remakeProposal)]
+    pub fn remake_proposal(&mut self, id: &str, at: f64) -> Result<String, JsError> {
+        json(&self.core.remake_proposal(id, at))
+    }
+
+    /// Removes the proposal `id`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeProposal)]
+    pub fn remove_proposal(&mut self, id: &str, at: f64) -> Result<String, JsError> {
+        json(&self.core.remove_proposal(id, at))
+    }
+
+    /// `Proposing` as JSON: the proposal open and what it changes; `None`
+    /// when none is open.
+    pub fn proposing(&self) -> Result<Option<String>, JsError> {
+        self.core.proposing().as_ref().map(json).transpose()
+    }
+
     /// `Glossary` as JSON: the case's terms; `None` when nothing is open.
     pub fn glossary(&self) -> Result<Option<String>, JsError> {
         self.core

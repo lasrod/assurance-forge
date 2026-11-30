@@ -19,6 +19,7 @@ af-gsn = { path = "../af-gsn" }
 af-layout = { path = "../af-layout" }
 af-problems = { path = "../af-problems" }
 af-registers = { path = "../af-registers" }
+af-review = { path = "../af-review" }
 af-sccg = { path = "../af-sccg" }
 af-terms = { path = "../af-terms" }
 af-session = { path = "../af-session" }

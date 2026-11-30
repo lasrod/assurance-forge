@@ -1,0 +1,121 @@
+// A proposal's changes in words (PP10 of docs/roadmap/milestone-4-proposals.md):
+// the core sends each command's name, the kind it adds, the text it sets and
+// the elements it names, in the order of the command's fields; the words are
+// made here. A node is named by its identifier as the view draws it; one the
+// view does not draw is one an earlier change of the proposal added, when it
+// is not open, or one the case has lost since. A term or category is named
+// from the glossary shown.
+
+import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
+import { kindName } from './addMenu';
+import type { MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** The name the glossary shown gives a term or category, or null. */
+export type TermName = (id: string) => string | null;
+
+/**
+ * A change of a proposal in words; `added` holds what the proposal's earlier
+ * changes created.
+ */
+export function changeWords(change: ProposalChange, t: T, termName: TermName, added: ReadonlySet<string> = new Set()): string {
+  const [a, b, c, d] = change.elements;
+  const node = (element: ProblemElement | undefined) =>
+    element?.identifier ?? (element && added.has(element.id) ? t('proposalNodeAdded') : t('proposalNodeNotInCase'));
+  const kind = change.kind ? kindName(change.kind, t) : '';
+  const term = (element: ProblemElement | undefined) => (element ? termName(element.id) : null);
+  // A term or category the glossary does not have is said without a name.
+  const named = (key: MessageKey, generic: MessageKey, element: ProblemElement | undefined) => {
+    const name = term(element);
+    return name === null ? t(generic) : t(key, { term: name });
+  };
+  switch (change.command) {
+    case 'add':
+      return a ? t('proposalChangeAdd', { kind, node: node(a) }) : t('proposalChangeAddTop', { kind });
+    case 'setText':
+      return t(change.field === 'identifier' ? 'proposalChangeSetIdentifier' : change.field === 'name' ? 'proposalChangeSetName' : 'proposalChangeSetStatement', {
+        node: node(a),
+      });
+    case 'remove':
+      return t('proposalChangeRemove', { node: node(a) });
+    case 'move':
+      return b ? t('proposalChangeMove', { node: node(a), to: node(b) }) : t('proposalChangeMoveTop', { node: node(a) });
+    case 'moveToLine':
+      // The element, the line's relationship, and the nodes it runs from and to.
+      return t('proposalChangeMoveToLine', { node: node(a), from: node(c), to: node(d) });
+    case 'setUndeveloped':
+      return t('proposalChangeUndeveloped', { node: node(a) });
+    case 'repairJoin':
+      return t('proposalChangeRepairJoin', { node: node(a) });
+    case 'addTermContext': {
+      const name = term(b);
+      return name === null ? t('proposalChangeTermContextGeneric', { node: node(a) }) : t('proposalChangeTermContext', { node: node(a), term: name });
+    }
+    case 'challenge':
+      // A line is named by its relationship, then the nodes it runs from and to.
+      return c ? t('proposalChangeChallengeLine', { kind, from: node(b), to: node(c) }) : t('proposalChangeChallenge', { kind, node: node(a) });
+    case 'addAcp':
+      return t('proposalChangeAddAcp', { from: node(b), to: node(c) });
+    case 'linkAcp':
+      return t('proposalChangeLinkAcp', { claim: node(d), from: node(b), to: node(c) });
+    case 'removeAcp':
+      return t('proposalChangeRemoveAcp', { claim: node(b) });
+    case 'removeLine':
+      return t('proposalChangeRemoveLine', { from: node(b), to: node(c) });
+    case 'renumber':
+      return t('proposalChangeRenumber', { nodes: change.elements.map(node).join(', ') });
+    case 'foldStrategy':
+      return t('proposalChangeFold', { node: node(a) });
+    case 'addTerm':
+      return t('proposalChangeAddTerm');
+    case 'setTermText':
+      return named('proposalChangeSetTerm', 'proposalChangeTermGeneric', a);
+    case 'setTermCategories':
+      return named('proposalChangeTermCategories', 'proposalChangeTermGeneric', a);
+    case 'removeTerm':
+      return named('proposalChangeRemoveTerm', 'proposalChangeTermGeneric', a);
+    case 'addCategory':
+      return t('proposalChangeAddCategory');
+    case 'setCategoryName':
+      return named('proposalChangeRenameCategory', 'proposalChangeCategoryGeneric', a);
+    case 'removeCategory':
+      return named('proposalChangeRemoveCategory', 'proposalChangeCategoryGeneric', a);
+    case 'setEvidenceLocation':
+      return t('proposalChangeLocation', { node: node(a) });
+    default:
+      return t('proposalChangeOther');
+  }
+}
+
+/** Every change of a proposal in words, in order, each knowing what the ones before it created. */
+export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName): string[] {
+  const added = new Set<string>();
+  return proposal.changes.map((change) => {
+    const words = changeWords(change, t, termName, added);
+    change.created.forEach((id) => added.add(id));
+    return words;
+  });
+}
+
+/** A proposal's first change in words and how many more: its row in the Review tab and Element Properties. */
+export function proposalSummary(proposal: ReviewProposal, t: T, termName: TermName): string {
+  const [first] = proposal.changes;
+  if (!first) return t('proposalSummaryEmpty');
+  const words = changeWords(first, t, termName);
+  const more = proposal.changes.length - 1;
+  return more === 0 ? t('proposalSummary', { first: words }) : t('proposalSummaryMore', { first: words, more });
+}
+
+/**
+ * The open proposals that touch the node `node` (PP9): a change names it,
+ * or it answers one of the node's findings.
+ */
+export function touching(proposals: readonly ReviewProposal[], findings: readonly ReviewFinding[], node: string): ReviewProposal[] {
+  const onNode = new Set(findings.filter((finding) => finding.node.id === node).map((finding) => finding.id));
+  return proposals.filter(
+    (proposal) =>
+      proposal.status.status === 'open' &&
+      (proposal.changes.some((change) => change.elements.some((element) => element.id === node)) || (proposal.answers !== null && onNode.has(proposal.answers))),
+  );
+}

@@ -5,7 +5,7 @@ import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Problem, Removal, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
-import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
+import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
@@ -14,7 +14,8 @@ import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { RecoveryDialog } from './RecoveryDialog';
-import { UnsavedDialog } from './UnsavedDialog';
+import { LosingDialog, UnsavedDialog } from './UnsavedDialog';
+import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './ProposalBanner';
 import {
   AnchoredTooltip,
   Button,
@@ -49,7 +50,12 @@ import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
+import { loadReviewer, saveReviewer } from './reviewer';
+import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
+import { proposalWords, touching, type TermName } from './proposalWords';
+import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './terms';
@@ -192,8 +198,11 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('undone') };
     case 'redone':
       return { text: t('redone') };
-    case 'editRefused':
-      return { text: t('editRefused', { reason: refusalText(state.code, state.about, t) }), tone: 'error' };
+    case 'editRefused': {
+      // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
+      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t);
+      return { text: t('editRefused', { reason }), tone: 'error' };
+    }
     case 'saved':
       return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
     case 'saveRefused': {
@@ -202,6 +211,20 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     }
     case 'restored':
       return { text: t('restored') };
+    case 'findingsRestored':
+      return { text: t('findingsRestored') };
+    case 'proposalShown':
+      return { text: t('proposalShownStatus', { id: state.id }) };
+    case 'proposalClosed':
+      return { text: t('proposalClosedStatus', { id: state.id }) };
+    case 'proposalAccepted':
+      return { text: t('proposalAcceptedStatus', { id: state.id }) };
+    case 'proposalRejected':
+      return { text: t('proposalRejectedStatus', { id: state.id }) };
+    case 'proposalRemoved':
+      return { text: t('proposalRemovedStatus', { id: state.id }) };
+    case 'proposalRemade':
+      return { text: t('proposalRemadeStatus', { id: state.id }) };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -255,6 +278,197 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setGuidelineReveal({ id, role, focus: true });
     workspace.current?.showView('guidelines');
   };
+  // The review (milestone 4, step 1): read again with the document and with
+  // the review's own revision, which the problem list carries (FI6).
+  const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null);
+  const selectedElement = details?.type === 'element' ? details.element : null;
+  const selectedFindings =
+    selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && finding.status.status === 'open') : [];
+  // The node a finding is being filed on (FI8), with what is chosen already.
+  const [filing, setFiling] = useState<Filing | null>(null);
+  useEffect(() => {
+    setFiling(null);
+  }, [opened]);
+  const startFiling = (ids: string[], problem: string) => {
+    const profile = selectedElement?.sccg?.profile;
+    if (!selectedElement || !profile) return;
+    setFiling({
+      node: selectedElement.id,
+      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+      profile,
+      guidelines: ids,
+      problem,
+    });
+  };
+  // The reviewer's name (FI5): set in the Review tab, kept per user.
+  const [reviewer, setReviewerName] = useState(loadReviewer);
+  const setReviewer = (name: string) => {
+    setReviewerName(name);
+    saveReviewer(name);
+  };
+  const named = reviewer.trim() === '' ? null : reviewer.trim();
+  const fileFinding = async (ids: string[], problem: string, repair: string): Promise<string | null> => {
+    if (!filing) return null;
+    const fix = repair.trim() === '' ? null : repair;
+    const editing = filing.edit;
+    const result = await doc.changeReview((on) =>
+      editing ? on.editFinding(editing, ids, problem, fix, Date.now()) : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
+    );
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    setFiling(null);
+    return null;
+  };
+  // What the Review tab does to a finding (FI9); each answers why not, in words.
+  const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
+    const result = await doc.changeReview(run);
+    return result.result === 'refused' ? reviewRefusal(result.code, result.arguments, t) : null;
+  };
+  const reviewActions: ReviewActions = {
+    edit: (finding) => {
+      // The node's profile now: what the core checks new guidelines against.
+      const profile = finding.profile;
+      if (!profile || !guidelines || guidelines === 'unavailable') return t('reviewEditNoProfile');
+      setFiling({
+        node: finding.node.id,
+        name: elementName(finding.node, language),
+        profile,
+        guidelines: finding.guidelines,
+        problem: finding.problem,
+        repair: finding.repair ?? '',
+        edit: finding.id,
+      });
+      return null;
+    },
+    resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
+    reopen: (id) => answered((on) => on.reopenFinding(id)),
+    confirm: (id) => answered((on) => on.confirmFinding(id)),
+    remove: (id) => answered((on) => on.removeFinding(id)),
+    openGuideline: (id, role) => openGuideline(id, role),
+    // Set below, with the proposal open.
+    propose: null,
+    proposals: {
+      open: () => undefined,
+      accept: () => undefined,
+      reject: () => undefined,
+      remake: () => Promise.resolve(null),
+      remove: () => Promise.resolve(null),
+    },
+  };
+  // The proposal open (milestone 4, step 2): every view is of the case as
+  // it leaves it, and every edit goes into it (PP3). What it adds and
+  // changes is marked on the diagram of the revision it was read at (PP4).
+  const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
+  const proposing = useProposing(core, diagram);
+  const proposedMarks = useMemo<ProposedMarks | null>(() => {
+    if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
+    return { added: new Set(proposing.added), changed: new Set(proposing.changed) };
+  }, [proposing, diagram]);
+  // Accept… or Reject… asked of a proposal.
+  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' } | null>(null);
+  useEffect(() => {
+    setDeciding(null);
+  }, [opened]);
+  const proposal = doc.proposal;
+  /** Starts a proposal, answering `finding` if given, with `node` selected. */
+  const starting = useRef(false);
+  const startProposal = (finding: string | null, node: string | null) => {
+    // A second click before the first is answered starts nothing more.
+    if (starting.current) return;
+    starting.current = true;
+    void proposal((on) => on.startProposal(finding, named, Date.now()), undefined, followEdit).then((outcome) => {
+      starting.current = false;
+      if (outcome === 'applied' && node) setSelected(node);
+    });
+  };
+  const closeProposal = (id: string) => void proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
+  const acceptProposal = (id: string, resolve: boolean) => {
+    setDeciding(null);
+    // The note is written into the finding as a reviewer's note is, in the
+    // interface language of the moment: a text kept, not translated (FI13).
+    const note = resolve ? t('proposalResolvedNote', { id }) : null;
+    void proposal((on) => on.acceptProposal(id, note, named, Date.now()), { kind: 'proposalAccepted', id }, followEdit);
+  };
+  const rejectProposal = async (id: string, note: string) => {
+    setDeciding(null);
+    if (proposalOpen === id) {
+      // One that changes nothing is dropped as it closes: nothing to reject.
+      const empty = proposing?.id === id && proposing.commands === 0;
+      // The proposal open is closed first: the core does not reject it open.
+      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
+      if (closed !== 'applied' || empty) return;
+    }
+    const result = await doc.changeReview((on) => on.rejectProposal(id, named, note.trim() === '' ? null : note, Date.now()));
+    doc.say(result.result === 'done' ? { kind: 'proposalRejected', id } : { kind: 'editRefused', code: result.code, about: null });
+  };
+  /** The open finding a proposal answers, which accepting it may resolve. */
+  const answeredOpen = (id: string): string | null => {
+    const answers = review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : null);
+    const finding = answers ? review?.findings.find((each) => each.id === answers) : undefined;
+    return finding && finding.status.status === 'open' ? finding.id : null;
+  };
+  reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
+  // A term or category named in a change, from the glossary shown (PP10).
+  const termName: TermName = (id) => {
+    for (const held of glossary?.packages ?? []) {
+      const term = held.terms.find((each) => each.id === id);
+      if (term) return term.name ?? term.value;
+      const category = held.categories.find((each) => each.id === id);
+      if (category) return category.name;
+    }
+    return null;
+  };
+  // A proposal not open, from the Review tab's detail (PP6, PP7, PP9).
+  reviewActions.proposals = {
+    open: (id) => void proposal((on) => on.openProposal(id), undefined, followEdit),
+    accept: (id) => setDeciding({ id, how: 'accept' }),
+    reject: (id) => setDeciding({ id, how: 'reject' }),
+    remake: async (id) => {
+      const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
+      if (result.result === 'done') {
+        doc.say({ kind: 'proposalRemade', id });
+        return null;
+      }
+      // The change that no longer applies, by its place, in words (PP7).
+      const place = Number(result.arguments[1]);
+      const made = review?.proposals.find((each) => each.id === id);
+      const words = made ? proposalWords(made, t, termName)[place - 1] : undefined;
+      if (result.code !== 'AF-REVIEW-014' || words === undefined) return reviewRefusal(result.code, result.arguments, t);
+      const own = result.arguments[2];
+      return own
+        ? t('reviewRefusedNotMadeBecause', { place, change: words, reason: refusalText(own, null, t) })
+        : t('reviewRefusedNotMadeAt', { place, change: words });
+    },
+    remove: async (id) => {
+      // The open one is closed first; the core answers what is shown then.
+      let code: string | null = null;
+      const outcome = await proposal(
+        async (on) => {
+          const result = await on.removeProposal(id, Date.now());
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        undefined,
+        followEdit,
+      );
+      if (outcome === 'applied') doc.say({ kind: 'proposalRemoved', id });
+      if (code === null) return null;
+      const refused: string = code;
+      return refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t);
+    },
+  };
+  // A finding or a proposal opened from another panel: chosen in the Review tab.
+  const [reviewReveal, setReviewReveal] = useState<ReviewReveal | null>(null);
+  const forgetReviewReveal = useCallback(() => setReviewReveal(null), []);
+  const openFinding = (id: string) => {
+    setReviewReveal({ kind: 'finding', id });
+    workspace.current?.showView('review');
+  };
+  const openProposalDetail = (id: string) => {
+    setReviewReveal({ kind: 'proposal', id });
+    workspace.current?.showView('review');
+  };
+  // As the tab's list shows them at first: open, their node there.
+  const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -974,6 +1188,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     { id: 'glossary', name: t('glossary') },
     { id: 'evidence', name: t('evidence') },
     { id: 'guidelines', name: t('sccgGuidelines') },
+    { id: 'review', name: t('review') },
   ];
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;
@@ -1115,9 +1330,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (!modified) setUnsaved(null);
   }, [modified]);
+  // Review findings and proposals are not saved with the case (FI11,
+  // PP11): closing the file, opening another or quitting with any asks
+  // first, before the question about changes not saved. A proposal started
+  // and unchanged is not counted: closed, it is dropped.
+  const findingsHeld = review?.findings.length ?? 0;
+  const proposalsHeld =
+    review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
+  const findingCount = findingsHeld + proposalsHeld;
+  const findingsNow = useRef(findingCount);
+  findingsNow.current = findingCount;
+  const [losing, setLosing] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (findingCount === 0) setLosing(null);
+  }, [findingCount]);
   const guard = useCallback((then: () => void) => {
-    if (modifiedNow.current) setUnsaved(() => then);
-    else then();
+    const unsavedThen = () => {
+      if (modifiedNow.current) setUnsaved(() => then);
+      else then();
+    };
+    if (findingsNow.current > 0) setLosing(() => unsavedThen);
+    else unsavedThen();
   }, []);
   const { save: saveWith } = doc;
   const save = useCallback(() => void saveWith(false), [saveWith]);
@@ -1142,14 +1375,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [core, guard]);
   // The browser asks itself, in words of its own, before the page goes.
   useEffect(() => {
-    if (!modified || core?.closeGuard) return;
+    if ((!modified && findingCount === 0) || core?.closeGuard) return;
     const onLeave = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, core]);
+  }, [modified, findingCount, core]);
 
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
@@ -1288,6 +1521,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               // the canvas would cover the places to choose from.
               <div className="af-centre-header">
                 <ZoomBar t={t} scale={viewport?.scale ?? null} onZoomBy={zoomBy} onFit={fitAll} step={ZOOM_STEP} />
+                {proposalOpen && (
+                  <ProposalBanner
+                    id={proposalOpen}
+                    proposing={proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null}
+                    language={language}
+                    t={t}
+                    onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
+                    onReject={() => setDeciding({ id: proposalOpen, how: 'reject' })}
+                    onClose={() => closeProposal(proposalOpen)}
+                  />
+                )}
                 {moving && !moving.dragged && (
                   <div className="af-move-banner" role="status">
                     <span className="af-move-prompt">{t('movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}</span>
@@ -1359,7 +1603,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onUndeveloped={setUndeveloped}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
-                      guidelines={{ catalogue: guidelines, onOpen: openGuideline, candidates: selectedCandidates }}
+                      guidelines={{
+                        catalogue: guidelines,
+                        onOpen: openGuideline,
+                        candidates: selectedCandidates,
+                        findings: selectedFindings,
+                        onFile: startFiling,
+                        onPropose: proposalOpen || !selectedElement ? null : () => startProposal(null, selectedElement.id),
+                        proposals: selectedElement ? touching(review?.proposals ?? [], review?.findings ?? [], selectedElement.id) : [],
+                        onShowProposal: openProposalDetail,
+                        termName,
+                      }}
                       language={language}
                     />
                   ),
@@ -1401,6 +1655,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                             }
                           : null
                       }
+                      onOpenFinding={openFinding}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question
@@ -1468,6 +1723,38 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onOrder={setGuidelinesOrder}
                       reveal={guidelineReveal}
                       onRevealed={forgetGuidelineReveal}
+                      fileOn={
+                        selectedElement?.sccg?.profile && !proposalOpen
+                          ? {
+                              name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+                              profile: selectedElement.sccg.profile,
+                              onFile: (id) => startFiling([id], ''),
+                            }
+                          : null
+                      }
+                    />
+                  ),
+                },
+                {
+                  id: 'review',
+                  label: openFindings > 0 ? t('reviewCount', { count: openFindings }) : t('review'),
+                  nameInText: t('reviewInText'),
+                  content: (
+                    <ReviewPanel
+                      // Another file: nothing chosen, nothing half typed.
+                      key={opened}
+                      review={review}
+                      language={language}
+                      t={t}
+                      nodeOrder={outline?.map((row) => row.id) ?? []}
+                      selected={selected}
+                      onShow={showNode}
+                      reviewer={reviewer}
+                      onReviewer={setReviewer}
+                      actions={reviewActions}
+                      termName={termName}
+                      reveal={reviewReveal}
+                      onRevealed={forgetReviewReveal}
                     />
                   ),
                 },
@@ -1507,6 +1794,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onTermHover={pointTerm}
               onTermClick={clickTerm}
               problems={problemMarks}
+              proposed={proposalOpen ? proposedMarks : null}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
             />
@@ -1641,6 +1929,41 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             }}
           />
         )}
+        {hasFile && deciding?.how === 'accept' && (
+          <AcceptProposalDialog
+            key={deciding.id}
+            id={deciding.id}
+            finding={answeredOpen(deciding.id)}
+            open
+            t={t}
+            onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
+            onCancel={() => setDeciding(null)}
+          />
+        )}
+        {hasFile && deciding?.how === 'reject' && (
+          <RejectProposalDialog
+            key={deciding.id}
+            id={deciding.id}
+            open
+            t={t}
+            onReject={(note) => void rejectProposal(deciding.id, note)}
+            onCancel={() => setDeciding(null)}
+          />
+        )}
+        {hasFile && (
+          <LosingDialog
+            findings={findingsHeld}
+            proposals={proposalsHeld}
+            open={losing !== null}
+            t={t}
+            onCancel={() => setLosing(null)}
+            onClose={() => {
+              const then = losing;
+              setLosing(null);
+              then?.();
+            }}
+          />
+        )}
         {hasFile && (
           <RecoveryDialog
             offered={doc.recovery}
@@ -1675,6 +1998,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               const { relationship, ...ends } = asked.line;
               removeLineWith(relationship, ends, asked.removal, asked.named, followEdit);
             }}
+          />
+        )}
+        {hasFile && guidelines && guidelines !== 'unavailable' && (
+          <FindingDialog
+            // A new filing is a new form: its first frame holds none of the last one's choices.
+            key={filing ? `${filing.node}|${filing.guidelines.join(',')}|${filing.problem}` : 'none'}
+            filing={filing}
+            catalogue={guidelines}
+            t={t}
+            onCancel={() => setFiling(null)}
+            onFile={fileFinding}
           />
         )}
         {hasFile && (

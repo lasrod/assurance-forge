@@ -8,13 +8,14 @@
 // (EV10 of the evidence plan; W45, W46).
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, TextField } from './core/Core';
+import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
 import { refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import type { Language, MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
+import { proposalSummary, type TermName } from './proposalWords';
 import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
@@ -284,106 +285,170 @@ function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows:
   );
 }
 
-/** The SCCG catalogue, as the Guidelines tab has it, and the way to open a guideline there (SG5). */
+/**
+ * The SCCG catalogue, as the Guidelines tab has it, the selected node's review
+ * (milestone 4, step 1), and the ways to open a guideline and to file a
+ * finding (SG5, FI7).
+ */
 export interface GuidelinesShown {
   catalogue: Guidelines | null | 'unavailable';
   /** The pre-checks' candidates about the selected node, from the problem list (SG5, SG6). */
   candidates: readonly Problem[];
+  /** The selected node's findings that are open, in the order filed. */
+  findings: readonly ReviewFinding[];
   /** Open a guideline in the Guidelines tab, under the node's role. */
   onOpen: (id: string, role: string) => void;
+  /** File a finding on the node, with these guidelines and this problem to start from. */
+  onFile: (guidelines: string[], problem: string) => void;
+  /**
+   * Start a proposal with the node selected (milestone 4, step 2); null
+   * while one is open, when findings wait too: they are filed on the case
+   * (PP8).
+   */
+  onPropose: (() => void) | null;
+  /** The open proposals that touch the node: a change names it, or it answers one of its findings (PP9). */
+  proposals: readonly ReviewProposal[];
+  /** Show a proposal in the Review tab. */
+  onShowProposal: (id: string) => void;
+  /** A term or category's name, for a change in words. */
+  termName: TermName;
 }
 
 /**
- * What the selected node is reviewed against (SG5): its SCCG role, its
- * profile, and the profile's guidelines, by pass where it has passes, each
- * opening in the Guidelines tab. The catalogue's names are English, as
- * published (SG8). A node with no role says SCCG reviews none such.
+ * The selected node's review (FI7): its role and profile on one line, the
+ * profile's guidelines a link away in the Guidelines tab; its open findings;
+ * its pre-check candidates, each of which can be filed as a finding; and
+ * File finding…. The catalogue's names are English, as published (SG8). A
+ * node with no role says SCCG reviews none such.
  */
-function GuidelinesSection({ details, guidelines, t, language }: { details: ElementDetails; guidelines: GuidelinesShown; t: T; language: Language }) {
+function ReviewSection({ details, guidelines, t, language }: { details: ElementDetails; guidelines: GuidelinesShown; t: T; language: Language }) {
   const catalogue = guidelines.catalogue;
   if (!catalogue || catalogue === 'unavailable' || details.acpDescription) return null;
   const sccg = details.sccg;
   const profile = sccg?.profile ? catalogue.profiles.find((each) => each.id === sccg.profile) : undefined;
-  // Each guideline the catalogue publishes; an id it does not is left out.
-  const list = (ids: readonly string[]) => (
-    <ul className="af-element-guidelines">
-      {ids.flatMap((id) => {
-        const guideline = catalogue.guidelines.find((each) => each.id === id);
-        return guideline && sccg
-          ? [
-              <li key={id}>
-                <ReferenceLink mono onClick={() => guidelines.onOpen(id, sccg.role)}>
-                  {id}
-                </ReferenceLink>{' '}
-                <span lang="en">{guideline.title}</span>
-              </li>,
-            ]
-          : [];
-      })}
-    </ul>
-  );
   return (
-    <Section title={t('sectionGuidelines')} data-testid="element-guidelines">
+    <Section title={t('sectionReview')} data-testid="element-review">
       {!sccg || !profile ? (
         <p className="datum-meta">{t('sccgNoProfile')}</p>
       ) : (
         <>
-          <div className="af-text-properties">
-            <div className="af-text-property">
-              <span className="af-text-label">{t('sccgRole')}</span>
-              <p className="af-text-value" data-testid="element-sccg-role">
-                {roleText(sccg.role, t)}
-              </p>
+          <p className="af-review-profile">
+            <span data-testid="element-sccg-role" title={t('sccgRole')} aria-label={`${t('sccgRole')}: ${roleText(sccg.role, t)}`}>
+              {roleText(sccg.role, t)}
+            </span>
+            {' · '}
+            <span lang="en" data-testid="element-sccg-profile" title={t('sccgProfile')}>
+              {profile.displayName}
+            </span>
+            {' · '}
+            <ReferenceLink data-testid="element-sccg-guidelines" onClick={() => guidelines.onOpen(profile.guidelineIds[0] ?? '', sccg.role)}>
+              {t('sccgCount', { count: profile.guidelineIds.length })}
+            </ReferenceLink>
+          </p>
+          {guidelines.findings.length > 0 && (
+            <div className="af-element-pass" data-testid="element-review-findings">
+              <h4>{t('reviewFindingsCount', { count: guidelines.findings.length })}</h4>
+              <ul className="af-element-findings">
+                {guidelines.findings.map((finding) => (
+                  <li key={finding.id}>
+                    <span className="datum-mono">{finding.id}</span>{' '}
+                    {finding.guidelines.map((id) => (
+                      <Fragment key={id}>
+                        <ReferenceLink mono onClick={() => guidelines.onOpen(id, sccg.role)}>
+                          {id}
+                        </ReferenceLink>{' '}
+                      </Fragment>
+                    ))}
+                    {firstLine(finding.problem)}
+                    {finding.state.state !== 'current' && (
+                      <span className="af-finding-tag" data-testid="element-finding-stale">
+                        {' '}
+                        {t(finding.state.state === 'stale' ? 'reviewStale' : 'reviewOrphaned')}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="af-text-property">
-              <span className="af-text-label">{t('sccgProfile')}</span>
-              <p className="af-text-value" data-testid="element-sccg-profile">
-                <span lang="en">{profile.displayName}</span>
-                {t('sccgCountShort', { count: profile.guidelineIds.length })}
-              </p>
-            </div>
-          </div>
+          )}
           {guidelines.candidates.length > 0 && (
             <div className="af-element-pass" data-testid="element-sccg-candidates">
               <h4>{t('sccgCandidates')}</h4>
               <ul className="af-element-guidelines">
                 {guidelines.candidates.map((candidate) => (
                   <li key={candidate.code}>
-                    {candidate.requirement && sccg && (
+                    {candidate.requirement && (
                       <>
                         <ReferenceLink mono onClick={() => guidelines.onOpen(candidate.requirement ?? '', sccg.role)}>
                           {candidate.requirement}
                         </ReferenceLink>{' '}
                       </>
                     )}
-                    {wordProblem(candidate, language)}
+                    {wordProblem(candidate, language)}{' '}
+                    {guidelines.onPropose && candidate.requirement && profile.guidelineIds.includes(candidate.requirement) && (
+                      <Button variant="ghost" data-testid="element-candidate-file" onClick={() => guidelines.onFile([candidate.requirement ?? ''], wordProblem(candidate, language))}>
+                        {t('reviewFileAsFinding')}
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
               {[...new Set(guidelines.candidates.map((candidate) => catalogue.prechecks.find((each) => each.id === candidate.code)?.interpretation))]
-            .filter((interpretation): interpretation is string => !!interpretation)
-            .map((interpretation) => (
-              <p key={interpretation} className="datum-meta" lang="en">
-                {interpretation}
-              </p>
-            ))}
+                .filter((interpretation): interpretation is string => !!interpretation)
+                .map((interpretation) => (
+                  <p key={interpretation} className="datum-meta" lang="en">
+                    {interpretation}
+                  </p>
+                ))}
             </div>
           )}
-          {profile.passes.length > 0
-            ? profile.passes.map((pass) => (
-                <div key={pass.id} className="af-element-pass" data-testid="element-sccg-pass">
-                  <h4 lang="en">{pass.displayName}</h4>
-                  {list(pass.guidelineIds)}
-                </div>
-              ))
-            : list(profile.guidelineIds)}
+          {guidelines.onPropose ? (
+            <div className="af-element-actions">
+              <Button data-testid="element-review-file" onClick={() => guidelines.onFile([], '')}>
+                {t('reviewFileFinding')}
+              </Button>
+              <Button data-testid="element-review-propose" onClick={() => guidelines.onPropose?.()}>
+                {t('proposalPropose')}
+              </Button>
+            </div>
+          ) : (
+            <p className="datum-meta" data-testid="element-review-proposing">
+              {t('proposalFindingsWait')}
+            </p>
+          )}
         </>
+      )}
+      {guidelines.proposals.length > 0 && (
+        <div className="af-element-pass" data-testid="element-review-proposals">
+          <h4>{t('proposalsCount', { count: guidelines.proposals.length })}</h4>
+          <ul className="af-element-findings">
+            {guidelines.proposals.map((proposal) => (
+              <li key={proposal.id}>
+                <ReferenceLink mono onClick={() => guidelines.onShowProposal(proposal.id)}>
+                  {proposal.id}
+                </ReferenceLink>{' '}
+                {proposalSummary(proposal, t, guidelines.termName)}
+                {proposal.state === 'stale' && (
+                  <span className="af-finding-tag">
+                    {' '}
+                    {t('proposalStaleTag')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <p className="datum-meta" lang={language}>
         {t('sccgVersion', { version: catalogue.sccgVersion })}
       </p>
     </Section>
   );
+}
+
+/** A text's first line that says something: what a list shows of a finding. */
+export function firstLine(text: string): string {
+  return text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '';
 }
 
 function ElementSection({
@@ -488,7 +553,7 @@ function ElementSection({
       </Section>
       {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} t={t} />}
       {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
-      <GuidelinesSection details={details} guidelines={guidelines} t={t} language={language} />
+      <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>
   );
 }

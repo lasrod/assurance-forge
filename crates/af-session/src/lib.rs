@@ -18,6 +18,11 @@
 //! (plan decision S3). A revision cannot say this, since undo makes one too;
 //! each state is named instead by the revision of the command that made it.
 //!
+//! A command can also be run again from its record ([`Session::run`]), and
+//! a list of them made again on another document ([`Session::replayed`]):
+//! how a review proposal is shown, accepted and made again (milestone 4,
+//! step 2). A command and the ids it created are a [`Step`], which serializes.
+//!
 //! It does no I/O and builds for `wasm32-unknown-unknown`.
 
 use af_gsn::ElementKind;
@@ -25,10 +30,11 @@ use af_gsn::commands::{
     self, AcpKind, AddError, Added, Challenged, Line, Moved, Removed, Repaired, Target, TextField,
     TextSet,
 };
-use af_gsn::view::View;
+use af_gsn::view::{self as gsn_view, View};
 use af_registers::edit::{self as registers, LocationError};
 use af_terms::edit::{self as terms, Made, Place, TermError, TermField};
 use sacm::model::Document;
+use std::collections::HashMap;
 
 /// How many commands undo can take back.
 pub const HISTORY: usize = 100;
@@ -41,8 +47,14 @@ pub enum Origin {
     User,
 }
 
-/// A requested change.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A requested change. It serializes with its kind as `command`, so a
+/// review proposal can be kept in a recovery copy (PP11).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(
+    tag = "command",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Command {
     /// Add an element of `kind` under the node `parent`, or at the top level
     /// when `None`.
@@ -181,10 +193,158 @@ pub enum Command {
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
+    /// Replace the document by the one the review proposal `proposal`
+    /// leaves (PP5).
+    Accept { proposal: String },
     /// Take back the change that made `revision`.
     Undo { revision: u32 },
     /// Make again the change that made `revision`, which was taken back.
     Redo { revision: u32 },
+}
+
+impl Command {
+    /// The command with each element id it names replaced by the one `ids`
+    /// gives for it, if any. Only ids are replaced: texts, names and kinds
+    /// stay as they are (PP7).
+    #[must_use]
+    pub fn with_ids(&self, ids: &HashMap<String, String>) -> Self {
+        let mut command = self.clone();
+        for id in command.ids_mut() {
+            if let Some(new) = ids.get(id.as_str()) {
+                id.clone_from(new);
+            }
+        }
+        command
+    }
+
+    /// The element ids the command names, in the order of its fields.
+    pub fn ids(&self) -> Vec<String> {
+        self.clone()
+            .ids_mut()
+            .into_iter()
+            .map(|id| id.clone())
+            .collect()
+    }
+
+    /// Whether the command names the element `id`.
+    pub fn names(&self, id: &str) -> bool {
+        self.ids().iter().any(|named| named == id)
+    }
+
+    /// Every field of the command that holds an element id: not its texts,
+    /// names, languages or kinds.
+    fn ids_mut(&mut self) -> Vec<&mut String> {
+        match self {
+            Command::Add {
+                parent, package, ..
+            } => parent.iter_mut().chain(package).collect(),
+            Command::SetText { element, .. }
+            | Command::Remove { element }
+            | Command::SetUndeveloped { element, .. }
+            | Command::FoldStrategy { element }
+            | Command::SetTermText { element, .. }
+            | Command::RemoveTerm { element }
+            | Command::SetCategoryName { element, .. }
+            | Command::RemoveCategory { element } => vec![element],
+            Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
+            Command::MoveToLine {
+                element,
+                relationship,
+                from,
+                to,
+            } => vec![element, relationship, from, to],
+            Command::RepairJoin {
+                element,
+                relationship,
+            } => vec![element, relationship],
+            Command::AddTermContext { node, term } => vec![node, term],
+            Command::Challenge { at, line, .. } => {
+                let mut ids = vec![at];
+                if let Some((from, to)) = line {
+                    ids.push(from);
+                    ids.push(to);
+                }
+                ids
+            }
+            Command::AddAcp {
+                relationship,
+                from,
+                to,
+                ..
+            }
+            | Command::RemoveLine {
+                relationship,
+                from,
+                to,
+            } => vec![relationship, from, to],
+            Command::LinkAcp {
+                relationship,
+                from,
+                to,
+                claim,
+            } => vec![relationship, from, to, claim],
+            Command::RemoveAcp {
+                relationship,
+                claim,
+                ..
+            } => vec![relationship, claim],
+            Command::Renumber { elements } => elements.iter_mut().collect(),
+            Command::AddTerm { package, .. } | Command::AddCategory { package, .. } => {
+                package.iter_mut().collect()
+            }
+            Command::SetTermCategories {
+                element,
+                categories,
+            } => std::iter::once(element).chain(categories).collect(),
+            Command::SetEvidenceLocation {
+                evidence, resource, ..
+            } => std::iter::once(evidence).chain(resource).collect(),
+            Command::Restore
+            | Command::Accept { .. }
+            | Command::Undo { .. }
+            | Command::Redo { .. } => Vec::new(),
+        }
+    }
+
+    /// Whether the command can be run again from its record: every command
+    /// but Undo, Redo, Restore and Accept, which a proposal does not hold
+    /// (PP1).
+    pub fn runnable(&self) -> bool {
+        !matches!(
+            self,
+            Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. }
+        )
+    }
+}
+
+/// One command of a list made again: the command, and the SACM ids it
+/// created, in the order libSACM gave them.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub command: Command,
+    pub created: Vec<String>,
+}
+
+/// Why a command was not run again from its record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunError {
+    /// The rules refused it, with their code, as they would the interface.
+    Refused(&'static str),
+    /// libSACM refused an operation the rules made.
+    Edit(String),
+    /// Undo, Redo, Restore and Accept are not run from a record.
+    NotRunnable,
+}
+
+/// Why a list of commands was not made again ([`Session::replayed`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Replayed {
+    /// The place of the command in the list, from 0.
+    pub index: usize,
+    /// Why it was not run, or `None` when it ran but created a different
+    /// number of elements than its record says.
+    pub error: Option<RunError>,
 }
 
 /// One accepted command: what it was and what it changed.
@@ -201,7 +361,7 @@ pub struct ChangeRecord {
 }
 
 /// A command that can be undone: the document before it, and its record.
-struct Step {
+struct Undoable {
     before: Document,
     record: ChangeRecord,
 }
@@ -210,14 +370,17 @@ struct Step {
 pub struct Session {
     document: Document,
     revision: u32,
-    undo: Vec<Step>,
-    redo: Vec<Step>,
+    undo: Vec<Undoable>,
+    redo: Vec<Undoable>,
     records: Vec<ChangeRecord>,
     /// The state of the document before the oldest command undo can take
     /// back: the revision of the command that made it.
     base: u32,
     /// The state last saved, or `None` when none is known to be on disk.
     saved: Option<u32>,
+    /// How many commands undo can take back: [`HISTORY`], or every one for
+    /// a proposal's session.
+    limit: Option<usize>,
 }
 
 impl Session {
@@ -232,7 +395,304 @@ impl Session {
             records: Vec::new(),
             base: revision,
             saved: Some(revision),
+            limit: Some(HISTORY),
         }
+    }
+
+    /// A session over `document` at `revision` whose history keeps every
+    /// command: a review proposal's, which is its commands (PP3).
+    pub fn unbounded(document: Document, revision: u32) -> Self {
+        Self {
+            limit: None,
+            ..Self::new(document, revision)
+        }
+    }
+
+    /// Moves the revision forward to `revision`, if it is behind it: one
+    /// revision counter runs over the case and the proposal open beside it
+    /// (PP3), so the next change makes `revision + 1`.
+    pub fn advance(&mut self, revision: u32) {
+        self.revision = self.revision.max(revision);
+    }
+
+    /// The commands undo can take back, oldest first, with the ids each
+    /// created: for a proposal's session, the proposal (PP1).
+    pub fn steps(&self) -> Vec<Step> {
+        self.undo
+            .iter()
+            .map(|step| Step {
+                command: step.record.command.clone(),
+                created: step.record.created.clone(),
+            })
+            .collect()
+    }
+
+    /// Runs `command` again from its record, on the document as it is now,
+    /// with the view made for `language`. `None` when it changed nothing (a
+    /// text set to what it was): nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What the command's own rules refuse, as they would the interface's
+    /// call; and Undo, Redo, Restore and Accept, which are not run from a
+    /// record. The document and the revision are then unchanged.
+    pub fn run(
+        &mut self,
+        command: &Command,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, RunError> {
+        fn gsn<T>(result: Result<T, AddError>) -> Result<T, RunError> {
+            result.map_err(|error| match error {
+                AddError::Refused(refusal) => RunError::Refused(refusal.code()),
+                AddError::Edit(error) => RunError::Edit(error.to_string()),
+            })
+        }
+        fn term<T>(result: Result<T, TermError>) -> Result<T, RunError> {
+            result.map_err(|error| match error {
+                TermError::Refused(refusal) => RunError::Refused(refusal.code()),
+                TermError::Edit(error) => RunError::Edit(error.to_string()),
+            })
+        }
+        let view = gsn_view::view(&self.document, language);
+        fn node(id: &Option<String>) -> Target<'_> {
+            match id {
+                Some(id) => Target::Node(id.as_str()),
+                None => Target::Canvas,
+            }
+        }
+        let record = match command {
+            Command::Add {
+                parent,
+                kind,
+                package,
+            } => Some(gsn(self.add_in(&view, node(parent), *kind, package.as_deref()))?.1),
+            Command::SetText {
+                element,
+                field,
+                text,
+                language,
+            } => gsn(self.set_text(&view, element, *field, text, language))?,
+            Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
+            Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
+            Command::MoveToLine {
+                element,
+                relationship,
+                from,
+                to,
+            } => Some(gsn(self.move_to_line(&view, element, relationship, from, to))?.1),
+            Command::SetUndeveloped {
+                element,
+                undeveloped,
+            } => gsn(self.set_undeveloped(&view, element, *undeveloped))?,
+            Command::RepairJoin {
+                element,
+                relationship,
+            } => Some(gsn(self.repair_join(&view, element, relationship))?.1),
+            Command::AddTermContext { node, term } => {
+                Some(gsn(self.add_term_context(&view, node, term))?.1)
+            }
+            Command::Challenge { at, line, kind } => {
+                let at = match line {
+                    Some((from, to)) => Challenged::Line {
+                        relationship: at,
+                        from,
+                        to,
+                    },
+                    None => Challenged::Node(at),
+                };
+                Some(gsn(self.challenge(&view, at, *kind))?.1)
+            }
+            Command::AddAcp {
+                relationship,
+                from,
+                to,
+                kind,
+                package_name,
+            } => {
+                let line = Line {
+                    relationship,
+                    from,
+                    to,
+                };
+                Some(gsn(self.add_acp(&view, line, *kind, package_name))?.1)
+            }
+            Command::LinkAcp {
+                relationship,
+                from,
+                to,
+                claim,
+            } => {
+                let line = Line {
+                    relationship,
+                    from,
+                    to,
+                };
+                Some(gsn(self.link_acp(&view, line, claim))?)
+            }
+            Command::RemoveAcp {
+                relationship,
+                claim,
+                with_argument,
+            } => Some(gsn(self.remove_acp(
+                &view,
+                relationship,
+                claim,
+                *with_argument,
+            ))?),
+            Command::RemoveLine {
+                relationship,
+                from,
+                to,
+            } => {
+                let line = Line {
+                    relationship,
+                    from,
+                    to,
+                };
+                Some(gsn(self.remove_line(&view, line))?)
+            }
+            Command::Renumber { elements } => Some(gsn(self.renumber(&view, elements))?),
+            Command::FoldStrategy { element } => Some(gsn(self.fold_strategy(&view, element))?),
+            Command::AddTerm {
+                package,
+                new_package_name,
+                name,
+                text,
+            } => {
+                let place = Place {
+                    package: package.as_deref(),
+                    new_package_name,
+                };
+                Some(term(self.add_term(place, name, text))?.1)
+            }
+            Command::SetTermText {
+                element,
+                field,
+                text,
+                language,
+            } => term(self.set_term_text(element, *field, text, language))?,
+            Command::SetTermCategories {
+                element,
+                categories,
+            } => term(self.set_term_categories(element, categories))?,
+            Command::RemoveTerm { element } => Some(term(self.remove_term(element))?),
+            Command::AddCategory {
+                package,
+                new_package_name,
+                name,
+            } => {
+                let place = Place {
+                    package: package.as_deref(),
+                    new_package_name,
+                };
+                Some(term(self.add_category(place, name))?.1)
+            }
+            Command::SetCategoryName { element, name } => {
+                term(self.set_category_name(element, name))?
+            }
+            Command::RemoveCategory { element } => Some(term(self.remove_category(element))?),
+            Command::SetEvidenceLocation {
+                evidence,
+                resource,
+                new_package_name,
+                text,
+                language,
+            } => {
+                let place = registers::Place {
+                    resource: resource.as_deref(),
+                    new_package_name,
+                };
+                self.set_evidence_location(&view, evidence, place, text, language)
+                    .map_err(|error| match error {
+                        LocationError::Refused(refusal) => RunError::Refused(refusal.code()),
+                        LocationError::Edit(error) => RunError::Edit(error.to_string()),
+                    })?
+            }
+            Command::Restore
+            | Command::Accept { .. }
+            | Command::Undo { .. }
+            | Command::Redo { .. } => return Err(RunError::NotRunnable),
+        };
+        Ok(record)
+    }
+
+    /// A session over `document` at `revision`, with every one of `steps`
+    /// made again on it in order, and a history that keeps them all: how a
+    /// proposal is opened, accepted and made again (PP3, PP7).
+    ///
+    /// An element a step created may get another id this time, when the
+    /// document has used its id since; a later step naming it is given the
+    /// new id. Nothing else in a step changes.
+    ///
+    /// # Errors
+    ///
+    /// The first step refused, or that created a different number of
+    /// elements than its record says while a later step names one of them,
+    /// so cannot be told which it means; nothing is given then. A step that
+    /// creates otherwise, named by none (a statement set on a node that has
+    /// one since), is made as it is.
+    pub fn replayed(
+        document: Document,
+        revision: u32,
+        steps: &[Step],
+        language: &str,
+    ) -> Result<Self, Replayed> {
+        let mut session = Self::unbounded(document, revision);
+        let mut ids = HashMap::new();
+        for (index, step) in steps.iter().enumerate() {
+            let command = step.command.with_ids(&ids);
+            let record = session.run(&command, language).map_err(|error| Replayed {
+                index,
+                error: Some(error),
+            })?;
+            let created = record.map(|record| record.created).unwrap_or_default();
+            if created.len() != step.created.len() {
+                let named = steps[index + 1..]
+                    .iter()
+                    .any(|later| step.created.iter().any(|id| later.command.names(id)));
+                if named {
+                    return Err(Replayed { index, error: None });
+                }
+                continue;
+            }
+            for (was, is) in step.created.iter().zip(created) {
+                if *was != is {
+                    ids.insert(was.clone(), is);
+                }
+            }
+        }
+        Ok(session)
+    }
+
+    /// Replaces the document by `document`, the one the review proposal
+    /// `proposal` leaves, as one command undo takes back (PP5). `None` when
+    /// the document is that already: nothing is recorded. The record lists
+    /// what libSACM's comparison finds created, changed and deleted.
+    pub fn accept(&mut self, document: Document, proposal: &str) -> Option<ChangeRecord> {
+        if document == self.document {
+            return None;
+        }
+        let changes = sacm::compare::changes(&self.document, &document);
+        let ids = |list: &[sacm::model::ElementId]| {
+            list.iter()
+                .map(|id| id.as_str().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let (created, changed, deleted) = (
+            ids(changes.created_ids()),
+            ids(changes.changed_ids()),
+            ids(changes.deleted_ids()),
+        );
+        let before = std::mem::replace(&mut self.document, document);
+        let record = self.record(
+            Command::Accept {
+                proposal: proposal.to_owned(),
+            },
+            created,
+            changed,
+            deleted,
+        );
+        Some(self.step(before, record))
     }
 
     /// The state the document is in: the revision of the command that made
@@ -877,11 +1337,11 @@ impl Session {
 
     /// Keeps a command undo can take back to `before`; redo is cleared.
     fn step(&mut self, before: Document, record: ChangeRecord) -> ChangeRecord {
-        self.undo.push(Step {
+        self.undo.push(Undoable {
             before,
             record: record.clone(),
         });
-        if self.undo.len() > HISTORY {
+        if self.limit.is_some_and(|limit| self.undo.len() > limit) {
             // The state before the oldest step left is the one it made.
             let dropped = self.undo.remove(0);
             self.base = dropped.record.revision;
@@ -914,7 +1374,7 @@ impl Session {
             undone.changed.clone(),
             undone.created.clone(),
         );
-        self.redo.push(Step {
+        self.redo.push(Undoable {
             before: after,
             record: step.record,
         });
@@ -935,7 +1395,7 @@ impl Session {
             redone.changed.clone(),
             redone.deleted.clone(),
         );
-        self.undo.push(Step {
+        self.undo.push(Undoable {
             before,
             record: step.record,
         });

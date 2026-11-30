@@ -39,6 +39,9 @@ import type {
   GlossaryUses,
   TermField,
   TextStyle,
+  Proposing,
+  Review,
+  ReviewResult,
 } from './core/Core';
 import { StartError } from './core/start';
 import type { Details } from './ElementProperties';
@@ -56,6 +59,9 @@ import exampleUrl from '../../testdata/sacm/assurance-forge-example.sacm.xmi?url
 const EXAMPLE_NAME = 'assurance-forge-example.sacm.xmi';
 
 /** How long after the last change a recovery copy is kept, in milliseconds (R2). */
+/** The frontend's own code: a review call the shell or the core did not answer. */
+export const REVIEW_NOT_ANSWERED = 'AF-REVIEW-011';
+
 export const RECOVERY_DELAY = 1000;
 
 export type DocumentState =
@@ -102,6 +108,14 @@ export type DocumentState =
   | { kind: 'saved'; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string }
   | { kind: 'restored' }
+  | { kind: 'findingsRestored' }
+  /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
+  | { kind: 'proposalShown'; id: string }
+  | { kind: 'proposalClosed'; id: string }
+  | { kind: 'proposalAccepted'; id: string }
+  | { kind: 'proposalRejected'; id: string }
+  | { kind: 'proposalRemoved'; id: string }
+  | { kind: 'proposalRemade'; id: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
@@ -246,7 +260,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setProblems(listed);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches });
+          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals });
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }
@@ -466,7 +480,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const runEdit = useCallback(
     async (
       run: (on: Core) => Promise<EditResult>,
-      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | 'location' | TextField,
+      what: 'add' | 'challenge' | 'acp' | 'undo' | 'redo' | 'remove' | 'move' | 'mark' | 'restore' | 'glossary' | 'location' | 'proposal' | TextField,
       anchor: string | null,
       about: NodeKind | null,
       onShown: EditShown,
@@ -484,6 +498,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       // A text set to what it was: nothing to show.
       if (result.result === 'unchanged') return 'unchanged';
+      // A recovery copy of the same document restored its findings alone
+      // (FI12): the problem list has them; the diagram is as it was.
+      // Not "Changes restored": there is nothing for Undo to take back.
+      if (result.result === 'reviewed') {
+        if (request === latest.current) {
+          readProblems(on, request);
+          if (what === 'restore') setState({ kind: 'findingsRestored' });
+        }
+        return 'applied';
+      }
       const history = what === 'undo' || what === 'redo';
       if (result.result === 'refused') {
         // Edit ▸ Undo and Redo are greyed when there is nothing to do, so
@@ -493,7 +517,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (request === latest.current && !raced) setState({ kind: 'editRefused', code: result.code, about });
         return 'refused';
       }
-      const added = result.element;
+      // A proposal opened or closed (PP3) shows another case: read again as
+      // after an edit, with nothing added to select.
+      const added = result.result === 'applied' ? result.element : null;
       let answers;
       try {
         answers = await Promise.all([
@@ -537,7 +563,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         );
       }
       if (said) setState(said);
-      else if (what === 'add') {
+      else if (what === 'proposal') {
+        if (result.result === 'shown' && result.proposal) setState({ kind: 'proposalShown', id: result.proposal });
+      } else if (what === 'add') {
         if (details) setState({ kind: 'added', added: details.kind, identifier: details.identifier });
       } else if (what === 'challenge') {
         if (details) setState({ kind: 'challenged', added: details.kind, identifier: details.identifier });
@@ -590,6 +618,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const redo = useCallback((onShown: EditShown) => track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
   /** Whether undos or redos are still on their way. */
   const editsPending = useCallback(() => editing.current > 0, []);
+  /**
+   * A proposal started, opened, closed, accepted or removed (milestone 4,
+   * step 2): another case is shown, or the case changed, and everything is
+   * read again as after an edit (PP3). `said` is the status it leaves.
+   */
+  const proposal = useCallback(
+    (run: (on: Core) => Promise<EditResult>, said: DocumentState | undefined, onShown: EditShown) =>
+      edit(run, 'proposal', null, null, onShown, said),
+    [edit],
+  );
   /**
    * Adds an element of `kind` under `parent` (null: at the top level), from
    * the add menu of `revision`; the core refuses it if that is not current.
@@ -1122,12 +1160,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
 
   // A copy of the changes not saved, about a second after the last one, and
-  // removed at once when there are none (R2, R3). A copy that cannot be kept
-  // is said once per file (R8).
+  // removed at once when there are none (R2, R3). A change to the review
+  // asks for one too, a second after it: the copy keeps findings, which
+  // nothing else does (FI12). A copy that cannot be kept is said once per
+  // file (R8).
   const notKeptSaid = useRef(false);
   useEffect(() => {
     notKeptSaid.current = false;
   }, [opened]);
+  const reviewRevision = problems?.reviewRevision ?? 0;
   useEffect(() => {
     if (!core || !history || fileName === null || recovery !== null) return;
     const { revision, modified } = history;
@@ -1143,13 +1184,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         () => undefined,
       );
     };
-    if (!modified) {
+    if (!modified && reviewRevision === 0) {
       keep();
       return;
     }
     const timer = setTimeout(keep, RECOVERY_DELAY);
     return () => clearTimeout(timer);
-  }, [core, history, fileName, recovery]);
+  }, [core, history, fileName, recovery, reviewRevision]);
 
   // The diagram's text follows DATUM's type tokens, so the user's text size.
   const sentStyle = useRef('');
@@ -1200,10 +1241,34 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [core, showRelayout],
   );
 
+  /**
+   * A change to the review (milestone 4, step 1): not an edit of the
+   * document, so nothing of the diagram is read again; the problem list is,
+   * which carries the review's revision (FI6, FI10).
+   */
+  const changeReview = useCallback(
+    async (run: (on: Core) => Promise<ReviewResult>): Promise<ReviewResult> => {
+      const on = coreRef.current;
+      if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
+      const request = latest.current;
+      let result: ReviewResult;
+      try {
+        result = await run(on);
+      } catch {
+        // The shell or the core did not answer: not a refusal of the finding.
+        return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
+      }
+      if (result.result === 'done' && request === latest.current) readProblems(on, request);
+      return result;
+    },
+    [readProblems],
+  );
+
   return {
     core,
     state,
     showPackage,
+    changeReview,
     diagram,
     outline,
     packages,
@@ -1257,6 +1322,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     undo,
     redo,
     editsPending,
+    proposal,
+    /** Says `state` in the status bar: for a change the caller ran itself. */
+    say: setState,
     save,
     recovery,
     restoreRecovery,
@@ -1327,6 +1395,33 @@ export function useGuidelines(core: Core | null) {
   return guidelines;
 }
 
+/**
+ * The open case's review (milestone 4, step 1): read again when the
+ * document changes, since a finding's state is against the case as it is,
+ * and when the review does (`reviewRevision`, from the problem list).
+ */
+export function useReview(core: Core | null, diagram: DiagramAt | null, reviewRevision: number | null) {
+  const [review, setReview] = useState<Review | null>(null);
+  const asked = useRef(0);
+  useEffect(() => {
+    asked.current += 1;
+    const request = asked.current;
+    if (!core || !diagram) {
+      setReview(null);
+      return;
+    }
+    core.review().then(
+      (found) => {
+        if (request === asked.current) setReview(found);
+      },
+      () => {
+        if (request === asked.current) setReview(null);
+      },
+    );
+  }, [core, diagram, reviewRevision]);
+  return review;
+}
+
 /** The case's glossary. */
 export function useGlossary(core: Core | null, diagram: DiagramAt | null) {
   return useRead<Glossary>(core, diagram, (at) => at.glossary());
@@ -1335,6 +1430,14 @@ export function useGlossary(core: Core | null, diagram: DiagramAt | null) {
 /** Where the statements use the glossary's terms (L4). */
 export function useTermUses(core: Core | null, diagram: DiagramAt | null) {
   return useRead<TermUses>(core, diagram, (at) => at.termUses());
+}
+
+/**
+ * The proposal open and what it adds, changes and removes (PP4), read at
+ * each revision; null when none is open.
+ */
+export function useProposing(core: Core | null, diagram: DiagramAt | null) {
+  return useRead<Proposing>(core, diagram, (at) => at.proposing());
 }
 
 /** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */

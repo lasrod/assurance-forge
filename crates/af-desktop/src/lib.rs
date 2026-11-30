@@ -456,12 +456,12 @@ impl Desktop {
     }
 
     /// The window has ended. Its copy goes when the user chose that: there
-    /// were no changes not saved, or the page asked and the user chose to
-    /// close (R3). A close the page did not ask about (it had stopped, so the
-    /// second close was not held) leaves the copy, as a crash does. No copy is
-    /// kept after.
+    /// were no changes not saved and no review findings, or the page asked
+    /// and the user chose to close (R3, FI12). A close the page did not ask
+    /// about (it had stopped, so the second close was not held) leaves the
+    /// copy, as a crash does. No copy is kept after.
     pub fn end(&mut self) {
-        if self.quit_chosen || !self.is_modified() {
+        if self.quit_chosen || (!self.is_modified() && !self.core.has_findings()) {
             self.give_up_recovery();
         }
         self.ended = true;
@@ -1158,6 +1158,144 @@ fn guidelines(state: Shared<'_>) -> Result<Option<af_api::contract::Guidelines>,
     Ok(lock(&state)?.core.guidelines())
 }
 
+/// The open case's review: its findings with their states.
+#[tauri::command]
+fn review(state: Shared<'_>) -> Result<Option<af_api::contract::Review>, String> {
+    Ok(lock(&state)?.core.review())
+}
+
+#[tauri::command]
+fn file_finding(
+    node: String,
+    guidelines: Vec<String>,
+    problem: String,
+    repair: Option<String>,
+    reviewer: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.file_finding(
+        &node,
+        &guidelines,
+        &problem,
+        repair.as_deref(),
+        reviewer.as_deref(),
+        at,
+    ))
+}
+
+#[tauri::command]
+fn edit_finding(
+    id: String,
+    guidelines: Vec<String>,
+    problem: String,
+    repair: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .edit_finding(&id, &guidelines, &problem, repair.as_deref(), at))
+}
+
+#[tauri::command]
+fn resolve_finding(
+    id: String,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .resolve_finding(&id, by.as_deref(), note.as_deref(), at))
+}
+
+#[tauri::command]
+fn reopen_finding(id: String, state: Shared<'_>) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.reopen_finding(&id))
+}
+
+#[tauri::command]
+fn confirm_finding(
+    id: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.confirm_finding(&id))
+}
+
+#[tauri::command]
+fn remove_finding(id: String, state: Shared<'_>) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.remove_finding(&id))
+}
+
+#[tauri::command]
+fn start_proposal(
+    answers: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .start_proposal(answers.as_deref(), by.as_deref(), at))
+}
+
+#[tauri::command]
+fn open_proposal(id: String, state: Shared<'_>) -> Result<EditResult, String> {
+    Ok(lock(&state)?.core.open_proposal(&id))
+}
+
+#[tauri::command]
+fn close_proposal(at: f64, state: Shared<'_>) -> Result<EditResult, String> {
+    Ok(lock(&state)?.core.close_proposal(at))
+}
+
+#[tauri::command]
+fn accept_proposal(
+    id: String,
+    resolve: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .accept_proposal(&id, resolve.as_deref(), by.as_deref(), at))
+}
+
+#[tauri::command]
+fn reject_proposal(
+    id: String,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .reject_proposal(&id, by.as_deref(), note.as_deref(), at))
+}
+
+#[tauri::command]
+fn remake_proposal(
+    id: String,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.remake_proposal(&id, at))
+}
+
+#[tauri::command]
+fn remove_proposal(id: String, at: f64, state: Shared<'_>) -> Result<EditResult, String> {
+    Ok(lock(&state)?.core.remove_proposal(&id, at))
+}
+
+#[tauri::command]
+fn proposing(state: Shared<'_>) -> Result<Option<af_api::contract::Proposing>, String> {
+    Ok(lock(&state)?.core.proposing())
+}
+
 #[tauri::command]
 fn glossary(state: Shared<'_>) -> Result<Option<af_api::contract::Glossary>, String> {
     Ok(lock(&state)?.core.glossary())
@@ -1419,6 +1557,21 @@ pub fn run(args: Args) -> i32 {
         .manage(CloseHold::default())
         .invoke_handler(tauri::generate_handler![
             start,
+            review,
+            file_finding,
+            edit_finding,
+            resolve_finding,
+            reopen_finding,
+            confirm_finding,
+            remove_finding,
+            start_proposal,
+            open_proposal,
+            close_proposal,
+            accept_proposal,
+            reject_proposal,
+            remake_proposal,
+            remove_proposal,
+            proposing,
             initial_file,
             open,
             open_dialog,
@@ -1489,8 +1642,12 @@ pub fn run(args: Args) -> i32 {
             // Changes that are not saved: the page asks first (S9).
             WindowEvent::CloseRequested { api, .. } => {
                 let state = window.state::<Mutex<Desktop>>();
-                let modified = state.lock().is_ok_and(|desktop| desktop.is_modified());
-                if window.state::<CloseHold>().hold(modified) {
+                // Changes not saved, or review findings, which are not saved
+                // with the case (FI11): the page asks first.
+                let unsaved = state
+                    .lock()
+                    .is_ok_and(|desktop| desktop.is_modified() || desktop.core.has_findings());
+                if window.state::<CloseHold>().hold(unsaved) {
                     api.prevent_close();
                     let _ = window.emit(CLOSE_REQUESTED, ());
                 }
@@ -2204,6 +2361,67 @@ mod tests {
         assert!(copy.is_file());
         desktop.end();
         assert!(!copy.exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_window_that_ends_unasked_keeps_a_copy_held_for_findings() {
+        // FI12: no changes not saved, but the review has findings, which
+        // nothing else keeps.
+        let (directory, file) = scratch("recovery-findings");
+        let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+        let mut desktop = opened(&file);
+        let guideline = desktop
+            .core
+            .guidelines()
+            .and_then(|catalogue| {
+                catalogue
+                    .profiles
+                    .into_iter()
+                    .find(|profile| profile.id == "claim_review")
+            })
+            .and_then(|profile| profile.guideline_ids.into_iter().next())
+            .unwrap_or_else(|| panic!("setup: claim_review"));
+        assert!(matches!(
+            desktop
+                .core
+                .file_finding("cl_top", &[guideline], "Vague.", None, None, 0.0),
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+        assert!(!desktop.is_modified());
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        desktop.end();
+        assert!(copy.is_file(), "the findings' copy is kept");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_window_that_ends_unasked_keeps_a_copy_held_for_a_proposal() {
+        // PP11: the case unchanged, a proposal kept and nothing else.
+        let (directory, file) = scratch("recovery-proposal");
+        let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.core.start_proposal(None, None, 0.0),
+            EditResult::Shown { .. }
+        ));
+        assert!(matches!(
+            desktop.core.set_text(
+                "cl_top",
+                af_api::contract::TextField::Statement,
+                "Proposed."
+            ),
+            EditResult::Applied { .. }
+        ));
+        assert!(matches!(
+            desktop.core.close_proposal(0.0),
+            EditResult::Shown { .. }
+        ));
+        assert!(!desktop.is_modified());
+        assert!(desktop.core.has_findings(), "a proposal is held");
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        desktop.end();
+        assert!(copy.is_file(), "the proposal's copy is kept");
         let _ = std::fs::remove_dir_all(&directory);
     }
 
