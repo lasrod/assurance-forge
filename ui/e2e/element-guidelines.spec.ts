@@ -59,6 +59,20 @@ test('a counter goal is reviewed as a challenge; a node of unknown type has no p
   await expect(section(page).getByRole('button', { name: 'File finding…' })).toHaveCount(0);
 });
 
+test('opened from a challenge in the role order, the profile’s guidelines are shown under Challenge, the focus following', async ({ page }) => {
+  await opened(page, 'challenges.sacm.xmi');
+  await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
+  await page.getByRole('radio', { name: 'By element role' }).click();
+  await select(page, /cg_thin/, 'cg_thin');
+  const link = page.getByTestId('element-sccg-guidelines');
+  await link.focus();
+  await page.keyboard.press('Enter');
+  const chosen = page.getByRole('tree', { name: 'Guidelines' }).locator('[aria-selected="true"]');
+  await expect(chosen).toBeFocused();
+  // Under the Challenge group, whichever other roles review it.
+  await expect(chosen).toHaveAttribute('data-value', /^g:challenge:/);
+});
+
 test('in Japanese: the section’s words translated, the catalogue’s names as published', async ({ page }) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi', '&lang=ja');
   await select(page, /SubClaim_Architecture/, 'cl_sub_1');

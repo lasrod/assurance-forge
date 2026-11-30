@@ -320,9 +320,11 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
       ) : (
         <>
           <p className="af-review-profile">
-            <span data-testid="element-sccg-role">{roleText(sccg.role, t)}</span>
+            <span data-testid="element-sccg-role" title={t('sccgRole')} aria-label={`${t('sccgRole')}: ${roleText(sccg.role, t)}`}>
+              {roleText(sccg.role, t)}
+            </span>
             {' · '}
-            <span lang="en" data-testid="element-sccg-profile">
+            <span lang="en" data-testid="element-sccg-profile" title={t('sccgProfile')}>
               {profile.displayName}
             </span>
             {' · '}

@@ -122,6 +122,7 @@ going stale when its node changes.
 | AF-REVIEW-008 | The problem is blank |
 | AF-REVIEW-009 | No finding with this id (edit, resolve, reopen, remove) |
 | AF-REVIEW-010 | Nothing is open to review, or the catalogue built in is not there |
+| AF-REVIEW-011 | The frontend's own: a review call the shell or the core did not answer |
 | AF-REVIEW-101 | Problem list: an open finding on a node |
 | AF-REVIEW-102 | Problem list: an open finding whose node has changed since it was filed |
 
@@ -148,10 +149,10 @@ going stale when its node changes.
       copy kept for findings alone and offered, a restore then undone, a
       restore followed by filing (no id reused), the
       wasm and desktop calls, the bindings.
-- [x] **G3.** Filing and Element Properties (FI5, FI7, FI8, FI13): the Review
+- [x] **G3.** Filing and Element Properties (FI7, FI8, FI13): the Review
       section, the filing dialog and its picker, File as finding, File
       finding on {node} in the Guidelines tab; browser tests in both languages.
-- [ ] **G4.** The Review tab and keeping findings (FI9, FI11): the tab, its
+- [ ] **G4.** The Review tab and keeping findings (FI5, FI9, FI11): the tab, its
       toggles and detail, the reviewer's name, the closing question in both
       shells, the page asking for a copy after a change to the review (R2 as
       FI12 amends it), a recovery copy restored with its findings; browser tests, and

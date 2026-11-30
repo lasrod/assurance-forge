@@ -4,6 +4,7 @@
 // the finding listed on its node and as a warning in the Problems list.
 
 import { expect, test, type Page } from '@playwright/test';
+import { copies } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -103,4 +104,25 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('finding-problem').fill('範囲が曖昧です。');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('element-review-findings')).toContainText('指摘（1 件）');
+});
+
+test('a finding alone is kept by the recovery copy, and restored with it (FI12)', async ({ page, context }) => {
+  await opened(page);
+  await select(page, /^G3/, 'G3');
+  await section(page).getByRole('button', { name: 'File finding…' }).click();
+  await guideline(page, 'CL.1').check();
+  await page.getByTestId('finding-problem').fill('Vague.');
+  await page.getByTestId('finding-file').click();
+  // No change of the document: the copy is for the finding.
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  await page.close({ runBeforeUnload: false });
+
+  const again = await context.newPage();
+  await opened(again);
+  await expect(again.getByRole('alertdialog')).toBeVisible();
+  await again.getByTestId('recovery-restore').click();
+  await select(again, /^G3/, 'G3');
+  await expect(again.getByTestId('element-review-findings')).toContainText('F1');
+  await expect(again.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
+  expect((await hook(again)).revision).toBe(1);
 });

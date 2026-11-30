@@ -4,6 +4,7 @@
 // offers it back before anything else.
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { copies } from './recovery-copies';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -31,38 +32,6 @@ async function change(page: Page) {
   );
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add Goal' }).click();
   await expect(status(page)).toHaveText(/^Goal G\d+ added\.$/);
-}
-
-/** The names the browser keeps a copy for. */
-function copies(page: Page): Promise<string[]> {
-  return page.evaluate(
-    () =>
-      new Promise<string[]>((resolve, reject) => {
-        const opening = indexedDB.open('assurance-forge-recovery', 1);
-        // Not made yet: no copy. Making it here, without its stores, would
-        // keep the page from making it.
-        let missing = false;
-        opening.onupgradeneeded = () => {
-          missing = true;
-          opening.transaction?.abort();
-        };
-        opening.onerror = () => (missing ? resolve([]) : reject(opening.error));
-        opening.onsuccess = () => {
-          const db = opening.result;
-          if (!db.objectStoreNames.contains('copies')) {
-            db.close();
-            resolve([]);
-            return;
-          }
-          const keys = db.transaction('copies').objectStore('copies').getAllKeys();
-          keys.onsuccess = () => {
-            db.close();
-            resolve(keys.result.map(String));
-          };
-          keys.onerror = () => reject(keys.error);
-        };
-      }),
-  );
 }
 
 /**

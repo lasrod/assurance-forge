@@ -58,6 +58,9 @@ import exampleUrl from '../../testdata/sacm/assurance-forge-example.sacm.xmi?url
 const EXAMPLE_NAME = 'assurance-forge-example.sacm.xmi';
 
 /** How long after the last change a recovery copy is kept, in milliseconds (R2). */
+/** The frontend's own code: a review call the shell or the core did not answer. */
+export const REVIEW_NOT_ANSWERED = 'AF-REVIEW-011';
+
 export const RECOVERY_DELAY = 1000;
 
 export type DocumentState =
@@ -488,11 +491,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (result.result === 'unchanged') return 'unchanged';
       // A recovery copy of the same document restored its findings alone
       // (FI12): the problem list has them; the diagram is as it was.
+      // Not "Changes restored": there is nothing for Undo to take back. The
+      // words for findings restored are the Review tab's (G4).
       if (result.result === 'reviewed') {
-        if (request === latest.current) {
-          readProblems(on, request);
-          if (said) setState(said);
-        }
+        if (request === latest.current) readProblems(on, request);
         return 'applied';
       }
       const history = what === 'undo' || what === 'redo';
@@ -1133,12 +1135,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
 
   // A copy of the changes not saved, about a second after the last one, and
-  // removed at once when there are none (R2, R3). A copy that cannot be kept
-  // is said once per file (R8).
+  // removed at once when there are none (R2, R3). A change to the review
+  // asks for one too, a second after it: the copy keeps findings, which
+  // nothing else does (FI12). A copy that cannot be kept is said once per
+  // file (R8).
   const notKeptSaid = useRef(false);
   useEffect(() => {
     notKeptSaid.current = false;
   }, [opened]);
+  const reviewRevision = problems?.reviewRevision ?? 0;
   useEffect(() => {
     if (!core || !history || fileName === null || recovery !== null) return;
     const { revision, modified } = history;
@@ -1154,13 +1159,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         () => undefined,
       );
     };
-    if (!modified) {
+    if (!modified && reviewRevision === 0) {
       keep();
       return;
     }
     const timer = setTimeout(keep, RECOVERY_DELAY);
     return () => clearTimeout(timer);
-  }, [core, history, fileName, recovery]);
+  }, [core, history, fileName, recovery, reviewRevision]);
 
   // The diagram's text follows DATUM's type tokens, so the user's text size.
   const sentStyle = useRef('');
@@ -1225,7 +1230,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       try {
         result = await run(on);
       } catch {
-        return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
+        // The shell or the core did not answer: not a refusal of the finding.
+        return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       }
       if (result.result === 'done' && request === latest.current) readProblems(on, request);
       return result;

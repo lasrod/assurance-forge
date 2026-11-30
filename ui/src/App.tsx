@@ -266,6 +266,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && finding.status.status === 'open') : [];
   // The node a finding is being filed on (FI8), with what is chosen already.
   const [filing, setFiling] = useState<Filing | null>(null);
+  useEffect(() => {
+    setFiling(null);
+  }, [opened]);
   const startFiling = (ids: string[], problem: string) => {
     const profile = selectedElement?.sccg?.profile;
     if (!selectedElement || !profile) return;
@@ -1719,7 +1722,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           />
         )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (
-          <FindingDialog filing={filing} catalogue={guidelines} t={t} onCancel={() => setFiling(null)} onFile={fileFinding} />
+          <FindingDialog
+            // A new filing is a new form: its first frame holds none of the last one's choices.
+            key={filing ? `${filing.node}|${filing.guidelines.join(',')}|${filing.problem}` : 'none'}
+            filing={filing}
+            catalogue={guidelines}
+            t={t}
+            onCancel={() => setFiling(null)}
+            onFile={fileFinding}
+          />
         )}
         {hasFile && (
           <RemoveDialog

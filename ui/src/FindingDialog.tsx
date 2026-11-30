@@ -4,7 +4,7 @@
 // problem and the repair. A guideline chosen offers its published repair
 // statements to copy; the repair is the reviewer's, never applied (SCCG).
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { Guideline, GuidelineProfile, Guidelines } from './core/Core';
 import { Button, Checkbox, Dialog, Field } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -46,6 +46,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedNoProblem');
     case 'AF-REVIEW-009':
       return t('reviewRefusedFinding');
+    case 'AF-REVIEW-011':
+      return t('reviewNotAnswered');
     default:
       return t('reviewRefusedUnavailable');
   }
@@ -81,22 +83,16 @@ export function FindingDialog({
   onFile: (guidelines: string[], problem: string, repair: string) => Promise<string | null>;
 }) {
   const open = filing !== null;
-  const [chosen, setChosen] = useState<string[]>([]);
+  // Started from the filing: the caller gives each filing a key of its own,
+  // so a new one is a new form.
+  const [chosen, setChosen] = useState<string[]>(filing?.guidelines ?? []);
   const [query, setQuery] = useState('');
-  const [problem, setProblem] = useState('');
+  const [problem, setProblem] = useState(filing?.problem ?? '');
   const [repair, setRepair] = useState('');
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const problemId = useId();
   const repairId = useId();
-  useEffect(() => {
-    if (!filing) return;
-    setChosen(filing.guidelines);
-    setQuery('');
-    setProblem(filing.problem);
-    setRepair('');
-    setRefusal(null);
-  }, [filing]);
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
   const byId = useMemo(() => new Map(catalogue.guidelines.map((guideline) => [guideline.id, guideline])), [catalogue]);
   if (!filing || !profile) return null;
