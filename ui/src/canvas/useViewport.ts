@@ -4,7 +4,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { DiagramAt, DiagramNode } from '../core/Core';
-import { findEdge, fit, keepInPlace, reveal, zoomAbout, type Viewport } from './draw';
+import { boundsOf, findEdge, fit, keepInPlace, reveal, zoomAbout, type Viewport } from './draw';
 
 export interface ViewState {
   /** Diagram coordinates to canvas px; null until a new file is fitted. */
@@ -19,7 +19,7 @@ export interface ViewState {
   onCentreSize: (size: { inline: number; block: number }) => void;
   fitAll: () => void;
   zoomBy: (factor: number) => void;
-  /** Selects a node and brings it into view if it is not wholly in it, at the same zoom. */
+  /** Selects a node or a line and brings it into view if it is not wholly in it, at the same zoom. */
   selectAndShow: (id: string) => void;
   /** After a relayout for other text sizes: a view that is still the fit made for the earlier sizes is made again. */
   refitIfFitted: () => void;
@@ -101,11 +101,11 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
 
   const selectAndShow = (id: string) => {
     setSelected(id);
-    const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
-    if (!node || !viewport || centreSize.width <= 0 || centreSize.height <= 0) return;
-    const left = node.bounds.x * viewport.scale + viewport.offsetX;
-    const top = node.bounds.y * viewport.scale + viewport.offsetY;
-    const [width, height] = [node.bounds.width * viewport.scale, node.bounds.height * viewport.scale];
+    const bounds = diagram ? boundsOf(diagram.diagram, id) : null;
+    if (!bounds || !viewport || centreSize.width <= 0 || centreSize.height <= 0) return;
+    const left = bounds.x * viewport.scale + viewport.offsetX;
+    const top = bounds.y * viewport.scale + viewport.offsetY;
+    const [width, height] = [bounds.width * viewport.scale, bounds.height * viewport.scale];
     if (left >= 0 && top >= 0 && left + width <= centreSize.width && top + height <= centreSize.height) return;
     moveView({
       ...viewport,

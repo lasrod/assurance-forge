@@ -100,12 +100,12 @@ export function sortKeys(t: T): Record<string, SortKey> {
  * value (Sn2 before Sn10). Rows that sort alike keep their document order;
  * a row with no location goes last in either direction.
  */
-export function sortedRows(
-  rows: readonly EvidenceRow[],
+export function sortedRows<R>(
+  rows: readonly R[],
   sort: TableSort | null,
-  keys: Record<string, SortKey>,
+  keys: Record<string, (row: R) => string>,
   language: Language,
-): readonly EvidenceRow[] {
+): readonly R[] {
   const key = sort ? keys[sort.column] : undefined;
   if (!sort || !key) return rows;
   const collator = new Intl.Collator(language, { numeric: true, sensitivity: 'base' });

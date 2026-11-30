@@ -2,7 +2,8 @@
 // Edit and View. File opens a file, a recent one, saves what is open (Save As…
 // where the shell has a save dialog), and closes it.
 // Edit undoes and redoes; adding is on the canvas's context menu. View holds the panels, which are DATUM Workspace's
-// views, and Appearance ▸ Theme and Language, as in the C++ application.
+// views, the panels a user turns on (Claims and evidence, CS11), and Appearance ▸ Theme and Language, as in the C++
+// application.
 
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
@@ -34,6 +35,8 @@ interface MenuBarProps {
   onRedo: () => void;
   /** The workspace's views, and the ones showing now; null while there is no workspace. */
   panels: { all: readonly PanelChoice[]; showing: readonly string[]; onChange: (showing: string[]) => void } | null;
+  /** The panels a user turns on, off until then (CS11), and the ones on; null while there is no workspace. */
+  optional: { all: readonly PanelChoice[]; on: readonly string[]; onChange: (on: string[]) => void } | null;
   theme: ThemeChoice;
   onThemeChange: (theme: ThemeChoice) => void;
   language: Language;
@@ -55,6 +58,7 @@ export function MenuBar({
   onUndo,
   onRedo,
   panels,
+  optional,
   theme,
   onThemeChange,
   language,
@@ -131,6 +135,15 @@ export function MenuBar({
             onSelectionChange={panels.onChange}
           >
             {panels.all.map((panel) => (
+              <MenuItem key={panel.id} id={panel.id}>
+                {panel.name}
+              </MenuItem>
+            ))}
+          </MenuSection>
+        )}
+        {optional && (
+          <MenuSection title={t('optionalPanels')} selection="multiple" selected={[...optional.on]} onSelectionChange={optional.onChange}>
+            {optional.all.map((panel) => (
               <MenuItem key={panel.id} id={panel.id}>
                 {panel.name}
               </MenuItem>

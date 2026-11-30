@@ -1,0 +1,202 @@
+// The Claims and evidence tab of the bottom dock (milestone 3, step 3, G2):
+// the CSE register, each pairing of a piece of evidence with a claim it
+// supports or challenges (CS1 to CS5). It is optional and off until the user
+// turns it on from the View menu (CS11). It is read-only. The core sends the
+// pairings in document order and the table sorts them (CS6). A pairing is
+// drawn as a line: choosing a row selects that line, and a line selected on
+// the diagram is the row chosen here (CS7).
+
+import { useMemo } from 'react';
+import { edgeKey } from './canvas/draw';
+import type { CsePairing, CseRegister, CseSide, EvidenceTarget } from './core/Core';
+import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
+import { sortedRows, targetText } from './EvidencePanel';
+import type { Language, MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What a claim is, for a row's id: a node by its id, a line or a relationship by its relationship. */
+function targetId(target: EvidenceTarget): string {
+  return target.type === 'node' ? target.id : target.relationship;
+}
+
+/**
+ * A row's id: its line, then its claim. A Solution under a Strategy whose
+ * inference has several targets is one line and several pairings (CS3).
+ */
+export function pairingId(pairing: CsePairing): string {
+  return `${edgeKey(pairing.line)} ${targetId(pairing.claim)}`;
+}
+
+/** The row a selection on the canvas chooses: the first drawn as that line, if any (CS7). */
+export function chosenPairing(rows: readonly CsePairing[], selected: string | null): string | null {
+  if (selected === null) return null;
+  const row = rows.find((pairing) => edgeKey(pairing.line) === selected);
+  return row ? pairingId(row) : null;
+}
+
+/**
+ * What a node says beside its identifier: its name, else its statement. A
+ * name that is the identifier again, as many files write one, says nothing
+ * more: its statement is shown.
+ */
+function said(identifier: string, name: string | null, statement: string | null): string {
+  return (name !== identifier ? name : null) ?? statement ?? '';
+}
+
+/** The claim: its identifier and what it says, or the line it is (CS5). */
+export function claimText(pairing: CsePairing, t: T): string {
+  if (pairing.claim.type !== 'node') return targetText(pairing.claim, t);
+  return [pairing.claim.identifier, said(pairing.claim.identifier, pairing.claimName, pairing.claimStatement)].filter(Boolean).join(' ');
+}
+
+/** The evidence: its identifier and what it says. */
+export function evidenceSideText(side: CseSide): string {
+  return [side.identifier, said(side.identifier, side.name, side.statement)].filter(Boolean).join(' ');
+}
+
+/** For or against, and the Strategy it supports through (CS2, CS3). */
+export function stanceText(pairing: CsePairing, t: T): string {
+  if (pairing.counter) return t('cseChallenges');
+  return pairing.via ? t('cseSupportsVia', { strategy: pairing.via.identifier }) : t('cseSupports');
+}
+
+/** The labels of its relationship's ACPs; empty when it has none. */
+export function acps(pairing: CsePairing): string {
+  return pairing.acps.map((acp) => acp.label).join(', ');
+}
+
+/**
+ * The other pairings its relationship carries (CS4), each by its evidence,
+ * or, when that is this row's evidence too (a Strategy's inference with
+ * several targets), by its evidence and its claim. Empty when there are none.
+ */
+export function shares(pairing: CsePairing, all: readonly CsePairing[], t: T): string {
+  const own = pairingId(pairing);
+  const named = all
+    .filter((other) => other.line.relationship === pairing.line.relationship && pairingId(other) !== own)
+    .map((other) =>
+      other.evidence.id === pairing.evidence.id
+        ? t('cseSharedFor', { evidence: other.evidence.identifier, claim: claimText(other, t) })
+        : other.evidence.identifier,
+    );
+  return [...new Set(named)].join(', ');
+}
+
+/** The text a column sorts a row by: empty when the row has nothing there. */
+type SortKey = (row: CsePairing) => string;
+
+export function cseSortKeys(all: readonly CsePairing[], t: T): Record<string, SortKey> {
+  return {
+    claim: (row) => claimText(row, t),
+    evidence: (row) => evidenceSideText(row.evidence),
+    stance: (row) => stanceText(row, t),
+    acps,
+    shares: (row) => shares(row, all, t),
+  };
+}
+
+/** The rows as the table shows them: in document order, or sorted by a column, as the Evidence tab sorts. */
+export function sortedPairings(rows: readonly CsePairing[], sort: TableSort | null, language: Language, t: T): readonly CsePairing[] {
+  return sortedRows(rows, sort, cseSortKeys(rows, t), language);
+}
+
+/** An identifier, then what its node says, as a cell shows it. */
+function named(identifier: string, text: string) {
+  return (
+    <>
+      <span className="datum-mono">{identifier}</span>
+      {text && ` ${text}`}
+    </>
+  );
+}
+
+export function CsePanel({
+  register,
+  language,
+  t,
+  selected,
+  onShow,
+  sort,
+  onSort,
+}: {
+  register: CseRegister | null;
+  language: Language;
+  t: T;
+  /** What is selected on the canvas: a line chooses its row. */
+  selected: string | null;
+  /** Select the line with this key and bring it into view. */
+  onShow: (key: string) => void;
+  sort: TableSort | null;
+  onSort: (sort: TableSort) => void;
+}) {
+  const all = useMemo(() => register?.rows ?? [], [register]);
+  const columns = useMemo<TableColumn<CsePairing>[]>(
+    () => [
+      {
+        id: 'claim',
+        header: t('cseClaim'),
+        cell: (row) => (row.claim.type === 'node' ? named(row.claim.identifier, said(row.claim.identifier, row.claimName, row.claimStatement)) : claimText(row, t)),
+        share: 2.5,
+        minWidth: '11rem',
+        sortable: true,
+        rowHeader: true,
+      },
+      {
+        id: 'evidence',
+        header: t('cseEvidence'),
+        cell: (row) => named(row.evidence.identifier, said(row.evidence.identifier, row.evidence.name, row.evidence.statement)),
+        icon: (row) =>
+          row.counter ? (
+            <span className="af-evidence-counter" role="img" aria-label={t('evidenceCounter')} title={t('evidenceCounter')}>
+              <CircleMinus aria-hidden size="1em" />
+            </span>
+          ) : null,
+        share: 2.5,
+        minWidth: '11rem',
+        sortable: true,
+      },
+      { id: 'stance', header: t('cseStance'), cell: (row) => stanceText(row, t), share: 1.25, minWidth: '8rem', sortable: true },
+      {
+        id: 'acps',
+        header: t('cseAcps'),
+        cell: (row) => (row.acps.length > 0 ? <span className="datum-mono">{acps(row)}</span> : <span className="datum-meta">{t('cseNoAcps')}</span>),
+        width: '5rem',
+        sortable: true,
+      },
+      {
+        id: 'shares',
+        header: t('cseShares'),
+        cell: (row) => shares(row, all, t) || <span className="datum-meta">{t('cseSharesNothing')}</span>,
+        share: 1.25,
+        minWidth: '10rem',
+        sortable: true,
+      },
+    ],
+    [t, all],
+  );
+  const rows = useMemo(() => sortedPairings(all, sort, language, t), [all, sort, language, t]);
+  const chosen = chosenPairing(rows, selected);
+  const choose = (id: string) => {
+    const row = rows.find((pairing) => pairingId(pairing) === id);
+    if (row) onShow(edgeKey(row.line));
+  };
+  // Not read yet: nothing is said, rather than that the case has no pairing.
+  if (!register) return <div className="af-evidence" data-testid="cse-panel" />;
+  return (
+    <div className="af-evidence" data-testid="cse-panel">
+      <Table
+        label={t('cse')}
+        columns={columns}
+        rows={rows}
+        getRowId={pairingId}
+        selected={chosen}
+        onSelect={choose}
+        sort={sort}
+        onSortChange={onSort}
+        emptyLabel={t('cseNone')}
+        sortedLabel={(column, direction) => t('cseSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
+      />
+    </div>
+  );
+}

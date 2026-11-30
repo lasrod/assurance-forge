@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LAYOUT, readLayout } from './layout';
+import { DEFAULT_LAYOUT, DEFAULT_OPTIONAL, readLayout, readOptional } from './layout';
 
 // The earlier version's `{ layout }` wrapper is unwrapped by loadLayout, by its key.
 
@@ -21,5 +21,16 @@ describe('readLayout', () => {
     expect(read.viewSize).toEqual({});
     expect(readLayout('nonsense')).toEqual(DEFAULT_LAYOUT);
     expect(readLayout(null)).toEqual(DEFAULT_LAYOUT);
+  });
+});
+
+describe('readOptional (CS11)', () => {
+  it('is off unless the user turned it on', () => {
+    expect(DEFAULT_OPTIONAL).toEqual({ cse: false });
+    expect(readOptional({ cse: true })).toEqual({ cse: true });
+    expect(readOptional({ cse: 'yes' })).toEqual({ cse: false });
+    expect(readOptional({})).toEqual({ cse: false });
+    expect(readOptional(null)).toEqual({ cse: false });
+    expect(readOptional('nonsense')).toEqual({ cse: false });
   });
 });
