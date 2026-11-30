@@ -395,3 +395,80 @@ pub(crate) fn repair(
         }
     }
 }
+
+/// A proposal of the review, with its state, in the contract's form. Each
+/// element its commands name is drawn from the first of `views` that has
+/// it as a node: the case shown, then the case itself.
+pub(crate) fn proposal(
+    proposal: &af_review::Proposal,
+    state: af_review::ProposalState,
+    views: &[&af_gsn::view::View],
+) -> crate::contract::ReviewProposal {
+    use crate::contract::{
+        ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
+    };
+    use af_session::Command;
+    let element = |id: String| {
+        let node = views
+            .iter()
+            .find_map(|view| view.nodes.iter().find(|node| node.id == id));
+        ProblemElement {
+            identifier: node.map(|node| node.identifier.clone()),
+            kind: node.map(|node| node_kind(node.kind)),
+            id,
+        }
+    };
+    let changes = proposal
+        .steps
+        .iter()
+        .map(|step| {
+            let command = serde_json::to_value(&step.command)
+                .ok()
+                .and_then(|value| value.get("command")?.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            let kind = match &step.command {
+                Command::Add { kind, .. } | Command::Challenge { kind, .. } => element_kind(*kind),
+                _ => None,
+            };
+            let field = match &step.command {
+                Command::SetText { field, .. } => Some(match field {
+                    af_gsn::commands::TextField::Identifier => TextField::Identifier,
+                    af_gsn::commands::TextField::Name => TextField::Name,
+                    af_gsn::commands::TextField::Statement => TextField::Statement,
+                }),
+                _ => None,
+            };
+            ProposalChange {
+                command,
+                kind,
+                field,
+                elements: step.command.ids().into_iter().map(element).collect(),
+            }
+        })
+        .collect();
+    ReviewProposal {
+        id: proposal.id.clone(),
+        answers: proposal.answers.clone(),
+        changes,
+        by: proposal.by.clone(),
+        made_at: proposal.made_at,
+        edited_at: proposal.edited_at,
+        status: match &proposal.status {
+            af_review::ProposalStatus::Open => ProposalStatus::Open,
+            af_review::ProposalStatus::Accepted { at, by, revision } => ProposalStatus::Accepted {
+                at: *at,
+                by: by.clone(),
+                revision: *revision,
+            },
+            af_review::ProposalStatus::Rejected { at, by, note } => ProposalStatus::Rejected {
+                at: *at,
+                by: by.clone(),
+                note: note.clone(),
+            },
+        },
+        state: match state {
+            af_review::ProposalState::Current => ProposalState::Current,
+            af_review::ProposalState::Stale => ProposalState::Stale,
+        },
+    }
+}

@@ -146,7 +146,7 @@ time.
       the case's; `Accept` as one undo step and its undo; the proposal with each refusal tested (each code made to fire
       and made not to); current and stale from the case, including undo
       making it current again; Make again applying and refused.
-- [ ] **G2.** The core and the shells (PP3, PP4, PP8, PP11): the open
+- [x] **G2.** The core and the shells (PP3, PP4, PP8, PP11): the open
       proposal answering every query, edits and Undo going into it, one
       revision counter, the marks in the diagram's answer, the removed nodes,
       accept, reject, remove, Make again, findings refused while a proposal

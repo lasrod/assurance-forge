@@ -249,6 +249,7 @@ fn fi12_a_copy_is_kept_for_findings_alone_and_restores_them() {
             written_at: AT,
             base_matches: true,
             findings: 2,
+            proposals: 0,
         }
     );
     let revision = again.revision();

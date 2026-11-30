@@ -1230,6 +1230,73 @@ fn remove_finding(id: String, state: Shared<'_>) -> Result<af_api::contract::Rev
 }
 
 #[tauri::command]
+fn start_proposal(
+    answers: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .start_proposal(answers.as_deref(), by.as_deref(), at))
+}
+
+#[tauri::command]
+fn open_proposal(id: String, state: Shared<'_>) -> Result<EditResult, String> {
+    Ok(lock(&state)?.core.open_proposal(&id))
+}
+
+#[tauri::command]
+fn close_proposal(at: f64, state: Shared<'_>) -> Result<EditResult, String> {
+    Ok(lock(&state)?.core.close_proposal(at))
+}
+
+#[tauri::command]
+fn accept_proposal(
+    id: String,
+    resolve: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .accept_proposal(&id, resolve.as_deref(), by.as_deref(), at))
+}
+
+#[tauri::command]
+fn reject_proposal(
+    id: String,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .reject_proposal(&id, by.as_deref(), note.as_deref(), at))
+}
+
+#[tauri::command]
+fn remake_proposal(
+    id: String,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.remake_proposal(&id, at))
+}
+
+#[tauri::command]
+fn remove_proposal(id: String, at: f64, state: Shared<'_>) -> Result<EditResult, String> {
+    Ok(lock(&state)?.core.remove_proposal(&id, at))
+}
+
+#[tauri::command]
+fn proposing(state: Shared<'_>) -> Result<Option<af_api::contract::Proposing>, String> {
+    Ok(lock(&state)?.core.proposing())
+}
+
+#[tauri::command]
 fn glossary(state: Shared<'_>) -> Result<Option<af_api::contract::Glossary>, String> {
     Ok(lock(&state)?.core.glossary())
 }
@@ -1497,6 +1564,14 @@ pub fn run(args: Args) -> i32 {
             reopen_finding,
             confirm_finding,
             remove_finding,
+            start_proposal,
+            open_proposal,
+            close_proposal,
+            accept_proposal,
+            reject_proposal,
+            remake_proposal,
+            remove_proposal,
+            proposing,
             initial_file,
             open,
             open_dialog,
@@ -2317,6 +2392,36 @@ mod tests {
         assert_eq!(keep(&mut desktop), KeepResult::Kept);
         desktop.end();
         assert!(copy.is_file(), "the findings' copy is kept");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_window_that_ends_unasked_keeps_a_copy_held_for_a_proposal() {
+        // PP11: the case unchanged, a proposal kept and nothing else.
+        let (directory, file) = scratch("recovery-proposal");
+        let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.core.start_proposal(None, None, 0.0),
+            EditResult::Shown { .. }
+        ));
+        assert!(matches!(
+            desktop.core.set_text(
+                "cl_top",
+                af_api::contract::TextField::Statement,
+                "Proposed."
+            ),
+            EditResult::Applied { .. }
+        ));
+        assert!(matches!(
+            desktop.core.close_proposal(0.0),
+            EditResult::Shown { .. }
+        ));
+        assert!(!desktop.is_modified());
+        assert!(desktop.core.has_findings(), "a proposal is held");
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        desktop.end();
+        assert!(copy.is_file(), "the proposal's copy is kept");
         let _ = std::fs::remove_dir_all(&directory);
     }
 

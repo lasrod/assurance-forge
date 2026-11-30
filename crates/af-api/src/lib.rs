@@ -90,8 +90,36 @@ struct Open {
     /// The problem list, derived once per revision of the document and of
     /// the review.
     problems: Option<contract::Problems>,
-    /// The review of this case: its findings, not part of the file (FI6).
+    /// The review of this case: its findings and proposals, not part of
+    /// the file (FI6).
     review: af_review::Review,
+    /// The proposal open, whose session is `session` while it is: the
+    /// case's session waits here (PP3). Every query and edit then answers
+    /// for the case as the proposal leaves it; only saving, the recovery
+    /// copy and whether the case is saved reach the case.
+    proposed: Option<Proposed>,
+}
+
+/// The proposal open, and the case's session put by while it is.
+struct Proposed {
+    id: String,
+    case: Session,
+}
+
+impl Open {
+    /// The case's session, whether or not a proposal is shown.
+    fn case(&self) -> &Session {
+        self.proposed
+            .as_ref()
+            .map_or(&self.session, |proposed| &proposed.case)
+    }
+
+    fn case_mut(&mut self) -> &mut Session {
+        match self.proposed.as_mut() {
+            Some(proposed) => &mut proposed.case,
+            None => &mut self.session,
+        }
+    }
 }
 
 impl Core {
@@ -201,6 +229,7 @@ impl Core {
             read,
             problems: Some(problems),
             review,
+            proposed: None,
         });
         result
     }
@@ -220,8 +249,9 @@ impl Core {
         Some((count(view.nodes.len()), count(view.edges.len())))
     }
 
-    /// Whether the open case's review has findings: what a recovery copy is
-    /// kept for, besides changes not saved (FI12).
+    /// Whether the open case's review has findings or proposals: what a
+    /// recovery copy is kept for, besides changes not saved (FI12, PP11),
+    /// and what closing asks about.
     pub fn has_findings(&self) -> bool {
         self.open
             .as_ref()
@@ -1125,7 +1155,8 @@ impl Core {
             revision: self.revision,
             can_undo: open.session.can_undo().is_some(),
             can_redo: open.session.can_redo().is_some(),
-            modified: open.session.is_modified(),
+            modified: open.case().is_modified(),
+            proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
         }
     }
 
@@ -1138,7 +1169,8 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return write_refused(SAVE_NOTHING_OPEN);
         };
-        match checked_xmi(open.session.document()) {
+        // The case, never a proposal (PP8).
+        match checked_xmi(open.case().document()) {
             Ok(xmi) => {
                 open.written = Some((revision, recovery::digest(xmi.as_bytes())));
                 WriteResult::Written { revision, xmi }
@@ -1155,7 +1187,7 @@ impl Core {
     pub fn mark_saved(&mut self, revision: u32) -> bool {
         match self.open.as_mut() {
             Some(open) if revision == self.revision => {
-                open.session.mark_saved();
+                open.case_mut().mark_saved();
                 if let Some((_, written)) = open.written.take_if(|(at, _)| *at == revision) {
                     open.base = written;
                 }
@@ -1178,15 +1210,15 @@ impl Core {
         };
         // Kept while the document has changes that are not saved, or the
         // review has findings, which nothing else keeps (FI12).
-        if !open.session.is_modified() && open.review.is_empty() {
+        if !open.case().is_modified() && open.review.is_empty() {
             return RecoveryCopy::Remove {
                 revision: self.revision,
             };
         }
         // Each proposal saying whether it is current against the case kept
         // (PP11).
-        let review = (!open.review.is_empty()).then(|| open.review.kept(open.session.document()));
-        let copy = checked_xmi(open.session.document()).ok().and_then(|xmi| {
+        let review = (!open.review.is_empty()).then(|| open.review.kept(open.case().document()));
+        let copy = checked_xmi(open.case().document()).ok().and_then(|xmi| {
             recovery::Envelope::new(name, &open.base, written_at, xmi, review).to_json()
         });
         match copy {
@@ -1216,6 +1248,10 @@ impl Core {
                     .review
                     .as_ref()
                     .map_or(0, |review| count(review.findings().len())),
+                proposals: envelope
+                    .review
+                    .as_ref()
+                    .map_or(0, |review| count(review.proposals().len())),
                 name: envelope.name,
                 written_at: envelope.written_at,
             },
@@ -1235,6 +1271,10 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(RECOVER_NOTHING_OPEN);
         };
+        // Offered as a file opens, before any proposal: never into one.
+        if open.proposed.is_some() {
+            return refused(af_review::PROPOSAL_OPEN);
+        }
         let (envelope, document) = match read_copy(copy) {
             Ok(read) => read,
             Err(code) => return refused(code),
@@ -1432,9 +1472,30 @@ impl Core {
             view: &open.view,
             catalogue,
         };
+        let case_view = open
+            .proposed
+            .as_ref()
+            .map(|proposed| view::view(proposed.case.document(), &self.language));
+        let views: Vec<&View> = std::iter::once(&open.view)
+            .chain(case_view.as_ref())
+            .collect();
+        let against = open.case().document();
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
+            proposals: open
+                .review
+                .proposals()
+                .iter()
+                .map(|proposal| {
+                    convert::proposal(
+                        proposal,
+                        open.review.proposal_state(proposal, against),
+                        &views,
+                    )
+                })
+                .collect(),
+            open: open.review.open_proposal().map(str::to_owned),
             findings: open
                 .review
                 .findings()
@@ -1528,6 +1589,253 @@ impl Core {
     /// Removes the finding `id`, one filed by mistake.
     pub fn remove_finding(&mut self, id: &str) -> contract::ReviewResult {
         self.reviewed(|review, _| review.remove(id).map(|_| None))
+    }
+
+    /// Starts a proposal on the case, answering the finding `answers` if
+    /// given, by `by`, at `at`, and shows it: the case as it leaves it,
+    /// changing nothing yet. Every edit then goes into it (PP3, PP8).
+    pub fn start_proposal(
+        &mut self,
+        answers: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let id = match open.review.start(open.session.document(), answers, by, at) {
+            Ok(proposal) => proposal.id.clone(),
+            Err(refusal) => return refused(refusal.code),
+        };
+        let draft = Session::unbounded(open.session.document().clone(), self.revision);
+        let case = std::mem::replace(&mut open.session, draft);
+        open.proposed = Some(Proposed {
+            id: id.clone(),
+            case,
+        });
+        self.show(Some(id))
+    }
+
+    /// Opens the proposal `id` and shows it: its commands made again on a
+    /// copy of the case (PP3). A stale or a decided one is refused.
+    pub fn open_proposal(&mut self, id: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let draft =
+            match open
+                .review
+                .open(id, open.session.document(), self.revision, &self.language)
+            {
+                Ok(draft) => draft,
+                Err(refusal) => return refused(refusal.code),
+            };
+        let case = std::mem::replace(&mut open.session, draft);
+        open.proposed = Some(Proposed {
+            id: id.to_owned(),
+            case,
+        });
+        self.show(Some(id.to_owned()))
+    }
+
+    /// Closes the proposal open, at `at`, and shows the case again (PP8).
+    /// It is kept, unless it was started in this opening and changes
+    /// nothing.
+    pub fn close_proposal(&mut self, at: f64) -> EditResult {
+        if !self.closed(at) {
+            return refused(af_review::PROPOSAL_OPEN);
+        }
+        self.show(None)
+    }
+
+    /// Accepts the proposal `id` (PP5): the case becomes what it leaves, as
+    /// one change Undo takes back. The proposal open is closed first. With
+    /// `resolve`, the finding it answers is resolved by `by` with that note,
+    /// in the interface's words.
+    pub fn accept_proposal(
+        &mut self,
+        id: &str,
+        resolve: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        let open_here = self
+            .open
+            .as_ref()
+            .and_then(|open| open.proposed.as_ref())
+            .is_some_and(|proposed| proposed.id == id);
+        if open_here && self.closed(at) {
+            self.show(None);
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open
+            .review
+            .accept(id, &mut open.session, &self.language, resolve, by, at)
+        {
+            Ok(record) => self.changed(&record, None),
+            Err(refusal) => refused(refusal.code),
+        }
+    }
+
+    /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
+    /// proposal open is not rejected: it is closed first.
+    pub fn reject_proposal(
+        &mut self,
+        id: &str,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.reject(id, by, note, at).map(|_| None))
+    }
+
+    /// Makes the proposal `id` again on the case as it is (PP7).
+    pub fn remake_proposal(&mut self, id: &str, at: f64) -> contract::ReviewResult {
+        let language = self.language.clone();
+        self.reviewed(|review, case| {
+            review
+                .remake(id, case.document, &language, at)
+                .map(|_| None)
+        })
+    }
+
+    /// Removes the proposal `id`, open or rejected (PP6): the proposal open
+    /// is closed first, and the case shown.
+    pub fn remove_proposal(&mut self, id: &str, at: f64) -> EditResult {
+        let open_here = self
+            .open
+            .as_ref()
+            .and_then(|open| open.proposed.as_ref())
+            .is_some_and(|proposed| proposed.id == id);
+        let shown = (open_here && self.closed(at)).then(|| self.show(None));
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let removed = open.review.remove_proposal(id);
+        open.problems = None;
+        match (removed, shown) {
+            // Closed and dropped as changing nothing, or removed: shown.
+            (_, Some(shown)) => shown,
+            (Ok(_), None) => EditResult::Reviewed {
+                review_revision: open.review.revision(),
+            },
+            (Err(refusal), None) => refused(refusal.code),
+        }
+    }
+
+    /// The proposal open, and what it changes against the case (PP4):
+    /// `None` when none is open.
+    pub fn proposing(&self) -> Option<contract::Proposing> {
+        let open = self.open.as_ref()?;
+        let proposed = open.proposed.as_ref()?;
+        let case = proposed.case.document();
+        let shown = open.session.document();
+        let changes = sacm::compare::changes(case, shown);
+        let case_view = view::view(case, &self.language);
+        // The node or line an element is, or is a part of, as `view` draws it.
+        let drawn = |id: &sacm::model::ElementId, document: &sacm::model::Document, view: &View| {
+            let mut at = document.get(id);
+            while let Some(element) = at {
+                let id = element.id().as_str();
+                if view.nodes.iter().any(|node| node.id == id)
+                    || view.edges.iter().any(|edge| edge.relationship == id)
+                {
+                    return Some(id.to_owned());
+                }
+                at = element.parent();
+            }
+            None
+        };
+        let mut added: Vec<String> = Vec::new();
+        let mut changed: Vec<String> = Vec::new();
+        let mut note = |id: String, made: bool| {
+            if made {
+                if !added.contains(&id) {
+                    added.push(id);
+                }
+            } else if !changed.contains(&id) {
+                changed.push(id);
+            }
+        };
+        for id in changes.created_ids() {
+            if let Some(drawn) = drawn(id, shown, &open.view) {
+                // A part made for a node or line the case has, as a first
+                // statement is: the node changed.
+                let made = case.get(&drawn).is_none();
+                note(drawn, made);
+            }
+        }
+        for id in changes.changed_ids() {
+            if let Some(drawn) = drawn(id, shown, &open.view) {
+                let made = case.get(&drawn).is_none();
+                note(drawn, made);
+            }
+        }
+        let mut removed = Vec::new();
+        for id in changes.deleted_ids() {
+            match case_view.nodes.iter().find(|node| node.id == id.as_str()) {
+                Some(node) => removed.push(contract::ProblemElement {
+                    id: node.id.clone(),
+                    identifier: Some(node.identifier.clone()),
+                    kind: Some(convert::node_kind(node.kind)),
+                }),
+                // A part of a node or line the proposal keeps: it changed.
+                None => {
+                    if let Some(drawn) = drawn(id, case, &case_view)
+                        && shown.get(&drawn).is_some()
+                    {
+                        note(drawn, false);
+                    }
+                }
+            }
+        }
+        changed.retain(|id| !added.contains(id));
+        let proposal = open.review.proposal(&proposed.id);
+        Some(contract::Proposing {
+            revision: self.revision,
+            id: proposed.id.clone(),
+            answers: proposal.and_then(|proposal| proposal.answers.clone()),
+            commands: count(proposal.map_or(0, |proposal| proposal.steps.len())),
+            added,
+            changed,
+            removed,
+        })
+    }
+
+    /// Closes the proposal open, if one is, at `at`: the case's session is
+    /// put back. `false` when none is open.
+    fn closed(&mut self, at: f64) -> bool {
+        let Some(open) = self.open.as_mut() else {
+            return false;
+        };
+        let Some(proposed) = open.proposed.take() else {
+            return false;
+        };
+        let draft = std::mem::replace(&mut open.session, proposed.case);
+        // Only "none open" is refused, and one is.
+        let _ = open
+            .review
+            .close(open.session.document(), draft.document(), at);
+        true
+    }
+
+    /// What is shown has changed, the case or a proposal of it: a new
+    /// revision, which the session shown goes on from, and every view
+    /// derived again (PP3).
+    fn show(&mut self, proposal: Option<String>) -> EditResult {
+        let shown = self.open.as_ref().map_or(0, |open| open.session.revision());
+        self.revision = self.revision.max(shown) + 1;
+        self.layout += 1;
+        if let Some(open) = self.open.as_mut() {
+            open.session.advance(self.revision);
+        }
+        self.derive();
+        EditResult::Shown {
+            revision: self.revision,
+            proposal,
+        }
     }
 
     /// Runs `change` on the open review; the problem list is made again
@@ -1841,6 +2149,26 @@ impl Core {
     fn changed(&mut self, record: &ChangeRecord, element: Option<String>) -> EditResult {
         self.revision = record.revision;
         self.layout += 1;
+        if let Some(open) = self.open.as_mut()
+            && open.proposed.is_some()
+        {
+            // The proposal is its commands: an edit, an undo or a redo in it
+            // changes them (PP3). Its session holds only those it may.
+            let _ = open.review.record(open.session.steps());
+        }
+        self.derive();
+        EditResult::Applied {
+            revision: record.revision,
+            element,
+            created: record.created.clone(),
+            changed: record.changed.clone(),
+            deleted: record.deleted.clone(),
+        }
+    }
+
+    /// Every view of the case shown derived again: after a command, and
+    /// when another case is shown.
+    fn derive(&mut self) {
         if let Some(open) = self.open.as_mut() {
             open.view = view::view(open.session.document(), &self.language);
             open.diagram = None;
@@ -1855,13 +2183,6 @@ impl Core {
             if gone {
                 open.package = None;
             }
-        }
-        EditResult::Applied {
-            revision: record.revision,
-            element,
-            created: record.created.clone(),
-            changed: record.changed.clone(),
-            deleted: record.deleted.clone(),
         }
     }
 

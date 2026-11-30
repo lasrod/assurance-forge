@@ -144,6 +144,7 @@ impl Review {
         });
         self.open = Some(id);
         self.started = true;
+        self.opened_steps = Vec::new();
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
     }
@@ -169,6 +170,7 @@ impl Review {
             .map_err(|replayed| not_made(id, &replayed))?;
         self.open = Some(id.to_owned());
         self.started = false;
+        self.opened_steps = proposal.steps.clone();
         // Nothing else in the review changes while it is open: a change of
         // what the interface may offer.
         self.revision += 1;
@@ -178,8 +180,9 @@ impl Review {
     /// The open proposal's commands are now `steps`, as its session holds
     /// them after an edit, an undo or a redo in it (PP3). Undo, Redo,
     /// Restore and Accept are not a proposal's (PP1): a list holding one is
-    /// refused, naming its place.
-    pub fn record(&mut self, steps: Vec<Step>, at: f64) -> Result<&Proposal, Refusal> {
+    /// refused, naming its place. An edit carries no time: the proposal's
+    /// is given at [`Review::close`].
+    pub fn record(&mut self, steps: Vec<Step>) -> Result<&Proposal, Refusal> {
         let id = self
             .open
             .clone()
@@ -194,7 +197,6 @@ impl Review {
         let proposal = &mut self.proposals[index];
         if proposal.steps != steps {
             proposal.steps = steps;
-            proposal.edited_at = Some(at);
             self.revision += 1;
         }
         Ok(&self.proposals[index])
@@ -204,15 +206,21 @@ impl Review {
     /// is kept, unless it was started in this opening and changes nothing
     /// against `case`, when it is dropped (PP8). One kept before is kept
     /// whatever it now changes: it is removed only when the user asks
-    /// (PP6). Gives whether it was kept.
-    pub fn close(&mut self, case: &Document, result: &Document) -> Result<bool, Refusal> {
+    /// (PP6). One whose commands changed while it was open was edited at
+    /// `at`. Gives whether it was kept.
+    pub fn close(&mut self, case: &Document, result: &Document, at: f64) -> Result<bool, Refusal> {
         let id = self
             .open
             .take()
             .ok_or_else(|| Refusal::new(PROPOSAL_OPEN, Vec::new()))?;
         let kept = !std::mem::take(&mut self.started) || result != case;
+        let opened = std::mem::take(&mut self.opened_steps);
         if !kept {
             self.proposals.retain(|proposal| proposal.id != id);
+        } else if let Some(proposal) = self.proposals.iter_mut().find(|proposal| proposal.id == id)
+            && proposal.steps != opened
+        {
+            proposal.edited_at = Some(at);
         }
         self.revision += 1;
         Ok(kept)

@@ -104,6 +104,7 @@ fn a_copy_of_every_sample_edited_restores_to_the_document_copied() {
                 written_at: WRITTEN_AT,
                 base_matches: true,
                 findings: 0,
+                proposals: 0,
             },
             "{name}"
         );

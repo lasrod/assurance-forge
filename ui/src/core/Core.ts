@@ -29,6 +29,7 @@ import type {
   Glossary,
   GlossaryUses,
   Guidelines,
+  Proposing,
   Review,
   ReviewResult,
   TermField,
@@ -174,6 +175,29 @@ export interface Core {
   confirmFinding(id: string): Promise<ReviewResult>;
   /** Removes the finding `id`, one filed by mistake. */
   removeFinding(id: string): Promise<ReviewResult>;
+  /**
+   * Starts a proposal (milestone 4, step 2), answering the finding `answers`
+   * if given, and shows it: every view is then of the case as it leaves it,
+   * and every edit goes into it (PP3).
+   */
+  startProposal(answers: string | null, by: string | null, at: number): Promise<EditResult>;
+  /** Opens the proposal `id` and shows it; a stale or decided one is refused. */
+  openProposal(id: string): Promise<EditResult>;
+  /** Closes the proposal open and shows the case again, keeping it (PP8). */
+  closeProposal(at: number): Promise<EditResult>;
+  /**
+   * Accepts the proposal `id` as one undo step (PP5), closing it first if it
+   * is open; with `resolve`, the finding it answers is resolved with that note.
+   */
+  acceptProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<EditResult>;
+  /** Rejects the proposal `id`, which is not open, with an optional note (PP6). */
+  rejectProposal(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  /** Makes the stale proposal `id` again on the case as it is (PP7). */
+  remakeProposal(id: string, at: number): Promise<ReviewResult>;
+  /** Removes the proposal `id`, open or rejected; the open one is closed first. */
+  removeProposal(id: string, at: number): Promise<EditResult>;
+  /** The proposal open and what it adds, changes and removes (PP4); null when none is. */
+  proposing(): Promise<Proposing | null>;
   /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */
   termUses(): Promise<TermUses | null>;
   /** What refers to a term or a category, which is not removed while anything does; null when nothing is open. */

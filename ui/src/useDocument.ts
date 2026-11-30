@@ -509,7 +509,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (request === latest.current && !raced) setState({ kind: 'editRefused', code: result.code, about });
         return 'refused';
       }
-      const added = result.element;
+      // A proposal opened or closed (PP3) shows another case: read again as
+      // after an edit, with nothing added to select.
+      const added = result.result === 'applied' ? result.element : null;
       let answers;
       try {
         answers = await Promise.all([

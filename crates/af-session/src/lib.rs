@@ -208,16 +208,36 @@ impl Command {
     /// stay as they are (PP7).
     #[must_use]
     pub fn with_ids(&self, ids: &HashMap<String, String>) -> Self {
-        let id = |id: &String| ids.get(id).cloned().unwrap_or_else(|| id.clone());
-        let some = |value: &Option<String>| value.as_ref().map(id);
         let mut command = self.clone();
-        match &mut command {
+        for id in command.ids_mut() {
+            if let Some(new) = ids.get(id.as_str()) {
+                id.clone_from(new);
+            }
+        }
+        command
+    }
+
+    /// The element ids the command names, in the order of its fields.
+    pub fn ids(&self) -> Vec<String> {
+        self.clone()
+            .ids_mut()
+            .into_iter()
+            .map(|id| id.clone())
+            .collect()
+    }
+
+    /// Whether the command names the element `id`.
+    pub fn names(&self, id: &str) -> bool {
+        self.ids().iter().any(|named| named == id)
+    }
+
+    /// Every field of the command that holds an element id: not its texts,
+    /// names, languages or kinds.
+    fn ids_mut(&mut self) -> Vec<&mut String> {
+        match self {
             Command::Add {
                 parent, package, ..
-            } => {
-                *parent = some(parent);
-                *package = some(package);
-            }
+            } => parent.iter_mut().chain(package).collect(),
             Command::SetText { element, .. }
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
@@ -225,39 +245,26 @@ impl Command {
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
             | Command::SetCategoryName { element, .. }
-            | Command::RemoveCategory { element } => *element = id(element),
-            Command::Move { element, to } => {
-                *element = id(element);
-                *to = some(to);
-            }
+            | Command::RemoveCategory { element } => vec![element],
+            Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::MoveToLine {
                 element,
                 relationship,
                 from,
                 to,
-            } => {
-                *element = id(element);
-                *relationship = id(relationship);
-                *from = id(from);
-                *to = id(to);
-            }
+            } => vec![element, relationship, from, to],
             Command::RepairJoin {
                 element,
                 relationship,
-            } => {
-                *element = id(element);
-                *relationship = id(relationship);
-            }
-            Command::AddTermContext { node, term } => {
-                *node = id(node);
-                *term = id(term);
-            }
+            } => vec![element, relationship],
+            Command::AddTermContext { node, term } => vec![node, term],
             Command::Challenge { at, line, .. } => {
-                *at = id(at);
+                let mut ids = vec![at];
                 if let Some((from, to)) = line {
-                    *from = id(from);
-                    *to = id(to);
+                    ids.push(from);
+                    ids.push(to);
                 }
+                ids
             }
             Command::AddAcp {
                 relationship,
@@ -269,67 +276,34 @@ impl Command {
                 relationship,
                 from,
                 to,
-            } => {
-                *relationship = id(relationship);
-                *from = id(from);
-                *to = id(to);
-            }
+            } => vec![relationship, from, to],
             Command::LinkAcp {
                 relationship,
                 from,
                 to,
                 claim,
-            } => {
-                *relationship = id(relationship);
-                *from = id(from);
-                *to = id(to);
-                *claim = id(claim);
-            }
+            } => vec![relationship, from, to, claim],
             Command::RemoveAcp {
                 relationship,
                 claim,
                 ..
-            } => {
-                *relationship = id(relationship);
-                *claim = id(claim);
-            }
-            Command::Renumber { elements } => {
-                for element in elements {
-                    *element = id(element);
-                }
-            }
+            } => vec![relationship, claim],
+            Command::Renumber { elements } => elements.iter_mut().collect(),
             Command::AddTerm { package, .. } | Command::AddCategory { package, .. } => {
-                *package = some(package);
+                package.iter_mut().collect()
             }
             Command::SetTermCategories {
                 element,
                 categories,
-            } => {
-                *element = id(element);
-                for category in categories {
-                    *category = id(category);
-                }
-            }
+            } => std::iter::once(element).chain(categories).collect(),
             Command::SetEvidenceLocation {
                 evidence, resource, ..
-            } => {
-                *evidence = id(evidence);
-                *resource = some(resource);
-            }
+            } => std::iter::once(evidence).chain(resource).collect(),
             Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
-            | Command::Redo { .. } => {}
+            | Command::Redo { .. } => Vec::new(),
         }
-        command
-    }
-
-    /// Whether the command names the element `id`.
-    pub fn names(&self, id: &str) -> bool {
-        let mut other = HashMap::new();
-        // An id no element has: what names `id` is changed by it.
-        other.insert(id.to_owned(), format!("{id}\u{0}"));
-        self.with_ids(&other) != *self
     }
 
     /// Whether the command can be run again from its record: every command

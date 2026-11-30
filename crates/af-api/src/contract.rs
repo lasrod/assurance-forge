@@ -802,20 +802,31 @@ pub enum EditResult {
     /// at `review_revision`.
     #[serde(rename_all = "camelCase")]
     Reviewed { review_revision: u32 },
+    /// What is shown changed, at `revision`: the case as the proposal
+    /// `proposal` leaves it, or the case itself when null (PP3). Every view
+    /// is of the case shown.
+    #[serde(rename_all = "camelCase")]
+    Shown {
+        revision: u32,
+        proposal: Option<String>,
+    },
 }
 
 /// What Edit ▸ Undo and Redo would do, at `revision`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct History {
     pub revision: u32,
+    /// Of what is shown: while a proposal is open, its own changes (PP3).
     pub can_undo: bool,
     pub can_redo: bool,
-    /// The document has changes that are not saved: it is not in the state
-    /// it was opened or last saved in. Undo back to that state is saved
-    /// again (plan decision S3).
+    /// The case has changes that are not saved: it is not in the state it
+    /// was opened or last saved in. Undo back to that state is saved again
+    /// (plan decision S3). A proposal's changes are not the case's.
     pub modified: bool,
+    /// The proposal open, whose case is shown; null when the case is.
+    pub proposal: Option<String>,
 }
 
 /// What [`crate::Core::write`] gave: the open document as SACM 2.3 XMI,
@@ -886,6 +897,8 @@ pub enum FoundRecovery {
         base_matches: bool,
         /// How many review findings it carries (FI12).
         findings: u32,
+        /// How many review proposals it carries (PP11).
+        proposals: u32,
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), or SACM a strict read refuses
@@ -1571,11 +1584,102 @@ pub struct GuidelinePass {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
-    /// Goes up with every change to the findings, and only then.
+    /// Goes up with every change to the findings or proposals, or to which
+    /// proposal is open, and only then.
     pub revision: u32,
     /// The catalogue new findings cite.
     pub sccg_version: String,
+    /// Each with its state against the case as shown (PP3).
     pub findings: Vec<ReviewFinding>,
+    pub proposals: Vec<ReviewProposal>,
+    /// The proposal open, if one is (PP8).
+    pub open: Option<String>,
+}
+
+/// A proposal (PP1).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewProposal {
+    /// `P1`, `P2`, …: never given twice in a review.
+    pub id: String,
+    /// The finding it answers, if any.
+    pub answers: Option<String>,
+    /// Its commands, in order, for the interface to say in words (PP10).
+    pub changes: Vec<ProposalChange>,
+    pub by: Option<String>,
+    /// Milliseconds since 1970, by the frontend's clock.
+    pub made_at: f64,
+    pub edited_at: Option<f64>,
+    pub status: ProposalStatus,
+    /// Against the case as it is (PP2), whatever its status.
+    pub state: ProposalState,
+}
+
+/// One command of a proposal (PP10).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalChange {
+    /// The command, as the session names it: `add`, `setText`, `remove`,
+    /// `move`, `challenge`, `addTerm` and the others of W1 to W46.
+    pub command: String,
+    /// The kind of node an add or a challenge makes.
+    pub kind: Option<ElementKind>,
+    /// The text a `setText` sets.
+    pub field: Option<TextField>,
+    /// The nodes, lines, terms and other elements it names, in the order of
+    /// its fields: with an identifier and kind where the case, or the
+    /// proposal open, draws one as a node.
+    pub elements: Vec<ProblemElement>,
+}
+
+/// Open, accepted or rejected (PP1).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ProposalStatus {
+    Open,
+    /// The accept made the case's `revision`.
+    #[serde(rename_all = "camelCase")]
+    Accepted {
+        at: f64,
+        by: Option<String>,
+        revision: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    Rejected {
+        at: f64,
+        by: Option<String>,
+        note: Option<String>,
+    },
+}
+
+/// Whether the case is the one a proposal was made against (PP2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ProposalState {
+    Current,
+    Stale,
+}
+
+/// The proposal open, and what it changes against the case (PP4).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Proposing {
+    pub revision: u32,
+    pub id: String,
+    pub answers: Option<String>,
+    /// How many commands it holds.
+    pub commands: u32,
+    /// The nodes (by SACM id) and lines (by relationship id) it adds, and
+    /// those it changes, as the diagram shown draws them.
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
+    /// The nodes it removes, as the case draws them.
+    pub removed: Vec<ProblemElement>,
 }
 
 /// A finding (FI1).
@@ -1813,6 +1917,11 @@ pub fn typescript() -> String {
         FindingState::decl(&cfg),
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),
+        ReviewProposal::decl(&cfg),
+        ProposalChange::decl(&cfg),
+        ProposalStatus::decl(&cfg),
+        ProposalState::decl(&cfg),
+        Proposing::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

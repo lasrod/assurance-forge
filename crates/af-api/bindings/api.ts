@@ -906,15 +906,23 @@ element: string | null,
 /**
  * The SACM ids the command created, changed and deleted.
  */
-created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, };
+created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
 
-export type History = { revision: number, canUndo: boolean, canRedo: boolean, 
+export type History = { revision: number, 
 /**
- * The document has changes that are not saved: it is not in the state
- * it was opened or last saved in. Undo back to that state is saved
- * again (plan decision S3).
+ * Of what is shown: while a proposal is open, its own changes (PP3).
  */
-modified: boolean, };
+canUndo: boolean, canRedo: boolean, 
+/**
+ * The case has changes that are not saved: it is not in the state it
+ * was opened or last saved in. Undo back to that state is saved again
+ * (plan decision S3). A proposal's changes are not the case's.
+ */
+modified: boolean, 
+/**
+ * The proposal open, whose case is shown; null when the case is.
+ */
+proposal: string | null, };
 
 export type WriteResult = { "result": "written", revision: number, xmi: string, } | { "result": "refused", code: string, };
 
@@ -926,7 +934,11 @@ export type FoundRecovery = { "result": "found", name: string, writtenAt: number
 /**
  * How many review findings it carries (FI12).
  */
-findings: number, } | { "result": "unreadable", code: string, };
+findings: number, 
+/**
+ * How many review proposals it carries (PP11).
+ */
+proposals: number, } | { "result": "unreadable", code: string, };
 
 export type KeepResult = { "result": "kept" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
 
@@ -992,13 +1004,22 @@ export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "
 
 export type Review = { 
 /**
- * Goes up with every change to the findings, and only then.
+ * Goes up with every change to the findings or proposals, or to which
+ * proposal is open, and only then.
  */
 revision: number, 
 /**
  * The catalogue new findings cite.
  */
-sccgVersion: string, findings: Array<ReviewFinding>, };
+sccgVersion: string, 
+/**
+ * Each with its state against the case as shown (PP3).
+ */
+findings: Array<ReviewFinding>, proposals: Array<ReviewProposal>, 
+/**
+ * The proposal open, if one is (PP8).
+ */
+open: string | null, };
 
 export type ReviewFinding = { 
 /**
@@ -1051,3 +1072,65 @@ export type FindingState = { "state": "current" } | { "state": "stale", changes:
 export type FindingChange = { "change": "role" } | { "change": "identifier" } | { "change": "statement" } | { "change": "guideline", id: string, replacedBy: Array<string>, } | { "change": "profile", id: string, } | { "change": "pass" };
 
 export type ReviewResult = { "result": "done", revision: number, finding: string | null, } | { "result": "refused", code: string, arguments: Array<string>, };
+
+export type ReviewProposal = { 
+/**
+ * `P1`, `P2`, …: never given twice in a review.
+ */
+id: string, 
+/**
+ * The finding it answers, if any.
+ */
+answers: string | null, 
+/**
+ * Its commands, in order, for the interface to say in words (PP10).
+ */
+changes: Array<ProposalChange>, by: string | null, 
+/**
+ * Milliseconds since 1970, by the frontend's clock.
+ */
+madeAt: number, editedAt: number | null, status: ProposalStatus, 
+/**
+ * Against the case as it is (PP2), whatever its status.
+ */
+state: ProposalState, };
+
+export type ProposalChange = { 
+/**
+ * The command, as the session names it: `add`, `setText`, `remove`,
+ * `move`, `challenge`, `addTerm` and the others of W1 to W46.
+ */
+command: string, 
+/**
+ * The kind of node an add or a challenge makes.
+ */
+kind: ElementKind | null, 
+/**
+ * The text a `setText` sets.
+ */
+field: TextField | null, 
+/**
+ * The nodes, lines, terms and other elements it names, in the order of
+ * its fields: with an identifier and kind where the case, or the
+ * proposal open, draws one as a node.
+ */
+elements: Array<ProblemElement>, };
+
+export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
+
+export type ProposalState = "current" | "stale";
+
+export type Proposing = { revision: number, id: string, answers: string | null, 
+/**
+ * How many commands it holds.
+ */
+commands: number, 
+/**
+ * The nodes (by SACM id) and lines (by relationship id) it adds, and
+ * those it changes, as the diagram shown draws them.
+ */
+added: Array<string>, changed: Array<string>, 
+/**
+ * The nodes it removes, as the case draws them.
+ */
+removed: Array<ProblemElement>, };

@@ -102,10 +102,13 @@ fn propose(review: &mut Review, case: &Session, text: &str) -> String {
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let mut draft = Session::unbounded(case.document().clone(), case.revision());
     set_statement(&mut draft, "G2", text);
-    if let Err(refusal) = review.record(draft.steps(), 3.0) {
+    if let Err(refusal) = review.record(draft.steps()) {
         panic!("{refusal:?}");
     }
-    assert_eq!(review.close(case.document(), draft.document()), Ok(true));
+    assert_eq!(
+        review.close(case.document(), draft.document(), 3.0),
+        Ok(true)
+    );
     id
 }
 
@@ -145,7 +148,10 @@ fn pp1_a_proposal_records_its_commands_its_finding_and_who_made_it() {
     // One that changes nothing is dropped at close; its id is not given again.
     let start = review.start(case.document(), None, None, 4.0).cloned();
     assert_eq!(start.map(|proposal| proposal.id), Ok("P2".to_owned()));
-    assert_eq!(review.close(case.document(), case.document()), Ok(false));
+    assert_eq!(
+        review.close(case.document(), case.document(), 3.0),
+        Ok(false)
+    );
     assert_eq!(review.proposals().len(), 1);
     assert_eq!(
         propose(&mut review, &case, "Another."),
@@ -160,7 +166,7 @@ fn pp1_a_proposal_records_its_commands_its_finding_and_who_made_it() {
     );
     // Closing with none open.
     assert_eq!(
-        code(review.close(case.document(), case.document())),
+        code(review.close(case.document(), case.document(), 3.0)),
         PROPOSAL_OPEN
     );
 }
@@ -201,7 +207,7 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
     assert_eq!(code(review.remove_proposal(&other)), PROPOSAL_OPEN);
 
     // Closed, each is made again.
-    assert_eq!(review.close(doc, doc), Ok(false));
+    assert_eq!(review.close(doc, doc, 3.0), Ok(false));
     assert!(file(&mut review, doc).is_ok());
     assert!(review.reject(&other, None, None, 3.0).is_ok());
 }
@@ -234,7 +240,10 @@ fn pp3_a_proposal_opens_as_its_commands_made_again_on_the_case() {
         .and_then(|node| node.statement);
     assert_eq!(statement.as_deref(), Some("Detected within 50 ms."));
     assert_eq!(review.open_proposal(), Some(id.as_str()));
-    assert_eq!(review.close(case.document(), opened.document()), Ok(true));
+    assert_eq!(
+        review.close(case.document(), opened.document(), 3.0),
+        Ok(true)
+    );
 
     // The case changes: the proposal is stale, and is not opened.
     set_statement(&mut case, "G1", "The brake is safe enough.");
@@ -428,8 +437,11 @@ fn pp7_made_again_on_the_case_as_it_is_or_refused_naming_the_command() {
     if let Err(error) = draft.remove(&now, "Sn1") {
         panic!("{error}");
     }
-    assert!(review.record(draft.steps(), 3.0).is_ok());
-    assert_eq!(review.close(case.document(), draft.document()), Ok(true));
+    assert!(review.record(draft.steps()).is_ok());
+    assert_eq!(
+        review.close(case.document(), draft.document(), 3.0),
+        Ok(true)
+    );
 
     // Current, made again it is left as it is.
     let revision = review.revision();
@@ -526,8 +538,11 @@ fn pp8_a_proposal_kept_before_is_kept_at_close_whatever_it_changes_now() {
     );
     // Every change undone: it changes nothing, and is kept.
     drop(opened);
-    assert!(review.record(Vec::new(), 4.0).is_ok());
-    assert_eq!(review.close(case.document(), case.document()), Ok(true));
+    assert!(review.record(Vec::new()).is_ok());
+    assert_eq!(
+        review.close(case.document(), case.document(), 3.0),
+        Ok(true)
+    );
     let kept = review
         .proposal(&id)
         .cloned()
@@ -550,13 +565,13 @@ fn pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept() {
         command: af_session::Command::Restore,
         created: Vec::new(),
     });
-    let refusal = review.record(steps.clone(), 3.0).err();
+    let refusal = review.record(steps.clone()).err();
     assert_eq!(
         refusal.map(|refusal| (refusal.code, refusal.arguments)),
         Some((PROPOSAL_NOT_MADE, vec![id, "2".to_owned()]))
     );
     steps.pop();
-    assert!(review.record(steps, 3.0).is_ok());
+    assert!(review.record(steps).is_ok());
 }
 
 #[test]

@@ -242,6 +242,10 @@ pub struct Review {
     /// again: only such a one is dropped at close when it changes nothing.
     #[serde(skip)]
     started: bool,
+    /// The open proposal's commands when it was opened: a close after a
+    /// change to them is an edit, at the time the close is given.
+    #[serde(skip)]
+    opened_steps: Vec<af_session::Step>,
     /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,
