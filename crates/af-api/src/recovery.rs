@@ -11,10 +11,13 @@ use sha2::{Digest as _, Sha256};
 const FORMAT: &str = "assurance-forge-recovery";
 /// The versions this core writes and reads. A copy of a later one is set
 /// aside, not read wrongly (R7). Version 2 carries the review's findings
-/// (FI12 of `docs/roadmap/milestone-4-findings.md`); a copy without findings
-/// is still written as version 1, so a build before them reads it.
+/// (FI12 of `docs/roadmap/milestone-4-findings.md`), version 3 a review
+/// with proposals (PP11 of `milestone-4-proposals.md`); a copy is written
+/// as the earliest version that holds it, so a build before what it holds
+/// reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
 const VERSION_REVIEW: u32 = 2;
+const VERSION_PROPOSALS: u32 = 3;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -30,7 +33,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review's findings, in a version 2 copy.
+    /// The review, in a version 2 or 3 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
 }
@@ -45,10 +48,10 @@ impl Envelope {
     ) -> Self {
         Self {
             format: FORMAT.to_owned(),
-            version: if review.is_some() {
-                VERSION_REVIEW
-            } else {
-                VERSION
+            version: match &review {
+                Some(review) if !review.proposals().is_empty() => VERSION_PROPOSALS,
+                Some(_) => VERSION_REVIEW,
+                None => VERSION,
             },
             name: name.to_owned(),
             base: base.to_owned(),
@@ -66,10 +69,13 @@ impl Envelope {
     /// The envelope in `bytes`, if they are one of this version.
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let envelope: Self = serde_json::from_slice(bytes).ok()?;
-        // A version 1 copy has no findings, whatever it holds.
-        let known = match envelope.version {
-            VERSION => envelope.review.is_none(),
-            VERSION_REVIEW => envelope.review.is_some(),
+        // A version 1 copy has no review, a version 2 one no proposals,
+        // whatever they hold.
+        let proposals = |review: &af_review::Review| !review.proposals().is_empty();
+        let known = match (envelope.version, &envelope.review) {
+            (VERSION, None) => true,
+            (VERSION_REVIEW, Some(review)) => !proposals(review),
+            (VERSION_PROPOSALS, Some(review)) => proposals(review),
             _ => false,
         };
         (envelope.format == FORMAT && known).then_some(envelope)
@@ -108,12 +114,40 @@ mod tests {
         let envelope = Envelope::new("a.sacm", "sha256:00", 1.5e12, "<x/>".to_owned(), None);
         let json = envelope.to_json().unwrap_or_default();
         assert_eq!(Envelope::read(json.as_bytes()), Some(envelope));
-        let later = json.replace("\"version\":1", "\"version\":3");
+        let later = json.replace("\"version\":1", "\"version\":4");
         assert_ne!(later, json, "setup: the version is written");
         assert_eq!(Envelope::read(later.as_bytes()), None);
         // Version 2 is the one that carries findings: one without is not it.
         let without = json.replace("\"version\":1", "\"version\":2");
         assert_eq!(Envelope::read(without.as_bytes()), None);
+        let without = json.replace("\"version\":1", "\"version\":3");
+        assert_eq!(Envelope::read(without.as_bytes()), None);
+        // A review with a proposal is version 3, and only version 3 holds one.
+        let case = sacm::model::Document::new();
+        let mut review = af_review::Review::new();
+        if let Err(refusal) = review.start(&case, None, None, 1.0) {
+            panic!("{refusal:?}");
+        }
+        let proposing = Envelope::new(
+            "a.sacm",
+            "sha256:00",
+            1.5e12,
+            "<x/>".to_owned(),
+            Some(review.kept(&case)),
+        );
+        let proposing_json = proposing.to_json().unwrap_or_default();
+        assert!(proposing_json.contains("\"version\":3"), "{proposing_json}");
+        // Read back, what is not kept (the case it was made against, which is
+        // open) is not there.
+        let read = Envelope::read(proposing_json.as_bytes());
+        assert_eq!(
+            read.and_then(|read| read.review)
+                .map(|review| review.proposals().len()),
+            Some(1)
+        );
+        drop(proposing);
+        let as_two = proposing_json.replace("\"version\":3", "\"version\":2");
+        assert_eq!(Envelope::read(as_two.as_bytes()), None);
         let other = json.replace(FORMAT, "something-else");
         assert_eq!(Envelope::read(other.as_bytes()), None);
         assert_eq!(Envelope::read(b"not json"), None);

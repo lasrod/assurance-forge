@@ -1183,7 +1183,9 @@ impl Core {
                 revision: self.revision,
             };
         }
-        let review = (!open.review.is_empty()).then(|| open.review.clone());
+        // Each proposal saying whether it is current against the case kept
+        // (PP11).
+        let review = (!open.review.is_empty()).then(|| open.review.kept(open.session.document()));
         let copy = checked_xmi(open.session.document()).ok().and_then(|xmi| {
             recovery::Envelope::new(name, &open.base, written_at, xmi, review).to_json()
         });

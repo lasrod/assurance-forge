@@ -238,6 +238,10 @@ pub struct Review {
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
+    /// Whether the open proposal was started in this opening, not opened
+    /// again: only such a one is dropped at close when it changes nothing.
+    #[serde(skip)]
+    started: bool,
     /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,
@@ -267,7 +271,8 @@ impl Review {
         self.findings.is_empty() && self.proposals.is_empty()
     }
 
-    /// Goes up with every change to the findings, and only then.
+    /// Goes up with every change to the findings or the proposals, or to
+    /// which proposal is open, and only then.
     pub fn revision(&self) -> u32 {
         self.revision
     }

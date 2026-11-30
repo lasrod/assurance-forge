@@ -143,6 +143,7 @@ impl Review {
             against: Some(case.clone()),
         });
         self.open = Some(id);
+        self.started = true;
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
     }
@@ -167,16 +168,28 @@ impl Review {
         let session = Session::replayed(case.clone(), revision, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
         self.open = Some(id.to_owned());
+        self.started = false;
+        // Nothing else in the review changes while it is open: a change of
+        // what the interface may offer.
+        self.revision += 1;
         Ok(session)
     }
 
     /// The open proposal's commands are now `steps`, as its session holds
-    /// them after an edit, an undo or a redo in it (PP3).
+    /// them after an edit, an undo or a redo in it (PP3). Undo, Redo,
+    /// Restore and Accept are not a proposal's (PP1): a list holding one is
+    /// refused, naming its place.
     pub fn record(&mut self, steps: Vec<Step>, at: f64) -> Result<&Proposal, Refusal> {
         let id = self
             .open
             .clone()
             .ok_or_else(|| Refusal::new(PROPOSAL_OPEN, Vec::new()))?;
+        if let Some(index) = steps.iter().position(|step| !step.command.runnable()) {
+            return Err(Refusal::new(
+                PROPOSAL_NOT_MADE,
+                vec![id, (index + 1).to_string()],
+            ));
+        }
         let index = self.proposal_index(&id)?;
         let proposal = &mut self.proposals[index];
         if proposal.steps != steps {
@@ -188,14 +201,16 @@ impl Review {
     }
 
     /// Closes the open proposal, whose session's document is `result`: it
-    /// is kept, unless it changes nothing against `case`, when it is
-    /// dropped (PP8). Gives whether it was kept.
+    /// is kept, unless it was started in this opening and changes nothing
+    /// against `case`, when it is dropped (PP8). One kept before is kept
+    /// whatever it now changes: it is removed only when the user asks
+    /// (PP6). Gives whether it was kept.
     pub fn close(&mut self, case: &Document, result: &Document) -> Result<bool, Refusal> {
         let id = self
             .open
             .take()
             .ok_or_else(|| Refusal::new(PROPOSAL_OPEN, Vec::new()))?;
-        let kept = result != case;
+        let kept = !std::mem::take(&mut self.started) || result != case;
         if !kept {
             self.proposals.retain(|proposal| proposal.id != id);
         }
@@ -242,8 +257,12 @@ impl Review {
         };
         self.revision += 1;
         if let (Some(note), Some(answers)) = (resolve, answers) {
-            // A finding removed since is not there to resolve.
-            if self.finding(&answers).is_some() {
+            // A finding removed since is not there to resolve, and one
+            // resolved already keeps who resolved it and why.
+            if self
+                .finding(&answers)
+                .is_some_and(|finding| finding.status == crate::Status::Open)
+            {
                 self.resolve(&answers, by, Some(note), at)?;
             }
         }
@@ -287,6 +306,7 @@ impl Review {
         }
         if self.open.as_deref() == Some(id) {
             self.open = None;
+            self.started = false;
         }
         self.revision += 1;
         Ok(self.proposals.remove(index))
@@ -356,6 +376,7 @@ impl Review {
             proposal.current = false;
         }
         self.open = None;
+        self.started = false;
     }
 
     fn proposal_index(&self, id: &str) -> Result<usize, Refusal> {

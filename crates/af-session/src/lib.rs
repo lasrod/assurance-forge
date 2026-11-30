@@ -324,6 +324,14 @@ impl Command {
         command
     }
 
+    /// Whether the command names the element `id`.
+    pub fn names(&self, id: &str) -> bool {
+        let mut other = HashMap::new();
+        // An id no element has: what names `id` is changed by it.
+        other.insert(id.to_owned(), format!("{id}\u{0}"));
+        self.with_ids(&other) != *self
+    }
+
     /// Whether the command can be run again from its record: every command
     /// but Undo, Redo, Restore and Accept, which a proposal does not hold
     /// (PP1).
@@ -645,7 +653,10 @@ impl Session {
     /// # Errors
     ///
     /// The first step refused, or that created a different number of
-    /// elements than its record says; nothing is given then.
+    /// elements than its record says while a later step names one of them,
+    /// so cannot be told which it means; nothing is given then. A step that
+    /// creates otherwise, named by none (a statement set on a node that has
+    /// one since), is made as it is.
     pub fn replayed(
         document: Document,
         revision: u32,
@@ -662,7 +673,13 @@ impl Session {
             })?;
             let created = record.map(|record| record.created).unwrap_or_default();
             if created.len() != step.created.len() {
-                return Err(Replayed { index, error: None });
+                let named = steps[index + 1..]
+                    .iter()
+                    .any(|later| step.created.iter().any(|id| later.command.names(id)));
+                if named {
+                    return Err(Replayed { index, error: None });
+                }
+                continue;
             }
             for (was, is) in step.created.iter().zip(created) {
                 if *was != is {

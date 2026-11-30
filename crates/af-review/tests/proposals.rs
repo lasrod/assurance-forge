@@ -513,6 +513,81 @@ fn pp11_a_copy_keeps_which_proposals_were_current_and_ids_go_on() {
 }
 
 #[test]
+fn pp8_a_proposal_kept_before_is_kept_at_close_whatever_it_changes_now() {
+    let (case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected.");
+    let revision = review.revision();
+    let opened = review
+        .open(&id, case.document(), 1, "en")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        review.revision() > revision,
+        "opening changes what may be offered"
+    );
+    // Every change undone: it changes nothing, and is kept.
+    drop(opened);
+    assert!(review.record(Vec::new(), 4.0).is_ok());
+    assert_eq!(review.close(case.document(), case.document()), Ok(true));
+    let kept = review
+        .proposal(&id)
+        .cloned()
+        .unwrap_or_else(|| panic!("P1"));
+    assert!(kept.steps.is_empty());
+    assert_eq!(kept.answers.as_deref(), Some("F1"));
+}
+
+#[test]
+fn pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept() {
+    let (case, mut review) = reviewed();
+    let id = review
+        .start(case.document(), None, None, 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut draft = Session::unbounded(case.document().clone(), case.revision());
+    set_statement(&mut draft, "G2", "Detected.");
+    let mut steps = draft.steps();
+    steps.push(af_session::Step {
+        command: af_session::Command::Restore,
+        created: Vec::new(),
+    });
+    let refusal = review.record(steps.clone(), 3.0).err();
+    assert_eq!(
+        refusal.map(|refusal| (refusal.code, refusal.arguments)),
+        Some((PROPOSAL_NOT_MADE, vec![id, "2".to_owned()]))
+    );
+    steps.pop();
+    assert!(review.record(steps, 3.0).is_ok());
+}
+
+#[test]
+fn pp5_an_accept_leaves_a_finding_resolved_already_as_it_was() {
+    let (mut case, mut review) = reviewed();
+    let id = propose(&mut review, &case, "Detected.");
+    assert!(
+        review
+            .resolve("F1", Some("Ana"), Some("Fixed in rev B."), 3.0)
+            .is_ok()
+    );
+    let was = review.finding("F1").map(|finding| finding.status.clone());
+    assert!(
+        review
+            .accept(
+                &id,
+                &mut case,
+                "en",
+                Some("Proposal P1 accepted"),
+                Some("Bo"),
+                4.0
+            )
+            .is_ok()
+    );
+    assert_eq!(
+        review.finding("F1").map(|finding| finding.status.clone()),
+        was
+    );
+}
+
+#[test]
 fn a_review_without_proposals_is_written_as_step_1_wrote_it() {
     let (_, review) = reviewed();
     let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));

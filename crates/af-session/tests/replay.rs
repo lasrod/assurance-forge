@@ -173,9 +173,17 @@ fn a_refused_command_is_named_by_its_place() {
     steps.pop();
     assert!(Session::replayed(original.clone(), 0, &steps, "en").is_ok());
 
-    // A command that creates a different number of elements than recorded.
-    steps[0].created.push(format!("{proposed}-more"));
-    let refused = Session::replayed(original, 0, &steps, "en").err();
+    // A command that creates a different number of elements than recorded,
+    // one of which a later command names: which it means cannot be told.
+    let more = format!("{proposed}-more");
+    steps[0].created.push(more.clone());
+    let named = Step {
+        command: Command::Remove { element: more },
+        created: Vec::new(),
+    };
+    let mut naming = steps.clone();
+    naming.push(named);
+    let refused = Session::replayed(original.clone(), 0, &naming, "en").err();
     assert_eq!(
         refused,
         Some(Replayed {
@@ -183,6 +191,57 @@ fn a_refused_command_is_named_by_its_place() {
             error: None
         })
     );
+    // Named by none, it is made as it is.
+    assert!(Session::replayed(original, 0, &steps, "en").is_ok());
+}
+
+#[test]
+fn a_statement_set_on_a_node_that_has_one_since_is_made_again() {
+    // A Goal with no statement yet, in the case and in the proposal.
+    let mut start = Session::new(sample(), 0);
+    let goal = add(&mut start, "cl_top", ElementKind::Goal);
+    let original = start.document().clone();
+    // The proposal gives it a statement: a description is created.
+    let mut proposal = Session::unbounded(original.clone(), 0);
+    set_statement(&mut proposal, &goal, "Proposed.");
+    assert_eq!(
+        proposal.steps()[0].created.len(),
+        1,
+        "setup: {:?}",
+        proposal.steps()
+    );
+    // The case gives it one of its own since.
+    let mut case = Session::new(original, 0);
+    set_statement(&mut case, &goal, "The case's.");
+
+    let again = Session::replayed(case.document().clone(), 0, &proposal.steps(), "en")
+        .unwrap_or_else(|replayed| panic!("{replayed:?}"));
+    assert_eq!(
+        statement(again.document(), &goal),
+        Some("Proposed.".to_owned())
+    );
+}
+
+#[test]
+fn a_command_names_the_ids_it_holds() {
+    let command = Command::MoveToLine {
+        element: "a".to_owned(),
+        relationship: "r".to_owned(),
+        from: "f".to_owned(),
+        to: "t".to_owned(),
+    };
+    for id in ["a", "r", "f", "t"] {
+        assert!(command.names(id), "{id}");
+    }
+    assert!(!command.names("x"));
+    // A text is not an id.
+    let set = Command::SetText {
+        element: "a".to_owned(),
+        field: TextField::Statement,
+        text: "b".to_owned(),
+        language: "en".to_owned(),
+    };
+    assert!(set.names("a") && !set.names("b") && !set.names("en"));
 }
 
 #[test]
