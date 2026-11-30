@@ -490,6 +490,27 @@ describe('problem marks (PL4, PL5)', () => {
     expect(hitProblemMark(diagram, view, 110, 20, null)).toBeNull();
   });
 
+  it('where two overlap, the one drawn on top is the one hit', () => {
+    const near: Diagram = { nodes: [node('A', 0), node('B', 6)], edges: [], bounds: { x: 0, y: 0, width: 206, height: 80 } };
+    const both = new Map([
+      ['A', 'error' as const],
+      ['B', 'warning' as const],
+    ]);
+    // A's corner is at 200, B's at 206: a point between is on both.
+    expect(hitProblemMark(near, { scale: 1, offsetX: 0, offsetY: 0 }, 203, 0, both)?.id).toBe('B');
+  });
+
+  it('in forced colours, are outlined in the line colour before the glyph is drawn', () => {
+    const forced = { ...palette, forced: true };
+    const one = new Map([['G1', 'error' as const]]);
+    const drawn = recorder();
+    draw(drawn.context, diagram, { scale: 1, offsetX: 0, offsetY: 100 }, forced, families, { width: 800, height: 600, dpr: 1 }, { selected: null, hovered: null, problems: one });
+    const outline = drawn.strokes.lastIndexOf(forced.line);
+    const cross = drawn.strokes.lastIndexOf(forced.onError);
+    expect(outline).toBeGreaterThan(-1);
+    expect(cross).toBeGreaterThan(outline);
+  });
+
   it('are drawn in the status colours, a warning too, and not while a move is chosen', () => {
     const size = { width: 800, height: 600, dpr: 1 };
     const both = new Map([

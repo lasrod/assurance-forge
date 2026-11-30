@@ -969,9 +969,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setGlossaryReveal({ term, focus: from.focus });
     workspace.current?.showView('glossary');
   };
-  // A problem chosen (PL13): one about a term or a Resource names nothing
-  // the diagram draws, so nothing is selected (a term's is opened from the
-  // panel); any other is shown on the diagram (P7).
   // The nodes the diagram draws with an error or a warning, each with its
   // worst: the first in the list, which is in order of severity (PL4).
   const listed = doc.problems;
@@ -1012,6 +1009,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setProblemReveal({ revision: listed.revision, row });
     workspace.current?.showView('problems');
   };
+  // A problem chosen (PL13): one about a term or a Resource names nothing
+  // the diagram draws, so nothing is selected (a term's is opened from the
+  // panel); any other is shown on the diagram (P7).
   const showProblem = (id: string, problem: Problem) => {
     if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-REG-003'].includes(problem.code)) showNode(id);
   };

@@ -270,7 +270,7 @@ test('13 the problem marks on the diagram', async ({ page }) => {
   await expect(page.getByRole('listbox', { name: 'Problems' })).toBeVisible();
   await shot(page, 'app-13b-mark-clicked', 'The warning’s mark clicked: its problem chosen in the Problems panel, which opened, and Goal cl_sub_2 selected.');
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=dark');
-  await shot(page, 'app-13c-marks-large-dark', 'The large case at fit in the dark theme: the marks keep their size at 10%.');
+  await shot(page, 'app-13c-marks-large-dark', 'The large case at fit in the dark theme: the marks at their smallest, 8 px, at 10%.');
 });
 
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).

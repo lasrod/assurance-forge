@@ -98,7 +98,8 @@ export function hitProblemMark(
 ): DiagramNode | null {
   if (!problems || problems.size === 0) return null;
   const reach = problemMarkSize(viewport.scale) / 2 + 2;
-  for (const node of diagram.nodes) {
+  // The last drawn is on top: asked first.
+  for (const node of [...diagram.nodes].reverse()) {
     if (!problems.has(node.id)) continue;
     const centre = problemMarkCentre(node, viewport);
     if (Math.abs(x - centre.x) <= reach && Math.abs(y - centre.y) <= reach) return node;
@@ -476,13 +477,22 @@ function drawProblemMarks(
     if (!severity) continue;
     const { x, y } = problemMarkCentre(node, viewport);
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
-    context.lineWidth = half > 6 ? 1.75 : 1.25;
     context.lineCap = 'round';
+    // Forced colours: an outline of the shape, since the fills are the system's.
+    const outline = () => {
+      if (!palette.forced) return;
+      context.strokeStyle = palette.line;
+      context.lineWidth = 1;
+      context.stroke();
+    };
+    const glyph = half > 6 ? 1.75 : 1.25;
     if (severity === 'error') {
       context.fillStyle = palette.error;
       context.beginPath();
       context.arc(x, y, half, 0, Math.PI * 2);
       context.fill();
+      outline();
+      context.lineWidth = glyph;
       context.strokeStyle = palette.onError;
       const arm = half * 0.4;
       context.beginPath();
@@ -499,6 +509,8 @@ function drawProblemMarks(
       context.lineTo(x - half, y + half * 0.8);
       context.closePath();
       context.fill();
+      outline();
+      context.lineWidth = glyph;
       context.strokeStyle = palette.onWarning;
       context.beginPath();
       context.moveTo(x, y - half * 0.3);
@@ -508,12 +520,6 @@ function drawProblemMarks(
       context.beginPath();
       context.arc(x, y + half * 0.5, 1.1, 0, Math.PI * 2);
       context.fill();
-    }
-    // Forced colours: an outline, since the fills are the system's.
-    if (palette.forced) {
-      context.strokeStyle = palette.line;
-      context.lineWidth = 1;
-      context.stroke();
     }
   }
   context.restore();

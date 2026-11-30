@@ -394,6 +394,7 @@ export function DiagramCanvas({
     const point = local(event);
     pointers.current.set(event.pointerId, point);
     pointTerm(null);
+    pointProblem(null);
     if (pointers.current.size === 2) {
       // A second finger makes a pinch of the press: a drag under way is
       // given up, as a cancelled pointer gives it up.

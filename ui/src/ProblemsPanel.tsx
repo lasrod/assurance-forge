@@ -113,10 +113,12 @@ export function ProblemsPanel({
   useEffect(() => {
     if (!reveal) return;
     setChosen({ revision: reveal.revision, row: String(reveal.row) });
-    onRevealed?.();
-    const frame = requestAnimationFrame(() =>
-      document.querySelector('.af-problems [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }),
-    );
+    // Once the row is drawn chosen: brought into view, and only then is the
+    // request done, so that its end does not cancel the scroll.
+    const frame = requestAnimationFrame(() => {
+      document.querySelector('.af-problems [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+      onRevealed?.();
+    });
     return () => cancelAnimationFrame(frame);
   }, [reveal, onRevealed]);
   if (!problems || problems.problems.length === 0) {

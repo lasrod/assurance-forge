@@ -59,11 +59,12 @@
     --af-diagram-hover: #eef4fb;
     --af-diagram-selected-fill: #d9e8fb;
     --af-diagram-selected-line: #1a5fc4;
-    /* Problem marks (PL4): the status colours, and a glyph that reads on each. */
+    /* Problem marks (PL4): the status colours, and a glyph that reads on
+       each: light on the light theme's deep fills, dark on the dark's pale. */
     --af-diagram-error: var(--datum-status-error);
     --af-diagram-on-error: #ffffff;
     --af-diagram-warning: var(--datum-status-warning);
-    --af-diagram-on-warning: #161c23;
+    --af-diagram-on-warning: #ffffff;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -77,6 +78,8 @@
       --af-diagram-hover: #25303d;
       --af-diagram-selected-fill: #1a3353;
       --af-diagram-selected-line: #74b4ff;
+      --af-diagram-on-error: #0a0d12;
+      --af-diagram-on-warning: #0a0d12;
     }
   }
 
@@ -90,6 +93,8 @@
     --af-diagram-hover: #25303d;
     --af-diagram-selected-fill: #1a3353;
     --af-diagram-selected-line: #74b4ff;
+    --af-diagram-on-error: #0a0d12;
+    --af-diagram-on-warning: #0a0d12;
   }
 
   /* The frame: the menu bar and the status bar sit on it, at its edges. */

@@ -130,3 +130,49 @@ test('the marks shrink zoomed far out, and follow an edit', async ({ page }) => 
     return after.r - after.b;
   }).toBeLessThan(40);
 });
+
+test('a press on a mark takes its tip away', async ({ page }) => {
+  await opened(page);
+  const at = await markOf(page, 'cl_sub_2');
+  await page.mouse.move(at.x - 2, at.y + 2);
+  await expect(page.getByTestId('problem-mark-tip')).toBeVisible();
+  // Pressed, before any move: the tip goes, and stays gone through the drag.
+  await page.mouse.down();
+  await expect(page.getByTestId('problem-mark-tip')).toBeHidden();
+  await page.mouse.move(at.x - 120, at.y + 120, { steps: 5 });
+  await expect(page.getByTestId('problem-mark-tip')).toBeHidden();
+  await page.mouse.up();
+});
+
+test('a mark whose problem is far down a long list brings it into view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?sample=safety-case-sanitized-strict.sacm.xmi&lang=en&theme=light');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  // The last warning in the list that names a node of the diagram.
+  const drawn = new Set((await hook(page)).diagram!.diagram.nodes.map((node) => node.id));
+  const texts = await list(page).getByRole('option').allTextContents();
+  const named = texts
+    .filter((text) => text.includes('SACM-MULT-001'))
+    .map((text) => /id: ([\w-]+)/.exec(text)?.[1])
+    .filter((id): id is string => id !== undefined && drawn.has(id));
+  // Of those, the last whose mark is in the canvas's view: the dock covers its foot.
+  const area = (await canvas(page).boundingBox())!;
+  let at: { x: number; y: number } | null = null;
+  for (const id of named.reverse()) {
+    const mark = await markOf(page, id);
+    if (mark.x > area.x + 8 && mark.x < area.x + area.width - 8 && mark.y > area.y + 8 && mark.y < area.y + area.height - 8) {
+      at = mark;
+      break;
+    }
+  }
+  expect(at).not.toBeNull();
+  // The list at its top; the mark clicked.
+  await list(page).getByRole('option').first().scrollIntoViewIfNeeded();
+  await expect(list(page).getByRole('option').last()).not.toBeInViewport();
+  await page.mouse.click(at!.x, at!.y);
+  const chosen = list(page).getByRole('option', { selected: true });
+  await expect(chosen).toHaveCount(1);
+  await expect(chosen).toBeInViewport();
+});
