@@ -212,8 +212,10 @@ is read by `af-registers` and listed in the Evidence tab on DATUM's table; a
 Solution's location is given, changed and cleared in Element Properties. The CSE
 register ([its plan](docs/roadmap/milestone-3-cse.md)), each pairing of evidence
 with a claim, is read by `af-registers` and listed, read-only, in the Claims and
-evidence tab, which a user turns on from the View menu. The SCCG catalogue
-waits for SCCG 0.11.0. Nothing else in the planned shape below is started.
+evidence tab, which a user turns on from the View menu. The SCCG catalogue is
+SCCG 0.10.0 ([its plan](docs/roadmap/milestone-3-sccg.md)), and review and
+agents over MCP follow ([their plan](docs/roadmap/review-and-agents.md)).
+Nothing else in the planned shape below is started.
 
 Requirements editing places on the parts already built:
 
@@ -270,8 +272,9 @@ flowchart TD
 | `af-mcp` | MCP server executable: stdio to the client, a link to the open desktop or web application, or a file on its own |
 
 Planned additions to built crates: well-formedness checks in `af-gsn`; SVG
-export in `af-layout`; drafts, the change stream and the storage trait in
-`af-session`.
+export in `af-layout`; the change stream and the storage trait in
+`af-session`. Proposals in the session take the place of a working draft
+([plan](docs/roadmap/review-and-agents.md), RA5).
 
 A crate is added when it can be built and tested without the rest.
 

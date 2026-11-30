@@ -118,7 +118,9 @@ mutations and the origin (user, AI review or MCP session).
 - Undo starts as document snapshots behind a small interface, until libSACM
   settles its own mechanism.
 - A working draft is a second session with its own SACM document. Accepting it
-  is one ordinary, undoable change.
+  is one ordinary, undoable change. *Superseded on 30 November 2026: a
+  proposal is a group of commands in the session, accepted as one undo step
+  ([review-and-agents.md](review-and-agents.md), RA5).*
 - The tool keeps the stream in memory. It is a public interface of the core, so
   anything built on the core can subscribe to it.
 
@@ -138,7 +140,7 @@ mutations and the origin (user, AI review or MCP session).
 | `af-ai` | Provider profiles and inference; knows nothing about SACM or GSN. *Not planned since 30 November 2026: the application calls no provider ([review-and-agents.md](review-and-agents.md), RA1)* |
 | `af-agent` | Operations an external agent may request |
 | `af-api` | The frontend contract: commands, queries, views |
-| `af-desktop` | Tauri shell: files, dialogs, secret storage, HTTP, local bridge |
+| `af-desktop` | Tauri shell: files, dialogs, secret storage, HTTP, local bridge. *Secret storage and HTTP are not planned since 30 November 2026 (RA1)* |
 | `af-mcp` | MCP server executable |
 | `af-wasm` | Browser wrapper around `af-api` |
 | `ui/` | React and DATUM frontend |

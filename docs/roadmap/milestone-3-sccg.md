@@ -42,7 +42,7 @@ guideline ids.
    and only where the case has the data it reads, and their candidates are
    listed as information with their guideline ids.
 5. The attribution (CC BY 4.0, its copyright and link) is shown in the
-   Guidelines tab and the About box.
+   Guidelines tab, and in the repository's third-party notices.
 6. It works in the desktop and the web application, in English and
    Japanese, with browser tests in Chromium, Firefox and WebKit.
 
@@ -68,7 +68,8 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
   Goal `claim`, Strategy `strategy`, Solution `evidence`, Context `context`,
   Assumption `assumption`, Justification `justification`, a counter claim
   `challenge`. The role chooses the one `review_profile`, with no user
-  choice. Undeveloped, away and module elements have no role of their own.
+  choice. An undeveloped element keeps its role: its packages carry an
+  `undeveloped` field, which the pre-checks read.
 - **Retired guidelines.** AR.3, SU.9 and RD.6 are retired, each with what
   replaced it. They are never cited.
 - **Pre-checks** are deterministic candidates with an `interpretation` to
@@ -83,13 +84,13 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 |---|---|---|
 | SG1 | The submodule moves to the tag `0.10.0` (97bd90b), made on 30 November 2026 | Decided by the user on 30 November 2026: 0.11.0 will not come as expected. A tag is what a review record can cite |
 | SG2 | `af-sccg` builds the catalogue in, from the submodule's `dist/sccg.full.json`, at compile time. It reads it once and refuses a contract major other than 3, and what the C++ loader refused: a profile without exactly one `selected_element` package, passes that do not partition their profile, a `review_pass_instruction` without `{question}` once, no `retired_guidelines`, a guideline both retired and published, a retirement or a `distinguish_from` naming an unknown id. A refusal fails the build's tests, not a user's session | A pure crate does no I/O; built in, it works offline in both shells. 232 KB. The C++ application's release packages once shipped without the catalogue; built in, they cannot |
-| SG3 | A node's role is read from the view's kind by SCCG's own table. A neutral node, a citation and an away node have no role, and no profile | One mapping, the catalogue's, as SCCG asks; the view already says what a node is (R1 to R16) |
+| SG3 | A node's role is read from the view by SCCG's own table: its kind, and for a counter goal (a Goal drawn with a challenge line from it) `challenge`. Counter evidence (a Solution that challenges) keeps `evidence`, whose packages it fills; SCCG lists only the counter claim as a challenge. An undeveloped node keeps its role. A neutral node, a citation, and a node of another package drawn in this one have no role here, and no profile: they are reviewed where they belong | One mapping, the catalogue's, as SCCG asks; the view already says what a node is (R1 to R16). The roles of counter evidence and of nodes drawn elsewhere are our reading, recorded in the mapping record |
 | SG4 | The Guidelines tab: a tab of the bottom dock, a tree of the guidelines by category or by element role, and the chosen guideline's detail beside it; `distinguish_from` and `replaced_by` are links | Decided by the user on 30 November 2026. As the Glossary tab (M4) |
 | SG5 | Element Properties gains a section for the selected node: its role, its profile, the profile's guidelines (each opening in the Guidelines tab), and the pre-check candidates for it | Decided by the user on 30 November 2026. The reader of a node asks what it is reviewed against |
 | SG6 | The pre-checks are a problem source of their own, **Guidelines**: information, never marked on the diagram, filterable as the others (PL8). Each is worded as a candidate with its guideline id and carries its `interpretation` | Decided by the user on 30 November 2026. SCCG: a candidate, not a finding; they work without any model |
 | SG7 | A pre-check runs only on data the mapping record gives a carrier for. One whose fields have none is not run, and says so where the checks are listed (not reported as passing) | SCCG: `not_implemented` is never a finding. The mapping record says which SACM data each field is read from, as for every other reading |
 | SG8 | The catalogue's content is shown in English, as published; the tab's labels are translated | SCCG publishes English only; a translation of our own would be a second catalogue |
-| SG9 | The attribution is the catalogue's `document` block, shown in the tab's footer and the About box, with the licence link | CC BY 4.0's condition, and what the tool contract asks |
+| SG9 | The attribution is the catalogue's `document` block, shown in the Guidelines tab's footer with the licence link, and recorded in the repository's third-party notices | CC BY 4.0's condition, and what the tool contract asks. The application has no About box yet; when it has, the attribution goes there too |
 
 ## The pieces
 
@@ -108,7 +109,8 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
       the role of each node kind, and `Core::guidelines` through both shells.
       CI checks the submodule out.
 - [ ] **G2.** The Guidelines tab (SG4, SG8, SG9): both orders, the detail,
-      links, the attribution, both languages, browser tests.
+      links, the attribution in the tab and the third-party notices, both
+      languages, browser tests.
 - [ ] **G3.** The element section (SG5): role, profile and guidelines of the
       selected node, opening in the tab.
 - [ ] **G4.** The pre-checks (SG6, SG7): each `fires_when` implemented and
