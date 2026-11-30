@@ -1097,6 +1097,76 @@ pub struct EvidenceLocation {
     pub shared_with: Vec<String>,
 }
 
+/// The CSE register: each pairing of a piece of evidence with a claim it
+/// supports or challenges (V5), in document order. The frontend sorts it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseRegister {
+    pub revision: u32,
+    /// The interface language its texts are read in.
+    pub language: String,
+    pub rows: Vec<CsePairing>,
+}
+
+/// A pairing of a piece of evidence with a claim (V5 to V8).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CsePairing {
+    /// The line it is drawn as, which choosing it selects (CS7), and the
+    /// relationship that carries it: pairings with the same one share it
+    /// (CS4).
+    pub line: CseLine,
+    /// The evidence: a node drawn as a Solution.
+    pub evidence: CseSide,
+    /// What it supports or challenges: a node, a line, or a relationship
+    /// not drawn.
+    pub claim: EvidenceTarget,
+    /// The claim's name and statement, when it is a node (T2, T3).
+    pub claim_name: Option<String>,
+    pub claim_statement: Option<String>,
+    /// It challenges its claim (CS2).
+    pub counter: bool,
+    /// The Strategy it supports its claim through (CS3).
+    pub via: Option<EvidenceNode>,
+    /// The assurance claim points of its relationship (V8), drawn on its
+    /// first line.
+    pub acps: Vec<CseAcp>,
+    /// The SACM id of the argument package that holds the evidence.
+    pub package: Option<String>,
+}
+
+/// One edge of the diagram: a relationship's line from one end to the other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseLine {
+    pub relationship: String,
+    pub from: String,
+    pub to: String,
+}
+
+/// A node of a pairing, with what it says (T1 to T3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseSide {
+    pub id: String,
+    pub identifier: String,
+    pub name: Option<String>,
+    pub statement: Option<String>,
+}
+
+/// An assurance claim point: its confidence `Claim` and its label (E11).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseAcp {
+    pub claim: String,
+    pub label: String,
+}
+
 /// A terminology package and its terms and categories.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -1369,6 +1439,11 @@ pub fn typescript() -> String {
         EvidenceTarget::decl(&cfg),
         EvidenceCited::decl(&cfg),
         EvidenceLocation::decl(&cfg),
+        CseRegister::decl(&cfg),
+        CsePairing::decl(&cfg),
+        CseLine::decl(&cfg),
+        CseSide::decl(&cfg),
+        CseAcp::decl(&cfg),
         GlossaryPackage::decl(&cfg),
         GlossaryCategory::decl(&cfg),
         GlossaryCategoryName::decl(&cfg),

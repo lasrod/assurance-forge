@@ -65,3 +65,42 @@ export function saveLayout(layout: WorkspaceLayout) {
     // Storage is a convenience.
   }
 }
+
+/**
+ * The registers a user turns on from the View menu, kept as the layout is: in
+ * this browser, the user's own, and never in a file. The CSE register (the
+ * Claims and evidence tab) is off until the user turns it on (CS11): it comes
+ * from a standard few cases follow, and a case that does not follow it never
+ * sees it.
+ */
+export interface Optional {
+  cse: boolean;
+}
+
+const OPTIONAL_KEY = 'assurance-forge.optional.v1';
+
+export const DEFAULT_OPTIONAL: Optional = { cse: false };
+
+/** A stored choice, checked: anything but `true` is off. */
+export function readOptional(value: unknown): Optional {
+  const stored = value as Partial<Optional> | null;
+  return { cse: !!stored && typeof stored === 'object' && stored.cse === true };
+}
+
+export function loadOptional(): Optional {
+  try {
+    const stored = localStorage.getItem(OPTIONAL_KEY);
+    if (stored !== null) return readOptional(JSON.parse(stored));
+  } catch {
+    // No storage, or something unreadable in it: the default.
+  }
+  return DEFAULT_OPTIONAL;
+}
+
+export function saveOptional(optional: Optional) {
+  try {
+    localStorage.setItem(OPTIONAL_KEY, JSON.stringify(optional));
+  } catch {
+    // Storage is a convenience.
+  }
+}

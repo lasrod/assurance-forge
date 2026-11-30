@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_cse">
+  <name content="CseCase" />
+  <argumentPackage xmi:id="pkg_cse">
+    <name content="CseArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The steering function is acceptably safe." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="S1" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each hazard." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="G2" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of steering assist is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="G3" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Unintended steering torque is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name content="G4" />
+      <description xmi:id="d_G4"><content><value lang="en" content="The torque sensor is diagnosed." /></content></description>
+    </argumentElement>
+    <!-- One relationship carries two pairings: Sn1 and Sn2 for G2. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1">
+      <name content="Sn1" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Fault injection results" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2">
+      <name content="Sn2" />
+      <description xmi:id="d_Sn2"><content><value lang="en" content="Vehicle test results" /></content></description>
+    </argumentElement>
+    <!-- Evidence for a goal under another goal. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3">
+      <name content="Sn3" />
+      <description xmi:id="d_Sn3"><content><value lang="en" content="Torque sensor FMEDA" /></content></description>
+    </argumentElement>
+    <!-- Under the Strategy, a premise beside G2 and G3: recorded as a Solution (R1). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4">
+      <name content="Sn4" />
+      <description xmi:id="d_Sn4"><content><value lang="en" content="Hazard log" /></content></description>
+      <taggedValue xmi:id="tv_Sn4"><key><value content="sacm.import.extensionType" /></key><content><value content="{http://acwg.org/3.0/gsn}Solution" /></content></taggedValue>
+    </argumentElement>
+    <!-- Counter evidence of a node, and of a line. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE1">
+      <name content="CE1" />
+      <description xmi:id="d_CE1"><content><value lang="en" content="Field report of assist loss" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CE2">
+      <name content="CE2" />
+      <description xmi:id="d_CE2"><content><value lang="en" content="Rig not representative" /></content></description>
+    </argumentElement>
+    <!-- Evidence recorded as a Solution and linked to nothing: no pairing. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9">
+      <name content="Sn9" />
+      <description xmi:id="d_Sn9"><content><value lang="en" content="Planned simulation" /></content></description>
+      <taggedValue xmi:id="tv_Sn9"><key><value content="sacm.import.extensionType" /></key><content><value content="{http://acwg.org/3.0/gsn}Solution" /></content></taggedValue>
+    </argumentElement>
+    <!-- Context: not evidence, so no pairing. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="C1" />
+      <description xmi:id="d_C1"><content><value lang="en" content="Item definition" /></content></description>
+    </argumentElement>
+    <!-- An ACP on the evidence line of AE1: a confidence Claim shown as its description (R17). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name content="ACP1" />
+      <taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP1"><content><value lang="en" content="The tests cover every fault of the FMEA." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 Sn4" target="G1" reasoning="S1"><name content="I1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2" target="G2" metaClaim="ACP1"><name content="AE1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE2" source="Sn3" target="G4"><name content="AE2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G4" target="G3"><name content="I2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K1" source="CE1" target="G2" isCounter="true"><name content="K1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K2" source="CE2" target="AE1" isCounter="true"><name content="K2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="C1" target="G1"><name content="AC1" /></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

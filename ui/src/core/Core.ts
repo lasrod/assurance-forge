@@ -24,6 +24,7 @@ import type {
   Removal,
   AcpRemoval,
   LineRemoval,
+  CseRegister,
   EvidenceRegister,
   Glossary,
   GlossaryUses,
@@ -143,6 +144,8 @@ export interface Core {
    * none. An empty text clears it.
    */
   setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string): Promise<EditResult>;
+  /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
+  cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */
   glossary(): Promise<Glossary | null>;
   /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */

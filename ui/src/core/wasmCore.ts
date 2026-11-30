@@ -5,6 +5,7 @@ import type {
   AcpChoices,
   AcpRemoval,
   LineRemoval,
+  CseRegister,
   EvidenceRegister,
   Glossary,
   GlossaryUses,
@@ -77,6 +78,7 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     evidence: async () => parse<EvidenceRegister>(core.evidence()),
     setEvidenceLocation: async (evidence, resource, newPackageName, text) =>
       JSON.parse(core.setEvidenceLocation(evidence, resource ?? undefined, newPackageName, text)) as EditResult,
+    cse: async () => parse<CseRegister>(core.cse()),
     glossary: async () => parse<Glossary>(core.glossary()),
     termUses: async () => parse<TermUses>(core.termUses()),
     glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),

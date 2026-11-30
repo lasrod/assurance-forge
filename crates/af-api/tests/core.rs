@@ -2253,3 +2253,49 @@ fn a_location_is_given_changed_and_cleared_each_one_undo_step_and_a_refusal_is_a
         .and_then(|register| register.rows.into_iter().find(|row| row.id == "Sn7"));
     assert!(sn7.is_some_and(|row| row.cites.is_empty()));
 }
+
+#[test]
+fn the_cse_register_lists_each_pairing_with_its_relationship_line_and_acps() {
+    let mut core = core("en");
+    assert!(core.cse().is_none());
+    core.open(&testdata("sacm/cse.sacm.xmi"));
+    let register = core.cse().unwrap_or_else(|| panic!("open"));
+    assert_eq!((register.revision, register.language.as_str()), (1, "en"));
+    let rows: Vec<(&str, &str, bool)> = register
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.evidence.identifier.as_str(),
+                row.line.relationship.as_str(),
+                row.counter,
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Sn1", "AE1", false),
+            ("Sn2", "AE1", false),
+            ("Sn3", "AE2", false),
+            ("Sn4", "I1", false),
+            ("CE1", "K1", true),
+            ("CE2", "K2", true),
+        ]
+    );
+    // As JSON: the claim as the evidence register gives a target, the line
+    // as the diagram keys an edge, the Strategy and the ACPs.
+    let json = serde_json::to_value(&register).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(json["rows"][0]["claim"]["type"], "node");
+    assert_eq!(json["rows"][0]["claim"]["identifier"], "G2");
+    assert_eq!(
+        json["rows"][0]["claimStatement"],
+        "Loss of steering assist is mitigated."
+    );
+    assert_eq!(json["rows"][0]["line"]["from"], "G2");
+    assert_eq!(json["rows"][0]["acps"][0]["label"], "ACP1");
+    assert_eq!(json["rows"][3]["via"]["identifier"], "S1");
+    assert_eq!(json["rows"][3]["claim"]["identifier"], "G1");
+    assert_eq!(json["rows"][5]["claim"]["type"], "line");
+    assert_eq!(json["rows"][5]["line"]["to"], "AE1");
+}

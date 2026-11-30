@@ -10,6 +10,7 @@ import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
 import { ProblemsPanel } from './ProblemsPanel';
+import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { RecoveryDialog } from './RecoveryDialog';
 import { UnsavedDialog } from './UnsavedDialog';
@@ -41,13 +42,13 @@ import {
 } from './design';
 import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
-import { loadLayout, saveLayout } from './layout';
+import { loadLayout, loadOptional, saveLayout, saveOptional, type Optional } from './layout';
 import { editShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useDetails, useDocument, useEvidence, useGlossary, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEvidence, useGlossary, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './terms';
 import { Welcome } from './Welcome';
@@ -249,6 +250,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     rows: evidence?.rows ?? [],
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
   };
+  // The Claims and evidence tab, off until the user turns it on (CS11): the
+  // choice is the user's, kept as the layout is and never in a file. While it
+  // is off the register is not read and nothing names it.
+  const [optional, setOptional] = useState<Optional>(loadOptional);
+  const cse = useCse(core, diagram, optional.cse);
+  const [cseSort, setCseSort] = useState<TableSort | null>(null);
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const termUses = useTermUses(core, diagram);
@@ -973,6 +980,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     onShowContext: (id: string) => selectAndShow(id),
   };
   const showing = measure?.docks.flatMap((dock) => dock.views.filter((item) => item.shown).map((item) => item.id)) ?? [];
+  // Turned on, its tab is shown at once; turned off, it goes.
+  const showOptional = useRef<string | null>(null);
+  const optionalNames = [{ id: 'cse', name: t('cse') }];
+  const setOptionalPanels = (ids: string[]) => {
+    const cseOn = ids.includes('cse');
+    if (cseOn === optional.cse) return;
+    if (cseOn) showOptional.current = 'cse';
+    // Kept only when the user changes it: a choice not made is not written.
+    const next = { ...optional, cse: cseOn };
+    saveOptional(next);
+    setOptional(next);
+  };
+  useEffect(() => {
+    const shown = showOptional.current;
+    showOptional.current = null;
+    if (shown) workspace.current?.showView(shown);
+  }, [optional]);
   const setPanels = (ids: string[]) => {
     const change = panelNames.find((panel) => ids.includes(panel.id) !== showing.includes(panel.id));
     if (!change) return;
@@ -1132,6 +1156,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onUndo={undo}
         onRedo={redo}
         panels={hasFile ? { all: panelNames, showing, onChange: setPanels } : null}
+        optional={hasFile ? { all: optionalNames, on: optional.cse ? ['cse'] : [], onChange: setOptionalPanels } : null}
         theme={theme}
         onThemeChange={setTheme}
         language={language}
@@ -1242,10 +1267,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} evidence={selectedEvidence} /> }],
             }}
             bottom={{
-              // Problems, the Glossary and the Evidence, as tabs; the dock's own name is
-              // for its rail, and each tab carries its own (P7: the count).
+              // Problems, the Glossary and the Evidence, as tabs, and Claims and
+              // evidence when the user has it on; the dock's own name is for its
+              // rail, and each tab carries its own (P7: the count).
               name: t('bottomDock'),
-              nameInText: t('bottomDockInText'),
+              nameInText: t(optional.cse ? 'bottomDockInTextCse' : 'bottomDockInText'),
               min: 7,
               icons: { hide: <ChevronDown />, show: <ChevronUp /> },
               views: [
@@ -1312,6 +1338,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     />
                   ),
                 },
+                ...(optional.cse
+                  ? [
+                      {
+                        id: 'cse',
+                        label: t('cse'),
+                        nameInText: t('cseInText'),
+                        content: <CsePanel register={cse} language={language} t={t} selected={selected} onShow={showNode} sort={cseSort} onSort={setCseSort} />,
+                      },
+                    ]
+                  : []),
               ],
             }}
           >

@@ -31,6 +31,7 @@ import type {
   MoveTargets,
   Removal,
   TextField,
+  CseRegister,
   EvidenceRegister,
   Glossary,
   TermUses,
@@ -1296,6 +1297,14 @@ export function useTermUses(core: Core | null, diagram: DiagramAt | null) {
 /** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */
 export function useEvidence(core: Core | null, diagram: DiagramAt | null) {
   return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence());
+}
+
+/**
+ * The CSE register: each pairing of evidence with a claim (CS1). Read only
+ * while the user has it on (CS11); while it is off the core is not asked.
+ */
+export function useCse(core: Core | null, diagram: DiagramAt | null, on: boolean) {
+  return useRead<CseRegister>(core, on ? diagram : null, (at) => at.cse());
 }
 
 /**

@@ -25,6 +25,7 @@ import type {
   Removal,
   AcpRemoval,
   LineRemoval,
+  CseRegister,
   EvidenceRegister,
   Glossary,
   GlossaryUses,
@@ -74,6 +75,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     evidence: () => invoke<EvidenceRegister | null>('evidence'),
     setEvidenceLocation: (evidence, resource, newPackageName, text) =>
       invoke<EditResult>('set_evidence_location', { evidence, resource, newPackageName, text }),
+    cse: () => invoke<CseRegister | null>('cse'),
     glossary: () => invoke<Glossary | null>('glossary'),
     termUses: () => invoke<TermUses | null>('term_uses'),
     glossaryUses: (id) => invoke<GlossaryUses | null>('glossary_uses', { id }),

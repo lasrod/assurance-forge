@@ -179,6 +179,54 @@ test('8 the evidence register of a large case', async ({ page }) => {
   await shot(page, 'app-8b-evidence-chosen', 'Sorted by identifier, the first row chosen: its Solution selected and shown.');
 });
 
+/** View ▸ Claims and evidence, turned on as the user does it (CS11); `pause` leaves the menu open for a shot. */
+async function claimsAndEvidence(page: Page, menu = 'View', name = 'Claims and evidence', pause?: () => Promise<void>) {
+  await page.getByRole('menuitem', { name: menu, exact: true }).click();
+  await pause?.();
+  await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('cse-panel')).toBeVisible();
+}
+
+/** The bottom dock taller, so that rows show: its splitter, from the keyboard. */
+async function tallerDock(page: Page) {
+  const splitter = page.getByRole('separator', { name: /problems, glossary/i });
+  const before = Number(await splitter.getAttribute('aria-valuenow'));
+  await splitter.focus();
+  for (let step = 0; step < 16; step += 1) await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => Number(await splitter.getAttribute('aria-valuenow'))).toBeGreaterThan(before);
+}
+
+test('9 the claims and evidence register, off until turned on', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'cse.sacm.xmi', '&lang=en&theme=light');
+  await claimsAndEvidence(page, 'View', 'Claims and evidence', () =>
+    shot(page, 'app-9a-cse-off', 'cse.sacm.xmi, the register off as it starts: View ▸ Optional panels ▸ Claims and evidence, unchecked; no tab.'),
+  );
+  await tallerDock(page);
+  const table = page.getByRole('grid', { name: 'Claims and evidence' });
+  await table.locator('tbody tr[data-id="AE1 G2 Sn1 G2"]').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('AE1 G2 Sn1');
+  await shot(page, 'app-9b-cse-chosen', 'Turned on: the Claims and evidence tab of cse.sacm.xmi, the pairing Sn1 for G2 chosen, its line selected and its relationship in Element Properties.');
+});
+
+test('10 the claims and evidence register of a large case, and in Japanese', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=light');
+  await claimsAndEvidence(page);
+  await tallerDock(page);
+  const table = page.getByRole('grid', { name: 'Claims and evidence' });
+  await expect(table.locator('tbody tr[data-id]').first()).toBeVisible();
+  const count = await table.locator('tbody tr[data-id]').count();
+  await shot(page, 'app-10a-cse-large', `The Claims and evidence tab of the large case: ${count} pairings, in document order.`);
+  // The dock keeps the height it was given, as the tab stays on.
+  await opened(page, 'cse.sacm.xmi', '&lang=ja&theme=light');
+  await page.getByRole('tab', { name: '主張と証拠' }).click();
+  await page.getByRole('grid', { name: '主張と証拠' }).locator('tbody tr[data-id="I1 S1 Sn4 G1"]').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('I1 S1 Sn4');
+  await shot(page, 'app-10b-cse-ja', 'cse.sacm.xmi in Japanese, the tab kept on from before (opened from its tab); the pairing through S1 chosen.');
+});
+
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).
 const FIXTURES: [string, string][] = [
   ['sacm_example_core_argument.sacm.xmi', 'en'],

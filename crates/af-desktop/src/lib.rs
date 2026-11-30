@@ -1148,6 +1148,11 @@ fn evidence(state: Shared<'_>) -> Result<Option<af_api::contract::EvidenceRegist
 }
 
 #[tauri::command]
+fn cse(state: Shared<'_>) -> Result<Option<af_api::contract::CseRegister>, String> {
+    Ok(lock(&state)?.core.cse())
+}
+
+#[tauri::command]
 fn glossary(state: Shared<'_>) -> Result<Option<af_api::contract::Glossary>, String> {
     Ok(lock(&state)?.core.glossary())
 }
@@ -1440,6 +1445,7 @@ pub fn run(args: Args) -> i32 {
             glossary,
             evidence,
             set_evidence_location,
+            cse,
             glossary_uses,
             add_term,
             set_term_text,
