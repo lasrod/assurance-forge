@@ -91,3 +91,54 @@ test('in Japanese: the tab’s words translated, the guidelines as published', a
   await expect(detail(page)).toHaveAttribute('lang', 'en');
   await expect(page.getByTestId('guideline-roles')).toContainText('主張');
 });
+
+test('the group of the guideline chosen closes, a heading can be chosen, and closed groups stay closed across orders', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'CL.1');
+  const group = groups(page).first();
+  // Up from its first guideline: the heading is chosen.
+  await item(page, 'CL.1').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(group).toHaveAttribute('aria-selected', 'true');
+  // Left closes it, though it held the guideline chosen.
+  await page.keyboard.press('ArrowLeft');
+  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await expect(item(page, 'CL.1')).toHaveCount(0);
+  // To the other order and back: still closed.
+  await page.getByRole('radio', { name: 'By element role' }).click();
+  await page.getByRole('radio', { name: 'By category' }).click();
+  await expect(groups(page).first()).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('a guideline opened from a link is shown from its top, and its row in view', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'RD.2');
+  const link = page.getByTestId('guideline-distinguish').getByRole('button', { name: 'AR.6' });
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  await expect(detail(page).getByRole('heading', { level: 3 })).toContainText('AR.6');
+  await expect(detail(page).getByRole('heading', { level: 3 })).toBeInViewport();
+  await expect(item(page, 'AR.6')).toBeInViewport();
+});
+
+test('in a narrow dock, one pane at a time: a double click or Enter opens the detail, Escape goes back, the focus kept', async ({ page }) => {
+  await page.setViewportSize({ width: 500, height: 900 });
+  await page.goto('/?sample=sacm_example_core_argument.sacm.xmi&lang=en');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
+  await expect(page.getByTestId('guidelines-panel')).toHaveAttribute('data-pane', 'list');
+  await item(page, 'CL.1').dblclick();
+  await expect(page.getByTestId('guidelines-panel')).toHaveAttribute('data-pane', 'detail');
+  await expect(detail(page).getByRole('heading', { level: 3 })).toContainText('CL.1');
+  const back = page.getByRole('button', { name: 'Back to the list' });
+  await back.click();
+  await expect(page.getByTestId('guidelines-panel')).toHaveAttribute('data-pane', 'list');
+  await expect(item(page, 'CL.1')).toBeFocused();
+  // From the keyboard: Enter to the detail, the focus on its way back; Escape returns.
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('guidelines-panel')).toHaveAttribute('data-pane', 'detail');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('guidelines-panel')).toHaveAttribute('data-pane', 'list');
+  await expect(item(page, 'CL.1')).toBeFocused();
+});

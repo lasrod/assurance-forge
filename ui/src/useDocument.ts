@@ -1307,15 +1307,18 @@ function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: C
  * core is there; the same for every case, with none open too.
  */
 export function useGuidelines(core: Core | null) {
-  const [guidelines, setGuidelines] = useState<Guidelines | null>(null);
+  const [guidelines, setGuidelines] = useState<Guidelines | null | 'unavailable'>(null);
   useEffect(() => {
     if (!core) return;
     let current = true;
+    // None, or no answer: the panel says the catalogue is unavailable.
     core.guidelines().then(
       (found) => {
-        if (current) setGuidelines(found);
+        if (current) setGuidelines(found ?? 'unavailable');
       },
-      () => undefined,
+      () => {
+        if (current) setGuidelines('unavailable');
+      },
     );
     return () => {
       current = false;

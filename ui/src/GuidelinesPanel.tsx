@@ -5,7 +5,7 @@
 // translated. Its attribution is the footer (SG9). The list and the detail
 // are side by side; in a narrow dock, one at a time, as the Glossary's.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Guideline, Guidelines } from './core/Core';
 import { Button, ChevronLeft, ReferenceLink, SegmentedControl, Tree, type TreeNode } from './design';
 import type { Language, MessageKey } from './i18n/messages';
@@ -80,39 +80,105 @@ function rowOf(tree: TreeNode<Row>[], id: string | null, preferred: Row | null):
   return null;
 }
 
+/** A guideline to open, from another panel: shown, its group open, its detail in front (SG5). */
+export interface GuidelineReveal {
+  id: string;
+}
+
 export function GuidelinesPanel({
   guidelines,
   language,
   t,
   order,
   onOrder,
-  selected,
-  onSelect,
+  reveal = null,
+  onRevealed,
 }: {
-  guidelines: Guidelines | null;
+  /** The catalogue; null while it is asked for, `unavailable` when it could not be had. */
+  guidelines: Guidelines | null | 'unavailable';
   language: Language;
   t: T;
   order: GuidelinesOrder;
   onOrder: (order: GuidelinesOrder) => void;
-  /** The guideline chosen, by id; kept by the application so that another panel can open one. */
-  selected: string | null;
-  onSelect: (id: string | null) => void;
+  reveal?: GuidelineReveal | null;
+  onRevealed?: () => void;
 }) {
-  const [pane, setPane] = useState<'list' | 'detail'>('list');
-  // The row last chosen: a guideline under several roles is shown under the one chosen.
-  const [chosenRow, setChosenRow] = useState<Row | null>(null);
+  const catalogue = guidelines === 'unavailable' ? null : guidelines;
+  // The row chosen: a group, or a guideline under one.
+  const [row, setRow] = useState<Row | null>(null);
   const [closed, setClosed] = useState<ReadonlySet<Row>>(new Set());
-  if (!guidelines) return <div className="af-guidelines" data-testid="guidelines-panel" />;
-  const tree = guidelineTree(guidelines, order, t);
-  const row = rowOf(tree, selected, chosenRow);
-  // Every group open, but those the user closed; the chosen one's always.
-  const expanded = new Set<Row>(tree.map((group) => group.value).filter((group) => !closed.has(group)));
-  for (const group of tree) if (group.children?.some((child) => child.value === row)) expanded.add(group.value);
-  const guideline = selected ? guidelines.guidelines.find((each) => each.id === selected) : undefined;
-  const open = (id: string) => {
-    onSelect(id);
-    setPane('detail');
+  const [pane, setPane] = useState<'list' | 'detail'>('list');
+  const list = useRef<HTMLDivElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  const tree = useMemo(() => (catalogue ? guidelineTree(catalogue, order, t) : []), [catalogue, order, t]);
+  // In the order shown: the row chosen, or its guideline's first row there.
+  const shown = rowOf(tree, guidelineOf(row), row);
+  const selected = guidelineOf(shown);
+  const groupOf = (target: Row | null) => tree.find((group) => group.value === target || group.children?.some((child) => child.value === target))?.value ?? null;
+  const openGroup = (target: Row | null) => {
+    const group = groupOf(target);
+    if (!group) return;
+    setClosed((before) => {
+      if (!before.has(group)) return before;
+      const next = new Set(before);
+      next.delete(group);
+      return next;
+    });
   };
+  // The row chosen kept in view, whoever chose it.
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [shown]);
+  // In the other order, the guideline chosen is shown: its group opened.
+  // A heading chosen opens nothing: the user closes it as any other.
+  useEffect(() => {
+    if (guidelineOf(shown)) openGroup(shown);
+    // Only when the order changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order]);
+  // Opening a guideline: its row, its group open, its detail from the top.
+  const open = (id: string) => {
+    const target = rowOf(tree, id, null);
+    if (!target) return;
+    setRow(target);
+    openGroup(target);
+    detail.current?.scrollTo?.({ top: 0 });
+  };
+  // A guideline asked for from another panel: handled once.
+  useEffect(() => {
+    if (!reveal || !catalogue) return;
+    onRevealed?.();
+    open(reveal.id);
+    setPane('detail');
+    // `open` reads the tree of this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal, catalogue, onRevealed]);
+  // One pane at a time in a narrow dock: to the detail with its way back
+  // focused, and back to the list with its row focused.
+  const toDetail = () => {
+    if (!selected) return;
+    setPane('detail');
+    requestAnimationFrame(() => {
+      const back = detail.current?.querySelector<HTMLElement>('.af-glossary-back');
+      if (back && back.getClientRects().length > 0) back.focus();
+    });
+  };
+  const toList = () => {
+    setPane('list');
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+  };
+
+  if (guidelines === 'unavailable') {
+    return (
+      <div className="af-guidelines" data-testid="guidelines-panel">
+        <p className="datum-meta af-dock-empty">{t('sccgUnavailable')}</p>
+      </div>
+    );
+  }
+  if (!catalogue) return <div className="af-guidelines" data-testid="guidelines-panel" />;
+  const guideline = selected ? catalogue.guidelines.find((each) => each.id === selected) : undefined;
+  const groups = new Set(tree.map((group) => group.value));
+  const expanded = new Set<Row>([...groups].filter((group) => !closed.has(group)));
   return (
     <div className="af-guidelines af-glossary" data-pane={pane} data-testid="guidelines-panel">
       <div className="af-glossary-bar">
@@ -127,52 +193,53 @@ export function GuidelinesPanel({
           onChange={(next) => {
             onOrder(next);
             setPane('list');
-            // The guideline chosen stays in view in the other order.
-            requestAnimationFrame(() => document.querySelector('.af-guidelines .af-glossary-list [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
           }}
         />
-        <span className="datum-meta">{t('sccgCount', { count: guidelines.guidelines.length })}</span>
+        <span className="datum-meta">{t('sccgCount', { count: catalogue.guidelines.length })}</span>
       </div>
       <div className="af-glossary-body">
         <div
           className="af-glossary-list"
+          ref={list}
           data-testid="guidelines-list"
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && guidelineOf(row)) setPane('detail');
+            if (event.key === 'Enter') toDetail();
           }}
+          onDoubleClick={toDetail}
         >
           <Tree
             label={t('sccgGuidelines')}
             nodes={tree}
-            selected={row}
+            selected={shown}
             onSelect={(value) => {
-              setChosenRow(value);
-              const id = guidelineOf(value);
-              if (id) onSelect(id);
+              setRow(value);
+              if (guidelineOf(value)) detail.current?.scrollTo?.({ top: 0 });
             }}
             expanded={expanded}
-            onExpandedChange={(next) => setClosed(new Set(tree.map((group) => group.value).filter((group) => !next.has(group))))}
+            // The groups closed in the other order are kept.
+            onExpandedChange={(next) => setClosed((before) => new Set([...[...before].filter((group) => !groups.has(group)), ...[...groups].filter((group) => !next.has(group))]))}
           />
         </div>
         <div
           className="af-glossary-detail"
+          ref={detail}
           data-testid="guidelines-detail"
           onKeyDown={(event) => {
-            if (event.key === 'Escape' && pane === 'detail') setPane('list');
+            if (event.key === 'Escape' && pane === 'detail') toList();
           }}
         >
-          <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => setPane('list')}>
+          <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={toList}>
             {t('glossaryBack')}
           </Button>
           {guideline ? (
-            <GuidelineDetail guideline={guideline} guidelines={guidelines} language={language} t={t} onOpen={open} />
+            <GuidelineDetail guideline={guideline} guidelines={catalogue} language={language} t={t} onOpen={open} />
           ) : (
             <p className="datum-meta">{t('sccgChoose')}</p>
           )}
           <p className="datum-meta af-guidelines-credit" data-testid="guidelines-credit">
-            {t('sccgCredit', { title: guidelines.title, version: guidelines.sccgVersion, copyright: guidelines.copyright })}{' '}
-            <a href={guidelines.licence.url} target="_blank" rel="noreferrer">
-              {t('sccgLicence', { licence: guidelines.licence.id.replace(/-/g, ' ') })}
+            {t('sccgCredit', { title: catalogue.title, version: catalogue.sccgVersion, copyright: catalogue.copyright })}{' '}
+            <a href={catalogue.licence.url} target="_blank" rel="noreferrer">
+              {t('sccgLicence', { licence: catalogue.licence.id.replace(/-/g, ' ') })}
             </a>
           </p>
         </div>
@@ -273,7 +340,14 @@ function GuidelineDetail({
       )}
       {profiles.length > 0 && (
         <Section language={language} title={t('sccgReviewedIn')}>
-          <p data-testid="guideline-roles" lang={language}>{profiles.map((profile) => `${profile.roles.map((role) => roleText(role, t)).join(', ')} (${profile.displayName})`).join('; ')}</p>
+          <p data-testid="guideline-roles" lang={language}>
+            {profiles.map((profile, index) => (
+              <span key={profile.id}>
+                {index > 0 && '; '}
+                {profile.roles.map((role) => roleText(role, t)).join(', ')} (<span lang="en">{profile.displayName}</span>)
+              </span>
+            ))}
+          </p>
         </Section>
       )}
       {guideline.references.length > 0 && (
