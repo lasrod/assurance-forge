@@ -985,6 +985,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     return marks;
   }, [listed, diagram, problemFilters]);
+  /**
+   * The errors and warnings the filters hide that would mark a node of the
+   * diagram shown, of the revision the marks are of: how many, and whether
+   * an error is among them.
+   */
+  const hiddenMarks = useMemo(() => {
+    if (!listed || !diagram || listed.revision !== diagram.revision) return { count: 0, error: false };
+    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
+    const hidden = listed.problems.filter(
+      (problem) => problem.severity !== 'info' && !shown(problem, problemFilters) && problem.elements.some((element) => drawn.has(element.id)),
+    );
+    return { count: hidden.length, error: hidden.some((problem) => problem.severity === 'error') };
+  }, [listed, diagram, problemFilters]);
   /** The errors and warnings the filters show that name `node`, in list order, each with its place in the list. */
   const problemsOf = (node: string) =>
     (listed?.problems ?? [])
@@ -1635,6 +1648,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onClick={() => workspace.current?.showView('problems')}
             >
               {t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
+            </button>
+          </Status>
+        )}
+        {hasFile && hiddenMarks.count > 0 && (
+          // The filters hide errors or warnings that would mark the diagram
+          // (PL4): said, since the filters are kept from one session to the next.
+          <Status tone={hiddenMarks.error ? 'error' : 'warning'} data-testid="problems-hidden">
+            <button type="button" className="af-status-button" title={t('problemsHiddenTip')} onClick={() => workspace.current?.showView('problems')}>
+              {t('problemsHidden', { count: hiddenMarks.count })}
             </button>
           </Status>
         )}
