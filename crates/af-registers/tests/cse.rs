@@ -55,7 +55,7 @@ fn summary(found: &[Pairing]) -> Vec<(String, String, String)> {
             (
                 pairing.evidence.identifier.clone(),
                 claim,
-                pairing.relationship.clone(),
+                pairing.line.relationship.clone(),
             )
         })
         .collect()

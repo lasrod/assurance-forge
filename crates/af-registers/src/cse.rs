@@ -51,9 +51,8 @@ pub struct Acp {
 /// (V5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pairing {
-    /// The SACM id of the relationship that carries it (CS4, V7).
-    pub relationship: String,
-    /// The line it is drawn as (CS7).
+    /// The line it is drawn as (CS7), and the relationship that carries it,
+    /// which the other pairings of that relationship share (CS4, V7).
     pub line: Line,
     /// The evidence: a node drawn as a Solution (V1).
     pub evidence: Side,
@@ -67,7 +66,8 @@ pub struct Pairing {
     pub counter: bool,
     /// The Strategy it supports its claim through (CS3, V6).
     pub via: Option<NodeRef>,
-    /// The assurance claim points on its relationship (V8).
+    /// The assurance claim points of its relationship (V8), which the
+    /// diagram draws on the relationship's first line.
     pub acps: Vec<Acp>,
     /// The SACM id of the argument package that holds the evidence.
     pub package: Option<String>,
@@ -146,7 +146,6 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
                         via: Option<NodeRef>| {
             let (claim, claim_name, claim_statement) = claim;
             found.push(Pairing {
-                relationship: edge.relationship.clone(),
                 line: Line {
                     relationship: edge.relationship.clone(),
                     from: edge.from.clone(),

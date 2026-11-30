@@ -2267,7 +2267,7 @@ fn the_cse_register_lists_each_pairing_with_its_relationship_line_and_acps() {
         .map(|row| {
             (
                 row.evidence.identifier.as_str(),
-                row.relationship.as_str(),
+                row.line.relationship.as_str(),
                 row.counter,
             )
         })

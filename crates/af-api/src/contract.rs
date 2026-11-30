@@ -1114,10 +1114,9 @@ pub struct CseRegister {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CsePairing {
-    /// The SACM id of the relationship that carries it (CS4): pairings
-    /// with the same one share it.
-    pub relationship: String,
-    /// The line it is drawn as, which choosing it selects (CS7).
+    /// The line it is drawn as, which choosing it selects (CS7), and the
+    /// relationship that carries it: pairings with the same one share it
+    /// (CS4).
     pub line: CseLine,
     /// The evidence: a node drawn as a Solution.
     pub evidence: CseSide,
@@ -1131,7 +1130,8 @@ pub struct CsePairing {
     pub counter: bool,
     /// The Strategy it supports its claim through (CS3).
     pub via: Option<EvidenceNode>,
-    /// The assurance claim points on its relationship (V8).
+    /// The assurance claim points of its relationship (V8), drawn on its
+    /// first line.
     pub acps: Vec<CseAcp>,
     /// The SACM id of the argument package that holds the evidence.
     pub package: Option<String>,

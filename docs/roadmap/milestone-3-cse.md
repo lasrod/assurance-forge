@@ -11,8 +11,8 @@ and the mapping record, and this page is removed.
 An optional tab of the bottom dock lists each pairing of a claim with the evidence for
 or against it: the claim, the evidence, whether the evidence supports or
 challenges the claim, the Strategy it supports through, the assurance claim
-points (ACPs) on the pairing's line, and the other pairings that share its
-relationship. Choosing a row selects the pairing's line on the diagram, and
+points (ACPs) of the pairing's relationship, and the other pairings that
+share that relationship. Choosing a row selects the pairing's line on the diagram, and
 selecting that line chooses its row.
 
 The register comes from a practice that few cases follow, so it is never
@@ -33,8 +33,8 @@ assessment will be kept, and builds no editing of one.
    challenges (V2) is one row, counter evidence marked as against; a file
    with none says so.
 2. A row shows its claim and its evidence, by identifier and by what they
-   say; the Strategy it supports through; the identifiers of the ACPs on its
-   line; and the other pairings of its relationship.
+   say; the Strategy it supports through; the identifiers of the ACPs of
+   its relationship; and the other pairings of that relationship.
 3. Choosing a row selects its line, opening the whole case when the package
    shown does not draw it; selecting the line on the diagram chooses its row.
 4. It works in the desktop and the web application, in English and
@@ -93,12 +93,12 @@ mapping record:
 | CS2 | Counter evidence is listed, marked as against, and what it challenges, a node or a line, is its claim | Decided by the user on 30 November 2026. As EV2: SACM calls it evidence (§11.13) and GSN v3 §1:6.3.5 counter evidence; hiding it hides evidence against the case |
 | CS3 | A Solution under a Strategy pairs with the inference's target, the Goal, and the row names the Strategy it supports through | §11.13: what a relationship supports is its target; the Strategy is its reasoning (E1). A Goal is what is claimed; the Strategy is how |
 | CS4 | A row's subject is the relationship that carries its pairing. Rows that share a relationship each name the others | Decided by the user on 30 November 2026. What is judged is the support, and one relationship can carry several pairings (§11.13). The C++ application did the same |
-| CS5 | The columns: claim (identifier, then its name or statement); evidence (identifier, then its name or statement); for or against, with the Strategy; the ACPs on its line; the pairings it shares its relationship with | What a reader needs to find and judge the support, each read from the view with no convention of the editor's |
+| CS5 | The columns: claim (identifier, then its name or statement); evidence (identifier, then its name or statement); for or against, with the Strategy; the ACPs of its relationship, which the diagram draws on the relationship's first line; the pairings it shares its relationship with | What a reader needs to find and judge the support, each read from the view with no convention of the editor's |
 | CS6 | The core sends the rows in document order; the frontend sorts them | As EV11 |
 | CS7 | Choosing a row selects its line, the one ending at its evidence; selecting a line on the diagram chooses its row | Decided by the user on 30 November 2026. The line is the support being judged, and Element Properties shows its relationship and the canvas its ACPs |
 | CS8 | An assessment, once editable, is a confidence `Claim` in the `metaClaim` of the pairing's relationship: an ACP on its line, written as W34 writes one. This step shows each pairing's ACPs and builds no editing | Decided by the user on 30 November 2026. Standard SACM (§11.10) and GSN v3 §1:5, read by any SACM tool and already written by the editor. The C++ application's `assuranceForge.cse.*` tagged values were not chosen: other tools keep them without understanding them |
 | CS9 | The tab is named "Claims and evidence" (主張と証拠), and its register the CSE register in the documents | A reader of the tab need not know the abbreviation |
-| CS10 | The pairings are read by `af-registers` (`cse`), beside the evidence | EV13: the crate holds the registers; step 2's evidence rows are its input |
+| CS10 | The pairings are read by `af-registers` (`cse`), beside the evidence, from the same view | EV13: the crate holds the registers. The two registers answer different questions of one line: the evidence register says what a line reaches (V2), a Strategy for a Solution under one; the CSE register says what is claimed, the Goal above that Strategy (V6) |
 | CS11 | The register is optional and off by default. View ▸ Claims and evidence turns it on and off for the user, remembered as the layout is, in the user's own settings and never in a file. While it is off there is no tab, and nothing else names it: no problem, count or prompt. It writes nothing to a file; an assessment is written only when a user writes one, as an ACP (CS8), which is plain GSN. Problems that only this register raises, if step 4 adds any, show only while it is on | Decided by the user on 30 November 2026: the CSE register comes from a standard that few cases follow, and must not feel enforced on those that do not. A setting of the case would be stored in the case, and so imposed on everyone who opens it |
 
 CS8 leaves four things to the step that builds it, recorded in the mapping

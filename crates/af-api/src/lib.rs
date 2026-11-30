@@ -1301,7 +1301,6 @@ impl Core {
         let rows = af_registers::cse::pairings(open.session.document(), &open.view)
             .into_iter()
             .map(|pairing| contract::CsePairing {
-                relationship: pairing.relationship,
                 line: contract::CseLine {
                     relationship: pairing.line.relationship,
                     from: pairing.line.from,

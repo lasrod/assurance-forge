@@ -655,12 +655,9 @@ language: string, rows: Array<CsePairing>, };
 
 export type CsePairing = { 
 /**
- * The SACM id of the relationship that carries it (CS4): pairings
- * with the same one share it.
- */
-relationship: string, 
-/**
- * The line it is drawn as, which choosing it selects (CS7).
+ * The line it is drawn as, which choosing it selects (CS7), and the
+ * relationship that carries it: pairings with the same one share it
+ * (CS4).
  */
 line: CseLine, 
 /**
@@ -685,7 +682,8 @@ counter: boolean,
  */
 via: EvidenceNode | null, 
 /**
- * The assurance claim points on its relationship (V8).
+ * The assurance claim points of its relationship (V8), drawn on its
+ * first line.
  */
 acps: Array<CseAcp>, 
 /**
