@@ -123,8 +123,12 @@ evidence, in the goals that build them.
       nothing in the sorted column goes last in either direction. The browser
       tests are `ui/e2e/evidence.spec.ts`; `verify` captures the sanitized
       case's 64 rows (`app-8a`, `app-8b`).
-- [ ] **G3.** Writing a location (EV7, EV9): the edit, the session command,
-      its refusals, a strict write and one undo step each.
+- [x] **G3.** Writing a location (EV7, EV9): the edit, the session command,
+      its refusals, a strict write and one undo step each. W45 and W46 of the
+      mapping record, `af_registers::edit::set_location`, refused with
+      AF-EVID-001 to 004; `Core::set_evidence_location` through both shells.
+      Clearing removes the value shown, and the location when it was the
+      only one. The frontend words the codes; the field comes with G4.
 - [ ] **G4.** The location field in Element Properties, Enter on a row, the
       note on a shared `Resource`; browser tests; the gap notes in
       `docs/standards/sacm-gsn-metamodel-gaps.md`.

@@ -75,6 +75,8 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     outline: async () => parse<Outline>(core.outline()),
     packages: async () => JSON.parse(core.packages()) as Package[],
     evidence: async () => parse<EvidenceRegister>(core.evidence()),
+    setEvidenceLocation: async (evidence, resource, newPackageName, text) =>
+      JSON.parse(core.setEvidenceLocation(evidence, resource ?? undefined, newPackageName, text)) as EditResult,
     glossary: async () => parse<Glossary>(core.glossary()),
     termUses: async () => parse<TermUses>(core.termUses()),
     glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),

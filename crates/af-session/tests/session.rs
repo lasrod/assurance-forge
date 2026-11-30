@@ -310,3 +310,68 @@ fn a_restore_clears_redo() {
     assert!(session.restore(other.document().clone()).is_some());
     assert_eq!(session.can_redo(), None);
 }
+
+fn evidence_sample() -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/evidence.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn a_first_location_is_one_command_that_undo_takes_back_whole() {
+    use af_registers::edit::Place;
+    let original = evidence_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let place = Place {
+        resource: None,
+        new_package_name: "Evidence",
+    };
+    let record = match session.set_evidence_location(&now, "Sn7", place, "reviews/a.md", "en") {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    // The Resource made and the reference that cites it, in one revision.
+    assert_eq!(session.revision(), 2);
+    assert_eq!(record.created.len(), 1);
+    assert!(record.changed.iter().any(|id| id == "Sn7"));
+    assert_eq!(
+        record.command,
+        Command::SetEvidenceLocation {
+            evidence: "Sn7".to_owned(),
+            resource: None,
+            new_package_name: "Evidence".to_owned(),
+            text: "reviews/a.md".to_owned(),
+            language: "en".to_owned(),
+        }
+    );
+    // One undo takes all of it back.
+    assert!(session.undo().is_some());
+    assert!(compare::semantic_compare(&original, session.document()).is_empty());
+    assert_eq!(session.can_undo(), None);
+    let records = session.records().len();
+
+    // A refusal, and a location that is that already, record nothing.
+    let now = view(session.document(), "en");
+    let refused = session.set_evidence_location(&now, "G1", place, "a.md", "en");
+    assert!(refused.is_err());
+    let cited = Place {
+        resource: Some("RES_report"),
+        new_package_name: "Evidence",
+    };
+    let same = session.set_evidence_location(
+        &now,
+        "Sn1",
+        cited,
+        "https://example.org/reports/brake-0412.pdf",
+        "en",
+    );
+    assert!(matches!(same, Ok(None)), "{same:?}");
+    assert_eq!(session.records().len(), records);
+}

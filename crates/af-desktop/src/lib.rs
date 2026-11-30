@@ -1166,6 +1166,22 @@ fn glossary_uses(
 }
 
 #[tauri::command]
+fn set_evidence_location(
+    evidence: String,
+    resource: Option<String>,
+    new_package_name: String,
+    text: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_evidence_location(
+        &evidence,
+        resource.as_deref(),
+        &new_package_name,
+        &text,
+    ))
+}
+
+#[tauri::command]
 fn add_term(
     package: Option<String>,
     new_package_name: String,
@@ -1423,6 +1439,7 @@ pub fn run(args: Args) -> i32 {
             fold_strategy,
             glossary,
             evidence,
+            set_evidence_location,
             glossary_uses,
             add_term,
             set_term_text,

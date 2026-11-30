@@ -895,6 +895,20 @@ recorded here with the other writing rules. The fixtures are
 | W42 | A new category, or a category's name | `CreateCategory`, placed as W40 places a term; `SetName` as W16. The name is written without the space around it, and must not be empty (AF-TERM-011) or the name of another category of the same package (AF-TERM-003) | Decided | §10.8. A category is shown and chosen by its name: two of one package named alike could not be told apart. In two packages, they are two categories |
 | W43 | Removing a term or a category | `DeleteElement`, with what it holds (its description among them). Refused while anything outside it refers to it or to what it holds (AF-TERM-009), by any reference libSACM indexes (`Document::referrers`): an `ExpressionLangString`, an `ArtifactReference`'s `referencedArtifactElement`, a `category`, an `Expression`'s `element`, a `Term`'s `origin`, a group's member, a citation. The refusal names each, by the nearest element that is not a description, note, constraint or tagged value: a node by its identifier, a term by its name | Decided | L9, decided by the user on 28 November 2026: "Never silently change an argument". A statement, context or group naming a term that is gone says something else; removing the references with it would change the argument unasked |
 
+### Giving evidence a location
+
+How the editor gives a piece of evidence a location, changes it and clears
+it (milestone 3, step 2, G3; EV7 to EV9 of
+[the evidence plan](../roadmap/milestone-3-evidence.md)). `af-registers`
+(`edit::set_location`) applies each as one `sacm::edit::batch`, one undo
+step; V4 reads it back. The fixtures are `testdata/sacm/evidence.sacm.xmi`
+and those of `crates/af-registers/tests/edit.rs`.
+
+| Rule | Where, and with what | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W45 | A location, given or changed, on a node drawn as a Solution | In a `Resource` the reference cites directly, named by the caller: `SetLocation`, the text without the space around it written as W17 writes a text, into the value T3 reads in the interface language, the other values, their languages and ids kept. With none named and none cited: `CreateResource` with no name (W12) and the text as its one value, tagged as W16 tags a text first written, in the `ArtifactPackage` holding the first `Artifact` the reference cites, else the file's first `ArtifactPackage`, else a new one (`CreateArtifactPackage`) in the first `AssuranceCasePackage` (a root when there is none), named as the interface says; then `AddReference(referencedArtifactElement)` on the reference, after what it cites already. Refused for a node that is no Solution (AF-EVID-001), a `Resource` it does not cite (AF-EVID-002), a value that is an `ExpressionLangString` (AF-EVID-003), and none named when it cites one (AF-EVID-004) | Decided (EV7) | §12.10: "location: Base::MultiLangString (composition) - the path or URL specifying the location of the Resource"; only a `Resource` has one, and §11.9 lets a reference cite it directly, so V4 reads it back with no convention. A `Resource` several references cite is one thing in the world, changed for all of them (EV8). A copied name would go stale (W12); a package is named by the frontend, as W40 names a glossary |
+| W46 | A location cleared | `SetLocation` without the value T3 reads in the interface language; `SetLocation::remove` when it was the only one. The `Resource` stays, cited, with its name, description and properties. Refused as W45 refuses | Decided (EV9) | §12.10 makes the location optional (`[0..1]` in the text, absent from the machine-readable model). The `Resource` may hold what was written for it, so clearing never deletes it; an empty value would leave a location that names nothing |
+
 ### Codes
 
 Sent with a choice of the add menu that cannot be made, or with an edit that
@@ -966,3 +980,13 @@ was refused. Nothing changes.
 | AF-TERM-009 | Something refers to it, or to what it holds (W43) |
 | AF-TERM-010 | The name or definition is an `ExpressionLangString` (W41) |
 | AF-TERM-011 | A category's name is empty (W42) |
+
+`af-registers` sends its own codes for a location that was not given,
+changed or cleared (W45, W46). Nothing changes.
+
+| Code | Meaning |
+|---|---|
+| AF-EVID-001 | The id is of no node drawn as a Solution |
+| AF-EVID-002 | The `Resource` is not one the evidence cites directly |
+| AF-EVID-003 | The value is an `ExpressionLangString`, whose text is its term's (L8) |
+| AF-EVID-004 | No `Resource` was named, and the evidence cites one already |

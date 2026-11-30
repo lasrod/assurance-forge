@@ -265,6 +265,25 @@ impl WasmCore {
             .transpose()
     }
 
+    /// Sets the location of the evidence `evidence` in the `Resource`
+    /// `resource` it cites, or in a new one; an artifact package made for it
+    /// is named `new_package_name`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setEvidenceLocation)]
+    pub fn set_evidence_location(
+        &mut self,
+        evidence: &str,
+        resource: Option<String>,
+        new_package_name: &str,
+        text: &str,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_evidence_location(
+            evidence,
+            resource.as_deref(),
+            new_package_name,
+            text,
+        ))
+    }
+
     /// Adds a term written `text`, named `name`, to the package `package`
     /// or the file's one; a package made for it is named `new_package_name`.
     /// `EditResult` as JSON.

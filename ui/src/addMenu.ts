@@ -26,9 +26,9 @@ export interface AddItem {
   label: string;
 }
 
-/** The words for an `AF-EDIT-*` or `AF-TERM-*` code, about a node of `kind` (null for the canvas). */
+/** The words for an `AF-EDIT-*`, `AF-TERM-*` or `AF-EVID-*` code, about a node of `kind` (null for the canvas). */
 export function refusalText(code: string, kind: NodeKind | null, t: T): string {
-  const known = /^AF-(EDIT|TERM)-\d{3}$/.test(code) && isMessageKey(code);
+  const known = /^AF-(EDIT|TERM|EVID)-\d{3}$/.test(code) && isMessageKey(code);
   return known ? t(code, { kind: kind ? t(KINDS[kind]) : '' }) : code;
 }
 
