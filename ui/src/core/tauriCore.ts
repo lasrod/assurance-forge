@@ -29,6 +29,7 @@ import type {
   EvidenceRegister,
   Glossary,
   GlossaryUses,
+  Guidelines,
   TermUses,
   SaveResult,
 } from './Core';
@@ -77,6 +78,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       invoke<EditResult>('set_evidence_location', { evidence, resource, newPackageName, text }),
     cse: () => invoke<CseRegister | null>('cse'),
     glossary: () => invoke<Glossary | null>('glossary'),
+    guidelines: () => invoke<Guidelines | null>('guidelines'),
     termUses: () => invoke<TermUses | null>('term_uses'),
     glossaryUses: (id) => invoke<GlossaryUses | null>('glossary_uses', { id }),
     addTerm: (packageId, newPackageName, name, text) =>

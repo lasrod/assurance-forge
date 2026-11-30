@@ -1152,6 +1152,12 @@ fn cse(state: Shared<'_>) -> Result<Option<af_api::contract::CseRegister>, Strin
     Ok(lock(&state)?.core.cse())
 }
 
+/// The SCCG catalogue built in.
+#[tauri::command]
+fn guidelines(state: Shared<'_>) -> Result<Option<af_api::contract::Guidelines>, String> {
+    Ok(lock(&state)?.core.guidelines())
+}
+
 #[tauri::command]
 fn glossary(state: Shared<'_>) -> Result<Option<af_api::contract::Glossary>, String> {
     Ok(lock(&state)?.core.glossary())
@@ -1476,6 +1482,7 @@ pub fn run(args: Args) -> i32 {
             close_heard,
             set_language,
             set_cse_problems,
+            guidelines,
             set_style
         ])
         .on_window_event(|window, event| match event {

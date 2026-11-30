@@ -15,6 +15,76 @@ viewCodes: number, } | { "result": "refused" } & Refusal;
 
 export type OpenedFile = { name: string, result: OpenResult, };
 
+export type Guidelines = { sccgVersion: string, schemaVersion: string, 
+/**
+ * The attribution (SG9): the catalogue's title, copyright and licence.
+ */
+title: string, copyright: string, licence: GuidelineLicence, categories: Array<GuidelineCategory>, 
+/**
+ * The published guidelines, in the catalogue's order.
+ */
+guidelines: Array<Guideline>, 
+/**
+ * The guidelines no longer published, each with what replaced it.
+ */
+retired: Array<RetiredGuideline>, 
+/**
+ * The review profiles, each with the element role it is for.
+ */
+profiles: Array<GuidelineProfile>, };
+
+export type GuidelineLicence = { id: string, name: string, url: string, };
+
+export type GuidelineCategory = { 
+/**
+ * Such as `CL`.
+ */
+id: string, title: string, };
+
+export type Guideline = { 
+/**
+ * Such as `CL.1`.
+ */
+id: string, category: string, title: string, statement: string, shortRule: string, rationale: string, reviewPrompts: Array<string>, examples: GuidelineExamples, references: Array<GuidelineReference>, 
+/**
+ * The shape of each repair it suggests, offered, never applied.
+ */
+repairs: Array<GuidelineRepair>, 
+/**
+ * The guidelines it is told apart from, and how.
+ */
+distinguishFrom: Array<GuidelineDistinction>, 
+/**
+ * The element roles whose profiles hold it.
+ */
+roles: Array<string>, };
+
+export type GuidelineExamples = { bad: string, good: string, problem: string, };
+
+export type GuidelineReference = { 
+/**
+ * The source's id, and its name as the catalogue gives it.
+ */
+source: string, name: string, clauses: Array<string>, };
+
+export type GuidelineRepair = { 
+/**
+ * Such as `add_element` or `reword_element`.
+ */
+action: string, statement: string, elementRole: string | null, attachTo: string | null, };
+
+export type GuidelineDistinction = { id: string, note: string, };
+
+export type RetiredGuideline = { id: string, title: string, replacedBy: Array<string>, retiredIn: string, note: string, };
+
+export type GuidelineProfile = { id: string, displayName: string, description: string, 
+/**
+ * The SCCG element roles it is for, such as `claim`.
+ */
+roles: Array<string>, guidelineIds: Array<string>, passes: Array<GuidelinePass>, };
+
+export type GuidelinePass = { id: string, displayName: string, question: string, guidelineIds: Array<string>, };
+
 export type DiagnosticCounts = { errors: number, warnings: number, infos: number, };
 
 export type Refusal = { 

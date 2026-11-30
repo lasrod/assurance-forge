@@ -28,6 +28,7 @@ import type {
   EvidenceRegister,
   Glossary,
   GlossaryUses,
+  Guidelines,
   TermField,
   TermUses,
   SaveResult,
@@ -148,6 +149,8 @@ export interface Core {
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */
   glossary(): Promise<Glossary | null>;
+  /** The SCCG catalogue built in (milestone 3, step 5): the same for every case, with none open too. */
+  guidelines(): Promise<Guidelines | null>;
   /** Where the diagram's statements use the glossary's terms, in UTF-16 offsets; null when nothing is open. */
   termUses(): Promise<TermUses | null>;
   /** What refers to a term or a category, which is not removed while anything does; null when nothing is open. */

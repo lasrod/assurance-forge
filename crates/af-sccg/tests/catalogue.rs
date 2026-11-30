@@ -1,0 +1,396 @@
+//! The built-in catalogue (SG1, SG2): SCCG 0.10.0, read and checked; each
+//! check refusing an altered copy; and the role and profile of each kind of
+//! node (SG3).
+
+use af_gsn::view::view;
+use af_sccg::{CatalogueError, Role, built_in, profile_of, read, role};
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+use serde_json::{Value, json};
+
+const BUILT_IN: &str =
+    include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
+
+fn catalogue() -> &'static af_sccg::Catalogue {
+    built_in().unwrap_or_else(|error| panic!("the built-in catalogue is refused: {error:?}"))
+}
+
+#[test]
+fn sg1_the_built_in_catalogue_is_sccg_0_10_0() {
+    let catalogue = catalogue();
+    assert_eq!(
+        (
+            catalogue.sccg_version.as_str(),
+            catalogue.schema_version.as_str()
+        ),
+        ("0.10.0", "3.1.0")
+    );
+    assert_eq!(catalogue.guidelines.len(), 45);
+    assert_eq!(catalogue.categories.len(), 6);
+    assert_eq!(catalogue.review_profiles.len(), 7);
+    assert_eq!(catalogue.prechecks.len(), 5);
+    let retired: Vec<&str> = catalogue
+        .retired_guidelines
+        .iter()
+        .map(|retired| retired.id.as_str())
+        .collect();
+    assert_eq!(retired, ["AR.3", "SU.9", "RD.6"]);
+    // The claim review is in four passes.
+    let claim = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review");
+    let passes: Vec<&str> = claim
+        .map(|profile| {
+            profile
+                .review_passes
+                .iter()
+                .map(|pass| pass.id.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(passes, ["wording", "structure", "sufficiency", "reasoning"]);
+    // The attribution (SG9).
+    assert_eq!(catalogue.document.license.id, "CC-BY-4.0");
+    assert!(catalogue.document.copyright.contains("Jesper Brännström"));
+    // A retired id is not a guideline, and is found as retired.
+    assert!(catalogue.guideline("AR.3").is_none());
+    assert_eq!(
+        catalogue
+            .retired("AR.3")
+            .map(|retired| retired.replaced_by.clone()),
+        Some(vec!["AR.7".to_owned(), "AR.6".to_owned()])
+    );
+}
+
+/// The built-in file, altered by `change`, as JSON again.
+fn altered(change: impl FnOnce(&mut Value)) -> String {
+    let mut value: Value =
+        serde_json::from_str(BUILT_IN).unwrap_or_else(|error| panic!("setup: {error}"));
+    change(&mut value);
+    value.to_string()
+}
+
+fn profile<'a>(value: &'a mut Value, id: &str) -> &'a mut Value {
+    value["review_profiles"]
+        .as_array_mut()
+        .and_then(|profiles| profiles.iter_mut().find(|profile| profile["id"] == id))
+        .unwrap_or_else(|| panic!("setup: no profile {id}"))
+}
+
+fn guideline<'a>(value: &'a mut Value, id: &str) -> &'a mut Value {
+    value["guidelines"]
+        .as_array_mut()
+        .and_then(|guidelines| {
+            guidelines
+                .iter_mut()
+                .find(|guideline| guideline["id"] == id)
+        })
+        .unwrap_or_else(|| panic!("setup: no guideline {id}"))
+}
+
+#[test]
+fn sg2_each_check_refuses_what_it_is_for() {
+    // The file as built in is read.
+    assert!(read(BUILT_IN).is_ok());
+    // Another contract major, or a version that is not x.y.z.
+    assert_eq!(
+        read(&altered(|value| value["schema_version"] = json!("4.0.0"))),
+        Err(CatalogueError::Contract("4.0.0".to_owned()))
+    );
+    assert!(matches!(
+        read(&altered(|value| value["schema_version"] = json!("3"))),
+        Err(CatalogueError::Contract(_))
+    ));
+    // A profile with no selected element, or two.
+    assert_eq!(
+        read(&altered(
+            |value| profile(value, "strategy_review")["required_data"] = json!([])
+        )),
+        Err(CatalogueError::SelectedElement {
+            profile: "strategy_review".to_owned()
+        })
+    );
+    assert_eq!(
+        read(&altered(
+            |value| profile(value, "claim_review")["required_data"] =
+                json!(["SELECTED_CLAIM", "SELECTED_STRATEGY"])
+        )),
+        Err(CatalogueError::SelectedElement {
+            profile: "claim_review".to_owned()
+        })
+    );
+    // Passes that miss a guideline, repeat one, or have no id.
+    assert_eq!(
+        read(&altered(|value| {
+            let first = &mut profile(value, "claim_review")["review_passes"][0]["guideline_ids"];
+            first.as_array_mut().map(Vec::pop);
+        })),
+        Err(CatalogueError::Passes {
+            profile: "claim_review".to_owned()
+        })
+    );
+    assert_eq!(
+        read(&altered(|value| {
+            let repeated =
+                profile(value, "claim_review")["review_passes"][1]["guideline_ids"][0].clone();
+            if let Some(ids) =
+                profile(value, "claim_review")["review_passes"][0]["guideline_ids"].as_array_mut()
+            {
+                ids.push(repeated);
+            }
+        })),
+        Err(CatalogueError::Passes {
+            profile: "claim_review".to_owned()
+        })
+    );
+    assert_eq!(
+        read(&altered(
+            |value| profile(value, "claim_review")["review_passes"][2]["id"] = json!("")
+        )),
+        Err(CatalogueError::Passes {
+            profile: "claim_review".to_owned()
+        })
+    );
+    // A profile naming a guideline not published.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(ids) = profile(value, "context_review")["guideline_ids"].as_array_mut() {
+                ids.push(json!("XX.1"));
+            }
+        })),
+        Err(CatalogueError::ProfileGuideline {
+            profile: "context_review".to_owned(),
+            guideline: "XX.1".to_owned()
+        })
+    );
+    // The pass instruction without its placeholder, with two, or absent.
+    assert_eq!(
+        read(&altered(
+            |value| value["review_pass_instruction"] = json!("Review it.")
+        )),
+        Err(CatalogueError::PassInstruction)
+    );
+    assert_eq!(
+        read(&altered(
+            |value| value["review_pass_instruction"] = json!("{question} {question}")
+        )),
+        Err(CatalogueError::PassInstruction)
+    );
+    assert_eq!(
+        read(&altered(|value| {
+            value
+                .as_object_mut()
+                .map(|object| object.remove("review_pass_instruction"));
+        })),
+        Err(CatalogueError::PassInstruction)
+    );
+    // No list of retired guidelines at all: the contract requires one.
+    assert!(matches!(
+        read(&altered(|value| {
+            value
+                .as_object_mut()
+                .map(|object| object.remove("retired_guidelines"));
+        })),
+        Err(CatalogueError::Unreadable(_))
+    ));
+    // A guideline both retired and published.
+    assert_eq!(
+        read(&altered(
+            |value| value["retired_guidelines"][0]["id"] = json!("CL.1")
+        )),
+        Err(CatalogueError::RetiredPublished("CL.1".to_owned()))
+    );
+    // A retirement replaced by, or a distinction from, an unknown guideline.
+    assert_eq!(
+        read(&altered(
+            |value| value["retired_guidelines"][0]["replaced_by"] = json!(["ZZ.9"])
+        )),
+        Err(CatalogueError::Replacement {
+            retired: "AR.3".to_owned(),
+            by: "ZZ.9".to_owned()
+        })
+    );
+    assert_eq!(
+        read(&altered(
+            |value| guideline(value, "CL.1")["distinguish_from"] =
+                json!([{"id": "ZZ.8", "note": "-"}])
+        )),
+        Err(CatalogueError::Distinguish {
+            guideline: "CL.1".to_owned(),
+            from: "ZZ.8".to_owned()
+        })
+    );
+}
+
+fn sample(name: &str) -> Document {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+/// The role of each node, by id.
+fn roles(name: &str) -> Vec<(String, Option<Role>)> {
+    let document = sample(name);
+    let drawn = view(&document, "en");
+    drawn
+        .nodes
+        .iter()
+        .map(|node| (node.id.clone(), role(&drawn, node)))
+        .collect()
+}
+
+fn role_of(found: &[(String, Option<Role>)], id: &str) -> Option<Role> {
+    found
+        .iter()
+        .find(|(each, _)| each == id)
+        .unwrap_or_else(|| panic!("no node {id}"))
+        .1
+}
+
+#[test]
+fn sg3_each_kind_of_node_has_its_role_and_profile() {
+    let core = roles("sacm_example_core_argument.sacm.xmi");
+    assert_eq!(role_of(&core, "cl_top"), Some(Role::Claim));
+    assert_eq!(role_of(&core, "ar_1"), Some(Role::Strategy));
+    assert_eq!(role_of(&core, "ev_1"), Some(Role::Evidence));
+    assert_eq!(role_of(&core, "ctx_1"), Some(Role::Context));
+    assert_eq!(role_of(&core, "cl_assumption_1"), Some(Role::Assumption));
+    // Undeveloped, it keeps its role.
+    assert_eq!(role_of(&core, "cl_sub_2"), Some(Role::Claim));
+
+    let challenges = roles("challenges.sacm.xmi");
+    // A counter goal is a challenge; the goal it challenges a claim.
+    assert_eq!(role_of(&challenges, "cg_thin"), Some(Role::Challenge));
+    assert_eq!(role_of(&challenges, "g_trap"), Some(Role::Claim));
+    assert_eq!(role_of(&challenges, "j_hazards"), Some(Role::Justification));
+
+    let catalogue = catalogue();
+    let profile = |role: Role| profile_of(catalogue, role).map(|profile| profile.id.as_str());
+    assert_eq!(profile(Role::Claim), Some("claim_review"));
+    assert_eq!(profile(Role::Strategy), Some("strategy_review"));
+    assert_eq!(profile(Role::Evidence), Some("evidence_review"));
+    assert_eq!(profile(Role::Context), Some("context_review"));
+    assert_eq!(profile(Role::Assumption), Some("assumption_review"));
+    assert_eq!(profile(Role::Justification), Some("justification_review"));
+    assert_eq!(profile(Role::Challenge), Some("challenge_review"));
+}
+
+#[test]
+fn sg3_counter_evidence_keeps_evidence_and_a_neutral_node_has_no_role() {
+    let evidence = roles("cse.sacm.xmi");
+    // CE1 challenges G2: counter evidence, still evidence.
+    assert_eq!(role_of(&evidence, "CE1"), Some(Role::Evidence));
+    let neutral = roles("evidence.sacm.xmi");
+    // X1, a reference nothing reaches, is drawn neutral (AF-VIEW-003).
+    assert_eq!(role_of(&neutral, "X1"), None);
+}
+
+#[test]
+fn sg2_the_c_plus_plus_loaders_other_refusals() {
+    // A version whose parts are not all numbers.
+    assert!(matches!(
+        read(&altered(|value| value["schema_version"] = json!("3.x.y"))),
+        Err(CatalogueError::Contract(_))
+    ));
+    assert!(matches!(
+        read(&altered(
+            |value| value["schema_version"] = json!("3.1.0-rc1")
+        )),
+        Err(CatalogueError::Contract(_))
+    ));
+    // An id given twice: a guideline, a profile, a data package, a pass.
+    assert_eq!(
+        read(&altered(
+            |value| value["guidelines"][1]["id"] = json!("CL.1")
+        )),
+        Err(CatalogueError::Duplicate {
+            kind: "guideline",
+            id: "CL.1".to_owned()
+        })
+    );
+    assert_eq!(
+        read(&altered(
+            |value| profile(value, "strategy_review")["id"] = json!("claim_review")
+        )),
+        Err(CatalogueError::Duplicate {
+            kind: "profile",
+            id: "claim_review".to_owned()
+        })
+    );
+    assert!(matches!(
+        read(&altered(|value| {
+            let first = value["data_packages"][0]["id"].clone();
+            value["data_packages"][1]["id"] = first;
+        })),
+        Err(CatalogueError::Duplicate {
+            kind: "data package",
+            ..
+        })
+    ));
+    assert_eq!(
+        read(&altered(
+            |value| profile(value, "claim_review")["review_passes"][1]["id"] = json!("wording")
+        )),
+        Err(CatalogueError::Duplicate {
+            kind: "pass",
+            id: "wording".to_owned()
+        })
+    );
+    // A pass with no guideline, though the others still divide the profile.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(passes) = profile(value, "claim_review")["review_passes"].as_array_mut() {
+                passes.push(json!({"id": "empty", "display_name": "Empty", "question": "?", "guideline_ids": []}));
+            }
+        })),
+        Err(CatalogueError::Passes {
+            profile: "claim_review".to_owned()
+        })
+    );
+    // A profile naming a data package not defined.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(ids) = profile(value, "claim_review")["optional_data"].as_array_mut() {
+                ids.push(json!("NO_SUCH_PACKAGE"));
+            }
+        })),
+        Err(CatalogueError::DataPackage {
+            profile: "claim_review".to_owned(),
+            package: "NO_SUCH_PACKAGE".to_owned()
+        })
+    );
+    // A selected-element package that names no role.
+    assert!(matches!(
+        read(&altered(|value| {
+            if let Some(package) = value["data_packages"].as_array_mut().and_then(|packages| {
+                packages
+                    .iter_mut()
+                    .find(|package| package["id"] == "SELECTED_CLAIM")
+            }) {
+                package["element_role"] = json!(null);
+            }
+        })),
+        Err(CatalogueError::SelectedElement { .. })
+    ));
+    // A pre-check naming a guideline not published.
+    assert_eq!(
+        read(&altered(
+            |value| value["prechecks"][0]["related_guideline_ids"] = json!(["CL.99"])
+        )),
+        Err(CatalogueError::PrecheckGuideline {
+            precheck: "check-explicit-strategy".to_owned(),
+            guideline: "CL.99".to_owned()
+        })
+    );
+    // A pass instruction with another placeholder.
+    assert_eq!(
+        read(&altered(
+            |value| value["review_pass_instruction"] = json!("{question} Cite {guideline_id}.")
+        )),
+        Err(CatalogueError::PassInstruction)
+    );
+}

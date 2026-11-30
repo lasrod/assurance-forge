@@ -286,6 +286,51 @@
     }
   }
 
+  /* The Guidelines tab (SG4): the Glossary's layout; a guideline's parts,
+     its short rule set apart, and the catalogue's credit at the foot (SG9). */
+  .af-guideline-title {
+    margin: var(--datum-space-4) 0 0;
+    font-size: var(--datum-type-heading-size);
+    line-height: var(--datum-type-heading-line-height);
+  }
+
+  .af-guideline-rule {
+    margin: var(--datum-space-8) 0;
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-guideline-section h4 {
+    margin: var(--datum-space-12) 0 var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-guideline-section p,
+  .af-guideline-section ul {
+    margin: 0;
+  }
+
+  .af-guideline-example {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--datum-space-4) var(--datum-space-12);
+    margin: 0;
+  }
+
+  .af-guideline-example dt {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-guideline-example dd {
+    margin: 0;
+  }
+
+  .af-guidelines-credit {
+    margin-block-start: var(--datum-space-16);
+  }
+
   /* The terms a statement uses, in Element Properties (L6): each as a link
      to it in the Glossary, its name when it differs, and its definition. */
   .af-terms {

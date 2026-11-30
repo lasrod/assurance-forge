@@ -2337,3 +2337,58 @@ fn the_cse_problems_follow_the_setting_at_one_revision() {
     core.open(&testdata("sacm/problems-registers.sacm.xmi"));
     assert_eq!(cse(&mut core), ["G3", "G5"]);
 }
+
+#[test]
+fn the_sccg_catalogue_is_given_with_no_case_open() {
+    let core = core("en");
+    let Some(guidelines) = core.guidelines() else {
+        panic!("the catalogue built in is refused");
+    };
+    assert_eq!(
+        (
+            guidelines.sccg_version.as_str(),
+            guidelines.schema_version.as_str()
+        ),
+        ("0.10.0", "3.1.0")
+    );
+    assert_eq!(guidelines.guidelines.len(), 45);
+    assert_eq!(guidelines.licence.id, "CC-BY-4.0");
+    // Each profile with its role; a guideline with the roles that review it.
+    let roles = |profile: &str| {
+        guidelines
+            .profiles
+            .iter()
+            .find(|each| each.id == profile)
+            .map(|each| each.roles.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(roles("claim_review"), ["claim"]);
+    assert_eq!(roles("challenge_review"), ["challenge"]);
+    // One role to each profile.
+    assert!(
+        guidelines
+            .profiles
+            .iter()
+            .all(|profile| profile.roles.len() == 1)
+    );
+    let cl1 = guidelines
+        .guidelines
+        .iter()
+        .find(|guideline| guideline.id == "CL.1");
+    assert!(cl1.is_some_and(|guideline| guideline.roles.contains(&"claim".to_owned())));
+    // A reference names its source as the catalogue does.
+    assert!(cl1.is_some_and(|guideline| {
+        guideline
+            .references
+            .iter()
+            .any(|reference| reference.source == "GSN-v3" && !reference.name.is_empty())
+    }));
+    // Retired guidelines are listed apart, with what replaced them.
+    assert_eq!(guidelines.retired.len(), 3);
+    assert!(
+        guidelines
+            .guidelines
+            .iter()
+            .all(|guideline| guideline.id != "AR.3")
+    );
+}

@@ -165,7 +165,7 @@ test('8 the evidence register of a large case', async ({ page }) => {
   const table = page.getByRole('grid', { name: 'Evidence' });
   await expect(table.locator('tbody tr[data-id]').first()).toBeVisible();
   // The dock taller, so that rows show: its splitter, from the keyboard.
-  const splitter = page.getByRole('separator', { name: /problems, glossary and evidence/i });
+  const splitter = page.getByRole('separator', { name: /problems, glossary/i });
   const before = Number(await splitter.getAttribute('aria-valuenow'));
   await splitter.focus();
   for (let step = 0; step < 16; step += 1) await page.keyboard.press('ArrowUp');
@@ -276,6 +276,18 @@ test('13 the problem marks on the diagram', async ({ page }) => {
   await page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: /^File/ }).click();
   await expect(page.getByTestId('problems-filtered')).toBeVisible();
   await shot(page, 'app-13d-marks-follow-filters', 'The same with File turned off in the Problems panel: the 162 SACM-MULT-001 warnings hidden, and their marks with them.');
+});
+
+test('14 the SCCG guidelines', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await opened(page, 'sacm_example_core_argument.sacm.xmi', '&lang=en&theme=light');
+  await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
+  await tallerDock(page);
+  const tree = page.getByRole('tree', { name: 'Guidelines' });
+  await tree.getByRole('treeitem', { name: /^RD\.2 / }).click();
+  await shot(page, 'app-14a-guidelines', 'The Guidelines tab: SCCG 0.10.0 by category, RD.2 chosen and shown whole, with the guideline it is told apart from.');
+  await page.getByRole('radio', { name: 'By element role' }).click();
+  await shot(page, 'app-14b-guidelines-by-role', 'The same by element role: RD.2 under the claim role, still chosen.');
 });
 
 // The gallery fixtures, as the application draws them (af-layout's gallery example lists the same).

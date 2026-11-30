@@ -49,7 +49,8 @@ import { MenuBar } from './MenuBar';
 import { ancestors, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
-import { useCse, useDetails, useDocument, useEvidence, useGlossary, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './terms';
 import { Welcome } from './Welcome';
@@ -237,6 +238,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const details = useDetails(core, selected, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
   const glossary = useGlossary(core, diagram);
+  // The Guidelines tab: the SCCG catalogue, its order, and the guideline
+  // chosen, kept here so that another panel can open one (SG4, SG5).
+  const guidelines = useGuidelines(core);
+  const [guidelinesOrder, setGuidelinesOrder] = useState<GuidelinesOrder>('category');
+  const [guidelineReveal, setGuidelineReveal] = useState<GuidelineReveal | null>(null);
+  const forgetGuidelineReveal = useCallback(() => setGuidelineReveal(null), []);
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -955,6 +962,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     { id: 'problems', name: t('problems') },
     { id: 'glossary', name: t('glossary') },
     { id: 'evidence', name: t('evidence') },
+    { id: 'guidelines', name: t('sccgGuidelines') },
   ];
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;
@@ -1335,7 +1343,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               views: [{ id: 'elementProperties', label: t('elementProperties'), content: <ElementProperties details={details} t={t} onText={setText} onUndeveloped={setUndeveloped} terms={selectedTerms} evidence={selectedEvidence} /> }],
             }}
             bottom={{
-              // Problems, the Glossary and the Evidence, as tabs, and Claims and
+              // Problems, the Glossary, the Evidence and the Guidelines, as tabs, and Claims and
               // evidence when the user has it on; the dock's own name is for its
               // rail, and each tab carries its own (P7: the count).
               name: t('bottomDock'),
@@ -1409,6 +1417,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onEdit={editLocation}
                       sort={evidenceSort}
                       onSort={setEvidenceSort}
+                    />
+                  ),
+                },
+                {
+                  id: 'guidelines',
+                  label: t('sccgGuidelines'),
+                  nameInText: t('sccgGuidelinesInText'),
+                  content: (
+                    <GuidelinesPanel
+                      guidelines={guidelines}
+                      language={language}
+                      t={t}
+                      order={guidelinesOrder}
+                      onOrder={setGuidelinesOrder}
+                      reveal={guidelineReveal}
+                      onRevealed={forgetGuidelineReveal}
                     />
                   ),
                 },

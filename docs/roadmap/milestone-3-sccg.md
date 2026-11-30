@@ -104,11 +104,11 @@ Read on 30 November 2026 from SCCG 0.10.0 (`tool-integration.md`, `docs/`,
 
 ## The goals
 
-- [ ] **G1.** The catalogue (SG1 to SG3): the submodule at `0.10.0`,
+- [x] **G1.** The catalogue (SG1 to SG3): the submodule at `0.10.0`,
       `af-sccg` with its refusals tested against altered copies of the file,
       the role of each node kind, and `Core::guidelines` through both shells.
       CI checks the submodule out.
-- [ ] **G2.** The Guidelines tab (SG4, SG8, SG9): both orders, the detail,
+- [x] **G2.** The Guidelines tab (SG4, SG8, SG9): both orders, the detail,
       links, the attribution in the tab and the third-party notices, both
       languages, browser tests.
 - [ ] **G3.** The element section (SG5): role, profile and guidelines of the

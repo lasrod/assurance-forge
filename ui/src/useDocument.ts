@@ -34,6 +34,7 @@ import type {
   CseRegister,
   EvidenceRegister,
   Glossary,
+  Guidelines,
   TermUses,
   GlossaryUses,
   TermField,
@@ -1299,6 +1300,31 @@ function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: C
     latest.current(core).then(show, () => show(null));
   }, [core, diagram]);
   return value;
+}
+
+/**
+ * The SCCG catalogue built in (milestone 3, step 5): asked for once the
+ * core is there; the same for every case, with none open too.
+ */
+export function useGuidelines(core: Core | null) {
+  const [guidelines, setGuidelines] = useState<Guidelines | null | 'unavailable'>(null);
+  useEffect(() => {
+    if (!core) return;
+    let current = true;
+    // None, or no answer: the panel says the catalogue is unavailable.
+    core.guidelines().then(
+      (found) => {
+        if (current) setGuidelines(found ?? 'unavailable');
+      },
+      () => {
+        if (current) setGuidelines('unavailable');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [core]);
+  return guidelines;
 }
 
 /** The case's glossary. */

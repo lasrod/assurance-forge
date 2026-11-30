@@ -1,0 +1,16 @@
+//! The Safety Case Core Guidelines (milestone 3, step 5;
+//! `docs/roadmap/milestone-3-sccg.md`).
+//!
+//! - [`catalogue`]: SCCG 0.10.0, built in from the submodule's
+//!   `dist/sccg.full.json` (SG1, SG2), read once and checked as the contract
+//!   requires.
+//! - [`roles`]: the SCCG element role of a node of the GSN view, and the one
+//!   review profile that role chooses (SG3).
+//!
+//! It does no I/O: the catalogue is in the binary.
+
+pub mod catalogue;
+pub mod roles;
+
+pub use catalogue::{Catalogue, CatalogueError, built_in, read};
+pub use roles::{Role, profile_of, role};
