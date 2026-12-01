@@ -124,15 +124,15 @@ function typeInto(field: TypedField) {
   input?.select();
 }
 
-/** An `AF-RECOVER-*` code in words; another code as it is. */
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
-  if (/^AF-REPORT-0(0[1-9]|10)$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
+  if (/^AF-REPORT-0(0[1-9]|1[01])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
     return t(code as MessageKey, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
 }
 
+/** An `AF-RECOVER-*` code in words; another code as it is. */
 function recoveryReason(code: string, t: T): string {
   return /^AF-RECOVER-00[1-4]$/.test(code) ? t(code as MessageKey) : code;
 }
@@ -1491,10 +1491,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const marksHeld = review?.marks.length ?? 0;
   const proposalsHeld =
     review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
-  const findingCount = findingsHeld + proposalsHeld + marksHeld;
   // Asked only while the review has changes not saved to a report (RR8):
   // one saved there, or holding nothing, loses nothing.
-  const reviewModified = diagram !== null && (history?.reviewModified ?? false) && findingCount > 0;
+  const reviewModified = diagram !== null && (history?.reviewModified ?? false);
   const findingsNow = useRef(reviewModified);
   findingsNow.current = reviewModified;
   const [losing, setLosing] = useState<(() => void) | null>(null);
@@ -1559,17 +1558,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // recovery question is answered, while the review holds nothing.
   const [beside, setBeside] = useState<string | null>(null);
   const besideAsked = useRef<number | null>(null);
-  const reviewEmpty = findingCount === 0;
   useEffect(() => {
     const look = core?.reviewBeside;
-    if (!look || diagram === null || doc.recovery !== null || besideAsked.current === opened || fileName === null) return;
+    if (!core || !look || diagram === null || doc.recovery !== null || besideAsked.current === opened || fileName === null) return;
     besideAsked.current = opened;
-    if (!reviewEmpty) return;
     const name = reviewName(fileName, 'json');
-    void look.exists().then((exists) => {
-      if (exists && besideAsked.current === opened) setBeside(name);
+    void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
+      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0;
+      if (exists && empty && besideAsked.current === opened) setBeside(name);
     });
-  }, [core, diagram, doc.recovery, opened, fileName, reviewEmpty]);
+  }, [core, diagram, doc.recovery, opened, fileName]);
   // Made at the moment it is asked for, from the review as shown.
   const exportReview = () => {
     if (!review || fileName === null) return;
@@ -1584,7 +1582,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         return row ? saidBeside(row.identifier, row.name, row.statement) || null : null;
       },
       guidelineTitle: (id) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
-      passName,
+      passName: (profile, pass) => passName(profile, pass),
       changeWords: (proposal, index) => {
         const change = proposal.changes[index];
         return change ? changeWords(change, t, termName) : '';
@@ -1685,7 +1683,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onSaveReview={() => void saveReviewWith(false)}
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
-        onExportReview={exportReview}
+        onExportReview={review ? exportReview : null}
         history={hasFile ? history : null}
         onUndo={undo}
         onRedo={redo}
@@ -2228,7 +2226,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onOpen={() => {
               setBeside(null);
               const look = core?.reviewBeside;
-              if (look) void openReviewWith(() => look.open(Date.now()), followEdit);
+              if (!look) return;
+              const go = () => void openReviewWith(() => look.open(Date.now()), followEdit);
+              // A review restored meanwhile is asked about, as Open Review… asks.
+              if (findingsNow.current) setReplacing(() => go);
+              else go();
             }}
           />
         )}

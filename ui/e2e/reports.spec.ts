@@ -81,6 +81,24 @@ test('Save Review downloads the report beside the case, and the review is saved 
   await expect(unsavedReview(page)).toHaveText('Review not saved');
 });
 
+test('a review emptied since it was saved is still not saved, and closing asks', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await downloaded(page, 'Save Review');
+  await expect(unsavedReview(page)).toHaveCount(0);
+  // The finding removed: the report on disk still holds it.
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByTestId('review-panel').getByRole('option').first().click();
+  await page.getByTestId('review-remove').click();
+  await page.getByTestId('review-remove-confirm').click();
+  await expect.poll(() => findingCount(page)).toBe(0);
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  await fileMenu(page, 'Close');
+  await expect(page.getByRole('alertdialog')).toContainText('Save the review first?');
+});
+
 test('Open Review… replaces the review, asking first when it has changes not saved', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

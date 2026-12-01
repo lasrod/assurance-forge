@@ -33,7 +33,8 @@ interface MenuBarProps {
   onSaveReview: () => void;
   onSaveReviewAs: (() => void) | null;
   onOpenReview: () => void;
-  onExportReview: () => void;
+  /** Null until the review has been read: there is nothing to export yet. */
+  onExportReview: (() => void) | null;
   /** What Undo and Redo can do now; null while nothing is open. */
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
@@ -120,7 +121,7 @@ export function MenuBar({
             {t('saveReviewAs')}
           </MenuItem>
         )}
-        <MenuItem id="exportReview" unavailable={!canClose} onAction={onExportReview}>
+        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} onAction={() => onExportReview?.()}>
           {t('exportReview')}
         </MenuItem>
         <MenuSeparator />

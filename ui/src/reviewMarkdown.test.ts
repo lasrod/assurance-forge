@@ -55,4 +55,32 @@ describe('reviewMarkdown', () => {
     expect(text.indexOf('## mdOrphaned')).toBeGreaterThan(text.indexOf('## G2'));
     expect(text.endsWith('\n')).toBe(true);
   });
+
+  it('lists marks by their own profile, stale ones marked, orphaned ones last; a proposal started and unchanged is left out', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [],
+        open: 'P1',
+        proposals: [
+          { id: 'P1', answers: null, changes: [], by: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current' },
+        ],
+        marks: [
+          { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'wording', by: 'Bo', at: 0, sccgVersion: '0.11.0', state: { state: 'stale', changes: [] }, profile: 'claim_review' },
+          { node: { id: 'gone', identifier: 'G9', kind: null }, pass: 'wording', by: null, at: 0, sccgVersion: '0.11.0', state: { state: 'orphaned' }, profile: null },
+        ],
+      },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (profile, pass) => `${profile}:${pass}`,
+      changeWords: () => '',
+      t: t as never,
+    });
+    expect(text).toContain('mdNothingFound(pass=claim_review:wording) (mdStale)');
+    expect(text).toContain('## mdOrphaned');
+    expect(text).toContain('— G9');
+    expect(text).not.toContain('**P1**');
+  });
 });

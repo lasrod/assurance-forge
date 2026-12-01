@@ -122,6 +122,7 @@ watched.
 | AF-REPORT-008 | The review cannot be replaced: a proposal is open and cannot be closed |
 | AF-REPORT-009 | The review, or the case, changed while the review was being saved: nothing was saved |
 | AF-REPORT-010 | The report written did not read back: nothing was written (as S1 for the case) |
+| AF-REPORT-011 | The file could not be read (said by the interface for a file the shell could not read) |
 
 ## The pieces
 

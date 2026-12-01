@@ -1258,7 +1258,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       let opened: ReviewOpened | null = null;
       await edit(
         async (on) => {
-          opened = await read(on);
+          // A file the shell could not read is a refusal, said in words.
+          opened = await read(on).catch(
+            (): ReviewOpened => ({ result: 'refused', code: 'AF-REPORT-011', arguments: [] }),
+          );
           if (opened === null) return { result: 'unchanged' };
           if (opened.result === 'refused') return { result: 'refused', code: opened.code };
           return { result: 'shown', revision: opened.revision, proposal: null };

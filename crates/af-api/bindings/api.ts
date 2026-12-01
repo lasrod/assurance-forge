@@ -1127,7 +1127,12 @@ pass: string | null, by: string | null, at: number, sccgVersion: string,
 /**
  * Stale when its node has changed since it was marked, as a finding is.
  */
-state: FindingState, };
+state: FindingState, 
+/**
+ * The SCCG profile of its node's role, whose passes `pass` is of; null
+ * for a node no longer in the case.
+ */
+profile: string | null, };
 
 export type Unmarked = { 
 /**

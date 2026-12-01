@@ -1682,6 +1682,9 @@ pub struct ReviewMark {
     pub sccg_version: String,
     /// Stale when its node has changed since it was marked, as a finding is.
     pub state: FindingState,
+    /// The SCCG profile of its node's role, whose passes `pass` is of; null
+    /// for a node no longer in the case.
+    pub profile: Option<String>,
 }
 
 /// A mark of a pass that found nothing, taken away (PK7).

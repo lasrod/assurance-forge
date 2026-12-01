@@ -33,7 +33,7 @@ function plain(text: string): string {
 function named(element: ProblemElement | null | undefined, nodeText: (id: string) => string | null): string {
   if (!element) return '';
   const text = nodeText(element.id);
-  const identifier = element.identifier ?? element.id;
+  const identifier = plain(element.identifier ?? element.id);
   return text ? `${identifier}: ${plain(text)}` : identifier;
 }
 
@@ -60,7 +60,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
     const cited = each.guidelines.map((id) => {
       const title = input.guidelineTitle(id);
-      return title ? `${id} ${plain(title)}` : id;
+      return title ? `${plain(id)} ${plain(title)}` : plain(id);
     });
     const out = [`- **${each.id}** (${status}${state}, ${input.passName(each.profile, each.pass)}): ${cited.join('; ')}`];
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
@@ -70,44 +70,57 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   const proposalLines = (proposal: ReviewProposal) => {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
-    const out = [`- **${proposal.id}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: proposal.answers })}` : ''}`];
+    const out = [`- **${proposal.id}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
     proposal.changes.forEach((_, index) => out.push(`  - ${plain(input.changeWords(proposal, index))}`));
     if (proposal.status.status === 'rejected' && proposal.status.note) out.push(`  - ${t('mdNote')}: ${plain(proposal.status.note)}`);
     return out;
   };
 
+  const mark = (each: Review['marks'][number]) =>
+    `- ${t('mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}`;
+  // A proposal started and not changed is dropped when it closes: not listed.
+  const kept = review.proposals.filter(
+    (each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0),
+  );
   // By node, in the argument's order; then what names no node shown.
   const placed = new Set<string>();
+  const shown = new Set<string>();
   for (const id of input.order) {
     const findings = review.findings.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
     const marks = review.marks.filter((each) => each.node.id === id && each.state.state !== 'orphaned');
-    const proposals = review.proposals.filter((each) => each.changes.some((change) => change.elements.some((element) => element.id === id)));
+    const proposals = kept.filter((each) => each.changes.some((change) => change.elements.some((element) => element.id === id)));
+    for (const each of findings) shown.add(each.id);
+    for (const each of marks) shown.add(`${each.node.id}/${each.pass ?? ''}`);
     if (findings.length === 0 && marks.length === 0 && proposals.length === 0) continue;
     const node = findings[0]?.node ?? marks[0]?.node ?? { id, identifier: null, kind: null };
     lines.push(`## ${named(node, input.nodeText)}`, '');
     for (const each of findings) lines.push(...finding(each));
-    for (const mark of marks) {
-      const profile = review.findings.find((each) => each.node.id === id)?.profile ?? null;
-      lines.push(`- ${t('mdNothingFound', { pass: input.passName(profile, mark.pass) })}`);
-    }
+    for (const each of marks) lines.push(mark(each));
     for (const proposal of proposals) {
       placed.add(proposal.id);
       lines.push(...proposalLines(proposal));
     }
     lines.push('');
   }
-  const elsewhere = review.proposals.filter((each) => !placed.has(each.id));
-  if (elsewhere.length > 0) {
+  // What is on a node the argument does not list, such as an ACP's claim.
+  const unplacedFindings = review.findings.filter((each) => each.state.state !== 'orphaned' && !shown.has(each.id));
+  const unplacedMarks = review.marks.filter((each) => each.state.state !== 'orphaned' && !shown.has(`${each.node.id}/${each.pass ?? ''}`));
+  const elsewhere = kept.filter((each) => !placed.has(each.id));
+  if (unplacedFindings.length + unplacedMarks.length + elsewhere.length > 0) {
     lines.push(`## ${t('mdOtherProposals')}`, '');
+    for (const each of unplacedFindings) lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${named(each.node, input.nodeText)}` : line)));
+    for (const each of unplacedMarks) lines.push(`${mark(each)} — ${named(each.node, input.nodeText)}`);
     for (const proposal of elsewhere) lines.push(...proposalLines(proposal));
     lines.push('');
   }
   const orphaned = review.findings.filter((each) => each.state.state === 'orphaned');
-  if (orphaned.length > 0) {
+  const orphanedMarks = review.marks.filter((each) => each.state.state === 'orphaned');
+  if (orphaned.length + orphanedMarks.length > 0) {
     lines.push(`## ${t('mdOrphaned')}`, '');
     for (const each of orphaned) {
-      lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${each.filedAgainst.identifier}` : line)));
+      lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${plain(each.filedAgainst.identifier)}` : line)));
     }
+    for (const each of orphanedMarks) lines.push(`${mark(each)} — ${plain(each.node.identifier ?? each.node.id)}`);
     lines.push('');
   }
   return `${lines.join('\n').trimEnd()}\n`;
