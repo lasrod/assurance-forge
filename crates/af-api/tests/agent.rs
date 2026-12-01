@@ -448,3 +448,200 @@ fn an_element_says_the_acps_on_its_lines() {
     assert_eq!(acp.relationship, "I1");
     assert_eq!(acp.label, "ACP1");
 }
+
+// ===== Found trying af-mcp with Claude Code (G3; MF14 to MF16) =====
+
+/// Every sample case, opened, with its file name.
+fn samples() -> Vec<(String, Core)> {
+    let folder = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<String> = std::fs::read_dir(&folder)
+        .unwrap_or_else(|error| panic!("setup: {folder}: {error}"))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".sacm.xmi"))
+        .collect();
+    names.sort();
+    assert!(names.len() > 10, "setup: {names:?}");
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let bytes = std::fs::read(format!("{folder}/{name}")).ok()?;
+            let mut core = Core::without_fonts(Style::default(), "en");
+            matches!(core.open(&bytes), OpenResult::Opened { .. }).then_some((name, core))
+        })
+        .collect()
+}
+
+/// The most an answer that an agent cannot page may be, about 16,000
+/// tokens: Claude Code would not show a packet of 102 KB, and other clients
+/// show less. A packet's evidence path is the case's and grows with it (11
+/// KB for the top goal of the largest sample), so this is not a bound on
+/// every case.
+const AN_ANSWER: usize = 64_000;
+
+#[test]
+fn every_packet_of_every_sample_fits_an_agents_answer() {
+    let mut largest = (0, String::new());
+    let mut packets = 0;
+    for (name, mut core) in samples() {
+        let nodes: Vec<String> = core
+            .outline()
+            .map(|outline| {
+                outline
+                    .rows
+                    .into_iter()
+                    .filter(|row| !row.reference)
+                    .map(|row| row.id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for node in nodes {
+            let asked = Request::ReviewPacket(PacketRequest {
+                node: node.clone(),
+                intent: None,
+            });
+            let Ok(Answer::Packet(packet)) = core.answer(asked, context()) else {
+                continue;
+            };
+            packets += 1;
+            for guideline in packet.packet["guidelines"].as_array().into_iter().flatten() {
+                let fields: Vec<&String> = guideline
+                    .as_object()
+                    .map(|fields| fields.keys().collect())
+                    .unwrap_or_default();
+                assert!(
+                    fields
+                        .iter()
+                        .all(|field| af_agent::PACKET_GUIDELINE_FIELDS.contains(&field.as_str())),
+                    "{name} {node}: {fields:?}"
+                );
+                assert!(guideline["short_rule"].is_string(), "{name} {node}");
+            }
+            assert_eq!(
+                packet.guideline_fields,
+                af_agent::PACKET_GUIDELINE_FIELDS.to_vec()
+            );
+            let size = Answer::Packet(packet).to_value().to_string().len();
+            if size > largest.0 {
+                largest = (size, format!("{name} {node}"));
+            }
+        }
+    }
+    assert!(packets > 50, "{packets}");
+    assert!(largest.0 < AN_ANSWER, "{largest:?}");
+}
+
+#[test]
+fn guidelines_are_whole_only_by_id_and_given_before_a_case() {
+    // Of the catalogue, not a case: answered with nothing open.
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let Answer::Guidelines(all) =
+        answer(&mut core, Request::Guidelines(GuidelinesRequest::default()))
+    else {
+        panic!("guidelines");
+    };
+    assert!(!all.whole);
+    assert!(all.guidelines.len() > 30);
+    assert!(
+        all.guidelines
+            .iter()
+            .all(|guideline| guideline.get("rationale").is_none()
+                && guideline["review_prompts"].is_array())
+    );
+    assert!(
+        Answer::Guidelines(all).to_value().to_string().len() < AN_ANSWER,
+        "the whole catalogue, short"
+    );
+    // By id, whole.
+    let Answer::Guidelines(by_id) = answer(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            ids: Some(vec!["CL.1".to_owned()]),
+            ..GuidelinesRequest::default()
+        }),
+    ) else {
+        panic!("guidelines");
+    };
+    assert!(by_id.whole);
+    assert!(by_id.guideline_fields.is_empty());
+    assert!(by_id.guidelines[0]["rationale"].is_string());
+    // More than ten whole is refused, never cut down.
+    let ids: Vec<String> = (1..=11).map(|n| format!("SU.{n}")).collect();
+    let over = refusal(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            ids: Some(ids),
+            ..GuidelinesRequest::default()
+        }),
+    );
+    assert_eq!(over.code, "AF-MCP-011");
+    assert_eq!(over.arguments, vec!["ids", "11"]);
+}
+
+#[test]
+fn the_tree_gives_each_nodes_statement_beside_its_name() {
+    let path = format!(
+        "{}/../../testdata/sacm/sacm_example_core_argument.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let Answer::Tree(tree) = answer(&mut core, Request::ArgumentTree(TreeRequest::default()))
+    else {
+        panic!("tree");
+    };
+    let top = &tree.rows[0];
+    assert_eq!(top.text.as_deref(), Some("TopClaim"));
+    assert_eq!(
+        top.statement.as_deref(),
+        Some("The braking function is acceptably safe in the defined operational context.")
+    );
+    // A node whose name is its identifier shows its statement as its text,
+    // and it is not given twice.
+    let mut core = opened();
+    let Answer::Tree(tree) = answer(&mut core, Request::ArgumentTree(TreeRequest::default()))
+    else {
+        panic!("tree");
+    };
+    let shown = tree
+        .rows
+        .iter()
+        .find(|row| row.statement.is_none() && row.text.is_some())
+        .unwrap_or_else(|| panic!("{:?}", tree.rows));
+    assert_ne!(shown.text.as_deref(), shown.node.identifier.as_deref());
+}
+
+#[test]
+fn every_problem_of_every_sample_has_a_meaning() {
+    let mut codes = std::collections::BTreeSet::new();
+    for (name, mut core) in samples() {
+        let asked = Request::Problems(ProblemsRequest {
+            limit: Some(af_agent::MAX_LIMIT),
+            ..ProblemsRequest::default()
+        });
+        let mut next = Some(asked);
+        while let Some(asked) = next.take() {
+            let Answer::Problems(page) = answer(&mut core, asked) else {
+                panic!("{name}: problems");
+            };
+            for problem in &page.rows {
+                assert!(problem.meaning.is_none(), "the core words nothing");
+                codes.insert((problem.code.clone(), name.clone()));
+            }
+            next = page.next.map(|cursor| {
+                Request::Problems(ProblemsRequest {
+                    limit: Some(af_agent::MAX_LIMIT),
+                    cursor: Some(cursor),
+                    ..ProblemsRequest::default()
+                })
+            });
+        }
+    }
+    assert!(codes.len() > 10, "{codes:?}");
+    let unworded: Vec<&(String, String)> = codes
+        .iter()
+        .filter(|(code, _)| af_agent::meaning(code).is_none())
+        .collect();
+    assert!(unworded.is_empty(), "{unworded:?}");
+}

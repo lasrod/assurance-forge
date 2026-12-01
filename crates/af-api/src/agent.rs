@@ -84,9 +84,15 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// A refusal with its code: `AF-MCP-001` when nothing is open, an
-    /// `AF-MCP-*` code of the request, or the core's own code.
+    /// A refusal with its code: `AF-MCP-001` when nothing is open (but for
+    /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
+    /// request, or the core's own code.
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
+        // The catalogue's, as its resources are: answered before a case is
+        // open (found in G3).
+        if let Request::Guidelines(asked) = &request {
+            return agent_guidelines(asked).map(Answer::Guidelines);
+        }
         if self.open.is_none() {
             return Err(refused(codes::NO_CASE, Vec::new()));
         }
@@ -251,6 +257,7 @@ impl Core {
                         value: argument_value(&argument.value),
                     })
                     .collect(),
+                meaning: None,
             })
             .collect()
     }
@@ -350,16 +357,19 @@ impl Core {
             if row.level > base + 1 + depth {
                 continue;
             }
-            let said = match row.name.as_deref() {
+            // The text as the navigator shows it, and the statement beside
+            // it where the text is a name (MF16).
+            let (said, statement) = match row.name.as_deref() {
                 Some(name) if !name.trim().is_empty() && name.trim() != row.identifier.trim() => {
-                    Some(name.to_owned())
+                    (Some(name.to_owned()), row.statement.clone())
                 }
-                _ => row.statement.clone(),
+                _ => (row.statement.clone(), None),
             };
             chosen.push(TreeRow {
                 node: self.node_ref(&row.id),
                 level: row.level - base,
                 text: said,
+                statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
             });
         }
@@ -496,9 +506,12 @@ impl Core {
                     sccg_version: packet.sccg_version.clone(),
                     state: of.state.clone(),
                 };
+                let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
+                abridge_guidelines(&mut whole);
                 Ok(Answer::Packet(Packet {
                     packet_ref: serde_json::to_string(&reference).unwrap_or_default(),
-                    packet: serde_json::from_str(&packet.json).unwrap_or(Value::Null),
+                    packet: whole,
+                    guideline_fields: packet_guideline_fields(),
                     of,
                 }))
             }
@@ -665,8 +678,25 @@ pub fn resource(uri: &str) -> Result<String, Refusal> {
         .ok_or_else(|| refused(unknown, vec![id.to_owned()]))
 }
 
-/// The guidelines asked for, whole, as the catalogue publishes them.
+/// Keeps of each guideline in `packet` only the fields an agent's packet
+/// carries (MF14). The packet's other parts are as the core built them.
+fn abridge_guidelines(packet: &mut Value) {
+    if let Some(guidelines) = packet.get_mut("guidelines").and_then(Value::as_array_mut) {
+        guidelines.iter_mut().for_each(abridge);
+    }
+}
+
+/// The guidelines asked for: by id, whole, as the catalogue publishes them;
+/// otherwise each with the fields a packet gives it (MF14).
 fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, Refusal> {
+    let asked_for = asked.ids.as_ref().map_or(0, Vec::len);
+    if asked_for > af_agent::MAX_WHOLE_GUIDELINES {
+        return Err(refused(
+            codes::ARGUMENT,
+            vec!["ids".to_owned(), asked_for.to_string()],
+        ));
+    }
+    let whole = asked.ids.is_some();
     let catalogue =
         af_sccg::built_in().map_err(|_| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))?;
     let mut wanted: Option<Vec<String>> = asked.ids.clone();
@@ -703,9 +733,35 @@ fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, R
                 .is_none_or(|ids| ids.contains(&guideline.id))
         })
         .filter_map(|guideline| serde_json::to_value(guideline).ok())
+        .map(|mut guideline| {
+            if !whole {
+                abridge(&mut guideline);
+            }
+            guideline
+        })
         .collect();
     Ok(Guidelines {
         sccg_version: catalogue.sccg_version.clone(),
+        whole,
+        guideline_fields: if whole {
+            Vec::new()
+        } else {
+            packet_guideline_fields()
+        },
         guidelines,
     })
+}
+
+fn packet_guideline_fields() -> Vec<String> {
+    af_agent::PACKET_GUIDELINE_FIELDS
+        .iter()
+        .map(|field| (*field).to_owned())
+        .collect()
+}
+
+/// Keeps of `guideline` only the fields an agent's packet gives it (MF14).
+fn abridge(guideline: &mut Value) {
+    if let Value::Object(fields) = guideline {
+        fields.retain(|name, _| af_agent::PACKET_GUIDELINE_FIELDS.contains(&name.as_str()));
+    }
 }

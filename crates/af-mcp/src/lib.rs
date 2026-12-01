@@ -107,6 +107,20 @@ impl Server {
         client: Option<&str>,
         at: f64,
     ) -> Result<Value, Refusal> {
+        let mut answer = self.answer(name, arguments, client, at)?;
+        // An agent has no interface to word a code: each is sent with what
+        // it means (MF15).
+        af_agent::explain(&mut answer);
+        Ok(answer)
+    }
+
+    fn answer(
+        &mut self,
+        name: &str,
+        arguments: Option<&Value>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
         match af_agent::call(name, arguments)? {
             Call::Status => to_value(&self.status()),
             Call::Cases => to_value(&self.cases()?),
@@ -437,8 +451,14 @@ fn object(schema: &af_agent::Schema) -> serde_json::Map<String, Value> {
     }
 }
 
+/// A refusal as it is sent: its code and arguments, and what they mean
+/// (MF15).
 fn refusal_value(refusal: &Refusal) -> Value {
-    serde_json::json!({ "code": refusal.code, "arguments": refusal.arguments })
+    let mut value = serde_json::json!({ "code": refusal.code, "arguments": refusal.arguments });
+    if let Some(meaning) = af_agent::refusal_meaning(refusal) {
+        value["meaning"] = Value::String(meaning);
+    }
+    value
 }
 
 fn now() -> f64 {

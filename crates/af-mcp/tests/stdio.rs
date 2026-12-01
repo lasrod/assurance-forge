@@ -117,6 +117,9 @@ impl Client {
                 "{name}: {answer}"
             );
             assert!(said["code"].is_string(), "{name}: {answer}");
+            // Every refusal says what it means, for an agent has no
+            // interface to word its code (MF15).
+            assert!(said["meaning"].is_string(), "{name}: {answer}");
         } else {
             assert_eq!(said, result["structuredContent"], "{name}");
         }
@@ -339,7 +342,24 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
     assert_eq!(opened["review"], Value::Null);
     assert_eq!(client.answered("status", json!({}))["mode"], "file");
 
+    // Each problem says what its code means (MF15), and the outline what
+    // each node says (MF16).
+    let problems = client.answered("problems", json!({}));
+    let rows = problems["rows"].as_array().cloned().unwrap_or_default();
+    assert!(!rows.is_empty(), "{problems}");
+    assert!(
+        rows.iter().all(|row| row["meaning"].is_string()),
+        "{problems}"
+    );
+    let tree = client.answered("argument_tree", json!({}));
+    assert!(tree["rows"][0]["text"].is_string(), "{tree}");
+
     let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    // Each guideline by what a reviewer cites it by, small enough for a
+    // client to show (MF14).
+    assert!(packet.to_string().len() < 64_000);
+    assert!(packet["packet"]["guidelines"][0]["short_rule"].is_string());
+    assert!(packet["packet"]["guidelines"][0].get("rationale").is_none());
     let reference = packet["packet_ref"].as_str().unwrap_or_default().to_owned();
     let pass = &packet["packet"]["passes"][0];
     let guideline = pass["guideline_ids"][0]
@@ -555,6 +575,15 @@ fn the_catalogue_is_served_and_the_method_given_as_prompts() {
             missing["error"]["data"]["code"], "AF-REVIEW-003",
             "{missing}"
         );
+        assert!(missing["error"]["data"]["meaning"].is_string(), "{missing}");
+        // The catalogue's guidelines as a tool, before a case is open:
+        // short, or whole by id.
+        let short = client.answered("guidelines", json!({}));
+        assert_eq!(short["whole"], false);
+        assert!(short.to_string().len() < 64_000);
+        let one = client.answered("guidelines", json!({ "ids": [id] }));
+        assert_eq!(one["whole"], true);
+        assert!(one["guidelines"][0]["rationale"].is_string(), "{one}");
 
         let prompts = client.send("prompts/list", json!({}));
         assert_eq!(

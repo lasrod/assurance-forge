@@ -7,11 +7,15 @@
 //! offers and what the core answers cannot drift apart. `af-api` answers a
 //! [`Request`] on its `Core` (`Core::answer`), so the desktop, the web page
 //! and af-mcp on a file give the same answer to the same case. A refusal is
-//! a code with its arguments, never a sentence (the core's rule).
+//! a code with its arguments, never a sentence (the core's rule); af-mcp
+//! adds what each code means beside it, from [`meanings`] (MF15).
 //!
 //! Text read from a case is data: it is in fields of an answer, never in a
 //! tool's description, a prompt or an instruction (MF10).
 
+pub mod meanings;
+
+pub use meanings::{explain, meaning, refusal_meaning};
 pub use schemars::Schema;
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
@@ -47,6 +51,23 @@ pub const MAX_LIMIT: u32 = 200;
 pub const DEFAULT_LIMIT: u32 = 50;
 /// At most this many levels of the argument at a time (MF6).
 pub const MAX_DEPTH: u32 = 6;
+
+/// The fields of each guideline in an agent's review packet (MF14): what a
+/// reviewer judges and cites by. The rest of a guideline (its rationale,
+/// examples, references and the tool's hints) is `guidelines`'s answer and
+/// the `sccg://guideline/{id}` resource. Whole, a claim's 33 guidelines
+/// made its packet 102 KB, more than Claude Code shows of a tool's answer.
+pub const PACKET_GUIDELINE_FIELDS: [&str; 6] = [
+    "id",
+    "title",
+    "statement",
+    "short_rule",
+    "review_prompts",
+    "distinguish_from",
+];
+
+/// At most this many guidelines whole in one answer of `guidelines` (MF14).
+pub const MAX_WHOLE_GUIDELINES: usize = 10;
 
 /// Why a request was not answered: a code and its arguments.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -134,6 +155,8 @@ pub struct ReviewRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GuidelinesRequest {
+    /// Up to 10 guidelines, each whole. Without ids, each guideline has
+    /// the fields a review packet gives it (MF14).
     pub ids: Option<Vec<String>>,
     pub profile: Option<String>,
     pub pass: Option<String>,
@@ -285,6 +308,10 @@ pub struct Problem {
     pub template: Option<String>,
     pub elements: Vec<String>,
     pub arguments: Vec<Argument>,
+    /// What the code means, in English, added by af-mcp (MF15): the core
+    /// leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<String>,
 }
 
 /// A finding as an agent reads it.
@@ -368,6 +395,10 @@ pub struct TreeRow {
     pub level: u32,
     /// What the node says beside its identifier: its name or statement.
     pub text: Option<String>,
+    /// Its statement, where `text` is its name (MF16): what the argument
+    /// says, without asking for each node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statement: Option<String>,
     /// The node again under another parent (SP8).
     pub reference: bool,
 }
@@ -400,20 +431,30 @@ pub struct Review {
     pub next: Option<String>,
 }
 
-/// `guidelines`: each guideline whole, as the catalogue publishes it.
+/// `guidelines`: each guideline whole, as the catalogue publishes it, when
+/// asked for by id; otherwise with the fields of [`PACKET_GUIDELINE_FIELDS`]
+/// (MF14).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Guidelines {
     pub sccg_version: String,
+    /// Each guideline is whole; when false, it has the fields of
+    /// `guideline_fields`.
+    pub whole: bool,
+    pub guideline_fields: Vec<String>,
     pub guidelines: Vec<Value>,
 }
 
-/// `review_packet`: the packet as the core built it, and the reference a
+/// `review_packet`: the packet as the core built it, each guideline with
+/// the fields named in `guideline_fields` (MF14), and the reference a
 /// finding or mark filed from it gives back.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Packet {
     pub of: Of,
     pub packet_ref: String,
     pub packet: Value,
+    /// The fields each guideline of the packet has; the whole guideline is
+    /// the answer of `guidelines` with its id.
+    pub guideline_fields: Vec<String>,
 }
 
 /// `file_finding` and `mark_nothing_found`.
@@ -552,7 +593,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines, data packages and pre-checks, and the reference to file findings from it."
+        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it."
     ),
     tool!(
         "file_finding",
