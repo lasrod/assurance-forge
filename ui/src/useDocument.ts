@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { findEdge } from './canvas/draw';
 import type {
   AcpChoices,
+  ReviewOpened,
+  SaveResult,
   AcpRemoval,
   AcpKind,
   AddChoice,
@@ -109,6 +111,12 @@ export type DocumentState =
   | { kind: 'editRefused'; code: string; about: NodeKind | null }
   | { kind: 'saved'; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string }
+  /** The review saved to a report (RR7), or its Markdown written (RR10). */
+  | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
+  | { kind: 'reviewSaveRefused'; code: string }
+  /** A review report opened in place of the review (RR6), with what came back. */
+  | { kind: 'reviewOpened'; findings: number; marks: number; proposals: number; stale: number; orphaned: number }
+  | { kind: 'reviewOpenRefused'; code: string; arguments: string[] }
   | { kind: 'restored' }
   | { kind: 'findingsRestored' }
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
@@ -1185,6 +1193,92 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [fileName, refreshRecent],
   );
 
+  /**
+   * File ▸ Save Review and Save Review As… (RR7): the review as the page
+   * shows it, with the case at the revision on screen. Whether it was saved.
+   */
+  const saveReview = useCallback(
+    async (as: boolean): Promise<boolean> => {
+      const on = coreRef.current;
+      if (!on || shown.current === null || fileName === null) return false;
+      const request = latest.current;
+      await Promise.allSettled([...inflight.current]);
+      const revision = shown.current;
+      const reviewRevision = reviewRevisionNow.current;
+      if (revision === null) return false;
+      const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
+      let result: SaveResult;
+      try {
+        result = await saving(fileName, revision, reviewRevision, Date.now());
+      } catch {
+        result = { result: 'refused', code: 'AF-SAVE-007' };
+      }
+      if (request !== latest.current) return result.result === 'saved';
+      if (result.result === 'cancelled') return false;
+      if (result.result === 'refused') {
+        setState({ kind: 'reviewSaveRefused', code: result.code });
+        return false;
+      }
+      setState({ kind: 'reviewSaved', name: result.name, downloaded: on.saveReviewAs === null, markdown: false });
+      try {
+        const past = await on.history();
+        if (request === latest.current) setHistory(past);
+      } catch {
+        // The next edit's answer brings it.
+      }
+      return true;
+    },
+    [fileName],
+  );
+  /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made. */
+  const saveReviewMarkdown = useCallback(
+    async (text: string): Promise<void> => {
+      const on = coreRef.current;
+      if (!on || fileName === null) return;
+      let result: SaveResult;
+      try {
+        result = await on.saveReviewMarkdown(fileName, text);
+      } catch {
+        result = { result: 'refused', code: 'AF-SAVE-007' };
+      }
+      if (result.result === 'cancelled') return;
+      if (result.result === 'refused') setState({ kind: 'reviewSaveRefused', code: result.code });
+      else setState({ kind: 'reviewSaved', name: result.name, downloaded: on.saveReviewAs === null, markdown: true });
+    },
+    [fileName],
+  );
+  /**
+   * A review report opened in place of the review (RR6), by `read`: the
+   * shell's dialog, the report beside the case, or bytes the page read.
+   * Null from `read` is a dialog cancelled. A proposal open is closed by
+   * the core first, so everything is read again as after an edit.
+   */
+  const openReview = useCallback(
+    async (read: (on: Core) => Promise<ReviewOpened | null>, onShown: EditShown): Promise<void> => {
+      let opened: ReviewOpened | null = null;
+      await edit(
+        async (on) => {
+          opened = await read(on);
+          if (opened === null) return { result: 'unchanged' };
+          if (opened.result === 'refused') return { result: 'refused', code: opened.code };
+          return { result: 'shown', revision: opened.revision, proposal: null };
+        },
+        'proposal',
+        null,
+        null,
+        onShown,
+      );
+      const answer = opened as ReviewOpened | null;
+      if (answer?.result === 'opened') {
+        const { findings, marks, proposals, stale, orphaned } = answer;
+        setState({ kind: 'reviewOpened', findings, marks, proposals, stale, orphaned });
+      } else if (answer?.result === 'refused') {
+        setState({ kind: 'reviewOpenRefused', code: answer.code, arguments: answer.arguments });
+      }
+    },
+    [edit],
+  );
+
   /** Restores the copy offered, as one change that Edit ▸ Undo takes back (R5). */
   const restoreRecovery = useCallback(
     (onShown: EditShown) => {
@@ -1217,6 +1311,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     notKeptSaid.current = false;
   }, [opened]);
   const reviewRevision = problems?.reviewRevision ?? 0;
+  const reviewRevisionNow = useRef(reviewRevision);
+  reviewRevisionNow.current = reviewRevision;
+  // Whether the review has changes not saved to a report is the core's
+  // (RR8): read again with each change to the review, which an edit of the
+  // case does not bring.
+  useEffect(() => {
+    const on = coreRef.current;
+    if (!on || reviewRevision === 0) return;
+    const request = latest.current;
+    void on.history().then(
+      (past) => {
+        if (request === latest.current) setHistory(past);
+      },
+      () => undefined,
+    );
+  }, [reviewRevision]);
   useEffect(() => {
     if (!core || !history || fileName === null || recovery !== null) return;
     const { revision, modified } = history;
@@ -1232,7 +1342,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         () => undefined,
       );
     };
-    if (!modified && reviewRevision === 0) {
+    if (!modified && (reviewRevision === 0 || !history.reviewModified)) {
       keep();
       return;
     }
@@ -1376,6 +1486,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
     save,
+    saveReview,
+    saveReviewMarkdown,
+    openReview,
     recovery,
     restoreRecovery,
     discardRecovery,

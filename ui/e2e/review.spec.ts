@@ -159,7 +159,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
   const asking = page.getByRole('alertdialog');
-  await expect(asking).toContainText('This review has 1 findings, which are not saved with the case.');
+  await expect(asking).toContainText('This review has 1 findings, and changes not saved to a review report.');
   // Cancel keeps it all.
   await asking.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('element-review-findings')).toContainText('F1');

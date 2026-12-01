@@ -147,7 +147,7 @@ watched.
   - saving and opening in both shells;
   - the desktop's dialogs and its offer;
   - the bindings.
-- [ ] **G3.** The interface (RR6 to RR10):
+- [x] **G3.** The interface (RR6 to RR10):
   - File ▸ Save Review, Save Review As…, Open Review… and Export Review as
     Markdown…;
   - the questions and the status;

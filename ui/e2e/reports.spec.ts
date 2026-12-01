@@ -1,0 +1,166 @@
+// Review reports (milestone 4, step 4, G3): File ▸ Save Review downloads the
+// review as `<case>.review.json` in the browser (RR7), File ▸ Open Review…
+// brings one back in place of the review, asking first when the review has
+// changes not saved (RR6), the closing question offers Save Review (RR8),
+// and Export Review as Markdown… downloads a readable report (RR10).
+
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const SAMPLE = 'prechecks.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const status = (page: Page) => page.getByTestId('status');
+const unsavedReview = (page: Page) => page.getByTestId('review-modified');
+
+async function opened(page: Page, query = '&lang=en') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+async function select(page: Page, name: RegExp, id: string) {
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+async function file(page: Page, guideline: string, problem: string) {
+  await page.getByTestId('element-review').getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByTestId('finding-problem').fill(problem);
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+async function fileMenu(page: Page, item: string) {
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item }).click();
+}
+
+/** Chooses `item` in the File menu and gives what the browser downloaded. */
+async function downloaded(page: Page, item: string) {
+  const download = page.waitForEvent('download');
+  await fileMenu(page, item);
+  const done = await download;
+  const path = await done.path();
+  return { name: done.suggestedFilename(), text: readFileSync(path, 'utf-8') };
+}
+
+async function openReport(page: Page, text: string) {
+  await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+}
+
+/** How many findings the Review tab counts. */
+async function findingCount(page: Page) {
+  const name = /^Review( \(\d+\))?$/;
+  const tab = page.getByRole('tab', { name }).or(page.getByRole('button', { name })).first();
+  const text = (await tab.textContent()) ?? '';
+  return Number(/\((\d+)\)/.exec(text)?.[1] ?? 0);
+}
+
+const closed = (page: Page) => expect(page.locator('canvas.af-canvas')).toHaveCount(0);
+
+test('Save Review downloads the report beside the case, and the review is saved until it changes', async ({ page }) => {
+  await opened(page);
+  await expect(unsavedReview(page)).toHaveCount(0);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  // The case itself has no changes.
+  await expect(page.getByTestId('modified')).toHaveCount(0);
+
+  const report = await downloaded(page, 'Save Review');
+  expect(report.name).toBe('prechecks.review.json');
+  const json = JSON.parse(report.text);
+  expect(json.format).toBe('assurance-forge-review');
+  expect(json.findings.map((finding: { id: string }) => finding.id)).toEqual(['F1']);
+  await expect(status(page)).toHaveText('Downloaded prechecks.review.json. The browser keeps it with your downloads.');
+  await expect(unsavedReview(page)).toHaveCount(0);
+
+  await file(page, 'CL.2', 'Two claims.');
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+});
+
+test('Open Review… replaces the review, asking first when it has changes not saved', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  const report = await downloaded(page, 'Save Review');
+  await file(page, 'CL.2', 'Two claims.');
+  await expect.poll(() => findingCount(page)).toBe(2);
+
+  await fileMenu(page, 'Open Review…');
+  const asking = page.getByRole('alertdialog');
+  await expect(asking).toContainText('Replace this review?');
+  // Cancel keeps the review as it is.
+  await asking.getByRole('button', { name: 'Cancel' }).click();
+  await expect.poll(() => findingCount(page)).toBe(2);
+
+  await fileMenu(page, 'Open Review…');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('alertdialog').getByTestId('replace-review').click();
+  await (await chooser).setFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report.text) });
+  await expect.poll(() => findingCount(page)).toBe(1);
+  await expect(status(page)).toHaveText('Review opened: 1 findings, 0 passes found clean and 0 proposals.');
+  await expect(unsavedReview(page)).toHaveCount(0);
+});
+
+test('a file that is not a review report is refused, in words, and the review stays', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await openReport(page, '{"format": "something-else", "version": 1}');
+  await expect(status(page)).toHaveText('The review report was not opened. The file is not a review report.');
+  await openReport(page, '{ not json');
+  await expect(status(page)).toHaveText('The review report was not opened. The report is not well formed, at 1:3.');
+  await expect.poll(() => findingCount(page)).toBe(1);
+});
+
+test('closing with a review not saved asks, and Save Review saves it before closing', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await fileMenu(page, 'Close');
+  const asking = page.getByRole('alertdialog');
+  await expect(asking).toContainText('Save the review first?');
+  const download = page.waitForEvent('download');
+  await asking.getByTestId('losing-save').click();
+  expect((await download).suggestedFilename()).toBe('prechecks.review.json');
+  await closed(page);
+
+  // A review saved to a report is not asked about.
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await downloaded(page, 'Save Review');
+  await fileMenu(page, 'Close');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await closed(page);
+});
+
+test('Export Review as Markdown… downloads a readable report by node', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague *wording*.');
+  const markdown = await downloaded(page, 'Export Review as Markdown…');
+  expect(markdown.name).toBe('prechecks.review.md');
+  expect(markdown.text).toContain('# Review of prechecks.sacm.xmi');
+  expect(markdown.text).toMatch(/^## G3/m);
+  expect(markdown.text).toContain('**F1** (open');
+  expect(markdown.text).toContain('Problem: Vague \\*wording\\*.');
+  await expect(status(page)).toHaveText('Downloaded prechecks.review.md.');
+  // Exporting is not saving: the review still has changes not saved.
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+});
+
+test('the review report is worded in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', '曖昧。');
+  await expect(unsavedReview(page)).toHaveText('レビュー未保存');
+  const download = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'ファイル', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'レビューを保存' }).click();
+  expect((await download).suggestedFilename()).toBe('prechecks.review.json');
+  await expect(unsavedReview(page)).toHaveCount(0);
+});
