@@ -1,4 +1,4 @@
-// A node's review packet (milestone 4, step 3; docs/roadmap/milestone-4-packets.md,
+// A node's review packet (milestone 4, step 3; "Review packets" in ARCHITECTURE.md,
 // PK6, PK7): what SCCG says a reviewer of the node is given, as the core
 // built it. Each pass with its question and what has been found in it, each
 // data package with its state and what it holds, the pre-checks, the user's

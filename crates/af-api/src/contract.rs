@@ -1647,7 +1647,7 @@ pub struct GuidelinePass {
 }
 
 /// The review of the open case (milestone 4, step 1;
-/// `docs/roadmap/milestone-4-findings.md`): its findings, in the order they
+/// "Review findings" in `ARCHITECTURE.md`): its findings, in the order they
 /// were filed, each with its state against the case as it is (FI4). Not part
 /// of the file: it has a revision of its own (FI6).
 #[derive(Clone, Debug, PartialEq, Serialize)]

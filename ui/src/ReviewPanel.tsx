@@ -1,4 +1,4 @@
-// The Review tab (FI9 of docs/roadmap/milestone-4-findings.md): every
+// The Review tab (FI9 of "Review findings" in ARCHITECTURE.md): every
 // finding of the case, by node in the argument's order or by guideline; the
 // resolved and the orphaned shown when asked for; the one chosen shown whole
 // beside the list, with what can be done to it. The reviewer's name is set

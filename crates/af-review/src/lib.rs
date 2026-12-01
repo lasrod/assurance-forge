@@ -1,4 +1,4 @@
-//! Review findings (milestone 4, step 1; `docs/roadmap/milestone-4-findings.md`).
+//! Review findings (milestone 4, step 1; "Review findings" in `ARCHITECTURE.md`).
 //!
 //! A [`Finding`] names one node of the case and cites one or more guidelines
 //! of that node's SCCG review profile, all from one pass where the profile

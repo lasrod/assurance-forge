@@ -1,4 +1,4 @@
-// Filing a review finding (FI8 of docs/roadmap/milestone-4-findings.md): the
+// Filing a review finding (FI8 of "Review findings" in ARCHITECTURE.md): the
 // node named at the top, the guidelines of its profile to choose from,
 // grouped by pass where the profile has passes and filtered by typing, the
 // problem and the repair. A guideline chosen offers its published repair
