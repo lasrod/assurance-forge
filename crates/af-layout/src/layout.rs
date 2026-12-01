@@ -1448,12 +1448,15 @@ fn straight_path(from: &DiagramNode, aim: Point) -> Vec<Point> {
 /// enters a side, a challenge any side. Each port has a cost, so the router
 /// takes the usual one unless it is blocked or much longer. A line that
 /// enters the top of a node another line already enters there is moved
-/// aside, so the two arrowheads stay apart.
+/// aside, and a context line into a node another context line already
+/// enters is moved up or down its side (SP10), so the two arrowheads stay
+/// apart. `used` counts, for each node, the lines into the left and the
+/// right of its top, and the context lines into its sides.
 fn ports(
     kind: EdgeKind,
     from: &DiagramNode,
     to: &DiagramNode,
-    tops: &mut HashMap<String, [usize; 2]>,
+    used: &mut HashMap<String, [usize; 3]>,
 ) -> (Vec<Port>, Vec<Port>) {
     let port = |node: &DiagramNode, out: Dir, offset: f32, cost: f32| {
         route::port(&node.shape, node.bounds, out, offset, cost)
@@ -1468,7 +1471,7 @@ fn ports(
         EdgeKind::SupportedBy | EdgeKind::Neutral => {
             // Beside the middle of the top, on the side the line comes from.
             let right = from.shape.rect.centre().x >= to.shape.rect.centre().x;
-            let used = tops.entry(to.id.clone()).or_insert([0, 0]);
+            let used = used.entry(to.id.clone()).or_insert([0; 3]);
             let n = used[usize::from(right)];
             used[usize::from(right)] += 1;
             // Seven points on each side, the first three as before, so that
@@ -1485,7 +1488,16 @@ fn ports(
         EdgeKind::InContextOf => {
             let mut starts = sides(from, 0.0).to_vec();
             starts.push(port(from, Dir::Down, 0.0, 60.0));
-            let mut ends = sides(to, 0.0).to_vec();
+            // The first at the middle of a side, as ever; a context of
+            // several nodes takes the next lines above and below it.
+            let used = used.entry(to.id.clone()).or_insert([0; 3]);
+            let n = used[2];
+            used[2] += 1;
+            let offset = [0.0, -0.25, 0.25, -0.4, 0.4][n % 5] * to.shape.rect.height;
+            let mut ends = vec![
+                port(to, Dir::Left, offset, 0.0),
+                port(to, Dir::Right, offset, 0.0),
+            ];
             ends.extend([port(to, Dir::Up, 0.0, 40.0), port(to, Dir::Down, 0.0, 40.0)]);
             (starts, ends)
         }
@@ -1560,7 +1572,7 @@ fn paths(
             .collect()
     };
     let mut runs: Vec<Run> = Vec::new();
-    let mut tops: HashMap<String, [usize; 2]> = HashMap::new();
+    let mut tops: HashMap<String, [usize; 3]> = HashMap::new();
     // A challenge of a relationship needs that relationship's line first.
     // Challenges that point at each other in a ring never get one, and the
     // last pass draws them at the node the other leaves.

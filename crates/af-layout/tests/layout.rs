@@ -1563,3 +1563,64 @@ fn a_name_that_repeats_the_identifier_is_drawn_once() {
         vec![TextRole::Identifier, TextRole::Name, TextRole::Statement]
     );
 }
+
+/// `review-packets.sacm.xmi` with C2 also context of G7: a context of three
+/// goals in one row, the case trying the review packets showed (SP10).
+fn three_goal_context() -> View {
+    let text = String::from_utf8(testdata("sacm/review-packets.sacm.xmi")).unwrap_or_default();
+    let anchor = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="C2" target="G3"><name content="X5" /></argumentElement>"#;
+    assert!(text.contains(anchor), "setup: the sample changed");
+    let text = text.replace(
+        anchor,
+        &format!(
+            r#"{anchor}<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X6" source="C2" target="G7"><name content="X6" /></argumentElement>"#
+        ),
+    );
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => view(output.document(), "en"),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn sp10_context_lines_into_one_node_enter_apart_and_through_no_node() {
+    // C2 is context of G2 (which places it), G3 and G7, all in one row: the
+    // lines from G3 and G7 both come into its right side.
+    let diagram = engine().layout(&three_goal_context());
+    let report = af_layout::check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let tips: Vec<Point> = diagram
+        .edges
+        .iter()
+        .filter(|edge| edge.to == "C2")
+        .map(|edge| edge.head[0])
+        .collect();
+    assert_eq!(tips.len(), 3);
+    for (i, a) in tips.iter().enumerate() {
+        for b in &tips[i + 1..] {
+            assert!((a.x - b.x).hypot(a.y - b.y) > 12.0, "{a:?} and {b:?}");
+        }
+    }
+}
+
+#[test]
+fn one_context_line_into_a_node_still_enters_the_middle_of_its_side() {
+    // C2 under G2 and G3, as the sample has it: G3's line enters the middle
+    // of C2's right side, as before SP10.
+    let diagram = engine().layout(&sample_view("review-packets.sacm.xmi", "en"));
+    let c2 = node(&diagram, "C2");
+    let line = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G3" && edge.to == "C2")
+        .unwrap_or_else(|| panic!("no line from G3"));
+    let middle = c2.shape.rect.y + c2.shape.rect.height / 2.0;
+    assert!(
+        (line.head[0].y - middle).abs() < 0.5,
+        "{:?} {middle}",
+        line.head
+    );
+}

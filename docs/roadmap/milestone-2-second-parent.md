@@ -73,7 +73,7 @@ review packets showed it missing.
 | SP7 | After a connection the new parent stays where it was on screen, and the node connected is selected | As M5: the user was looking at the place they chose |
 | SP8 | The Argument Navigator lists a node under each of its parents. The row under the parent the diagram places it by (its first) is the node, with what is under it. Each other row is a **reference**: a leaf, marked in words and by a sign as the same node shown elsewhere. Selecting a reference selects the node; a node selected on the canvas marks its own row, and opens the branches above it | Decided by the user: under each parent. A reference is a leaf so a shared branch is not listed twice, and a large case's tree stays its size |
 | SP9 | Removing one of the lines is W37, as now; the node stays under its other parent. Removing the node removes every line it has (W18) | Already built: nothing new to decide |
-| SP10 | The line to a second parent is drawn without passing through a node, measured by `af_layout::check` on the gallery and on a case with a context of three goals | Trying the review packets sample showed the line of a third goal to a shared context running back over the second goal |
+| SP10 | The line to a second parent is drawn without passing through a node, measured by `af_layout::check` on the gallery and on a case with a context of three goals. Measured, it passed through none: it ran above the row, crossing the line into the goal between, which no route there avoids. What was wrong was its end: it entered the context's side where the line from the goal between did, one arrowhead on the other. A context line into a node another context line already enters now enters a quarter of its height above the middle, then below, then further out; the first still enters the middle | Trying the review packets sample showed the line of a third goal to a shared context running back over the second goal |
 
 ## Settled in building
 
@@ -98,5 +98,5 @@ review packets showed it missing.
 - [x] **G2.** The contract, both shells, and the connection from the menu in
       both languages, with browser tests.
 - [x] **G3.** The navigator's reference rows, with unit and browser tests.
-- [ ] **G4.** The line to a second parent (SP10), with the gallery's report
+- [x] **G4.** The line to a second parent (SP10), with the gallery's report
       before and after.
