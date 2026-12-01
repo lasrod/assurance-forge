@@ -480,7 +480,7 @@ name of its role, V10 to V12; none for a node with no role) and `text`.
 | V27 | `EVIDENCE_PATH` | The nodes on the `SupportedBy` paths from the node down to Solutions, as V16 walks them, in the argument's order, the node itself left out; and the Solutions reached | Proposed (PK2) | "The elements on the path from the selected claim down to its evidence … in order from the claim" |
 | V28 | `PROJECT_GLOSSARY` | Each term of the glossary that a text of the packet's elements uses (L1 to L4), as `term` (its value) and `definition` | Proposed (PK2) | "Each project term used in the reviewed elements, with its definition" |
 | V29 | `CHANGE_HISTORY` | `prior_findings`: the review's findings on the packet's elements; `proposal_history`: its proposals whose commands name one of them, with their status and commands. `review_comments` and `baseline` have no carrier | Proposed (PK2) | `field_meanings`; a person's remark is a finding here (FI1) |
-| V30 | `USER_REVIEW_INTENT` | What the user typed, sent only when given: no profile of 0.11.0 names this package | Proposed (PK2) | The catalogue publishes the package; its profiles do not use it |
+| V30 | `USER_REVIEW_INTENT` | What the user typed, sent only when given, after the profile's packages and as optional: no profile of 0.11.0 names this package | Proposed (PK2) | The catalogue publishes the package; its profiles do not use it |
 | V31 | `EVIDENCE_BASIS`, `STANDARD_LINKS` | No carrier: `not_implemented` | Proposed (PK2) | No SACM element of the case is decided for either |
 
 ### The rules decided in #493
