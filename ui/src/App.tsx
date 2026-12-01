@@ -3,7 +3,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, PacketResult, Problem, Removal, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
@@ -320,21 +320,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
+  // A finding open in a pass marked as having found nothing takes the mark
+  // away (PK7), however it came to be open there: said in the status, from
+  // what the core says it took away.
+  const sayUnmarked = (result: ReviewResult, profile: string | null = null) => {
+    if (result.result !== 'done') return;
+    const [taken] = result.unmarked;
+    if (!taken) return;
+    const mark = review?.marks.find((each) => each.node.id === taken.node && each.pass === taken.pass);
+    const name = mark ? elementName(mark.node, language) : taken.node;
+    const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
+    doc.say({ kind: 'markTaken', node: name, pass: passName(of, taken.pass) });
+  };
   const fileFinding = async (ids: string[], problem: string, repair: string): Promise<string | null> => {
     if (!filing) return null;
     const fix = repair.trim() === '' ? null : repair;
     const editing = filing.edit;
-    // A finding filed in a pass marked as having found nothing takes the
-    // mark away (PK7): said in the status.
-    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
-    const passes = catalogue?.profiles.find((each) => each.id === filing.profile)?.passes ?? [];
-    const pass = passes.length === 0 ? null : (passes.find((each) => each.guidelineIds.includes(ids[0] ?? ''))?.id ?? null);
-    const marked = !editing && (review?.marks ?? []).some((mark) => mark.node.id === filing.node && mark.pass === pass);
     const result = await doc.changeReview((on) =>
       editing ? on.editFinding(editing, ids, problem, fix, Date.now()) : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
     );
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
-    if (marked) doc.say({ kind: 'markTaken', node: filing.name, pass: passName(filing.profile, pass) });
+    sayUnmarked(result, filing.profile);
     setFiling(null);
     return null;
   };
@@ -367,7 +373,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
     const result = await doc.changeReview(run);
-    return result.result === 'refused' ? reviewRefusal(result.code, result.arguments, t) : null;
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    sayUnmarked(result);
+    return null;
   };
   const reviewActions: ReviewActions = {
     edit: (finding) => {
@@ -2054,7 +2062,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <PacketDialog
             key={packetFor.node}
             packetFor={packetFor}
-            version={`${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}`}
+            // Built again when the case, the review or the language changes.
+            version={`${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`}
             t={t}
             fetch={fetchPacket}
             openFindings={(review?.findings ?? []).filter((finding) => finding.node.id === packetFor.node && finding.status.status === 'open')}
