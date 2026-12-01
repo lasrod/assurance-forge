@@ -93,6 +93,13 @@ struct Open {
     /// The review of this case: its findings and proposals, not part of
     /// the file (FI6).
     review: af_review::Review,
+    /// The review's revision when it was last saved to a report or opened
+    /// from one (RR8): it has changes not saved while it is at another.
+    review_saved: u32,
+    /// Whether the review held nothing then: one that holds nothing now,
+    /// such as one with a proposal started and not changed (PP11), has
+    /// nothing to lose.
+    review_saved_empty: bool,
     /// The proposal open, whose session is `session` while it is: the
     /// case's session waits here (PP3). Every query and edit then answers
     /// for the case as the proposal leaves it; only saving, the recovery
@@ -107,6 +114,14 @@ struct Proposed {
 }
 
 impl Open {
+    /// Whether the review has changes not saved to a report (RR8): it is
+    /// not at its saved revision, and it holds something that would be
+    /// lost, or held something when saved.
+    fn review_modified(&self) -> bool {
+        self.review.revision() != self.review_saved
+            && !(self.review.is_empty() && self.review_saved_empty)
+    }
+
     /// The case's session, whether or not a proposal is shown.
     fn case(&self) -> &Session {
         self.proposed
@@ -228,6 +243,8 @@ impl Core {
             written: None,
             read,
             problems: Some(problems),
+            review_saved: review.revision(),
+            review_saved_empty: review.is_empty(),
             review,
             proposed: None,
         });
@@ -1205,6 +1222,156 @@ impl Core {
             can_redo: open.session.can_redo().is_some(),
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
+            review_modified: open.review_modified(),
+        }
+    }
+
+    /// The review as a report (RR1), saved with the case's file `file` at
+    /// `saved_at` (milliseconds since 1970, by the shell's clock). The open
+    /// proposal is written as it stands. Nothing is marked saved.
+    pub fn write_review(&self, file: &str, saved_at: f64) -> contract::ReviewWrite {
+        let Some(open) = self.open.as_ref() else {
+            return contract::ReviewWrite::Refused {
+                code: SAVE_NOTHING_OPEN.to_owned(),
+            };
+        };
+        let version = af_sccg::built_in()
+            .map(|catalogue| catalogue.sccg_version.clone())
+            .unwrap_or_default();
+        let case = open.case().document();
+        let bytes = af_review::report::write(&open.review, case, file, &version, saved_at);
+        // Read back before it is given out, as the case's write is (S1): a
+        // report that would not open again is never marked saved.
+        let reads = af_sccg::built_in().is_ok_and(|catalogue| {
+            let view = af_gsn::view::view(case, &self.language);
+            af_review::report::read(
+                &bytes,
+                af_review::Case {
+                    document: case,
+                    view: &view,
+                    catalogue,
+                },
+            )
+            .is_ok()
+        });
+        match String::from_utf8(bytes) {
+            Ok(json) if reads => contract::ReviewWrite::Written {
+                review_revision: open.review.revision(),
+                json,
+            },
+            _ => contract::ReviewWrite::Refused {
+                code: REVIEW_NOT_WRITTEN.to_owned(),
+            },
+        }
+    }
+
+    /// The review's revision, which goes up with every change to it; `None`
+    /// when nothing is open.
+    pub fn review_revision(&self) -> Option<u32> {
+        self.open.as_ref().map(|open| open.review.revision())
+    }
+
+    /// The shell has saved what [`Core::write_review`] gave at
+    /// `review_revision`: the review is saved, until it changes (RR8).
+    /// `false`, and nothing marked, when it has changed since.
+    pub fn mark_review_saved(&mut self, review_revision: u32) -> bool {
+        match self.open.as_mut() {
+            Some(open) if open.review.revision() == review_revision => {
+                open.review_saved = review_revision;
+                open.review_saved_empty = open.review.is_empty();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Replaces the review by the one the report `bytes` holds, checked
+    /// against the case (RR3, RR4, RR6), at `at`. A proposal open is closed
+    /// first; when it cannot be, nothing changes (`AF-REPORT-008`). The
+    /// review is then saved: it is the report's.
+    pub fn open_review(&mut self, bytes: &[u8], at: f64) -> contract::ReviewOpened {
+        let refused = |code: &str, arguments: Vec<String>| contract::ReviewOpened::Refused {
+            code: code.to_owned(),
+            arguments,
+        };
+        let Some(open) = self.open.as_ref() else {
+            return refused(NOTHING_OPEN, Vec::new());
+        };
+        let Ok(catalogue) = af_sccg::built_in() else {
+            return refused(REVIEW_UNAVAILABLE, Vec::new());
+        };
+        // Read first, against the case: a report that does not read leaves
+        // the review, and any proposal open, as they are.
+        let read = {
+            let case = open.case().document();
+            let view = af_gsn::view::view(case, &self.language);
+            af_review::report::read(
+                bytes,
+                af_review::Case {
+                    document: case,
+                    view: &view,
+                    catalogue,
+                },
+            )
+        };
+        let kept = match read {
+            Ok(kept) => kept,
+            Err(refusal) => return refused(refusal.code, refusal.arguments),
+        };
+        if open.proposed.is_some() {
+            if !self.closed(at) {
+                return refused(REVIEW_NOT_REPLACED, Vec::new());
+            }
+            self.show(None);
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN, Vec::new());
+        };
+        let document = open.session.document().clone();
+        open.review.replace(kept, &document);
+        open.review_saved = open.review.revision();
+        open.review_saved_empty = open.review.is_empty();
+        open.problems = None;
+        let case = af_review::Case {
+            document: &document,
+            view: &open.view,
+            catalogue,
+        };
+        let review = &open.review;
+        let (mut stale, mut orphaned) = (0, 0);
+        let states = review
+            .findings()
+            .iter()
+            .map(|finding| review.state(case, finding))
+            .chain(
+                review
+                    .marks()
+                    .iter()
+                    .map(|mark| review.mark_state(case, mark)),
+            );
+        for state in states {
+            match state {
+                af_review::State::Stale(_) => stale += 1,
+                af_review::State::Orphaned => orphaned += 1,
+                af_review::State::Current => {}
+            }
+        }
+        stale += review
+            .proposals()
+            .iter()
+            .filter(|proposal| {
+                proposal.status == af_review::ProposalStatus::Open
+                    && review.proposal_state(proposal, &document) == af_review::ProposalState::Stale
+            })
+            .count();
+        contract::ReviewOpened::Opened {
+            revision: self.revision,
+            review_revision: review.revision(),
+            findings: count(review.findings().len()),
+            marks: count(review.marks().len()),
+            proposals: count(review.proposals().len()),
+            stale: count(stale),
+            orphaned: count(orphaned),
         }
     }
 
@@ -1256,9 +1423,10 @@ impl Core {
                 code: RECOVER_NOTHING_OPEN.to_owned(),
             };
         };
-        // Kept while the document has changes that are not saved, or the
-        // review has findings, which nothing else keeps (FI12).
-        if !open.case().is_modified() && open.review.is_empty() {
+        // Kept while the document or the review has changes that are not
+        // saved (RR8): a review saved to a report is kept there.
+        // A review that holds nothing has nothing a copy could give back.
+        if !open.case().is_modified() && (!open.review_modified() || open.review.is_empty()) {
             return RecoveryCopy::Remove {
                 revision: self.revision,
             };
@@ -2401,6 +2569,13 @@ fn not_made(error: &sacm::edit::BatchError) -> EditResult {
 
 /// AF-SAVE-001: nothing is open to save.
 const SAVE_NOTHING_OPEN: &str = "AF-SAVE-001";
+/// A review report is not opened: a proposal is open and cannot be closed
+/// (RR6).
+const REVIEW_NOT_REPLACED: &str = "AF-REPORT-008";
+/// The review changed while it was being saved: nothing was marked saved.
+pub const REVIEW_CHANGED_MEANWHILE: &str = "AF-REPORT-009";
+/// The report written did not read back: nothing was written (S1).
+const REVIEW_NOT_WRITTEN: &str = "AF-REPORT-010";
 /// AF-SAVE-002: libSACM refused to write the document.
 const SAVE_NOT_WRITTEN: &str = "AF-SAVE-002";
 /// AF-SAVE-003: what was written does not read back as the document.

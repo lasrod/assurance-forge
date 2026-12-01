@@ -49,7 +49,9 @@ test('a case opened is saved; a change marks the title and the status bar, and F
   await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
   // The browser downloads: it has Save and no Save As….
   const menu = await fileMenu(page);
-  await expect(menu.getByRole('menuitem', { name: /^Save/ })).toHaveText([/^Save/]);
+  // In the browser, Save alone for the case: no Save As…, and Save Review is the review's.
+  await expect(menu.getByRole('menuitem', { name: 'Save', exact: true })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Save As…' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   await change(page);
@@ -57,7 +59,7 @@ test('a case opened is saved; a change marks the title and the status bar, and F
   await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
 
   const file = await downloaded(page, async () => {
-    await (await fileMenu(page)).getByRole('menuitem', { name: 'Save' }).click();
+    await (await fileMenu(page)).getByRole('menuitem', { name: 'Save', exact: true }).click();
   });
   expect(file.name).toBe(SAMPLE);
   // The goal added is in what was saved, with its identifier.
@@ -156,6 +158,6 @@ test('a case with no changes closes without asking', async ({ page }) => {
 test('File ▸ Save and the question are in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   await page.getByRole('menuitem', { name: 'ファイル', exact: true }).click();
-  await expect(page.getByRole('menu', { name: 'ファイル' }).getByRole('menuitem', { name: '保存' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'ファイル' }).getByRole('menuitem', { name: '保存', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 });

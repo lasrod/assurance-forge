@@ -120,6 +120,9 @@ watched.
 | AF-REPORT-006 | A proposal command this version does not know |
 | AF-REPORT-007 | A finding or mark of a pass its node's profile does not have |
 | AF-REPORT-008 | The review cannot be replaced: a proposal is open and cannot be closed |
+| AF-REPORT-009 | The review, or the case, changed while the review was being saved: nothing was saved |
+| AF-REPORT-010 | The report written did not read back: nothing was written (as S1 for the case) |
+| AF-REPORT-011 | The file could not be read (said by the interface for a file the shell could not read) |
 
 ## The pieces
 
@@ -133,19 +136,19 @@ watched.
 
 ## The goals
 
-- [ ] **G1.** `af-review` (RR1 to RR5):
+- [x] **G1.** `af-review` (RR1 to RR5):
   - the report written and read;
   - the fixture of its format and of every command's shape;
   - every refusal made to fire and made not to;
   - findings, marks and proposals current, stale and orphaned against a
     changed case.
-- [ ] **G2.** The core and the shells (RR6 to RR9):
+- [x] **G2.** The core and the shells (RR6 to RR9):
   - the review's saved state, and the closing question's, the recovery
     copy's and the status's rules;
   - saving and opening in both shells;
   - the desktop's dialogs and its offer;
   - the bindings.
-- [ ] **G3.** The interface (RR6 to RR10):
+- [x] **G3.** The interface (RR6 to RR10):
   - File ▸ Save Review, Save Review As…, Open Review… and Export Review as
     Markdown…;
   - the questions and the status;

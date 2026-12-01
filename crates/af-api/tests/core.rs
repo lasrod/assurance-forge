@@ -512,6 +512,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             can_redo: false,
             modified: false,
             proposal: None,
+            review_modified: false,
         }
     );
 
@@ -581,6 +582,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             can_redo: false,
             modified: true,
             proposal: None,
+            review_modified: false,
         }
     );
 

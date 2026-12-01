@@ -944,7 +944,16 @@ modified: boolean,
 /**
  * The proposal open, whose case is shown; null when the case is.
  */
-proposal: string | null, };
+proposal: string | null, 
+/**
+ * The review has changes not saved to a report: it is not at the
+ * revision it was opened from or last saved to a report at (RR8).
+ */
+reviewModified: boolean, };
+
+export type ReviewWrite = { "result": "written", reviewRevision: number, json: string, } | { "result": "refused", code: string, };
+
+export type ReviewOpened = { "result": "opened", revision: number, reviewRevision: number, findings: number, marks: number, proposals: number, stale: number, orphaned: number, } | { "result": "refused", code: string, arguments: Array<string>, };
 
 export type WriteResult = { "result": "written", revision: number, xmi: string, } | { "result": "refused", code: string, };
 
@@ -1118,7 +1127,12 @@ pass: string | null, by: string | null, at: number, sccgVersion: string,
 /**
  * Stale when its node has changed since it was marked, as a finding is.
  */
-state: FindingState, };
+state: FindingState, 
+/**
+ * The SCCG profile of its node's role, whose passes `pass` is of; null
+ * for a node no longer in the case.
+ */
+profile: string | null, };
 
 export type Unmarked = { 
 /**
@@ -1223,7 +1237,7 @@ elements: Array<ProblemElement>,
  */
 created: Array<string>, };
 
-export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
+export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number | null, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
 
 export type ProposalState = "current" | "stale";
 

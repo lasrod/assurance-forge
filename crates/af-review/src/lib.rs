@@ -27,6 +27,7 @@ use std::collections::BTreeSet;
 
 pub mod packet;
 pub mod proposal;
+pub mod report;
 pub use packet::{
     ANOTHER_VERSION, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS, NOT_THE_PACKETS_NODE,
     Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult, SEVERAL, Sources,
@@ -470,6 +471,15 @@ impl Review {
         self.findings = kept.findings;
         self.marks = kept.marks;
         self.revision += 1;
+    }
+
+    /// Takes the review a report holds in place of this one (RR6): as
+    /// [`Review::restore`], but the next ids follow the report's, not this
+    /// review's.
+    pub fn replace(&mut self, kept: Review, case: &Document) {
+        self.last = 0;
+        self.last_proposal = 0;
+        self.restore(kept, case);
     }
 
     /// Files a finding on `node` (FI3): checked against the catalogue and

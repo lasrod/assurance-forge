@@ -168,7 +168,7 @@ test('the closing question and the recovery copy count marks', async ({ page, co
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
   const asking = page.getByRole('alertdialog');
-  await expect(asking).toContainText('This review has 1 passes marked as having found nothing, which are not saved with the case.');
+  await expect(asking).toContainText('This review has 1 passes marked as having found nothing, and changes not saved to a review report.');
   await asking.getByRole('button', { name: 'Cancel' }).click();
   // A crash instead: the copy offers the mark back.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);

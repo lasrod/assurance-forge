@@ -10,9 +10,10 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * on without; Cancel does neither.
  */
 /**
- * Asks before the review's findings are lost (FI11): they are not saved with
- * the case, and closing the file, opening another or quitting drops them.
- * Cancel keeps everything as it is.
+ * Asks before the review's changes not saved to a report are lost (RR8, as
+ * FI11 and PP11 asked before): closing the file, opening another or
+ * quitting drops them. Save Review saves them first and goes on only if
+ * it was saved; Close goes on without; Cancel keeps everything as it is.
  */
 export function LosingDialog({
   findings,
@@ -22,6 +23,7 @@ export function LosingDialog({
   t,
   onCancel,
   onClose,
+  onSave,
 }: {
   findings: number;
   /** And its proposals (PP11). */
@@ -32,6 +34,7 @@ export function LosingDialog({
   t: T;
   onCancel: () => void;
   onClose: () => void;
+  onSave: () => void;
 }) {
   return (
     <Dialog
@@ -46,6 +49,9 @@ export function LosingDialog({
           <Button onClick={close}>{t('cancel')}</Button>
           <Button variant="danger" data-testid="losing-close" onClick={onClose}>
             {t('losingClose')}
+          </Button>
+          <Button variant="primary" data-testid="losing-save" onClick={onSave}>
+            {t('losingSave')}
           </Button>
         </>
       )}
@@ -99,6 +105,56 @@ export function UnsavedDialog({
       )}
     >
       <p>{t('unsavedIntro')}</p>
+    </Dialog>
+  );
+}
+
+/**
+ * Asks before a review report replaces a review with changes not saved to
+ * a report (RR6).
+ */
+export function ReplaceReviewDialog({ open, t, onCancel, onReplace }: { open: boolean; t: T; onCancel: () => void; onReplace: () => void }) {
+  return (
+    <Dialog
+      role="alertdialog"
+      title={t('replaceReviewTitle')}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant="danger" data-testid="replace-review" onClick={onReplace}>
+            {t('replaceReview')}
+          </Button>
+        </>
+      )}
+    >
+      <p>{t('replaceReviewText')}</p>
+    </Dialog>
+  );
+}
+
+/** Offers the review report beside a case the desktop opens (RR9). */
+export function BesideReviewDialog({ name, t, onNot, onOpen }: { name: string; t: T; onNot: () => void; onOpen: () => void }) {
+  return (
+    <Dialog
+      title={t('besideTitle')}
+      open
+      onOpenChange={(next) => {
+        if (!next) onNot();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('besideNot')}</Button>
+          <Button variant="primary" data-testid="beside-open" onClick={onOpen}>
+            {t('besideOpen')}
+          </Button>
+        </>
+      )}
+    >
+      <p>{t('besideText', { name })}</p>
     </Dialog>
   );
 }

@@ -769,6 +769,27 @@ impl WasmCore {
         self.core.mark_saved(revision)
     }
 
+    /// `ReviewWrite` as JSON: the review as a report, saved with the case
+    /// file `file` at `saved_at` (RR1). Nothing is marked saved.
+    #[wasm_bindgen(js_name = writeReview)]
+    pub fn write_review(&self, file: &str, saved_at: f64) -> Result<String, JsError> {
+        json(&self.core.write_review(file, saved_at))
+    }
+
+    /// The page has saved (downloaded) what `writeReview` gave at
+    /// `review_revision`. `false` when the review has changed since.
+    #[wasm_bindgen(js_name = markReviewSaved)]
+    pub fn mark_review_saved(&mut self, review_revision: u32) -> bool {
+        self.core.mark_review_saved(review_revision)
+    }
+
+    /// `ReviewOpened` as JSON: the report `bytes` in place of the review
+    /// (RR6), at `at`.
+    #[wasm_bindgen(js_name = openReview)]
+    pub fn open_review(&mut self, bytes: &[u8], at: f64) -> Result<String, JsError> {
+        json(&self.core.open_review(bytes, at))
+    }
+
     /// `Problems` as JSON: the problem list at the revision, or `None` when
     /// nothing is open.
     pub fn problems(&mut self) -> Result<Option<String>, JsError> {

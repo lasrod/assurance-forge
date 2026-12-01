@@ -1,0 +1,218 @@
+[
+  {
+    "command": "add",
+    "created": [
+      "new0"
+    ],
+    "kind": "Goal",
+    "package": null,
+    "parent": "G1"
+  },
+  {
+    "command": "setText",
+    "created": [
+      "new1"
+    ],
+    "element": "G1",
+    "field": "Statement",
+    "language": "en",
+    "text": "Safe."
+  },
+  {
+    "command": "remove",
+    "created": [
+      "new2"
+    ],
+    "element": "G2"
+  },
+  {
+    "command": "move",
+    "created": [
+      "new3"
+    ],
+    "element": "G2",
+    "to": null
+  },
+  {
+    "command": "connect",
+    "created": [
+      "new4"
+    ],
+    "element": "Sn1",
+    "to": "G1"
+  },
+  {
+    "command": "moveToLine",
+    "created": [
+      "new5"
+    ],
+    "element": "CG1",
+    "from": "G1",
+    "relationship": "I1",
+    "to": "G2"
+  },
+  {
+    "command": "setUndeveloped",
+    "created": [
+      "new6"
+    ],
+    "element": "G2",
+    "undeveloped": true
+  },
+  {
+    "command": "repairJoin",
+    "created": [
+      "new7"
+    ],
+    "element": "A1",
+    "relationship": "I2"
+  },
+  {
+    "command": "addTermContext",
+    "created": [
+      "new8"
+    ],
+    "node": "G1",
+    "term": "t1"
+  },
+  {
+    "at": "I1",
+    "command": "challenge",
+    "created": [
+      "new9"
+    ],
+    "kind": "Goal",
+    "line": [
+      "G1",
+      "G2"
+    ]
+  },
+  {
+    "command": "addAcp",
+    "created": [
+      "new10"
+    ],
+    "from": "G1",
+    "kind": "Argument",
+    "packageName": "ACP1",
+    "relationship": "I1",
+    "to": "G2"
+  },
+  {
+    "claim": "G9",
+    "command": "linkAcp",
+    "created": [
+      "new11"
+    ],
+    "from": "G1",
+    "relationship": "I1",
+    "to": "G2"
+  },
+  {
+    "claim": "G9",
+    "command": "removeAcp",
+    "created": [
+      "new12"
+    ],
+    "relationship": "I1",
+    "withArgument": false
+  },
+  {
+    "command": "removeLine",
+    "created": [
+      "new13"
+    ],
+    "from": "G1",
+    "relationship": "I1",
+    "to": "G2"
+  },
+  {
+    "command": "renumber",
+    "created": [
+      "new14"
+    ],
+    "elements": [
+      "G2",
+      "G3"
+    ]
+  },
+  {
+    "command": "foldStrategy",
+    "created": [
+      "new15"
+    ],
+    "element": "S1"
+  },
+  {
+    "command": "addTerm",
+    "created": [
+      "new16"
+    ],
+    "name": "Brake",
+    "newPackageName": "Terms",
+    "package": null,
+    "text": "brake"
+  },
+  {
+    "command": "setTermText",
+    "created": [
+      "new17"
+    ],
+    "element": "t1",
+    "field": "Definition",
+    "language": "en",
+    "text": "Stops it."
+  },
+  {
+    "categories": [
+      "c1"
+    ],
+    "command": "setTermCategories",
+    "created": [
+      "new18"
+    ],
+    "element": "t1"
+  },
+  {
+    "command": "removeTerm",
+    "created": [
+      "new19"
+    ],
+    "element": "t1"
+  },
+  {
+    "command": "addCategory",
+    "created": [
+      "new20"
+    ],
+    "name": "Parts",
+    "newPackageName": "Terms",
+    "package": null
+  },
+  {
+    "command": "setCategoryName",
+    "created": [
+      "new21"
+    ],
+    "element": "c1",
+    "name": "Bits"
+  },
+  {
+    "command": "removeCategory",
+    "created": [
+      "new22"
+    ],
+    "element": "c1"
+  },
+  {
+    "command": "setEvidenceLocation",
+    "created": [
+      "new23"
+    ],
+    "evidence": "Sn1",
+    "language": "en",
+    "newPackageName": "Artifacts",
+    "resource": null,
+    "text": "r.pdf"
+  }
+]

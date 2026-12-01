@@ -40,7 +40,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use af_api::Core;
 use af_api::contract::{
     EditResult, FoundRecovery, KeepResult, OpenResult, OpenedFile as Opened, RecoveryCopy,
-    SaveResult, WriteResult,
+    ReviewOpened, ReviewWrite, SaveResult, WriteResult,
 };
 use af_layout::{FaceName, Fonts, Style};
 use serde::Deserialize;
@@ -278,6 +278,9 @@ pub struct Desktop {
     ended: bool,
     /// The user chose to close the window when the page asked (`quit`).
     quit_chosen: bool,
+    /// The review report the review was opened from or last saved to, which
+    /// Save Review writes (RR7); `None` until there is one.
+    review_file: Option<PathBuf>,
 }
 
 impl Desktop {
@@ -326,6 +329,7 @@ impl Desktop {
             save_as_only: false,
             ended: false,
             quit_chosen: false,
+            review_file: None,
         };
         desktop.look_for_recovery();
         (desktop, line)
@@ -461,7 +465,7 @@ impl Desktop {
     /// about (it had stopped, so the second close was not held) leaves the
     /// copy, as a crash does. No copy is kept after.
     pub fn end(&mut self) {
-        if self.quit_chosen || (!self.is_modified() && !self.core.has_findings()) {
+        if self.quit_chosen || (!self.is_modified() && !self.is_review_modified()) {
             self.give_up_recovery();
         }
         self.ended = true;
@@ -493,6 +497,7 @@ impl Desktop {
         self.give_up_recovery();
         let result = self.core.open(bytes);
         self.recent.record(path, &result, recent::now());
+        self.review_file = None;
         self.file = matches!(result, OpenResult::Opened { .. }).then(|| FileOnDisk {
             path: path.to_owned(),
             content: digest(bytes),
@@ -509,6 +514,7 @@ impl Desktop {
     pub fn open_unplaced(&mut self, bytes: &[u8]) -> OpenResult {
         self.give_up_recovery();
         self.file = None;
+        self.review_file = None;
         self.core.open(bytes)
     }
 
@@ -516,6 +522,7 @@ impl Desktop {
     pub fn close(&mut self) {
         self.give_up_recovery();
         self.file = None;
+        self.review_file = None;
         self.core.close();
     }
 
@@ -531,6 +538,88 @@ impl Desktop {
     /// Whether the open document has changes that are not saved.
     pub fn is_modified(&self) -> bool {
         self.core.history().modified
+    }
+
+    /// Whether the review has changes not saved to a report (RR8).
+    pub fn is_review_modified(&self) -> bool {
+        self.core.history().review_modified
+    }
+
+    /// Where Save Review writes: the report the review was opened from or
+    /// last saved to; `None` when Save Review is Save Review As… (RR7).
+    pub fn review_path(&self) -> Option<&Path> {
+        self.review_file.as_deref()
+    }
+
+    /// The report of the open case beside it, `<case>.review.<extension>`
+    /// (RR7, RR9, RR10); `None` for a case with no path.
+    pub fn beside(&self, extension: &str) -> Option<PathBuf> {
+        self.file.as_ref().map(|file| {
+            file.path
+                .with_file_name(review_name(&file_name(&file.path), extension))
+        })
+    }
+
+    /// Saves the review as a report to `path`, whole or not at all (RR7),
+    /// at `saved_at` (milliseconds since 1970), as it was at `review_revision`
+    /// with the case at `revision` when the page asked: a review that has
+    /// changed since, or another case opened meanwhile, is not saved
+    /// (AF-REPORT-009). The report saved to is the one Save Review writes
+    /// from then on. With the case unchanged too, its copy goes (R3, RR8).
+    pub fn save_review_to(
+        &mut self,
+        path: &Path,
+        revision: u32,
+        review_revision: u32,
+        saved_at: f64,
+    ) -> SaveResult {
+        let history = self.core.history();
+        if history.revision != revision || self.core.review_revision() != Some(review_revision) {
+            return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
+        }
+        let case = self
+            .file
+            .as_ref()
+            .map(|file| file_name(&file.path))
+            .unwrap_or_default();
+        let (review_revision, json) = match self.core.write_review(&case, saved_at) {
+            ReviewWrite::Written {
+                review_revision,
+                json,
+            } => (review_revision, json),
+            ReviewWrite::Refused { code } => return SaveResult::Refused { code },
+        };
+        if write_whole(path, json.as_bytes()).is_err() {
+            return save_refused(NOT_WRITABLE);
+        }
+        if !self.core.mark_review_saved(review_revision) {
+            return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
+        }
+        self.review_file = Some(path.to_owned());
+        if self.found.is_none() && !self.is_modified() {
+            if let Some(file) = &self.file {
+                recovery::remove(&file.path);
+            }
+        }
+        SaveResult::Saved {
+            revision: review_revision,
+            name: file_name(path),
+        }
+    }
+
+    /// Opens the review report at `path` in place of the review (RR6), at
+    /// `at`. A report that opens is the one Save Review writes.
+    ///
+    /// # Errors
+    ///
+    /// `file-unreadable` when the file cannot be read.
+    pub fn open_review_from(&mut self, path: &Path, at: f64) -> Result<ReviewOpened, String> {
+        let bytes = std::fs::read(path).map_err(|_| "file-unreadable".to_owned())?;
+        let opened = self.core.open_review(&bytes, at);
+        if matches!(opened, ReviewOpened::Opened { .. }) {
+            self.review_file = Some(path.to_owned());
+        }
+        Ok(opened)
     }
 
     /// Saves the open document, as it was at `revision` when the page asked,
@@ -767,11 +856,23 @@ fn choose_save_path(
     start: Option<PathBuf>,
     name: &str,
 ) -> Option<PathBuf> {
+    choose_path(app, window, start, name, ("SACM", &["xmi", "sacm", "xml"]))
+}
+
+/// The save dialog, for a file of the kind `filter` names, starting at
+/// `start` or with the name `name`.
+fn choose_path(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    start: Option<PathBuf>,
+    name: &str,
+    filter: (&str, &[&str]),
+) -> Option<PathBuf> {
     let mut dialog = app
         .dialog()
         .file()
         .set_parent(window)
-        .add_filter("SACM", &["xmi", "sacm", "xml"]);
+        .add_filter(filter.0, filter.1);
     match start {
         Some(path) => {
             if let Some(folder) = path.parent() {
@@ -782,6 +883,20 @@ fn choose_save_path(
         None => dialog = dialog.set_file_name(name),
     }
     dialog.blocking_save_file()?.into_path().ok()
+}
+
+/// The name of the open case's review report or its Markdown, by the
+/// case's file name `case`: without its SACM extension, then `.review.` and
+/// `extension` (`brake.sacm.xmi` gives `brake.review.json`, RR7).
+pub fn review_name(case: &str, extension: &str) -> String {
+    let lower = case.to_ascii_lowercase();
+    let stem = [".sacm.xmi", ".sacm.xml", ".xmi", ".sacm", ".xml"]
+        .iter()
+        .find(|suffix| lower.ends_with(*suffix))
+        .map(|suffix| &case[..case.len() - suffix.len()])
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or(case);
+    format!("{stem}.review.{extension}")
 }
 
 /// File ▸ Save of the document at `revision`: to the file it was read from
@@ -804,6 +919,142 @@ async fn save(
         },
     };
     Ok(lock(&state)?.save_to(&path, revision, chosen))
+}
+
+/// File ▸ Save Review: to the report the review was opened from or last
+/// saved to; Save Review As… when there is none (RR7). `at` is the page's
+/// clock.
+#[tauri::command]
+async fn save_review(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    revision: u32,
+    review_revision: u32,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    let known = lock(&state)?.review_path().map(Path::to_owned);
+    let path = match known {
+        Some(path) => path,
+        None => {
+            let beside = lock(&state)?.beside("json");
+            match choose_path(&app, &window, beside, "review.json", ("Review", &["json"])) {
+                Some(path) => path,
+                None => return Ok(SaveResult::Cancelled),
+            }
+        }
+    };
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
+}
+
+/// File ▸ Save Review As…: to a report the user names, beside the case by
+/// default (RR7).
+#[tauri::command]
+async fn save_review_as(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    revision: u32,
+    review_revision: u32,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    let start = {
+        let desktop = lock(&state)?;
+        desktop
+            .review_path()
+            .map(Path::to_owned)
+            .or_else(|| desktop.beside("json"))
+    };
+    let Some(path) = choose_path(&app, &window, start, "review.json", ("Review", &["json"])) else {
+        return Ok(SaveResult::Cancelled);
+    };
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
+}
+
+/// File ▸ Open Review…: a report the user chooses, in place of the review
+/// (RR6). `None` when the dialog is cancelled.
+#[tauri::command]
+async fn open_review_dialog(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<Option<ReviewOpened>, String> {
+    let start = lock(&state)?.beside("json");
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("Review", &["json"]);
+    if let Some(folder) = start.as_ref().and_then(|path| path.parent()) {
+        dialog = dialog.set_directory(folder);
+    }
+    let Some(chosen) = dialog.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = chosen
+        .into_path()
+        .map_err(|_| "file-unreadable".to_owned())?;
+    lock(&state)?.open_review_from(&path, at).map(Some)
+}
+
+/// A report the page read itself (a drop), in place of the review (RR6),
+/// as the raw body, its time in a header: it has no path, so Save Review
+/// asks where.
+#[tauri::command]
+fn open_review_bytes(request: Request<'_>, state: Shared<'_>) -> Result<ReviewOpened, String> {
+    let bytes = raw(&request)?;
+    let at = header(&request, "af-at")
+        .and_then(|at| at.parse::<f64>().ok())
+        .unwrap_or_default();
+    let mut desktop = lock(&state)?;
+    let opened = desktop.core.open_review(&bytes, at);
+    if matches!(opened, ReviewOpened::Opened { .. }) {
+        desktop.review_file = None;
+    }
+    Ok(opened)
+}
+
+/// Whether a report is beside the open case, which the page offers to open
+/// (RR9).
+#[tauri::command]
+fn review_beside(state: Shared<'_>) -> Result<bool, String> {
+    Ok(lock(&state)?
+        .beside("json")
+        .is_some_and(|path| path.is_file()))
+}
+
+/// Opens the report beside the open case, in place of the review (RR9).
+#[tauri::command]
+fn open_review_beside(at: f64, state: Shared<'_>) -> Result<Option<ReviewOpened>, String> {
+    let mut desktop = lock(&state)?;
+    let Some(path) = desktop.beside("json") else {
+        return Ok(None);
+    };
+    desktop.open_review_from(&path, at).map(Some)
+}
+
+/// File ▸ Export Review as Markdown…: `text`, which the page made, to a
+/// file the user names, beside the case by default, whole or not at all
+/// (RR10).
+#[tauri::command]
+async fn save_review_markdown(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    text: String,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    let start = lock(&state)?.beside("md");
+    let Some(path) = choose_path(&app, &window, start, "review.md", ("Markdown", &["md"])) else {
+        return Ok(SaveResult::Cancelled);
+    };
+    if write_whole(&path, text.as_bytes()).is_err() {
+        return Ok(save_refused(NOT_WRITABLE));
+    }
+    Ok(SaveResult::Saved {
+        revision: 0,
+        name: file_name(&path),
+    })
 }
 
 /// File ▸ Save As… of the document at `revision`: to a file the user names
@@ -1643,6 +1894,13 @@ pub fn run(args: Args) -> i32 {
             remove,
             move_targets,
             move_node,
+            save_review,
+            save_review_as,
+            open_review_dialog,
+            open_review_bytes,
+            review_beside,
+            open_review_beside,
+            save_review_markdown,
             connect_targets,
             connect_node,
             set_undeveloped,
@@ -1696,11 +1954,11 @@ pub fn run(args: Args) -> i32 {
             // Changes that are not saved: the page asks first (S9).
             WindowEvent::CloseRequested { api, .. } => {
                 let state = window.state::<Mutex<Desktop>>();
-                // Changes not saved, or review findings, which are not saved
-                // with the case (FI11): the page asks first.
+                // Changes not saved, to the case or to the review's report
+                // (RR8): the page asks first.
                 let unsaved = state
                     .lock()
-                    .is_ok_and(|desktop| desktop.is_modified() || desktop.core.has_findings());
+                    .is_ok_and(|desktop| desktop.is_modified() || desktop.is_review_modified());
                 if window.state::<CloseHold>().hold(unsaved) {
                     api.prevent_close();
                     let _ = window.emit(CLOSE_REQUESTED, ());
@@ -1926,6 +2184,96 @@ mod tests {
                 .add(None, af_api::contract::ElementKind::Goal, revision),
             af_api::contract::EditResult::Applied { .. }
         ));
+    }
+
+    /// Files a finding on the core sample's top claim: a change to the review.
+    fn review_change(desktop: &mut Desktop) {
+        let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+        let guideline = catalogue
+            .review_profiles
+            .iter()
+            .find(|profile| profile.id == "claim_review")
+            .map(|profile| profile.review_passes[0].guideline_ids[0].clone())
+            .unwrap_or_else(|| panic!("setup"));
+        assert!(matches!(
+            desktop
+                .core
+                .file_finding("cl_top", &[guideline], "Vague.", None, None, 1.0),
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+    }
+
+    #[test]
+    fn a_review_report_is_named_after_the_case() {
+        assert_eq!(review_name("brake.sacm.xmi", "json"), "brake.review.json");
+        assert_eq!(review_name("brake.xmi", "md"), "brake.review.md");
+        assert_eq!(review_name("brake", "json"), "brake.review.json");
+        assert_eq!(review_name(".sacm.xmi", "json"), ".sacm.xmi.review.json");
+        assert_eq!(review_name("Brake.SACM.XMI", "json"), "Brake.review.json");
+        assert_eq!(review_name("brake.sacm.xml", "json"), "brake.review.json");
+    }
+
+    #[test]
+    fn a_review_is_saved_beside_the_case_whole_and_opened_again() {
+        let (directory, copy) = scratch("review");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        let beside = directory.join("case.review.json");
+        assert_eq!(desktop.beside("json"), Some(beside.clone()));
+        assert_eq!(desktop.review_path(), None, "Save Review asks where first");
+
+        review_change(&mut desktop);
+        assert!(desktop.is_review_modified());
+        // The case itself has no changes; the review holds the window (RR8),
+        // and a copy keeps it until it is saved.
+        assert!(!desktop.is_modified());
+        let revision = desktop.core.revision();
+        assert!(matches!(desktop.keep_recovery(revision), KeepResult::Kept));
+        let copy_of = recovery::copy_path(&copy).unwrap_or_default();
+        assert!(copy_of.exists(), "setup: a copy is kept");
+        // A review asked for at another revision is not saved.
+        let revision = desktop.core.revision();
+        let review_revision = desktop.core.review_revision().unwrap_or_default();
+        assert!(matches!(
+            desktop.save_review_to(&beside, revision, review_revision + 1, 2.0),
+            SaveResult::Refused { ref code } if code == "AF-REPORT-009"
+        ));
+        assert!(!beside.exists());
+        let saved = desktop.save_review_to(&beside, revision, review_revision, 2.0);
+        assert!(
+            matches!(saved, SaveResult::Saved { ref name, .. } if name == "case.review.json"),
+            "{saved:?}"
+        );
+        assert!(!desktop.is_review_modified());
+        assert_eq!(desktop.review_path(), Some(beside.as_path()));
+        // The review is in its report and the case unchanged: the copy goes.
+        assert!(!copy_of.exists());
+        let on_disk = std::fs::read_to_string(&beside).unwrap_or_default();
+        assert!(on_disk.contains("\"format\": \"assurance-forge-review\""));
+        // No temporary file is left beside it.
+        let mut left: Vec<_> = std::fs::read_dir(&directory)
+            .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
+            .unwrap_or_default();
+        left.sort();
+        assert_eq!(left, ["case.review.json", "case.sacm.xmi"]);
+
+        // Opened again on a fresh opening of the case, it is the review.
+        assert!(desktop.open_path(&copy).is_ok());
+        assert_eq!(desktop.review_path(), None);
+        let opened = desktop.open_review_from(&beside, 3.0);
+        assert!(
+            matches!(opened, Ok(ReviewOpened::Opened { findings: 1, .. })),
+            "{opened:?}"
+        );
+        assert_eq!(desktop.review_path(), Some(beside.as_path()));
+        assert!(!desktop.is_review_modified());
+        // A file that cannot be read says so.
+        assert!(
+            desktop
+                .open_review_from(&directory.join("none.json"), 4.0)
+                .is_err()
+        );
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     fn strict(bytes: &[u8]) -> Option<sacm::model::Document> {

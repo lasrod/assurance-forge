@@ -310,7 +310,7 @@ fn pp5_an_accept_is_one_undo_step_and_resolves_the_finding_it_answers() {
         ProposalStatus::Accepted {
             at: 4.0,
             by: Some("Bo".to_owned()),
-            revision: record.revision
+            revision: Some(record.revision)
         }
     );
     let resolved = review.finding("F1").map(|finding| finding.status.clone());

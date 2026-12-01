@@ -29,6 +29,12 @@ interface MenuBarProps {
   onSave: () => void;
   /** File ▸ Save As…, or null where the shell has no save dialog (the browser). */
   onSaveAs: (() => void) | null;
+  /** File ▸ Save Review, Save Review As… (null in the browser), Open Review… and Export Review as Markdown… (RR6, RR7, RR10). */
+  onSaveReview: () => void;
+  onSaveReviewAs: (() => void) | null;
+  onOpenReview: () => void;
+  /** Null until the review has been read: there is nothing to export yet. */
+  onExportReview: (() => void) | null;
   /** What Undo and Redo can do now; null while nothing is open. */
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
@@ -54,6 +60,10 @@ export function MenuBar({
   onClose,
   onSave,
   onSaveAs,
+  onSaveReview,
+  onSaveReviewAs,
+  onOpenReview,
+  onExportReview,
   history,
   onUndo,
   onRedo,
@@ -99,6 +109,21 @@ export function MenuBar({
             {t('saveAs')}
           </MenuItem>
         )}
+        <MenuSeparator />
+        <MenuItem id="openReview" unavailable={!canClose} onAction={onOpenReview}>
+          {t('openReview')}
+        </MenuItem>
+        <MenuItem id="saveReview" unavailable={!canClose} onAction={onSaveReview}>
+          {t('saveReview')}
+        </MenuItem>
+        {onSaveReviewAs && (
+          <MenuItem id="saveReviewAs" unavailable={!canClose} onAction={onSaveReviewAs}>
+            {t('saveReviewAs')}
+          </MenuItem>
+        )}
+        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} onAction={() => onExportReview?.()}>
+          {t('exportReview')}
+        </MenuItem>
         <MenuSeparator />
         <MenuItem id="close" unavailable={!canClose} onAction={onClose}>
           {t('close')}

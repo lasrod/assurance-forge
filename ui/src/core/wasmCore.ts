@@ -1,6 +1,7 @@
 // The browser's core: crates/af-wasm, built by `pnpm wasm` into src/wasm/.
 
 import init, { WasmCore } from '../wasm/af_wasm';
+import { reviewName } from '../reviewFile';
 import type {
   AcpChoices,
   AcpRemoval,
@@ -10,6 +11,8 @@ import type {
   Glossary,
   Guidelines,
   Proposing,
+  ReviewOpened,
+  ReviewWrite,
   PacketResult,
   Review,
   ReviewResult,
@@ -166,6 +169,29 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
       return { result: 'saved', revision: written.revision, name };
     },
     saveAs: null,
+    // A review report is downloaded beside wherever the browser keeps
+    // downloads (RR7): the page says downloaded, not saved.
+    saveReview: async (caseName, revision, reviewRevision, at): Promise<SaveResult> => {
+      const history = JSON.parse(core.history()) as History;
+      const written = JSON.parse(core.writeReview(caseName, at)) as ReviewWrite;
+      if (written.result === 'refused') return written;
+      if (history.revision !== revision || written.reviewRevision !== reviewRevision) return { result: 'refused', code: 'AF-REPORT-009' };
+      const name = reviewName(caseName, 'json');
+      download(written.json, name);
+      if (!core.markReviewSaved(written.reviewRevision)) return { result: 'refused', code: 'AF-REPORT-009' };
+      // With the case saved too, nothing is left for a copy to keep (RR8).
+      if (!history.modified) await recovery.saved(caseName);
+      return { result: 'saved', revision: written.reviewRevision, name };
+    },
+    saveReviewAs: null,
+    openReviewDialog: null,
+    openReviewBytes: async (bytes, at) => JSON.parse(core.openReview(bytes, at)) as ReviewOpened,
+    reviewBeside: null,
+    saveReviewMarkdown: async (caseName, text): Promise<SaveResult> => {
+      const name = reviewName(caseName, 'md');
+      download(text, name);
+      return { result: 'saved', revision: 0, name };
+    },
     closeGuard: null,
     setLanguage: async (language) => core.setLanguage(language),
     setCseProblems: async (on) => core.setCseProblems(on),

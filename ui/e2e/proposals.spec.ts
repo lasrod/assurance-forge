@@ -170,7 +170,7 @@ test('closing the file with a proposal asks first, counting it', async ({ page }
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
-  await expect(page.getByRole('alertdialog')).toContainText('This review has 0 findings and 1 proposals, which are not saved with the case.');
+  await expect(page.getByRole('alertdialog')).toContainText('This review has 0 findings and 1 proposals, and changes not saved to a review report.');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(banner(page)).toBeVisible();
 });

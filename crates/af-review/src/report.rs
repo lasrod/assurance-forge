@@ -1,0 +1,701 @@
+//! The review report (milestone 4, step 4; `docs/roadmap/milestone-4-reports.md`,
+//! RR1 to RR5): a review written to one JSON file a user keeps beside the
+//! case, and read back.
+//!
+//! Its shape is its own, not the review's types, so a file a user keeps
+//! does not change when the code does: a fixture test holds it, and a change
+//! to it is a new version. A proposal's commands are written by name with
+//! their fields, as the session names them (RR2). Reading is strict: a file
+//! that is not a report, a version this build does not read, an unknown
+//! field, an id given twice, a command it does not know or a pass a profile
+//! does not have is refused with a code, and nothing is read in part (RR3).
+//!
+//! What it holds is checked against the case when it comes back (RR4):
+//! findings and marks by the text they were filed against, as ever (FI4),
+//! and a proposal by the digest of the case it was made against.
+
+use std::collections::{BTreeSet, HashSet};
+
+use af_sccg::catalogue::Profile;
+use af_sccg::{Catalogue, Role, profile_of};
+use af_session::{Command, Step};
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, WriteOptions};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use sha2::{Digest as _, Sha256};
+
+use crate::proposal::ProposalStatus;
+use crate::{Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status, Text};
+
+/// What a report's `format` is.
+pub const FORMAT: &str = "assurance-forge-review";
+/// The version this build writes and reads.
+pub const VERSION: u32 = 1;
+
+/// Not a review report: no `format`, or another one.
+pub const NOT_A_REPORT: &str = "AF-REPORT-001";
+/// A version this build does not read; the version is the argument.
+pub const VERSION_UNKNOWN: &str = "AF-REPORT-002";
+/// Not valid JSON, or a field of the wrong type; the place is the argument.
+pub const MALFORMED: &str = "AF-REPORT-003";
+/// An unknown field; its name and place are the arguments.
+pub const FIELD_UNKNOWN: &str = "AF-REPORT-004";
+/// An id given twice; the id is the argument.
+pub const ID_TWICE: &str = "AF-REPORT-005";
+/// A proposal command this version does not know; the proposal, the
+/// command's place in it from 1, and its name are the arguments.
+pub const COMMAND_UNKNOWN: &str = "AF-REPORT-006";
+/// A finding or mark of a pass its node's profile does not have; the
+/// finding's id or the mark's node, and the pass, are the arguments.
+pub const PASS_NOT_IN_PROFILE: &str = "AF-REPORT-007";
+
+/// The file (RR1).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct File {
+    format: String,
+    version: u32,
+    sccg_version: String,
+    case: CaseOut,
+    saved_at: f64,
+    reviewers: Vec<String>,
+    findings: Vec<FindingOut>,
+    marks: Vec<MarkOut>,
+    proposals: Vec<ProposalOut>,
+    next: Next,
+}
+
+/// The case the report was saved with.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CaseOut {
+    file: String,
+    /// Null for a case strict writing refuses.
+    digest: Option<String>,
+}
+
+/// The numbers the next finding and proposal take.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Next {
+    finding: u32,
+    proposal: u32,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TextOut {
+    lang: Option<String>,
+    text: String,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AgainstOut {
+    role: String,
+    identifier: String,
+    statement: Vec<TextOut>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
+enum FindingStatusOut {
+    /// A struct variant, so a field beside its `state` is refused.
+    Open {},
+    Resolved {
+        at: f64,
+        by: Option<String>,
+        note: Option<String>,
+    },
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FindingOut {
+    id: String,
+    node: String,
+    guidelines: Vec<String>,
+    pass: Option<String>,
+    problem: String,
+    repair: Option<String>,
+    reviewer: Option<String>,
+    filed_at: f64,
+    edited_at: Option<f64>,
+    sccg_version: String,
+    filed_against: AgainstOut,
+    status: FindingStatusOut,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MarkOut {
+    node: String,
+    pass: Option<String>,
+    by: Option<String>,
+    at: f64,
+    sccg_version: String,
+    filed_against: AgainstOut,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
+enum ProposalStatusOut {
+    Open {},
+    /// The revision the accept made means nothing outside its session, so it
+    /// is not written (RR4).
+    Accepted {
+        at: f64,
+        by: Option<String>,
+    },
+    Rejected {
+        at: f64,
+        by: Option<String>,
+        note: Option<String>,
+    },
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProposalOut {
+    id: String,
+    answers: Option<String>,
+    by: Option<String>,
+    made_at: f64,
+    edited_at: Option<f64>,
+    status: ProposalStatusOut,
+    /// The digest of the case it was made against; null for one stale when
+    /// the report was saved, which stays stale until made again.
+    against: Option<String>,
+    /// Each command by name with its fields, and the ids it created (RR2).
+    commands: Vec<StrictMap>,
+}
+
+/// The digest of `document`: SHA-256 of its strict XMI, so two equal
+/// documents have one digest (RR4). `None` for one strict writing refuses:
+/// no two such documents are taken for one.
+pub fn digest(document: &Document) -> Option<String> {
+    let written = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict)).ok()?;
+    let hash = Sha256::digest(written.as_bytes());
+    let mut out = String::from("sha256:");
+    for byte in hash {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    Some(out)
+}
+
+/// A JSON object whose keys are each given once: a key given twice is
+/// refused, as the report's own fields are.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(transparent)]
+struct StrictMap(Map<String, Value>);
+
+impl<'de> Deserialize<'de> for StrictMap {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = StrictMap;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a command")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut access: A,
+            ) -> Result<StrictMap, A::Error> {
+                let mut map = Map::new();
+                while let Some((key, value)) = access.next_entry::<String, Value>()? {
+                    if map.contains_key(&key) {
+                        return Err(serde::de::Error::custom(format!("duplicate field `{key}`")));
+                    }
+                    map.insert(key, value);
+                }
+                Ok(StrictMap(map))
+            }
+        }
+        deserializer.deserialize_map(Visitor)
+    }
+}
+
+/// The digests of the documents of one write, so each is written once.
+struct Digests<'a> {
+    seen: Vec<(&'a Document, Option<String>)>,
+}
+
+impl<'a> Digests<'a> {
+    fn of(&mut self, document: &'a Document) -> Option<String> {
+        if let Some((_, known)) = self.seen.iter().find(|(seen, _)| *seen == document) {
+            return known.clone();
+        }
+        let made = digest(document);
+        self.seen.push((document, made.clone()));
+        made
+    }
+}
+
+/// `review` as a report (RR1): saved with `case`, named `file`, at
+/// `saved_at`, citing the catalogue's `sccg_version`. The open proposal is
+/// written as it stands, and one started and not changed is left out, as a
+/// recovery copy keeps them (PP11).
+pub fn write(
+    review: &Review,
+    case: &Document,
+    file: &str,
+    sccg_version: &str,
+    saved_at: f64,
+) -> Vec<u8> {
+    let kept = review.kept(case, saved_at);
+    let mut digests = Digests { seen: Vec::new() };
+    let case_digest = digests.of(case);
+    let mut reviewers = BTreeSet::new();
+    let mut name = |who: &Option<String>| {
+        if let Some(who) = who {
+            reviewers.insert(who.clone());
+        }
+    };
+    for finding in &kept.findings {
+        name(&finding.reviewer);
+        if let Status::Resolved { by, .. } = &finding.status {
+            name(by);
+        }
+    }
+    for mark in &kept.marks {
+        name(&mark.by);
+    }
+    for proposal in &kept.proposals {
+        name(&proposal.by);
+        match &proposal.status {
+            ProposalStatus::Accepted { by, .. } | ProposalStatus::Rejected { by, .. } => name(by),
+            ProposalStatus::Open => {}
+        }
+    }
+    let file = File {
+        format: FORMAT.to_owned(),
+        version: VERSION,
+        sccg_version: sccg_version.to_owned(),
+        case: CaseOut {
+            file: file.to_owned(),
+            digest: case_digest,
+        },
+        saved_at,
+        reviewers: reviewers.into_iter().collect(),
+        findings: kept.findings.iter().map(finding_out).collect(),
+        marks: kept.marks.iter().map(mark_out).collect(),
+        proposals: kept
+            .proposals
+            .iter()
+            .map(|proposal| proposal_out(proposal, &mut digests))
+            .collect(),
+        next: Next {
+            finding: kept.last.saturating_add(1),
+            proposal: kept.last_proposal.saturating_add(1),
+        },
+    };
+    serde_json::to_vec_pretty(&file).unwrap_or_default()
+}
+
+/// The review `bytes` hold, checked against `case` (RR3, RR4): its findings
+/// and marks as they were filed, and its proposals current where the case
+/// is the one each was made against. Take it in with [`Review::restore`],
+/// which makes a current proposal against the case.
+///
+/// # Errors
+///
+/// A refusal with one of the `AF-REPORT-*` codes; nothing is read in part.
+pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
+    let value: Value = serde_json::from_slice(bytes)
+        .map_err(|error| Refusal::new(MALFORMED, vec![place(&error)]))?;
+    let format = value.get("format").and_then(Value::as_str);
+    if format != Some(FORMAT) {
+        return Err(Refusal::new(NOT_A_REPORT, Vec::new()));
+    }
+    match value.get("version") {
+        Some(version) if version.as_u64() == Some(u64::from(VERSION)) => {}
+        Some(version) => return Err(Refusal::new(VERSION_UNKNOWN, vec![version.to_string()])),
+        None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
+    }
+    let file: File = serde_json::from_slice(bytes).map_err(|error| typed(&error))?;
+    // Every field is written, null where it holds nothing: one left out is
+    // not read as empty (a proposal's commands are checked one by one).
+    let again = serde_json::to_value(&file).map_err(|_| Refusal::new(MALFORMED, Vec::new()))?;
+    if let Some(missing) = left_out(&value, &again, "") {
+        return Err(Refusal::new(MALFORMED, vec![missing]));
+    }
+
+    let mut ids = HashSet::new();
+    for id in file
+        .findings
+        .iter()
+        .map(|finding| &finding.id)
+        .chain(file.proposals.iter().map(|proposal| &proposal.id))
+    {
+        if !ids.insert(id.as_str()) {
+            return Err(Refusal::new(ID_TWICE, vec![id.clone()]));
+        }
+    }
+    let mut marked = HashSet::new();
+    for mark in &file.marks {
+        if !marked.insert((mark.node.as_str(), mark.pass.as_deref())) {
+            return Err(Refusal::new(
+                ID_TWICE,
+                vec![format!(
+                    "{}/{}",
+                    mark.node,
+                    mark.pass.as_deref().unwrap_or_default()
+                )],
+            ));
+        }
+    }
+    for finding in &file.findings {
+        in_profile(
+            case.catalogue,
+            &finding.sccg_version,
+            &finding.filed_against.role,
+            finding.pass.as_deref(),
+        )
+        .map_err(|refused| refused.of(&finding.id))?;
+    }
+    for mark in &file.marks {
+        in_profile(
+            case.catalogue,
+            &mark.sccg_version,
+            &mark.filed_against.role,
+            mark.pass.as_deref(),
+        )
+        .map_err(|refused| refused.of(&mark.node))?;
+    }
+
+    let now = digest(case.document);
+    let mut proposals = Vec::with_capacity(file.proposals.len());
+    for proposal in file.proposals {
+        let steps = proposal
+            .commands
+            .into_iter()
+            .enumerate()
+            .map(|(index, command)| step_in(&proposal.id, index, command.0))
+            .collect::<Result<Vec<Step>, Refusal>>()?;
+        let mut made = Proposal::kept_as(
+            proposal.id,
+            proposal.answers,
+            steps,
+            proposal.by,
+            proposal.made_at,
+            proposal.edited_at,
+            match proposal.status {
+                ProposalStatusOut::Open {} => ProposalStatus::Open,
+                ProposalStatusOut::Accepted { at, by } => ProposalStatus::Accepted {
+                    at,
+                    by,
+                    revision: None,
+                },
+                ProposalStatusOut::Rejected { at, by, note } => {
+                    ProposalStatus::Rejected { at, by, note }
+                }
+            },
+        );
+        // A case strict writing refuses has no digest: no proposal is
+        // current on it.
+        made.current = now.is_some() && proposal.against == now;
+        proposals.push(made);
+    }
+
+    let mut review = Review::new();
+    review.findings = file.findings.into_iter().map(finding_in).collect();
+    review.marks = file.marks.into_iter().map(mark_in).collect();
+    review.proposals = proposals;
+    review.last = file.next.finding.saturating_sub(1);
+    review.last_proposal = file.next.proposal.saturating_sub(1);
+    Ok(review)
+}
+
+/// The place of a JSON error, as `line:column`.
+fn place(error: &serde_json::Error) -> String {
+    format!("{}:{}", error.line(), error.column())
+}
+
+/// A typed read's error: an unknown field by its name, anything else by its
+/// place.
+fn typed(error: &serde_json::Error) -> Refusal {
+    let message = error.to_string();
+    if let Some(rest) = message.strip_prefix("unknown field `")
+        && let Some((field, _)) = rest.split_once('`')
+    {
+        return Refusal::new(FIELD_UNKNOWN, vec![field.to_owned(), place(error)]);
+    }
+    Refusal::new(MALFORMED, vec![place(error)])
+}
+
+/// Why a finding or mark is not of its catalogue's profiles.
+enum OutOfProfile {
+    /// A role the catalogue does not have.
+    Role(String),
+    /// A pass the role's profile does not have.
+    Pass(String),
+}
+
+impl OutOfProfile {
+    /// The refusal for the finding or mark `of`, its id or its node.
+    fn of(self, of: &str) -> Refusal {
+        match self {
+            Self::Role(role) => Refusal::new(MALFORMED, vec![format!("{of} role {role}")]),
+            Self::Pass(pass) => Refusal::new(PASS_NOT_IN_PROFILE, vec![of.to_owned(), pass]),
+        }
+    }
+}
+
+/// Whether `pass` is one of the profile of `role` in `catalogue`, where the
+/// finding or mark cites that catalogue's version: a finding of another
+/// version is read, and is stale (FI4).
+fn in_profile(
+    catalogue: &Catalogue,
+    version: &str,
+    role: &str,
+    pass: Option<&str>,
+) -> Result<(), OutOfProfile> {
+    if version != catalogue.sccg_version {
+        return Ok(());
+    }
+    let profile = ROLES
+        .iter()
+        .find(|each| each.as_str() == role)
+        .and_then(|each| profile_of(catalogue, *each))
+        .ok_or_else(|| OutOfProfile::Role(role.to_owned()))?;
+    if has_pass(profile, pass) {
+        Ok(())
+    } else {
+        Err(OutOfProfile::Pass(pass.unwrap_or_default().to_owned()))
+    }
+}
+
+/// The first field that `again`, the file as read and written back, has
+/// and `given`, the file as given, leaves out, by its path.
+fn left_out(given: &Value, again: &Value, path: &str) -> Option<String> {
+    match (given, again) {
+        (Value::Object(given), Value::Object(again)) => again.iter().find_map(|(key, inner)| {
+            let at = format!("{path}/{key}");
+            match given.get(key) {
+                None => Some(at),
+                Some(given) => left_out(given, inner, &at),
+            }
+        }),
+        (Value::Array(given), Value::Array(again)) => given
+            .iter()
+            .zip(again)
+            .enumerate()
+            .find_map(|(index, (given, inner))| left_out(given, inner, &format!("{path}/{index}"))),
+        _ => None,
+    }
+}
+
+const ROLES: [Role; 7] = [
+    Role::Claim,
+    Role::Strategy,
+    Role::Evidence,
+    Role::Context,
+    Role::Assumption,
+    Role::Justification,
+    Role::Challenge,
+];
+
+fn has_pass(profile: &Profile, pass: Option<&str>) -> bool {
+    if profile.review_passes.is_empty() {
+        pass.is_none()
+    } else {
+        pass.is_some_and(|id| profile.review_passes.iter().any(|each| each.id == id))
+    }
+}
+
+/// One command of proposal `proposal`, at `index`, read back (RR2): by its
+/// name, with exactly the fields the command has, and the ids it created.
+fn step_in(proposal: &str, index: usize, mut command: Map<String, Value>) -> Result<Step, Refusal> {
+    let at = (index + 1).to_string();
+    let name = command
+        .get("command")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let unknown = || {
+        Refusal::new(
+            COMMAND_UNKNOWN,
+            vec![proposal.to_owned(), at.clone(), name.clone()],
+        )
+    };
+    let malformed = || Refusal::new(MALFORMED, vec![format!("{proposal} {at}")]);
+    let created: Vec<String> = match command.remove("created") {
+        Some(created) => serde_json::from_value(created).map_err(|_| malformed())?,
+        None => return Err(malformed()),
+    };
+    let fields = Value::Object(command.clone());
+    let read = Command::deserialize(&fields).map_err(|error| {
+        if error.to_string().starts_with("unknown variant") {
+            unknown()
+        } else {
+            malformed()
+        }
+    })?;
+    // Undo, Redo, Restore and Accept are not a proposal's (PP1).
+    if !read.runnable() {
+        return Err(unknown());
+    }
+    // A field the command does not have is not read past, and one it has
+    // is not left out: a move with no `to` is not a move to the top level.
+    let again = serde_json::to_value(&read).map_err(|_| malformed())?;
+    if let Some(field) = again
+        .as_object()
+        .and_then(|again| again.keys().find(|key| !command.contains_key(key.as_str())))
+    {
+        return Err(Refusal::new(
+            MALFORMED,
+            vec![format!("{proposal} {at} {field}")],
+        ));
+    }
+    if let Some(field) = command.keys().find(|key| again.get(key.as_str()).is_none()) {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec![field.clone(), format!("{proposal} {at}")],
+        ));
+    }
+    Ok(Step {
+        command: read,
+        created,
+    })
+}
+
+fn step_out(step: &Step) -> Map<String, Value> {
+    let mut command = match serde_json::to_value(&step.command) {
+        Ok(Value::Object(command)) => command,
+        _ => Map::new(),
+    };
+    command.insert(
+        "created".to_owned(),
+        Value::Array(step.created.iter().cloned().map(Value::String).collect()),
+    );
+    command
+}
+
+fn against_out(against: &FiledAgainst) -> AgainstOut {
+    AgainstOut {
+        role: against.role.clone(),
+        identifier: against.identifier.clone(),
+        statement: against
+            .statement
+            .iter()
+            .map(|text| TextOut {
+                lang: text.lang.clone(),
+                text: text.text.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn against_in(against: AgainstOut) -> FiledAgainst {
+    FiledAgainst {
+        role: against.role,
+        identifier: against.identifier,
+        statement: against
+            .statement
+            .into_iter()
+            .map(|text| Text {
+                lang: text.lang,
+                text: text.text,
+            })
+            .collect(),
+    }
+}
+
+fn finding_out(finding: &Finding) -> FindingOut {
+    FindingOut {
+        id: finding.id.clone(),
+        node: finding.node.clone(),
+        guidelines: finding.guidelines.clone(),
+        pass: finding.pass.clone(),
+        problem: finding.problem.clone(),
+        repair: finding.repair.clone(),
+        reviewer: finding.reviewer.clone(),
+        filed_at: finding.filed_at,
+        edited_at: finding.edited_at,
+        sccg_version: finding.sccg_version.clone(),
+        filed_against: against_out(&finding.filed_against),
+        status: match &finding.status {
+            Status::Open => FindingStatusOut::Open {},
+            Status::Resolved { at, by, note } => FindingStatusOut::Resolved {
+                at: *at,
+                by: by.clone(),
+                note: note.clone(),
+            },
+        },
+    }
+}
+
+fn finding_in(finding: FindingOut) -> Finding {
+    Finding {
+        id: finding.id,
+        node: finding.node,
+        guidelines: finding.guidelines,
+        pass: finding.pass,
+        problem: finding.problem,
+        repair: finding.repair,
+        reviewer: finding.reviewer,
+        filed_at: finding.filed_at,
+        edited_at: finding.edited_at,
+        sccg_version: finding.sccg_version,
+        filed_against: against_in(finding.filed_against),
+        status: match finding.status {
+            FindingStatusOut::Open {} => Status::Open,
+            FindingStatusOut::Resolved { at, by, note } => Status::Resolved { at, by, note },
+        },
+    }
+}
+
+fn mark_out(mark: &Mark) -> MarkOut {
+    MarkOut {
+        node: mark.node.clone(),
+        pass: mark.pass.clone(),
+        by: mark.by.clone(),
+        at: mark.at,
+        sccg_version: mark.sccg_version.clone(),
+        filed_against: against_out(&mark.filed_against),
+    }
+}
+
+fn mark_in(mark: MarkOut) -> Mark {
+    Mark {
+        node: mark.node,
+        pass: mark.pass,
+        by: mark.by,
+        at: mark.at,
+        sccg_version: mark.sccg_version,
+        filed_against: against_in(mark.filed_against),
+    }
+}
+
+fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> ProposalOut {
+    let against = proposal
+        .against
+        .as_ref()
+        .and_then(|against| digests.of(against));
+    ProposalOut {
+        id: proposal.id.clone(),
+        answers: proposal.answers.clone(),
+        by: proposal.by.clone(),
+        made_at: proposal.made_at,
+        edited_at: proposal.edited_at,
+        status: match &proposal.status {
+            ProposalStatus::Open => ProposalStatusOut::Open {},
+            ProposalStatus::Accepted { at, by, .. } => ProposalStatusOut::Accepted {
+                at: *at,
+                by: by.clone(),
+            },
+            ProposalStatus::Rejected { at, by, note } => ProposalStatusOut::Rejected {
+                at: *at,
+                by: by.clone(),
+                note: note.clone(),
+            },
+        },
+        against,
+        commands: proposal
+            .steps
+            .iter()
+            .map(|step| StrictMap(step_out(step)))
+            .collect(),
+    }
+}

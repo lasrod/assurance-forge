@@ -14,7 +14,9 @@ import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { RecoveryDialog } from './RecoveryDialog';
-import { LosingDialog, UnsavedDialog } from './UnsavedDialog';
+import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
+import { reviewMarkdown } from './reviewMarkdown';
+import { reviewName } from './reviewFile';
 import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './ProposalBanner';
 import {
   AnchoredTooltip,
@@ -47,7 +49,7 @@ import { wordRefusal } from './i18n/refusals';
 import { loadLayout, loadOptional, loadProblemFilters, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
 import { editShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, nodeOf, outlineTree, packageTree } from './outline';
+import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
@@ -55,7 +57,7 @@ import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
-import { proposalWords, touching, type TermName } from './proposalWords';
+import { changeWords, proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
@@ -120,6 +122,14 @@ function typeInto(field: TypedField) {
   const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="element-${field}"]`);
   input?.focus();
   input?.select();
+}
+
+/** Why a review report was not saved or opened, in words: its code's, with its arguments. */
+function reportReason(code: string, args: readonly string[], t: T): string {
+  if (/^AF-REPORT-0(0[1-9]|1[01])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
+    return t(code as MessageKey, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
+  }
+  return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
 }
 
 /** An `AF-RECOVER-*` code in words; another code as it is. */
@@ -215,6 +225,29 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       const known = /^AF-SAVE-00[1-7]$/.test(state.code);
       return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey) : state.code }), tone: 'error' };
     }
+    case 'reviewSaved':
+      return {
+        text: state.markdown
+          ? t(state.downloaded ? 'reviewExportDownloaded' : 'reviewExported', { name: state.name })
+          : t(state.downloaded ? 'reviewDownloaded' : 'reviewSaved', { name: state.name }),
+      };
+    case 'reviewSaveRefused':
+      return { text: t('reviewNotSaved', { reason: reportReason(state.code, [], t) }), tone: 'error' };
+    case 'reviewOpened':
+      return {
+        text:
+          state.stale + state.orphaned === 0
+            ? t('reviewOpened', { findings: state.findings, marks: state.marks, proposals: state.proposals })
+            : t('reviewOpenedChanged', {
+                findings: state.findings,
+                marks: state.marks,
+                proposals: state.proposals,
+                stale: state.stale,
+                orphaned: state.orphaned,
+              }),
+      };
+    case 'reviewOpenRefused':
+      return { text: t('reviewNotOpened', { reason: reportReason(state.code, state.arguments, t) }), tone: 'error' };
     case 'restored':
       return { text: t('restored') };
     case 'findingsRestored':
@@ -1458,19 +1491,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const marksHeld = review?.marks.length ?? 0;
   const proposalsHeld =
     review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
-  const findingCount = findingsHeld + proposalsHeld + marksHeld;
-  const findingsNow = useRef(findingCount);
-  findingsNow.current = findingCount;
+  // Asked only while the review has changes not saved to a report (RR8):
+  // one saved there, or holding nothing, loses nothing.
+  const reviewModified = diagram !== null && (history?.reviewModified ?? false);
+  const findingsNow = useRef(reviewModified);
+  findingsNow.current = reviewModified;
   const [losing, setLosing] = useState<(() => void) | null>(null);
   useEffect(() => {
-    if (findingCount === 0) setLosing(null);
-  }, [findingCount]);
+    if (!reviewModified) setLosing(null);
+  }, [reviewModified]);
   const guard = useCallback((then: () => void) => {
     const unsavedThen = () => {
       if (modifiedNow.current) setUnsaved(() => then);
       else then();
     };
-    if (findingsNow.current > 0) setLosing(() => unsavedThen);
+    if (findingsNow.current) setLosing(() => unsavedThen);
     else unsavedThen();
   }, []);
   const { save: saveWith } = doc;
@@ -1496,14 +1531,66 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [core, guard]);
   // The browser asks itself, in words of its own, before the page goes.
   useEffect(() => {
-    if ((!modified && findingCount === 0) || core?.closeGuard) return;
+    if ((!modified && !reviewModified) || core?.closeGuard) return;
     const onLeave = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', onLeave);
     return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, findingCount, core]);
+  }, [modified, reviewModified, core]);
+
+  // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
+  // review with changes not saved is asked about before another replaces it.
+  const { saveReview: saveReviewWith, openReview: openReviewWith, saveReviewMarkdown } = doc;
+  const [replacing, setReplacing] = useState<(() => void) | null>(null);
+  const openReview = useCallback(() => {
+    const go = () => {
+      const dialog = core?.openReviewDialog;
+      if (dialog) void openReviewWith(() => dialog(Date.now()), followEdit);
+      else reviewInput.current?.click();
+    };
+    if (findingsNow.current) setReplacing(() => go);
+    else go();
+  }, [core, openReviewWith, followEdit]);
+  const reviewInput = useRef<HTMLInputElement>(null);
+  // The report beside a case the desktop opens (RR9): offered once the
+  // recovery question is answered, while the review holds nothing.
+  const [beside, setBeside] = useState<string | null>(null);
+  const besideAsked = useRef<number | null>(null);
+  useEffect(() => {
+    const look = core?.reviewBeside;
+    if (!core || !look || diagram === null || doc.recovery !== null || besideAsked.current === opened || fileName === null) return;
+    besideAsked.current = opened;
+    const name = reviewName(fileName, 'json');
+    void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
+      const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0;
+      if (exists && empty && besideAsked.current === opened) setBeside(name);
+    });
+  }, [core, diagram, doc.recovery, opened, fileName]);
+  // Made at the moment it is asked for, from the review as shown.
+  const exportReview = () => {
+    if (!review || fileName === null) return;
+    const order = outline.filter((row) => !row.reference).map((row) => row.id);
+    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+    const text = reviewMarkdown({
+      caseName: fileName,
+      review,
+      order,
+      nodeText: (id) => {
+        const row = outline.find((each) => each.id === id && !each.reference);
+        return row ? saidBeside(row.identifier, row.name, row.statement) || null : null;
+      },
+      guidelineTitle: (id) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
+      passName: (profile, pass) => passName(profile, pass),
+      changeWords: (proposal, index) => {
+        const change = proposal.changes[index];
+        return change ? changeWords(change, t, termName) : '';
+      },
+      t,
+    });
+    void saveReviewMarkdown(text);
+  };
 
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
@@ -1593,6 +1680,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onClose={closeFile}
         onSave={save}
         onSaveAs={core?.saveAs ? saveAs : null}
+        onSaveReview={() => void saveReviewWith(false)}
+        onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
+        onOpenReview={openReview}
+        onExportReview={review ? exportReview : null}
         history={hasFile ? history : null}
         onUndo={undo}
         onRedo={redo}
@@ -1602,6 +1693,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onThemeChange={setTheme}
         language={language}
         onLanguageChange={setLanguage}
+      />
+      <input
+        ref={reviewInput}
+        type="file"
+        accept=".json"
+        hidden
+        data-testid="open-review-file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file) return;
+          void file.arrayBuffer().then((buffer) =>
+            openReviewWith((on) => on.openReviewBytes(new Uint8Array(buffer), Date.now()), followEdit),
+          );
+        }}
       />
       <input
         ref={input}
@@ -2091,6 +2197,41 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               setLosing(null);
               then?.();
             }}
+            onSave={() => {
+              const then = losing;
+              setLosing(null);
+              void saveReviewWith(false).then((saved) => {
+                if (saved) then?.();
+              });
+            }}
+          />
+        )}
+        {hasFile && (
+          <ReplaceReviewDialog
+            open={replacing !== null}
+            t={t}
+            onCancel={() => setReplacing(null)}
+            onReplace={() => {
+              const then = replacing;
+              setReplacing(null);
+              then?.();
+            }}
+          />
+        )}
+        {hasFile && beside !== null && (
+          <BesideReviewDialog
+            name={beside}
+            t={t}
+            onNot={() => setBeside(null)}
+            onOpen={() => {
+              setBeside(null);
+              const look = core?.reviewBeside;
+              if (!look) return;
+              const go = () => void openReviewWith(() => look.open(Date.now()), followEdit);
+              // A review restored meanwhile is asked about, as Open Review… asks.
+              if (findingsNow.current) setReplacing(() => go);
+              else go();
+            }}
           />
         )}
         {hasFile && (
@@ -2202,6 +2343,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {modified && (
           <Status title={t('modifiedTip')} data-testid="modified">
             {t('modified')}
+          </Status>
+        )}
+        {reviewModified && (
+          <Status title={t('reviewModifiedTip')} data-testid="review-modified">
+            {t('reviewModified')}
           </Status>
         )}
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}

@@ -40,11 +40,12 @@ pub const PROPOSING: &str = "AF-REVIEW-018";
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ProposalStatus {
     Open,
-    /// Accepted at `at`, by `by`; the accept made the case's `revision`.
+    /// Accepted at `at`, by `by`; the accept made the case's `revision`,
+    /// which a proposal read from a report does not know (RR4).
     Accepted {
         at: f64,
         by: Option<String>,
-        revision: u32,
+        revision: Option<u32>,
     },
     /// Rejected at `at`, by `by`, with an optional note of why.
     Rejected {
@@ -73,11 +74,37 @@ pub struct Proposal {
     /// In a recovery copy: whether it was current when the copy was made
     /// (PP11). Not used otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    current: bool,
+    pub(crate) current: bool,
     /// The case it was made against: `None` for one restored from a copy
     /// that was stale then, which stays stale until made again (PP2).
     #[serde(skip)]
-    against: Option<Document>,
+    pub(crate) against: Option<Document>,
+}
+
+impl Proposal {
+    /// A proposal as a report or a copy keeps it: made against no case yet,
+    /// until [`Review::restore`] takes it in.
+    pub(crate) fn kept_as(
+        id: String,
+        answers: Option<String>,
+        steps: Vec<Step>,
+        by: Option<String>,
+        made_at: f64,
+        edited_at: Option<f64>,
+        status: ProposalStatus,
+    ) -> Self {
+        Self {
+            id,
+            answers,
+            steps,
+            by,
+            made_at,
+            edited_at,
+            status,
+            current: false,
+            against: None,
+        }
+    }
 }
 
 /// A proposal against the case as it is (PP2).
@@ -261,7 +288,7 @@ impl Review {
         self.proposals[index].status = ProposalStatus::Accepted {
             at,
             by: text(by),
-            revision: record.revision,
+            revision: Some(record.revision),
         };
         self.revision += 1;
         if let (Some(note), Some(answers)) = (resolve, answers) {
