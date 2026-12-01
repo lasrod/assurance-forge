@@ -766,7 +766,7 @@ and 70). `af-gsn` (`commands::connect_node`) applies these rules as one
 `sacm::edit::batch`, one undo step; `commands::connect_targets` answers where
 a node may be connected and why not elsewhere. A connection adds one line:
 nothing the node has is changed. Decided on 1 December 2026 for milestone 2,
-step 9 ([its plan](../roadmap/milestone-2-second-parent.md)), when the user
+step 9 ([SP1 to SP10 in ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#a-second-parent)), when the user
 decided that the editor gives a second parent where GSN allows it, replacing
 the ruling of 25 November 2026.
 

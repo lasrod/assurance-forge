@@ -202,6 +202,36 @@ where it was.
 The interface never computes a position or a size of its own. To change how a
 diagram looks, change `af-layout`, and the canvas follows.
 
+### A second parent
+
+Milestone 2, step 9 (issue #623). GSN v3 allows an element several parents:
+"A GSN goal structure is a directed acyclic graph. This means that the graph
+does not allow loops, although one element can have multiple parents and
+children" (§1:2.2.2; its guidance says the same of a goal, p. 67, and of a
+solution, p. 70). The editor read and drew such files, but could not make
+one. On 1 December 2026 the user decided that it complies with the standard,
+replacing a ruling of 25 November 2026 that believed GSN did not allow it.
+The code cites these decisions by their numbers.
+
+| | Decision | Why |
+|---|---|---|
+| SP1 | The editor gives a node another parent, where GSN allows it. A second parent is not a problem; a loop is (AF-GSN-001) | GSN v3 §1:2.2.2. Decided by the user on 1 December 2026 |
+| SP2 | Which nodes: a Context, Assumption or Justification, a Goal, and a Solution, each drawn under at least one node by lines GSN allows. Not a Strategy, a counter goal or counter evidence (AF-EDIT-048); a node under none is moved, not connected (AF-EDIT-049); a node joined as GSN does not allow is not, and its line is not copied (AF-EDIT-017) | Decided by the user: all but a Strategy. A Strategy is the `reasoning` of one inference, whose `target` is one Claim (E1): two parents would need a mapping decision of their own |
+| SP3 | Where: as an add places the node's kind (W1, W3 to W7), with its join kept as a move keeps it (W22): support gets a support line, context a context line. Not under a leaf (AF-EDIT-001), where it is already (AF-EDIT-019), into a loop (AF-EDIT-018) or into another argument package (AF-EDIT-020); not a Solution under a Strategy (AF-EDIT-003), and not a Goal under a Strategy that is the reasoning of no inference, or of several (AF-EDIT-004). A node the diagram does not draw is AF-EDIT-011 | One picture of where a node may go, for an add, a move and a connection |
+| SP4 | The writing rules are W47 to W50 of the mapping record: a new relationship as an add makes it, or a Goal added to a Strategy's one inference, refused when something makes a claim about that inference (AF-EDIT-015). Nothing the node already has changes | A connection is a SACM operation like every edit |
+| SP5 | Asked of the core in two steps, as a move is: `connect_targets` says for every node whether the node may be connected there and why not; `connect_node` makes it at the revision the targets were of, as `Command::Connect`, one undo step | One answer for the menu, the canvas and the refusal |
+| SP6 | **Connect to another parent…** in a node's menu, offered only where SP2 may allow it, starts choosing as **Move…** does: the places drawn in full and the rest faint, a click or a place's **Connect … here** connects, a click elsewhere says why not, and Escape or **Cancel connecting** gives it up. No drag | Decided by the user: like Move. The keyboard reaches it through the menu key |
+| SP7 | After a connection the new parent stays where it was on screen and the node connected is selected; the status says where it now also is, and a proposal words it as "Connects C2 also under G7" | The user was looking at the place they chose |
+| SP8 | The Argument Navigator lists a node under each parent. Its own row, with what is under it, is under the parent the diagram places it by. Each other row is a **reference**: a leaf, behind "↪" in quieter italics, which a screen reader hears as "also under this parent; its own row is elsewhere in the tree". A reference by context comes after what is beside its parent, one by support after its parent's own support. Its tree value is the parent's id and the node's, behind a space no xmi:id holds. Selecting it selects the node; a node selected on the canvas marks its own row, never a reference, and opens the branches above it; a row that becomes a branch opens. Lists ordered by node, such as the Review tab's, use the own rows | Decided by the user: under each parent. A leaf, so a shared branch is not listed twice |
+| SP9 | Removing one of the lines is W37, and the node stays under its other parent; removing the node removes every line it has (W18). A node with several parents is not moved (AF-EDIT-016): a line is removed first | Built before: no one line to move |
+| SP10 | The line to a second parent goes round every node, as any line that placed nothing. Context lines into one node enter it apart: each side's first line at its middle, the next two a fifth of the side above and below it (at least 14 px from the middle), the two after 1.7 times as far, none past 42% of the side, so on a short side the outer two come within a few pixels of the inner; a sixth line into one side takes the middle again; the line that places a context in a lane counts for its side. Measured with `af_layout::check` on the gallery and on a context of three goals | Trying the review packets showed the line of a third goal to a shared context ending on the second goal's arrowhead. Every gallery fixture draws as before |
+
+Left out on purpose: a Strategy under a second Goal (a mapping decision of
+its own); a challenger that challenges a second thing; a connection into
+another argument package (the Modular Extension's away goals); a drag; and a
+review packet's `PARENT` and `INHERITED_CONTEXT` for a node with several
+parents, which stay not implemented (PK5) until SCCG answers its issue #28.
+
 ### Review proposals
 
 Milestone 4, step 2 of the [plan for review and agents](docs/roadmap/review-and-agents.md),
@@ -268,14 +298,12 @@ interface**. Interface results are run locally and put in each pull request.
 
 ## What is next
 
-Milestone 2's steps are built, defect repair
-([its plan](docs/roadmap/milestone-2-repair.md)) the last of them. What the
+Milestone 2's nine steps are built: defect repair
+([its plan](docs/roadmap/milestone-2-repair.md)) and then a second parent
+([above](#a-second-parent)) the last of them. What the
 release plan still names for it, content in several languages, waits on two
 decisions recorded in issue #523: where a name's other languages go, which
 SACM 2.3 holds in one, and where the setting of a case's languages lives.
-One more step is planned and comes next: giving a node a second parent, which
-GSN v3 allows (§1:2.2.2) and the editor could not make
-([its plan](docs/roadmap/milestone-2-second-parent.md)).
 
 Milestone 3, registers and guidance ([its plan](docs/roadmap/milestone-3.md)),
 started with terminology: the case's glossary, and the terms a node's text
@@ -291,8 +319,8 @@ Milestone 4, review ([its plan](docs/roadmap/review-and-agents.md)), has its
 first three steps built: findings ([their plan](docs/roadmap/milestone-4-findings.md)),
 proposals ([above](#review-proposals)) and review packets
 ([their plan](docs/roadmap/milestone-4-packets.md)). Review reports (step 4,
-[its plan](docs/roadmap/milestone-4-reports.md)) follow the second parent, and
-agents over MCP (milestone 5) after them.
+[its plan](docs/roadmap/milestone-4-reports.md)) are next, and agents over MCP
+(milestone 5) after them.
 Nothing else in the planned shape below is started.
 
 Requirements editing places on the parts already built:
