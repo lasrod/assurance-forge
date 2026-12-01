@@ -98,7 +98,14 @@ fn reviewed() -> (Review, Session) {
             repair: Some("Say which hazard.".to_owned()),
         };
         review
-            .file(at, "G2", content.clone(), Some("Ana"), 1.0)
+            .file_by(
+                at,
+                "G2",
+                content.clone(),
+                Some("Ana"),
+                Some("Claude Code"),
+                1.0,
+            )
             .map(|_| ())?;
         review.file(at, "G1", content, None, 2.0).map(|_| ())?;
         review
@@ -712,8 +719,8 @@ fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
     let bytes = written(&review, case.document());
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(value["findings"][2]["client"], "Claude Code");
-    // A person's finding has none, and writes none.
-    assert!(value["findings"][0].get("client").is_none());
+    // A person's finding (F2) has none, and writes none.
+    assert!(value["findings"][1].get("client").is_none());
     let back = read_back(&bytes, case.document());
     assert_eq!(
         back.finding(&id)
@@ -733,6 +740,10 @@ fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
     let mut with_client: Value =
         serde_json::from_slice(&v1).unwrap_or_else(|error| panic!("{error}"));
     with_client["findings"][0]["client"] = "Claude Code".into();
+    let bytes = serde_json::to_vec(&with_client).unwrap_or_default();
+    assert_eq!(refusal(&bytes).0, FIELD_UNKNOWN);
+    // ...not even a null one.
+    with_client["findings"][0]["client"] = Value::Null;
     let bytes = serde_json::to_vec(&with_client).unwrap_or_default();
     assert_eq!(refusal(&bytes).0, FIELD_UNKNOWN);
 }

@@ -325,7 +325,24 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
     }
     let file: File = serde_json::from_slice(bytes).map_err(|error| typed(&error))?;
-    // Version 1 has no `client`: one there is a field it does not have.
+    // Version 1 has no `client`: one there, even null, is a field it does
+    // not have.
+    let has_client = |list: &str| {
+        value
+            .get(list)
+            .and_then(Value::as_array)
+            .is_some_and(|items| items.iter().any(|item| item.get("client").is_some()))
+    };
+    if version == Some(1)
+        && ["findings", "marks", "proposals"]
+            .into_iter()
+            .any(has_client)
+    {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["client".to_owned(), String::new()],
+        ));
+    }
     let clients = file
         .findings
         .iter()

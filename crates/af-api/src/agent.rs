@@ -3,8 +3,8 @@
 //! the web page and af-mcp on a file give the same answer to the same case.
 
 use af_agent::{
-    Answer, Element, Filed, Finding, Guidelines, Line, Mark, NodeRef, Of, Overview, Packet,
-    Problem, Problems, Proposal, Refusal, Request, Review, Tree, TreeRow, codes,
+    Acp, Answer, Argument, Element, Filed, Finding, Guidelines, Line, Mark, NodeRef, Of, Overview,
+    Packet, Problem, Problems, Proposal, Refusal, Request, Review, Tree, TreeRow, codes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -48,19 +48,29 @@ fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
 
-/// The rows of a page: `limit` rows from the cursor, and the next cursor.
+/// The rows of a page of `tool`: `limit` rows from the cursor, and the
+/// next cursor, bound to the tool and `state`.
 fn page<T: Clone>(
+    tool: &str,
     rows: &[T],
     limit: Option<u32>,
     cursor: Option<&str>,
     state: &str,
 ) -> Result<(Vec<T>, Option<String>), Refusal> {
     let limit = af_agent::limit(limit)?;
-    let from = af_agent::read_cursor(cursor, state)?;
+    let from = af_agent::read_cursor(cursor, tool, state)?;
     let end = from.saturating_add(limit).min(rows.len());
     let shown = rows.get(from..end).map(<[T]>::to_vec).unwrap_or_default();
-    let next = (end < rows.len()).then(|| af_agent::cursor(state, end));
+    let next = (end < rows.len()).then(|| af_agent::cursor(tool, state, end));
     Ok((shown, next))
+}
+
+/// An argument's value as text: a text as it is, a count in digits.
+fn argument_value(value: &contract::ArgumentValue) -> String {
+    match value {
+        contract::ArgumentValue::Text(text) => text.clone(),
+        contract::ArgumentValue::Count(count) => count.to_string(),
+    }
 }
 
 impl Core {
@@ -172,7 +182,7 @@ impl Core {
             return (Vec::new(), Vec::new());
         };
         let case = af_review::Case {
-            document: open.case().document(),
+            document: open.session.document(),
             view: &open.view,
             catalogue,
         };
@@ -227,6 +237,7 @@ impl Core {
                 code: problem.code,
                 severity: word(&problem.severity),
                 source: word(&problem.source),
+                template: problem.template,
                 elements: problem
                     .elements
                     .into_iter()
@@ -235,7 +246,10 @@ impl Core {
                 arguments: problem
                     .arguments
                     .iter()
-                    .map(|argument| word(&argument.value))
+                    .map(|argument| Argument {
+                        name: argument.name.clone(),
+                        value: argument_value(&argument.value),
+                    })
                     .collect(),
             })
             .collect()
@@ -277,6 +291,19 @@ impl Core {
             .filter(|edge| edge.from == id && !edge.to_relationship)
             .map(|edge| line(edge, &edge.to))
             .collect();
+        let acps = open
+            .view
+            .acps
+            .iter()
+            .filter(|acp| acp.from == id || acp.to == id)
+            .map(|acp| Acp {
+                relationship: acp.relationship.clone(),
+                from: acp.from.clone(),
+                to: acp.to.clone(),
+                claim: acp.claim.clone(),
+                label: acp.label.clone(),
+            })
+            .collect();
         Ok(Answer::Element(Box::new(Element {
             of,
             node: self.node_ref(id),
@@ -285,6 +312,7 @@ impl Core {
             undeveloped: node.undeveloped,
             above,
             below,
+            acps,
             problems,
             findings,
             marks,
@@ -318,7 +346,8 @@ impl Core {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
                 break;
             }
-            if row.level > base + depth {
+            // The start is level 1; `depth` levels below it.
+            if row.level > base + 1 + depth {
                 continue;
             }
             let said = match row.name.as_deref() {
@@ -334,7 +363,13 @@ impl Core {
                 reference: row.reference,
             });
         }
-        let (rows, next) = page(&chosen, asked.limit, asked.cursor.as_deref(), &of.state)?;
+        let (rows, next) = page(
+            "argument_tree",
+            &chosen,
+            asked.limit,
+            asked.cursor.as_deref(),
+            &of.state,
+        )?;
         Ok(Tree { of, rows, next })
     }
 
@@ -357,7 +392,13 @@ impl Core {
                         .is_none_or(|wanted| wanted.contains(&problem.source))
             })
             .collect();
-        let (rows, next) = page(&rows, asked.limit, asked.cursor.as_deref(), &of.state)?;
+        let (rows, next) = page(
+            "problems",
+            &rows,
+            asked.limit,
+            asked.cursor.as_deref(),
+            &of.state,
+        )?;
         Ok(Problems { of, rows, next })
     }
 
@@ -367,7 +408,7 @@ impl Core {
             .open
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
-        let case = open.case().document();
+        let case = open.session.document();
         let proposals: Vec<Proposal> = open
             .review
             .proposals()
@@ -417,7 +458,16 @@ impl Core {
             .chain(marks.into_iter().map(Item::Mark))
             .chain(proposals.into_iter().map(Item::Proposal))
             .collect();
-        let (shown, next) = page(&items, asked.limit, asked.cursor.as_deref(), &of.state)?;
+        // The review moves as findings are filed: its cursor is of the
+        // review's revision too, so a page after a filing is read again.
+        let review_state = format!("{}.r{}", of.state, open.review.revision());
+        let (shown, next) = page(
+            "review",
+            &items,
+            asked.limit,
+            asked.cursor.as_deref(),
+            &review_state,
+        )?;
         let mut answer = Review {
             of,
             sccg_version: af_sccg::built_in()
@@ -474,7 +524,7 @@ impl Core {
         let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
             return Err(refused(codes::NO_CASE, Vec::new()));
         };
-        let document = open.case().document();
+        let document = open.session.document();
         let glossary = af_terms::glossary(document, &self.language);
         let case = af_review::Case {
             document,
@@ -490,7 +540,7 @@ impl Core {
         if reference.sccg_version != packet.sccg_version {
             return Err(refused(
                 af_review::ANOTHER_VERSION,
-                vec![reference.sccg_version],
+                vec![reference.sccg_version, packet.sccg_version.clone()],
             ));
         }
         Ok((reference.node, packet))
@@ -508,7 +558,7 @@ impl Core {
                 return Err(refused(codes::NO_CASE, Vec::new()));
             };
             let case = af_review::Case {
-                document: open.case().document(),
+                document: open.session.document(),
                 view: &open.view,
                 catalogue,
             };
@@ -548,20 +598,9 @@ impl Core {
         asked: af_agent::MarkRequest,
         context: Context<'_>,
     ) -> Result<Answer, Refusal> {
-        let (node, packet) = self.packet_again(&of, &asked.packet)?;
-        let known = match asked.pass.as_deref() {
-            None => packet.passes.len() <= 1 && packet.passes.iter().all(|pass| pass.id.is_none()),
-            Some(pass) => packet
-                .passes
-                .iter()
-                .any(|each| each.id.as_deref() == Some(pass)),
-        };
-        if !known {
-            return Err(refused(
-                af_review::NOT_IN_THE_PASS,
-                vec![asked.pass.unwrap_or_default()],
-            ));
-        }
+        // The packet is of this case (MF13); the pass is checked by the
+        // core against the node's profile, as a person's mark is (PK7).
+        let (node, _) = self.packet_again(&of, &asked.packet)?;
         let reviewer = asked.reviewer;
         let pass = asked.pass;
         let result = self.reviewed(|review, case| {

@@ -80,16 +80,27 @@ fn limits_over_their_caps_are_refused_not_cut_down() {
         af_agent::limit(Some(0)).err().map(|refusal| refusal.code),
         Some("AF-MCP-011".to_owned())
     );
-    // A cursor is of the state it was made from.
-    let cursor = af_agent::cursor("file.3", 50);
+    // A cursor is of the tool and the state it was made from.
+    let cursor = af_agent::cursor("problems", "file.3", 50);
     assert_eq!(
-        af_agent::read_cursor(Some(&cursor), "file.3").ok(),
+        af_agent::read_cursor(Some(&cursor), "problems", "file.3").ok(),
         Some(50)
     );
     assert_eq!(
-        af_agent::read_cursor(Some(&cursor), "file.4")
-            .err()
-            .map(|refusal| refusal.code),
-        Some("AF-MCP-012".to_owned())
+        af_agent::read_cursor(None, "problems", "file.3").ok(),
+        Some(0)
     );
+    for (tool, state) in [
+        ("problems", "file.4"),
+        ("argument_tree", "file.3"),
+        ("problem", "file.3"),
+    ] {
+        assert_eq!(
+            af_agent::read_cursor(Some(&cursor), tool, state)
+                .err()
+                .map(|refusal| refusal.code),
+            Some("AF-MCP-012".to_owned()),
+            "{tool} {state}"
+        );
+    }
 }

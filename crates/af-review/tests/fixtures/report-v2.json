@@ -37,7 +37,8 @@
       },
       "status": {
         "state": "open"
-      }
+      },
+      "client": "Claude Code"
     },
     {
       "id": "F2",

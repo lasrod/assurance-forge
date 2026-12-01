@@ -141,7 +141,9 @@ fn the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused() {
             ..TreeRequest::default()
         },
     );
-    assert!(top.rows.iter().all(|row| row.level == 1));
+    // Depth counts the levels below the start: the roots and their children.
+    assert!(top.rows.iter().all(|row| row.level <= 2), "{:?}", top.rows);
+    assert!(top.rows.iter().any(|row| row.level == 2), "{:?}", top.rows);
     let from = tree(
         &mut core,
         TreeRequest {
@@ -151,6 +153,8 @@ fn the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused() {
         },
     );
     assert_eq!(from.rows[0].node.id, "G2");
+    assert_eq!(from.rows[0].level, 1);
+    assert!(from.rows.len() > 1, "{:?}", from.rows);
     assert!(
         from.rows.iter().skip(1).all(|row| row.level == 2),
         "{:?}",
@@ -177,6 +181,18 @@ fn the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused() {
         },
     );
     assert_ne!(second.rows[0].node.id, first.rows[0].node.id);
+    // A cursor is of its tool: the tree's is refused by the problems.
+    assert_eq!(
+        refusal(
+            &mut core,
+            Request::Problems(ProblemsRequest {
+                cursor: Some(next.clone()),
+                ..ProblemsRequest::default()
+            })
+        )
+        .code,
+        "AF-MCP-012"
+    );
     // Over the caps: refused, not cut down (MF6).
     let over = refusal(
         &mut core,
@@ -299,6 +315,54 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
     };
     assert_eq!(review.findings[0].client.as_deref(), Some("Claude Code"));
     assert_eq!(review.findings[0].node.id, "G3");
+    // The open finding is a problem, its arguments by name and as plain
+    // text, not quoted as JSON.
+    let Answer::Problems(problems) =
+        answer(&mut core, Request::Problems(ProblemsRequest::default()))
+    else {
+        panic!("problems");
+    };
+    let arguments: Vec<(&str, &str)> = problems
+        .rows
+        .iter()
+        .filter(|problem| problem.source == "review")
+        .flat_map(|problem| &problem.arguments)
+        .map(|argument| (argument.name.as_str(), argument.value.as_str()))
+        .collect();
+    assert!(arguments.contains(&("finding", "F1")), "{arguments:?}");
+    assert!(arguments.contains(&("problem", "Vague.")), "{arguments:?}");
+
+    // A page of the review is of the review as it was: after a filing, its
+    // cursor is refused, and the agent reads again (MF13).
+    assert!(matches!(
+        answer(&mut core, file(&packet, ids[..1].to_vec())),
+        Answer::Filed(_)
+    ));
+    let Answer::Review(paged) = answer(
+        &mut core,
+        Request::Review(ReviewRequest {
+            limit: Some(1),
+            cursor: None,
+        }),
+    ) else {
+        panic!("review");
+    };
+    let next = paged.next.unwrap_or_else(|| panic!("a second page"));
+    assert!(matches!(
+        answer(&mut core, file(&packet, ids[..1].to_vec())),
+        Answer::Filed(_)
+    ));
+    assert_eq!(
+        refusal(
+            &mut core,
+            Request::Review(ReviewRequest {
+                limit: Some(1),
+                cursor: Some(next),
+            })
+        )
+        .code,
+        "AF-MCP-012"
+    );
 
     // A guideline of another pass is refused against the packet (PK9).
     let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
@@ -352,6 +416,35 @@ fn a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused() {
     assert_eq!(review.marks[0].client.as_deref(), Some("Claude Code"));
     assert_eq!(
         refusal(&mut core, mark(Some("nonsense".to_owned()))).code,
-        "AF-REVIEW-025"
+        "AF-REVIEW-027"
     );
+}
+
+#[test]
+fn an_element_says_the_acps_on_its_lines() {
+    let path = format!(
+        "{}/../../testdata/sacm/acps.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G1".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    let acp = element
+        .acps
+        .iter()
+        .find(|acp| acp.claim == "ACP1")
+        .unwrap_or_else(|| panic!("{:?}", element.acps));
+    assert_eq!(acp.relationship, "I1");
+    assert_eq!(acp.label, "ACP1");
 }

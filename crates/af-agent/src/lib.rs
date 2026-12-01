@@ -257,14 +257,25 @@ pub struct Line {
     pub relationship: String,
 }
 
-/// A problem.
+/// A named argument of a problem's code: the value its template fills in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Argument {
+    pub name: String,
+    pub value: String,
+}
+
+/// A problem: its code, and the arguments its words are filled with, by
+/// name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Problem {
     pub code: String,
     pub severity: String,
     pub source: String,
+    /// libSACM's template id, such as `SACM-MULT-001/too-many`: which form
+    /// of a libSACM code it is. None for the other problems.
+    pub template: Option<String>,
     pub elements: Vec<String>,
-    pub arguments: Vec<String>,
+    pub arguments: Vec<Argument>,
 }
 
 /// A finding as an agent reads it.
@@ -321,9 +332,23 @@ pub struct Element {
     /// The lines that leave it: what it is supported by, its context, what
     /// it challenges.
     pub below: Vec<Line>,
+    /// The assurance claim points on the lines that reach or leave it.
+    pub acps: Vec<Acp>,
     pub problems: Vec<Problem>,
     pub findings: Vec<Finding>,
     pub marks: Vec<Mark>,
+}
+
+/// An assurance claim point on a line: the confidence Claim it shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Acp {
+    /// The SACM id of the relationship it is on, and the line's two ends.
+    pub relationship: String,
+    pub from: String,
+    pub to: String,
+    /// The SACM id of its confidence Claim, and its label as drawn.
+    pub claim: String,
+    pub label: String,
 }
 
 /// One row of the outline.
@@ -611,23 +636,25 @@ pub fn limit(given: Option<u32>) -> Result<usize, Refusal> {
     }
 }
 
-/// A page cursor: the state it was made from and the row it goes on at.
-/// Opaque to the agent.
-pub fn cursor(state: &str, at: usize) -> String {
-    format!("{at}@{state}")
+/// A page cursor: the tool and the state it was made from, and the row it
+/// goes on at. Opaque to the agent.
+pub fn cursor(tool: &str, state: &str, at: usize) -> String {
+    format!("{tool}:{at}@{state}")
 }
 
-/// The row a cursor goes on at, if it is of `state`.
+/// The row a cursor goes on at, if it is of `tool` and `state`.
 ///
 /// # Errors
 ///
-/// [`codes::CURSOR`] for a cursor of another state or not one at all.
-pub fn read_cursor(cursor: Option<&str>, state: &str) -> Result<usize, Refusal> {
+/// [`codes::CURSOR`] for a cursor of another tool or state, or not one.
+pub fn read_cursor(cursor: Option<&str>, tool: &str, state: &str) -> Result<usize, Refusal> {
     let Some(cursor) = cursor else {
         return Ok(0);
     };
     cursor
-        .split_once('@')
+        .strip_prefix(tool)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .and_then(|rest| rest.split_once('@'))
         .filter(|(_, of)| *of == state)
         .and_then(|(at, _)| at.parse().ok())
         .ok_or_else(|| Refusal::new(codes::CURSOR, Vec::new()))
