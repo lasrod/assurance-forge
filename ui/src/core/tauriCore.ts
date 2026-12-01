@@ -21,6 +21,7 @@ import type {
   Problems,
   RecentFile,
   RelationshipDetails,
+  ConnectTargets,
   MoveTargets,
   Removal,
   AcpRemoval,
@@ -136,6 +137,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     foldStrategy: (id, revision) => invoke<EditResult>('fold_strategy', { id, revision }),
     moveTargets: (id) => invoke<MoveTargets | null>('move_targets', { id }),
     moveNode: (id, to, revision) => invoke<EditResult>('move_node', { id, to, revision }),
+    connectTargets: (id) => invoke<ConnectTargets | null>('connect_targets', { id }),
+    connectNode: (id, to, revision) => invoke<EditResult>('connect_node', { id, to, revision }),
     showPackage: (id) => invoke<boolean>('show_package', { package: id }),
     moveToLine: (id, line, revision) =>
       invoke<EditResult>('move_to_line', { id, relationship: line.relationship, from: line.from, to: line.to, revision }),

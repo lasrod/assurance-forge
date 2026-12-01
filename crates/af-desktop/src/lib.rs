@@ -1083,6 +1083,24 @@ fn move_node(
 }
 
 #[tauri::command]
+fn connect_targets(
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::ConnectTargets>, String> {
+    Ok(lock(&state)?.core.connect_targets(&id))
+}
+
+#[tauri::command]
+fn connect_node(
+    id: String,
+    to: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.connect_node(&id, &to, revision))
+}
+
+#[tauri::command]
 fn set_undeveloped(
     id: String,
     undeveloped: bool,
@@ -1625,6 +1643,8 @@ pub fn run(args: Args) -> i32 {
             remove,
             move_targets,
             move_node,
+            connect_targets,
+            connect_node,
             set_undeveloped,
             add_term_context,
             repair_join,

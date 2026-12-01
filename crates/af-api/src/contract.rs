@@ -641,7 +641,8 @@ pub struct ConfidenceArgument {
     pub refusal: Option<String>,
 }
 
-/// Whether one node can take a moved one.
+/// Whether one node can take a moved one, or a connected one
+/// (`ConnectTargets`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -656,6 +657,25 @@ pub struct MoveTarget {
     pub refusal: Option<String>,
     /// Moving there also clears this Goal's undeveloped decorator.
     pub develops: bool,
+}
+
+/// Where the node `id` may be given another parent, at `revision` (W47 to
+/// W50). Each node's `refusal` is one of `AF-EDIT-001`, `AF-EDIT-003`,
+/// `AF-EDIT-004`, `AF-EDIT-011`, `AF-EDIT-015`, `AF-EDIT-018` to
+/// `AF-EDIT-020`, or null when the node can take it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectTargets {
+    pub revision: u32,
+    /// The SACM id of the node to connect.
+    pub id: String,
+    /// Why the node cannot be connected at all (`AF-EDIT-002`, `AF-EDIT-005`,
+    /// `AF-EDIT-011`, `AF-EDIT-017`, `AF-EDIT-048`, `AF-EDIT-049`), or null
+    /// when it can. `nodes` is then empty.
+    pub refusal: Option<String>,
+    /// Every node of the diagram, in its order.
+    pub nodes: Vec<MoveTarget>,
 }
 
 /// Whether one line can take a moved challenge.
@@ -790,7 +810,8 @@ pub enum EditResult {
     /// text holds a character a file cannot hold (`AF-EDIT-045`),
     /// why a text cannot be set (`AF-EDIT-011` to `AF-EDIT-014`), or why a
     /// node cannot be removed (`AF-EDIT-005`, `AF-EDIT-011`, `AF-EDIT-015`),
-    /// or why it cannot be moved (those of `MoveTargets`, and `AF-EDIT-015`),
+    /// or why it cannot be moved (those of `MoveTargets`, and `AF-EDIT-015`)
+    /// or connected (those of `ConnectTargets`),
     /// marked undeveloped (`AF-EDIT-021`, `AF-EDIT-022`) or repaired
     /// (`AF-EDIT-015`, `AF-EDIT-017`, `AF-EDIT-023`).
     Refused { code: String },
@@ -1997,6 +2018,7 @@ pub fn typescript() -> String {
         MoveTarget::decl(&cfg),
         MoveLine::decl(&cfg),
         MoveTargets::decl(&cfg),
+        ConnectTargets::decl(&cfg),
         RenumberedNode::decl(&cfg),
         Glossary::decl(&cfg),
         EvidenceRegister::decl(&cfg),

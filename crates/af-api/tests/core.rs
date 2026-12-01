@@ -876,6 +876,83 @@ fn a_move_says_where_a_node_may_go_and_undo_takes_it_back() {
 }
 
 #[test]
+fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
+    use af_api::contract::EditResult;
+    let mut core = core("en");
+    assert!(core.connect_targets("ev_2").is_none(), "nothing open");
+    assert!(matches!(
+        core.connect_node("ev_2", "cl_sub_1", 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    let under = |core: &mut Core, parent: &str| {
+        let diagram = core.diagram().unwrap_or_else(|| panic!("diagram")).diagram;
+        diagram
+            .edges
+            .iter()
+            .any(|edge| edge.from == parent && edge.to == "ev_2")
+    };
+    assert!(under(&mut core, "cl_sub_2"));
+
+    let targets = core
+        .connect_targets("ev_2")
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!((targets.revision, targets.refusal.as_deref()), (1, None));
+    let refusal = |id: &str| {
+        targets
+            .nodes
+            .iter()
+            .find(|target| target.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .refusal
+            .as_deref()
+    };
+    assert_eq!(refusal("cl_sub_1"), None);
+    assert_eq!(refusal("cl_sub_2"), Some("AF-EDIT-019"));
+    assert_eq!(refusal("ev_2"), Some("AF-EDIT-018"));
+    assert_eq!(refusal("ar_1"), Some("AF-EDIT-003"));
+    assert_eq!(refusal("ev_1"), Some("AF-EDIT-001"));
+    // A Strategy, and the top claim, are not connected.
+    let strategy = core
+        .connect_targets("ar_1")
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!(strategy.refusal.as_deref(), Some("AF-EDIT-048"));
+    assert!(strategy.nodes.is_empty());
+    let top = core
+        .connect_targets("cl_top")
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!(top.refusal.as_deref(), Some("AF-EDIT-049"));
+
+    assert!(matches!(
+        core.connect_node("ev_2", "cl_sub_1", 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.connect_node("ev_2", "ar_1", 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-003"
+    ));
+    let EditResult::Applied {
+        revision,
+        element,
+        created,
+        deleted,
+        ..
+    } = core.connect_node("ev_2", "cl_sub_1", 1)
+    else {
+        panic!("not connected");
+    };
+    assert_eq!(revision, 2);
+    // The node connected is selected; one relationship made, nothing gone.
+    assert_eq!(element.as_deref(), Some("ev_2"));
+    assert_eq!(created.len(), 1);
+    assert!(deleted.is_empty());
+    assert!(under(&mut core, "cl_sub_1") && under(&mut core, "cl_sub_2"));
+
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(under(&mut core, "cl_sub_2") && !under(&mut core, "cl_sub_1"));
+}
+
+#[test]
 fn the_undeveloped_mark_is_set_where_it_can_be_and_a_wrong_join_is_repaired() {
     use af_api::contract::EditResult;
     let mut core = core("en");

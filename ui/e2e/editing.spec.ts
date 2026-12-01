@@ -53,7 +53,7 @@ test('a right-click on a goal lists the six kinds, the two counters, Move and Re
   const menu = await menuOf(page, 'cl_top');
   await expect(menu).toHaveAccessibleName('Goal cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText(
-    [...KINDS, 'Add Counter Goal', 'Add Counter Evidence', 'Move…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
+    [...KINDS, 'Add Counter Goal', 'Add Counter Evidence', 'Move…', 'Connect to another parent…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
   );
   for (const item of await menu.getByRole('menuitem').all()) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
   // No notes: an add item says only what it adds. Remove names its key.
@@ -101,7 +101,7 @@ test('a leaf offers nothing to add, only its counters, an ACP, Move and Remove',
   await opened(page);
   const menu = await menuOf(page, 'ev_1');
   // A Solution's Add ACP says why not yet (W33).
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Add Counter Goal/, /^Add Counter Evidence/, /^Add ACP$/, /^Move…/, /^Remove/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Add Counter Goal/, /^Add Counter Evidence/, /^Add ACP$/, /^Move…/, /^Connect to another parent…/, /^Remove/]);
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   expect((await hook(page)).revision).toBe(1);
@@ -328,7 +328,7 @@ test('a new element’s ID is in the Argument Navigator’s ID column, not where
 test('the menu and the edits are worded in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   const menu = await menuOf(page, 'ev_1');
-  await expect(menu.getByRole('menuitem')).toHaveText([/^反論ゴールを追加/, /^反証を追加/, /^ACP を追加$/, /^移動…/, /^削除/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^反論ゴールを追加/, /^反証を追加/, /^ACP を追加$/, /^移動…/, /^別の親にもつなぐ…/, /^削除/]);
   await page.keyboard.press('Escape');
   await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: '仮定を追加' }).click();
   await expect(status(page)).toHaveText('仮定 A1 を追加しました。');

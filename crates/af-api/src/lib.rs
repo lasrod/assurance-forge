@@ -875,6 +875,53 @@ impl Core {
         }
     }
 
+    /// Where the node with SACM id `id` may be given another parent (W47 to
+    /// W50), for the interface to show while the user chooses. `None` when
+    /// nothing is open.
+    pub fn connect_targets(&self, id: &str) -> Option<contract::ConnectTargets> {
+        let open = self.open.as_ref()?;
+        let code = |refusal: commands::Refusal| refusal.code().to_owned();
+        let (refusal, nodes) =
+            match commands::connect_targets(open.session.document(), &open.view, id) {
+                Ok(targets) => (
+                    None,
+                    targets
+                        .nodes
+                        .into_iter()
+                        .map(|target| MoveTarget {
+                            id: target.node,
+                            refusal: target.refusal.map(code),
+                            develops: target.develops,
+                        })
+                        .collect(),
+                ),
+                Err(refusal) => (Some(code(refusal)), Vec::new()),
+            };
+        Some(contract::ConnectTargets {
+            revision: self.revision,
+            id: id.to_owned(),
+            refusal,
+            nodes,
+        })
+    }
+
+    /// Gives the node with SACM id `id` another parent, the node `to`, as
+    /// [`Core::connect_targets`] said at `revision`: one asked for at another
+    /// revision is refused (AF-EDIT-009). The node connected is selected.
+    pub fn connect_node(&mut self, id: &str, to: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.connect_node(&open.view, id, to) {
+            Ok((_, record)) => self.changed(&record, Some(id.to_owned())),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Moves the challenge the node `id` makes onto the line from `from` to
     /// `to` of `relationship` (W32), as [`Core::move_targets`] said at
     /// `revision`: one asked for at another revision is refused

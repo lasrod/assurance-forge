@@ -86,6 +86,8 @@ export type DocumentState =
   | { kind: 'textChanged'; field: TextField }
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number }
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null }
+  /** A node given another parent: the identifiers of both. */
+  | { kind: 'connected'; connected: NodeKind; identifier: string; to: string }
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string }
@@ -878,6 +880,49 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Where the node `id` may be given another parent, in the shape of a
+   * move's places (no top level, no lines), with the revision it is of; null
+   * if the document changed before it came, or if the node cannot be
+   * connected, which the status then says.
+   */
+  const connectTargets = useCallback(async (id: string): Promise<MoveTargets | null> => {
+    const on = coreRef.current;
+    const asked = shown.current;
+    if (!on || asked === null) return null;
+    const request = latest.current;
+    const revision = await followingEdits(asked);
+    try {
+      const answer = await on.connectTargets(id);
+      if (!answer || request !== latest.current) return null;
+      if (answer.revision !== revision || shown.current !== revision) {
+        setState({ kind: 'editRefused', code: 'AF-EDIT-009', about: null });
+        return null;
+      }
+      if (answer.refusal !== null) {
+        setState({ kind: 'editRefused', code: answer.refusal, about: null });
+        return null;
+      }
+      // A connection goes under a node: never to the top level.
+      return { ...answer, canvas: 'AF-EDIT-049', lines: [] };
+    } catch {
+      return null;
+    }
+  }, [followingEdits]);
+  /**
+   * Gives the node `targets` is of another parent, the node `to`, as the
+   * core said at its revision. The new parent is kept where it is.
+   */
+  const connect = useCallback(
+    (targets: MoveTargets, to: string, connected: { kind: NodeKind; identifier: string }, toIdentifier: string, onShown: EditShown) =>
+      void edit((on) => on.connectNode(targets.id, to, targets.revision), 'move', to, connected.kind, onShown, {
+        kind: 'connected',
+        connected: connected.kind,
+        identifier: connected.identifier,
+        to: toIdentifier,
+      }),
+    [edit],
+  );
+  /**
    * Moves the challenge `targets` is of to the node `to`, or onto a line;
    * the status says what it challenges now, `toLabel`. The view keeps
    * `anchor` in place: by default the node, or the line's upper end.
@@ -1305,6 +1350,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     removeLine,
     linkAcp,
     moveTargets,
+    connectTargets,
+    connect,
     move,
     moveRefused,
     setUndeveloped,

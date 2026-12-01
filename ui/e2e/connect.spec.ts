@@ -1,0 +1,144 @@
+// Giving a node another parent from its menu (milestone 2, step 9): Connect
+// to another parent… starts choosing a place, as Move… does; a click on a
+// place, or its menu, adds a line there and keeps every line the node had.
+// GSN v3 §1:2.2.2: one element can have multiple parents.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
+const status = (page: Page) => page.getByTestId('status');
+const banner = (page: Page) => page.locator('.af-move-banner');
+
+async function opened(page: Page, language = 'en') {
+  await page.goto(`/?sample=${SAMPLE}&lang=${language}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+/** A node's centre on the page, from the diagram as drawn. */
+async function nodeCentre(page: Page, id: string) {
+  const box = (await canvas(page).boundingBox())!;
+  const state = await hook(page);
+  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
+  const view = state.viewport!;
+  return {
+    x: box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX,
+    y: box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY,
+  };
+}
+
+async function menuOf(page: Page, id: string) {
+  const point = await nodeCentre(page, id);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+async function click(page: Page, id: string) {
+  const point = await nodeCentre(page, id);
+  await page.mouse.click(point.x, point.y);
+}
+
+/** The nodes the diagram draws `id` under, sorted. */
+async function parents(page: Page, id: string) {
+  const { diagram } = await hook(page);
+  return diagram!.diagram.edges
+    .filter((edge) => edge.to === id && edge.kind !== 'challenge')
+    .map((edge) => edge.from)
+    .sort();
+}
+
+async function startConnect(page: Page, id: string, item = 'Connect to another parent…') {
+  const menu = await menuOf(page, id);
+  await menu.getByRole('menuitem', { name: item }).click();
+  await expect(banner(page)).toBeVisible();
+}
+
+test('Connect… then a click on a goal puts the node under it too, and Undo takes it back', async ({ page }) => {
+  await opened(page);
+  expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
+  await startConnect(page, 'ev_2');
+  await expect(banner(page)).toContainText('Connecting Solution ev_2 to another parent');
+  // A connection goes under a node: no top level.
+  await expect(banner(page).getByRole('button')).toHaveText(['Cancel connecting']);
+
+  await click(page, 'cl_sub_1');
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1', 'cl_sub_2']);
+  await expect(status(page)).toHaveText('Solution ev_2 is now also under cl_sub_1.');
+  await expect(banner(page)).toBeHidden();
+  expect((await hook(page)).selected).toBe('ev_2');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
+});
+
+test('a context is connected to a second goal by a context line', async ({ page }) => {
+  await opened(page);
+  await startConnect(page, 'ctx_1');
+  await click(page, 'cl_sub_1');
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  const { diagram } = await hook(page);
+  const lines = diagram!.diagram.edges.filter((edge) => edge.to === 'ctx_1').map((edge) => `${edge.from}:${edge.kind}`);
+  expect(lines.sort()).toEqual(['cl_sub_1:inContextOf', 'cl_top:inContextOf']);
+});
+
+test('a click on a place the node cannot go says why and keeps the choice', async ({ page }) => {
+  await opened(page);
+  await startConnect(page, 'ev_2');
+  await click(page, 'ar_1');
+  await expect(status(page)).toHaveText('Nothing changed. In GSN a Strategy is supported only by Goals.');
+  await expect(banner(page)).toBeVisible();
+  await click(page, 'cl_sub_2');
+  await expect(status(page)).toHaveText('Nothing changed. It is there already.');
+  expect((await hook(page)).revision).toBe(1);
+  expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
+});
+
+test('the menu of a place connects the node there; Cancel and Escape give it up', async ({ page }) => {
+  await opened(page);
+  await startConnect(page, 'ev_2');
+  let menu = await menuOf(page, 'ar_1');
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Cancel connecting/]);
+  await page.keyboard.press('Escape');
+  await expect(banner(page)).toBeVisible();
+  await banner(page).getByRole('button', { name: 'Cancel connecting' }).click();
+  await expect(banner(page)).toBeHidden();
+
+  await startConnect(page, 'ev_2');
+  await canvas(page).focus();
+  await page.keyboard.press('Escape');
+  await expect(banner(page)).toBeHidden();
+
+  await startConnect(page, 'ev_2');
+  menu = await menuOf(page, 'cl_top');
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Connect ev_2 here/, /^Cancel connecting/]);
+  await menu.getByRole('menuitem', { name: 'Connect ev_2 here' }).click();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2', 'cl_top']);
+});
+
+test('a Strategy is not offered it, and a node under nothing or joined as GSN does not allow says why', async ({ page }) => {
+  await opened(page);
+  const menu = await menuOf(page, 'ar_1');
+  await expect(menu.getByRole('menuitem', { name: 'Connect to another parent…' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // The top Goal is under nothing: it is moved instead.
+  await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: 'Connect to another parent…' }).click();
+  await expect(status(page)).toHaveText('Nothing changed. This element is under nothing yet: move it instead.');
+  await expect(banner(page)).toBeHidden();
+  expect((await hook(page)).revision).toBe(1);
+});
+
+test('the connection is worded in Japanese', async ({ page }) => {
+  await opened(page, 'ja');
+  await startConnect(page, 'ev_2', '別の親にもつなぐ…');
+  await expect(banner(page)).toContainText('つなぎ先をクリックしてください');
+  await click(page, 'cl_sub_1');
+  await expect(status(page)).toContainText('の下にもつながりました');
+});

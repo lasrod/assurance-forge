@@ -85,6 +85,8 @@ const LINK_ACP = 'linkAcp:';
 const MOVE = 'move';
 const MOVE_HERE = 'moveHere';
 const MOVE_CANCEL = 'moveCancel';
+/** The menu item that gives a node another parent (W47): chosen as a move is. */
+const CONNECT = 'connect';
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
 const UNDEVELOPED = 'undeveloped';
 /** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
@@ -98,9 +100,10 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /**
  * A move being chosen: the node's places at a revision, its kind and
  * identifier for the status, and whether it is dragged (no prompt is shown,
- * and the choice ends with the drop).
+ * and the choice ends with the drop). `connect`: the node is given another
+ * parent there, and keeps the one it has (W47 to W50).
  */
-type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean };
+type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean; connect?: boolean };
 
 /** A text of an element, as Element Properties labels it. */
 const TEXT_FIELDS: Record<TextField, MessageKey> = {
@@ -173,6 +176,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
             ? t('movedToTop', { kind: kindName(state.moved, t), identifier: state.identifier })
             : t('moved', { kind: kindName(state.moved, t), identifier: state.identifier, to: state.to }),
       };
+    case 'connected':
+      return { text: t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to }) };
     case 'challengeMoved':
       return { text: t('challengeMoved', { identifier: state.identifier, to: state.to }) };
     case 'undevelopedSet':
@@ -571,6 +576,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
@@ -668,11 +674,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       }
       const toIdentifier = to ? (outline.find((row) => row.id === to)?.identifier ?? to) : null;
       setMoving(null);
+      if (current.connect) {
+        if (to) connectWith(current.targets, to, current, toIdentifier ?? to, followEdit);
+        return;
+      }
       // A counter goal or counter evidence: its challenge is moved.
       if (to && current.targets.lines.length) moveChallengeWith(current.targets, to, current, toIdentifier ?? to, followEdit);
       else moveWith(current.targets, to, current, toIdentifier, followEdit);
     },
-    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, followEdit],
+    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, connectWith, followEdit],
   );
   /** Moves the challenge being moved onto the line `edge`, or says why it cannot go there. */
   const moveToLine = useCallback(
@@ -744,6 +754,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return true;
     },
     [moveTargets, diagram, outline, setSelected, moveTo, moveToLine],
+  );
+  /**
+   * Starts choosing another parent for the node `id`, from the menu, as a
+   * move is chosen; the status says why when it cannot be connected.
+   */
+  const startConnect = useCallback(
+    async (id: string) => {
+      menuRequest.current += 1;
+      dragged.current = null;
+      const targets = await connectTargets(id);
+      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
+      if (!targets || !node) return;
+      const row = outline.find((candidate) => candidate.id === id);
+      setSelected(id);
+      setMoving({ targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: false, connect: true });
+    },
+    [connectTargets, diagram, outline, setSelected],
   );
   /**
    * A dragged node was dropped: on a place it may go, it moves there; on one
@@ -1016,6 +1043,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === MOVE) {
       if (menu.parent) void startMove(menu.parent, false);
+      return;
+    }
+    if (id === CONNECT) {
+      if (menu.parent) void startConnect(menu.parent);
       return;
     }
     if (id === MOVE_HERE) {
@@ -1589,11 +1620,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 )}
                 {moving && !moving.dragged && (
                   <div className="af-move-banner" role="status">
-                    <span className="af-move-prompt">{t('movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}</span>
+                    <span className="af-move-prompt">
+                      {t(moving.connect ? 'connectPrompt' : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}
+                    </span>
                     {moving.targets.canvas === null && (
                       <Button onClick={() => moveTo(null)}>{t('moveToTop', { identifier: moving.identifier })}</Button>
                     )}
-                    <Button onClick={() => setMoving(null)}>{t('moveCancel')}</Button>
+                    <Button onClick={() => setMoving(null)}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</Button>
                   </div>
                 )}
               </div>
@@ -1947,6 +1980,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
             )}
             {addMenu?.parent && !moving && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
+            {/* A Strategy is never given another parent (W47): not offered. */}
+            {addMenu?.parent && !moving && addMenu.about !== 'strategy' && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {addMenu?.parent && !moving && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}
@@ -1960,10 +1995,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   ? moveMarks?.allowed.has(addMenu.parent)
                   : moving.targets.canvas === null) && (
               <MenuItem id={MOVE_HERE}>
-                {t(addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
+                {t(moving.connect ? 'connectHere' : addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
               </MenuItem>
             )}
-            {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t('moveCancel')}</MenuItem>}
+            {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</MenuItem>}
           </ContextMenu>
         )}
         {hasFile && (

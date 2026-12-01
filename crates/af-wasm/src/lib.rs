@@ -588,6 +588,23 @@ impl WasmCore {
         json(&self.core.move_node(id, to.as_deref(), revision))
     }
 
+    /// `ConnectTargets` as JSON for the node `id`: where it may be given
+    /// another parent; `None` when nothing is open.
+    #[wasm_bindgen(js_name = connectTargets)]
+    pub fn connect_targets(&self, id: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .connect_targets(id)
+            .map(|targets| json(&targets))
+            .transpose()
+    }
+
+    /// Gives the node `id` another parent, the node `to`, as the targets of
+    /// `revision` said. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = connectNode)]
+    pub fn connect_node(&mut self, id: &str, to: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.connect_node(id, to, revision))
+    }
+
     /// `AcpChoices` as JSON for the line from `from` to `to` of
     /// `relationship`; `None` when nothing is open.
     #[wasm_bindgen(js_name = acpChoices)]

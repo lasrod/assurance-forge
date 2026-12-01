@@ -95,7 +95,7 @@ review packets showed it missing.
 
 - [x] **G1.** The rules and the command in the core, with tests on fixtures
       and on every sample, each refusal among them; the mapping rows decided.
-- [ ] **G2.** The contract, both shells, and the connection from the menu in
+- [x] **G2.** The contract, both shells, and the connection from the menu in
       both languages, with browser tests.
 - [ ] **G3.** The navigator's reference rows, with unit and browser tests.
 - [ ] **G4.** The line to a second parent (SP10), with the gallery's report
