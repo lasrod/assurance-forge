@@ -36,6 +36,7 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('remove', [node('Sn3')]), en, noTerms)).toBe('Removes Sn3 and what is under it');
     expect(changeWords(change('move', [node('G4'), node('S1')]), en, noTerms)).toBe('Moves G4 under S1');
     expect(changeWords(change('move', [node('G4')]), en, noTerms)).toBe('Moves G4 to the top level');
+    expect(changeWords(change('connect', [node('C2'), node('G7')]), en, noTerms)).toBe('Connects C2 also under G7');
   });
 
   it('names a line by the nodes it runs from and to, not its relationship', () => {

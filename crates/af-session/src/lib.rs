@@ -27,8 +27,8 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    self, AcpKind, AddError, Added, Challenged, Line, Moved, Removed, Repaired, Target, TextField,
-    TextSet,
+    self, AcpKind, AddError, Added, Challenged, Connected, Line, Moved, Removed, Repaired, Target,
+    TextField, TextSet,
 };
 use af_gsn::view::{self as gsn_view, View};
 use af_registers::edit::{self as registers, LocationError};
@@ -78,6 +78,8 @@ pub enum Command {
     /// Move the node `element`, with what is under it, under the node `to`,
     /// or to the top level when `None`.
     Move { element: String, to: Option<String> },
+    /// Give the node `element` another parent, the node `to` (W47 to W50).
+    Connect { element: String, to: String },
     /// Move the challenge the node `element` makes onto the line from `from`
     /// to `to` of `relationship`.
     MoveToLine {
@@ -247,6 +249,7 @@ impl Command {
             | Command::SetCategoryName { element, .. }
             | Command::RemoveCategory { element } => vec![element],
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
+            Command::Connect { element, to } => vec![element, to],
             Command::MoveToLine {
                 element,
                 relationship,
@@ -474,6 +477,7 @@ impl Session {
             } => gsn(self.set_text(&view, element, *field, text, language))?,
             Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
             Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
+            Command::Connect { element, to } => Some(gsn(self.connect_node(&view, element, to))?.1),
             Command::MoveToLine {
                 element,
                 relationship,
@@ -851,6 +855,29 @@ impl Session {
         };
         let record = self.made(before, command, &moved.mutation);
         Ok((moved, record))
+    }
+
+    /// Gives the node `element` another parent, the node `to` (W47 to W50),
+    /// as one command. `view` is the view of the document as it is now.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::connect_node`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn connect_node(
+        &mut self,
+        view: &View,
+        element: &str,
+        to: &str,
+    ) -> Result<(Connected, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let connected = commands::connect_node(&mut self.document, view, element, to)?;
+        let command = Command::Connect {
+            element: element.to_owned(),
+            to: to.to_owned(),
+        };
+        let record = self.made(before, command, &connected.mutation);
+        Ok((connected, record))
     }
 
     /// Moves the challenge the node `element` makes onto `line`, one line of

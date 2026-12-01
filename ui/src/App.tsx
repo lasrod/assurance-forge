@@ -47,7 +47,7 @@ import { wordRefusal } from './i18n/refusals';
 import { loadLayout, loadOptional, loadProblemFilters, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
 import { editShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, outlineTree, packageTree } from './outline';
+import { ancestors, nodeOf, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
@@ -85,6 +85,8 @@ const LINK_ACP = 'linkAcp:';
 const MOVE = 'move';
 const MOVE_HERE = 'moveHere';
 const MOVE_CANCEL = 'moveCancel';
+/** The menu item that gives a node another parent (W47): chosen as a move is. */
+const CONNECT = 'connect';
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
 const UNDEVELOPED = 'undeveloped';
 /** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
@@ -98,9 +100,10 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /**
  * A move being chosen: the node's places at a revision, its kind and
  * identifier for the status, and whether it is dragged (no prompt is shown,
- * and the choice ends with the drop).
+ * and the choice ends with the drop). `connect`: the node is given another
+ * parent there, and keeps the one it has (W47 to W50).
  */
-type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean };
+type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean; connect?: boolean };
 
 /** A text of an element, as Element Properties labels it. */
 const TEXT_FIELDS: Record<TextField, MessageKey> = {
@@ -173,6 +176,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
             ? t('movedToTop', { kind: kindName(state.moved, t), identifier: state.identifier })
             : t('moved', { kind: kindName(state.moved, t), identifier: state.identifier, to: state.to }),
       };
+    case 'connected':
+      return { text: t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to }) };
     case 'challengeMoved':
       return { text: t('challengeMoved', { identifier: state.identifier, to: state.to }) };
     case 'undevelopedSet':
@@ -571,6 +576,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
@@ -627,6 +633,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [moving, setMoving] = useState<Moving | null>(null);
   // The node being dragged: places that come after it was dropped are not shown.
   const dragged = useRef<string | null>(null);
+  // Each move or connection begun: the core's answer to an earlier one is
+  // not shown over a later one.
+  const choosing = useRef(0);
   // The move of the drag under way, as soon as the core has answered: a drop
   // that comes before the answer is on screen still finds it.
   const dragMove = useRef<Moving | null>(null);
@@ -641,6 +650,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [diagram]);
   const shownRevision = diagram?.revision ?? null;
   if (moving && moving.targets.revision !== shownRevision) setMoving(null);
+  /**
+   * Whether the node `id` may be given another parent at all (W47), as the
+   * diagram draws it: a node of a known kind other than a Strategy, under at
+   * least one node, that challenges nothing. Where it goes is the core's.
+   */
+  const connectable = useCallback(
+    (id: string) => {
+      const drawn = diagram?.diagram;
+      const node = drawn?.nodes.find((candidate) => candidate.id === id);
+      if (!drawn || !node || node.kind === 'strategy' || node.kind === 'neutral') return false;
+      const under = drawn.edges.some((edge) => edge.to === id && edge.from !== id && edge.kind !== 'challenge');
+      const challenges = drawn.edges.some((edge) => edge.from === id && edge.kind === 'challenge');
+      return under && !challenges;
+    },
+    [diagram],
+  );
   const moveMarks = useMemo(
     () =>
       moving
@@ -668,11 +693,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       }
       const toIdentifier = to ? (outline.find((row) => row.id === to)?.identifier ?? to) : null;
       setMoving(null);
+      if (current.connect) {
+        if (to) connectWith(current.targets, to, current, toIdentifier ?? to, followEdit);
+        return;
+      }
       // A counter goal or counter evidence: its challenge is moved.
       if (to && current.targets.lines.length) moveChallengeWith(current.targets, to, current, toIdentifier ?? to, followEdit);
       else moveWith(current.targets, to, current, toIdentifier, followEdit);
     },
-    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, followEdit],
+    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, connectWith, followEdit],
   );
   /** Moves the challenge being moved onto the line `edge`, or says why it cannot go there. */
   const moveToLine = useCallback(
@@ -716,6 +745,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     async (id: string, byDrag: boolean): Promise<boolean> => {
       // A menu still being asked for does not open into the move.
       menuRequest.current += 1;
+      choosing.current += 1;
       dragged.current = byDrag ? id : null;
       dragMove.current = null;
       earlyDrop.current = null;
@@ -744,6 +774,29 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return true;
     },
     [moveTargets, diagram, outline, setSelected, moveTo, moveToLine],
+  );
+  /**
+   * Starts choosing another parent for the node `id`, from the menu, as a
+   * move is chosen; the status says why when it cannot be connected.
+   */
+  const startConnect = useCallback(
+    async (id: string) => {
+      menuRequest.current += 1;
+      // A move, a drag or another connection begun after this one wins over
+      // its answer.
+      const request = ++choosing.current;
+      dragged.current = null;
+      dragMove.current = null;
+      earlyDrop.current = null;
+      const targets = await connectTargets(id);
+      if (request !== choosing.current) return;
+      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
+      if (!targets || !node) return;
+      const row = outline.find((candidate) => candidate.id === id);
+      setSelected(id);
+      setMoving({ targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: false, connect: true });
+    },
+    [connectTargets, diagram, outline, setSelected],
   );
   /**
    * A dragged node was dropped: on a place it may go, it moves there; on one
@@ -1018,6 +1071,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (menu.parent) void startMove(menu.parent, false);
       return;
     }
+    if (id === CONNECT) {
+      if (menu.parent) void startConnect(menu.parent);
+      return;
+    }
     if (id === MOVE_HERE) {
       if (menu.line) moveToLine(menu.line);
       else moveTo(menu.parent);
@@ -1104,14 +1161,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // The Argument Navigator: the tree the diagram is laid out from. It and the
   // canvas share one selection, so the tree is the canvas's parallel structure.
-  const argument = useMemo(() => outlineTree(outline), [outline]);
+  const argument = useMemo(() => outlineTree(outline, t('outlineReference')), [outline, t]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
   // user closed.
   const expandedFor = useRef<number | null>(null);
+  // The branches of the tree shown before: a row that was a leaf and has
+  // children now, such as a parent a node was just connected to, opens.
+  const branchesBefore = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (opened === expandedFor.current) return;
+    const before = branchesBefore.current;
+    branchesBefore.current = new Set(argument.branches);
+    if (opened === expandedFor.current) {
+      const grown = argument.branches.filter((id) => !before.has(id));
+      if (grown.length > 0) setExpanded((open) => new Set([...open, ...grown]));
+      return;
+    }
     expandedFor.current = opened;
     setExpanded(new Set(argument.branches));
   }, [opened, argument]);
@@ -1589,11 +1655,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 )}
                 {moving && !moving.dragged && (
                   <div className="af-move-banner" role="status">
-                    <span className="af-move-prompt">{t('movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}</span>
+                    <span className="af-move-prompt">
+                      {t(moving.connect ? 'connectPrompt' : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}
+                    </span>
                     {moving.targets.canvas === null && (
                       <Button onClick={() => moveTo(null)}>{t('moveToTop', { identifier: moving.identifier })}</Button>
                     )}
-                    <Button onClick={() => setMoving(null)}>{t('moveCancel')}</Button>
+                    <Button onClick={() => setMoving(null)}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</Button>
                   </div>
                 )}
               </div>
@@ -1637,7 +1705,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         label={t('argumentNavigator')}
                         nodes={argument.nodes}
                         selected={selected}
-                        onSelect={showNode}
+                        onSelect={(value) => showNode(nodeOf(value))}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
                       />
@@ -1803,7 +1871,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       review={review}
                       language={language}
                       t={t}
-                      nodeOrder={outline?.map((row) => row.id) ?? []}
+                      nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
                       selected={selected}
                       onShow={showNode}
                       reviewer={reviewer}
@@ -1947,6 +2015,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
             )}
             {addMenu?.parent && !moving && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
+            {/* Offered only where W47 may allow it: not on a Strategy, a
+                node of no known kind, a challenger, or a node under none. */}
+            {addMenu?.parent && !moving && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {addMenu?.parent && !moving && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}
@@ -1960,10 +2031,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   ? moveMarks?.allowed.has(addMenu.parent)
                   : moving.targets.canvas === null) && (
               <MenuItem id={MOVE_HERE}>
-                {t(addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
+                {t(moving.connect ? 'connectHere' : addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
               </MenuItem>
             )}
-            {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t('moveCancel')}</MenuItem>}
+            {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</MenuItem>}
           </ContextMenu>
         )}
         {hasFile && (

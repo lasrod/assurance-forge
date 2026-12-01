@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
-import { ancestors, nest, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
+import { ancestors, nest, nodeOf, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -10,6 +10,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   identifier: id.toUpperCase(),
   name: `Name of ${id}`,
   statement: null,
+  reference: false,
   ...more,
 });
 
@@ -63,6 +64,37 @@ describe('outlineTree', () => {
     const [stated] = outlineTree([row('g1', 1, { name: 'G1', statement: 'The system is safe' })]).nodes;
     expect(stated).toMatchObject({ label: { props: { children: 'The system is safe' } }, textValue: 'G1 The system is safe' });
     expect(stated?.meta).toMatchObject({ props: { children: 'G1' } });
+  });
+});
+
+describe('reference rows', () => {
+  it('lists a node again under another parent, as a leaf of its own value that selects the node', () => {
+    // Sn1 is under g1 (its own row) and under g2 (a reference).
+    const { nodes, parents } = outlineTree(
+      [row('g1', 1), row('sn1', 2), row('g2', 1), row('sn1', 2, { reference: true })],
+      'also here',
+    );
+    const [, second] = nodes;
+    const reference = second?.children?.[0];
+    expect(reference?.value).not.toBe('sn1');
+    expect(reference?.children ?? []).toEqual([]);
+    expect(nodeOf(reference?.value ?? '')).toBe('sn1');
+    expect(nodeOf('sn1')).toBe('sn1');
+    // The node's own row keeps its id as its value, under its own parent.
+    expect(parents.get('sn1')).toBe('g1');
+    expect(parents.get(reference?.value ?? '')).toBe('g2');
+    // Marked as a reference, in words a screen reader reads.
+    expect(reference?.meta).toMatchObject({ props: { children: 'SN1' } });
+    expect(JSON.stringify(reference?.label)).toContain('also here');
+    // An id with a colon in it is given back whole, and an own row whose id
+    // looks like anything is its own node.
+    const [colon] = outlineTree([row('a', 1), row('x:y', 2, { reference: true })]).nodes;
+    expect(nodeOf(colon?.children?.[0]?.value ?? '')).toBe('x:y');
+    expect(nodeOf('reference:a:b')).toBe('reference:a:b');
+    // The value is the parent's and the node's, whatever rows come before.
+    const before = outlineTree([row('g2', 1), row('sn1', 2, { reference: true })]).nodes[0]?.children?.[0]?.value;
+    const after = outlineTree([row('g0', 1), row('c0', 2), row('g2', 1), row('sn1', 2, { reference: true })]).nodes[1]?.children?.[0]?.value;
+    expect(before).toBe(after);
   });
 });
 

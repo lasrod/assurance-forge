@@ -297,7 +297,13 @@ id: string,
 /**
  * 1 for a root.
  */
-level: number, kind: NodeKind, undeveloped: boolean, identifier: string, name: string | null, statement: string | null, };
+level: number, kind: NodeKind, undeveloped: boolean, identifier: string, name: string | null, statement: string | null, 
+/**
+ * The node again, under another of its parents than the one the
+ * diagram places it by (SP8): a leaf, whose children are under the
+ * node's own row. Every node has one row that is not a reference.
+ */
+reference: boolean, };
 
 export type Package = { 
 /**
@@ -629,6 +635,22 @@ nodes: Array<MoveTarget>,
  * other node.
  */
 lines: Array<MoveLine>, };
+
+export type ConnectTargets = { revision: number, 
+/**
+ * The SACM id of the node to connect.
+ */
+id: string, 
+/**
+ * Why the node cannot be connected at all (`AF-EDIT-002`, `AF-EDIT-005`,
+ * `AF-EDIT-011`, `AF-EDIT-017`, `AF-EDIT-048`, `AF-EDIT-049`), or null
+ * when it can. `nodes` is then empty.
+ */
+refusal: string | null, 
+/**
+ * Every node of the diagram, in its order.
+ */
+nodes: Array<MoveTarget>, };
 
 export type RenumberedNode = { 
 /**

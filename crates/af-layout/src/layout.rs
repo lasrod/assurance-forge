@@ -523,22 +523,77 @@ pub struct OutlineRow {
     pub node: usize,
     /// 1 for a root.
     pub level: usize,
+    /// A reference: the node again, under another of its parents than the
+    /// one the diagram places it by (SP8). A leaf: what is under the node is
+    /// listed under its own row.
+    pub reference: bool,
 }
 
 /// The argument as a tree, depth first: the tree the diagram is laid out
 /// from, so the outline and the picture agree. Under each node come the
 /// nodes placed beside it (its context, and what challenges it), then the
-/// nodes below it, each in edge order. Every node appears exactly once.
+/// nodes below it, each in edge order. A node it is also a parent of, by a
+/// support or context line, that the diagram places under another, is
+/// listed again as a reference (SP8): one by context after what is beside
+/// it, one by support after what is below it. Every node has exactly one row
+/// that is not a reference.
 pub fn outline(view: &View) -> Vec<OutlineRow> {
     let links = links(view);
     let tree = Tree::new(view, &links, view.nodes.len());
+    // The nodes each node is also a parent of, in edge order: by a support
+    // or context line that did not place them. Context, then support.
+    let mut also: Vec<[Vec<usize>; 2]> = vec![[Vec::new(), Vec::new()]; view.nodes.len()];
+    for (index, link) in links.iter().enumerate() {
+        let Target::Node(child) = link.to else {
+            continue;
+        };
+        let side = match view.edges[link.edge].kind {
+            EdgeKind::InContextOf => 0,
+            EdgeKind::SupportedBy => 1,
+            _ => continue,
+        };
+        let placed_by =
+            tree.parent[child].is_some_and(|(parent, by, _)| parent == link.from || by == index);
+        if child == link.from || placed_by || also[link.from].iter().flatten().any(|&n| n == child)
+        {
+            continue;
+        }
+        also[link.from][side].push(child);
+    }
     let mut rows = Vec::with_capacity(view.nodes.len());
-    let mut stack: Vec<(usize, usize)> = tree.roots.iter().rev().map(|&root| (root, 1)).collect();
-    while let Some((node, level)) = stack.pop() {
-        rows.push(OutlineRow { node, level });
-        let children = tree.beside[node].iter().chain(&tree.below[node]);
-        let children: Vec<usize> = children.copied().collect();
-        stack.extend(children.into_iter().rev().map(|child| (child, level + 1)));
+    let mut stack: Vec<(usize, usize, bool)> = tree
+        .roots
+        .iter()
+        .rev()
+        .map(|&root| (root, 1, false))
+        .collect();
+    while let Some((node, level, reference)) = stack.pop() {
+        rows.push(OutlineRow {
+            node,
+            level,
+            reference,
+        });
+        if reference {
+            continue;
+        }
+        let own = |list: &Vec<usize>| {
+            list.iter()
+                .map(|&child| (child, level + 1, false))
+                .collect::<Vec<_>>()
+        };
+        let again = |list: &Vec<usize>| {
+            list.iter()
+                .map(|&child| (child, level + 1, true))
+                .collect::<Vec<_>>()
+        };
+        let [context, support] = &also[node];
+        let children: Vec<(usize, usize, bool)> = own(&tree.beside[node])
+            .into_iter()
+            .chain(again(context))
+            .chain(own(&tree.below[node]))
+            .chain(again(support))
+            .collect();
+        stack.extend(children.into_iter().rev());
     }
     rows
 }
@@ -1393,12 +1448,16 @@ fn straight_path(from: &DiagramNode, aim: Point) -> Vec<Point> {
 /// enters a side, a challenge any side. Each port has a cost, so the router
 /// takes the usual one unless it is blocked or much longer. A line that
 /// enters the top of a node another line already enters there is moved
-/// aside, so the two arrowheads stay apart.
+/// aside, and a context line into a node another context line already
+/// enters is moved up or down its side (SP10), so the two arrowheads stay
+/// apart. `used` counts, for each node, the lines into the left and the
+/// right of its top, and the context lines into each of its sides
+/// (`ENTERS`): those the caller counts once a route has chosen its side.
 fn ports(
     kind: EdgeKind,
     from: &DiagramNode,
     to: &DiagramNode,
-    tops: &mut HashMap<String, [usize; 2]>,
+    used: &mut HashMap<String, Used>,
 ) -> (Vec<Port>, Vec<Port>) {
     let port = |node: &DiagramNode, out: Dir, offset: f32, cost: f32| {
         route::port(&node.shape, node.bounds, out, offset, cost)
@@ -1413,7 +1472,7 @@ fn ports(
         EdgeKind::SupportedBy | EdgeKind::Neutral => {
             // Beside the middle of the top, on the side the line comes from.
             let right = from.shape.rect.centre().x >= to.shape.rect.centre().x;
-            let used = tops.entry(to.id.clone()).or_insert([0, 0]);
+            let used = used.entry(to.id.clone()).or_insert([0; 6]);
             let n = used[usize::from(right)];
             used[usize::from(right)] += 1;
             // Seven points on each side, the first three as before, so that
@@ -1430,8 +1489,25 @@ fn ports(
         EdgeKind::InContextOf => {
             let mut starts = sides(from, 0.0).to_vec();
             starts.push(port(from, Dir::Down, 0.0, 60.0));
-            let mut ends = sides(to, 0.0).to_vec();
-            ends.extend([port(to, Dir::Up, 0.0, 40.0), port(to, Dir::Down, 0.0, 40.0)]);
+            // Each side's first line at its middle, as ever; a context of
+            // several nodes takes the next points along that side, above or
+            // left of the middle first: a step of a fifth of the side, at
+            // least 14 px so two arrowheads stay apart on a short node, and
+            // never past 42% of it, so a point stays on an ellipse's steep
+            // part. Past five on one side they repeat.
+            let used = *used.entry(to.id.clone()).or_insert([0; 6]);
+            let along = |side: usize, length: f32| {
+                let near = (0.2 * length).max(14.0).min(0.42 * length);
+                let far = (1.7 * near).min(0.42 * length);
+                [0.0, -near, near, -far, far][used[side] % 5]
+            };
+            let (h, w) = (to.shape.rect.height, to.shape.rect.width);
+            let ends = vec![
+                port(to, Dir::Left, along(ENTERS[0], h), 0.0),
+                port(to, Dir::Right, along(ENTERS[1], h), 0.0),
+                port(to, Dir::Up, along(ENTERS[2], w), 40.0),
+                port(to, Dir::Down, along(ENTERS[3], w), 40.0),
+            ];
             (starts, ends)
         }
         EdgeKind::Challenge => {
@@ -1446,6 +1522,29 @@ fn ports(
             (all(from), all(to))
         }
     }
+}
+
+/// What `ports` counts for each node: the lines into the left and the right
+/// of its top, then the context lines into its left, right, top and bottom.
+type Used = [usize; 6];
+
+/// Where in [`Used`] the context lines into a left, right, top and bottom
+/// side are counted.
+const ENTERS: [usize; 4] = [2, 3, 4, 5];
+
+/// The side of a node a line enters, from its last run: `ENTERS`' order.
+fn side_entered(path: &[Point]) -> Option<usize> {
+    let [.., a, b] = path else {
+        return None;
+    };
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    Some(if dx.abs() >= dy.abs() {
+        if dx > 0.0 { 0 } else { 1 }
+    } else if dy > 0.0 {
+        2
+    } else {
+        3
+    })
 }
 
 /// Every link's line, from where it leaves its `from` node to its tip.
@@ -1505,7 +1604,21 @@ fn paths(
             .collect()
     };
     let mut runs: Vec<Run> = Vec::new();
-    let mut tops: HashMap<String, [usize; 2]> = HashMap::new();
+    let mut tops: HashMap<String, Used> = HashMap::new();
+    // A context placed in a lane beside its node is entered by its line at
+    // the middle of the side that faces the node: counted before any line
+    // is routed, so none lands on it (SP10).
+    for (child, placed) in tree.parent.iter().enumerate() {
+        let Some((_, by, Slot::Lane(side))) = placed else {
+            continue;
+        };
+        if view.edges[links[*by].edge].kind != EdgeKind::InContextOf {
+            continue;
+        }
+        // In the lane on the right of its node, it is entered from the left.
+        let enters = ENTERS[if *side == Side::Right { 0 } else { 1 }];
+        tops.entry(nodes[child].id.clone()).or_insert([0; 6])[enters] += 1;
+    }
     // A challenge of a relationship needs that relationship's line first.
     // Challenges that point at each other in a ring never get one, and the
     // last pass draws them at the node the other leaves.
@@ -1621,7 +1734,7 @@ fn paths(
                         // around every node.
                         let kind = view.edges[link.edge].kind;
                         let (starts, ends) = ports(kind, from, &nodes[to], &mut tops);
-                        route::route(
+                        let path = route::route(
                             link.from,
                             &starts,
                             &ends,
@@ -1636,7 +1749,13 @@ fn paths(
                                 from.shape.outline_point(b.x - a.x, b.y - a.y),
                                 nodes[to].shape.outline_point(a.x - b.x, a.y - b.y),
                             ]
-                        })
+                        });
+                        // The side it entered is taken: the next context
+                        // line into it goes beside this one.
+                        if let (EdgeKind::InContextOf, Some(side)) = (kind, side_entered(&path)) {
+                            tops.entry(nodes[to].id.clone()).or_insert([0; 6])[ENTERS[side]] += 1;
+                        }
+                        path
                     }
                     (_, Target::Link(_), None) => continue,
                 };

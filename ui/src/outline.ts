@@ -75,12 +75,48 @@ export function saidBeside(identifier: string, name: string | null, statement: s
  * The identifier is always in its column, so a new element with no text yet
  * reads as an identifier, not as a description.
  */
-export function outlineTree(rows: readonly OutlineRow[]): Built {
-  return nest(rows, (row) => {
+export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'reference'): Built {
+  // A reference row (SP8) is the node again under another parent: its tree
+  // value is its own, made of the parent's id and the node's, which stay as
+  // they are while rows come and go around it; nodeOf gives the node. A
+  // parent is a node's own row, since a reference is a leaf.
+  const path: string[] = [];
+  const valued = rows.map((row) => {
+    path.length = row.level - 1;
+    path.push(row.id);
+    return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
+  });
+  return nest(valued, (row) => {
     const text = saidBeside(row.identifier, row.name, row.statement);
     const label = text.trim() === row.identifier.trim() ? '' : text;
-    return { label: named(label), textValue: label ? `${row.identifier} ${label}` : row.identifier, meta: trailing(row.identifier) };
+    const textValue = label ? `${row.identifier} ${label}` : row.identifier;
+    if (!row.reference) return { label: named(label), textValue, meta: trailing(row.identifier) };
+    return {
+      label: createElement(
+        'span',
+        { className: 'af-tree-reference', title: label ? `${label} (${referenceWords})` : referenceWords },
+        createElement('span', { 'aria-hidden': true }, '↪ '),
+        label,
+        createElement('span', { className: 'af-visually-hidden' }, ` (${referenceWords})`),
+      ),
+      textValue,
+      meta: trailing(row.identifier),
+    };
   });
+}
+
+/**
+ * A reference row's tree value: a space, its parent's id, a space and the
+ * node's id. An id is an xmi:id, an XML name, which holds no space: no
+ * node's own value is one, and the last space parts the two ids.
+ */
+function referenceValue(parent: string, id: string): string {
+  return ` ${parent} ${id}`;
+}
+
+/** The node a tree value is of: a reference row's is the node it repeats. */
+export function nodeOf(value: string): string {
+  return value.startsWith(' ') ? value.slice(value.lastIndexOf(' ') + 1) : value;
 }
 
 /** The file's packages: each by its name, with its kind in words after it. */

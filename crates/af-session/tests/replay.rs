@@ -59,6 +59,11 @@ fn edits(session: &mut Session) {
     if let Err(error) = session.move_node(&now, &solution, Target::Node(&goal)) {
         panic!("{error}");
     }
+    // The context of both Goals (W47 to W50): removed below with both lines.
+    let now = view(session.document(), "en");
+    if let Err(error) = session.connect_node(&now, &context, "cl_top") {
+        panic!("{error}");
+    }
     let open = add(session, "cl_top", ElementKind::Goal);
     let now = view(session.document(), "en");
     match session.set_undeveloped(&now, &open, true) {
@@ -95,7 +100,7 @@ fn a_list_made_again_on_an_equal_document_gives_the_same_document_and_ids() {
     let mut made = Session::unbounded(original.clone(), 0);
     edits(&mut made);
     let steps = made.steps();
-    assert_eq!(steps.len(), 14, "every edit is a step: {steps:#?}");
+    assert_eq!(steps.len(), 15, "every edit is a step: {steps:#?}");
 
     let again = Session::replayed(original, 0, &steps, "en").unwrap_or_else(|replayed| {
         panic!("{replayed:?}");

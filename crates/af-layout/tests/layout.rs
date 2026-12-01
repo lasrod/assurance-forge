@@ -800,11 +800,75 @@ fn a_node_supported_from_two_rows_hangs_below_the_lower() {
     let rows = af_layout::outline(&view);
     let at = |id: &str| {
         rows.iter()
-            .position(|row| view.nodes[row.node].id == id)
+            .position(|row| view.nodes[row.node].id == id && !row.reference)
             .unwrap_or_else(|| panic!("{id} not in the outline"))
     };
     assert_eq!(rows[at("Sn3")].level, rows[at("G5")].level + 1);
     assert!(at("G5") < at("Sn3"));
+}
+
+#[test]
+fn the_outline_lists_a_node_under_each_parent_its_other_rows_references() {
+    // Sn2 is supported by G4 (which places it), G6 and G3 (SP8).
+    let view = sample_view("gallery-shared-support.sacm.xmi", "en");
+    let rows = af_layout::outline(&view);
+    let id = |row: &af_layout::OutlineRow| view.nodes[row.node].id.as_str();
+    // Every node has one row that is not a reference.
+    for (index, node) in view.nodes.iter().enumerate() {
+        let own = rows
+            .iter()
+            .filter(|row| row.node == index && !row.reference)
+            .count();
+        assert_eq!(own, 1, "{}", node.id);
+    }
+    // The parent of a row: the nearest row before it a level up.
+    let parent = |at: usize| {
+        rows[..at]
+            .iter()
+            .rev()
+            .find(|row| row.level + 1 == rows[at].level)
+            .map(|row| id(row).to_owned())
+    };
+    let mut under: Vec<(String, bool)> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| id(row) == "Sn2")
+        .map(|(at, row)| (parent(at).unwrap_or_default(), row.reference))
+        .collect();
+    under.sort();
+    assert_eq!(
+        under,
+        vec![
+            ("G3".to_owned(), true),
+            ("G4".to_owned(), false),
+            ("G6".to_owned(), true)
+        ]
+    );
+    // A reference is a leaf: nothing is listed under it.
+    for (at, row) in rows.iter().enumerate() {
+        if row.reference {
+            assert!(rows.get(at + 1).is_none_or(|next| next.level <= row.level));
+        }
+    }
+}
+
+#[test]
+fn a_reference_by_context_comes_with_context_and_one_by_support_with_support() {
+    // C2 is context of G2 (which places it) and of G3; G4 is under S2
+    // (which places it) and S3.
+    let view = sample_view("review-packets.sacm.xmi", "en");
+    let rows = af_layout::outline(&view);
+    let at = |id: &str, reference: bool| {
+        rows.iter()
+            .position(|row| view.nodes[row.node].id == id && row.reference == reference)
+            .unwrap_or_else(|| panic!("{id} {reference}"))
+    };
+    // Under G3: the reference to C2 before G3's Strategies.
+    assert!(at("G3", false) < at("C2", true));
+    assert!(at("C2", true) < at("S2", false));
+    // Under S3: the reference to G4 after S3's own Goal.
+    assert!(at("G6", false) < at("G4", true));
+    assert_eq!(rows[at("G4", true)].level, rows[at("S3", false)].level + 1);
 }
 
 #[test]
@@ -1497,5 +1561,192 @@ fn a_name_that_repeats_the_identifier_is_drawn_once() {
     assert_eq!(
         roles("G2"),
         vec![TextRole::Identifier, TextRole::Name, TextRole::Statement]
+    );
+}
+
+/// `review-packets.sacm.xmi` with C2 also context of G7: a context of three
+/// goals in one row, the case trying the review packets showed (SP10).
+fn three_goal_context() -> View {
+    let text = String::from_utf8(testdata("sacm/review-packets.sacm.xmi")).unwrap_or_default();
+    let anchor = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="C2" target="G3"><name content="X5" /></argumentElement>"#;
+    assert!(text.contains(anchor), "setup: the sample changed");
+    let text = text.replace(
+        anchor,
+        &format!(
+            r#"{anchor}<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X6" source="C2" target="G7"><name content="X6" /></argumentElement>"#
+        ),
+    );
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => view(output.document(), "en"),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn sp10_context_lines_into_one_node_enter_apart_and_through_no_node() {
+    // C2 is context of G2 (which places it), G3 and G7, all in one row: the
+    // lines from G3 and G7 both come into its right side.
+    let diagram = engine().layout(&three_goal_context());
+    let report = af_layout::check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let tips: Vec<Point> = diagram
+        .edges
+        .iter()
+        .filter(|edge| edge.to == "C2")
+        .map(|edge| edge.head[0])
+        .collect();
+    assert_eq!(tips.len(), 3);
+    for (i, a) in tips.iter().enumerate() {
+        for b in &tips[i + 1..] {
+            assert!((a.x - b.x).hypot(a.y - b.y) > 12.0, "{a:?} and {b:?}");
+        }
+    }
+}
+
+#[test]
+fn one_context_line_into_a_node_still_enters_the_middle_of_its_side() {
+    // C2 under G2 and G3, as the sample has it: G3's line enters the middle
+    // of C2's right side, as before SP10.
+    let diagram = engine().layout(&sample_view("review-packets.sacm.xmi", "en"));
+    let c2 = node(&diagram, "C2");
+    let line = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G3" && edge.to == "C2")
+        .unwrap_or_else(|| panic!("no line from G3"));
+    let middle = c2.shape.rect.y + c2.shape.rect.height / 2.0;
+    assert!(
+        (line.head[0].y - middle).abs() < 0.5,
+        "{:?} {middle}",
+        line.head
+    );
+}
+
+#[test]
+fn sp10_no_two_context_arrowheads_into_a_node_meet_in_any_sample() {
+    // Placed or routed, into a side, the top or the bottom: every context
+    // line into one node ends apart from every other.
+    let mut views: Vec<(String, View)> = [
+        "acps",
+        "assurance-forge-example",
+        "challenges",
+        "cse",
+        "evidence",
+        "gallery-attachments",
+        "gallery-japanese",
+        "gallery-long-text",
+        "gallery-roots-and-cycle",
+        "gallery-shared-support",
+        "no-problems",
+        "oasc-ja",
+        "open-autonomy-safety-case.updated.v2",
+        "prechecks",
+        "problems-registers",
+        "review-packets",
+        "sacm_example_core_argument",
+        "safety-case-sanitized-strict",
+        "sample",
+        "terms",
+    ]
+    .into_iter()
+    .map(|name| {
+        (
+            name.to_owned(),
+            sample_view(&format!("{name}.sacm.xmi"), "en"),
+        )
+    })
+    .collect();
+    views.push(("three-goal context".to_owned(), three_goal_context()));
+    let mut engine = engine();
+    let mut shared = 0;
+    for (name, view) in &views {
+        let diagram = engine.layout(view);
+        let mut tips: std::collections::HashMap<&str, Vec<Point>> =
+            std::collections::HashMap::new();
+        for edge in diagram
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::InContextOf)
+        {
+            tips.entry(edge.to.as_str()).or_default().push(edge.head[0]);
+        }
+        for (node, points) in &tips {
+            shared += usize::from(points.len() > 1);
+            for (i, a) in points.iter().enumerate() {
+                for b in &points[i + 1..] {
+                    assert!(
+                        (a.x - b.x).hypot(a.y - b.y) > 12.0,
+                        "{name}: into {node}: {a:?} and {b:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(shared > 0, "setup: no node has two context lines");
+}
+
+/// A case of one argument package holding `body`.
+fn small_case(body: &str) -> View {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="C"/>
+  <argumentPackage xmi:id="p"><name content="P"/>{body}</argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => view(output.document(), "en"),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn el(kind: &str, id: &str, attributes: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{attributes}><name content="{id}"/></argumentElement>"#
+    )
+}
+
+#[test]
+fn sp10_a_routed_context_line_does_not_land_on_the_line_that_placed_the_context() {
+    // `c` sits in the lane right of `g2`, entered by its line at the middle
+    // of its left side. `g3`, left of `g2`, comes round to that side too.
+    let view = small_case(
+        &[
+            el("Claim", "g1", ""),
+            el("Claim", "g3", ""),
+            el("Claim", "g2", ""),
+            el("ArtifactReference", "c", ""),
+            el("AssertedInference", "i", r#" source="g3 g2" target="g1""#),
+            el("AssertedContext", "x1", r#" source="c" target="g2""#),
+            el("AssertedContext", "x2", r#" source="c" target="g3""#),
+        ]
+        .concat(),
+    );
+    let diagram = engine().layout(&view);
+    let tip = |from: &str| {
+        diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == from && edge.to == "c")
+            .unwrap_or_else(|| panic!("no line from {from}"))
+            .head[0]
+    };
+    let (placed, routed) = (tip("g2"), tip("g3"));
+    let left = node(&diagram, "c").bounds.x;
+    // Setup: both end on the left side; a Context's corners are round, so
+    // a point off the middle is a little in.
+    assert!(
+        (placed.x - left).abs() < 8.0 && (routed.x - left).abs() < 8.0,
+        "{placed:?} {routed:?}"
+    );
+    assert!(
+        (placed.x - routed.x).hypot(placed.y - routed.y) > 12.0,
+        "{placed:?} {routed:?}"
     );
 }

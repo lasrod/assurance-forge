@@ -23,6 +23,7 @@ import type {
   RelationshipDetails,
   Removal,
   AcpRemoval,
+  ConnectTargets,
   LineRemoval,
   CseRegister,
   EvidenceRegister,
@@ -337,6 +338,18 @@ export interface Core {
    * the node moved.
    */
   moveNode(id: string, to: string | null, revision: number): Promise<EditResult>;
+  /**
+   * Where the node with this SACM id may be given another parent (W47 to
+   * W50): for every node of the diagram, the code of why not, or null; or
+   * the code of why it cannot be connected at all. Null when nothing is open.
+   */
+  connectTargets(id: string): Promise<ConnectTargets | null>;
+  /**
+   * Gives the node with this SACM id another parent, the node `to`, as the
+   * targets of `revision` said: refused (AF-EDIT-009) when the document has
+   * changed since. `element` is the node connected.
+   */
+  connectNode(id: string, to: string, revision: number): Promise<EditResult>;
   /** Shows the argument package `id` as the diagram, or the whole case for null. Whether it is shown. */
   showPackage(id: string | null): Promise<boolean>;
   /** Moves the challenge the node `id` makes onto the line `line` of a relationship, as the targets of `revision` said. */
