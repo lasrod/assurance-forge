@@ -749,7 +749,7 @@ step 4.
 
 | Rule | Moved | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W21 | Which node | A node of a known kind that the diagram draws under one node, by a `SupportedBy` or an `InContextOf` line, or under none. Under several, it is not moved (AF-EDIT-016): there is no one line to move, and the editor makes no second parent. A node that challenges something moves its challenge instead (W32). A node whose line is neutral (E5a, E9), and a relationship that names the node twice, are not moved (AF-EDIT-017). A Context, Assumption or Justification that the file joins by a `SupportedBy` line, which GSN does not allow, is moved with that line as it is: alone in its relationship, and to a Goal only (W23's `SetReferences`), and not to an undeveloped one (AF-EDIT-025), which the line kept would support; the move does not repair the line, which the problem list reports and where its repair belongs, and it develops no Goal (decided 26 November 2026). One of several sources of such a relationship is not moved (AF-EDIT-017): that would make a new line GSN does not allow. A Strategy moves with the one inference it is the `reasoning` of (AF-EDIT-004 otherwise); one that supports no Goal has no line to move it by (AF-EDIT-024) | Decided | The view: the line a node is drawn under is the relationship changed |
+| W21 | Which node | A node of a known kind that the diagram draws under one node, by a `SupportedBy` or an `InContextOf` line, or under none. Under several, it is not moved (AF-EDIT-016): there is no one line to move. A second parent is given by connecting the node (W47), not by a move. A node that challenges something moves its challenge instead (W32). A node whose line is neutral (E5a, E9), and a relationship that names the node twice, are not moved (AF-EDIT-017). A Context, Assumption or Justification that the file joins by a `SupportedBy` line, which GSN does not allow, is moved with that line as it is: alone in its relationship, and to a Goal only (W23's `SetReferences`), and not to an undeveloped one (AF-EDIT-025), which the line kept would support; the move does not repair the line, which the problem list reports and where its repair belongs, and it develops no Goal (decided 26 November 2026). One of several sources of such a relationship is not moved (AF-EDIT-017): that would make a new line GSN does not allow. A Strategy moves with the one inference it is the `reasoning` of (AF-EDIT-004 otherwise); one that supports no Goal has no line to move it by (AF-EDIT-024) | Decided | The view: the line a node is drawn under is the relationship changed |
 | W22 | Where | What may be added where (W1 to W8), with the node's join kept: what is reached by `SupportedBy` goes where support may, and what is reached by `InContextOf` goes where context may, whatever its kind (R6: a Goal reached as context stays context). Not under itself or what is drawn under it, challenges included (AF-EDIT-018), not where it is (AF-EDIT-019), and not into another `ArgumentPackage` (AF-EDIT-020). To the top level: a Goal only (AF-EDIT-006) | Decided | GSN v3 Core's permitted connections, as W1 to W8; a relationship across packages is the Modular Extension's, which is not built |
 | W23 | The line it has | Where the node is the only `source` of its relationship and the new parent takes the same kind of relationship, the relationship is kept: `SetReferences` of its `target` to the new parent. A Strategy's inference is always kept so, with its Goals. Otherwise the node leaves the line: `RemoveReference` of it from the `source`, or, when it is the only source, `DeleteElement` of the relationship. A Goal that is the last under a Strategy leaves a placeholder behind, as W20 | Decided | The relationship's identity, name and `xmi:id` are kept where SACM can hold the result in the same element. An `AssertedInference` with a `reasoning` is a different shape from one without (E1, E2), so a Goal moving between a Goal and a Strategy changes relationship |
 | W24 | The line it gets | Where W23 did not keep the relationship: as an add makes it. Under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, since the Goal moved has its own identity. Support moved under an undeveloped Goal develops it, as W11 | Decided | W1, W3 to W7, W11 |
@@ -757,6 +757,25 @@ step 4.
 
 A Goal that loses its support by a move keeps its declaration, as by a
 removal (W18).
+
+### Connecting a node to another parent
+
+How the editor gives a node another parent, which GSN v3 allows (§1:2.2.2:
+"one element can have multiple parents and children"; the guidance, pp. 67
+and 70). `af-gsn` (`commands::connect_node`) will apply these rules as one
+`sacm::edit::batch`, one undo step; `commands::connect_targets` answers where
+a node may be connected and why not elsewhere. A connection adds one line:
+nothing the node has is changed. Proposed on 1 December 2026 for milestone 2,
+step 9 ([its plan](../roadmap/milestone-2-second-parent.md)); the user
+decided on that day that the editor gives a second parent where GSN allows
+it, replacing the ruling of 25 November 2026.
+
+| Rule | Connected | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W47 | Which node | A Context, Assumption or Justification, a Goal, or a Solution that the diagram draws under at least one node, by a `SupportedBy` or an `InContextOf` line. Not a Strategy, nor a node that challenges something (AF-EDIT-048); not a node under none, which is moved instead (AF-EDIT-049). A node joined in a way GSN does not allow, such as a Context by a `SupportedBy` line, or by a neutral line (E5a, E9), is not connected (AF-EDIT-017): the repair is the Problems panel's | Proposed | §1:2.2.2. A Strategy's second parent would be one `reasoning` on two inferences, which E1 does not draw as one node |
+| W48 | Where | As W22 places a move, with the node's join kept: a node reached by `SupportedBy` where support may go, one reached by `InContextOf` where context may go. Not under a node it is under already (AF-EDIT-019), not under itself or what is drawn under it, challenges included (AF-EDIT-018), not into another `ArgumentPackage` (AF-EDIT-020), not a Solution under a Strategy (AF-EDIT-003), and not under a Strategy that is the reasoning of no inference, or of several, that E1 draws (AF-EDIT-004) | Proposed | GSN v3 Core's permitted connections (W1 to W8); §1:2.2.2 forbids a loop; a relationship across packages is the Modular Extension's |
+| W49 | The line it gets | As an add makes it (W24): under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal, with an empty name (W12). Context under a Strategy: `CreateAssertedContext` to the Strategy. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, as W24. Support connected under an undeveloped Goal develops it (W11) | Proposed | W1, W3 to W7, W11, W24 |
+| W50 | What it keeps | Every relationship the node already has, unchanged; the node's text and what is under it. Adding the node to a Strategy's inference is refused when something makes a claim about that inference (AF-EDIT-015), as W25 refuses it: a challenge of it, or a `metaClaim` | Proposed | "Never silently change an argument": a claim about "A and B support C" is not one about "A, B and D support C" |
 
 ### The undeveloped mark
 
@@ -998,8 +1017,8 @@ was refused. Nothing changes.
 |---|---|
 | AF-EDIT-001 | The node is a leaf in GSN: a Solution, Context, Assumption or Justification |
 | AF-EDIT-002 | The node's GSN kind is not known (a neutral node), or there is no such node |
-| AF-EDIT-003 | GSN does not allow it: a Strategy is supported only by Goals (W13, W14) |
-| AF-EDIT-004 | The Strategy is the reasoning of no inference, or of several (W3) |
+| AF-EDIT-003 | GSN does not allow it: a Strategy is supported only by Goals (W13, W14, W48) |
+| AF-EDIT-004 | The Strategy is the reasoning of no inference, or of several (W3, W48) |
 | AF-EDIT-005 | There is no argument package to add to (W9) |
 | AF-EDIT-006 | Only a Goal can be added at the top level (W8) |
 | AF-EDIT-007 | Nothing is open |
@@ -1010,12 +1029,12 @@ was refused. Nothing changes.
 | AF-EDIT-012 | An identifier cannot be empty (W15) |
 | AF-EDIT-013 | Another element of the file has the identifier (W15) |
 | AF-EDIT-014 | The text is the value of a terminology expression, which is not changed as text |
-| AF-EDIT-015 | Something the diagram does not draw refers to what a removal would delete, or a node holds more than its text (W19); or refers to, or is held by, the line a move would replace, an ACP on it among them (W25) |
+| AF-EDIT-015 | Something the diagram does not draw refers to what a removal would delete, or a node holds more than its text (W19); or refers to, or is held by, the line a move would replace, an ACP on it among them (W25); or makes a claim about the inference a connection would add a premise to (W50) |
 | AF-EDIT-016 | The node is drawn under several nodes (W21) |
-| AF-EDIT-017 | The node is joined in a way a move does not carry (W21), or a repair does not mend (W28) |
-| AF-EDIT-018 | The place is the node itself, or under it (W22) |
-| AF-EDIT-019 | The node is there already (W22) |
-| AF-EDIT-020 | The place is in another argument package (W22) |
+| AF-EDIT-017 | The node is joined in a way a move does not carry (W21), a connection does not copy (W47), or a repair does not mend (W28) |
+| AF-EDIT-018 | The place is the node itself, or under it (W22, W48) |
+| AF-EDIT-019 | The node is there already (W22, W48) |
+| AF-EDIT-020 | The place is in another argument package (W22, W48) |
 | AF-EDIT-021 | Only a Goal is marked undeveloped (W26) |
 | AF-EDIT-022 | The Goal is supported: an undeveloped element has no support (W26) |
 | AF-EDIT-023 | The element is not joined in a way a repair mends (W28) |
@@ -1043,6 +1062,8 @@ was refused. Nothing changes.
 | AF-EDIT-045 | A text given holds a character XML 1.0 cannot represent, such as U+0001, which libSACM refuses (SACM-XML-003): a file could not hold it |
 | AF-EDIT-046 | The id is of no `Term` or `Expression` of the document (W44) |
 | AF-EDIT-047 | The term is already a context of the node (W44) |
+| AF-EDIT-048 | A Strategy, a counter goal or counter evidence is not given another parent (W47) |
+| AF-EDIT-049 | The node is under no node: it is moved, not connected (W47) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

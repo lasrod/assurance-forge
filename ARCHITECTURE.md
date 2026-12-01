@@ -272,6 +272,9 @@ Milestone 2's steps are built, defect repair
 release plan still names for it, content in several languages, waits on two
 decisions recorded in issue #523: where a name's other languages go, which
 SACM 2.3 holds in one, and where the setting of a case's languages lives.
+One more step is planned and comes next: giving a node a second parent, which
+GSN v3 allows (§1:2.2.2) and the editor could not make
+([its plan](docs/roadmap/milestone-2-second-parent.md)).
 
 Milestone 3, registers and guidance ([its plan](docs/roadmap/milestone-3.md)),
 started with terminology: the case's glossary, and the terms a node's text
@@ -284,9 +287,11 @@ evidence tab, which a user turns on from the View menu. The SCCG catalogue is
 SCCG 0.11.0 ([its plan](docs/roadmap/milestone-3-sccg.md)).
 
 Milestone 4, review ([its plan](docs/roadmap/review-and-agents.md)), has its
-first two steps built: findings ([their plan](docs/roadmap/milestone-4-findings.md))
-and proposals ([above](#review-proposals)). Review packets (step 3) and review
-reports (step 4) are next, and agents over MCP (milestone 5) after them.
+first three steps built: findings ([their plan](docs/roadmap/milestone-4-findings.md)),
+proposals ([above](#review-proposals)) and review packets
+([their plan](docs/roadmap/milestone-4-packets.md)). Review reports (step 4,
+[its plan](docs/roadmap/milestone-4-reports.md)) follow the second parent, and
+agents over MCP (milestone 5) after them.
 Nothing else in the planned shape below is started.
 
 Requirements editing places on the parts already built:
