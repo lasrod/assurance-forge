@@ -1,0 +1,983 @@
+//! A node's review packet (milestone 4, step 3; `docs/roadmap/milestone-4-packets.md`).
+//!
+//! What SCCG says a reviewer of one element is given (PK1): its profile and
+//! passes, each guideline whole, every data package the profile names under
+//! the catalogue's own field names, in the state SCCG's availability rule
+//! gives it (PK2, PK3), and the node's pre-check results (PK4). It is built
+//! the same way every time from the case, the glossary, the review and the
+//! catalogue, and holds no time and no sentence of the application's own.
+//!
+//! A package the case has no carrier for is `not_implemented` with a code,
+//! never `empty`; so is one that would have to choose one of several parents
+//! or strategies (PK5).
+
+use std::collections::{BTreeSet, HashSet};
+
+use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
+use af_sccg::catalogue::{AvailabilityState, DataPackage, Guideline, Profile, WhenAbsent};
+use af_sccg::prechecks::{Candidate, cited, prechecks};
+use af_sccg::{Catalogue, Role, profile_of, role};
+use af_terms::{Glossary, Matcher};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+
+use crate::{Case, NODE_UNKNOWN, Refusal, Review, Status};
+
+/// Not implemented: the node has several parents or strategies, or an
+/// ancestor several parents (PK5).
+pub const SEVERAL: &str = "AF-REVIEW-019";
+/// Not implemented: the case has no carrier for the package (PK2).
+pub const NO_CARRIER: &str = "AF-REVIEW-020";
+/// No packet: the node has no profile (V14).
+pub const NO_PACKET: &str = "AF-REVIEW-021";
+/// The package of the user's intent, which no profile of 0.11.0 names.
+const INTENT: &str = "USER_REVIEW_INTENT";
+/// Filed from a packet: the finding's node is not the packet's (PK9).
+pub const NOT_THE_PACKETS_NODE: &str = "AF-REVIEW-024";
+/// Filed from a packet: a guideline is not in the pass named (PK9).
+pub const NOT_IN_THE_PASS: &str = "AF-REVIEW-025";
+/// Filed from a packet: the packet is of another SCCG version (PK9).
+pub const ANOTHER_VERSION: &str = "AF-REVIEW-026";
+
+/// A node's review packet (PK1). Its JSON is snake_case, as SCCG's names are.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Packet {
+    pub sccg_version: String,
+    pub schema_version: String,
+    pub element: Selected,
+    pub profile: PacketProfile,
+    /// The catalogue's rule for a package that is not available, verbatim.
+    pub when_unavailable: String,
+    /// What each state of a package means, verbatim.
+    pub availability_states: Vec<AvailabilityState>,
+    /// How the passes' findings are merged, verbatim.
+    pub review_pass_merge: String,
+    pub passes: Vec<PacketPass>,
+    /// Each guideline of the profile, whole, in the profile's order.
+    pub guidelines: Vec<Guideline>,
+    pub data_packages: Vec<PacketPackage>,
+    pub prechecks: Vec<PrecheckResult>,
+}
+
+/// The node reviewed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Selected {
+    /// Its SACM id.
+    pub element_id: String,
+    /// Its GSN identifier.
+    pub identifier: String,
+    pub element_role: String,
+    /// The `selectable_elements` name of its role.
+    pub element_type: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PacketProfile {
+    pub id: String,
+    pub display_name: String,
+}
+
+/// A pass of the review. A profile without passes is one, with no id, no
+/// question and no instruction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PacketPass {
+    pub id: Option<String>,
+    pub display_name: Option<String>,
+    pub question: Option<String>,
+    /// `review_pass_instruction` with the question in it.
+    pub instruction: Option<String>,
+    pub guideline_ids: Vec<String>,
+}
+
+/// The state of a package (PK3), as the catalogue names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Availability {
+    Available,
+    Empty,
+    NotImplemented,
+}
+
+/// Why a package is not implemented: a code and what it names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Reason {
+    pub code: &'static str,
+    pub arguments: Vec<String>,
+}
+
+/// A data package of the packet (PK2).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PacketPackage {
+    pub id: String,
+    pub required: bool,
+    pub state: Availability,
+    /// Its fields, under the catalogue's names; `None` when not implemented.
+    pub data: Option<Map<String, Value>>,
+    /// Why it is not implemented.
+    pub reason: Option<Reason>,
+    /// The profile's exception for it when it is not available.
+    pub when_absent: Option<WhenAbsent>,
+}
+
+/// What a pre-check gave for the node (PK4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrecheckOutcome {
+    Candidate,
+    Clear,
+    NotRun,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PrecheckResult {
+    pub precheck_id: String,
+    pub display_name: String,
+    pub related_guideline_ids: Vec<String>,
+    pub result_type: String,
+    /// The catalogue's interpretation, verbatim.
+    pub interpretation: String,
+    pub result: PrecheckOutcome,
+    /// For a `missing_fields` check that fired, the fields it names.
+    pub missing_fields: Vec<String>,
+}
+
+/// What a packet is built from, beside the case: the glossary in the
+/// packet's language, and the review.
+#[derive(Clone, Copy)]
+pub struct Sources<'a> {
+    pub glossary: &'a Glossary,
+    pub review: &'a Review,
+}
+
+/// The packet of `node` in `case` (PK1), with the user's `intent`, if any.
+/// `case.view` is the whole case's view in the packet's language: its texts
+/// are the packet's.
+///
+/// # Errors
+///
+/// `AF-REVIEW-001` for a node the case does not have, `AF-REVIEW-021` for
+/// one with no profile.
+pub fn packet(
+    case: Case<'_>,
+    sources: Sources<'_>,
+    node: &str,
+    intent: Option<&str>,
+) -> Result<Packet, Refusal> {
+    let at = case
+        .node(node)
+        .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
+    let (node_role, profile) = role(case.view, at)
+        .and_then(|found| Some((found, profile_of(case.catalogue, found)?)))
+        .ok_or_else(|| Refusal::new(NO_PACKET, vec![node.to_owned()]))?;
+    let catalogue = case.catalogue;
+    let builder = Builder {
+        case,
+        sources,
+        node: at,
+        role: node_role,
+        intent,
+    };
+    let built = builder.packages(profile);
+    let candidates = prechecks(case.document, case.view, catalogue);
+    let prechecks = precheck_results(catalogue, profile, &built, &candidates, at);
+    Ok(Packet {
+        sccg_version: catalogue.sccg_version.clone(),
+        schema_version: catalogue.schema_version.clone(),
+        element: Selected {
+            element_id: at.id.clone(),
+            identifier: at.identifier.clone(),
+            element_role: node_role.as_str().to_owned(),
+            element_type: element_type(case, node_role).unwrap_or_default(),
+        },
+        profile: PacketProfile {
+            id: profile.id.clone(),
+            display_name: profile.display_name.clone(),
+        },
+        when_unavailable: catalogue.when_unavailable.clone(),
+        availability_states: catalogue.availability_states.clone(),
+        review_pass_merge: catalogue.review_pass_merge.clone(),
+        passes: passes(profile, catalogue.review_pass_instruction.as_deref()),
+        guidelines: profile
+            .guideline_ids
+            .iter()
+            .filter_map(|id| catalogue.guideline(id).cloned())
+            .collect(),
+        data_packages: built,
+        prechecks,
+    })
+}
+
+/// Checks a finding filed from `packet` against it (PK9, RA4): its node is
+/// the packet's, the packet is of the catalogue's version, and each
+/// guideline is in the pass named (the one pass, for a profile without).
+///
+/// # Errors
+///
+/// `AF-REVIEW-024`, `AF-REVIEW-026` or `AF-REVIEW-025`, in that order.
+pub fn check_from_packet(
+    case: Case<'_>,
+    packet: &Packet,
+    node: &str,
+    pass: Option<&str>,
+    guidelines: &[String],
+) -> Result<(), Refusal> {
+    if packet.element.element_id != node {
+        return Err(Refusal::new(
+            NOT_THE_PACKETS_NODE,
+            vec![node.to_owned(), packet.element.element_id.clone()],
+        ));
+    }
+    if packet.sccg_version != case.catalogue.sccg_version {
+        return Err(Refusal::new(
+            ANOTHER_VERSION,
+            vec![
+                packet.sccg_version.clone(),
+                case.catalogue.sccg_version.clone(),
+            ],
+        ));
+    }
+    let named = packet.passes.iter().find(|each| each.id.as_deref() == pass);
+    for id in guidelines {
+        if !named.is_some_and(|each| each.guideline_ids.contains(id)) {
+            let mut arguments = vec![id.clone()];
+            arguments.extend(pass.map(str::to_owned));
+            return Err(Refusal::new(NOT_IN_THE_PASS, arguments));
+        }
+    }
+    Ok(())
+}
+
+/// The passes of `profile`, each instruction with its question in it.
+fn passes(profile: &Profile, instruction: Option<&str>) -> Vec<PacketPass> {
+    if profile.review_passes.is_empty() {
+        return vec![PacketPass {
+            id: None,
+            display_name: None,
+            question: None,
+            instruction: None,
+            guideline_ids: profile.guideline_ids.clone(),
+        }];
+    }
+    profile
+        .review_passes
+        .iter()
+        .map(|pass| PacketPass {
+            id: Some(pass.id.clone()),
+            display_name: Some(pass.display_name.clone()),
+            question: Some(pass.question.clone()),
+            instruction: instruction.map(|text| text.replace("{question}", &pass.question)),
+            guideline_ids: pass.guideline_ids.clone(),
+        })
+        .collect()
+}
+
+/// The `selectable_elements` name of `role` in GSN.
+fn element_type(case: Case<'_>, role: Role) -> Option<String> {
+    case.catalogue
+        .selectable_elements
+        .iter()
+        .find(|element| element.notation == "GSN" && element.element_role == role.as_str())
+        .map(|element| element.element.clone())
+}
+
+/// What a package's builder gives: its fields, or why it has none.
+enum Built {
+    Fields(Map<String, Value>),
+    Not(Reason),
+}
+
+struct Builder<'a> {
+    case: Case<'a>,
+    sources: Sources<'a>,
+    node: &'a Node,
+    role: Role,
+    intent: Option<&'a str>,
+}
+
+impl<'a> Builder<'a> {
+    fn packages(&self, profile: &Profile) -> Vec<PacketPackage> {
+        let mut out: Vec<PacketPackage> = Vec::new();
+        let ids = profile
+            .required_data
+            .iter()
+            .map(|id| (id, true))
+            .chain(profile.optional_data.iter().map(|id| (id, false)));
+        // The glossary and the history are of every element the packet
+        // names, so they are built after the others.
+        let mut later: Vec<(&String, bool)> = Vec::new();
+        for (id, required) in ids {
+            if id == "PROJECT_GLOSSARY" || id == "CHANGE_HISTORY" {
+                later.push((id, required));
+                out.push(placeholder(id, required));
+                continue;
+            }
+            let built = self.build(id);
+            out.push(self.package(profile, id, required, built));
+        }
+        let named = named_elements(&self.node.id, &out);
+        for (id, required) in later {
+            let built = if id == "PROJECT_GLOSSARY" {
+                self.glossary(&named)
+            } else {
+                self.history(&named)
+            };
+            let package = self.package(profile, id, required, built);
+            if let Some(slot) = out.iter_mut().find(|each| each.id == *id) {
+                *slot = package;
+            }
+        }
+        // No profile names the user's intent; the catalogue publishes it,
+        // so an intent given is sent under it, after the profile's.
+        let intent = self.intent.map(str::trim).filter(|text| !text.is_empty());
+        if intent.is_some()
+            && !out.iter().any(|each| each.id == INTENT)
+            && self.case.catalogue.data_package(INTENT).is_some()
+        {
+            let built = self.build(INTENT);
+            out.push(self.package(profile, INTENT, false, built));
+        }
+        out
+    }
+
+    /// The package `id` in its state (PK3): available when every required
+    /// field is there and one field is populated, empty when none is.
+    fn package(&self, profile: &Profile, id: &str, required: bool, built: Built) -> PacketPackage {
+        let definition = self.case.catalogue.data_package(id);
+        let (state, data, reason) = match built {
+            Built::Not(reason) => (Availability::NotImplemented, None, Some(reason)),
+            Built::Fields(fields) => {
+                let missing: Vec<String> = definition
+                    .map(|definition| {
+                        definition
+                            .required_fields
+                            .iter()
+                            .filter(|field| !fields.contains_key(field.as_str()))
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if missing.is_empty() {
+                    let state = if fields.values().any(populated) {
+                        Availability::Available
+                    } else {
+                        Availability::Empty
+                    };
+                    (state, Some(fields), None)
+                } else {
+                    let mut arguments = vec![id.to_owned()];
+                    arguments.extend(missing);
+                    (
+                        Availability::NotImplemented,
+                        None,
+                        Some(Reason {
+                            code: NO_CARRIER,
+                            arguments,
+                        }),
+                    )
+                }
+            }
+        };
+        let when_absent = (state != Availability::Available)
+            .then(|| {
+                profile
+                    .when_absent
+                    .iter()
+                    .find(|absent| absent.id == id)
+                    .cloned()
+            })
+            .flatten();
+        PacketPackage {
+            id: id.to_owned(),
+            required,
+            state,
+            data,
+            reason,
+            when_absent,
+        }
+    }
+
+    fn build(&self, id: &str) -> Built {
+        let definition = self.case.catalogue.data_package(id);
+        if definition.is_some_and(|package| package.role == "selected_element") {
+            return self.selected(definition);
+        }
+        match id {
+            "PARENT" => self.parent(),
+            "CHILDREN" => self.children(),
+            "DIRECT_CONTEXT" => self.direct_context(),
+            "INHERITED_CONTEXT" => self.inherited_context(),
+            "STRATEGY" => self.strategy(),
+            "EVIDENCE_ITEM" => self.evidence_item(),
+            "EVIDENCE_PATH" => self.evidence_path(),
+            INTENT => fields([(
+                "review_intent",
+                json!(self.intent.map(str::trim).unwrap_or_default()),
+            )]),
+            // EVIDENCE_BASIS, STANDARD_LINKS, and any package a later
+            // catalogue adds: no carrier.
+            _ => no_carrier(id),
+        }
+    }
+
+    fn node(&self, id: &str) -> Option<&'a Node> {
+        self.case.node(id)
+    }
+
+    /// An element as a list of a package gives it.
+    fn element(&self, node: &Node) -> Value {
+        json!({
+            "element_id": node.id,
+            "element_type": self.type_of(node),
+            "text": text(node),
+        })
+    }
+
+    fn type_of(&self, node: &Node) -> Value {
+        role(self.case.view, node)
+            .and_then(|found| element_type(self.case, found))
+            .map_or(Value::Null, Value::String)
+    }
+
+    fn selected(&self, definition: Option<&DataPackage>) -> Built {
+        let mut map = Map::new();
+        map.insert("element_id".to_owned(), json!(self.node.id));
+        map.insert(
+            "element_type".to_owned(),
+            json!(element_type(self.case, self.role).unwrap_or_default()),
+        );
+        map.insert("text".to_owned(), json!(text(self.node)));
+        if definition.is_some_and(|package| package.has_field("undeveloped")) {
+            map.insert("undeveloped".to_owned(), json!(self.node.undeveloped));
+        }
+        Built::Fields(map)
+    }
+
+    fn parent(&self) -> Built {
+        match parents(self.case.view, &self.node.id).as_slice() {
+            [] => fields([
+                ("element_id", json!("")),
+                ("element_type", json!("")),
+                ("text", json!("")),
+            ]),
+            [(parent, kind)] => match self.node(parent) {
+                Some(parent) => {
+                    let mut map = self
+                        .element(parent)
+                        .as_object()
+                        .cloned()
+                        .unwrap_or_default();
+                    map.insert("relationship_type".to_owned(), json!(kind));
+                    Built::Fields(map)
+                }
+                None => no_carrier("PARENT"),
+            },
+            several => Built::Not(Reason {
+                code: SEVERAL,
+                arguments: std::iter::once("PARENT".to_owned())
+                    .chain(several.iter().map(|(id, _)| id.clone()))
+                    .collect(),
+            }),
+        }
+    }
+
+    fn children(&self) -> Built {
+        let view = self.case.view;
+        let mut elements = Vec::new();
+        let mut kinds = Vec::new();
+        let supported = view.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::SupportedBy && edge.from == self.node.id && !edge.to_relationship
+        });
+        for edge in supported {
+            if let Some(child) = self.node(&edge.to) {
+                elements.push(self.element(child));
+                kinds.push(json!("SupportedBy"));
+            }
+        }
+        let challenging = view.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::Challenge && edge.to == self.node.id && !edge.to_relationship
+        });
+        for edge in challenging {
+            if let Some(challenger) = self.node(&edge.from) {
+                elements.push(self.element(challenger));
+                kinds.push(json!("Challenges"));
+            }
+        }
+        fields([
+            ("child_elements", Value::Array(elements)),
+            ("relationship_types", Value::Array(kinds)),
+        ])
+    }
+
+    /// The nodes `of`'s `InContextOf` lines reach, by kind: contexts (a
+    /// term context, and a node whose kind is not known, among them),
+    /// assumptions, justifications.
+    fn context_of(&self, of: &str) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+        let (mut contexts, mut assumptions, mut justifications) =
+            (Vec::new(), Vec::new(), Vec::new());
+        for edge in self.case.view.edges.iter().filter(|edge| {
+            edge.kind == EdgeKind::InContextOf && edge.from == of && !edge.to_relationship
+        }) {
+            let Some(target) = self.node(&edge.to) else {
+                continue;
+            };
+            let element = self.element(target);
+            match target.kind {
+                NodeKind::Assumption => assumptions.push(element),
+                NodeKind::Justification => justifications.push(element),
+                _ => contexts.push(element),
+            }
+        }
+        (contexts, assumptions, justifications)
+    }
+
+    fn direct_context(&self) -> Built {
+        let (contexts, assumptions, justifications) = self.context_of(&self.node.id);
+        fields([
+            ("context_elements", Value::Array(contexts)),
+            ("assumptions", Value::Array(assumptions)),
+            ("justifications", Value::Array(justifications)),
+        ])
+    }
+
+    /// The contexts and assumptions of each ancestor, nearest first, up a
+    /// chain of single parents (PK5).
+    fn inherited_context(&self) -> Built {
+        let view = self.case.view;
+        let (mut contexts, mut assumptions) = (Vec::new(), Vec::new());
+        let mut seen: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
+        let mut at = self.node.id.clone();
+        loop {
+            let up = parents(view, &at);
+            let parent = match up.as_slice() {
+                [] => break,
+                [(parent, _)] => parent.clone(),
+                several => {
+                    return Built::Not(Reason {
+                        code: SEVERAL,
+                        arguments: std::iter::once("INHERITED_CONTEXT".to_owned())
+                            .chain(std::iter::once(at.clone()))
+                            .chain(several.iter().map(|(id, _)| id.clone()))
+                            .collect(),
+                    });
+                }
+            };
+            let Some(ancestor) = self.node(&parent) else {
+                break;
+            };
+            if !seen.insert(ancestor.id.as_str()) {
+                // A cycle: each ancestor once.
+                break;
+            }
+            let (found, assumed, _) = self.context_of(&parent);
+            let selected = json!(self.node.id);
+            contexts.extend(
+                found
+                    .into_iter()
+                    .filter(|each| each["element_id"] != selected),
+            );
+            assumptions.extend(
+                assumed
+                    .into_iter()
+                    .filter(|each| each["element_id"] != selected),
+            );
+            at = parent;
+        }
+        fields([
+            ("ancestor_context", Value::Array(contexts)),
+            ("ancestor_assumptions", Value::Array(assumptions)),
+        ])
+    }
+
+    /// For a claim, the Strategy its support lines reach; for any other
+    /// node, a parent that is a Strategy (PK5 for several).
+    fn strategy(&self) -> Built {
+        let view = self.case.view;
+        let candidates: Vec<&Node> = if matches!(self.role, Role::Claim | Role::Challenge) {
+            view.edges
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == self.node.id)
+                .filter_map(|edge| self.node(&edge.to))
+                .filter(|node| node.kind == NodeKind::Strategy)
+                .collect()
+        } else {
+            parents(view, &self.node.id)
+                .iter()
+                .filter_map(|(id, _)| self.node(id))
+                .filter(|node| node.kind == NodeKind::Strategy)
+                .collect()
+        };
+        match candidates.as_slice() {
+            [] => fields([
+                ("element_id", json!("")),
+                ("element_type", json!("")),
+                ("text", json!("")),
+            ]),
+            [strategy] => {
+                let mut map = self
+                    .element(strategy)
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                let (contexts, assumptions, justifications) = self.context_of(&strategy.id);
+                let attached: Vec<Value> = contexts
+                    .into_iter()
+                    .chain(assumptions)
+                    .chain(justifications)
+                    .collect();
+                map.insert("strategy_context".to_owned(), Value::Array(attached));
+                Built::Fields(map)
+            }
+            several => Built::Not(Reason {
+                code: SEVERAL,
+                arguments: std::iter::once("STRATEGY".to_owned())
+                    .chain(several.iter().map(|node| node.id.clone()))
+                    .collect(),
+            }),
+        }
+    }
+
+    /// Evidence's own: the node and what it cites (V4, V18). Not
+    /// implemented for any other node: its evidence is `EVIDENCE_PATH`'s.
+    fn evidence_item(&self) -> Built {
+        if self.role != Role::Evidence {
+            return no_carrier("EVIDENCE_ITEM");
+        }
+        let mut map = self
+            .element(self.node)
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let found = cited(self.case.document, self.node);
+        if !found.locations.is_empty() {
+            map.insert("location".to_owned(), json!(found.locations.join("; ")));
+        }
+        if let Some(version) = found.version {
+            map.insert("version".to_owned(), json!(version));
+        }
+        if let Some(date) = found.date {
+            map.insert("date".to_owned(), json!(date));
+        }
+        Built::Fields(map)
+    }
+
+    /// The nodes on the support paths from the node down to Solutions, in
+    /// the argument's order from the node, and the Solutions reached (V16).
+    fn evidence_path(&self) -> Built {
+        let view = self.case.view;
+        let mut path: Vec<&str> = Vec::new();
+        let mut evidence: Vec<&str> = Vec::new();
+        let mut visited: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
+        // Whether a Solution is reached below `at`, recording the way.
+        fn walk<'v>(
+            view: &'v View,
+            at: &'v str,
+            visited: &mut HashSet<&'v str>,
+            path: &mut Vec<&'v str>,
+            evidence: &mut Vec<&'v str>,
+        ) -> bool {
+            let mut reached = false;
+            for edge in view
+                .edges
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == at)
+            {
+                let Some(child) = view.nodes.iter().find(|node| node.id == edge.to) else {
+                    continue;
+                };
+                if child.kind == NodeKind::Solution {
+                    if !evidence.contains(&child.id.as_str()) {
+                        evidence.push(child.id.as_str());
+                    }
+                    reached = true;
+                    continue;
+                }
+                if !visited.insert(child.id.as_str()) {
+                    reached |= path.contains(&child.id.as_str());
+                    continue;
+                }
+                let at_path = path.len();
+                path.push(child.id.as_str());
+                if walk(view, child.id.as_str(), visited, path, evidence) {
+                    reached = true;
+                } else {
+                    path.truncate(at_path);
+                }
+            }
+            reached
+        }
+        walk(
+            view,
+            self.node.id.as_str(),
+            &mut visited,
+            &mut path,
+            &mut evidence,
+        );
+        let elements = |ids: &[&str]| -> Value {
+            Value::Array(
+                ids.iter()
+                    .filter_map(|id| self.node(id))
+                    .map(|node| self.element(node))
+                    .collect(),
+            )
+        };
+        fields([
+            ("path_elements", elements(&path)),
+            ("evidence_items", elements(&evidence)),
+        ])
+    }
+
+    /// Each term of the glossary the packet's texts use, in the glossary's
+    /// order (L1 to L4).
+    fn glossary(&self, named: &[String]) -> Built {
+        let matcher = Matcher::new(self.sources.glossary);
+        let used: BTreeSet<String> = named
+            .iter()
+            .filter_map(|id| self.node(id))
+            .flat_map(|node| matcher.find(&text(node)))
+            .map(|occurrence| occurrence.term)
+            .collect();
+        let terms: Vec<Value> = self
+            .sources
+            .glossary
+            .packages
+            .iter()
+            .flat_map(|package| &package.terms)
+            .filter(|term| used.contains(&term.id))
+            .map(|term| json!({ "term": term.value, "definition": term.definition }))
+            .collect();
+        fields([("terms", Value::Array(terms))])
+    }
+
+    /// The review's findings on the packet's elements, and its proposals
+    /// whose commands name one of them.
+    fn history(&self, named: &[String]) -> Built {
+        let review = self.sources.review;
+        let findings: Vec<Value> = review
+            .findings()
+            .iter()
+            .filter(|finding| named.contains(&finding.node))
+            .map(|finding| {
+                json!({
+                    "finding_id": finding.id,
+                    "element_id": finding.node,
+                    "guideline_ids": finding.guidelines,
+                    "pass": finding.pass,
+                    "status": match finding.status {
+                        Status::Open => "open",
+                        Status::Resolved { .. } => "resolved",
+                    },
+                    "problem": finding.problem,
+                })
+            })
+            .collect();
+        let proposals: Vec<Value> = review
+            .proposals()
+            .iter()
+            .filter(|proposal| {
+                proposal.steps.iter().any(|step| {
+                    step.command
+                        .ids()
+                        .iter()
+                        .any(|id| named.iter().any(|named| named == id))
+                })
+            })
+            .map(|proposal| {
+                let commands: Vec<Value> = proposal
+                    .steps
+                    .iter()
+                    .filter_map(|step| serde_json::to_value(&step.command).ok())
+                    .filter_map(|command| command.get("command").cloned())
+                    .collect();
+                json!({
+                    "proposal_id": proposal.id,
+                    "status": match proposal.status {
+                        crate::ProposalStatus::Open => "pending",
+                        crate::ProposalStatus::Accepted { .. } => "accepted",
+                        crate::ProposalStatus::Rejected { .. } => "rejected",
+                    },
+                    "commands": commands,
+                })
+            })
+            .collect();
+        fields([
+            ("prior_findings", Value::Array(findings)),
+            ("proposal_history", Value::Array(proposals)),
+        ])
+    }
+}
+
+/// A package to be built later, in its place.
+fn placeholder(id: &str, required: bool) -> PacketPackage {
+    PacketPackage {
+        id: id.to_owned(),
+        required,
+        state: Availability::Empty,
+        data: None,
+        reason: None,
+        when_absent: None,
+    }
+}
+
+/// Every element id the packages name, the node's first.
+fn named_elements(node: &str, packages: &[PacketPackage]) -> Vec<String> {
+    let mut ids = vec![node.to_owned()];
+    fn collect(value: &Value, ids: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(Value::String(id)) = map.get("element_id")
+                    && !id.is_empty()
+                    && !ids.contains(id)
+                {
+                    ids.push(id.clone());
+                }
+                map.values().for_each(|inner| collect(inner, ids));
+            }
+            Value::Array(items) => items.iter().for_each(|inner| collect(inner, ids)),
+            _ => {}
+        }
+    }
+    for package in packages {
+        if let Some(data) = &package.data {
+            data.values().for_each(|value| collect(value, &mut ids));
+        }
+    }
+    ids
+}
+
+/// The nodes `node` hangs from, each with the relationship as GSN names
+/// it: a node whose `SupportedBy` or `InContextOf` line reaches it, and what
+/// it challenges (for a line, the node the line leaves).
+fn parents(view: &View, node: &str) -> Vec<(String, &'static str)> {
+    let mut found: Vec<(String, &'static str)> = Vec::new();
+    let mut add = |id: &str, kind: &'static str| {
+        if !found.iter().any(|(each, _)| each == id) {
+            found.push((id.to_owned(), kind));
+        }
+    };
+    for edge in &view.edges {
+        match edge.kind {
+            EdgeKind::SupportedBy if edge.to == node && !edge.to_relationship => {
+                add(&edge.from, "SupportedBy");
+            }
+            EdgeKind::InContextOf if edge.to == node && !edge.to_relationship => {
+                add(&edge.from, "InContextOf");
+            }
+            EdgeKind::Challenge if edge.from == node => {
+                if edge.to_relationship {
+                    if let Some(line) = first_edge(view, &edge.to) {
+                        add(&line.from, "Challenges");
+                    }
+                } else {
+                    add(&edge.to, "Challenges");
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+fn first_edge<'v>(view: &'v View, relationship: &str) -> Option<&'v Edge> {
+    view.edges
+        .iter()
+        .find(|edge| edge.relationship == relationship)
+}
+
+/// A node's text as the view draws it: its statement, or its name when it
+/// has no statement.
+fn text(node: &Node) -> String {
+    node.statement
+        .clone()
+        .or_else(|| node.name.clone())
+        .unwrap_or_default()
+}
+
+fn fields<const N: usize>(pairs: [(&str, Value); N]) -> Built {
+    Built::Fields(
+        pairs
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    )
+}
+
+fn no_carrier(id: &str) -> Built {
+    Built::Not(Reason {
+        code: NO_CARRIER,
+        arguments: vec![id.to_owned()],
+    })
+}
+
+/// SCCG: populated is not null, "", [] or {}.
+fn populated(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+        Value::Bool(_) | Value::Number(_) => true,
+    }
+}
+
+/// Each pre-check run on the profile's selected element (PK4): not run when
+/// a package it expects is not implemented.
+fn precheck_results(
+    catalogue: &Catalogue,
+    profile: &Profile,
+    built: &[PacketPackage],
+    candidates: &[Candidate],
+    node: &Node,
+) -> Vec<PrecheckResult> {
+    let selected: Vec<&str> = profile
+        .required_data
+        .iter()
+        .map(String::as_str)
+        .filter(|id| {
+            catalogue
+                .data_package(id)
+                .is_some_and(|package| package.role == "selected_element")
+        })
+        .collect();
+    catalogue
+        .prechecks
+        .iter()
+        .filter(|precheck| {
+            precheck
+                .expected_data
+                .iter()
+                .any(|id| selected.contains(&id.as_str()))
+        })
+        .map(|precheck| {
+            let runnable = precheck.expected_data.iter().all(|id| {
+                built
+                    .iter()
+                    .find(|package| package.id == *id)
+                    .is_some_and(|package| package.state != Availability::NotImplemented)
+            });
+            let fired = candidates
+                .iter()
+                .find(|candidate| candidate.check == precheck.id && candidate.element == node.id);
+            let (result, missing_fields) = match (runnable, fired) {
+                (false, _) => (PrecheckOutcome::NotRun, Vec::new()),
+                (true, Some(candidate)) => (
+                    PrecheckOutcome::Candidate,
+                    candidate
+                        .missing
+                        .iter()
+                        .map(|field| (*field).to_owned())
+                        .collect(),
+                ),
+                (true, None) => (PrecheckOutcome::Clear, Vec::new()),
+            };
+            PrecheckResult {
+                precheck_id: precheck.id.clone(),
+                display_name: precheck.display_name.clone(),
+                related_guideline_ids: precheck.related_guideline_ids.clone(),
+                result_type: precheck.result_type.clone(),
+                interpretation: precheck.interpretation.clone(),
+                result,
+                missing_fields,
+            }
+        })
+        .collect()
+}

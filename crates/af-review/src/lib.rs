@@ -16,14 +16,22 @@
 //!
 //! A review also holds proposals: changes to the case, made by editing in
 //! a copy of it, accepted as one undo step or rejected (milestone 4, step
-//! 2; [`proposal`]).
+//! 2; [`proposal`]); and marks that a pass of a node found nothing, which
+//! are meaningful against the node's review packet (milestone 4, step 3;
+//! [`packet`], [`Mark`]).
 //!
 //! It does no I/O and has no clock: every time is given by the caller, in
 //! milliseconds since 1970.
 
 use std::collections::BTreeSet;
 
+pub mod packet;
 pub mod proposal;
+pub use packet::{
+    ANOTHER_VERSION, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS, NOT_THE_PACKETS_NODE,
+    Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult, SEVERAL, Sources,
+    check_from_packet, packet,
+};
 pub use proposal::{
     PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_STALE,
     PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState, ProposalStatus,
@@ -53,6 +61,13 @@ pub const NO_GUIDELINE: &str = "AF-REVIEW-007";
 pub const NO_PROBLEM: &str = "AF-REVIEW-008";
 /// No finding with this id.
 pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
+/// Nothing found refused: the pass has an open finding on the node (PK7).
+pub const PASS_HAS_FINDINGS: &str = "AF-REVIEW-022";
+/// No such mark (PK7).
+pub const MARK_UNKNOWN: &str = "AF-REVIEW-023";
+/// A pass the node's profile does not have, or none named where it has
+/// passes (PK7).
+pub const PASS_UNKNOWN: &str = "AF-REVIEW-027";
 
 /// Why a filing or a change was not made: a code, and what it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,6 +234,24 @@ pub enum State {
     Orphaned,
 }
 
+/// A reviewer's mark that a pass of a node found nothing (PK7): meaningful
+/// against what the pass was given, the node's packet. Stale when the node
+/// changes, as a finding is ([`Review::mark_state`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mark {
+    /// The node's SACM id.
+    pub node: String,
+    /// The pass; `None` where the profile has no passes.
+    pub pass: Option<String>,
+    /// Who marked it, if they gave a name.
+    pub by: Option<String>,
+    pub at: f64,
+    /// The catalogue's version the pass is of.
+    pub sccg_version: String,
+    pub filed_against: FiledAgainst,
+}
+
 /// The findings and proposals of one open case, and the revision of the
 /// review.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -235,6 +268,10 @@ pub struct Review {
     /// The number of the last proposal id given, as `last` is of findings.
     #[serde(default, skip_serializing_if = "is_zero")]
     last_proposal: u32,
+    /// The passes marked as having found nothing (PK7), in the order
+    /// marked. Not written when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    marks: Vec<Mark>,
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
@@ -274,7 +311,138 @@ impl Review {
     /// A proposal started and not yet changed is not counted: closed, it
     /// is dropped, so nothing would be lost (PP8).
     pub fn is_empty(&self) -> bool {
-        self.findings.is_empty() && self.held().next().is_none()
+        self.findings.is_empty() && self.marks.is_empty() && self.held().next().is_none()
+    }
+
+    /// The passes marked as having found nothing (PK7).
+    pub fn marks(&self) -> &[Mark] {
+        &self.marks
+    }
+
+    /// Marks `pass` of `node` as having found nothing (PK7), by `by`: the
+    /// pass's id, or `None` for a profile without passes. Marked again, the
+    /// mark is taken against the node as it is now. Refused while the node
+    /// has an open finding in the pass.
+    pub fn mark_nothing_found(
+        &mut self,
+        case: Case<'_>,
+        node: &str,
+        pass: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<&Mark, Refusal> {
+        self.not_proposing(PROPOSING)?;
+        let at_node = case
+            .node(node)
+            .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
+        let filed_against = FiledAgainst::read(case, at_node)
+            .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
+        let profile = role(case.view, at_node)
+            .and_then(|found| profile_of(case.catalogue, found))
+            .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
+        let known = if profile.review_passes.is_empty() {
+            pass.is_none()
+        } else {
+            pass.is_some_and(|id| profile.review_passes.iter().any(|each| each.id == id))
+        };
+        if !known {
+            return Err(Refusal::new(
+                PASS_UNKNOWN,
+                vec![pass.unwrap_or_default().to_owned(), profile.id.clone()],
+            ));
+        }
+        if let Some(open) = self.findings.iter().find(|finding| {
+            finding.node == node
+                && finding.pass.as_deref() == pass
+                && finding.status == Status::Open
+        }) {
+            return Err(Refusal::new(PASS_HAS_FINDINGS, vec![open.id.clone()]));
+        }
+        let mark = Mark {
+            node: node.to_owned(),
+            pass: pass.map(str::to_owned),
+            by: text(by),
+            at,
+            sccg_version: case.catalogue.sccg_version.clone(),
+            filed_against,
+        };
+        let index = match self
+            .marks
+            .iter()
+            .position(|each| each.node == node && each.pass.as_deref() == pass)
+        {
+            Some(index) => {
+                self.marks[index] = mark;
+                index
+            }
+            None => {
+                self.marks.push(mark);
+                self.marks.len() - 1
+            }
+        };
+        self.revision += 1;
+        Ok(&self.marks[index])
+    }
+
+    /// Removes the mark of `pass` of `node`.
+    pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> Result<Mark, Refusal> {
+        self.not_proposing(PROPOSING)?;
+        let index = self
+            .marks
+            .iter()
+            .position(|each| each.node == node && each.pass.as_deref() == pass)
+            .ok_or_else(|| {
+                Refusal::new(
+                    MARK_UNKNOWN,
+                    vec![node.to_owned(), pass.unwrap_or_default().to_owned()],
+                )
+            })?;
+        self.revision += 1;
+        Ok(self.marks.remove(index))
+    }
+
+    /// `mark` against the case as it is: as a finding's state (FI4), its
+    /// pass no longer the profile's being a change of pass.
+    pub fn mark_state(&self, case: Case<'_>, mark: &Mark) -> State {
+        let Some(node) = case.node(&mark.node) else {
+            return State::Orphaned;
+        };
+        let mut changes = Vec::new();
+        let now = FiledAgainst::read(case, node);
+        let then = &mark.filed_against;
+        if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
+            changes.push(Change::Role);
+        }
+        if node.identifier != then.identifier {
+            changes.push(Change::Identifier);
+        }
+        if statement(case.document, &node.id) != then.statement {
+            changes.push(Change::Statement);
+        }
+        if !changes.contains(&Change::Role) {
+            let passes: Vec<Option<&str>> = role(case.view, node)
+                .and_then(|found| profile_of(case.catalogue, found))
+                .map(|profile| {
+                    if profile.review_passes.is_empty() {
+                        vec![None]
+                    } else {
+                        profile
+                            .review_passes
+                            .iter()
+                            .map(|each| Some(each.id.as_str()))
+                            .collect()
+                    }
+                })
+                .unwrap_or_default();
+            if !passes.contains(&mark.pass.as_deref()) {
+                changes.push(Change::Pass);
+            }
+        }
+        if changes.is_empty() {
+            State::Current
+        } else {
+            State::Stale(changes)
+        }
     }
 
     /// Goes up with every change to the findings or the proposals, or to
@@ -300,6 +468,7 @@ impl Review {
             .unwrap_or(0);
         self.last = kept.last.max(highest).max(self.last);
         self.findings = kept.findings;
+        self.marks = kept.marks;
         self.revision += 1;
     }
 
@@ -323,6 +492,10 @@ impl Review {
         let problem = problem(&content.problem)?;
         let id = self.last.saturating_add(1);
         self.last = id;
+        // A finding in a pass marked as having found nothing takes the mark
+        // away (PK7).
+        self.marks
+            .retain(|mark| !(mark.node == node && mark.pass == pass));
         self.findings.push(Finding {
             id: format!("F{id}"),
             node: node.to_owned(),

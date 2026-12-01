@@ -6,7 +6,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
-use serde::Deserialize;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 
 /// The catalogue built in: SCCG 0.11.0, the submodule at its release (SG1).
 const BUILT_IN: &str =
@@ -14,6 +16,10 @@ const BUILT_IN: &str =
 
 /// The major version of the contract this reads (`schema_version` 3.x.y).
 pub const CONTRACT_MAJOR: u32 = 3;
+
+/// The states of a data package the contract defines, which a review
+/// packet uses by these ids.
+pub const AVAILABILITY_STATES: [&str; 4] = ["available", "not_implemented", "empty", "withheld"];
 
 /// The SCCG catalogue, as `dist/sccg.full.json` gives it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -27,6 +33,9 @@ pub struct Catalogue {
     pub retired_guidelines: Vec<Retired>,
     pub selectable_elements: Vec<Selectable>,
     pub data_packages: Vec<DataPackage>,
+    /// What each state of a data package means (`available`, `empty`,
+    /// `not_implemented`, `withheld`).
+    pub availability_states: Vec<AvailabilityState>,
     pub prechecks: Vec<Precheck>,
     pub reference_sources: Vec<ReferenceSource>,
     /// Sent with each pass of a review; `{question}` is its one placeholder.
@@ -61,7 +70,7 @@ pub struct Category {
 }
 
 /// A published guideline.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Guideline {
     pub id: String,
     pub category: String,
@@ -78,28 +87,28 @@ pub struct Guideline {
     pub distinguish_from: Vec<Distinguish>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Examples {
     pub bad: String,
     pub good: String,
     pub problem: String,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Reference {
     pub source_id: String,
     #[serde(default)]
     pub clauses: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Distinguish {
     pub id: String,
     pub note: String,
 }
 
 /// What a tool is given with the guideline.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Tool {
     pub applicable_elements: Vec<String>,
     pub detection_hints: Vec<String>,
@@ -112,20 +121,20 @@ pub struct Tool {
     pub repair: Vec<Repair>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct SuggestedCheck {
     pub id: String,
     pub description: String,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Marker {
     pub kind: String,
     pub effect: String,
     pub terms: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Threshold {
     pub id: String,
     pub value: i64,
@@ -133,7 +142,7 @@ pub struct Threshold {
     pub note: String,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Repair {
     pub action: String,
     pub statement: String,
@@ -152,8 +161,36 @@ pub struct Profile {
     pub guideline_ids: Vec<String>,
     pub required_data: Vec<String>,
     pub optional_data: Vec<String>,
+    /// Why each package is required or optional.
+    pub data_rationale: DataRationale,
     #[serde(default)]
     pub review_passes: Vec<Pass>,
+    /// Exceptions to `when_unavailable`: a required package whose absence
+    /// leaves some guidelines with nothing to judge.
+    #[serde(default)]
+    pub when_absent: Vec<WhenAbsent>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct DataRationale {
+    #[serde(default)]
+    pub required: Vec<Rationale>,
+    #[serde(default)]
+    pub optional: Vec<Rationale>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Rationale {
+    pub id: String,
+    pub rationale: String,
+}
+
+/// A required package whose absence leaves guidelines unassessable.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct WhenAbsent {
+    pub id: String,
+    pub unassessable_guideline_ids: Vec<String>,
+    pub statement: String,
 }
 
 /// A pass of a profile's review: one question, and its guidelines.
@@ -184,12 +221,37 @@ pub struct Selectable {
     pub basis: String,
 }
 
+/// A data package: what a reviewer is given, under these field names.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct DataPackage {
     pub id: String,
     /// `selected_element` or `supporting`.
     pub role: String,
     pub element_role: Option<String>,
+    pub display_name: String,
+    pub description: String,
+    pub required_fields: Vec<String>,
+    pub optional_fields: Vec<String>,
+    /// What each field holds, by its name.
+    pub field_meanings: BTreeMap<String, String>,
+}
+
+impl DataPackage {
+    /// Whether `name` is one of its fields.
+    pub fn has_field(&self, name: &str) -> bool {
+        self.required_fields
+            .iter()
+            .chain(&self.optional_fields)
+            .any(|field| field == name)
+    }
+}
+
+/// A state a data package can be in, and what it means.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct AvailabilityState {
+    pub id: String,
+    pub display_name: String,
+    pub meaning: String,
 }
 
 /// A deterministic pre-check: its definition is `fires_when`.
@@ -236,6 +298,13 @@ pub enum CatalogueError {
     /// No `review_pass_instruction`, or one without `{question}` once and
     /// no other brace.
     PassInstruction,
+    /// A data package naming a field twice, or with no meaning for one.
+    PackageField { package: String, field: String },
+    /// A profile's `when_absent` for a package it does not require, or
+    /// naming a guideline not in the profile.
+    WhenAbsent { profile: String, package: String },
+    /// An availability state the contract defines missing from the registry.
+    AvailabilityState(String),
     /// A guideline both retired and published.
     RetiredPublished(String),
     /// A retirement replaced by a guideline not published.
@@ -245,6 +314,11 @@ pub enum CatalogueError {
 }
 
 impl Catalogue {
+    /// The data package with this id.
+    pub fn data_package(&self, id: &str) -> Option<&DataPackage> {
+        self.data_packages.iter().find(|package| package.id == id)
+    }
+
     /// The published guideline with this id.
     pub fn guideline(&self, id: &str) -> Option<&Guideline> {
         self.guidelines.iter().find(|guideline| guideline.id == id)
@@ -367,6 +441,45 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
             return Err(CatalogueError::Passes {
                 profile: profile.id.clone(),
             });
+        }
+    }
+    for package in &catalogue.data_packages {
+        let mut seen: HashSet<&str> = HashSet::new();
+        for field in package
+            .required_fields
+            .iter()
+            .chain(&package.optional_fields)
+        {
+            if !seen.insert(field.as_str()) || !package.field_meanings.contains_key(field) {
+                return Err(CatalogueError::PackageField {
+                    package: package.id.clone(),
+                    field: field.clone(),
+                });
+            }
+        }
+    }
+    for profile in &catalogue.review_profiles {
+        for absent in &profile.when_absent {
+            if !profile.required_data.contains(&absent.id)
+                || absent
+                    .unassessable_guideline_ids
+                    .iter()
+                    .any(|id| !profile.guideline_ids.contains(id))
+            {
+                return Err(CatalogueError::WhenAbsent {
+                    profile: profile.id.clone(),
+                    package: absent.id.clone(),
+                });
+            }
+        }
+    }
+    for state in AVAILABILITY_STATES {
+        if !catalogue
+            .availability_states
+            .iter()
+            .any(|known| known.id == state)
+        {
+            return Err(CatalogueError::AvailabilityState(state.to_owned()));
         }
     }
     // `{question}` once, and no other placeholder.

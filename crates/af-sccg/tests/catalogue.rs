@@ -394,3 +394,97 @@ fn sg2_the_c_plus_plus_loaders_other_refusals() {
         Err(CatalogueError::PassInstruction)
     );
 }
+
+fn package<'a>(value: &'a mut Value, id: &str) -> &'a mut Value {
+    value["data_packages"]
+        .as_array_mut()
+        .and_then(|packages| packages.iter_mut().find(|package| package["id"] == id))
+        .unwrap_or_else(|| panic!("setup: no package {id}"))
+}
+
+#[test]
+fn pk2_the_packages_are_read_whole_and_checked() {
+    let catalogue = catalogue();
+    let parent = catalogue
+        .data_package("PARENT")
+        .unwrap_or_else(|| panic!("no PARENT"));
+    assert_eq!(
+        parent.required_fields,
+        ["element_id", "element_type", "text"]
+    );
+    assert_eq!(parent.optional_fields, ["relationship_type"]);
+    assert!(parent.has_field("relationship_type") && !parent.has_field("parent"));
+    let states: Vec<&str> = catalogue
+        .availability_states
+        .iter()
+        .map(|state| state.id.as_str())
+        .collect();
+    assert_eq!(
+        states,
+        ["available", "not_implemented", "empty", "withheld"]
+    );
+    // No profile of 0.11.0 has an exception to `when_unavailable`.
+    assert!(
+        catalogue
+            .review_profiles
+            .iter()
+            .all(|profile| profile.when_absent.is_empty())
+    );
+
+    // A field given twice, or with no meaning.
+    assert_eq!(
+        read(&altered(|value| {
+            package(value, "PARENT")["optional_fields"] = json!(["relationship_type", "text"]);
+        })),
+        Err(CatalogueError::PackageField {
+            package: "PARENT".to_owned(),
+            field: "text".to_owned(),
+        })
+    );
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(meanings) = package(value, "PARENT")["field_meanings"].as_object_mut() {
+                meanings.remove("relationship_type");
+            }
+        })),
+        Err(CatalogueError::PackageField {
+            package: "PARENT".to_owned(),
+            field: "relationship_type".to_owned(),
+        })
+    );
+    // A `when_absent` for a package the profile does not require, or naming
+    // a guideline not in it; one that is right is read.
+    let absent = |id: &str, guideline: &str| {
+        altered(|value| {
+            profile(value, "evidence_review")["when_absent"] = json!([{
+                "id": id,
+                "unassessable_guideline_ids": [guideline],
+                "statement": "x"
+            }]);
+        })
+    };
+    assert!(read(&absent("EVIDENCE_ITEM", "EV.4")).is_ok());
+    assert_eq!(
+        read(&absent("EVIDENCE_BASIS", "EV.4")),
+        Err(CatalogueError::WhenAbsent {
+            profile: "evidence_review".to_owned(),
+            package: "EVIDENCE_BASIS".to_owned(),
+        })
+    );
+    assert_eq!(
+        read(&absent("EVIDENCE_ITEM", "CL.1")),
+        Err(CatalogueError::WhenAbsent {
+            profile: "evidence_review".to_owned(),
+            package: "EVIDENCE_ITEM".to_owned(),
+        })
+    );
+    // A state of the contract missing from the registry.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(states) = value["availability_states"].as_array_mut() {
+                states.retain(|state| state["id"] != "empty");
+            }
+        })),
+        Err(CatalogueError::AvailabilityState("empty".to_owned()))
+    );
+}

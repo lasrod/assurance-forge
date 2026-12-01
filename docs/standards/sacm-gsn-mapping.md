@@ -455,6 +455,34 @@ interface language. Each result is a candidate, listed as information.
 | V18 | `check-evidence-control-attributes` (EV.7) | Evidence that cites something, and has no location (a cited `Resource`'s location, or an `href`), no cited `Artifact` with a `version` or a `date`, and none of EV.7's `control_attribute_marker` terms in its texts. Owner and status have no SACM carrier, and count as given only when the text states them. The candidate names all five fields as missing | Decided by the user on 30 November 2026 (SG7) | §12.4 `Artifact.version` and `date`; §12.10 `Resource.location` |
 | V19 | `check-evidence-state-fixed` (EV.8) | Evidence whose texts hold one of EV.8's `mutable_source_marker` terms and none of its `fixing_marker` terms, and that cites no `Artifact` with a `version` | Decided (SG7) | `fires_when`; an `Artifact`'s version is the fixed state the marker would say |
 
+### SCCG data packages
+
+What each field of SCCG 0.11.0's data packages is read from when the core
+builds a node's review packet (milestone 4, step 3;
+[its plan](../roadmap/milestone-4-packets.md), PK2 to PK5). `af-review`
+(`packet`) builds them from the view of the whole case in the packet's
+language; the fixture is `testdata/sacm/review-packets.sacm.xmi`, held by
+`crates/af-review/tests/packets.rs`. A field is sent under the catalogue's
+name and no other. A package with no carrier is `not_implemented`, with
+`AF-REVIEW-020`; an optional field with none is left out. An element in a
+list is `element_id` (its SACM id), `element_type` (the `selectable_elements`
+name of its role, V10 to V12; none for a node with no role) and `text`.
+
+| Rule | Package | Read from | Status | Evidence |
+|---|---|---|---|---|
+| V20 | `SELECTED_*` | The node: its SACM id, its role's GSN element name, its statement as drawn (T3), or its name when it has none; `undeveloped` is the undeveloped mark (R3, V13), for the packages that publish it. `status`, `tags` and `notes` have no carrier | Proposed (PK2) | SCCG 0.11.0 `field_meanings`: "the identifier of the selected element in the tool's model"; "the full text of the selected element as the author wrote it" |
+| V21 | `PARENT` | The one node whose `SupportedBy` or `InContextOf` line reaches the node, or, for a challenge, the node it challenges (for a line, the node the line leaves). `relationship_type` is `SupportedBy`, `InContextOf` or `Challenges`. None: `empty`. More than one: `not_implemented`, `AF-REVIEW-019` | Decided by the user on 1 December 2026 for several (PK5); proposed otherwise | `field_meanings`: "the immediate parent", one element. [SCCG issue #28](https://github.com/lasrod/safety-case-core-guidelines/issues/28): a node may have several |
+| V22 | `CHILDREN` | The nodes its `SupportedBy` lines reach, in the argument's order, then the nodes that challenge it, with `SupportedBy` or `Challenges` for each | Proposed (PK2) | "Each element directly below the selected element in the argument"; SU guidelines ask whether challenges are visible |
+| V23 | `DIRECT_CONTEXT` | The nodes its `InContextOf` lines reach: Assumptions, Justifications, and every other kind (a term context, T4, among them) as context | Proposed (PK2) | `field_meanings` |
+| V24 | `INHERITED_CONTEXT` | Each ancestor's Contexts and Assumptions, up the chain of parents of V21, nearest first, the node itself left out. An ancestor with more than one parent: `not_implemented`, `AF-REVIEW-019` | Decided by the user on 1 December 2026 for several (PK5); proposed otherwise | "Nearest ancestor first" assumes one chain (SCCG issue #28) |
+| V25 | `STRATEGY` | For a claim, the one Strategy its `SupportedBy` lines reach; for any other node, a parent that is a Strategy. `strategy_context` is the Strategy's `InContextOf` nodes. None: `empty`. More than one: `not_implemented`, `AF-REVIEW-019` | Decided by the user on 1 December 2026 for several (PK5); proposed otherwise | "The strategy or reasoning element connecting the parent claim to its supporting claims", one element (SCCG issue #28) |
+| V26 | `EVIDENCE_ITEM` | For evidence, the node itself; `location` its locations as V4 reads them, joined by "; "; `version` and `date` the first cited `Artifact`'s, as V18 reads them. `artifact_type` (V3), `owner`, `status` (V18) and `cited_section` (V17) have no carrier. For any other node, `not_implemented`: a claim's evidence is `EVIDENCE_PATH`'s | Proposed (PK2) | "The evidence element that cites the artifact" |
+| V27 | `EVIDENCE_PATH` | The nodes on the `SupportedBy` paths from the node down to Solutions, as V16 walks them, in the argument's order, the node itself left out; and the Solutions reached | Proposed (PK2) | "The elements on the path from the selected claim down to its evidence … in order from the claim" |
+| V28 | `PROJECT_GLOSSARY` | Each term of the glossary that a text of the packet's elements uses (L1 to L4), as `term` (its value) and `definition` | Proposed (PK2) | "Each project term used in the reviewed elements, with its definition" |
+| V29 | `CHANGE_HISTORY` | `prior_findings`: the review's findings on the packet's elements; `proposal_history`: its proposals whose commands name one of them, with their status and commands. `review_comments` and `baseline` have no carrier | Proposed (PK2) | `field_meanings`; a person's remark is a finding here (FI1) |
+| V30 | `USER_REVIEW_INTENT` | What the user typed, sent only when given: no profile of 0.11.0 names this package | Proposed (PK2) | The catalogue publishes the package; its profiles do not use it |
+| V31 | `EVIDENCE_BASIS`, `STANDARD_LINKS` | No carrier: `not_implemented` | Proposed (PK2) | No SACM element of the case is decided for either |
+
 ### The rules decided in #493
 
 #### R5: an axiomatic Claim is a Justification
