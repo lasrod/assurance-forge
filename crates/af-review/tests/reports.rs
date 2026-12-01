@@ -247,10 +247,10 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
 fn rr1_the_format_is_held_by_a_fixture() {
     let (review, case) = reviewed();
     let bytes = written(&review, case.document());
-    fixture("report-v1.json", &bytes);
+    fixture("report-v2.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(value["format"], "assurance-forge-review");
-    assert_eq!(value["version"], 1);
+    assert_eq!(value["version"], 2);
     assert_eq!(value["reviewers"], serde_json::json!(["Ana", "Bo"]));
     assert_eq!(
         value["case"]["digest"].as_str().map(str::to_owned),
@@ -471,8 +471,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 2.into())),
-        (VERSION_UNKNOWN, vec!["2".to_owned()])
+        refusal(&changed(|value| value["version"] = 3.into())),
+        (VERSION_UNKNOWN, vec!["3".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -685,4 +685,54 @@ fn rr4_a_case_strict_writing_refuses_has_no_digest_and_no_proposal_is_current_on
     let back = read_back(&bytes, &tolerant);
     let p1 = back.proposal("P1").unwrap_or_else(|| panic!("P1"));
     assert_eq!(back.proposal_state(p1, &tolerant), ProposalState::Stale);
+}
+
+#[test]
+fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
+    // An agent's finding names its client, and the report keeps it.
+    let (mut review, case) = reviewed();
+    let (_, claim) = first("claim_review");
+    let id = with_case(case.document(), |at| {
+        review
+            .file_by(
+                at,
+                "G2",
+                Content {
+                    guidelines: claim,
+                    problem: "Unbounded.".to_owned(),
+                    repair: None,
+                },
+                None,
+                Some("Claude Code"),
+                11.0,
+            )
+            .map(|finding| finding.id.clone())
+    })
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let bytes = written(&review, case.document());
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["findings"][2]["client"], "Claude Code");
+    // A person's finding has none, and writes none.
+    assert!(value["findings"][0].get("client").is_none());
+    let back = read_back(&bytes, case.document());
+    assert_eq!(
+        back.finding(&id)
+            .and_then(|finding| finding.client.as_deref()),
+        Some("Claude Code")
+    );
+
+    // A report of version 1, as an earlier build wrote it, still reads.
+    let path = format!(
+        "{}/tests/fixtures/report-v1.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let v1 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let base = parse();
+    assert!(with_case(&base, |at| report::read(&v1, at)).is_ok());
+    // ...but not with a client, which version 1 does not have.
+    let mut with_client: Value =
+        serde_json::from_slice(&v1).unwrap_or_else(|error| panic!("{error}"));
+    with_client["findings"][0]["client"] = "Claude Code".into();
+    let bytes = serde_json::to_vec(&with_client).unwrap_or_default();
+    assert_eq!(refusal(&bytes).0, FIELD_UNKNOWN);
 }

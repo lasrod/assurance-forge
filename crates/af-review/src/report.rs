@@ -30,8 +30,9 @@ use crate::{Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status
 
 /// What a report's `format` is.
 pub const FORMAT: &str = "assurance-forge-review";
-/// The version this build writes and reads.
-pub const VERSION: u32 = 1;
+/// The version this build writes. Version 1, which has no `client`, is
+/// still read.
+pub const VERSION: u32 = 2;
 
 /// Not a review report: no `format`, or another one.
 pub const NOT_A_REPORT: &str = "AF-REPORT-001";
@@ -125,6 +126,9 @@ struct FindingOut {
     sccg_version: String,
     filed_against: AgainstOut,
     status: FindingStatusOut,
+    /// Version 2: the MCP client that filed it, absent for a person's (MF8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -136,6 +140,9 @@ struct MarkOut {
     at: f64,
     sccg_version: String,
     filed_against: AgainstOut,
+    /// Version 2: the MCP client that filed it, absent for a person's (MF8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -169,6 +176,9 @@ struct ProposalOut {
     against: Option<String>,
     /// Each command by name with its fields, and the ids it created (RR2).
     commands: Vec<StrictMap>,
+    /// Version 2: the MCP client that filed it, absent for a person's (MF8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client: Option<String>,
 }
 
 /// The digest of `document`: SHA-256 of its strict XMI, so two equal
@@ -308,12 +318,26 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     if format != Some(FORMAT) {
         return Err(Refusal::new(NOT_A_REPORT, Vec::new()));
     }
+    let version = value.get("version").and_then(Value::as_u64);
     match value.get("version") {
-        Some(version) if version.as_u64() == Some(u64::from(VERSION)) => {}
+        Some(_) if version == Some(1) || version == Some(u64::from(VERSION)) => {}
         Some(version) => return Err(Refusal::new(VERSION_UNKNOWN, vec![version.to_string()])),
         None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
     }
     let file: File = serde_json::from_slice(bytes).map_err(|error| typed(&error))?;
+    // Version 1 has no `client`: one there is a field it does not have.
+    let clients = file
+        .findings
+        .iter()
+        .map(|each| &each.client)
+        .chain(file.marks.iter().map(|each| &each.client))
+        .chain(file.proposals.iter().map(|each| &each.client));
+    if version == Some(1) && clients.into_iter().any(Option::is_some) {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["client".to_owned(), String::new()],
+        ));
+    }
     // Every field is written, null where it holds nothing: one left out is
     // not read as empty (a proposal's commands are checked one by one).
     let again = serde_json::to_value(&file).map_err(|_| Refusal::new(MALFORMED, Vec::new()))?;
@@ -391,6 +415,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
                     ProposalStatus::Rejected { at, by, note }
                 }
             },
+            proposal.client,
         );
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
@@ -615,6 +640,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
         edited_at: finding.edited_at,
         sccg_version: finding.sccg_version.clone(),
         filed_against: against_out(&finding.filed_against),
+        client: finding.client.clone(),
         status: match &finding.status {
             Status::Open => FindingStatusOut::Open {},
             Status::Resolved { at, by, note } => FindingStatusOut::Resolved {
@@ -639,6 +665,7 @@ fn finding_in(finding: FindingOut) -> Finding {
         edited_at: finding.edited_at,
         sccg_version: finding.sccg_version,
         filed_against: against_in(finding.filed_against),
+        client: finding.client,
         status: match finding.status {
             FindingStatusOut::Open {} => Status::Open,
             FindingStatusOut::Resolved { at, by, note } => Status::Resolved { at, by, note },
@@ -654,6 +681,7 @@ fn mark_out(mark: &Mark) -> MarkOut {
         at: mark.at,
         sccg_version: mark.sccg_version.clone(),
         filed_against: against_out(&mark.filed_against),
+        client: mark.client.clone(),
     }
 }
 
@@ -665,6 +693,7 @@ fn mark_in(mark: MarkOut) -> Mark {
         at: mark.at,
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
+        client: mark.client,
     }
 }
 
@@ -692,6 +721,7 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
             },
         },
         against,
+        client: proposal.client.clone(),
         commands: proposal
             .steps
             .iter()

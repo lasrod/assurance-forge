@@ -71,6 +71,10 @@ pub struct Proposal {
     pub edited_at: Option<f64>,
     #[serde(flatten)]
     pub status: ProposalStatus,
+    /// The MCP client that filed it for its user's agent (MF8, RA16), as
+    /// it names itself; `None` for a person's, filed in the interface.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     /// In a recovery copy: whether it was current when the copy was made
     /// (PP11). Not used otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -92,6 +96,7 @@ impl Proposal {
         made_at: f64,
         edited_at: Option<f64>,
         status: ProposalStatus,
+        client: Option<String>,
     ) -> Self {
         Self {
             id,
@@ -101,6 +106,7 @@ impl Proposal {
             made_at,
             edited_at,
             status,
+            client,
             current: false,
             against: None,
         }
@@ -166,6 +172,7 @@ impl Review {
             made_at: at,
             edited_at: None,
             status: ProposalStatus::Open,
+            client: None,
             current: false,
             against: Some(case.clone()),
         });
