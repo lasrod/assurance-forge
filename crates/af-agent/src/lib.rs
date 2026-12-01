@@ -36,6 +36,9 @@ pub mod codes {
     pub const ARGUMENT: &str = "AF-MCP-011";
     /// A cursor of another answer, case, opening or answerer.
     pub const CURSOR: &str = "AF-MCP-012";
+    /// The review has findings or marks not saved: another case is not
+    /// opened over them unless they are to be discarded.
+    pub const REVIEW_NOT_SAVED: &str = "AF-MCP-016";
 }
 
 /// At most this many rows in one page (MF6).
@@ -82,6 +85,9 @@ pub struct Nothing {}
 #[serde(deny_unknown_fields)]
 pub struct OpenCase {
     pub path: String,
+    /// Open it even though the review open has changes not saved, which
+    /// are then lost; refused otherwise (AF-MCP-016).
+    pub discard_review: Option<bool>,
 }
 
 /// `element`: a node, by its SACM id.
@@ -199,6 +205,8 @@ pub struct Status {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Cases {
     pub cases: Vec<String>,
+    /// More case files are there than are listed.
+    pub more: bool,
 }
 
 /// `open_case`: the case opened, and the review beside it if one was read.
@@ -495,7 +503,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         OpenCase,
         Opened,
-        "Opens a case file, read-only, from an allowed folder, with the review report beside it if there is one."
+        "Opens a case file, read-only, from an allowed folder, with the review report beside it if there is one. Refused while findings filed are not saved, unless discard_review is true."
     ),
     tool!(
         "case_overview",

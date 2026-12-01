@@ -99,7 +99,8 @@ impl Client {
     }
 
     /// A tool's result: its structured content, after checking that its
-    /// text holds the same (done when 2).
+    /// text holds the same (done when 2); or a refusal, whose code and
+    /// arguments are its text alone, as no output schema describes them.
     fn tool(&mut self, name: &str, arguments: Value) -> (bool, Value) {
         let answer = self.send(
             "tools/call",
@@ -109,11 +110,17 @@ impl Client {
         assert!(result.is_object(), "{name}: {answer}");
         let text = result["content"][0]["text"].as_str().unwrap_or_default();
         let said: Value = serde_json::from_str(text).unwrap_or(Value::Null);
-        assert_eq!(said, result["structuredContent"], "{name}");
-        (
-            result["isError"] == true,
-            result["structuredContent"].clone(),
-        )
+        let refused = result["isError"] == true;
+        if refused {
+            assert!(
+                result.get("structuredContent").is_none(),
+                "{name}: {answer}"
+            );
+            assert!(said["code"].is_string(), "{name}: {answer}");
+        } else {
+            assert_eq!(said, result["structuredContent"], "{name}");
+        }
+        (refused, said)
     }
 
     fn answered(&mut self, name: &str, arguments: Value) -> Value {
@@ -301,11 +308,19 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     } else {
         eprintln!("no symbolic link made: that part is skipped");
     }
+    // Inside, a file not there cannot be read: the folder is allowed.
+    assert_eq!(
+        client
+            .refused("open_case", json!({ "path": "missing.sacm.xmi" }))
+            .0,
+        "AF-MCP-003"
+    );
     // Inside, it opens, by its path or relative to the folder.
     let opened = client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
     assert_eq!(opened["of"]["case"], "prechecks.sacm.xmi");
     let cases = client.answered("cases", json!({}));
     assert_eq!(cases["cases"].as_array().map(Vec::len), Some(1), "{cases}");
+    assert_eq!(cases["more"], false);
     let _ = std::fs::remove_dir_all(&allowed);
     let _ = std::fs::remove_dir_all(&other);
 }
@@ -341,6 +356,13 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
         }),
     );
     assert_eq!(filed["finding"], "F1", "{filed}");
+    // A finding not saved is not dropped by opening a case over it.
+    assert_eq!(
+        client
+            .refused("open_case", json!({ "path": "prechecks.sacm.xmi" }))
+            .0,
+        "AF-MCP-016"
+    );
     let saved = client.answered("save_review", json!({}));
     assert_eq!(saved["report"], "prechecks.review.json");
 
@@ -412,6 +434,66 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
     assert_eq!(filed["finding"], "F2", "{filed}");
     let review = again.answered("review", json!({}));
     assert_eq!(review["findings"][1]["client"], "scripted", "{review}");
+    // Asked to, it opens the case again, and the finding not saved goes.
+    let reopened = again.answered(
+        "open_case",
+        json!({ "path": "prechecks.sacm.xmi", "discard_review": true }),
+    );
+    assert_eq!(reopened["review"], "prechecks.review.json");
+    let review = again.answered("review", json!({}));
+    assert_eq!(
+        review["findings"].as_array().map(Vec::len),
+        Some(1),
+        "{review}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_cases_report_is_beside_the_name_it_was_opened_by() {
+    let folder = scratch("linked", &["prechecks.sacm.xmi"]);
+    let inner = folder.join("archive");
+    assert!(std::fs::create_dir_all(&inner).is_ok());
+    let target = inner.join("prechecks-v3.sacm.xmi");
+    assert!(std::fs::rename(folder.join("prechecks.sacm.xmi"), &target).is_ok());
+    let link = folder.join("brake.sacm.xmi");
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(&target, &link).is_ok();
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(&target, &link).is_ok();
+    if !linked {
+        eprintln!("no symbolic link made: skipped");
+        let _ = std::fs::remove_dir_all(&folder);
+        return;
+    }
+    let mut client = Client::start(&[&folder], STATELESS);
+    let cases = client.answered("cases", json!({}));
+    assert!(
+        cases["cases"].to_string().contains("brake.sacm.xmi"),
+        "{cases}"
+    );
+    let opened = client.answered("open_case", json!({ "path": "brake.sacm.xmi" }));
+    assert_eq!(opened["of"]["case"], "brake.sacm.xmi");
+    let saved = client.answered("save_review", json!({}));
+    // Where the desktop looks, opening the link (RR7).
+    assert_eq!(saved["report"], "brake.review.json");
+    assert!(folder.join("brake.review.json").is_file());
+    assert!(!inner.join("prechecks-v3.review.json").exists());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_report_that_cannot_be_read_refuses_the_case() {
+    let folder = scratch("unreadable-report", &["prechecks.sacm.xmi"]);
+    // A folder where the report would be: there, and not readable as one.
+    assert!(std::fs::create_dir_all(folder.join("prechecks.review.json")).is_ok());
+    let mut client = Client::start(&[&folder], LEGACY);
+    assert_eq!(
+        client
+            .refused("open_case", json!({ "path": "prechecks.sacm.xmi" }))
+            .0,
+        "AF-MCP-003"
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 

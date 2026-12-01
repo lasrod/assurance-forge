@@ -101,6 +101,7 @@ also files findings, into a report the application reads.
 | AF-MCP-010 | The report beside the case has changed since it was read: not written over |
 | AF-MCP-011 | An argument the tool does not take, of the wrong type, or missing; its name is the argument |
 | AF-MCP-012 | A page cursor of another answer, or of a case, an opening or an answerer other than the one it was made from (MF13) |
+| AF-MCP-016 | `open_case` while the review has findings or marks not saved, unless `discard_review` is given (found building G2: opening another case dropped them) |
 
 Codes 004 to 007, 009 and 013 to 015 are the link's and the grant's, in
 [step 2](milestone-5-desktop-link.md).

@@ -21,7 +21,7 @@ use af_api::{AgentContext, Core};
 use af_layout::Style;
 use rmcp::ServerHandler;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, GetPromptRequestParams,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
     GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult,
     ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
     Prompt, PromptArgument, PromptMessage, ReadResourceRequestParams, ReadResourceResponse,
@@ -110,7 +110,7 @@ impl Server {
         match af_agent::call(name, arguments)? {
             Call::Status => to_value(&self.status()),
             Call::Cases => to_value(&self.cases()?),
-            Call::OpenCase(open) => to_value(&self.open_case(&open.path, client, at)?),
+            Call::OpenCase(open) => to_value(&self.open_case(&open, client, at)?),
             Call::SaveReview => to_value(&self.save_review(client, at)?),
             Call::Propose => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
             Call::Ask(request) => {
@@ -139,10 +139,15 @@ impl Server {
         }
     }
 
-    /// The path `given` names, resolved, if it is inside an allowed folder:
-    /// links followed and `..` taken out first, so neither leads out (MF3).
-    /// A relative path is of an allowed folder.
-    fn inside(&self, given: &Path) -> Option<PathBuf> {
+    /// The path `given` names, if it is inside an allowed folder, as given
+    /// and resolved: links followed and `..` taken out first, so neither
+    /// leads out (MF3). A relative path is of an allowed folder.
+    ///
+    /// # Errors
+    ///
+    /// [`codes::NOT_A_CASE`] for a path inside an allowed folder with no
+    /// file there; [`codes::NOT_ALLOWED`] for any other.
+    fn resolve(&self, given: &Path, argument: &str) -> Result<(PathBuf, PathBuf), Refusal> {
         let candidates: Vec<PathBuf> = if given.is_absolute() {
             vec![given.to_owned()]
         } else {
@@ -151,10 +156,35 @@ impl Server {
                 .map(|folder| folder.join(given))
                 .collect()
         };
-        candidates
-            .into_iter()
-            .filter_map(|path| std::fs::canonicalize(path).ok())
-            .find(|path| self.allowed.iter().any(|folder| path.starts_with(folder)))
+        let mut missing = false;
+        for candidate in candidates {
+            match std::fs::canonicalize(&candidate) {
+                Ok(resolved) if self.allowed_holds(&resolved) => {
+                    return Ok((candidate, resolved));
+                }
+                Ok(_) => {}
+                // Nothing there: inside a folder allowed, it is a path
+                // that cannot be read, not one outside.
+                Err(_) => {
+                    missing |= candidate
+                        .parent()
+                        .and_then(|parent| std::fs::canonicalize(parent).ok())
+                        .is_some_and(|parent| self.allowed_holds(&parent));
+                }
+            }
+        }
+        let code = if missing {
+            codes::NOT_A_CASE
+        } else {
+            codes::NOT_ALLOWED
+        };
+        Err(Refusal::new(code, vec![argument.to_owned()]))
+    }
+
+    fn allowed_holds(&self, resolved: &Path) -> bool {
+        self.allowed
+            .iter()
+            .any(|folder| resolved.starts_with(folder))
     }
 
     fn cases(&self) -> Result<Cases, Refusal> {
@@ -167,49 +197,74 @@ impl Server {
         }
         cases.sort();
         cases.dedup();
+        let more = cases.len() > CASES_MAX;
         cases.truncate(CASES_MAX);
-        Ok(Cases { cases })
+        Ok(Cases { cases, more })
     }
 
+    /// The case files under `folder`, in the order of their names, so a
+    /// list cut at [`CASES_MAX`] is the same each time; one more than that
+    /// says there are more.
     fn walk(&self, folder: &Path, depth: usize, cases: &mut Vec<String>) {
         let Ok(entries) = std::fs::read_dir(folder) else {
             return;
         };
-        for entry in entries.filter_map(Result::ok) {
-            if cases.len() >= CASES_MAX {
+        let mut entries: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if cases.len() > CASES_MAX {
                 return;
             }
-            let name = entry.file_name().to_string_lossy().to_lowercase();
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
             if name.starts_with('.') {
                 continue;
             }
             // A link out of an allowed folder is not followed.
-            let Some(path) = self.inside(&entry.path()) else {
+            let Ok((_, resolved)) = self.resolve(&path, "") else {
                 continue;
             };
-            if path.is_dir() {
+            if resolved.is_dir() {
                 if depth + 1 < CASES_DEPTH {
                     self.walk(&path, depth + 1, cases);
                 }
             } else if CASE_SUFFIXES.iter().any(|suffix| name.ends_with(suffix)) {
+                // Listed as it is named, a link by its own name, as
+                // `open_case` takes it.
                 cases.push(shown(&path));
             }
         }
     }
 
-    fn open_case(&mut self, given: &str, client: Option<&str>, at: f64) -> Result<Opened, Refusal> {
+    fn open_case(
+        &mut self,
+        asked: &af_agent::OpenCase,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<Opened, Refusal> {
+        let given = asked.path.as_str();
         if self.allowed.is_empty() {
             return Err(Refusal::new(codes::NOT_ALLOWED, vec![given.to_owned()]));
         }
-        let path = self
-            .inside(Path::new(given))
-            .ok_or_else(|| Refusal::new(codes::NOT_ALLOWED, vec![given.to_owned()]))?;
+        // Findings not saved are not dropped unasked.
+        if self.open.is_some()
+            && self.core.history().review_modified
+            && asked.discard_review != Some(true)
+        {
+            return Err(Refusal::new(codes::REVIEW_NOT_SAVED, Vec::new()));
+        }
+        let (path, resolved) = self.resolve(Path::new(given), given)?;
         let not_a_case = |more: Vec<String>| {
             let mut arguments = vec![given.to_owned()];
             arguments.extend(more);
             Refusal::new(codes::NOT_A_CASE, arguments)
         };
-        let bytes = std::fs::read(&path).map_err(|_| not_a_case(Vec::new()))?;
+        let bytes = std::fs::read(&resolved).map_err(|_| not_a_case(Vec::new()))?;
         // A new core: one that refuses leaves the case open as it was.
         let mut core = Core::without_fonts(Style::default(), "en");
         let nodes = match core.open(&bytes) {
@@ -228,6 +283,8 @@ impl Server {
                 return Err(not_a_case(more));
             }
         };
+        // Named and placed by the path given, as the desktop names and
+        // places it: a link's report is beside the link (RR7).
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -239,11 +296,9 @@ impl Server {
         let seen = match std::fs::symlink_metadata(&report) {
             Err(_) => None,
             Ok(_) => {
-                if self.inside(&report).is_none() {
-                    return Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(&report)]));
-                }
-                let bytes = std::fs::read(&report)
-                    .map_err(|_| Refusal::new(NOT_WRITABLE, vec![shown(&report)]))?;
+                let (_, beside) = self.resolve(&report, &shown(&report))?;
+                let bytes = std::fs::read(&beside)
+                    .map_err(|_| Refusal::new(codes::NOT_A_CASE, vec![shown(&report)]))?;
                 if let ReviewOpened::Refused { code, arguments } = core.open_review(&bytes, at) {
                     return Err(Refusal::new(&code, arguments));
                 }
@@ -271,17 +326,9 @@ impl Server {
             return Err(Refusal::new(codes::NO_CASE, Vec::new()));
         };
         let name = report_name(&open.report);
-        // The report's path, checked again: a link put there since leads
-        // nowhere outside.
-        if std::fs::symlink_metadata(&open.report).is_ok() && self.inside(&open.report).is_none() {
-            return Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(&open.report)]));
-        }
-        let now = std::fs::read(&open.report).ok();
-        if now != open.seen {
-            return Err(Refusal::new(codes::REPORT_CHANGED, vec![name]));
-        }
         let case_name = open.name.clone();
         let report = open.report.clone();
+        let seen = open.seen.clone();
         let (revision, json) = match self.core.write_review(&case_name, at) {
             ReviewWrite::Written {
                 review_revision,
@@ -289,6 +336,15 @@ impl Server {
             } => (review_revision, json),
             ReviewWrite::Refused { code } => return Err(Refusal::new(&code, Vec::new())),
         };
+        // Checked last, just before the write: a link put there since leads
+        // nowhere outside, and a report changed since it was read is not
+        // written over (MF7).
+        if std::fs::symlink_metadata(&report).is_ok() {
+            self.resolve(&report, &shown(&report))?;
+        }
+        if std::fs::read(&report).ok() != seen {
+            return Err(Refusal::new(codes::REPORT_CHANGED, vec![name]));
+        }
         af_files::write_whole(&report, json.as_bytes())
             .map_err(|_| Refusal::new(NOT_WRITABLE, vec![name.clone()]))?;
         self.core.mark_review_saved(revision);
@@ -442,9 +498,14 @@ impl ServerHandler for Mcp {
                 eprintln!("af-mcp: {name}: ok ({elapsed} ms)");
                 CallToolResult::structured(value)
             }
+            // A refusal is not the tool's answer, so it is not structured
+            // content, which the tool's output schema describes: its code
+            // and arguments are the text.
             Err(refusal) => {
                 eprintln!("af-mcp: {name}: {} ({elapsed} ms)", refusal.code);
-                CallToolResult::structured_error(refusal_value(&refusal))
+                CallToolResult::error(vec![ContentBlock::text(
+                    refusal_value(&refusal).to_string(),
+                )])
             }
         };
         std::future::ready(Ok(result.into()))
