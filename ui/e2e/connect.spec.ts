@@ -122,18 +122,25 @@ test('the menu of a place connects the node there; Cancel and Escape give it up'
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2', 'cl_top']);
 });
 
-test('a Strategy is not offered it, and a node under nothing or joined as GSN does not allow says why', async ({ page }) => {
+test('a Strategy, and a Goal under nothing, are not offered it; a node joined as GSN does not allow says why', async ({ page }) => {
   await opened(page);
-  const menu = await menuOf(page, 'ar_1');
-  await expect(menu.getByRole('menuitem', { name: 'Connect to another parent…' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-
-  // The top Goal is under nothing: it is moved instead.
-  await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: 'Connect to another parent…' }).click();
-  await expect(status(page)).toHaveText('Nothing changed. This element is under nothing yet: move it instead.');
+  for (const id of ['ar_1', 'cl_top']) {
+    const menu = await menuOf(page, id);
+    await expect(menu.getByRole('menuitem', { name: 'Move…' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Connect to another parent…' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  }
+  // An Assumption joined by a support line: its line is not copied.
+  await startConnectRefused(page, 'cl_assumption_1');
+  await expect(status(page)).toHaveText(/^Nothing changed\. This element is joined in a way that cannot be changed here/);
   await expect(banner(page)).toBeHidden();
   expect((await hook(page)).revision).toBe(1);
 });
+
+async function startConnectRefused(page: Page, id: string) {
+  const menu = await menuOf(page, id);
+  await menu.getByRole('menuitem', { name: 'Connect to another parent…' }).click();
+}
 
 test('the connection is worded in Japanese', async ({ page }) => {
   await opened(page, 'ja');

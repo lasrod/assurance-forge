@@ -633,6 +633,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [moving, setMoving] = useState<Moving | null>(null);
   // The node being dragged: places that come after it was dropped are not shown.
   const dragged = useRef<string | null>(null);
+  // Each move or connection begun: the core's answer to an earlier one is
+  // not shown over a later one.
+  const choosing = useRef(0);
   // The move of the drag under way, as soon as the core has answered: a drop
   // that comes before the answer is on screen still finds it.
   const dragMove = useRef<Moving | null>(null);
@@ -647,6 +650,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [diagram]);
   const shownRevision = diagram?.revision ?? null;
   if (moving && moving.targets.revision !== shownRevision) setMoving(null);
+  /**
+   * Whether the node `id` may be given another parent at all (W47), as the
+   * diagram draws it: a node of a known kind other than a Strategy, under at
+   * least one node, that challenges nothing. Where it goes is the core's.
+   */
+  const connectable = useCallback(
+    (id: string) => {
+      const drawn = diagram?.diagram;
+      const node = drawn?.nodes.find((candidate) => candidate.id === id);
+      if (!drawn || !node || node.kind === 'strategy' || node.kind === 'neutral') return false;
+      const under = drawn.edges.some((edge) => edge.to === id && edge.from !== id && edge.kind !== 'challenge');
+      const challenges = drawn.edges.some((edge) => edge.from === id && edge.kind === 'challenge');
+      return under && !challenges;
+    },
+    [diagram],
+  );
   const moveMarks = useMemo(
     () =>
       moving
@@ -726,6 +745,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     async (id: string, byDrag: boolean): Promise<boolean> => {
       // A menu still being asked for does not open into the move.
       menuRequest.current += 1;
+      choosing.current += 1;
       dragged.current = byDrag ? id : null;
       dragMove.current = null;
       earlyDrop.current = null;
@@ -762,8 +782,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const startConnect = useCallback(
     async (id: string) => {
       menuRequest.current += 1;
+      // A move, a drag or another connection begun after this one wins over
+      // its answer.
+      const request = ++choosing.current;
       dragged.current = null;
+      dragMove.current = null;
+      earlyDrop.current = null;
       const targets = await connectTargets(id);
+      if (request !== choosing.current) return;
       const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
       if (!targets || !node) return;
       const row = outline.find((candidate) => candidate.id === id);
@@ -1980,8 +2006,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
             )}
             {addMenu?.parent && !moving && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
-            {/* A Strategy is never given another parent (W47): not offered. */}
-            {addMenu?.parent && !moving && addMenu.about !== 'strategy' && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
+            {/* Offered only where W47 may allow it: not on a Strategy, a
+                node of no known kind, a challenger, or a node under none. */}
+            {addMenu?.parent && !moving && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {addMenu?.parent && !moving && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}

@@ -53,7 +53,7 @@ test('a right-click on a goal lists the six kinds, the two counters, Move and Re
   const menu = await menuOf(page, 'cl_top');
   await expect(menu).toHaveAccessibleName('Goal cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText(
-    [...KINDS, 'Add Counter Goal', 'Add Counter Evidence', 'Move…', 'Connect to another parent…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
+    [...KINDS, 'Add Counter Goal', 'Add Counter Evidence', 'Move…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
   );
   for (const item of await menu.getByRole('menuitem').all()) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
   // No notes: an add item says only what it adds. Remove names its key.
