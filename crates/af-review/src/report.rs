@@ -415,8 +415,8 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
                     ProposalStatus::Rejected { at, by, note }
                 }
             },
-            proposal.client,
         );
+        made.client = proposal.client;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;

@@ -96,7 +96,6 @@ impl Proposal {
         made_at: f64,
         edited_at: Option<f64>,
         status: ProposalStatus,
-        client: Option<String>,
     ) -> Self {
         Self {
             id,
@@ -106,7 +105,7 @@ impl Proposal {
             made_at,
             edited_at,
             status,
-            client,
+            client: None,
             current: false,
             against: None,
         }
