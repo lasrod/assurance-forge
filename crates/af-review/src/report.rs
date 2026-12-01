@@ -1,4 +1,4 @@
-//! The review report (milestone 4, step 4; `docs/roadmap/milestone-4-reports.md`,
+//! The review report (milestone 4, step 4; "Review reports" in `ARCHITECTURE.md`,
 //! RR1 to RR5): a review written to one JSON file a user keeps beside the
 //! case, and read back.
 //!
