@@ -181,16 +181,31 @@ impl Connector {
         if above.is_empty() {
             return Err(Refusal::UnderNone);
         }
-        // Every line it has is of one kind GSN allows it: the new line is of
-        // that kind. A line GSN does not allow, or a neutral one, is not
-        // copied (the repair is the Problems panel's).
-        let role_of = |kind: EdgeKind| match (kind, node.kind) {
-            (EdgeKind::SupportedBy, NodeKind::Goal | NodeKind::Solution) => Some(Role::Support),
-            (EdgeKind::InContextOf, NodeKind::Strategy) => None,
-            (EdgeKind::InContextOf, _) => Some(Role::Context),
-            _ => None,
+        // Every line it has is of one kind GSN allows it, from a parent GSN
+        // allows: the new line is of that kind. A line GSN does not allow, or
+        // a neutral one, is not copied (the repair is the Problems panel's).
+        let kind_of = |id: &str| {
+            view.nodes
+                .iter()
+                .find(|node| node.id == id)
+                .map(|node| node.kind)
         };
-        let mut roles = above.iter().map(|edge| role_of(edge.kind));
+        let role_of = |edge: &&crate::view::Edge| {
+            let parent = kind_of(&edge.from)?;
+            match (edge.kind, node.kind, parent) {
+                (EdgeKind::SupportedBy, NodeKind::Goal, NodeKind::Goal | NodeKind::Strategy)
+                | (EdgeKind::SupportedBy, NodeKind::Solution, NodeKind::Goal) => {
+                    Some(Role::Support)
+                }
+                (
+                    EdgeKind::InContextOf,
+                    NodeKind::Context | NodeKind::Assumption | NodeKind::Justification,
+                    NodeKind::Goal | NodeKind::Strategy,
+                ) => Some(Role::Context),
+                _ => None,
+            }
+        };
+        let mut roles = above.iter().map(role_of);
         let role = roles.next().flatten().ok_or(Refusal::JoinNotMoved)?;
         if roles.any(|other| other != Some(role)) {
             return Err(Refusal::JoinNotMoved);

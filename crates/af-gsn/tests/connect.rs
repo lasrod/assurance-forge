@@ -181,6 +181,15 @@ fn refused(document: &mut Document, id: &str, to: &str) -> Refusal {
     refusal
 }
 
+/// The GSN problems of `view`, each by its rule and nodes: a relationship a
+/// connection makes has a new id.
+fn problems_of(document: &Document, view: &View) -> BTreeSet<String> {
+    af_gsn::wellformed::check(document, view)
+        .iter()
+        .map(|finding| format!("{:?} {:?}", finding.rule, finding.nodes))
+        .collect()
+}
+
 fn sources(document: &Document, relationship: &str) -> Vec<String> {
     document
         .get(relationship)
@@ -220,6 +229,41 @@ fn w47_which_nodes_are_connected() {
         assert_eq!(whole(id), None, "{id}");
     }
     assert_eq!(whole("nothing"), Some(Refusal::NotANode));
+}
+
+#[test]
+fn w47_a_line_gsn_does_not_allow_is_not_copied() {
+    // `gc` is a Goal joined as context of `g`; `sn` is evidence that
+    // supports `under`, a Goal under it; `cs` is context of `sn`. GSN allows
+    // none of those lines.
+    let document = case(
+        &[
+            element("Claim", "g", ""),
+            element("Claim", "g2", ""),
+            element("Claim", "gc", ""),
+            element("Claim", "under", ""),
+            element("ArtifactReference", "sn", ""),
+            element("ArtifactReference", "cs", ""),
+            element("AssertedInference", "top", r#" source="g2" target="g""#),
+            element("AssertedContext", "xc", r#" source="gc" target="g""#),
+            element("AssertedEvidence", "e", r#" source="sn" target="g2""#),
+            element("AssertedInference", "iu", r#" source="under" target="sn""#),
+            element("AssertedContext", "xs", r#" source="cs" target="sn""#),
+        ]
+        .concat(),
+    );
+    let shown = view(&document, "en");
+    assert!(
+        !af_gsn::wellformed::check(&document, &shown).is_empty(),
+        "setup: the lines are reported"
+    );
+    for id in ["gc", "under", "cs"] {
+        assert_eq!(
+            connect_targets(&document, &shown, id).err(),
+            Some(Refusal::JoinNotMoved),
+            "{id}"
+        );
+    }
 }
 
 #[test]
@@ -389,6 +433,7 @@ fn a_connection_in_each_sample_keeps_the_file_valid() {
         let original = sample(name);
         let shown = view(&original, "en");
         let problems = sacm::validation::validate(&original).len();
+        let gsn = problems_of(&original, &shown);
         let mut made = 0;
         for node in shown.nodes.iter().take(60) {
             let Ok(targets) = connect_targets(&original, &shown, &node.id) else {
@@ -429,6 +474,17 @@ fn a_connection_in_each_sample_keeps_the_file_valid() {
                     "{name}: {} to {}",
                     node.id,
                     target.node
+                );
+                // No GSN problem made: a line GSN does not allow is not
+                // copied. One may go: support connected under an undeveloped
+                // Goal develops it (W11).
+                let made_now = problems_of(&document, &after);
+                assert!(
+                    made_now.is_subset(&gsn),
+                    "{name}: {} to {}: {:?}",
+                    node.id,
+                    target.node,
+                    made_now.difference(&gsn).collect::<Vec<_>>()
                 );
                 assert_eq!(
                     sacm::validation::validate(&document).len(),
