@@ -254,17 +254,22 @@ allows for them from milestone 1.
       Tauri, React and DATUM on a Rust core open, edit and save a SACM file.
 - [x] **Spike: GSN canvas.** Done; see the [findings](../spikes/canvas.md). Text
       measured in Rust matches the browser, and the diagram is drawn on a canvas.
-- [ ] **Spike: one core, two targets.** The same crate running natively and as
-      WebAssembly.
+- [x] **Spike: one core, two targets.** The same crate running natively and as
+      WebAssembly: `af-api` in `af-desktop` and in `af-wasm`, since milestone 1.
 - [x] **Release plan.** The five milestones above.
-- [ ] **Remaining decisions:** draft storage and acceptance, MCP consent and
+- [x] **Remaining decisions:** draft storage and acceptance, MCP consent and
       session binding for a file-based tool, and the shared layout model.
-- [ ] **The web application's shell:** how it opens and saves files, keeps
+      Decided: proposals in the review, accepted as one undo step (PP1 to
+      PP11); MCP consent and binding (RA8 to RA11); one layout in `af-layout`
+      for both shells.
+- [x] **The web application's shell:** how it opens and saves files, keeps
       the working-state folder and the recovery copy, holds a provider key,
-      and whether an MCP client can reach it.
+      and whether an MCP client can reach it. Built: a file input and
+      downloads (S7), the recovery copy in IndexedDB, no provider key (RA1),
+      and the web link planned for milestone 5 (RA9).
 - [x] **Repository setup:** `main` cleared for the Rust workspace, with CI that
       checks only what a change touches.
-- [ ] **Milestone plan** for milestone 1.
+- [x] **Milestone plan** for milestone 1, and those after it.
 
 Phase 0 ends when the spikes have run with their findings written down and the
 first decision records of the new series are accepted.
