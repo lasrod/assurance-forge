@@ -852,6 +852,49 @@ pub struct History {
     pub modified: bool,
     /// The proposal open, whose case is shown; null when the case is.
     pub proposal: Option<String>,
+    /// The review has changes not saved to a report: it is not at the
+    /// revision it was opened from or last saved to a report at (RR8).
+    pub review_modified: bool,
+}
+
+/// What [`crate::Core::write_review`] gave: the review as a report (RR1).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum ReviewWrite {
+    /// The review at `review_revision`, written. It is not saved until the
+    /// shell has put it somewhere and said so (`mark_review_saved`).
+    #[serde(rename_all = "camelCase")]
+    Written { review_revision: u32, json: String },
+    /// Nothing is open (`AF-SAVE-001`).
+    Refused { code: String },
+}
+
+/// What opening a review report did (RR6).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum ReviewOpened {
+    /// The report's review replaced the session's, which is now at
+    /// `review_revision` and saved; the core is at `revision`. What came
+    /// back is counted, with how many findings and marks are stale or
+    /// orphaned against the case, and how many open proposals are stale.
+    #[serde(rename_all = "camelCase")]
+    Opened {
+        revision: u32,
+        review_revision: u32,
+        findings: u32,
+        marks: u32,
+        proposals: u32,
+        stale: u32,
+        orphaned: u32,
+    },
+    /// Nothing changed: an `AF-REPORT-*` code with its arguments, or
+    /// nothing open (`AF-EDIT-007`).
+    Refused {
+        code: String,
+        arguments: Vec<String>,
+    },
 }
 
 /// What [`crate::Core::write`] gave: the open document as SACM 2.3 XMI,
@@ -2052,6 +2095,8 @@ pub fn typescript() -> String {
         ProblemRepair::decl(&cfg),
         EditResult::decl(&cfg),
         History::decl(&cfg),
+        ReviewWrite::decl(&cfg),
+        ReviewOpened::decl(&cfg),
         WriteResult::decl(&cfg),
         SaveResult::decl(&cfg),
         RecoveryCopy::decl(&cfg),

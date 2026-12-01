@@ -944,7 +944,16 @@ modified: boolean,
 /**
  * The proposal open, whose case is shown; null when the case is.
  */
-proposal: string | null, };
+proposal: string | null, 
+/**
+ * The review has changes not saved to a report: it is not at the
+ * revision it was opened from or last saved to a report at (RR8).
+ */
+reviewModified: boolean, };
+
+export type ReviewWrite = { "result": "written", reviewRevision: number, json: string, } | { "result": "refused", code: string, };
+
+export type ReviewOpened = { "result": "opened", revision: number, reviewRevision: number, findings: number, marks: number, proposals: number, stale: number, orphaned: number, } | { "result": "refused", code: string, arguments: Array<string>, };
 
 export type WriteResult = { "result": "written", revision: number, xmi: string, } | { "result": "refused", code: string, };
 

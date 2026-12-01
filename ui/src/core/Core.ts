@@ -33,6 +33,7 @@ import type {
   PacketResult,
   Proposing,
   Review,
+  ReviewOpened,
   ReviewResult,
   TermField,
   TermUses,
@@ -396,6 +397,31 @@ export interface Core {
   save(name: string, revision: number): Promise<SaveResult>;
   /** File ▸ Save As…, where the shell has a save dialog; null in the browser, which downloads. */
   readonly saveAs: ((name: string, revision: number) => Promise<SaveResult>) | null;
+  /**
+   * File ▸ Save Review (RR7) of the case file `caseName`, at `at` by the
+   * page's clock. The desktop application writes the report the review was
+   * opened from or last saved to, or asks where, beside the case by
+   * default; the browser downloads `<case>.review.json`. `revision` in the
+   * answer is the review's. Saving the review does not save the case.
+   */
+  saveReview(caseName: string, at: number): Promise<SaveResult>;
+  /** File ▸ Save Review As…, where the shell has a save dialog; null in the browser. */
+  readonly saveReviewAs: ((caseName: string, at: number) => Promise<SaveResult>) | null;
+  /**
+   * File ▸ Open Review… by the shell's own dialog (RR6): null when it is
+   * cancelled. Null in the browser, which reads a file the page chose and
+   * gives it to `openReviewBytes`.
+   */
+  readonly openReviewDialog: ((at: number) => Promise<ReviewOpened | null>) | null;
+  /** A report's bytes, in place of the review (RR6). */
+  openReviewBytes(bytes: Uint8Array, at: number): Promise<ReviewOpened>;
+  /**
+   * The report beside the case, which the desktop offers as it opens one
+   * (RR9). Null in the browser, which cannot see beside a file.
+   */
+  readonly reviewBeside: { exists(): Promise<boolean>; open(at: number): Promise<ReviewOpened | null> } | null;
+  /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made, as `<case>.review.md`. */
+  saveReviewMarkdown(caseName: string, text: string): Promise<SaveResult>;
   /**
    * The desktop window is to close while changes are not saved: the shell
    * holds it and calls `ask`, which answers with `quit` or not at all. Null

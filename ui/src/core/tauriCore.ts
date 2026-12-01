@@ -32,6 +32,7 @@ import type {
   GlossaryUses,
   Guidelines,
   Proposing,
+  ReviewOpened,
   PacketResult,
   Review,
   ReviewResult,
@@ -151,6 +152,16 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     history: () => invoke<History>('history'),
     save: (name, revision) => invoke<SaveResult>('save', { name, revision }),
     saveAs: (name, revision) => invoke<SaveResult>('save_as', { name, revision }),
+    // The shell names the report beside the case; the page's name is for the browser.
+    saveReview: (_caseName, at) => invoke<SaveResult>('save_review', { at }),
+    saveReviewAs: (_caseName, at) => invoke<SaveResult>('save_review_as', { at }),
+    openReviewDialog: (at) => invoke<ReviewOpened | null>('open_review_dialog', { at }),
+    openReviewBytes: (bytes, at) => invoke<ReviewOpened>('open_review_bytes', { bytes: Array.from(bytes), at }),
+    reviewBeside: {
+      exists: () => invoke<boolean>('review_beside'),
+      open: (at) => invoke<ReviewOpened | null>('open_review_beside', { at }),
+    },
+    saveReviewMarkdown: (_caseName, text) => invoke<SaveResult>('save_review_markdown', { text }),
     // The shell holds the window's close while changes are not saved
     // (af-desktop's CLOSE_REQUESTED), and closes it on `quit`.
     closeGuard: {

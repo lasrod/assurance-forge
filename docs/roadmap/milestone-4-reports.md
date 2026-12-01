@@ -139,7 +139,7 @@ watched.
   - every refusal made to fire and made not to;
   - findings, marks and proposals current, stale and orphaned against a
     changed case.
-- [ ] **G2.** The core and the shells (RR6 to RR9):
+- [x] **G2.** The core and the shells (RR6 to RR9):
   - the review's saved state, and the closing question's, the recovery
     copy's and the status's rules;
   - saving and opening in both shells;
