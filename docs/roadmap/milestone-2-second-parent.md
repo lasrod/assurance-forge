@@ -93,7 +93,7 @@ review packets showed it missing.
 
 ## The goals
 
-- [ ] **G1.** The rules and the command in the core, with tests on fixtures
+- [x] **G1.** The rules and the command in the core, with tests on fixtures
       and on every sample, each refusal among them; the mapping rows decided.
 - [ ] **G2.** The contract, both shells, and the connection from the menu in
       both languages, with browser tests.

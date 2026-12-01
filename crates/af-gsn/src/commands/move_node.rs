@@ -546,12 +546,12 @@ impl Mover {
 
 /// The Strategies a Goal can be added under: each with the one live
 /// inference it is the reasoning of (W3), found in one pass.
-struct Strategies {
-    one: HashMap<String, ElementId>,
+pub(super) struct Strategies {
+    pub(super) one: HashMap<String, ElementId>,
 }
 
 impl Strategies {
-    fn of(document: &Document, view: &View) -> Self {
+    pub(super) fn of(document: &Document, view: &View) -> Self {
         let strategies: HashSet<&str> = view
             .nodes
             .iter()

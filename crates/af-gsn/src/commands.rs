@@ -14,6 +14,8 @@
 //! [`remove`] answer what removing a node deletes and remove it (W18 to W20);
 //! [`acp_removal`] and [`remove_acp`] do the same for an ACP (W35), and
 //! [`line_removal`] and [`remove_line`] for one line (W37).
+//! [`connect_targets`] and [`connect_node`] give a node another parent
+//! (W47 to W50).
 
 use std::fmt;
 
@@ -33,6 +35,7 @@ use crate::view::{Code, EdgeKind, NodeKind, PLACEHOLDER_KEY, PLACEHOLDER_VALUE, 
 
 mod acp;
 mod challenge;
+mod connect;
 mod fold;
 mod move_node;
 mod remove;
@@ -49,6 +52,7 @@ pub use acp::{
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };
+pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use remove::{Removal, Removed, removal, remove};
@@ -187,6 +191,12 @@ pub enum Refusal {
     /// AF-EDIT-047: a term context of the term is already joined to the
     /// node (W44).
     AlreadyTermContext,
+    /// AF-EDIT-048: a Strategy, a counter goal or counter evidence is not
+    /// given another parent (W47).
+    NotConnectable,
+    /// AF-EDIT-049: the node is under no node: it is moved, not connected
+    /// (W47).
+    UnderNone,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -238,6 +248,8 @@ impl Refusal {
             Refusal::NotAPlainInferenceAbove => "AF-EDIT-044",
             Refusal::NotATerm => "AF-EDIT-046",
             Refusal::AlreadyTermContext => "AF-EDIT-047",
+            Refusal::NotConnectable => "AF-EDIT-048",
+            Refusal::UnderNone => "AF-EDIT-049",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

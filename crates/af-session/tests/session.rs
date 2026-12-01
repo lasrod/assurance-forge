@@ -1,7 +1,7 @@
 //! The session's revisions, change records, and undo and redo.
 
 use af_gsn::ElementKind;
-use af_gsn::commands::{Line, Target, line_removal};
+use af_gsn::commands::{Line, Target, connect_targets, line_removal};
 use af_gsn::view::view;
 use af_session::{Command, HISTORY, Origin, Session};
 use sacm::compare;
@@ -133,6 +133,44 @@ fn a_line_removal_is_one_command_that_undo_takes_back() {
     assert!(session.undo().is_some());
     assert!(original == *session.document());
     assert!(session.undo().is_none(), "one removal, one undo");
+}
+
+#[test]
+fn a_connection_is_one_command_that_undo_takes_back_and_redo_brings_back() {
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    // A node with a parent, and a place it may be connected to.
+    let (element, to) = now
+        .nodes
+        .iter()
+        .find_map(|node| {
+            let targets = connect_targets(session.document(), &now, &node.id).ok()?;
+            let to = targets
+                .nodes
+                .into_iter()
+                .find(|target| target.refusal.is_none())?;
+            Some((node.id.clone(), to.node))
+        })
+        .unwrap_or_else(|| panic!("setup: nothing in the sample can be connected"));
+    let (_, record) = session
+        .connect_node(&now, &element, &to)
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(record.revision, 2);
+    assert_eq!(
+        record.command,
+        Command::Connect {
+            element: element.clone(),
+            to: to.clone()
+        }
+    );
+    let connected = session.document().clone();
+    assert!(!(original == connected));
+    assert!(session.undo().is_some());
+    assert!(original == *session.document());
+    assert!(session.undo().is_none(), "one connection, one undo");
+    assert!(session.redo().is_some());
+    assert!(connected == *session.document());
 }
 
 #[test]

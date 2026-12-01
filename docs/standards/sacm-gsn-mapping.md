@@ -762,20 +762,20 @@ removal (W18).
 
 How the editor gives a node another parent, which GSN v3 allows (§1:2.2.2:
 "one element can have multiple parents and children"; the guidance, pp. 67
-and 70). `af-gsn` (`commands::connect_node`) will apply these rules as one
+and 70). `af-gsn` (`commands::connect_node`) applies these rules as one
 `sacm::edit::batch`, one undo step; `commands::connect_targets` answers where
 a node may be connected and why not elsewhere. A connection adds one line:
-nothing the node has is changed. Proposed on 1 December 2026 for milestone 2,
-step 9 ([its plan](../roadmap/milestone-2-second-parent.md)); the user
-decided on that day that the editor gives a second parent where GSN allows
-it, replacing the ruling of 25 November 2026.
+nothing the node has is changed. Decided on 1 December 2026 for milestone 2,
+step 9 ([its plan](../roadmap/milestone-2-second-parent.md)), when the user
+decided that the editor gives a second parent where GSN allows it, replacing
+the ruling of 25 November 2026.
 
 | Rule | Connected | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W47 | Which node | A Context, Assumption or Justification, a Goal, or a Solution that the diagram draws under at least one node, by a `SupportedBy` or an `InContextOf` line. Not a Strategy, nor a node that challenges something (AF-EDIT-048); not a node under none, which is moved instead (AF-EDIT-049). A node joined in a way GSN does not allow, such as a Context by a `SupportedBy` line, or by a neutral line (E5a, E9), is not connected (AF-EDIT-017): the repair is the Problems panel's | Proposed | §1:2.2.2. A Strategy's second parent would be one `reasoning` on two inferences, which E1 does not draw as one node |
-| W48 | Where | As W22 places a move, with the node's join kept: a node reached by `SupportedBy` where support may go, one reached by `InContextOf` where context may go. Not under a node it is under already (AF-EDIT-019), not under itself or what is drawn under it, challenges included (AF-EDIT-018), not into another `ArgumentPackage` (AF-EDIT-020), not a Solution under a Strategy (AF-EDIT-003), and not under a Strategy that is the reasoning of no inference, or of several, that E1 draws (AF-EDIT-004) | Proposed | GSN v3 Core's permitted connections (W1 to W8); §1:2.2.2 forbids a loop; a relationship across packages is the Modular Extension's |
-| W49 | The line it gets | As an add makes it (W24): under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal, with an empty name (W12). Context under a Strategy: `CreateAssertedContext` to the Strategy. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, as W24. Support connected under an undeveloped Goal develops it (W11) | Proposed | W1, W3 to W7, W11, W24 |
-| W50 | What it keeps | Every relationship the node already has, unchanged; the node's text and what is under it. Adding the node to a Strategy's inference is refused when something makes a claim about that inference (AF-EDIT-015), as W25 refuses it: a challenge of it, or a `metaClaim` | Proposed | "Never silently change an argument": a claim about "A and B support C" is not one about "A, B and D support C" |
+| W47 | Which node | A Context, Assumption or Justification, a Goal, or a Solution that the diagram draws under at least one node, by a `SupportedBy` or an `InContextOf` line. Not a Strategy, nor a node that challenges something (AF-EDIT-048); not a node under none, which is moved instead (AF-EDIT-049). A node joined in a way GSN does not allow, such as a Context by a `SupportedBy` line, or by a neutral line (E5a, E9), is not connected (AF-EDIT-017): the repair is the Problems panel's | Decided | §1:2.2.2. A Strategy's second parent would be one `reasoning` on two inferences, which E1 does not draw as one node |
+| W48 | Where | As W22 places a move, with the node's join kept: a node reached by `SupportedBy` where support may go, one reached by `InContextOf` where context may go. Not under a node it is under already (AF-EDIT-019), not under itself or what is drawn under it, challenges included (AF-EDIT-018), not into another `ArgumentPackage` (AF-EDIT-020), not a Solution under a Strategy (AF-EDIT-003), and not under a Strategy that is the reasoning of no inference, or of several, that E1 draws (AF-EDIT-004) | Decided | GSN v3 Core's permitted connections (W1 to W8); §1:2.2.2 forbids a loop; a relationship across packages is the Modular Extension's |
+| W49 | The line it gets | As an add makes it (W24): under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal, with an empty name (W12). Context under a Strategy: `CreateAssertedContext` to the Strategy. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, as W24. Support connected under an undeveloped Goal develops it (W11) | Decided | W1, W3 to W7, W11, W24 |
+| W50 | What it keeps | Every relationship the node already has, unchanged; the node's text and what is under it. Adding the node to a Strategy's inference is refused when something makes a claim about that inference (AF-EDIT-015), as W25 refuses it: a challenge of it, or a `metaClaim` | Decided | "Never silently change an argument": a claim about "A and B support C" is not one about "A, B and D support C" |
 
 ### The undeveloped mark
 
