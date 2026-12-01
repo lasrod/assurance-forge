@@ -543,13 +543,14 @@ flowchart TD
 
 | Planned crate | Will own |
 |---|---|
-| `af-review` | Review, beyond findings, proposals and packets: review reports |
 | `af-agent` | Operations an external agent may request: each tool's request and answer, their schemas, the tool list, resources, prompts and the `AF-MCP-*` codes, answered by `af-api` (`Core::answer`) |
 | `af-mcp` | MCP server executable: stdio to the client by `rmcp`, a link to the open desktop or web application, or a file on its own in the folders the user allowed, answered by its own `Core` |
 
 Planned additions to built crates: well-formedness checks in `af-gsn`; SVG
 export in `af-layout`; the change stream and the storage trait in
-`af-session`.
+`af-session`; an agent's answers (`Core::answer`) in `af-api`, and the
+client that filed a finding, mark or proposal, with the report's version 2,
+in `af-review` (milestone 5).
 
 A crate is added when it can be built and tested without the rest.
 
