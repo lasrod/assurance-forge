@@ -62,7 +62,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
       const title = input.guidelineTitle(id);
       return title ? `${plain(id)} ${plain(title)}` : plain(id);
     });
-    const out = [`- **${each.id}** (${status}${state}, ${input.passName(each.profile, each.pass)}): ${cited.join('; ')}`];
+    const out = [`- **${plain(each.id)}** (${status}${state}, ${plain(input.passName(each.profile, each.pass))}): ${cited.join('; ')}`];
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
@@ -70,7 +70,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   const proposalLines = (proposal: ReviewProposal) => {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
-    const out = [`- **${proposal.id}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
+    const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
     proposal.changes.forEach((_, index) => out.push(`  - ${plain(input.changeWords(proposal, index))}`));
     if (proposal.status.status === 'rejected' && proposal.status.note) out.push(`  - ${t('mdNote')}: ${plain(proposal.status.note)}`);
     return out;
