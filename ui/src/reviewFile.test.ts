@@ -7,5 +7,7 @@ describe('reviewName', () => {
     expect(reviewName('brake.xmi', 'md')).toBe('brake.review.md');
     expect(reviewName('brake', 'json')).toBe('brake.review.json');
     expect(reviewName('.sacm.xmi', 'json')).toBe('.sacm.xmi.review.json');
+    expect(reviewName('Brake.SACM.XMI', 'json')).toBe('Brake.review.json');
+    expect(reviewName('brake.sacm.xml', 'json')).toBe('brake.review.json');
   });
 });

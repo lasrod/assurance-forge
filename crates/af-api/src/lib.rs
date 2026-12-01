@@ -1238,17 +1238,37 @@ impl Core {
         let version = af_sccg::built_in()
             .map(|catalogue| catalogue.sccg_version.clone())
             .unwrap_or_default();
-        let bytes = af_review::report::write(
-            &open.review,
-            open.case().document(),
-            file,
-            &version,
-            saved_at,
-        );
-        contract::ReviewWrite::Written {
-            review_revision: open.review.revision(),
-            json: String::from_utf8(bytes).unwrap_or_default(),
+        let case = open.case().document();
+        let bytes = af_review::report::write(&open.review, case, file, &version, saved_at);
+        // Read back before it is given out, as the case's write is (S1): a
+        // report that would not open again is never marked saved.
+        let reads = af_sccg::built_in().is_ok_and(|catalogue| {
+            let view = af_gsn::view::view(case, &self.language);
+            af_review::report::read(
+                &bytes,
+                af_review::Case {
+                    document: case,
+                    view: &view,
+                    catalogue,
+                },
+            )
+            .is_ok()
+        });
+        match String::from_utf8(bytes) {
+            Ok(json) if reads => contract::ReviewWrite::Written {
+                review_revision: open.review.revision(),
+                json,
+            },
+            _ => contract::ReviewWrite::Refused {
+                code: REVIEW_NOT_WRITTEN.to_owned(),
+            },
         }
+    }
+
+    /// The review's revision, which goes up with every change to it; `None`
+    /// when nothing is open.
+    pub fn review_revision(&self) -> Option<u32> {
+        self.open.as_ref().map(|open| open.review.revision())
     }
 
     /// The shell has saved what [`Core::write_review`] gave at
@@ -1274,11 +1294,11 @@ impl Core {
             code: code.to_owned(),
             arguments,
         };
-        let Ok(catalogue) = af_sccg::built_in() else {
-            return refused(NOTHING_OPEN, Vec::new());
-        };
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN, Vec::new());
+        };
+        let Ok(catalogue) = af_sccg::built_in() else {
+            return refused(REVIEW_UNAVAILABLE, Vec::new());
         };
         // Read first, against the case: a report that does not read leaves
         // the review, and any proposal open, as they are.
@@ -1308,7 +1328,7 @@ impl Core {
             return refused(NOTHING_OPEN, Vec::new());
         };
         let document = open.session.document().clone();
-        open.review.restore(kept, &document);
+        open.review.replace(kept, &document);
         open.review_saved = open.review.revision();
         open.review_saved_empty = open.review.is_empty();
         open.problems = None;
@@ -1405,7 +1425,8 @@ impl Core {
         };
         // Kept while the document or the review has changes that are not
         // saved (RR8): a review saved to a report is kept there.
-        if !open.case().is_modified() && !open.review_modified() {
+        // A review that holds nothing has nothing a copy could give back.
+        if !open.case().is_modified() && (!open.review_modified() || open.review.is_empty()) {
             return RecoveryCopy::Remove {
                 revision: self.revision,
             };
@@ -2551,6 +2572,10 @@ const SAVE_NOTHING_OPEN: &str = "AF-SAVE-001";
 /// A review report is not opened: a proposal is open and cannot be closed
 /// (RR6).
 const REVIEW_NOT_REPLACED: &str = "AF-REPORT-008";
+/// The review changed while it was being saved: nothing was marked saved.
+pub const REVIEW_CHANGED_MEANWHILE: &str = "AF-REPORT-009";
+/// The report written did not read back: nothing was written (S1).
+const REVIEW_NOT_WRITTEN: &str = "AF-REPORT-010";
 /// AF-SAVE-002: libSACM refused to write the document.
 const SAVE_NOT_WRITTEN: &str = "AF-SAVE-002";
 /// AF-SAVE-003: what was written does not read back as the document.

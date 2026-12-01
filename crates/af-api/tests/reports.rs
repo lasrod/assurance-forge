@@ -113,6 +113,49 @@ fn rr6_a_report_replaces_the_review_and_is_saved() {
 }
 
 #[test]
+fn rr6_the_next_id_follows_the_reports_not_the_review_it_replaced() {
+    let mut core = opened();
+    file(&mut core, "G3");
+    let (_, json) = written(&core);
+    file(&mut core, "G3");
+    file(&mut core, "G3");
+    assert!(matches!(
+        core.open_review(json.as_bytes(), AT),
+        ReviewOpened::Opened { .. }
+    ));
+    file(&mut core, "G3");
+    let ids: Vec<String> = core
+        .review()
+        .map(|review| {
+            review
+                .findings
+                .into_iter()
+                .map(|finding| finding.id)
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(ids, ["F1", "F2"]);
+}
+
+#[test]
+fn rr8_a_review_emptied_since_it_was_saved_keeps_no_copy() {
+    let mut core = opened();
+    file(&mut core, "G3");
+    let (review_revision, _) = written(&core);
+    assert!(core.mark_review_saved(review_revision));
+    assert!(matches!(
+        core.remove_finding("F1"),
+        ReviewResult::Done { .. }
+    ));
+    // Changed since it was saved, but nothing a copy could give back.
+    assert!(review_modified(&core));
+    assert!(matches!(
+        core.recovery_copy("case.sacm.xmi", AT),
+        RecoveryCopy::Remove { .. }
+    ));
+}
+
+#[test]
 fn rr3_a_report_that_does_not_read_changes_nothing() {
     let mut core = opened();
     file(&mut core, "G3");

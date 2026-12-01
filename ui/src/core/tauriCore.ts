@@ -153,10 +153,10 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     save: (name, revision) => invoke<SaveResult>('save', { name, revision }),
     saveAs: (name, revision) => invoke<SaveResult>('save_as', { name, revision }),
     // The shell names the report beside the case; the page's name is for the browser.
-    saveReview: (_caseName, at) => invoke<SaveResult>('save_review', { at }),
-    saveReviewAs: (_caseName, at) => invoke<SaveResult>('save_review_as', { at }),
+    saveReview: (_caseName, revision, reviewRevision, at) => invoke<SaveResult>('save_review', { revision, reviewRevision, at }),
+    saveReviewAs: (_caseName, revision, reviewRevision, at) => invoke<SaveResult>('save_review_as', { revision, reviewRevision, at }),
     openReviewDialog: (at) => invoke<ReviewOpened | null>('open_review_dialog', { at }),
-    openReviewBytes: (bytes, at) => invoke<ReviewOpened>('open_review_bytes', { bytes: Array.from(bytes), at }),
+    openReviewBytes: (bytes, at) => invoke<ReviewOpened>('open_review_bytes', bytes, { headers: { 'af-at': String(at) } }),
     reviewBeside: {
       exists: () => invoke<boolean>('review_beside'),
       open: (at) => invoke<ReviewOpened | null>('open_review_beside', { at }),

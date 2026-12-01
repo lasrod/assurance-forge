@@ -171,12 +171,16 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     saveAs: null,
     // A review report is downloaded beside wherever the browser keeps
     // downloads (RR7): the page says downloaded, not saved.
-    saveReview: async (caseName, at): Promise<SaveResult> => {
+    saveReview: async (caseName, revision, reviewRevision, at): Promise<SaveResult> => {
+      const history = JSON.parse(core.history()) as History;
       const written = JSON.parse(core.writeReview(caseName, at)) as ReviewWrite;
       if (written.result === 'refused') return written;
+      if (history.revision !== revision || written.reviewRevision !== reviewRevision) return { result: 'refused', code: 'AF-REPORT-009' };
       const name = reviewName(caseName, 'json');
       download(written.json, name);
-      if (!core.markReviewSaved(written.reviewRevision)) return { result: 'refused', code: 'AF-SAVE-006' };
+      if (!core.markReviewSaved(written.reviewRevision)) return { result: 'refused', code: 'AF-REPORT-009' };
+      // With the case saved too, nothing is left for a copy to keep (RR8).
+      if (!history.modified) await recovery.saved(caseName);
       return { result: 'saved', revision: written.reviewRevision, name };
     },
     saveReviewAs: null,

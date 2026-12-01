@@ -402,11 +402,13 @@ export interface Core {
    * page's clock. The desktop application writes the report the review was
    * opened from or last saved to, or asks where, beside the case by
    * default; the browser downloads `<case>.review.json`. `revision` in the
-   * answer is the review's. Saving the review does not save the case.
+   * answer is the review's. Saving the review does not save the case. A
+   * review no longer at `reviewRevision`, or a case no longer at `revision`,
+   * is not saved (AF-REPORT-009).
    */
-  saveReview(caseName: string, at: number): Promise<SaveResult>;
+  saveReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<SaveResult>;
   /** File ▸ Save Review As…, where the shell has a save dialog; null in the browser. */
-  readonly saveReviewAs: ((caseName: string, at: number) => Promise<SaveResult>) | null;
+  readonly saveReviewAs: ((caseName: string, revision: number, reviewRevision: number, at: number) => Promise<SaveResult>) | null;
   /**
    * File ▸ Open Review… by the shell's own dialog (RR6): null when it is
    * cancelled. Null in the browser, which reads a file the page chose and

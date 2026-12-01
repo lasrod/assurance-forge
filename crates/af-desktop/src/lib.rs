@@ -561,9 +561,22 @@ impl Desktop {
     }
 
     /// Saves the review as a report to `path`, whole or not at all (RR7),
-    /// at `saved_at` (milliseconds since 1970). The report saved to is the
-    /// one Save Review writes from then on.
-    pub fn save_review_to(&mut self, path: &Path, saved_at: f64) -> SaveResult {
+    /// at `saved_at` (milliseconds since 1970), as it was at `review_revision`
+    /// with the case at `revision` when the page asked: a review that has
+    /// changed since, or another case opened meanwhile, is not saved
+    /// (AF-REPORT-009). The report saved to is the one Save Review writes
+    /// from then on. With the case unchanged too, its copy goes (R3, RR8).
+    pub fn save_review_to(
+        &mut self,
+        path: &Path,
+        revision: u32,
+        review_revision: u32,
+        saved_at: f64,
+    ) -> SaveResult {
+        let history = self.core.history();
+        if history.revision != revision || self.core.review_revision() != Some(review_revision) {
+            return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
+        }
         let case = self
             .file
             .as_ref()
@@ -580,9 +593,14 @@ impl Desktop {
             return save_refused(NOT_WRITABLE);
         }
         if !self.core.mark_review_saved(review_revision) {
-            return save_refused(CHANGED_MEANWHILE);
+            return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
         }
         self.review_file = Some(path.to_owned());
+        if self.found.is_none() && !self.is_modified() {
+            if let Some(file) = &self.file {
+                recovery::remove(&file.path);
+            }
+        }
         SaveResult::Saved {
             revision: review_revision,
             name: file_name(path),
@@ -871,9 +889,11 @@ fn choose_path(
 /// case's file name `case`: without its SACM extension, then `.review.` and
 /// `extension` (`brake.sacm.xmi` gives `brake.review.json`, RR7).
 pub fn review_name(case: &str, extension: &str) -> String {
-    let stem = [".sacm.xmi", ".xmi", ".sacm", ".xml"]
+    let lower = case.to_ascii_lowercase();
+    let stem = [".sacm.xmi", ".sacm.xml", ".xmi", ".sacm", ".xml"]
         .iter()
-        .find_map(|suffix| case.strip_suffix(suffix))
+        .find(|suffix| lower.ends_with(*suffix))
+        .map(|suffix| &case[..case.len() - suffix.len()])
         .filter(|stem| !stem.is_empty())
         .unwrap_or(case);
     format!("{stem}.review.{extension}")
@@ -908,6 +928,8 @@ async fn save(
 async fn save_review(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
+    revision: u32,
+    review_revision: u32,
     at: f64,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
@@ -922,7 +944,7 @@ async fn save_review(
             }
         }
     };
-    Ok(lock(&state)?.save_review_to(&path, at))
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
 }
 
 /// File ▸ Save Review As…: to a report the user names, beside the case by
@@ -931,6 +953,8 @@ async fn save_review(
 async fn save_review_as(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
+    revision: u32,
+    review_revision: u32,
     at: f64,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
@@ -944,7 +968,7 @@ async fn save_review_as(
     let Some(path) = choose_path(&app, &window, start, "review.json", ("Review", &["json"])) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(&state)?.save_review_to(&path, at))
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
 }
 
 /// File ▸ Open Review…: a report the user chooses, in place of the review
@@ -974,10 +998,15 @@ async fn open_review_dialog(
     lock(&state)?.open_review_from(&path, at).map(Some)
 }
 
-/// A report the page read itself (a drop), in place of the review (RR6):
-/// it has no path, so Save Review asks where.
+/// A report the page read itself (a drop), in place of the review (RR6),
+/// as the raw body, its time in a header: it has no path, so Save Review
+/// asks where.
 #[tauri::command]
-fn open_review_bytes(bytes: Vec<u8>, at: f64, state: Shared<'_>) -> Result<ReviewOpened, String> {
+fn open_review_bytes(request: Request<'_>, state: Shared<'_>) -> Result<ReviewOpened, String> {
+    let bytes = raw(&request)?;
+    let at = header(&request, "af-at")
+        .and_then(|at| at.parse::<f64>().ok())
+        .unwrap_or_default();
     let mut desktop = lock(&state)?;
     let opened = desktop.core.open_review(&bytes, at);
     if matches!(opened, ReviewOpened::Opened { .. }) {
@@ -2180,6 +2209,8 @@ mod tests {
         assert_eq!(review_name("brake.xmi", "md"), "brake.review.md");
         assert_eq!(review_name("brake", "json"), "brake.review.json");
         assert_eq!(review_name(".sacm.xmi", "json"), ".sacm.xmi.review.json");
+        assert_eq!(review_name("Brake.SACM.XMI", "json"), "Brake.review.json");
+        assert_eq!(review_name("brake.sacm.xml", "json"), "brake.review.json");
     }
 
     #[test]
@@ -2193,15 +2224,30 @@ mod tests {
 
         review_change(&mut desktop);
         assert!(desktop.is_review_modified());
-        // The case itself has no changes; the review holds the window (RR8).
+        // The case itself has no changes; the review holds the window (RR8),
+        // and a copy keeps it until it is saved.
         assert!(!desktop.is_modified());
-        let saved = desktop.save_review_to(&beside, 2.0);
+        let revision = desktop.core.revision();
+        assert!(matches!(desktop.keep_recovery(revision), KeepResult::Kept));
+        let copy_of = recovery::copy_path(&copy).unwrap_or_default();
+        assert!(copy_of.exists(), "setup: a copy is kept");
+        // A review asked for at another revision is not saved.
+        let revision = desktop.core.revision();
+        let review_revision = desktop.core.review_revision().unwrap_or_default();
+        assert!(matches!(
+            desktop.save_review_to(&beside, revision, review_revision + 1, 2.0),
+            SaveResult::Refused { ref code } if code == "AF-REPORT-009"
+        ));
+        assert!(!beside.exists());
+        let saved = desktop.save_review_to(&beside, revision, review_revision, 2.0);
         assert!(
             matches!(saved, SaveResult::Saved { ref name, .. } if name == "case.review.json"),
             "{saved:?}"
         );
         assert!(!desktop.is_review_modified());
         assert_eq!(desktop.review_path(), Some(beside.as_path()));
+        // The review is in its report and the case unchanged: the copy goes.
+        assert!(!copy_of.exists());
         let on_disk = std::fs::read_to_string(&beside).unwrap_or_default();
         assert!(on_disk.contains("\"format\": \"assurance-forge-review\""));
         // No temporary file is left beside it.

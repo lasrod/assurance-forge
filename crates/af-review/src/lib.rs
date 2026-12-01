@@ -473,6 +473,15 @@ impl Review {
         self.revision += 1;
     }
 
+    /// Takes the review a report holds in place of this one (RR6): as
+    /// [`Review::restore`], but the next ids follow the report's, not this
+    /// review's.
+    pub fn replace(&mut self, kept: Review, case: &Document) {
+        self.last = 0;
+        self.last_proposal = 0;
+        self.restore(kept, case);
+    }
+
     /// Files a finding on `node` (FI3): checked against the catalogue and
     /// the node's profile, refused with a code if it does not pass.
     pub fn file(

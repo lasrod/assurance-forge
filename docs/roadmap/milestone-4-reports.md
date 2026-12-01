@@ -120,6 +120,8 @@ watched.
 | AF-REPORT-006 | A proposal command this version does not know |
 | AF-REPORT-007 | A finding or mark of a pass its node's profile does not have |
 | AF-REPORT-008 | The review cannot be replaced: a proposal is open and cannot be closed |
+| AF-REPORT-009 | The review, or the case, changed while the review was being saved: nothing was saved |
+| AF-REPORT-010 | The report written did not read back: nothing was written (as S1 for the case) |
 
 ## The pieces
 
