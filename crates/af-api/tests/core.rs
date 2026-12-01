@@ -374,7 +374,7 @@ fn the_outline_is_the_diagrams_tree_with_context_before_what_supports() {
 }
 
 #[test]
-fn every_node_of_every_sample_is_in_the_outline_once() {
+fn every_node_of_every_sample_has_one_row_of_its_own_in_the_outline() {
     for name in [
         "sample.sacm.xmi",
         "open-autonomy-safety-case.updated.v2.sacm.xmi",
@@ -389,11 +389,21 @@ fn every_node_of_every_sample_is_in_the_outline_once() {
             .outline()
             .map(|outline| outline.rows)
             .unwrap_or_default();
-        assert_eq!(rows.len(), nodes as usize, "{name}");
-        let mut ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        // A node under several parents is listed again under the others, as
+        // a reference (SP8): each node has one row of its own.
+        let own: Vec<_> = rows.iter().filter(|row| !row.reference).collect();
+        assert_eq!(own.len(), nodes as usize, "{name}");
+        let mut ids: Vec<&str> = own.iter().map(|row| row.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), nodes as usize, "{name}: a node twice");
+        // A reference repeats a node that has a row of its own.
+        assert!(
+            rows.iter()
+                .filter(|row| row.reference)
+                .all(|row| ids.contains(&row.id.as_str())),
+            "{name}"
+        );
         // A row is a root, or at most one level under the row before it.
         assert_eq!(rows.first().map(|row| row.level), Some(1), "{name}");
         for pair in rows.windows(2) {

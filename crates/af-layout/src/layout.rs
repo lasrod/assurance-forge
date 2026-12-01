@@ -523,22 +523,77 @@ pub struct OutlineRow {
     pub node: usize,
     /// 1 for a root.
     pub level: usize,
+    /// A reference: the node again, under another of its parents than the
+    /// one the diagram places it by (SP8). A leaf: what is under the node is
+    /// listed under its own row.
+    pub reference: bool,
 }
 
 /// The argument as a tree, depth first: the tree the diagram is laid out
 /// from, so the outline and the picture agree. Under each node come the
 /// nodes placed beside it (its context, and what challenges it), then the
-/// nodes below it, each in edge order. Every node appears exactly once.
+/// nodes below it, each in edge order. A node it is also a parent of, by a
+/// support or context line, that the diagram places under another, is
+/// listed again as a reference (SP8): one by context after what is beside
+/// it, one by support after what is below it. Every node has exactly one row
+/// that is not a reference.
 pub fn outline(view: &View) -> Vec<OutlineRow> {
     let links = links(view);
     let tree = Tree::new(view, &links, view.nodes.len());
+    // The nodes each node is also a parent of, in edge order: by a support
+    // or context line that did not place them. Context, then support.
+    let mut also: Vec<[Vec<usize>; 2]> = vec![[Vec::new(), Vec::new()]; view.nodes.len()];
+    for (index, link) in links.iter().enumerate() {
+        let Target::Node(child) = link.to else {
+            continue;
+        };
+        let side = match view.edges[link.edge].kind {
+            EdgeKind::InContextOf => 0,
+            EdgeKind::SupportedBy => 1,
+            _ => continue,
+        };
+        let placed_by =
+            tree.parent[child].is_some_and(|(parent, by, _)| parent == link.from || by == index);
+        if child == link.from || placed_by || also[link.from].iter().flatten().any(|&n| n == child)
+        {
+            continue;
+        }
+        also[link.from][side].push(child);
+    }
     let mut rows = Vec::with_capacity(view.nodes.len());
-    let mut stack: Vec<(usize, usize)> = tree.roots.iter().rev().map(|&root| (root, 1)).collect();
-    while let Some((node, level)) = stack.pop() {
-        rows.push(OutlineRow { node, level });
-        let children = tree.beside[node].iter().chain(&tree.below[node]);
-        let children: Vec<usize> = children.copied().collect();
-        stack.extend(children.into_iter().rev().map(|child| (child, level + 1)));
+    let mut stack: Vec<(usize, usize, bool)> = tree
+        .roots
+        .iter()
+        .rev()
+        .map(|&root| (root, 1, false))
+        .collect();
+    while let Some((node, level, reference)) = stack.pop() {
+        rows.push(OutlineRow {
+            node,
+            level,
+            reference,
+        });
+        if reference {
+            continue;
+        }
+        let own = |list: &Vec<usize>| {
+            list.iter()
+                .map(|&child| (child, level + 1, false))
+                .collect::<Vec<_>>()
+        };
+        let again = |list: &Vec<usize>| {
+            list.iter()
+                .map(|&child| (child, level + 1, true))
+                .collect::<Vec<_>>()
+        };
+        let [context, support] = &also[node];
+        let children: Vec<(usize, usize, bool)> = own(&tree.beside[node])
+            .into_iter()
+            .chain(again(context))
+            .chain(own(&tree.below[node]))
+            .chain(again(support))
+            .collect();
+        stack.extend(children.into_iter().rev());
     }
     rows
 }

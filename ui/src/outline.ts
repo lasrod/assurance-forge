@@ -75,12 +75,36 @@ export function saidBeside(identifier: string, name: string | null, statement: s
  * The identifier is always in its column, so a new element with no text yet
  * reads as an identifier, not as a description.
  */
-export function outlineTree(rows: readonly OutlineRow[]): Built {
-  return nest(rows, (row) => {
+export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'reference'): Built {
+  // A reference row (SP8) is the node again under another parent: its tree
+  // value is its own, and nodeOf gives the node.
+  const valued = rows.map((row, index) => (row.reference ? { ...row, id: `${REFERENCE}${index}:${row.id}` } : row));
+  return nest(valued, (row) => {
     const text = saidBeside(row.identifier, row.name, row.statement);
     const label = text.trim() === row.identifier.trim() ? '' : text;
-    return { label: named(label), textValue: label ? `${row.identifier} ${label}` : row.identifier, meta: trailing(row.identifier) };
+    const textValue = label ? `${row.identifier} ${label}` : row.identifier;
+    if (!row.reference) return { label: named(label), textValue, meta: trailing(row.identifier) };
+    return {
+      label: createElement(
+        'span',
+        { className: 'af-tree-reference', title: label ? `${label} (${referenceWords})` : referenceWords },
+        createElement('span', { 'aria-hidden': true }, '↪ '),
+        label,
+        createElement('span', { className: 'af-visually-hidden' }, ` (${referenceWords})`),
+      ),
+      textValue,
+      meta: trailing(row.identifier),
+    };
   });
+}
+
+/** The prefix of a reference row's tree value. */
+const REFERENCE = 'reference:';
+
+/** The node a tree value is of: a reference row's is the node it repeats. */
+export function nodeOf(value: string): string {
+  if (!value.startsWith(REFERENCE)) return value;
+  return value.slice(value.indexOf(':', REFERENCE.length) + 1);
 }
 
 /** The file's packages: each by its name, with its kind in words after it. */

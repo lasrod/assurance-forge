@@ -75,9 +75,9 @@ review packets showed it missing.
 | SP9 | Removing one of the lines is W37, as now; the node stays under its other parent. Removing the node removes every line it has (W18) | Already built: nothing new to decide |
 | SP10 | The line to a second parent is drawn without passing through a node, measured by `af_layout::check` on the gallery and on a case with a context of three goals | Trying the review packets sample showed the line of a third goal to a shared context running back over the second goal |
 
-## Still open
+## Settled in building
 
-- **The reference row's sign and words.** Settled when it is built and seen.
+- **The reference row** (SP8). It shows the node's text behind "↪", quieter and in italics, with the identifier in its column. A screen reader hears "also under this parent; its own row is under the first". A reference by context comes after the parent's own context, and one by support after its own support, so that it sits where the line runs.
 
 ## The pieces
 
@@ -97,6 +97,6 @@ review packets showed it missing.
       and on every sample, each refusal among them; the mapping rows decided.
 - [x] **G2.** The contract, both shells, and the connection from the menu in
       both languages, with browser tests.
-- [ ] **G3.** The navigator's reference rows, with unit and browser tests.
+- [x] **G3.** The navigator's reference rows, with unit and browser tests.
 - [ ] **G4.** The line to a second parent (SP10), with the gallery's report
       before and after.

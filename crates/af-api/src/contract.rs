@@ -284,6 +284,10 @@ pub struct OutlineRow {
     pub identifier: String,
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The node again, under another of its parents than the one the
+    /// diagram places it by (SP8): a leaf, whose children are under the
+    /// node's own row. Every node has one row that is not a reference.
+    pub reference: bool,
 }
 
 /// A package of the open file, for the Case Explorer. The packages come

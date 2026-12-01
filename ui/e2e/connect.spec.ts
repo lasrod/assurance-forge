@@ -149,3 +149,20 @@ test('the connection is worded in Japanese', async ({ page }) => {
   await click(page, 'cl_sub_1');
   await expect(status(page)).toContainText('の下にもつながりました');
 });
+
+test('the Argument Navigator lists a node under each parent; its other rows select it', async ({ page }) => {
+  await page.goto('/?sample=review-packets.sacm.xmi&lang=en');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  const navigator = page.getByRole('tree', { name: 'Argument Navigator' });
+  // C2 is context of G2 and G3: its own row, and a reference under G3.
+  const rows = navigator.getByRole('treeitem', { name: /\bC2\b/ });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('also under this parent');
+  await rows.nth(1).click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('C2');
+  // A connection made adds a row under the new parent.
+  await startConnect(page, 'C2');
+  await click(page, 'G7');
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect(rows).toHaveCount(3);
+});

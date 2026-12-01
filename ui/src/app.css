@@ -716,6 +716,23 @@
     white-space: nowrap;
   }
 
+  /* A node again under another of its parents (SP8): the same node, so its
+     text is quieter, behind a sign. */
+  .af-tree-reference {
+    color: var(--datum-text-secondary);
+    font-style: italic;
+  }
+
+  /* Words for a screen reader that the screen shows by a sign. */
+  .af-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* What a removal deletes, in the dialog that asks first: one line each,
      scrolled when there are many. */
   .af-remove-list {

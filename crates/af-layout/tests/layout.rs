@@ -800,11 +800,75 @@ fn a_node_supported_from_two_rows_hangs_below_the_lower() {
     let rows = af_layout::outline(&view);
     let at = |id: &str| {
         rows.iter()
-            .position(|row| view.nodes[row.node].id == id)
+            .position(|row| view.nodes[row.node].id == id && !row.reference)
             .unwrap_or_else(|| panic!("{id} not in the outline"))
     };
     assert_eq!(rows[at("Sn3")].level, rows[at("G5")].level + 1);
     assert!(at("G5") < at("Sn3"));
+}
+
+#[test]
+fn the_outline_lists_a_node_under_each_parent_its_other_rows_references() {
+    // Sn2 is supported by G4 (which places it), G6 and G3 (SP8).
+    let view = sample_view("gallery-shared-support.sacm.xmi", "en");
+    let rows = af_layout::outline(&view);
+    let id = |row: &af_layout::OutlineRow| view.nodes[row.node].id.as_str();
+    // Every node has one row that is not a reference.
+    for (index, node) in view.nodes.iter().enumerate() {
+        let own = rows
+            .iter()
+            .filter(|row| row.node == index && !row.reference)
+            .count();
+        assert_eq!(own, 1, "{}", node.id);
+    }
+    // The parent of a row: the nearest row before it a level up.
+    let parent = |at: usize| {
+        rows[..at]
+            .iter()
+            .rev()
+            .find(|row| row.level + 1 == rows[at].level)
+            .map(|row| id(row).to_owned())
+    };
+    let mut under: Vec<(String, bool)> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| id(row) == "Sn2")
+        .map(|(at, row)| (parent(at).unwrap_or_default(), row.reference))
+        .collect();
+    under.sort();
+    assert_eq!(
+        under,
+        vec![
+            ("G3".to_owned(), true),
+            ("G4".to_owned(), false),
+            ("G6".to_owned(), true)
+        ]
+    );
+    // A reference is a leaf: nothing is listed under it.
+    for (at, row) in rows.iter().enumerate() {
+        if row.reference {
+            assert!(rows.get(at + 1).is_none_or(|next| next.level <= row.level));
+        }
+    }
+}
+
+#[test]
+fn a_reference_by_context_comes_with_context_and_one_by_support_with_support() {
+    // C2 is context of G2 (which places it) and of G3; G4 is under S2
+    // (which places it) and S3.
+    let view = sample_view("review-packets.sacm.xmi", "en");
+    let rows = af_layout::outline(&view);
+    let at = |id: &str, reference: bool| {
+        rows.iter()
+            .position(|row| view.nodes[row.node].id == id && row.reference == reference)
+            .unwrap_or_else(|| panic!("{id} {reference}"))
+    };
+    // Under G3: the reference to C2 before G3's Strategies.
+    assert!(at("G3", false) < at("C2", true));
+    assert!(at("C2", true) < at("S2", false));
+    // Under S3: the reference to G4 after S3's own Goal.
+    assert!(at("G6", false) < at("G4", true));
+    assert_eq!(rows[at("G4", true)].level, rows[at("S3", false)].level + 1);
 }
 
 #[test]

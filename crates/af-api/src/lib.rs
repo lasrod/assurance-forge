@@ -456,6 +456,7 @@ impl Core {
                     identifier: node.identifier.clone(),
                     name: node.name.clone(),
                     statement: node.statement.clone(),
+                    reference: row.reference,
                 }
             })
             .collect();

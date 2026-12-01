@@ -47,7 +47,7 @@ import { wordRefusal } from './i18n/refusals';
 import { loadLayout, loadOptional, loadProblemFilters, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
 import { editShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, outlineTree, packageTree } from './outline';
+import { ancestors, nodeOf, outlineTree, packageTree } from './outline';
 import { packageKind } from './i18n/packages';
 import { report } from './testHook';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
@@ -1161,7 +1161,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // The Argument Navigator: the tree the diagram is laid out from. It and the
   // canvas share one selection, so the tree is the canvas's parallel structure.
-  const argument = useMemo(() => outlineTree(outline), [outline]);
+  const argument = useMemo(() => outlineTree(outline, t('outlineReference')), [outline, t]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
@@ -1696,7 +1696,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         label={t('argumentNavigator')}
                         nodes={argument.nodes}
                         selected={selected}
-                        onSelect={showNode}
+                        onSelect={(value) => showNode(nodeOf(value))}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
                       />
