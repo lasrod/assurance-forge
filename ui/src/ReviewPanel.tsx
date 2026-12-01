@@ -87,6 +87,21 @@ export function ordered(
   });
 }
 
+/**
+ * Who filed a finding, in words: the reviewer, the agent (the MCP client
+ * that filed it, MF8), both, or neither. An agent's finding says so (RA3).
+ */
+export function filedKey(reviewer: string | null, client: string | null): MessageKey {
+  if (client) return reviewer ? 'reviewFiledByAgentFor' : 'reviewFiledByAgent';
+  return reviewer ? 'reviewFiledBy' : 'reviewFiledAnonymous';
+}
+
+/** Who made a proposal, in words, as {@link filedKey} says who filed a finding. */
+export function madeKey(reviewer: string | null, client: string | null): MessageKey {
+  if (client) return reviewer ? 'proposalMadeByAgentFor' : 'proposalMadeByAgent';
+  return reviewer ? 'proposalMadeBy' : 'proposalMadeAnonymous';
+}
+
 /** Why a finding is stale, in words (FI4). */
 function changeText(change: FindingChange, t: T): string {
   switch (change.change) {
@@ -316,6 +331,7 @@ export function ReviewPanel({
                   label: `${each.id} · ${nodeName(each)} — ${firstLine(each.problem)}`,
                   meta: [
                     each.guidelines.join(', '),
+                    each.client ? t('reviewAgentTag', { client: each.client }) : null,
                     each.status.status === 'resolved' ? t('reviewResolvedTag') : null,
                     each.state.state === 'stale' ? t('reviewStaleTag') : each.state.state === 'orphaned' ? t('reviewOrphanedTag') : null,
                   ]
@@ -371,9 +387,10 @@ export function ReviewPanel({
                     <p className="af-finding-text">{finding.repair}</p>
                   </>
                 )}
-                <p className="datum-meta">
-                  {t(finding.reviewer ? 'reviewFiledBy' : 'reviewFiledAnonymous', {
+                <p className="datum-meta" data-testid="review-finding-filed">
+                  {t(filedKey(finding.reviewer, finding.client), {
                     reviewer: finding.reviewer ?? '',
+                    client: finding.client ?? '',
                     time: new Date(finding.filedAt).toLocaleString(language),
                     version: finding.sccgVersion,
                   })}
@@ -618,7 +635,7 @@ function ProposalsPane({
               </p>
             )}
             <p className="datum-meta">
-              {t(proposal.by ? 'proposalMadeBy' : 'proposalMadeAnonymous', { reviewer: proposal.by ?? '', time: when(proposal.madeAt) })}
+              {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: proposal.client ?? '', time: when(proposal.madeAt) })}
               {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}
             </p>
             {proposal.status.status === 'accepted' && (

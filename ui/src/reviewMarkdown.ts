@@ -42,18 +42,31 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const { review, t } = input;
   const lines: string[] = [];
   const reviewers = new Set<string>();
+  // The agents that filed, marked or proposed (MF8), named apart from the
+  // people: an agent's finding is said to be one (RA3).
+  const agents = new Set<string>();
   for (const finding of review.findings) {
     if (finding.reviewer) reviewers.add(finding.reviewer);
+    if (finding.client) agents.add(finding.client);
     if (finding.status.status === 'resolved' && finding.status.by) reviewers.add(finding.status.by);
   }
-  for (const mark of review.marks) if (mark.by) reviewers.add(mark.by);
+  for (const mark of review.marks) {
+    if (mark.by) reviewers.add(mark.by);
+    if (mark.client) agents.add(mark.client);
+  }
   for (const proposal of review.proposals) {
     if (proposal.by) reviewers.add(proposal.by);
+    if (proposal.client) agents.add(proposal.client);
     if (proposal.status.status !== 'open' && proposal.status.by) reviewers.add(proposal.status.by);
   }
   lines.push(`# ${t('mdTitle', { name: plain(input.caseName) })}`, '');
   lines.push(`${t('mdSccg', { version: review.sccgVersion })}  `);
-  lines.push(reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(', ') }) : t('mdNoReviewers'), '');
+  const people = reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(', ') }) : t('mdNoReviewers');
+  if (agents.size > 0) {
+    lines.push(`${people}  `, t('mdAgents', { names: [...agents].sort().map(plain).join(', ') }), '');
+  } else {
+    lines.push(people, '');
+  }
 
   const finding = (each: ReviewFinding) => {
     const status = each.status.status === 'open' ? t('mdOpen') : t('mdResolved');
@@ -64,6 +77,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     });
     const out = [`- **${plain(each.id)}** (${status}${state}, ${plain(input.passName(each.profile, each.pass))}): ${cited.join('; ')}`];
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
+    if (each.client) out.push(`  - ${t('mdFiledByAgent', { client: plain(each.client) })}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
     return out;

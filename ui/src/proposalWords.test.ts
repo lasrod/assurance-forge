@@ -21,6 +21,7 @@ const proposal = (id: string, changes: ProposalChange[], extra: Partial<ReviewPr
   answers: null,
   changes,
   by: null,
+  client: null,
   madeAt: 0,
   editedAt: null,
   status: { status: 'open' },

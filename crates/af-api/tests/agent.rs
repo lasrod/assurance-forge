@@ -315,6 +315,10 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
     };
     assert_eq!(review.findings[0].client.as_deref(), Some("Claude Code"));
     assert_eq!(review.findings[0].node.id, "G3");
+    // The interface is told too, so a person sees an agent's finding as one
+    // (RA3).
+    let shown = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(shown.findings[0].client.as_deref(), Some("Claude Code"));
     // The open finding is a problem, its arguments by name and as plain
     // text, not quoted as JSON.
     let Answer::Problems(problems) =
@@ -414,6 +418,8 @@ fn a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused() {
         panic!("review");
     };
     assert_eq!(review.marks[0].client.as_deref(), Some("Claude Code"));
+    let shown = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(shown.marks[0].client.as_deref(), Some("Claude Code"));
     assert_eq!(
         refusal(&mut core, mark(Some("nonsense".to_owned()))).code,
         "AF-REVIEW-027"

@@ -182,3 +182,21 @@ test('the review report is worded in Japanese', async ({ page }) => {
   expect((await download).suggestedFilename()).toBe('prechecks.review.json');
   await expect(unsavedReview(page)).toHaveCount(0);
 });
+
+test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  const report = await downloaded(page, 'Save Review');
+  // As af-mcp saves it: the finding names the MCP client that filed it.
+  const json = JSON.parse(report.text);
+  json.findings[0].client = 'claude-code';
+  await openReport(page, JSON.stringify(json));
+  await expect(status(page)).toHaveText('Review opened: 1 findings, 0 passes found clean and 0 proposals.');
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  const row = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first();
+  await expect(row).toContainText('by the agent claude-code');
+  await row.click();
+  await expect(page.getByTestId('review-finding-filed')).toContainText('Filed by the agent claude-code');
+});

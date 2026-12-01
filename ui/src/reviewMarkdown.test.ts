@@ -13,6 +13,7 @@ const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): R
   problem: 'Vague *claim*.',
   repair: null,
   reviewer: 'Ana',
+  client: null,
   filedAt: 0,
   editedAt: null,
   sccgVersion: '0.11.0',
@@ -56,6 +57,22 @@ describe('reviewMarkdown', () => {
     expect(text.endsWith('\n')).toBe(true);
   });
 
+  it('names the agents apart from the people, and says which findings an agent filed (MF8)', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: { ...review, findings: [finding('F1', 'g1', { client: 'claude-code' }), finding('F2', 'g2')] },
+      order: ['g1', 'g2'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      changeWords: () => '',
+      t: t as never,
+    });
+    expect(text).toContain('mdReviewers(names=Ana)  \nmdAgents(names=claude-code)\n');
+    expect(text).toContain('  - mdFiledByAgent(client=claude-code)');
+    expect(text.split('mdFiledByAgent').length).toBe(2);
+  });
+
   it('lists marks by their own profile, stale ones marked, orphaned ones last; a proposal started and unchanged is left out', () => {
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',
@@ -64,11 +81,11 @@ describe('reviewMarkdown', () => {
         findings: [],
         open: 'P1',
         proposals: [
-          { id: 'P1', answers: null, changes: [], by: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current' },
+          { id: 'P1', answers: null, changes: [], by: null, client: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current' },
         ],
         marks: [
-          { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'wording', by: 'Bo', at: 0, sccgVersion: '0.11.0', state: { state: 'stale', changes: [] }, profile: 'claim_review' },
-          { node: { id: 'gone', identifier: 'G9', kind: null }, pass: 'wording', by: null, at: 0, sccgVersion: '0.11.0', state: { state: 'orphaned' }, profile: null },
+          { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'wording', by: 'Bo', client: null, at: 0, sccgVersion: '0.11.0', state: { state: 'stale', changes: [] }, profile: 'claim_review' },
+          { node: { id: 'gone', identifier: 'G9', kind: null }, pass: 'wording', by: null, client: null, at: 0, sccgVersion: '0.11.0', state: { state: 'orphaned' }, profile: null },
         ],
       },
       order: ['g1'],

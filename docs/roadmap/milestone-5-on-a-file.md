@@ -186,7 +186,7 @@ Left open, from the two trials:
 
 | What | Where it goes |
 |---|---|
-| The application does not show who filed a finding, though the report records the client (RA3) | The next pull request: the interface shows it |
+| The application did not show who filed a finding, though the report records the client (RA3) | Done: the Review tab and the Markdown export name the agent (FI5) |
 | A packet repeats its profile's guidelines for each node, about 25 KB of a 40 KB packet; a review of many nodes spends that each time | Step 4's review skills, which can read the guidelines once |
 | A packet's evidence path is the case's and grows with it: 11 KB for the top goal of the largest sample | Watched; SCCG names no state for a package cut short |
 | A claim's pre-check `check-explicit-strategy` points to AR.2, which no pass of the claim profile has, so the agent cannot cite it there | A question for SCCG, not yet raised |
