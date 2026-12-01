@@ -15,7 +15,7 @@ git submodule update --init external/safety-case-core-guidelines   # first: af-s
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-api -p af-wasm --target wasm32-unknown-unknown
+cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
 ```
 
 The interface (`ui/`) needs DATUM, which is private and never enters this

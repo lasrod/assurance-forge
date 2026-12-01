@@ -116,7 +116,7 @@ Codes 004 to 007, 009 and 013 to 015 are the link's and the grant's, in
 
 ## The goals
 
-- [ ] **G1.** `af-agent` and `Core::answer`: every tool's types and schemas,
+- [x] **G1.** `af-agent` and `Core::answer`: every tool's types and schemas,
       the tool list fixed by a test, the read tools on every sample, the
       findings and marks with their checks and the client recorded, the
       report's version 2 (version 1 still read), every code made to fire.

@@ -67,7 +67,7 @@ jobs:
       - run: cargo clippy --workspace --exclude af-desktop --all-targets -- -D warnings
       - run: cargo test --workspace --exclude af-desktop
       # The pure crates must build for the browser. Add each new pure crate here.
-      - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-api -p af-wasm --target wasm32-unknown-unknown
+      - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
 
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. CI cannot build the interface (DATUM is private), so the
