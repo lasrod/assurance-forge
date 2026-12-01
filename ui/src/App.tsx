@@ -1167,8 +1167,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // file in another language, or at a new revision, keeps the branches the
   // user closed.
   const expandedFor = useRef<number | null>(null);
+  // The branches of the tree shown before: a row that was a leaf and has
+  // children now, such as a parent a node was just connected to, opens.
+  const branchesBefore = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (opened === expandedFor.current) return;
+    const before = branchesBefore.current;
+    branchesBefore.current = new Set(argument.branches);
+    if (opened === expandedFor.current) {
+      const grown = argument.branches.filter((id) => !before.has(id));
+      if (grown.length > 0) setExpanded((open) => new Set([...open, ...grown]));
+      return;
+    }
     expandedFor.current = opened;
     setExpanded(new Set(argument.branches));
   }, [opened, argument]);
@@ -1862,7 +1871,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       review={review}
                       language={language}
                       t={t}
-                      nodeOrder={outline?.map((row) => row.id) ?? []}
+                      nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
                       selected={selected}
                       onShow={showNode}
                       reviewer={reviewer}

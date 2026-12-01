@@ -160,9 +160,10 @@ test('the Argument Navigator lists a node under each parent; its other rows sele
   await expect(rows.nth(1)).toContainText('also under this parent');
   await rows.nth(1).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('C2');
-  // A connection made adds a row under the new parent.
+  // A connection to a leaf adds a row under it, and opens it to show it.
   await startConnect(page, 'C2');
-  await click(page, 'G7');
+  await click(page, 'G8');
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(rows).toHaveCount(3);
+  await expect(rows.nth(2)).toBeVisible();
 });

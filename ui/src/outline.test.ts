@@ -86,9 +86,15 @@ describe('reference rows', () => {
     // Marked as a reference, in words a screen reader reads.
     expect(reference?.meta).toMatchObject({ props: { children: 'SN1' } });
     expect(JSON.stringify(reference?.label)).toContain('also here');
-    // An id with a colon in it is given back whole.
+    // An id with a colon in it is given back whole, and an own row whose id
+    // looks like anything is its own node.
     const [colon] = outlineTree([row('a', 1), row('x:y', 2, { reference: true })]).nodes;
     expect(nodeOf(colon?.children?.[0]?.value ?? '')).toBe('x:y');
+    expect(nodeOf('reference:a:b')).toBe('reference:a:b');
+    // The value is the parent's and the node's, whatever rows come before.
+    const before = outlineTree([row('g2', 1), row('sn1', 2, { reference: true })]).nodes[0]?.children?.[0]?.value;
+    const after = outlineTree([row('g0', 1), row('c0', 2), row('g2', 1), row('sn1', 2, { reference: true })]).nodes[1]?.children?.[0]?.value;
+    expect(before).toBe(after);
   });
 });
 

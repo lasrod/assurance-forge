@@ -77,7 +77,7 @@ review packets showed it missing.
 
 ## Settled in building
 
-- **The reference row** (SP8). It shows the node's text behind "↪", quieter and in italics, with the identifier in its column. A screen reader hears "also under this parent; its own row is under the first". A reference by context comes after the parent's own context, and one by support after its own support, so that it sits where the line runs.
+- **The reference row** (SP8). It shows the node's text behind "↪", quieter and in italics, with the identifier in its column. A screen reader hears "also under this parent; its own row is elsewhere in the tree": the diagram places a node under its deepest parent, not always its first. A reference by context comes after what is beside the parent (its context and what challenges it), and one by support after its own support, so that it sits where the line runs. Its tree value is the parent's id and the node's, so it stays the same as rows come and go.
 
 ## The pieces
 
