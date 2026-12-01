@@ -232,11 +232,70 @@ another argument package (the Modular Extension's away goals); a drag; and a
 review packet's `PARENT` and `INHERITED_CONTEXT` for a node with several
 parents, which stay not implemented (PK5) until SCCG answers its issue #28.
 
+### Review findings
+
+Milestone 4, step 1 of the [plan for review and agents](docs/roadmap/review-and-agents.md),
+building on its RA3, RA4, RA6 and RA7. A person reviewing a case files
+**findings**: a finding names one node, cites one or more guidelines of that
+node's SCCG review profile, says what is wrong and, if the reviewer wants,
+how to repair it. It is open until someone resolves it, and a finding whose
+node has changed since it was filed is shown as **stale**, with the text it
+was filed against. Findings are not part of the SACM file: they are kept in
+a review report ([below](#review-reports)). The code cites these decisions
+by their numbers.
+
+| | Decision | Why |
+|---|---|---|
+| FI1 | A finding holds: an id the review gives (`F1`, `F2`, …, one more than the highest id the review has held, so never reused, also after a restore); the node's element id; the guideline ids, one or more, in the profile's order; the pass they are in, where the profile has passes; the problem (required) and the repair (optional), as written; who filed it; when it was filed and last edited, by the frontend's clock, given with each call (the core has none, as R2 says); the SCCG version; and the node at filing: its role, its identifier, and its statement in each language. Its status is open, or resolved with when, by whom and an optional note | RA3. SCCG's guideline examples pair a problem with a repair, and `tool.repair` is a repair offered, not applied. The version is what SCCG asks a finding to carry (`tool-integration.md`, rule 2). No title: the problem's first line is what a list shows |
+| FI2 | The pass is not chosen: it is the one that carries the cited guidelines, since the passes partition the profile (SG2). Guidelines of two passes are refused; the picker greys out the other passes once one guideline is chosen. In SCCG 0.10.0 and 0.11.0 only `claim_review` has passes (four, over 33 guidelines); a finding under any other profile has no pass, and its picker is one list | SCCG's `review_pass_merge`: a finding counts only in the pass that carries its guideline. A person filing by hand gives the same record an agent's pass will. Passes are optional in the catalogue, and `af-sccg` accepts a profile without them |
+| FI3 | Filing is checked in the core by RA4's checks for a person: the node exists and has a role and profile (SG3); each guideline is published, and a retired one is refused naming its replacements; each is in the node's profile; where the profile has passes, all are in one; there is at least one; the problem is not blank. Each refusal is a code, `AF-REVIEW-001` to `AF-REVIEW-008` (below). An edit is checked for what it changes: new guidelines against the node as it is now, so they cannot be changed on an orphaned finding; the texts alone are always accepted, so a stale or orphaned finding's words can be corrected | RA4; the core sends codes (CLAUDE.md). Unknown fields matter at the MCP boundary (milestone 5); the interface's calls are typed |
+| FI4 | A finding is **stale** when its node's role, identifier or statement in any language differs from what it was filed against, or when the catalogue built in no longer publishes a guideline it cites (a finding restored from a copy another build wrote), naming the replacement of a retired one, or places it outside the node's profile or in another pass; **orphaned** when its node is not in the case. Both are worked out at each revision, not stored, so undoing the change makes the finding current again. **Still applies** takes the node as it is now; resolving a stale finding is allowed | RA3: the text it was filed against is what a reader needs to judge it. Derived, as the problem list is, so undo cannot leave a wrong mark |
+| FI5 | Who filed it: the reviewer's name, set in the Review tab and kept per user as the problem filters are (PL8), or no name. The application asks nobody to sign in | A report names its reviewers (RA6). The application has no accounts, and a name is what the C++ items carried |
+| FI6 | Findings live in `af-review`, a pure crate, held by the core beside the open document and dropped with it. A change to the findings is not a document change: it does not change the revision, is not undone by Undo, and does not make the document unsaved. The review has a revision of its own; the problem list is derived again when either changes | One model: the argument is the SACM document, and findings are about it, not part of it (RA6). An agent filing a finding in milestone 5 must not make the person's edit in progress out of date. Undo is the argument's history |
+| FI7 | **Element Properties' Review section**, in place of the profile's guideline list: the role and profile on one line (`Claim · claim_review, 33 guidelines ›`, opening them in the Guidelines tab); the node's open and stale findings; its pre-check candidates, each with **File as finding**; and **File finding…**. A node with no profile says so, as it does now | Decided by the user on 30 November 2026: the list of 33 guidelines was too much to show on every selection, and guidelines are what a finding cites |
+| FI8 | **Filing**: a dialog with the node named at the top, a guideline picker (the profile's guidelines grouped by pass, each with its id, title and `short_rule`, filtered by typing an id or a word), the problem and repair texts, and **File**. Choosing one guideline offers its published repair statements to copy into the repair text. **File as finding** on a candidate opens it with the candidate's guideline chosen and its words as the problem. The Guidelines tab's detail gains **File finding on {node}** when the selected node's profile has that guideline | One way to file, reached from where a reviewer is looking; SCCG: offer the repair, do not apply it |
+| FI9 | The **Review tab**, in the bottom dock: the findings as a list grouped by node in the argument's order, or by guideline; each row has its status, node identifier, guideline ids, the problem's first line, who filed it, and a stale or orphaned tag. Toggles show resolved and orphaned findings (off by default) with counts. Choosing a row selects its node; the detail beside it (or below, in a narrow dock, as the Glossary does) shows the whole finding, the text it was filed against when stale, and Edit, Resolve or Reopen, Still applies, and Remove (which asks). The reviewer's name is set in the tab's toolbar | Decided by the user on 30 November 2026. The Glossary and Guidelines tabs' pattern (M4, SG4) |
+| FI10 | **Problems**: each open finding is a warning, `AF-REVIEW-101` (`AF-REVIEW-102` when stale), in a **Review** source, naming its node, with its guideline ids as the requirement and its problem's first line as an argument. Resolved and orphaned findings are not problems. Choosing one shows **Open in Review**. Marks and filters treat the source as any other (PL4, PL8). The source is an exception to PL7: its problems come from the review, not the file, and go when a finding is resolved; the same file with the same review gives the same list, and it does not depend on the interface language (PL12) | Decided by the user on 30 November 2026. A finding's text is the reviewer's, carried as data as a node's name is; the code is what is translated |
+| FI11 | **Losing findings**: closing the file, opening another, or quitting while findings exist asks first ("This review has *n* findings, which are not saved with the case"), before the unsaved changes question if there are both; the web page's `beforeunload` asks as it does for unsaved changes. Step 4 adds Save Review… to that question | Decided by the user on 30 November 2026. Amended by RR8 of step 4 ([below](#review-reports)): it follows whether the review has changes not saved to a report |
+| FI12 | **The recovery copy carries the findings**: the envelope's version 2 adds the review (R1). It amends three rules of the recovery copy. R2: the page asks for a copy about one second after a change to the document *or* to the review, and a copy asked for at a document or review revision no longer current is not made. R3: a copy is kept while the document has unsaved changes *or* the review has findings, and removed when neither holds. R6: a copy whose review has findings is offered even when its document holds what the file holds. Version 1 copies are still read; a version 2 copy is set aside by an earlier build, as R7 says. Restoring brings the findings back beside the document; as FI6 says they are not in Undo's history, so undoing the `Restore` returns the document to the file's text and leaves the findings, which are then stale against it, as they are. A copy whose document holds what the file holds restores the findings alone, with no command to undo. Restored findings are not checked again on the way in: they are shown as filed, stale where FI4 says | Decided by the user on 30 November 2026. One copy, one restore, the same rules as the document's otherwise. A finding records the text it was filed against, so showing it stale after an undo tells the truth about it. Amended by RR8 of step 4 ([below](#review-reports)): it follows whether the review has changes not saved to a report The envelope is version 3 with proposals (PP11) and 4 with marks (PK8) |
+| FI13 | The finding texts are kept as written, in the language the reviewer wrote them, and are not translated. The review tab's labels are | As glossary definitions are kept |
+
+| Code | When |
+|---|---|
+| AF-REVIEW-001 | No node with this id in the case |
+| AF-REVIEW-002 | The node has no SCCG profile (SG3): a neutral node, or one of another package drawn here |
+| AF-REVIEW-003 | A guideline id the catalogue does not publish |
+| AF-REVIEW-004 | A retired guideline; its replacements are given as arguments |
+| AF-REVIEW-005 | A guideline not in the node's profile |
+| AF-REVIEW-006 | Guidelines of more than one pass, in a profile that has passes |
+| AF-REVIEW-007 | No guideline |
+| AF-REVIEW-008 | The problem is blank |
+| AF-REVIEW-009 | No finding with this id (edit, resolve, reopen, remove) |
+| AF-REVIEW-010 | Nothing is open to review, or the catalogue built in is not there |
+| AF-REVIEW-011 | The frontend's own: a review call the shell or the core did not answer |
+| AF-REVIEW-101 | Problem list: an open finding on a node |
+| AF-REVIEW-102 | Problem list: an open finding whose node has changed since it was filed |
+
+Left out on purpose: a severity or priority (SCCG publishes none and a
+model's was meaningless, RA3; findings are ordered by node, guideline or
+date); findings on a relationship, an ACP or several nodes at once (SCCG
+reviews one selected element per profile); dismissing a finding as not
+applicable (decided by the user on 30 November 2026: open, then resolved,
+with a note; one filed by mistake is removed); and findings filed by an
+agent and the self-review flag (milestone 5).
+
+The C++ application's review items (`cpp` branch,
+`src/core/reviews/review_item.h`) had an element, a title, a message, a
+severity, a reviewer name, guideline ids, a source (manual or AI) and open
+or resolved, kept in a side file of the project. What they lacked, and
+these decisions add: a check that the guidelines are the node's, the pass,
+the catalogue's version, and a finding going stale when its node changes.
+
 ### Review proposals
 
 Milestone 4, step 2 of the [plan for review and agents](docs/roadmap/review-and-agents.md),
 building on its RA5 to RA7 and on the findings of
-[step 1](docs/roadmap/milestone-4-findings.md) (FI1 to FI13). A reviewer shows
+[step 1](#review-findings) (FI1 to FI13). A reviewer shows
 the fix for a finding rather than only describing it: **Propose a change…**
 opens a proposal, and until it is closed the application shows and edits the
 case as the proposal leaves it. The case itself does not change until the
@@ -281,6 +340,62 @@ only at accept, which let changes be staged that could never be accepted.
 Its second design, a SACM document edited with the library's own operations
 and accepted all or nothing, is what a proposal keeps, without its side file
 under `.af/drafts/`.
+
+### Review packets
+
+Milestone 4, step 3 of the [plan for review and agents](docs/roadmap/review-and-agents.md):
+RA2, the core building a node's packet from the catalogue, and the packet
+checks of RA4. SCCG reviews one element at a time, against its profile's
+guidelines, with the data its profile names; what a reviewer was given
+decides what a review can say, and "nothing found" is only meaningful
+against it. The **review packet** is that data, built by the core the same
+way every time. Each data package's carrier is a row of the mapping
+record's "SCCG data packages" (V20 onwards), which is where a package with
+no carrier, `not_implemented`, says so. The code cites these decisions by
+their numbers.
+
+| | Decision | Why |
+|---|---|---|
+| PK1 | **The packet** is built by `af-review` from the case's view, its document, the glossary, the evidence register, the review and the catalogue. It holds:<br>- the catalogue's `sccg_version` and `schema_version`;<br>- the node's SACM id, identifier and role;<br>- the profile's id and name;<br>- `when_unavailable` and each availability state's meaning, verbatim;<br>- `review_pass_merge`, verbatim;<br>- the passes, each with its id, question, guideline ids and `review_pass_instruction` with the question filled in. A profile without passes is one pass with no instruction;<br>- each guideline of the profile whole, as published, `distinguish_from` and `tool` included;<br>- the packages (PK2) and the pre-check results (PK4);<br>- the user's intent, if given.<br>It has no time and no sentence of the application's own. Its JSON is snake_case, as SCCG's names are | RA2. SCCG's tool contract, items 2, 4, 7, 10 and 11: the version, interpretations verbatim, packages under published names, `distinguish_from` in every pass, the instruction and the merge rule. Deterministic, so a test can hold it and two reviewers given the same case get the same packet |
+| PK2 | **The packages**: every package in the profile's `required_data` and `optional_data`, in that order, each with its id, whether it is required, its state, and either its fields or, when `not_implemented`, a code saying why. Fields are SCCG's names and nothing else. The carriers are below, each a row of the mapping record (V20 onwards). Texts are read as the view draws them (T3) in the packet's language, which is the interface language. An element in a list is `element_id`, `element_type`, `text`. `element_id` is the SACM id, and `element_type` the `selectable_elements` name of its role (V10 to V12) | SCCG: "a tool must send its data under these names; data under any other name is not seen". The SACM id is the one identifier a case cannot share between two nodes |
+| PK3 | **The state** is SCCG's rule applied to what was built: `available` when every required field is present and at least one field is populated; `empty` when nothing is populated; `not_implemented` when the case has no carrier (PK2's table), or when a required field could not be filled. `withheld` is never sent in milestone 4 | SCCG's `availability_states`; the C++ corrections |
+| PK4 | **The pre-checks**: each of the catalogue's pre-checks whose `expected_data` holds the profile's selected-element package. Each has its id, guideline ids, `result_type`, `interpretation` verbatim, and its result: `candidate` (with the missing fields for `missing_fields` checks), `clear`, or `not_run` when an expected package is not implemented. An empty package is a fact about the case, so the check runs: a claim with no Strategy is what `check-explicit-strategy` looks for. They are the same checks the Problems panel lists (V15 to V19), run for this node | SCCG's tool contract, items 3 and 4; the C++ `status: candidate, clear, not_run` |
+| PK5 | **A node with several parents or strategies**: `PARENT` is `not_implemented` for a node with more than one parent, `STRATEGY` for a claim with more than one Strategy below it, and `INHERITED_CONTEXT` when any ancestor has more than one parent. Each has the code `AF-REVIEW-019`, and none chooses one of several. Raised as [SCCG issue #28](https://github.com/lasrod/safety-case-core-guidelines/issues/28); the packet follows whatever SCCG publishes | Decided by the user on 1 December 2026: report it as not implemented, and raise an issue with SCCG if it needs a change there. It does: the three packages assume a tree |
+| PK6 | **Shown and copied**: Element Properties' Review section has **Review packet…** for a node with a profile. It opens a dialog with:<br>- the node, the profile and the catalogue's version;<br>- the passes, each with its question, its guideline ids, the node's open findings in it and its mark (PK7);<br>- the packages, each with its name, required or optional, its state, and what it holds, or why it is not implemented;<br>- the pre-checks and their results;<br>- a **What to look at** field, which is the `USER_REVIEW_INTENT` package;<br>- **Copy as JSON**, which copies the packet exactly as the core built it, with the intent as typed;<br>- **Mark nothing found**, **Mark again** and **Remove mark** on each pass.<br>The labels are translated; the packet's content is the case's and the catalogue's, and is not | Decided by the user on 1 December 2026: see it and copy it. A user can hand a packet to their own agent today, and nothing leaves the application but by the user's paste |
+| PK7 | **Nothing found** is recorded per pass: a mark holds the node, the pass (none for a profile without passes), who marked it, when, the SCCG version and the node as it was (FI1's `filedAgainst`). It is:<br>- stale when the node changes, by FI4's rule;<br>- refused while the node has an open finding in that pass;<br>- taken away by any finding open in that pass, whether filed, edited into it, reopened or confirmed: the core says which marks a change took away (`unmarked`) and the status says so;<br>- marked again against the node as it is now, from the packet's dialog, when stale;<br>- removed by the reviewer when wanted.<br>Element Properties lists each pass of the node as open findings (*n*), nothing found, nothing found but stale, or not reviewed. A change to marks is a change to the review (FI6): it changes the review's revision, not the case's, and is not in Undo | Decided by the user on 1 December 2026: per pass. SCCG's `review_pass_merge` says a pass not completed is not one that found nothing, so the pass is the grain at which "nothing found" is true |
+| PK8 | **The recovery copy** keeps the marks: the envelope's version 4 adds them, and an earlier build sets it aside (R7). Versions 1 to 3 are still read | One rule for the whole review (PP11) |
+| PK9 | **A finding filed from a packet** is checked against it in the core (RA4): the packet's node and the finding's are the same, each guideline is in the pass the finding names, and the packet's SCCG version is the catalogue's. The checks are `af-review`'s, ready for milestone 5; the interface files without a packet, as before (FI3) | RA4: a finding counts only in its own pass. Step 1 left these checks for when there are packets |
+
+| Code | When |
+|---|---|
+| AF-REVIEW-019 | Not implemented: the node has several parents or strategies, or an ancestor several parents (PK5) |
+| AF-REVIEW-020 | Not implemented: the case has no carrier for the package (PK2) |
+| AF-REVIEW-021 | No packet: the node has no profile (V14) |
+| AF-REVIEW-022 | Nothing found refused: the pass has an open finding on the node (PK7) |
+| AF-REVIEW-023 | No such mark (PK7) |
+| AF-REVIEW-024 | Filed from a packet: the finding's node is not the packet's (PK9) |
+| AF-REVIEW-025 | Filed from a packet: a guideline is not in the pass named (PK9) |
+| AF-REVIEW-026 | Filed from a packet: the packet is of another SCCG version (PK9) |
+| AF-REVIEW-027 | Nothing found: a pass the node's profile does not have, or none named where it has passes (PK7) |
+
+Left out on purpose: sending a packet to a model (RA1: only the user's own
+agent, over MCP, in milestone 5; copying is the user's own act); merging
+findings from several passes, and a review "incomplete" when a pass did not
+run (milestone 5); `withheld` (nothing to withhold until an agent reads the
+case); a carrier for `EVIDENCE_BASIS`, `STANDARD_LINKS`, an element's
+`status`, `tags` or `notes`, or evidence's `artifact_type`, `owner` or
+`cited_section` (none is decided in the mapping record); and a packet for a
+line, an ACP or a node with no profile (V14).
+
+The C++ application's `PrepareSccgReview` (`cpp` branch,
+`src/review/sccg/`) built one request per pass. Four of its corrections set
+the rules here: a missing package fell through to `not_implemented`, so a
+top goal's absent parent read as a gap in the tool when it is a fact about
+the case (`empty`); packages were sent under names the catalogue does not
+publish, and so read as empty; a package with a required field missing
+counted as available; and a workaround sent `EVIDENCE_BASIS` available with
+every field empty. The lesson is SCCG's own: build every package under its
+published names, and let the rule decide its state.
 
 ### Review reports
 
@@ -369,12 +484,11 @@ with a claim, is read by `af-registers` and listed, read-only, in the Claims and
 evidence tab, which a user turns on from the View menu. The SCCG catalogue is
 SCCG 0.11.0 ([its plan](docs/roadmap/milestone-3-sccg.md)).
 
-Milestone 4, review ([its plan](docs/roadmap/review-and-agents.md)), has its
-first three steps built: findings ([their plan](docs/roadmap/milestone-4-findings.md)),
-proposals ([above](#review-proposals)) and review packets
-([their plan](docs/roadmap/milestone-4-packets.md)). Review reports (step 4, [above](#review-reports)) are built too, so all of
-milestone 4's steps are built; the plans of steps 1 and 3 are still to be
-folded here. Agents over MCP (milestone 5) are next.
+Milestone 4, review ([its plan](docs/roadmap/review-and-agents.md)), is
+built: findings ([above](#review-findings)), proposals
+([above](#review-proposals)), review packets ([above](#review-packets)) and
+review reports ([above](#review-reports)). Agents over MCP (milestone 5) are
+next.
 Nothing else in the planned shape below is started.
 
 Requirements editing places on the parts already built:

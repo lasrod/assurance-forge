@@ -1,4 +1,4 @@
-// The reviewer's name (FI5 of docs/roadmap/milestone-4-findings.md): what a
+// The reviewer's name (FI5 of "Review findings" in ARCHITECTURE.md): what a
 // finding is filed under, kept per user as the problem filters are (PL8).
 // No name is a choice too: a finding then names nobody.
 

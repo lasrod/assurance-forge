@@ -1,4 +1,4 @@
-//! A node's review packet (milestone 4, step 3; `docs/roadmap/milestone-4-packets.md`).
+//! A node's review packet (milestone 4, step 3; "Review packets" in `ARCHITECTURE.md`).
 //!
 //! What SCCG says a reviewer of one element is given (PK1): its profile and
 //! passes, each guideline whole, every data package the profile names under

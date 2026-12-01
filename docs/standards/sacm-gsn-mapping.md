@@ -459,7 +459,7 @@ interface language. Each result is a candidate, listed as information.
 
 What each field of SCCG 0.11.0's data packages is read from when the core
 builds a node's review packet (milestone 4, step 3;
-[its plan](../roadmap/milestone-4-packets.md), PK2 to PK5). `af-review`
+["Review packets" in ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-packets), PK2 to PK5). `af-review`
 (`packet`) builds them from the view of the whole case in the packet's
 language; the fixture is `testdata/sacm/review-packets.sacm.xmi`, held by
 `crates/af-review/tests/packets.rs`. A field is sent under the catalogue's

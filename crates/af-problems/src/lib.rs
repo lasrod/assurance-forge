@@ -14,7 +14,7 @@
 //!   its tab on (PL2, [`Options`]);
 //! - **Guidelines**: SCCG's pre-checks' candidates (SG6);
 //! - **Review**: the open findings of the session's review ([`with_review`],
-//!   FI10 of `docs/roadmap/milestone-4-findings.md`), which come from the
+//!   FI10 of "Review findings" in `ARCHITECTURE.md`), which come from the
 //!   review, not from the file.
 //!
 //! Each problem is a code with its arguments and the SACM ids it is about;

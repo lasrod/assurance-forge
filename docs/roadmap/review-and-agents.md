@@ -128,7 +128,7 @@ record on its local agent bridge and MCP companion, and its live tests):
 
 - How each data package's fields are read from SACM: the mapping record gets
   a row per field, as for the registers (RA2). Decided in
-  [step 3's plan](milestone-4-packets.md), PK2 and PK5.
+  step 3, PK2 and PK5, now in [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-packets).
 - The review report's format, and whether opening one may restore proposals
   across a file's revisions (RA6). Decided in
   step 4, RR1 to RR5, now in [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-reports): proposals come back
@@ -146,9 +146,9 @@ record on its local agent bridge and MCP companion, and its live tests):
 
 | Milestone | Step | What | Waits on |
 |---|---|---|---|
-| 4 | 1 | **Findings** ([its plan](milestone-4-findings.md)): the model in `af-review`, the Review tab, manual findings citing guidelines, checked against the catalogue and the node's profile (RA4), stale when their node changes | Milestone 3, step 5 |
+| 4 | 1 | **Findings** ([in `ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-findings)): the model in `af-review`, the Review tab, manual findings citing guidelines, checked against the catalogue and the node's profile (RA4), stale when their node changes | Milestone 3, step 5 |
 | 4 | 2 | **Proposals** ([built](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-proposals)): a group of commands made in a proposal, previewed on the diagram, accepted as one undo step or rejected | Step 1 |
-| 4 | 3 | **Review packets** ([its plan](milestone-4-packets.md)): a node's packet built from the catalogue and the mapping, with the data package rows in the mapping record, and the packet checks of RA4 | Step 1 |
+| 4 | 3 | **Review packets** ([in `ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-packets)): a node's packet built from the catalogue and the mapping, with the data package rows in the mapping record, and the packet checks of RA4 | Step 1 |
 | 4 | 4 | **Review reports** ([in `ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-reports)): Save Review… and opening a report | Steps 1 and 2 |
 | 5 | 1 | **af-mcp on a file**: the server, read tools, resources and prompts, headless in the folders the user allowed (RA8), with a scripted client in the tests | Milestone 4 |
 | 5 | 2 | **The desktop link**: the instance record, the pipe or socket and token, the grant and the propose prompt, findings and proposals arriving live | Step 1 |
