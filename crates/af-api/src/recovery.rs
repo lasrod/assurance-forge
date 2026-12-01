@@ -12,12 +12,15 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// The versions this core writes and reads. A copy of a later one is set
 /// aside, not read wrongly (R7). Version 2 carries the review's findings
 /// (FI12 of `docs/roadmap/milestone-4-findings.md`), version 3 a review
-/// with proposals (PP11 of `ARCHITECTURE.md`); a copy is written
+/// with proposals (PP11 of `ARCHITECTURE.md`), version 4 a review with
+/// marks of passes that found nothing (PK8 of
+/// `docs/roadmap/milestone-4-packets.md`); a copy is written
 /// as the earliest version that holds it, so a build before what it holds
 /// reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
 const VERSION_REVIEW: u32 = 2;
 const VERSION_PROPOSALS: u32 = 3;
+const VERSION_MARKS: u32 = 4;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -33,7 +36,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2 or 3 copy.
+    /// The review, in a version 2, 3 or 4 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
 }
@@ -49,6 +52,7 @@ impl Envelope {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                Some(review) if !review.marks().is_empty() => VERSION_MARKS,
                 Some(review) if !review.proposals().is_empty() => VERSION_PROPOSALS,
                 Some(_) => VERSION_REVIEW,
                 None => VERSION,
@@ -70,12 +74,14 @@ impl Envelope {
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let envelope: Self = serde_json::from_slice(bytes).ok()?;
         // A version 1 copy has no review, a version 2 one no proposals,
-        // whatever they hold.
+        // a version 3 one no marks, whatever they hold.
         let proposals = |review: &af_review::Review| !review.proposals().is_empty();
+        let marks = |review: &af_review::Review| !review.marks().is_empty();
         let known = match (envelope.version, &envelope.review) {
             (VERSION, None) => true,
-            (VERSION_REVIEW, Some(review)) => !proposals(review),
-            (VERSION_PROPOSALS, Some(review)) => proposals(review),
+            (VERSION_REVIEW, Some(review)) => !proposals(review) && !marks(review),
+            (VERSION_PROPOSALS, Some(review)) => proposals(review) && !marks(review),
+            (VERSION_MARKS, Some(review)) => marks(review),
             _ => false,
         };
         (envelope.format == FORMAT && known).then_some(envelope)
@@ -114,7 +120,7 @@ mod tests {
         let envelope = Envelope::new("a.sacm", "sha256:00", 1.5e12, "<x/>".to_owned(), None);
         let json = envelope.to_json().unwrap_or_default();
         assert_eq!(Envelope::read(json.as_bytes()), Some(envelope));
-        let later = json.replace("\"version\":1", "\"version\":4");
+        let later = json.replace("\"version\":1", "\"version\":5");
         assert_ne!(later, json, "setup: the version is written");
         assert_eq!(Envelope::read(later.as_bytes()), None);
         // Version 2 is the one that carries findings: one without is not it.

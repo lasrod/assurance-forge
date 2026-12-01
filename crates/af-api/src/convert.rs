@@ -200,10 +200,7 @@ pub(crate) fn finding(
     view: &af_gsn::view::View,
     catalogue: &af_sccg::Catalogue,
 ) -> crate::contract::ReviewFinding {
-    use crate::contract::{
-        FiledAgainst, FiledText, FindingChange, FindingState, FindingStatus, ProblemElement,
-        ReviewFinding,
-    };
+    use crate::contract::{FiledAgainst, FiledText, FindingStatus, ProblemElement, ReviewFinding};
     let node = view.nodes.iter().find(|node| node.id == finding.node);
     let profile = node
         .and_then(|node| af_sccg::role(view, node))
@@ -246,25 +243,131 @@ pub(crate) fn finding(
                 note: note.clone(),
             },
         },
-        state: match state {
-            af_review::State::Current => FindingState::Current,
-            af_review::State::Orphaned => FindingState::Orphaned,
-            af_review::State::Stale(changes) => FindingState::Stale {
-                changes: changes
-                    .into_iter()
-                    .map(|change| match change {
-                        af_review::Change::Role => FindingChange::Role,
-                        af_review::Change::Identifier => FindingChange::Identifier,
-                        af_review::Change::Statement => FindingChange::Statement,
-                        af_review::Change::Guideline { id, replaced_by } => {
-                            FindingChange::Guideline { id, replaced_by }
-                        }
-                        af_review::Change::Profile { id } => FindingChange::Profile { id },
-                        af_review::Change::Pass => FindingChange::Pass,
-                    })
-                    .collect(),
-            },
+        state: finding_state(state),
+    }
+}
+
+/// A finding's or a mark's state (FI4, PK7).
+pub(crate) fn finding_state(state: af_review::State) -> crate::contract::FindingState {
+    use crate::contract::{FindingChange, FindingState};
+    match state {
+        af_review::State::Current => FindingState::Current,
+        af_review::State::Orphaned => FindingState::Orphaned,
+        af_review::State::Stale(changes) => FindingState::Stale {
+            changes: changes
+                .into_iter()
+                .map(|change| match change {
+                    af_review::Change::Role => FindingChange::Role,
+                    af_review::Change::Identifier => FindingChange::Identifier,
+                    af_review::Change::Statement => FindingChange::Statement,
+                    af_review::Change::Guideline { id, replaced_by } => {
+                        FindingChange::Guideline { id, replaced_by }
+                    }
+                    af_review::Change::Profile { id } => FindingChange::Profile { id },
+                    af_review::Change::Pass => FindingChange::Pass,
+                })
+                .collect(),
         },
+    }
+}
+
+/// A mark (PK7), with its state.
+pub(crate) fn mark(
+    mark: &af_review::Mark,
+    state: af_review::State,
+    view: &af_gsn::view::View,
+) -> crate::contract::ReviewMark {
+    let node = view.nodes.iter().find(|node| node.id == mark.node);
+    crate::contract::ReviewMark {
+        node: crate::contract::ProblemElement {
+            id: mark.node.clone(),
+            identifier: node.map(|node| node.identifier.clone()),
+            kind: node.map(|node| node_kind(node.kind)),
+        },
+        pass: mark.pass.clone(),
+        by: mark.by.clone(),
+        at: mark.at,
+        sccg_version: mark.sccg_version.clone(),
+        state: finding_state(state),
+    }
+}
+
+/// A value serialized as one word: a state or a result, as its JSON says it.
+fn words(value: impl serde::Serialize) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// A packet as the interface shows it, and its JSON (PK6).
+pub(crate) fn packet(
+    packet: &af_review::Packet,
+    view: &af_gsn::view::View,
+    catalogue: &af_sccg::Catalogue,
+) -> crate::contract::ReviewPacket {
+    use crate::contract::{
+        PacketPackageShown, PacketPassShown, PacketPrecheckShown, PacketReason, ProblemElement,
+        ReviewPacket,
+    };
+    let node = view
+        .nodes
+        .iter()
+        .find(|node| node.id == packet.element.element_id);
+    ReviewPacket {
+        node: ProblemElement {
+            id: packet.element.element_id.clone(),
+            identifier: Some(packet.element.identifier.clone()),
+            kind: node.map(|node| node_kind(node.kind)),
+        },
+        role: packet.element.element_role.clone(),
+        element_type: packet.element.element_type.clone(),
+        profile: packet.profile.id.clone(),
+        profile_name: packet.profile.display_name.clone(),
+        sccg_version: packet.sccg_version.clone(),
+        passes: packet
+            .passes
+            .iter()
+            .map(|pass| PacketPassShown {
+                id: pass.id.clone(),
+                display_name: pass.display_name.clone(),
+                question: pass.question.clone(),
+                guideline_ids: pass.guideline_ids.clone(),
+            })
+            .collect(),
+        packages: packet
+            .data_packages
+            .iter()
+            .map(|package| PacketPackageShown {
+                id: package.id.clone(),
+                display_name: catalogue
+                    .data_package(&package.id)
+                    .map(|found| found.display_name.clone())
+                    .unwrap_or_else(|| package.id.clone()),
+                required: package.required,
+                state: words(package.state),
+                data: package
+                    .data
+                    .as_ref()
+                    .map(|data| serde_json::Value::Object(data.clone())),
+                reason: package.reason.as_ref().map(|reason| PacketReason {
+                    code: reason.code.to_owned(),
+                    arguments: reason.arguments.clone(),
+                }),
+            })
+            .collect(),
+        prechecks: packet
+            .prechecks
+            .iter()
+            .map(|result| PacketPrecheckShown {
+                id: result.precheck_id.clone(),
+                display_name: result.display_name.clone(),
+                guideline_ids: result.related_guideline_ids.clone(),
+                result: words(result.result),
+                missing_fields: result.missing_fields.clone(),
+            })
+            .collect(),
+        json: serde_json::to_string_pretty(packet).unwrap_or_default(),
     }
 }
 

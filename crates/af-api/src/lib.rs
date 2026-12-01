@@ -1253,6 +1253,10 @@ impl Core {
                     .review
                     .as_ref()
                     .map_or(0, |review| count(review.proposals().len())),
+                marks: envelope
+                    .review
+                    .as_ref()
+                    .map_or(0, |review| count(review.marks().len())),
                 name: envelope.name,
                 written_at: envelope.written_at,
             },
@@ -1497,6 +1501,12 @@ impl Core {
                 })
                 .collect(),
             open: open.review.open_proposal().map(str::to_owned),
+            marks: open
+                .review
+                .marks()
+                .iter()
+                .map(|mark| convert::mark(mark, open.review.mark_state(case, mark), &open.view))
+                .collect(),
             findings: open
                 .review
                 .findings()
@@ -1590,6 +1600,59 @@ impl Core {
     /// Removes the finding `id`, one filed by mistake.
     pub fn remove_finding(&mut self, id: &str) -> contract::ReviewResult {
         self.reviewed(|review, _| review.remove(id).map(|_| None))
+    }
+
+    /// The review packet of the node `node`, as the case is shown, in the
+    /// interface language, with the user's `intent`, if any (PK1, PK6).
+    pub fn packet(&self, node: &str, intent: Option<&str>) -> contract::PacketResult {
+        let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
+            return contract::PacketResult::Refused {
+                code: REVIEW_UNAVAILABLE.to_owned(),
+                arguments: Vec::new(),
+            };
+        };
+        let document = open.session.document();
+        let case = af_review::Case {
+            document,
+            view: &open.view,
+            catalogue,
+        };
+        let glossary = af_terms::glossary(document, &self.language);
+        let sources = af_review::Sources {
+            glossary: &glossary,
+            review: &open.review,
+        };
+        match af_review::packet(case, sources, node, intent) {
+            Ok(packet) => contract::PacketResult::Packet {
+                revision: self.revision,
+                packet: Box::new(convert::packet(&packet, &open.view, catalogue)),
+            },
+            Err(refusal) => contract::PacketResult::Refused {
+                code: refusal.code.to_owned(),
+                arguments: refusal.arguments,
+            },
+        }
+    }
+
+    /// Marks the pass `pass` of the node `node` (none for a profile without
+    /// passes) as having found nothing, by `by`, at `at` (PK7).
+    pub fn mark_nothing_found(
+        &mut self,
+        node: &str,
+        pass: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, case| {
+            review
+                .mark_nothing_found(case, node, pass, by, at)
+                .map(|_| None)
+        })
+    }
+
+    /// Removes the mark of the pass `pass` of the node `node` (PK7).
+    pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.remove_mark(node, pass).map(|_| None))
     }
 
     /// Starts a proposal on the case, answering the finding `answers` if

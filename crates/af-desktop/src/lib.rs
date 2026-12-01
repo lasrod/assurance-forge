@@ -1230,6 +1230,37 @@ fn remove_finding(id: String, state: Shared<'_>) -> Result<af_api::contract::Rev
 }
 
 #[tauri::command]
+fn packet(
+    node: String,
+    intent: Option<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::PacketResult, String> {
+    Ok(lock(&state)?.core.packet(&node, intent.as_deref()))
+}
+
+#[tauri::command]
+fn mark_nothing_found(
+    node: String,
+    pass: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .mark_nothing_found(&node, pass.as_deref(), by.as_deref(), at))
+}
+
+#[tauri::command]
+fn remove_mark(
+    node: String,
+    pass: Option<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.remove_mark(&node, pass.as_deref()))
+}
+
+#[tauri::command]
 fn start_proposal(
     answers: Option<String>,
     by: Option<String>,
@@ -1564,6 +1595,9 @@ pub fn run(args: Args) -> i32 {
             reopen_finding,
             confirm_finding,
             remove_finding,
+            packet,
+            mark_nothing_found,
+            remove_mark,
             start_proposal,
             open_proposal,
             close_proposal,

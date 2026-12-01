@@ -899,6 +899,8 @@ pub enum FoundRecovery {
         findings: u32,
         /// How many review proposals it carries (PP11).
         proposals: u32,
+        /// How many passes it carries as having found nothing (PK8).
+        marks: u32,
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), or SACM a strict read refuses
@@ -1594,6 +1596,111 @@ pub struct Review {
     pub proposals: Vec<ReviewProposal>,
     /// The proposal open, if one is (PP8).
     pub open: Option<String>,
+    /// The passes marked as having found nothing (PK7), each with its state
+    /// against the case as shown.
+    pub marks: Vec<ReviewMark>,
+}
+
+/// A pass of a node marked as having found nothing (PK7).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewMark {
+    pub node: ProblemElement,
+    /// The pass; null where the node's profile has no passes.
+    pub pass: Option<String>,
+    pub by: Option<String>,
+    pub at: f64,
+    pub sccg_version: String,
+    /// Stale when its node has changed since it was marked, as a finding is.
+    pub state: FindingState,
+}
+
+/// A node's review packet (PK1), or why there is none.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum PacketResult {
+    /// The packet of the node at `revision`, the case as shown.
+    #[serde(rename_all = "camelCase")]
+    Packet {
+        revision: u32,
+        packet: Box<ReviewPacket>,
+    },
+    /// `AF-REVIEW-001` for a node the case lacks, `AF-REVIEW-021` for one
+    /// with no profile, `AF-REVIEW-010` when nothing is open.
+    Refused {
+        code: String,
+        arguments: Vec<String>,
+    },
+}
+
+/// A packet as the interface shows it (PK6), and as JSON, exactly as the
+/// core built it, for Copy as JSON.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewPacket {
+    pub node: ProblemElement,
+    /// The SCCG element role and its GSN element name.
+    pub role: String,
+    pub element_type: String,
+    pub profile: String,
+    pub profile_name: String,
+    pub sccg_version: String,
+    pub passes: Vec<PacketPassShown>,
+    pub packages: Vec<PacketPackageShown>,
+    pub prechecks: Vec<PacketPrecheckShown>,
+    /// The packet, as JSON.
+    pub json: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PacketPassShown {
+    /// Null for a profile without passes.
+    pub id: Option<String>,
+    pub display_name: Option<String>,
+    pub question: Option<String>,
+    pub guideline_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PacketPackageShown {
+    pub id: String,
+    /// The catalogue's name for it.
+    pub display_name: String,
+    pub required: bool,
+    /// `available`, `empty` or `not_implemented` (PK3).
+    pub state: String,
+    /// Its fields, under the catalogue's names; null when not implemented.
+    #[cfg_attr(feature = "typescript", ts(type = "Record<string, unknown> | null"))]
+    pub data: Option<serde_json::Value>,
+    /// Why it is not implemented: an `AF-REVIEW-*` code and what it names.
+    pub reason: Option<PacketReason>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PacketReason {
+    pub code: String,
+    pub arguments: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PacketPrecheckShown {
+    pub id: String,
+    pub display_name: String,
+    pub guideline_ids: Vec<String>,
+    /// `candidate`, `clear` or `not_run` (PK4).
+    pub result: String,
+    pub missing_fields: Vec<String>,
 }
 
 /// A proposal (PP1).
@@ -1921,6 +2028,13 @@ pub fn typescript() -> String {
         FindingState::decl(&cfg),
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),
+        ReviewMark::decl(&cfg),
+        PacketResult::decl(&cfg),
+        ReviewPacket::decl(&cfg),
+        PacketPassShown::decl(&cfg),
+        PacketPackageShown::decl(&cfg),
+        PacketReason::decl(&cfg),
+        PacketPrecheckShown::decl(&cfg),
         ReviewProposal::decl(&cfg),
         ProposalChange::decl(&cfg),
         ProposalStatus::decl(&cfg),

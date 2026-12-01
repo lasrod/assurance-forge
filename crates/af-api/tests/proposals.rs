@@ -276,6 +276,7 @@ fn pp11_the_recovery_copy_carries_proposals_current_as_they_were() {
         FoundRecovery::Found {
             findings: 1,
             proposals: 1,
+            marks: 0,
             ..
         }
     ));

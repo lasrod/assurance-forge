@@ -341,6 +341,35 @@ impl WasmCore {
         json(&self.core.remove_finding(id))
     }
 
+    /// The review packet of `node`, with the user's `intent` (PK1).
+    /// `PacketResult` as JSON.
+    pub fn packet(&self, node: &str, intent: Option<String>) -> Result<String, JsError> {
+        json(&self.core.packet(node, intent.as_deref()))
+    }
+
+    /// Marks `pass` of `node` as having found nothing (PK7). `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = markNothingFound)]
+    pub fn mark_nothing_found(
+        &mut self,
+        node: &str,
+        pass: Option<String>,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .mark_nothing_found(node, pass.as_deref(), by.as_deref(), at),
+        )
+    }
+
+    /// Removes the mark of `pass` of `node` (PK7). `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = removeMark)]
+    pub fn remove_mark(&mut self, node: &str, pass: Option<String>) -> Result<String, JsError> {
+        json(&self.core.remove_mark(node, pass.as_deref()))
+    }
+
     /// Starts a proposal and shows it (PP3). `EditResult` as JSON.
     #[wasm_bindgen(js_name = startProposal)]
     pub fn start_proposal(
