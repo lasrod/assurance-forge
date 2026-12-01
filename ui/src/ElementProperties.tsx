@@ -8,7 +8,8 @@
 // (EV10 of the evidence plan; W45, W46).
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewProposal, TextField } from './core/Core';
+import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
+import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
 import { refusalText } from './addMenu';
@@ -312,6 +313,10 @@ export interface GuidelinesShown {
   onShowProposal: (id: string) => void;
   /** A term or category's name, for a change in words. */
   termName: TermName;
+  /** The node's passes marked as having found nothing (milestone 4, step 3, PK7). */
+  marks: readonly ReviewMark[];
+  /** Open the node's review packet (PK6). */
+  onPacket: () => void;
 }
 
 /**
@@ -345,6 +350,16 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
               {t('sccgCount', { count: profile.guidelineIds.length })}
             </ReferenceLink>
           </p>
+          <ul className="af-element-passes" data-testid="element-review-passes" aria-label={t('packetPasses')}>
+            {(profile.passes.length > 0 ? profile.passes.map((pass) => ({ id: pass.id as string | null, name: pass.displayName as string | null })) : [{ id: null, name: null }]).map((pass) => {
+              const standing = passStanding(pass.id, guidelines.findings, guidelines.marks);
+              return (
+                <li key={pass.id ?? 'one'} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
+                  <span lang={pass.name ? 'en' : undefined}>{pass.name ?? t('packetOnePass')}</span>: {standingText(standing, t)}
+                </li>
+              );
+            })}
+          </ul>
           {guidelines.findings.length > 0 && (
             <div className="af-element-pass" data-testid="element-review-findings">
               <h4>{t('reviewFindingsCount', { count: guidelines.findings.length })}</h4>
@@ -410,11 +425,21 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
               <Button data-testid="element-review-propose" onClick={() => guidelines.onPropose?.()}>
                 {t('proposalPropose')}
               </Button>
+              <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                {t('packetOpen')}
+              </Button>
             </div>
           ) : (
-            <p className="datum-meta" data-testid="element-review-proposing">
-              {t('proposalFindingsWait')}
-            </p>
+            <>
+              <p className="datum-meta" data-testid="element-review-proposing">
+                {t('proposalFindingsWait')}
+              </p>
+              <div className="af-element-actions">
+                <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                  {t('packetOpen')}
+                </Button>
+              </div>
+            </>
           )}
         </>
       )}

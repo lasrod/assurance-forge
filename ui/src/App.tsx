@@ -3,7 +3,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, Problem, Removal, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, PacketResult, Problem, Removal, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
@@ -52,6 +52,7 @@ import { packageKind } from './i18n/packages';
 import { report } from './testHook';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
+import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { proposalWords, touching, type TermName } from './proposalWords';
@@ -225,6 +226,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('proposalRemovedStatus', { id: state.id }) };
     case 'proposalRemade':
       return { text: t('proposalRemadeStatus', { id: state.id }) };
+    case 'markSet':
+      return { text: t('markSetStatus', { node: state.node, pass: state.pass }) };
+    case 'markRemoved':
+      return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
+    case 'markTaken':
+      return { text: t('markTakenStatus', { node: state.node, pass: state.pass }) };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -307,15 +314,54 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     saveReviewer(name);
   };
   const named = reviewer.trim() === '' ? null : reviewer.trim();
+  // A pass of a profile in words: its name, or the whole profile (PK7).
+  const passName = (profile: string | null | undefined, pass: string | null) => {
+    if (pass === null) return t('packetOnePass');
+    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+    return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
+  };
   const fileFinding = async (ids: string[], problem: string, repair: string): Promise<string | null> => {
     if (!filing) return null;
     const fix = repair.trim() === '' ? null : repair;
     const editing = filing.edit;
+    // A finding filed in a pass marked as having found nothing takes the
+    // mark away (PK7): said in the status.
+    const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+    const passes = catalogue?.profiles.find((each) => each.id === filing.profile)?.passes ?? [];
+    const pass = passes.length === 0 ? null : (passes.find((each) => each.guidelineIds.includes(ids[0] ?? ''))?.id ?? null);
+    const marked = !editing && (review?.marks ?? []).some((mark) => mark.node.id === filing.node && mark.pass === pass);
     const result = await doc.changeReview((on) =>
       editing ? on.editFinding(editing, ids, problem, fix, Date.now()) : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
     );
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    if (marked) doc.say({ kind: 'markTaken', node: filing.name, pass: passName(filing.profile, pass) });
     setFiling(null);
+    return null;
+  };
+  // A node's review packet (PK6), and its passes marked as having found
+  // nothing (PK7).
+  const [packetFor, setPacketFor] = useState<PacketFor | null>(null);
+  useEffect(() => {
+    setPacketFor(null);
+  }, [opened]);
+  const openPacket = () => {
+    if (!selectedElement) return;
+    setPacketFor({
+      node: selectedElement.id,
+      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
+    });
+  };
+  const fetchPacket = useCallback(
+    (node: string, intent: string | null) =>
+      core ? core.packet(node, intent) : Promise.resolve<PacketResult>({ result: 'refused', code: 'AF-REVIEW-010', arguments: [] }),
+    [core],
+  );
+  const marking = async (node: string, name: string, pass: string | null, on: boolean): Promise<string | null> => {
+    // The dialog is modal: the node is the one selected.
+    const profile = selectedElement?.sccg?.profile;
+    const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
+    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
     return null;
   };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
@@ -1335,9 +1381,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // first, before the question about changes not saved. A proposal started
   // and unchanged is not counted: closed, it is dropped.
   const findingsHeld = review?.findings.length ?? 0;
+  const marksHeld = review?.marks.length ?? 0;
   const proposalsHeld =
     review?.proposals.filter((each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0)).length ?? 0;
-  const findingCount = findingsHeld + proposalsHeld;
+  const findingCount = findingsHeld + proposalsHeld + marksHeld;
   const findingsNow = useRef(findingCount);
   findingsNow.current = findingCount;
   const [losing, setLosing] = useState<(() => void) | null>(null);
@@ -1613,6 +1660,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         proposals: selectedElement ? touching(review?.proposals ?? [], review?.findings ?? [], selectedElement.id) : [],
                         onShowProposal: openProposalDetail,
                         termName,
+                        marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
+                        onPacket: openPacket,
                       }}
                       language={language}
                     />
@@ -1954,6 +2003,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <LosingDialog
             findings={findingsHeld}
             proposals={proposalsHeld}
+            marks={marksHeld}
             open={losing !== null}
             t={t}
             onCancel={() => setLosing(null)}
@@ -1998,6 +2048,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               const { relationship, ...ends } = asked.line;
               removeLineWith(relationship, ends, asked.removal, asked.named, followEdit);
             }}
+          />
+        )}
+        {hasFile && packetFor && (
+          <PacketDialog
+            key={packetFor.node}
+            packetFor={packetFor}
+            version={`${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}`}
+            t={t}
+            fetch={fetchPacket}
+            openFindings={(review?.findings ?? []).filter((finding) => finding.node.id === packetFor.node && finding.status.status === 'open')}
+            marks={(review?.marks ?? []).filter((mark) => mark.node.id === packetFor.node)}
+            canMark={!proposalOpen}
+            onMark={(pass) => marking(packetFor.node, packetFor.name, pass, true)}
+            onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
+            onClose={() => setPacketFor(null)}
           />
         )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (

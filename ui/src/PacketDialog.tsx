@@ -1,0 +1,377 @@
+// A node's review packet (milestone 4, step 3; docs/roadmap/milestone-4-packets.md,
+// PK6, PK7): what SCCG says a reviewer of the node is given, as the core
+// built it. Each pass with its question and what has been found in it, each
+// data package with its state and what it holds, the pre-checks, the user's
+// intent, and Copy as JSON, which copies the packet exactly as built. The
+// labels are translated; the packet's content is the case's and the
+// catalogue's, and is not.
+
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import type { PacketPackageShown, PacketResult, ReviewFinding, ReviewMark, ReviewPacket } from './core/Core';
+import { Button, Dialog } from './design';
+import type { MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What the dialog is opened for. */
+export interface PacketFor {
+  /** The node's SACM id. */
+  node: string;
+  /** The node as the interface names it, such as "Goal G3". */
+  name: string;
+}
+
+/** Where a pass of a node stands (PK7): its open findings, or its mark, or nothing yet. */
+export type PassStanding =
+  | { kind: 'findings'; count: number }
+  | { kind: 'nothingFound'; mark: ReviewMark }
+  | { kind: 'notReviewed' };
+
+/** Where the pass `pass` (null for a profile without passes) of a node stands. */
+export function passStanding(pass: string | null, openFindings: readonly ReviewFinding[], marks: readonly ReviewMark[]): PassStanding {
+  const count = openFindings.filter((finding) => finding.pass === pass).length;
+  if (count > 0) return { kind: 'findings', count };
+  const mark = marks.find((each) => each.pass === pass);
+  return mark ? { kind: 'nothingFound', mark } : { kind: 'notReviewed' };
+}
+
+/** A pass's standing in words. */
+export function standingText(standing: PassStanding, t: T): string {
+  switch (standing.kind) {
+    case 'findings':
+      return t('packetPassFindings', { count: standing.count });
+    case 'nothingFound':
+      return standing.mark.state.state === 'current' ? t('packetNothingFound') : t('packetNothingFoundStale');
+    case 'notReviewed':
+      return t('packetNotReviewed');
+  }
+}
+
+/** Why a package is not implemented, in words (PK5, PK2). */
+function reasonText(packageShown: PacketPackageShown, t: T): string {
+  const reason = packageShown.reason;
+  if (!reason) return '';
+  if (reason.code === 'AF-REVIEW-019') {
+    return packageShown.id === 'INHERITED_CONTEXT'
+      ? t('packetSeveralAncestors', { node: reason.arguments[1] ?? '', ids: reason.arguments.slice(2).join(', ') })
+      : t('packetSeveral', { ids: reason.arguments.slice(1).join(', ') });
+  }
+  return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(', ') }) : t('packetNoCarrier');
+}
+
+function stateText(state: string, t: T): string {
+  switch (state) {
+    case 'available':
+      return t('packetAvailable');
+    case 'empty':
+      return t('packetEmpty');
+    default:
+      return t('packetNotImplemented');
+  }
+}
+
+function resultText(result: string, t: T): string {
+  switch (result) {
+    case 'candidate':
+      return t('packetCandidate');
+    case 'clear':
+      return t('packetClear');
+    default:
+      return t('packetNotRun');
+  }
+}
+
+/** An element as a package lists it: its id, its kind, its text. */
+function isElement(value: unknown): value is { element_id: string; element_type: string | null; text: string } {
+  return typeof value === 'object' && value !== null && 'element_id' in value && 'text' in value;
+}
+
+/** A field's value, as the core gave it: texts, elements, terms, lists. */
+function Value({ value, t }: { value: unknown; t: T }): ReactNode {
+  if (value === null || value === undefined || value === '') return <span className="datum-meta">{t('packetNone')}</span>;
+  if (typeof value === 'boolean') return t(value ? 'packetYes' : 'packetNo');
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <span className="datum-meta">{t('packetNone')}</span>;
+    return (
+      <ul className="af-packet-list">
+        {value.map((item, index) => (
+          <li key={index}>
+            <Value value={item} t={t} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (isElement(value)) {
+    return (
+      <>
+        <span className="datum-mono">{value.element_id}</span>
+        {value.element_type && (
+          <span className="datum-meta" lang="en">
+            {' '}
+            {value.element_type}
+          </span>
+        )}{' '}
+        {value.text}
+      </>
+    );
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if ('term' in value) {
+      const term = value as { term: string; definition?: string | null };
+      return (
+        <>
+          <strong>{term.term}</strong>
+          {term.definition ? ` — ${term.definition}` : ''}
+        </>
+      );
+    }
+    return (
+      <span>
+        {entries.map(([key, inner], index) => (
+          <span key={key}>
+            {index > 0 && ' · '}
+            <span className="datum-mono">{key}</span>: {Array.isArray(inner) ? inner.join(', ') : String(inner ?? '')}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  return String(value);
+}
+
+export function PacketDialog({
+  packetFor,
+  version,
+  t,
+  fetch,
+  openFindings,
+  marks,
+  canMark,
+  onMark,
+  onUnmark,
+  onClose,
+}: {
+  /** The node whose packet is shown; null while the dialog is closed. */
+  packetFor: PacketFor | null;
+  /** Changes when the case or the review does: the packet is built again. */
+  version: string;
+  t: T;
+  fetch: (node: string, intent: string | null) => Promise<PacketResult>;
+  /** The node's open findings, with their passes. */
+  openFindings: readonly ReviewFinding[];
+  /** The node's marks. */
+  marks: readonly ReviewMark[];
+  /** Whether a pass can be marked: not while a proposal is open (PP8). */
+  canMark: boolean;
+  /** Mark a pass as having found nothing; answers why not, in words, or null. */
+  onMark: (pass: string | null) => Promise<string | null>;
+  onUnmark: (pass: string | null) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const [packet, setPacket] = useState<ReviewPacket | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [intent, setIntent] = useState('');
+  // The intent the packet shown was built with: applied when the field is left.
+  const [applied, setApplied] = useState('');
+  const [copied, setCopied] = useState<'copied' | 'failed' | null>(null);
+  const [why, setWhy] = useState<string | null>(null);
+  const intentId = useId();
+  const node = packetFor?.node ?? null;
+  useEffect(() => {
+    if (node === null) return;
+    let current = true;
+    void fetch(node, applied.trim() === '' ? null : applied).then((result) => {
+      if (!current) return;
+      if (result.result === 'packet') {
+        setPacket(result.packet);
+        setRefused(null);
+      } else {
+        setPacket(null);
+        setRefused(result.code);
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [node, applied, version, fetch]);
+  if (!packetFor) return null;
+  const copy = () => {
+    if (!packet || node === null) return;
+    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+    if (!clipboard) {
+      setCopied('failed');
+      return;
+    }
+    const write = (json: string) =>
+      clipboard.writeText(json).then(
+        () => setCopied('copied'),
+        () => setCopied('failed'),
+      );
+    // The intent as typed: the packet shown may be of the one before it.
+    if (intent === applied) {
+      void write(packet.json);
+      return;
+    }
+    setApplied(intent);
+    void fetch(node, intent.trim() === '' ? null : intent).then((result) => {
+      if (result.result === 'packet') void write(result.packet.json);
+      else setCopied('failed');
+    });
+  };
+  const act = (run: Promise<string | null>) => {
+    setWhy(null);
+    void run.then(setWhy);
+  };
+  return (
+    <Dialog
+      title={t('packetTitle', { node: packetFor.name })}
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      className="af-packet-dialog"
+      actions={(close) => (
+        <>
+          {copied && (
+            <span className="datum-meta" role="status" data-testid="packet-copied">
+              {t(copied === 'copied' ? 'packetCopied' : 'packetCopyFailed')}
+            </span>
+          )}
+          <Button onClick={copy} disabled={!packet} data-testid="packet-copy">
+            {t('packetCopy')}
+          </Button>
+          <Button variant="primary" onClick={close}>
+            {t('close')}
+          </Button>
+        </>
+      )}
+    >
+      <div className="af-packet" data-testid="packet-dialog">
+        {refused && (
+          <p className="af-finding-refusal" role="alert" data-testid="packet-refused">
+            {t('packetRefused')}
+          </p>
+        )}
+        {packet && (
+          <>
+            <p className="datum-meta" data-testid="packet-profile">
+              <span lang="en">{packet.profileName}</span> · <span lang="en">{packet.elementType}</span> · {t('sccgVersion', { version: packet.sccgVersion })}
+            </p>
+            <p className="datum-meta">{t('packetExplain')}</p>
+            <section>
+              <h4>{t('packetPasses')}</h4>
+              <ul className="af-packet-passes" data-testid="packet-passes">
+                {packet.passes.map((pass) => {
+                  const standing = passStanding(pass.id, openFindings, marks);
+                  return (
+                    <li key={pass.id ?? 'one'} data-testid="packet-pass" data-pass={pass.id ?? ''}>
+                      <div className="af-packet-pass-head">
+                        <strong lang={pass.displayName ? 'en' : undefined}>{pass.displayName ?? t('packetOnePass')}</strong>{' '}
+                        <span className="af-finding-tag" data-testid="packet-pass-standing">
+                          {standingText(standing, t)}
+                        </span>{' '}
+                        {standing.kind === 'nothingFound' ? (
+                          <Button variant="ghost" disabled={!canMark} onClick={() => act(onUnmark(pass.id))} data-testid="packet-unmark">
+                            {t('packetUnmark')}
+                          </Button>
+                        ) : (
+                          standing.kind === 'notReviewed' && (
+                            <Button variant="ghost" disabled={!canMark} onClick={() => act(onMark(pass.id))} data-testid="packet-mark">
+                              {t('packetMark')}
+                            </Button>
+                          )
+                        )}
+                      </div>
+                      {pass.question && (
+                        <p className="datum-meta" lang="en">
+                          {pass.question}
+                        </p>
+                      )}
+                      <p className="datum-meta datum-mono">{pass.guidelineIds.join(' ')}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+              {!canMark && <p className="datum-meta">{t('packetMarksWait')}</p>}
+              {why && (
+                <p className="af-finding-refusal" role="alert" data-testid="packet-refusal">
+                  {why}
+                </p>
+              )}
+            </section>
+            <section>
+              <h4>{t('packetPackages')}</h4>
+              <div className="af-packet-packages">
+                {packet.packages.map((shown) => (
+                  <div key={shown.id} className="af-packet-package" data-testid="packet-package" data-package={shown.id} data-state={shown.state}>
+                    <p className="af-packet-package-head">
+                      <strong lang="en">{shown.displayName}</strong> <span className="datum-mono datum-meta">{shown.id}</span>{' '}
+                      <span className="datum-meta">{t(shown.required ? 'packetRequired' : 'packetOptional')}</span>{' '}
+                      <span className="af-packet-state" data-state={shown.state} data-testid="packet-package-state">
+                        {stateText(shown.state, t)}
+                      </span>
+                    </p>
+                    {shown.data && shown.state === 'available' && (
+                      <dl className="af-packet-fields">
+                        {Object.entries(shown.data).map(([field, value]) => (
+                          <div key={field}>
+                            <dt className="datum-mono">{field}</dt>
+                            <dd>
+                              <Value value={value} t={t} />
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                    {shown.state === 'empty' && <p className="datum-meta">{t('packetEmptyText')}</p>}
+                    {shown.reason && (
+                      <p className="datum-meta" data-testid="packet-package-reason">
+                        {reasonText(shown, t)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+            {packet.prechecks.length > 0 && (
+              <section>
+                <h4>{t('packetPrechecks')}</h4>
+                <ul className="af-packet-list" data-testid="packet-prechecks">
+                  {packet.prechecks.map((precheck) => (
+                    <li key={precheck.id} data-testid="packet-precheck" data-result={precheck.result}>
+                      <span lang="en">{precheck.displayName}</span> <span className="datum-mono datum-meta">{precheck.guidelineIds.join(' ')}</span>{' '}
+                      <span className="af-packet-state" data-state={precheck.result}>
+                        {resultText(precheck.result, t)}
+                      </span>
+                      {precheck.missingFields.length > 0 && (
+                        <span className="datum-meta"> {t('packetMissing', { fields: precheck.missingFields.join(', ') })}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <div className="af-text-property" data-multiline="">
+              <label className="af-text-label" htmlFor={intentId}>
+                {t('packetIntent')}
+              </label>
+              <textarea
+                id={intentId}
+                className="datum-input af-text-input"
+                rows={2}
+                value={intent}
+                placeholder={t('packetIntentHint')}
+                onChange={(event) => setIntent(event.target.value)}
+                onBlur={() => setApplied(intent)}
+                data-testid="packet-intent"
+              />
+            </div>
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}

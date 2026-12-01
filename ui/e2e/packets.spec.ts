@@ -1,0 +1,190 @@
+// Review packets (milestone 4, step 3, G3; PK6, PK7, PK8): a node's packet
+// from Element Properties, each package with its state and what it holds,
+// several parents or strategies not implemented, the pre-checks, Copy as
+// JSON with the user's intent; a pass marked as having found nothing, taken
+// away by a finding filed in it, stale when the node changes; the closing
+// question and the recovery copy counting marks; and Japanese.
+
+import { expect, test, type Page } from '@playwright/test';
+import { copies } from './recovery-copies';
+
+const SAMPLE = 'review-packets.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const dialog = (page: Page) => page.getByTestId('packet-dialog');
+const pkg = (page: Page, id: string) => dialog(page).locator(`[data-package="${id}"]`);
+const pass = (page: Page, id: string) => page.locator(`[data-testid="element-review-pass"][data-pass="${id}"]`);
+const packetPass = (page: Page, id: string) => dialog(page).locator(`[data-testid="packet-pass"][data-pass="${id}"]`);
+
+async function opened(page: Page, query = '&lang=en') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+async function select(page: Page, name: RegExp, id: string) {
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+async function packetOf(page: Page, name: RegExp, id: string) {
+  await select(page, name, id);
+  await page.getByTestId('element-review-packet').click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page).getByTestId('packet-profile')).toBeVisible();
+}
+
+async function close(page: Page) {
+  await page.getByRole('dialog').getByRole('button', { name: /^(Close|閉じる)$/ }).click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+test('the top claim’s packet: its profile, passes, packages and pre-checks', async ({ page }) => {
+  await opened(page);
+  await packetOf(page, /^G1/, 'G1');
+  await expect(page.getByRole('dialog')).toContainText('Review packet of Goal G1');
+  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.11.0');
+  await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(4);
+  await expect(packetPass(page, 'wording')).toContainText('Not reviewed');
+  // The selected claim, as the case has it.
+  await expect(pkg(page, 'SELECTED_CLAIM')).toHaveAttribute('data-state', 'available');
+  await expect(pkg(page, 'SELECTED_CLAIM')).toContainText('The AEB function is acceptably safe within its ODD.');
+  // A top claim has no parent: empty, a fact about the case.
+  await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'empty');
+  await expect(pkg(page, 'PARENT')).toContainText('The case has nothing here.');
+  // Its Strategy, with the justification attached to it.
+  await expect(pkg(page, 'STRATEGY')).toContainText('S1');
+  await expect(pkg(page, 'STRATEGY')).toContainText('The safety plan requires an argument over hazards.');
+  // The terms its text uses, with their definitions.
+  await expect(pkg(page, 'PROJECT_GLOSSARY')).toContainText('AEB — Braking the vehicle applies by itself');
+  // No carrier in SACM for these.
+  await expect(pkg(page, 'EVIDENCE_BASIS')).toHaveAttribute('data-state', 'not_implemented');
+  await expect(pkg(page, 'EVIDENCE_BASIS').getByTestId('packet-package-reason')).toHaveText('The case has no place for this in SACM, so it is not sent.');
+  // The pre-checks, both clear.
+  await expect(dialog(page).getByTestId('packet-precheck')).toHaveCount(2);
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="clear"]')).toHaveCount(2);
+  await close(page);
+});
+
+test('several parents or strategies are not implemented, and a check that needs one is not run', async ({ page }) => {
+  await opened(page);
+  await packetOf(page, /^G4/, 'G4');
+  await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'not_implemented');
+  await expect(pkg(page, 'PARENT').getByTestId('packet-package-reason')).toHaveText(
+    'The case has several here (S2, S3); SCCG’s package holds one, so none is chosen.',
+  );
+  await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-reason')).toContainText('G4 has several parents (S2, S3)');
+  await close(page);
+  await packetOf(page, /^G3/, 'G3');
+  await expect(pkg(page, 'STRATEGY')).toHaveAttribute('data-state', 'not_implemented');
+  await expect(dialog(page).locator('[data-testid="packet-precheck"]').first()).toHaveAttribute('data-result', 'not_run');
+  await close(page);
+  // Evidence: what it cites, and a whole report as a candidate.
+  await packetOf(page, /^Sn1/, 'Sn1');
+  await expect(pkg(page, 'EVIDENCE_ITEM')).toContainText('reports/vr-04-rev-c.pdf');
+  await expect(pkg(page, 'EVIDENCE_ITEM')).toContainText('2026-05-02');
+  await close(page);
+  await packetOf(page, /^Sn2/, 'Sn2');
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="candidate"]')).toHaveCount(2);
+  await expect(dialog(page).getByTestId('packet-prechecks')).toContainText('Missing: owner, version, status, date, location');
+});
+
+test('Copy as JSON copies the packet as built, with what to look at', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Reading the clipboard back is Chromium’s alone.');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await opened(page);
+  await packetOf(page, /^G2/, 'G2');
+  await dialog(page).getByTestId('packet-intent').fill('Wet roads?');
+  await page.getByTestId('packet-copy').click();
+  await expect(page.getByTestId('packet-copied')).toHaveText('Copied.');
+  const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText())) as {
+    element: { element_id: string };
+    profile: { id: string };
+    data_packages: { id: string; state: string; data: Record<string, unknown> | null }[];
+  };
+  expect(copied.element.element_id).toBe('G2');
+  expect(copied.profile.id).toBe('claim_review');
+  const intent = copied.data_packages.find((each) => each.id === 'USER_REVIEW_INTENT');
+  expect(intent?.data?.review_intent).toBe('Wet roads?');
+  const children = copied.data_packages.find((each) => each.id === 'CHILDREN');
+  expect(children?.data?.relationship_types).toEqual(['SupportedBy', 'Challenges']);
+  // The dialog shows the intent once applied.
+  await expect(pkg(page, 'USER_REVIEW_INTENT')).toContainText('Wet roads?');
+});
+
+test('a pass marked as having found nothing; a finding filed in it takes the mark away', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G2/, 'G2');
+  await expect(pass(page, 'wording')).toHaveText('Wording: Not reviewed');
+  await page.getByTestId('element-review-packet').click();
+  await packetPass(page, 'wording').getByTestId('packet-mark').click();
+  await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('Nothing found');
+  await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2: nothing found.');
+  await close(page);
+  await expect(pass(page, 'wording')).toHaveText('Wording: Nothing found');
+  await expect(pass(page, 'structure')).toHaveText('Structure: Not reviewed');
+  // A finding in the wording pass: the mark goes, and the status says so.
+  await page.getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('Mitigated how far?');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByTestId('status')).toHaveText('Finding filed: Wording of Goal G2 is no longer marked as having found nothing.');
+  await expect(pass(page, 'wording')).toHaveText('Wording: 1 open findings');
+  // While it is open, the pass cannot be marked.
+  await page.getByTestId('element-review-packet').click();
+  await expect(packetPass(page, 'wording').getByTestId('packet-mark')).toHaveCount(0);
+  // Another pass is marked, then the mark removed.
+  await packetPass(page, 'structure').getByTestId('packet-mark').click();
+  await expect(packetPass(page, 'structure').getByTestId('packet-pass-standing')).toHaveText('Nothing found');
+  await packetPass(page, 'structure').getByTestId('packet-unmark').click();
+  await expect(packetPass(page, 'structure').getByTestId('packet-pass-standing')).toHaveText('Not reviewed');
+  await expect(page.getByTestId('status')).toHaveText('Structure of Goal G2 is no longer marked.');
+});
+
+test('a mark is stale when its node changes; a profile without passes is marked whole', async ({ page }) => {
+  await opened(page);
+  await packetOf(page, /^Sn1/, 'Sn1');
+  await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(1);
+  await expect(dialog(page).getByTestId('packet-pass')).toContainText('The whole profile');
+  await dialog(page).getByTestId('packet-mark').click();
+  await close(page);
+  await expect(page.getByTestId('element-review-pass')).toHaveText('The whole profile: Nothing found');
+  await page.getByTestId('element-statement').fill('Validation report VR-04, section 6.4.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect(page.getByTestId('element-review-pass')).toHaveText('The whole profile: Nothing found (node changed since)');
+});
+
+test('the closing question and the recovery copy count marks', async ({ page, context }) => {
+  await opened(page);
+  await packetOf(page, /^G1/, 'G1');
+  await packetPass(page, 'wording').getByTestId('packet-mark').click();
+  await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('Nothing found');
+  await close(page);
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
+  const asking = page.getByRole('alertdialog');
+  await expect(asking).toContainText('This review has 1 passes marked as having found nothing, which are not saved with the case.');
+  await asking.getByRole('button', { name: 'Cancel' }).click();
+  // A crash instead: the copy offers the mark back.
+  await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+  await page.close({ runBeforeUnload: false });
+  const again = await context.newPage();
+  await opened(again);
+  await expect(again.getByTestId('recovery-marks')).toHaveText('It also holds 1 passes marked as having found nothing.');
+  await again.getByTestId('recovery-restore').click();
+  await select(again, /^G1/, 'G1');
+  await expect(pass(again, 'wording')).toHaveText('Wording: Nothing found');
+});
+
+test('in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await packetOf(page, /^G4/, 'G4');
+  await expect(page.getByRole('dialog')).toContainText('ゴール G4 のレビューパケット');
+  await expect(pkg(page, 'SELECTED_CLAIM')).toContainText('各センサーは 80 m 以内の停止車両を検知する。');
+  await expect(pkg(page, 'PARENT').getByTestId('packet-package-state')).toHaveText('未実装');
+  await expect(pkg(page, 'PARENT').getByTestId('packet-package-reason')).toContainText('ケースには複数あります（S2, S3）');
+  await packetPass(page, 'wording').getByTestId('packet-mark').click();
+  await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('指摘なし');
+  await close(page);
+  await expect(pass(page, 'wording')).toHaveText('Wording: 指摘なし');
+});

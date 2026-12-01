@@ -29,6 +29,7 @@ import type {
   Glossary,
   GlossaryUses,
   Guidelines,
+  PacketResult,
   Proposing,
   Review,
   ReviewResult,
@@ -175,6 +176,16 @@ export interface Core {
   confirmFinding(id: string): Promise<ReviewResult>;
   /** Removes the finding `id`, one filed by mistake. */
   removeFinding(id: string): Promise<ReviewResult>;
+  /**
+   * The review packet of the node `node` (milestone 4, step 3, PK1): what
+   * SCCG says a reviewer of it is given, with the user's `intent`, as shown
+   * and as JSON.
+   */
+  packet(node: string, intent: string | null): Promise<PacketResult>;
+  /** Marks the pass `pass` of `node` (null for a profile without passes) as having found nothing (PK7). */
+  markNothingFound(node: string, pass: string | null, by: string | null, at: number): Promise<ReviewResult>;
+  /** Removes that mark. */
+  removeMark(node: string, pass: string | null): Promise<ReviewResult>;
   /**
    * Starts a proposal (milestone 4, step 2), answering the finding `answers`
    * if given, and shows it: every view is then of the case as it leaves it,

@@ -14,6 +14,8 @@ export interface OfferedRecovery {
   findings: number;
   /** And proposals (PP11). */
   proposals: number;
+  /** And passes marked as having found nothing (PK8). */
+  marks: number;
 }
 
 /**
@@ -62,6 +64,9 @@ export function RecoveryDialog({
       <p>{t('recoveryIntro', { name, time })}</p>
       {offered && !offered.baseMatches && (
         <p data-testid="recovery-base-changed">{t(asksWhere ? 'recoveryBaseChanged' : 'recoveryBaseChangedWeb')}</p>
+      )}
+      {offered && offered.marks > 0 && (
+        <p data-testid="recovery-marks">{t('recoveryMarks', { count: offered.marks })}</p>
       )}
       {offered && (offered.findings > 0 || offered.proposals > 0) && (
         <p data-testid="recovery-findings">

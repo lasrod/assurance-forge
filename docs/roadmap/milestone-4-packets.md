@@ -163,7 +163,7 @@ has no carrier is left out, which the availability rule allows.
 
 ## The goals
 
-- [ ] **G1.** `af-sccg` and `af-review` (PK1 to PK5, PK7, PK9):
+- [x] **G1.** `af-sccg` and `af-review` (PK1 to PK5, PK7, PK9):
   - the catalogue's packages whole;
   - the packet of each role's node on the samples, every field held to the
     catalogue's names and every state to the rule, PK5's three cases each
@@ -171,10 +171,10 @@ has no carrier is left out, which the availability rule allows.
   - the marks and their checks, and the checks of a finding filed from a
     packet, each code made to fire and made not to;
   - the mapping record's rows.
-- [ ] **G2.** The core and the shells (PK6 to PK8): `packet`, the marks in
+- [x] **G2.** The core and the shells (PK6 to PK8): `packet`, the marks in
   the review and their calls, the envelope's version 4 read and written, the
   wasm and desktop calls, the bindings.
-- [ ] **G3.** The interface (PK6, PK7):
+- [x] **G3.** The interface (PK6, PK7):
   - Review packet… and its dialog;
   - Copy as JSON;
   - What to look at;
