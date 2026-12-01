@@ -17,6 +17,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 export function LosingDialog({
   findings,
   proposals,
+  marks,
   open,
   t,
   onCancel,
@@ -25,6 +26,8 @@ export function LosingDialog({
   findings: number;
   /** And its proposals (PP11). */
   proposals: number;
+  /** And its passes marked as having found nothing (PK7). */
+  marks: number;
   open: boolean;
   t: T;
   onCancel: () => void;
@@ -48,7 +51,12 @@ export function LosingDialog({
       )}
     >
       <p data-testid="losing-text">
-        {proposals === 0 ? t('losingText', { count: findings }) : t('losingTextProposals', { findings, proposals })}
+        {findings === 0 && proposals === 0
+          ? t('losingTextMarks', { count: marks })
+          : proposals === 0
+            ? t('losingText', { count: findings })
+            : t('losingTextProposals', { findings, proposals })}
+        {(findings > 0 || proposals > 0) && marks > 0 && ` ${t('losingAlsoMarks', { count: marks })}`}
       </p>
     </Dialog>
   );

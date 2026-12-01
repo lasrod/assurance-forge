@@ -105,6 +105,7 @@ fn a_copy_of_every_sample_edited_restores_to_the_document_copied() {
                 base_matches: true,
                 findings: 0,
                 proposals: 0,
+                marks: 0,
             },
             "{name}"
         );

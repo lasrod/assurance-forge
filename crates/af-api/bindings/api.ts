@@ -938,7 +938,11 @@ findings: number,
 /**
  * How many review proposals it carries (PP11).
  */
-proposals: number, } | { "result": "unreadable", code: string, };
+proposals: number, 
+/**
+ * How many passes it carries as having found nothing (PK8).
+ */
+marks: number, } | { "result": "unreadable", code: string, };
 
 export type KeepResult = { "result": "kept" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
 
@@ -1019,7 +1023,12 @@ findings: Array<ReviewFinding>, proposals: Array<ReviewProposal>,
 /**
  * The proposal open, if one is (PP8).
  */
-open: string | null, };
+open: string | null, 
+/**
+ * The passes marked as having found nothing (PK7), each with its state
+ * against the case as shown.
+ */
+marks: Array<ReviewMark>, };
 
 export type ReviewFinding = { 
 /**
@@ -1071,7 +1080,77 @@ export type FindingState = { "state": "current" } | { "state": "stale", changes:
 
 export type FindingChange = { "change": "role" } | { "change": "identifier" } | { "change": "statement" } | { "change": "guideline", id: string, replacedBy: Array<string>, } | { "change": "profile", id: string, } | { "change": "pass" };
 
-export type ReviewResult = { "result": "done", revision: number, finding: string | null, } | { "result": "refused", code: string, arguments: Array<string>, };
+export type ReviewResult = { "result": "done", revision: number, finding: string | null, 
+/**
+ * The marks of passes that found nothing this change took away
+ * (PK7): a finding filed, edited, reopened or confirmed in a marked
+ * pass, or a mark removed.
+ */
+unmarked: Array<Unmarked>, } | { "result": "refused", code: string, arguments: Array<string>, };
+
+export type ReviewMark = { node: ProblemElement, 
+/**
+ * The pass; null where the node's profile has no passes.
+ */
+pass: string | null, by: string | null, at: number, sccgVersion: string, 
+/**
+ * Stale when its node has changed since it was marked, as a finding is.
+ */
+state: FindingState, };
+
+export type Unmarked = { 
+/**
+ * The node's SACM id.
+ */
+node: string, 
+/**
+ * The pass; null where the profile has no passes.
+ */
+pass: string | null, };
+
+export type PacketResult = { "result": "packet", revision: number, packet: ReviewPacket, } | { "result": "refused", code: string, arguments: Array<string>, };
+
+export type ReviewPacket = { node: ProblemElement, 
+/**
+ * The SCCG element role and its GSN element name.
+ */
+role: string, elementType: string, profile: string, profileName: string, sccgVersion: string, passes: Array<PacketPassShown>, packages: Array<PacketPackageShown>, prechecks: Array<PacketPrecheckShown>, 
+/**
+ * The packet, as JSON.
+ */
+json: string, };
+
+export type PacketPassShown = { 
+/**
+ * Null for a profile without passes.
+ */
+id: string | null, displayName: string | null, question: string | null, guidelineIds: Array<string>, };
+
+export type PacketPackageShown = { id: string, 
+/**
+ * The catalogue's name for it.
+ */
+displayName: string, required: boolean, 
+/**
+ * `available`, `empty` or `not_implemented` (PK3).
+ */
+state: string, 
+/**
+ * Its fields, under the catalogue's names; null when not implemented.
+ */
+data: Record<string, unknown> | null, 
+/**
+ * Why it is not implemented: an `AF-REVIEW-*` code and what it names.
+ */
+reason: PacketReason | null, };
+
+export type PacketReason = { code: string, arguments: Array<string>, };
+
+export type PacketPrecheckShown = { id: string, displayName: string, guidelineIds: Array<string>, 
+/**
+ * `candidate`, `clear` or `not_run` (PK4).
+ */
+result: string, missingFields: Array<string>, };
 
 export type ReviewProposal = { 
 /**

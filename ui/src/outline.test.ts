@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
-import { ancestors, nest, outlineLabel, outlineTree, packageTree } from './outline';
+import { ancestors, nest, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -59,6 +59,20 @@ describe('outlineTree', () => {
     const [same] = outlineTree([row('g1', 1, { name: 'G1' })]).nodes;
     expect(same).toMatchObject({ label: { props: { children: '' } }, textValue: 'G1' });
     expect(same?.meta).toMatchObject({ props: { children: 'G1' } });
+    // With a statement, the statement is the row's text, as the diagram draws it.
+    const [stated] = outlineTree([row('g1', 1, { name: 'G1', statement: 'The system is safe' })]).nodes;
+    expect(stated).toMatchObject({ label: { props: { children: 'The system is safe' } }, textValue: 'G1 The system is safe' });
+    expect(stated?.meta).toMatchObject({ props: { children: 'G1' } });
+  });
+});
+
+describe('saidBeside', () => {
+  it('passes over a name that is the identifier again, or blank, to the statement', () => {
+    expect(saidBeside('G1', 'Top', 'The system is safe')).toBe('Top');
+    expect(saidBeside('G1', 'G1', 'The system is safe')).toBe('The system is safe');
+    expect(saidBeside('G1', ' G1 ', 'The system is safe')).toBe('The system is safe');
+    expect(saidBeside('G1', '  ', 'The system is safe')).toBe('The system is safe');
+    expect(saidBeside('G1', 'G1', null)).toBe('');
   });
 });
 

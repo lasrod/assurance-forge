@@ -1,0 +1,991 @@
+//! Review packets (milestone 4, step 3, G1): a node's packet built from the
+//! catalogue and the case (PK1), every package under the catalogue's field
+//! names in the state its rule gives (PK2, PK3), the pre-checks for the node
+//! (PK4), several parents or strategies not implemented (PK5), the marks of
+//! a pass that found nothing (PK7), and the checks of a finding filed from a
+//! packet (PK9). The case is `testdata/sacm/review-packets.sacm.xmi`.
+
+use af_gsn::commands::TextField;
+use af_gsn::view::{View, view};
+use af_review::{
+    Availability, Case, Change, Content, Packet, PacketPackage, PrecheckOutcome, Refusal, Review,
+    Sources, State, check_from_packet, packet,
+};
+use af_sccg::{Catalogue, built_in};
+use af_session::Session;
+use af_terms::glossary;
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+use serde_json::{Value, json};
+
+const SAMPLE: &str = include_str!("../../../testdata/sacm/review-packets.sacm.xmi");
+
+fn parse(text: &str) -> Document {
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn catalogue() -> &'static Catalogue {
+    built_in().unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+struct Held {
+    document: Document,
+    view: View,
+    language: &'static str,
+}
+
+impl Held {
+    fn new(document: Document, language: &'static str) -> Self {
+        let view = view(&document, language);
+        Self {
+            document,
+            view,
+            language,
+        }
+    }
+
+    fn sample() -> Self {
+        Self::new(parse(SAMPLE), "en")
+    }
+
+    fn case(&self) -> Case<'_> {
+        Case {
+            document: &self.document,
+            view: &self.view,
+            catalogue: catalogue(),
+        }
+    }
+
+    fn packet(&self, review: &Review, node: &str, intent: Option<&str>) -> Result<Packet, Refusal> {
+        let terms = glossary(&self.document, self.language);
+        packet(
+            self.case(),
+            Sources {
+                glossary: &terms,
+                review,
+            },
+            node,
+            intent,
+        )
+    }
+
+    fn built(&self, node: &str) -> Packet {
+        self.packet(&Review::new(), node, None)
+            .unwrap_or_else(|refusal| panic!("no packet of {node}: {refusal:?}"))
+    }
+}
+
+fn package<'a>(packet: &'a Packet, id: &str) -> &'a PacketPackage {
+    packet
+        .data_packages
+        .iter()
+        .find(|package| package.id == id)
+        .unwrap_or_else(|| panic!("{} has no {id}", packet.element.element_id))
+}
+
+fn field<'a>(packet: &'a Packet, id: &str, name: &str) -> &'a Value {
+    package(packet, id)
+        .data
+        .as_ref()
+        .and_then(|data| data.get(name))
+        .unwrap_or_else(|| panic!("{id} has no {name}"))
+}
+
+/// The element ids of a list field.
+fn ids(value: &Value) -> Vec<&str> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item["element_id"].as_str())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn state(packet: &Packet, id: &str) -> Availability {
+    package(packet, id).state
+}
+
+fn reason(packet: &Packet, id: &str) -> (&'static str, Vec<String>) {
+    let reason = package(packet, id)
+        .reason
+        .clone()
+        .unwrap_or_else(|| panic!("{id} has no reason"));
+    (reason.code, reason.arguments)
+}
+
+/// Every node of the sample that has a profile.
+const NODES: [&str; 18] = [
+    "G1", "C1", "A1", "S1", "J1", "G2", "CG1", "C2", "Sn1", "G3", "S2", "S3", "G4", "Sn2", "G5",
+    "G6", "Sn3", "G7",
+];
+
+#[test]
+fn pk1_the_packet_holds_the_profile_passes_and_guidelines_as_published() {
+    let held = Held::sample();
+    let catalogue = catalogue();
+    let g1 = held.built("G1");
+    assert_eq!(g1.sccg_version, catalogue.sccg_version);
+    assert_eq!(g1.schema_version, catalogue.schema_version);
+    assert_eq!(
+        (
+            g1.element.element_id.as_str(),
+            g1.element.identifier.as_str(),
+            g1.element.element_role.as_str(),
+            g1.element.element_type.as_str()
+        ),
+        ("G1", "G1", "claim", "GSN Goal")
+    );
+    assert_eq!(g1.profile.id, "claim_review");
+    assert_eq!(g1.when_unavailable, catalogue.when_unavailable);
+    assert_eq!(g1.review_pass_merge, catalogue.review_pass_merge);
+    assert_eq!(g1.availability_states, catalogue.availability_states);
+    // Four passes, each instruction with its question in it.
+    let passes: Vec<&str> = g1
+        .passes
+        .iter()
+        .filter_map(|pass| pass.id.as_deref())
+        .collect();
+    assert_eq!(passes, ["wording", "structure", "sufficiency", "reasoning"]);
+    for pass in &g1.passes {
+        let (Some(instruction), Some(question)) = (&pass.instruction, &pass.question) else {
+            panic!("{pass:?} has no instruction");
+        };
+        assert!(instruction.contains(question.as_str()) && !instruction.contains("{question}"));
+    }
+    // Each guideline whole, in the profile's order, distinguish_from too.
+    let profile = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("no claim_review"));
+    let sent: Vec<&str> = g1
+        .guidelines
+        .iter()
+        .map(|guideline| guideline.id.as_str())
+        .collect();
+    assert_eq!(sent, profile.guideline_ids);
+    let cl4 = g1
+        .guidelines
+        .iter()
+        .find(|guideline| guideline.id == "CL.4")
+        .unwrap_or_else(|| panic!("no CL.4"));
+    assert_eq!(Some(cl4), catalogue.guideline("CL.4"));
+    assert!(!cl4.distinguish_from.is_empty());
+    // A profile without passes is one pass with no instruction.
+    let sn1 = held.built("Sn1");
+    assert_eq!(sn1.profile.id, "evidence_review");
+    assert_eq!(sn1.passes.len(), 1);
+    assert_eq!(
+        (
+            sn1.passes[0].id.as_ref(),
+            sn1.passes[0].instruction.as_ref()
+        ),
+        (None, None)
+    );
+    assert_eq!(sn1.passes[0].guideline_ids.len(), sn1.guidelines.len());
+}
+
+#[test]
+fn pk1_a_packet_is_the_same_each_time_and_its_json_is_snake_case() {
+    let held = Held::sample();
+    for node in NODES {
+        assert_eq!(held.built(node), held.built(node), "{node}");
+    }
+    let json = serde_json::to_value(held.built("G1")).unwrap_or_else(|error| panic!("{error}"));
+    for key in [
+        "sccg_version",
+        "schema_version",
+        "element",
+        "profile",
+        "when_unavailable",
+        "availability_states",
+        "review_pass_merge",
+        "passes",
+        "guidelines",
+        "data_packages",
+        "prechecks",
+    ] {
+        assert!(json.get(key).is_some(), "no {key}");
+    }
+    assert_eq!(json["data_packages"][0]["state"], json!("available"));
+}
+
+#[test]
+fn pk2_every_field_sent_is_one_the_catalogue_publishes_and_every_required_one_is_there() {
+    let held = Held::sample();
+    let catalogue = catalogue();
+    for node in NODES {
+        let built = held.built(node);
+        let profile = catalogue
+            .review_profiles
+            .iter()
+            .find(|profile| profile.id == built.profile.id)
+            .unwrap_or_else(|| panic!("no profile"));
+        // Every package the profile names, in its order, required first.
+        let expected: Vec<&str> = profile
+            .required_data
+            .iter()
+            .chain(&profile.optional_data)
+            .map(String::as_str)
+            .collect();
+        let sent: Vec<&str> = built
+            .data_packages
+            .iter()
+            .map(|each| each.id.as_str())
+            .collect();
+        assert_eq!(sent, expected, "{node}");
+        for each in &built.data_packages {
+            assert_eq!(
+                each.required,
+                profile.required_data.contains(&each.id),
+                "{node} {}",
+                each.id
+            );
+            let definition = catalogue
+                .data_package(&each.id)
+                .unwrap_or_else(|| panic!("no package {}", each.id));
+            match (&each.data, each.state) {
+                (Some(data), Availability::Available | Availability::Empty) => {
+                    for name in data.keys() {
+                        assert!(
+                            definition.has_field(name),
+                            "{node} {}: {name} is not published",
+                            each.id
+                        );
+                    }
+                    for name in &definition.required_fields {
+                        assert!(data.contains_key(name), "{node} {}: no {name}", each.id);
+                    }
+                    assert!(each.reason.is_none());
+                }
+                (None, Availability::NotImplemented) => assert!(each.reason.is_some()),
+                other => panic!("{node} {}: {other:?}", each.id),
+            }
+        }
+    }
+}
+
+#[test]
+fn pk2_the_carriers_of_the_top_claim() {
+    let held = Held::sample();
+    let g1 = held.built("G1");
+    // The selected element, with its undeveloped mark.
+    assert_eq!(field(&g1, "SELECTED_CLAIM", "element_type"), "GSN Goal");
+    assert_eq!(
+        field(&g1, "SELECTED_CLAIM", "text"),
+        "The AEB function is acceptably safe within its ODD."
+    );
+    assert_eq!(field(&g1, "SELECTED_CLAIM", "undeveloped"), false);
+    // A top claim has no parent: a fact about the case, so empty.
+    assert_eq!(state(&g1, "PARENT"), Availability::Empty);
+    // Its Strategy, with the justification attached to it.
+    assert_eq!(state(&g1, "STRATEGY"), Availability::Available);
+    assert_eq!(field(&g1, "STRATEGY", "element_id"), "S1");
+    assert_eq!(field(&g1, "STRATEGY", "element_type"), "GSN Strategy");
+    assert_eq!(ids(field(&g1, "STRATEGY", "strategy_context")), ["J1"]);
+    assert_eq!(ids(field(&g1, "CHILDREN", "child_elements")), ["S1"]);
+    assert_eq!(
+        ids(field(&g1, "DIRECT_CONTEXT", "context_elements")),
+        ["C1"]
+    );
+    assert_eq!(ids(field(&g1, "DIRECT_CONTEXT", "assumptions")), ["A1"]);
+    assert_eq!(
+        field(&g1, "DIRECT_CONTEXT", "assumptions")[0]["element_type"],
+        "GSN Assumption"
+    );
+    assert_eq!(state(&g1, "INHERITED_CONTEXT"), Availability::Empty);
+    // The way down to every piece of evidence, in the argument's order.
+    assert_eq!(
+        ids(field(&g1, "EVIDENCE_PATH", "path_elements")),
+        ["S1", "G2", "G3", "S2", "G4", "S3", "G6"]
+    );
+    assert_eq!(
+        ids(field(&g1, "EVIDENCE_PATH", "evidence_items")),
+        ["Sn1", "Sn2", "Sn3"]
+    );
+    // A claim's own evidence item is not its package; no carrier for the
+    // basis or the standards.
+    assert_eq!(
+        reason(&g1, "EVIDENCE_ITEM"),
+        ("AF-REVIEW-020", vec!["EVIDENCE_ITEM".to_owned()])
+    );
+    assert_eq!(reason(&g1, "EVIDENCE_BASIS").0, "AF-REVIEW-020");
+    assert_eq!(reason(&g1, "STANDARD_LINKS").0, "AF-REVIEW-020");
+    // The terms its texts use, with their definitions.
+    assert_eq!(
+        field(&g1, "PROJECT_GLOSSARY", "terms"),
+        &json!([
+            {"term": "AEB", "definition": "Braking the vehicle applies by itself to avoid or reduce a collision."},
+            {"term": "ODD", "definition": "The conditions under which the function is designed to operate."}
+        ])
+    );
+    // No review yet: the history is empty, and so is the intent.
+    assert_eq!(state(&g1, "CHANGE_HISTORY"), Availability::Empty);
+}
+
+#[test]
+fn pk2_challenges_are_below_a_claim_and_ancestors_give_their_context() {
+    let held = Held::sample();
+    let g2 = held.built("G2");
+    assert_eq!(
+        ids(field(&g2, "CHILDREN", "child_elements")),
+        ["Sn1", "CG1"]
+    );
+    assert_eq!(
+        field(&g2, "CHILDREN", "relationship_types"),
+        &json!(["SupportedBy", "Challenges"])
+    );
+    // Its parent is the Strategy it is under, by support.
+    assert_eq!(field(&g2, "PARENT", "element_id"), "S1");
+    assert_eq!(field(&g2, "PARENT", "relationship_type"), "SupportedBy");
+    // G1's context and assumption, through S1, which has none of its own
+    // (a justification is not inherited).
+    assert_eq!(
+        ids(field(&g2, "INHERITED_CONTEXT", "ancestor_context")),
+        ["C1"]
+    );
+    assert_eq!(
+        ids(field(&g2, "INHERITED_CONTEXT", "ancestor_assumptions")),
+        ["A1"]
+    );
+    // The context it shares with G3 is its own.
+    assert_eq!(
+        ids(field(&g2, "DIRECT_CONTEXT", "context_elements")),
+        ["C2"]
+    );
+    // The counter goal hangs from what it challenges.
+    let cg1 = held.built("CG1");
+    assert_eq!(cg1.profile.id, "challenge_review");
+    assert_eq!(cg1.element.element_type, "GSN Counter Claim");
+    assert_eq!(field(&cg1, "PARENT", "element_id"), "G2");
+    assert_eq!(field(&cg1, "PARENT", "relationship_type"), "Challenges");
+    // A justification hangs from its Strategy, which is its STRATEGY.
+    let j1 = held.built("J1");
+    assert_eq!(field(&j1, "PARENT", "element_id"), "S1");
+    assert_eq!(field(&j1, "PARENT", "relationship_type"), "InContextOf");
+    assert_eq!(field(&j1, "STRATEGY", "element_id"), "S1");
+}
+
+#[test]
+fn pk2_evidence_gives_its_location_version_and_date() {
+    let held = Held::sample();
+    let sn1 = held.built("Sn1");
+    assert_eq!(state(&sn1, "EVIDENCE_ITEM"), Availability::Available);
+    assert_eq!(field(&sn1, "EVIDENCE_ITEM", "element_id"), "Sn1");
+    assert_eq!(field(&sn1, "EVIDENCE_ITEM", "element_type"), "GSN Solution");
+    assert_eq!(
+        field(&sn1, "EVIDENCE_ITEM", "location"),
+        "reports/vr-04-rev-c.pdf"
+    );
+    assert_eq!(field(&sn1, "EVIDENCE_ITEM", "version"), "C");
+    assert_eq!(field(&sn1, "EVIDENCE_ITEM", "date"), "2026-05-02");
+    // No carrier for these: left out, as an optional field may be.
+    let data = package(&sn1, "EVIDENCE_ITEM")
+        .data
+        .as_ref()
+        .unwrap_or_else(|| panic!("no data"));
+    for absent in ["artifact_type", "owner", "status", "cited_section"] {
+        assert!(!data.contains_key(absent), "{absent}");
+    }
+    // Evidence citing a whole report gives what it has: no location.
+    let sn2 = held.built("Sn2");
+    let data = package(&sn2, "EVIDENCE_ITEM")
+        .data
+        .as_ref()
+        .unwrap_or_else(|| panic!("no data"));
+    assert!(!data.contains_key("location") && !data.contains_key("version"));
+}
+
+#[test]
+fn pk5_several_parents_or_strategies_are_not_implemented_and_none_is_chosen() {
+    let held = Held::sample();
+    // G4 is under S2 and S3.
+    let g4 = held.built("G4");
+    assert_eq!(
+        reason(&g4, "PARENT"),
+        (
+            "AF-REVIEW-019",
+            vec!["PARENT".to_owned(), "S2".to_owned(), "S3".to_owned()]
+        )
+    );
+    assert_eq!(
+        state(&g4, "INHERITED_CONTEXT"),
+        Availability::NotImplemented
+    );
+    assert_eq!(reason(&g4, "INHERITED_CONTEXT").0, "AF-REVIEW-019");
+    // G3 is developed through both.
+    let g3 = held.built("G3");
+    assert_eq!(
+        reason(&g3, "STRATEGY"),
+        (
+            "AF-REVIEW-019",
+            vec!["STRATEGY".to_owned(), "S2".to_owned(), "S3".to_owned()]
+        )
+    );
+    // But its own parent and ancestors are one chain.
+    assert_eq!(field(&g3, "PARENT", "element_id"), "S1");
+    // C2 is the context of G2 and G3.
+    let c2 = held.built("C2");
+    assert_eq!(
+        reason(&c2, "PARENT"),
+        (
+            "AF-REVIEW-019",
+            vec!["PARENT".to_owned(), "G2".to_owned(), "G3".to_owned()]
+        )
+    );
+    // G6, below only S3, has one parent, and its ancestors are one chain
+    // through G3 to G1.
+    let g6 = held.built("G6");
+    assert_eq!(field(&g6, "PARENT", "element_id"), "S3");
+    assert_eq!(
+        ids(field(&g6, "INHERITED_CONTEXT", "ancestor_context")),
+        ["C2", "C1"]
+    );
+}
+
+#[test]
+fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
+    let held = Held::sample();
+    let results = |node: &str| -> Vec<(String, PrecheckOutcome)> {
+        held.built(node)
+            .prechecks
+            .iter()
+            .map(|result| (result.precheck_id.clone(), result.result))
+            .collect()
+    };
+    let o = |id: &str, outcome| (id.to_owned(), outcome);
+    use PrecheckOutcome::{Candidate, Clear};
+    // A claim gets the claim checks; G7 is supported directly by a
+    // sub-claim and reaches no evidence.
+    assert_eq!(
+        results("G7"),
+        [
+            o("check-explicit-strategy", Candidate),
+            o("check-evidence-trace", Candidate)
+        ]
+    );
+    assert_eq!(
+        results("G1"),
+        [
+            o("check-explicit-strategy", Clear),
+            o("check-evidence-trace", Clear)
+        ]
+    );
+    // Evidence gets the evidence checks: a whole report with nothing
+    // controlled; a live wiki page.
+    assert_eq!(
+        results("Sn2"),
+        [
+            o("check-evidence-citation-precision", Candidate),
+            o("check-evidence-control-attributes", Candidate),
+            o("check-evidence-state-fixed", Clear),
+        ]
+    );
+    assert_eq!(
+        results("Sn3")[2],
+        o("check-evidence-state-fixed", Candidate)
+    );
+    assert!(results("Sn1").iter().all(|(_, outcome)| *outcome == Clear));
+    let sn2 = held.built("Sn2");
+    let control = &sn2.prechecks[1];
+    assert_eq!(
+        control.missing_fields,
+        ["owner", "version", "status", "date", "location"]
+    );
+    let catalogue = catalogue();
+    let published = catalogue
+        .prechecks
+        .iter()
+        .find(|each| each.id == control.precheck_id)
+        .unwrap_or_else(|| panic!("no precheck"));
+    assert_eq!(control.interpretation, published.interpretation);
+    // A Strategy gets none.
+    assert!(results("S1").is_empty());
+}
+
+#[test]
+fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    review
+        .file(
+            held.case(),
+            "G2",
+            Content {
+                guidelines: vec!["CL.1".to_owned()],
+                problem: "Mitigated how far?".to_owned(),
+                repair: None,
+            },
+            Some("Ada"),
+            1.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let built = held
+        .packet(&review, "G2", Some("  Look at the wording.  "))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        field(&built, "USER_REVIEW_INTENT", "review_intent"),
+        "Look at the wording."
+    );
+    assert_eq!(state(&built, "CHANGE_HISTORY"), Availability::Available);
+    let prior = field(&built, "CHANGE_HISTORY", "prior_findings");
+    assert_eq!(prior[0]["finding_id"], "F1");
+    assert_eq!(prior[0]["guideline_ids"], json!(["CL.1"]));
+    assert_eq!(prior[0]["status"], "open");
+    // G1's packet names G2 (in its path), so the finding is in its history
+    // too; Sn3's does not.
+    let g1 = held
+        .packet(&review, "G1", None)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(state(&g1, "CHANGE_HISTORY"), Availability::Available);
+    // No profile names the intent: it is sent only when given, after the
+    // profile's packages, as optional.
+    assert!(
+        !g1.data_packages
+            .iter()
+            .any(|each| each.id == "USER_REVIEW_INTENT")
+    );
+    let last = built
+        .data_packages
+        .last()
+        .unwrap_or_else(|| panic!("no packages"));
+    assert_eq!(
+        (last.id.as_str(), last.required),
+        ("USER_REVIEW_INTENT", false)
+    );
+    let blank = held
+        .packet(&review, "G2", Some("   "))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        !blank
+            .data_packages
+            .iter()
+            .any(|each| each.id == "USER_REVIEW_INTENT")
+    );
+    let sn3 = held
+        .packet(&review, "Sn3", None)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(state(&sn3, "CHANGE_HISTORY"), Availability::Empty);
+}
+
+#[test]
+fn pk2_texts_are_in_the_packets_language() {
+    let held = Held::new(parse(SAMPLE), "ja");
+    let g1 = held.built("G1");
+    assert_eq!(
+        field(&g1, "SELECTED_CLAIM", "text"),
+        "AEB 機能はその ODD の範囲で十分に安全である。"
+    );
+    assert_eq!(
+        field(&g1, "PROJECT_GLOSSARY", "terms")[0]["definition"],
+        "衝突を回避または軽減するために車両が自ら行う制動。"
+    );
+}
+
+#[test]
+fn pk1_no_packet_for_a_node_the_case_lacks_or_one_with_no_profile() {
+    let held = Held::sample();
+    let refused = |node: &str| {
+        held.packet(&Review::new(), node, None)
+            .err()
+            .map(|refusal| refusal.code)
+    };
+    assert_eq!(refused("nothing"), Some("AF-REVIEW-001"));
+    let neutral = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="N1"><name content="N1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    assert_eq!(
+        neutral
+            .packet(&Review::new(), "N1", None)
+            .err()
+            .map(|refusal| refusal.code),
+        Some("AF-REVIEW-021")
+    );
+}
+
+fn content(guidelines: &[&str]) -> Content {
+    Content {
+        guidelines: guidelines.iter().map(|id| (*id).to_owned()).collect(),
+        problem: "A problem.".to_owned(),
+        repair: None,
+    }
+}
+
+#[test]
+fn pk7_a_pass_marked_as_having_found_nothing() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    let mark = review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), Some("Ada"), 5.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+        .clone();
+    assert_eq!(
+        (
+            mark.node.as_str(),
+            mark.pass.as_deref(),
+            mark.by.as_deref(),
+            mark.at
+        ),
+        ("G2", Some("wording"), Some("Ada"), 5.0)
+    );
+    assert_eq!(mark.sccg_version, catalogue().sccg_version);
+    assert_eq!(review.mark_state(held.case(), &mark), State::Current);
+    assert!(!review.is_empty());
+    let revision = review.revision();
+    // Marked again: one mark, taken again.
+    review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), None, 6.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.marks().len(), 1);
+    assert_eq!(review.marks()[0].at, 6.0);
+    assert!(review.revision() > revision);
+    // A profile without passes is marked with none; one with passes needs
+    // one of its own.
+    review
+        .mark_nothing_found(held.case(), "Sn1", None, None, 7.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let code = |result: Result<&af_review::Mark, Refusal>| result.err().map(|refusal| refusal.code);
+    assert_eq!(
+        code(review.mark_nothing_found(held.case(), "G2", None, None, 8.0)),
+        Some("AF-REVIEW-027")
+    );
+    assert_eq!(
+        code(review.mark_nothing_found(held.case(), "G2", Some("nonsense"), None, 8.0)),
+        Some("AF-REVIEW-027")
+    );
+    assert_eq!(
+        code(review.mark_nothing_found(held.case(), "Sn1", Some("wording"), None, 8.0)),
+        Some("AF-REVIEW-027")
+    );
+    assert_eq!(
+        code(review.mark_nothing_found(held.case(), "nothing", None, None, 8.0)),
+        Some("AF-REVIEW-001")
+    );
+    // Removed, and a mark that is not there is refused.
+    review
+        .remove_mark("Sn1", None)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review
+            .remove_mark("Sn1", None)
+            .err()
+            .map(|refusal| refusal.code),
+        Some("AF-REVIEW-023")
+    );
+}
+
+#[test]
+fn pk7_an_open_finding_in_the_pass_refuses_the_mark_and_filing_one_takes_it_away() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .mark_nothing_found(held.case(), "G2", Some("structure"), None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // CL.1 is of the wording pass: its mark goes, structure's stays.
+    review
+        .file(held.case(), "G2", content(&["CL.1"]), None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let passes: Vec<Option<&str>> = review
+        .marks()
+        .iter()
+        .map(|mark| mark.pass.as_deref())
+        .collect();
+    assert_eq!(passes, [Some("structure")]);
+    // While the finding is open, the pass cannot be marked.
+    assert_eq!(
+        review
+            .mark_nothing_found(held.case(), "G2", Some("wording"), None, 3.0)
+            .err(),
+        Some(Refusal {
+            code: "AF-REVIEW-022",
+            arguments: vec!["F1".to_owned()]
+        })
+    );
+    // Resolved, it can.
+    review
+        .resolve("F1", None, None, 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        review
+            .mark_nothing_found(held.case(), "G2", Some("wording"), None, 5.0)
+            .is_ok()
+    );
+}
+
+#[test]
+fn pk7_a_mark_is_stale_when_its_node_changes_and_current_again_on_undo() {
+    let mut session = Session::new(parse(SAMPLE), 1);
+    let mut review = Review::new();
+    let mark = {
+        let held = Held::new(session.document().clone(), "en");
+        review
+            .mark_nothing_found(held.case(), "G2", Some("wording"), None, 1.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+            .clone()
+    };
+    let at = view(session.document(), "en");
+    session
+        .set_text(
+            &at,
+            "G2",
+            TextField::Statement,
+            "Unintended braking is prevented.",
+            "en",
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    let changed = Held::new(session.document().clone(), "en");
+    assert_eq!(
+        review.mark_state(changed.case(), &mark),
+        State::Stale(vec![Change::Statement])
+    );
+    assert!(session.undo().is_some());
+    let back = Held::new(session.document().clone(), "en");
+    assert_eq!(review.mark_state(back.case(), &mark), State::Current);
+}
+
+#[test]
+fn pk7_the_marks_are_kept_when_the_review_is_read_back() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), Some("Ada"), 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    assert!(json.contains("\"marks\""));
+    let kept: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let mut restored = Review::new();
+    restored.restore(kept, &held.document);
+    assert_eq!(restored.marks(), review.marks());
+    // A review with no marks writes none, as step 2 wrote it.
+    let empty = serde_json::to_string(&Review::new()).unwrap_or_else(|error| panic!("{error}"));
+    assert!(!empty.contains("marks"));
+}
+
+#[test]
+fn pk9_a_finding_filed_from_a_packet_is_checked_against_it() {
+    let held = Held::sample();
+    let g2 = held.built("G2");
+    let ok = |node: &str, pass: Option<&str>, guidelines: &[&str]| {
+        let guidelines: Vec<String> = guidelines.iter().map(|id| (*id).to_owned()).collect();
+        check_from_packet(held.case(), &g2, node, pass, &guidelines).err()
+    };
+    assert_eq!(ok("G2", Some("wording"), &["CL.1", "CL.2"]), None);
+    assert_eq!(
+        ok("G3", Some("wording"), &["CL.1"]),
+        Some(Refusal {
+            code: "AF-REVIEW-024",
+            arguments: vec!["G3".to_owned(), "G2".to_owned()]
+        })
+    );
+    // CL.1 is of the wording pass, not structure's.
+    assert_eq!(
+        ok("G2", Some("structure"), &["CL.1"]),
+        Some(Refusal {
+            code: "AF-REVIEW-025",
+            arguments: vec!["CL.1".to_owned(), "structure".to_owned()]
+        })
+    );
+    assert_eq!(
+        ok("G2", None, &["CL.1"]).map(|refusal| refusal.code),
+        Some("AF-REVIEW-025")
+    );
+    // A packet of another catalogue.
+    let mut older = g2.clone();
+    older.sccg_version = "0.10.0".to_owned();
+    assert_eq!(
+        check_from_packet(
+            held.case(),
+            &older,
+            "G2",
+            Some("wording"),
+            &["CL.1".to_owned()]
+        )
+        .err()
+        .map(|refusal| refusal.code),
+        Some("AF-REVIEW-026")
+    );
+    // A profile without passes: the one pass is named by none.
+    let sn1 = held.built("Sn1");
+    let ev1 = sn1.guidelines[0].id.clone();
+    assert!(check_from_packet(held.case(), &sn1, "Sn1", None, &[ev1]).is_ok());
+}
+
+#[test]
+fn pk7_any_finding_open_in_a_marked_pass_takes_the_mark_away() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    let marked = |review: &Review, pass: &str| {
+        review
+            .marks()
+            .iter()
+            .any(|mark| mark.node == "G2" && mark.pass.as_deref() == Some(pass))
+    };
+    // Reopened: F1, resolved, is open again in the wording pass.
+    review
+        .file(held.case(), "G2", content(&["CL.1"]), None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .resolve("F1", None, None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), None, 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(marked(&review, "wording"));
+    review
+        .reopen("F1")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(!marked(&review, "wording"), "reopened");
+    // Edited into another pass: AR.1 is of the structure pass.
+    review
+        .mark_nothing_found(held.case(), "G2", Some("structure"), None, 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .edit(held.case(), "F1", content(&["AR.1"]), 5.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(!marked(&review, "structure"), "edited into the pass");
+    // A resolved finding edited into a pass leaves its mark.
+    review
+        .resolve("F1", None, None, 6.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), None, 7.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .edit(held.case(), "F1", content(&["CL.2"]), 8.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        marked(&review, "wording"),
+        "resolved, it takes nothing away"
+    );
+}
+
+#[test]
+fn pk2_a_support_cycle_with_no_evidence_is_no_path_to_evidence() {
+    let held = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4"><name content="G4"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G2"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G2" target="G3"><name content="I3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I4" source="G4" target="G1"><name content="I4"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G4"><name content="E1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    // G2 and G3 support each other and reach nothing: only G4's way is a path.
+    let g1 = held.built("G1");
+    assert_eq!(ids(field(&g1, "EVIDENCE_PATH", "path_elements")), ["G4"]);
+    assert_eq!(ids(field(&g1, "EVIDENCE_PATH", "evidence_items")), ["Sn1"]);
+    let g2 = held.built("G2");
+    assert_eq!(state(&g2, "EVIDENCE_PATH"), Availability::Empty);
+}
+
+#[test]
+fn pk2_an_ancestors_context_is_inherited_once() {
+    let held = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G2"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C1" target="G2"><name content="X2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    let g3 = held.built("G3");
+    assert_eq!(
+        ids(field(&g3, "INHERITED_CONTEXT", "ancestor_context")),
+        ["C1"]
+    );
+}
+
+#[test]
+fn pk2_the_history_gives_each_proposed_command_whole() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    review
+        .start(&held.document, None, Some("Ada"), 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let step = af_session::Step {
+        command: af_session::Command::Remove {
+            element: "Sn1".to_owned(),
+        },
+        created: Vec::new(),
+    };
+    review
+        .record(vec![step])
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let built = held
+        .packet(&review, "G2", None)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let history = field(&built, "CHANGE_HISTORY", "proposal_history");
+    assert_eq!(history[0]["proposal_id"], "P1");
+    assert_eq!(history[0]["status"], "pending");
+    assert_eq!(history[0]["commands"][0]["command"], "remove");
+    assert_eq!(history[0]["commands"][0]["element"], "Sn1");
+}
+
+#[test]
+fn pk1_each_guideline_is_sent_as_published() {
+    let published: Value = serde_json::from_str(include_str!(
+        "../../../external/safety-case-core-guidelines/dist/sccg.full.json"
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    let held = Held::sample();
+    for node in ["G1", "Sn1", "S1", "C1", "A1", "J1", "CG1"] {
+        let built =
+            serde_json::to_value(held.built(node)).unwrap_or_else(|error| panic!("{error}"));
+        let sent = built["guidelines"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no guidelines"));
+        for guideline in sent {
+            let id = &guideline["id"];
+            let original = published["guidelines"]
+                .as_array()
+                .and_then(|all| all.iter().find(|each| each["id"] == *id))
+                .unwrap_or_else(|| panic!("{id} is not published"));
+            assert_eq!(guideline, original, "{id} differs from the catalogue");
+        }
+    }
+}

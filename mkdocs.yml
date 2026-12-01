@@ -52,6 +52,7 @@ nav:
     - "Milestone 2, step 6: challenges": roadmap/milestone-2-challenges.md
     - "Milestone 2, step 7: assurance claim points": roadmap/milestone-2-acps.md
     - "Milestone 2, step 8: defect repair": roadmap/milestone-2-repair.md
+    - "Milestone 2, step 9: a second parent": roadmap/milestone-2-second-parent.md
     - "Milestone 3: registers and guidance": roadmap/milestone-3.md
     - "Milestone 3, step 1: terminology": roadmap/milestone-3-terminology.md
     - "Milestone 3, step 2: the evidence register": roadmap/milestone-3-evidence.md
@@ -60,6 +61,8 @@ nav:
     - "Milestone 3, step 5: the SCCG catalogue": roadmap/milestone-3-sccg.md
     - "Milestones 4 and 5: review, and agents over MCP": roadmap/review-and-agents.md
     - "Milestone 4, step 1: findings": roadmap/milestone-4-findings.md
+    - "Milestone 4, step 3: review packets": roadmap/milestone-4-packets.md
+    - "Milestone 4, step 4: review reports": roadmap/milestone-4-reports.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
     - Moving by dragging spike findings: spikes/drag-move.md

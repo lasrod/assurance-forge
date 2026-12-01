@@ -163,6 +163,26 @@ fn reaching_evidence(view: &View) -> HashSet<&str> {
     reached
 }
 
+/// What a piece of evidence gives of what it cites, as a review packet's
+/// `EVIDENCE_ITEM` sends it (PK2): its locations (a cited `Resource`'s, and
+/// its `href`s), and a cited `Artifact`'s version and date, the first given.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cited {
+    pub locations: Vec<String>,
+    pub version: Option<String>,
+    pub date: Option<String>,
+}
+
+/// What `node`, a piece of evidence of `document`, cites (V4, V18).
+pub fn cited(document: &Document, node: &Node) -> Cited {
+    let item = EvidenceItem::read(document, node);
+    Cited {
+        locations: item.locations,
+        version: item.version_text,
+        date: item.date_text,
+    }
+}
+
 /// What a piece of evidence says of what it cites (V17 to V19): every
 /// language's name and statement, its locations and other documents; and
 /// whether it cites anything, and whether a cited Artifact gives a version
@@ -173,6 +193,8 @@ struct EvidenceItem {
     locations: Vec<String>,
     version: bool,
     date: bool,
+    version_text: Option<String>,
+    date_text: Option<String>,
 }
 
 impl EvidenceItem {
@@ -180,6 +202,7 @@ impl EvidenceItem {
         let mut texts: Vec<String> = Vec::new();
         let mut locations: Vec<String> = Vec::new();
         let (mut version, mut date, mut cites) = (false, false, false);
+        let (mut version_text, mut date_text): (Option<String>, Option<String>) = (None, None);
         if let Some(element) = document.get(&node.id) {
             // Its name, when it is not its identifier again: an identifier's
             // parts are no words of the reference ("Sn_Current").
@@ -225,8 +248,18 @@ impl EvidenceItem {
                         }
                     }
                     SacmKind::Artifact => {
-                        version |= target.version().is_some_and(|text| !text.trim().is_empty());
-                        date |= target.date().is_some_and(|text| !text.trim().is_empty());
+                        let given = |text: Option<&str>| {
+                            text.filter(|text| !text.trim().is_empty())
+                                .map(str::to_owned)
+                        };
+                        if let Some(text) = given(target.version()) {
+                            version = true;
+                            version_text.get_or_insert(text);
+                        }
+                        if let Some(text) = given(target.date()) {
+                            date = true;
+                            date_text.get_or_insert(text);
+                        }
                     }
                     _ => {}
                 }
@@ -239,6 +272,8 @@ impl EvidenceItem {
             locations,
             version,
             date,
+            version_text,
+            date_text,
         }
     }
 }

@@ -116,6 +116,9 @@ export type DocumentState =
   | { kind: 'proposalRejected'; id: string }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }
+  | { kind: 'markSet'; node: string; pass: string }
+  | { kind: 'markRemoved'; node: string; pass: string }
+  | { kind: 'markTaken'; node: string; pass: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
@@ -260,7 +263,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setProblems(listed);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals });
+          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks });
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }

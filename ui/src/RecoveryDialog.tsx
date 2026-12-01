@@ -14,6 +14,8 @@ export interface OfferedRecovery {
   findings: number;
   /** And proposals (PP11). */
   proposals: number;
+  /** And passes marked as having found nothing (PK8). */
+  marks: number;
 }
 
 /**
@@ -70,6 +72,11 @@ export function RecoveryDialog({
             : offered.findings === 0
               ? t('recoveryProposals', { count: offered.proposals })
               : t('recoveryFindingsProposals', { findings: offered.findings, proposals: offered.proposals })}
+        </p>
+      )}
+      {offered && offered.marks > 0 && (
+        <p data-testid="recovery-marks">
+          {t(offered.findings > 0 || offered.proposals > 0 ? 'recoveryMarks' : 'recoveryMarksOnly', { count: offered.marks })}
         </p>
       )}
       <p>{t('recoveryUndo')}</p>

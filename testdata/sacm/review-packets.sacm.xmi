@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_packets">
+  <name content="Review packets" />
+  <!-- Two terms the statements use, for PROJECT_GLOSSARY. -->
+  <terminologyPackage xmi:id="tp_packets">
+    <name content="Terms" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_aeb" value="AEB">
+      <name content="Automatic emergency braking" />
+      <description xmi:id="d_term_aeb"><content><value lang="en" content="Braking the vehicle applies by itself to avoid or reduce a collision." /><value lang="ja" content="衝突を回避または軽減するために車両が自ら行う制動。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_odd" value="ODD">
+      <name content="Operational design domain" />
+      <description xmi:id="d_term_odd"><content><value lang="en" content="The conditions under which the function is designed to operate." /><value lang="ja" content="機能が動作するよう設計された条件。" /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg_packets">
+    <name content="AEB argument" />
+    <!-- Each node's identifier is its SACM id (T1); its name is a short
+         title, drawn between the identifier and the statement (T2). -->
+    <!-- The top claim: no parent (PARENT empty), context and an assumption
+         (DIRECT_CONTEXT), one Strategy (STRATEGY), evidence three levels down
+         (EVIDENCE_PATH), and two terms (PROJECT_GLOSSARY). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="AEB safety" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The AEB function is acceptably safe within its ODD." /><value lang="ja" content="AEB 機能はその ODD の範囲で十分に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="Operational concept OC-3" />
+      <description xmi:id="d_C1"><content><value lang="en" content="The ODD as defined in operational concept OC-3." /><value lang="ja" content="運用コンセプト OC-3 で定義された ODD。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed">
+      <name content="Driver attention" />
+      <description xmi:id="d_A1"><content><value lang="en" content="The driver keeps both hands on the wheel." /><value lang="ja" content="運転者は両手でハンドルを握っている。" /></content></description>
+    </argumentElement>
+    <!-- A Strategy with a justification (STRATEGY's strategy_context, and
+         a justification whose parent is a Strategy). -->
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="Hazard decomposition" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each hazard of the AEB function." /><value lang="ja" content="AEB 機能の各ハザードに関する議論。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic">
+      <name content="Safety plan" />
+      <description xmi:id="d_J1"><content><value lang="en" content="The safety plan requires an argument over hazards." /><value lang="ja" content="安全計画はハザードに関する議論を求めている。" /></content></description>
+    </argumentElement>
+    <!-- Supported directly by evidence and challenged by a counter goal
+         (CHILDREN with a challenge); a context it shares with G3. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="Unintended braking" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Unintended braking is mitigated." /><value lang="ja" content="意図しない制動は軽減されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG1">
+      <name content="Wet roads untested" />
+      <description xmi:id="d_CG1"><content><value lang="en" content="The braking tests did not include wet roads." /><value lang="ja" content="制動試験には濡れた路面が含まれていなかった。" /></content></description>
+    </argumentElement>
+    <!-- A context of two goals: PARENT is not implemented (PK5). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2">
+      <name content="Test plan TP-7" />
+      <description xmi:id="d_C2"><content><value lang="en" content="Braking test plan TP-7." /><value lang="ja" content="制動試験計画 TP-7。" /></content></description>
+    </argumentElement>
+    <!-- Evidence that is precise, versioned, dated and located: every
+         EVIDENCE_ITEM field with a carrier is filled. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="ART_vr RES_vr">
+      <name content="Validation report VR-04" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Validation report VR-04, section 6.3, table 12." /><value lang="ja" content="検証報告書 VR-04、6.3 節、表 12。" /></content></description>
+    </argumentElement>
+    <!-- Developed through two Strategies: STRATEGY is not implemented (PK5). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="Missed braking" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Missed braking is mitigated." /><value lang="ja" content="制動の見逃しは軽減されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S2">
+      <name content="Sensor channels" />
+      <description xmi:id="d_S2"><content><value lang="en" content="Argument over each sensor channel." /><value lang="ja" content="各センサーチャネルに関する議論。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S3">
+      <name content="Operating conditions" />
+      <description xmi:id="d_S3"><content><value lang="en" content="Argument over each operating condition." /><value lang="ja" content="各運用条件に関する議論。" /></content></description>
+    </argumentElement>
+    <!-- Under both Strategies: PARENT and INHERITED_CONTEXT are not
+         implemented (PK5). Its evidence cites a whole report: EV.4 and EV.7
+         are candidates. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name content="Stopped-vehicle detection" />
+      <description xmi:id="d_G4"><content><value lang="en" content="Each sensor detects a stopped vehicle within 80 m." /><value lang="ja" content="各センサーは 80 m 以内の停止車両を検知する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="ART_plain">
+      <name content="Sensor test report" />
+      <description xmi:id="d_Sn2"><content><value lang="en" content="See the sensor test report." /><value lang="ja" content="センサー試験報告書を参照。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5" assertionDeclaration="needsSupport">
+      <name content="Sensor agreement" />
+      <description xmi:id="d_G5"><content><value lang="en" content="Radar and camera rarely disagree." /><value lang="ja" content="レーダーとカメラの判断が食い違うことはまれである。" /></content></description>
+    </argumentElement>
+    <!-- Its evidence is a live wiki page: EV.8 is a candidate. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name content="Night operation" />
+      <description xmi:id="d_G6"><content><value lang="en" content="Night operation is covered." /><value lang="ja" content="夜間の運用は網羅されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="RES_wiki">
+      <name content="Night driving wiki page" />
+      <description xmi:id="d_Sn3"><content><value lang="en" content="See the night driving page in Confluence." /><value lang="ja" content="Confluence の夜間走行ページを参照。" /></content></description>
+    </argumentElement>
+    <!-- Supported directly by a sub-claim with nothing below it: AR.2 is a
+         candidate on G7, EV.1 on G7 and G8. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
+      <name content="Fault warning" />
+      <description xmi:id="d_G7"><content><value lang="en" content="The driver is warned of AEB faults." /><value lang="ja" content="運転者は AEB の故障を知らされる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8">
+      <name content="Fault lamp timing" />
+      <description xmi:id="d_G8"><content><value lang="en" content="The fault lamp lights within 200 ms." /><value lang="ja" content="故障ランプは 200 ms 以内に点灯する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="A1" target="G1"><name content="X2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="J1" target="S1"><name content="X3" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X4" source="C2" target="G2"><name content="X4" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="C2" target="G3"><name content="X5" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 G7" target="G1" reasoning="S1"><name content="I1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2"><name content="E1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="K1" source="CG1" target="G2" isCounter="true"><name content="K1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G4 G5" target="G3" reasoning="S2"><name content="I2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G4 G6" target="G3" reasoning="S3"><name content="I3" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G4"><name content="E2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E3" source="Sn3" target="G6"><name content="E3" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I4" source="G8" target="G7"><name content="I4" /></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="arp_packets">
+    <name content="Artifacts" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_vr" version="C" date="2026-05-02"><name content="Validation report VR-04" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_plain"><name content="Sensor test report" /></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_vr"><name content="Report file" /><location xmi:id="l_vr"><value lang="en" content="reports/vr-04-rev-c.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_wiki"><name content="Wiki page" /><location xmi:id="l_wiki"><value lang="en" content="https://wiki.example.org/confluence/night-driving" /></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

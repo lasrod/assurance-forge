@@ -54,7 +54,9 @@ fn file(core: &mut Core, node: &str) -> ReviewResult {
 
 fn done(result: ReviewResult) -> (u32, Option<String>) {
     match result {
-        ReviewResult::Done { revision, finding } => (revision, finding),
+        ReviewResult::Done {
+            revision, finding, ..
+        } => (revision, finding),
         ReviewResult::Refused { code, arguments } => panic!("refused {code} {arguments:?}"),
     }
 }
@@ -250,6 +252,7 @@ fn fi12_a_copy_is_kept_for_findings_alone_and_restores_them() {
             base_matches: true,
             findings: 2,
             proposals: 0,
+            marks: 0,
         }
     );
     let revision = again.revision();

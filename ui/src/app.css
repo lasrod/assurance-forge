@@ -382,6 +382,83 @@
     margin-block: var(--datum-space-8);
   }
 
+  /* The selected node's passes, each with what is found in it (PK7). */
+  .af-element-passes {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-16);
+  }
+
+  /* A node's review packet (PK6): passes, packages, pre-checks, scrolling
+     inside the dialog. */
+  .af-packet-dialog {
+    inline-size: min(48rem, 100%);
+  }
+
+  .af-packet {
+    display: grid;
+    gap: var(--datum-space-12);
+    max-block-size: 70vh;
+    overflow-y: auto;
+  }
+
+  .af-packet p,
+  .af-packet h4 {
+    margin: 0;
+  }
+
+  .af-packet h4 {
+    margin-block-end: var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
+  .af-packet-passes,
+  .af-packet-list {
+    margin: 0;
+    padding-inline-start: var(--datum-space-16);
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-packet-packages {
+    display: grid;
+    gap: var(--datum-space-8);
+  }
+
+  .af-packet-package {
+    padding-block-end: var(--datum-space-8);
+    border-block-end: 1px solid var(--datum-line-divider);
+  }
+
+  .af-packet-fields {
+    margin: var(--datum-space-4) 0 0;
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-packet-fields > div {
+    display: grid;
+    grid-template-columns: minmax(8rem, max-content) 1fr;
+    gap: var(--datum-space-8);
+  }
+
+  .af-packet-fields dd {
+    margin: 0;
+  }
+
+  .af-packet-state {
+    font-weight: 600;
+  }
+
+  .af-packet-state[data-state='not_implemented'],
+  .af-packet-state[data-state='not_run'] {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-packet-state[data-state='candidate'] {
+    color: var(--datum-status-warning);
+  }
+
   /* Filing a finding (FI8): the picker scrolls, the texts below it stay. */
   .af-finding-dialog {
     inline-size: min(40rem, 100%);

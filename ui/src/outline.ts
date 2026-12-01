@@ -58,15 +58,27 @@ export function outlineLabel(row: Pick<OutlineRow, 'name' | 'statement'>): strin
 }
 
 /**
- * The argument's tree: each node by its name, with its GSN identifier after it.
+ * What a node says beside its identifier: its name, else its statement, else
+ * nothing. A name that is the identifier again, as many files write one, or
+ * only spaces, says nothing more: its statement is shown, as the diagram
+ * shows it (T2, T3).
+ */
+export function saidBeside(identifier: string, name: string | null, statement: string | null): string {
+  const named = name && name.trim() !== '' && name.trim() !== identifier.trim() ? name : null;
+  return outlineLabel({ name: named, statement });
+}
+
+/**
+ * The argument's tree: each node by its name, or by its statement where the
+ * name is the identifier again or there is none, with its GSN identifier
+ * after it.
  * The identifier is always in its column, so a new element with no text yet
  * reads as an identifier, not as a description.
  */
 export function outlineTree(rows: readonly OutlineRow[]): Built {
   return nest(rows, (row) => {
-    // A name that is the identifier again is said once, in its column.
-    const text = outlineLabel(row);
-    const label = text === row.identifier ? '' : text;
+    const text = saidBeside(row.identifier, row.name, row.statement);
+    const label = text.trim() === row.identifier.trim() ? '' : text;
     return { label: named(label), textValue: label ? `${row.identifier} ${label}` : row.identifier, meta: trailing(row.identifier) };
   });
 }
