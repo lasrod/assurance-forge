@@ -81,7 +81,9 @@ workspace before pushing.
   through the user's own agent over MCP; it calls no provider and stores no
   key (`docs/roadmap/review-and-agents.md`, RA1).
 - **The core sends codes, not sentences.** Text for users is produced and
-  translated in the frontend.
+  translated in the frontend. An agent has no frontend: af-mcp sends each
+  code with its English meaning from `af_agent::meanings`, and a new code an
+  agent can meet needs one there (a test fails without it).
 - **Never invent a GSN to SACM mapping.** Mappings are recorded with their
   evidence in `docs/standards/sacm-gsn-mapping.md`. Load the `gsn-expert` skill
   before GSN work.

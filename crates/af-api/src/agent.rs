@@ -88,31 +88,58 @@ impl Core {
     /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
     /// request, or the core's own code.
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
-        // The catalogue's, as its resources are: answered before a case is
-        // open (found in G3).
-        if let Request::Guidelines(asked) = &request {
-            return agent_guidelines(asked).map(Answer::Guidelines);
+        match request {
+            // The catalogue's, as its resources are: answered before a case
+            // is open (found in G3).
+            Request::Guidelines(asked) => agent_guidelines(&asked).map(Answer::Guidelines),
+            Request::CaseOverview => {
+                let of = self.of(&context)?;
+                self.overview(of).map(Answer::Overview)
+            }
+            Request::Element(asked) => {
+                let of = self.of(&context)?;
+                self.agent_element(of, &asked.id)
+            }
+            Request::ArgumentTree(asked) => {
+                let of = self.of(&context)?;
+                self.agent_tree(of, asked).map(Answer::Tree)
+            }
+            Request::Problems(asked) => {
+                let of = self.of(&context)?;
+                self.agent_problems(of, asked).map(Answer::Problems)
+            }
+            Request::Review(asked) => {
+                let of = self.of(&context)?;
+                self.agent_review(of, asked).map(Answer::Review)
+            }
+            Request::ReviewPacket(asked) => {
+                let of = self.of(&context)?;
+                self.agent_packet(of, &asked.node, asked.intent.as_deref())
+            }
+            Request::FileFinding(asked) => {
+                let of = self.of(&context)?;
+                self.agent_file(of, asked, context)
+            }
+            Request::MarkNothingFound(asked) => {
+                let of = self.of(&context)?;
+                self.agent_mark(of, asked, context)
+            }
         }
+    }
+
+    /// Which case an answer is of (MF13).
+    ///
+    /// # Errors
+    ///
+    /// `AF-MCP-001` when nothing is open.
+    fn of(&self, context: &Context<'_>) -> Result<Of, Refusal> {
         if self.open.is_none() {
             return Err(refused(codes::NO_CASE, Vec::new()));
         }
-        let of = Of {
+        Ok(Of {
             case: context.case.to_owned(),
             state: self.agent_state(context.answerer),
-        };
-        match request {
-            Request::CaseOverview => self.overview(of).map(Answer::Overview),
-            Request::Element(asked) => self.agent_element(of, &asked.id),
-            Request::ArgumentTree(asked) => self.agent_tree(of, asked).map(Answer::Tree),
-            Request::Problems(asked) => self.agent_problems(of, asked).map(Answer::Problems),
-            Request::Review(asked) => self.agent_review(of, asked).map(Answer::Review),
-            Request::Guidelines(asked) => agent_guidelines(&asked).map(Answer::Guidelines),
-            Request::ReviewPacket(asked) => {
-                self.agent_packet(of, &asked.node, asked.intent.as_deref())
-            }
-            Request::FileFinding(asked) => self.agent_file(of, asked, context),
-            Request::MarkNothingFound(asked) => self.agent_mark(of, asked, context),
-        }
+        })
     }
 
     fn node_ref(&self, id: &str) -> NodeRef {
@@ -689,7 +716,10 @@ fn abridge_guidelines(packet: &mut Value) {
 /// The guidelines asked for: by id, whole, as the catalogue publishes them;
 /// otherwise each with the fields a packet gives it (MF14).
 fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, Refusal> {
-    let asked_for = asked.ids.as_ref().map_or(0, Vec::len);
+    // Counted once each: an id given twice is one guideline.
+    let asked_for = asked.ids.as_ref().map_or(0, |ids| {
+        ids.iter().collect::<std::collections::BTreeSet<_>>().len()
+    });
     if asked_for > af_agent::MAX_WHOLE_GUIDELINES {
         return Err(refused(
             codes::ARGUMENT,

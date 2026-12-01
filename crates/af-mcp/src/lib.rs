@@ -35,6 +35,30 @@ use serde_json::Value;
 /// for the same).
 const NOT_WRITABLE: &str = "AF-SAVE-005";
 
+/// The English pattern of a libSACM template, such as
+/// `SACM-MULT-001/too-many`, from the catalogue libSACM publishes.
+pub fn sacm_template(id: &str) -> Option<&'static str> {
+    static TEMPLATES: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
+    TEMPLATES
+        .get_or_init(|| {
+            let catalog: Value =
+                serde_json::from_str(sacm::diagnostic::CATALOG_JSON).unwrap_or(Value::Null);
+            catalog["templates"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|template| {
+                    Some((
+                        template["id"].as_str()?.to_owned(),
+                        template["english"].as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        })
+        .get(id)
+        .map(String::as_str)
+}
+
 /// How deep `cases` looks into an allowed folder (MF4).
 const CASES_DEPTH: usize = 4;
 /// At most this many case files are listed.
@@ -109,8 +133,8 @@ impl Server {
     ) -> Result<Value, Refusal> {
         let mut answer = self.answer(name, arguments, client, at)?;
         // An agent has no interface to word a code: each is sent with what
-        // it means (MF15).
-        af_agent::explain(&mut answer);
+        // it means, and a libSACM problem with its template's words (MF15).
+        af_agent::explain_with(&mut answer, &|id| sacm_template(id).map(str::to_owned));
         Ok(answer)
     }
 

@@ -612,3 +612,21 @@ fn the_catalogue_is_served_and_the_method_given_as_prompts() {
         );
     }
 }
+
+#[test]
+fn a_libsacm_problem_says_its_templates_words() {
+    let folder = scratch("sacm-words", &["sample.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "sample.sacm.xmi" }));
+    let problems = client.answered("problems", json!({ "source": ["sacm"] }));
+    let row = &problems["rows"][0];
+    assert_eq!(row["template"], "SACM-MULT-001/too-many", "{problems}");
+    let said = row["meaning"].as_str().unwrap_or_default();
+    // The code's meaning, then libSACM's pattern, filled by the arguments.
+    assert!(said.starts_with("An element has more or fewer"), "{said}");
+    assert!(
+        said.contains("In libSACM's words: {class} {id:?} has {count}"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

@@ -2,8 +2,10 @@
 //! Code, G3): every code an agent can meet has a meaning, and the meaning
 //! is added beside the code without touching anything else.
 
-use af_agent::{Refusal, explain, meaning, refusal_meaning};
-use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+
+use af_agent::{Refusal, explain, explain_with, meaning, refusal_meaning};
+use serde_json::{Value, json};
 
 /// The families of codes an agent meets: af-mcp's own, the review's and its
 /// report's, and the problems. Edits, glossary edits and recovery are the
@@ -11,11 +13,14 @@ use serde_json::json;
 const FAMILIES: [&str; 7] = ["MCP", "REVIEW", "REPORT", "GSN", "REG", "GLOS", "VIEW"];
 const RETIRED: [&str; 1] = ["AF-VIEW-007"];
 
-/// Every `AF-<family>-<number>` written in the crates' sources.
-fn codes_in_the_sources() -> std::collections::BTreeSet<String> {
-    let crates = format!("{}/..", env!("CARGO_MANIFEST_DIR"));
-    let mut found = std::collections::BTreeSet::new();
-    let mut folders = vec![std::path::PathBuf::from(crates)];
+/// Every `AF-<family>-<number>` written in the crates' sources, with the
+/// crates it is written in. The table of meanings itself is not read, so a
+/// code is found only where it is sent.
+fn codes_in_the_sources() -> BTreeMap<String, BTreeSet<String>> {
+    let crates = std::path::PathBuf::from(format!("{}/..", env!("CARGO_MANIFEST_DIR")));
+    let table = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/meanings.rs");
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut folders = vec![crates.clone()];
     while let Some(folder) = folders.pop() {
         let Ok(entries) = std::fs::read_dir(&folder) else {
             continue;
@@ -27,11 +32,16 @@ fn codes_in_the_sources() -> std::collections::BTreeSet<String> {
                 if name != "target" && name != "tests" {
                     folders.push(path);
                 }
-            } else if name.ends_with(".rs") {
+            } else if name.ends_with(".rs") && path != table {
+                let owner = path
+                    .strip_prefix(&crates)
+                    .ok()
+                    .and_then(|inside| inside.components().next())
+                    .map(|first| first.as_os_str().to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 for (at, _) in text.match_indices("\"AF-") {
-                    let rest = &text[at + 1..];
-                    let code: String = rest
+                    let code: String = text[at + 1..]
                         .chars()
                         .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
                         .collect();
@@ -46,7 +56,7 @@ fn codes_in_the_sources() -> std::collections::BTreeSet<String> {
                         && number.chars().all(|c| c.is_ascii_digit())
                         && parts.next().is_none()
                     {
-                        found.insert(code);
+                        found.entry(code).or_default().insert(owner.clone());
                     }
                 }
             }
@@ -58,12 +68,24 @@ fn codes_in_the_sources() -> std::collections::BTreeSet<String> {
 #[test]
 fn every_code_an_agent_can_meet_has_a_meaning() {
     let codes = codes_in_the_sources();
-    // The scan finds them: af-mcp's, the review's and the problems'.
-    for known in ["AF-MCP-016", "AF-REVIEW-025", "AF-REPORT-002", "AF-GSN-004"] {
-        assert!(codes.contains(known), "{known} not found: {codes:?}");
+    // The scan finds each family in the crate that sends it.
+    for (known, sender) in [
+        ("AF-MCP-016", "af-agent"),
+        ("AF-REVIEW-025", "af-review"),
+        ("AF-REPORT-002", "af-review"),
+        ("AF-GSN-004", "af-gsn"),
+        ("AF-REG-002", "af-registers"),
+        ("AF-GLOS-001", "af-terms"),
+    ] {
+        assert!(
+            codes
+                .get(known)
+                .is_some_and(|crates| crates.contains(sender)),
+            "{known} not found in {sender}: {codes:?}"
+        );
     }
     let without: Vec<&String> = codes
-        .iter()
+        .keys()
         .filter(|code| !RETIRED.contains(&code.as_str()) && meaning(code).is_none())
         .collect();
     assert!(without.is_empty(), "no meaning: {without:?}");
@@ -78,6 +100,43 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         );
         assert!(said.ends_with('.'), "{code}");
     }
+}
+
+#[test]
+fn every_code_libsacm_reads_or_reports_has_a_meaning() {
+    // libSACM publishes its codes and templates to be checked so
+    // (LIB-DIAG-006). A code of a read's refusal or of a diagnostic reaches
+    // an agent: in AF-MCP-003, or as a problem. The edit commands' codes
+    // and the writer's do not: af-mcp edits and writes no case.
+    let catalog: Value =
+        serde_json::from_str(sacm::diagnostic::CATALOG_JSON).unwrap_or(Value::Null);
+    let met: BTreeSet<&str> = catalog["templates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|template| {
+            template["carrier"]
+                .as_str()
+                .is_some_and(|carrier| carrier == "Diagnostic" || carrier.starts_with("ReadError"))
+        })
+        .filter_map(|template| template["code"].as_str())
+        .collect();
+    assert!(met.len() > 25, "{met:?}");
+    let without: Vec<&&str> = met.iter().filter(|code| meaning(code).is_none()).collect();
+    assert!(without.is_empty(), "no meaning: {without:?}");
+}
+
+#[test]
+fn every_precheck_sccg_publishes_has_a_meaning() {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(!catalogue.prechecks.is_empty());
+    let without: Vec<&String> = catalogue
+        .prechecks
+        .iter()
+        .map(|precheck| &precheck.id)
+        .filter(|id| meaning(id).is_none())
+        .collect();
+    assert!(without.is_empty(), "no meaning: {without:?}");
 }
 
 #[test]
@@ -106,6 +165,31 @@ fn a_meaning_is_added_beside_each_code_and_nothing_else_changes() {
     // A case's text that reads like a code is left as it is.
     assert_eq!(answer["statement"], "AF-GSN-004");
     assert_eq!(answer["text"], json!({ "words": "code" }));
+}
+
+#[test]
+fn a_libsacm_problem_says_its_templates_words_too() {
+    let mut answer = json!({
+        "rows": [
+            { "code": "SACM-MULT-001", "template": "SACM-MULT-001/too-many" },
+            { "code": "SACM-MULT-001", "template": "SACM-MULT-001/unknown" },
+            { "code": "AF-GSN-004", "template": null }
+        ]
+    });
+    let pattern = |id: &str| {
+        (id == "SACM-MULT-001/too-many").then(|| "{class} {id:?} has {count}".to_owned())
+    };
+    explain_with(&mut answer, &pattern);
+    let general = meaning("SACM-MULT-001").unwrap_or_default();
+    assert_eq!(
+        answer["rows"][0]["meaning"],
+        format!("{general} In libSACM's words: {{class}} {{id:?}} has {{count}}")
+    );
+    assert_eq!(answer["rows"][1]["meaning"], general);
+    assert_eq!(
+        answer["rows"][2]["meaning"],
+        meaning("AF-GSN-004").unwrap_or_default()
+    );
 }
 
 #[test]

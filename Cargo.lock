@@ -12,6 +12,8 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "af-agent"
 version = "0.4.0-dev"
 dependencies = [
+ "af-sccg",
+ "sacm",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -89,6 +91,7 @@ dependencies = [
  "af-review",
  "af-sccg",
  "rmcp",
+ "sacm",
  "serde",
  "serde_json",
  "tokio",

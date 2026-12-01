@@ -576,6 +576,17 @@ fn guidelines_are_whole_only_by_id_and_given_before_a_case() {
     );
     assert_eq!(over.code, "AF-MCP-011");
     assert_eq!(over.arguments, vec!["ids", "11"]);
+    // An id given again is the same guideline, not one more.
+    let Answer::Guidelines(again) = answer(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            ids: Some(vec!["CL.1".to_owned(); 11]),
+            ..GuidelinesRequest::default()
+        }),
+    ) else {
+        panic!("guidelines");
+    };
+    assert_eq!(again.guidelines.len(), 1);
 }
 
 #[test]

@@ -15,7 +15,7 @@
 
 pub mod meanings;
 
-pub use meanings::{explain, meaning, refusal_meaning};
+pub use meanings::{explain, explain_with, meaning, refusal_meaning};
 pub use schemars::Schema;
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
@@ -586,7 +586,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         GuidelinesRequest,
         Guidelines,
-        "Guidelines of the Safety Case Core Guidelines catalogue, whole, by id, profile or pass."
+        "Guidelines of the Safety Case Core Guidelines catalogue, by profile, pass or all, each by its rule and review prompts; whole by id, up to 10."
     ),
     tool!(
         "review_packet",

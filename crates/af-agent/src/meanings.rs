@@ -30,7 +30,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-003",
-        "The file cannot be read, or is not a SACM 2.3 case Assurance Forge opens. The path is the first argument; the code of the reason, if there is one, follows it.",
+        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it.",
     ),
     (
         "AF-MCP-006",
@@ -46,7 +46,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-011",
-        "An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument, and the value given, where there was one, the second.",
+        "An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.",
     ),
     (
         "AF-MCP-012",
@@ -418,12 +418,32 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The file is in the namespace of another SACM revision; this version reads SACM 2.3.",
     ),
     (
+        "SACM-XMI-010",
+        "An element is typed with xsi:type, which SACM 2.3's XMI does not allow; it is read as xmi:type.",
+    ),
+    (
+        "SACM-XMI-011",
+        "An XMI version attribute in the file is ignored: the XMI namespace says the version, and a save does not write it.",
+    ),
+    (
         "SACM-XMI-012",
         "The file uses a shape of the C++ application, which a strict read refuses.",
     ),
     (
+        "SACM-XMI-013",
+        "A name in the file is spelled as another form of the SACM specification spells it; it is read with the model's name, or kept as it was read.",
+    ),
+    (
         "SACM-XMI-015",
         "An XMI element is not in the XMI namespace.",
+    ),
+    (
+        "SACM-XMI-017",
+        "The file names reference targets by EMF fragment paths, which XMI does not define; each that names an element of the file is read as that element's id.",
+    ),
+    (
+        "SACM-ENUM-001",
+        "A property holds a value that is not one of its literals; it is kept as it was read, which a tolerant save writes back and a strict save refuses.",
     ),
     ("SACM-XML-001", "The file is not well-formed XML."),
     (
@@ -457,19 +477,42 @@ pub fn refusal_meaning(refusal: &Refusal) -> Option<String> {
 /// problem's, or a package's reason in a packet. A case's own text is in
 /// strings, never in an object with a `code`, so none of it is touched.
 pub fn explain(answer: &mut Value) {
+    explain_with(answer, &|_| None);
+}
+
+/// As [`explain`], with the English pattern of a problem's libSACM
+/// `template` (such as `SACM-MULT-001/too-many`) after its code's meaning:
+/// libSACM's codes are general, and the template says which form it is.
+/// Its placeholders are the problem's arguments, by name. `template` gives
+/// the pattern of a template id, from libSACM's catalogue.
+pub fn explain_with(answer: &mut Value, template: &dyn Fn(&str) -> Option<String>) {
     match answer {
         Value::Object(object) => {
-            let said = object.get("code").and_then(Value::as_str).and_then(meaning);
+            let code = object.get("code").and_then(Value::as_str).and_then(meaning);
+            let pattern = object
+                .get("template")
+                .and_then(Value::as_str)
+                .and_then(template);
+            let said = match (code, pattern) {
+                (Some(code), Some(pattern)) => {
+                    Some(format!("{code} In libSACM's words: {pattern}"))
+                }
+                (Some(code), None) => Some(code.to_owned()),
+                (None, Some(pattern)) => Some(pattern),
+                (None, None) => None,
+            };
             if let Some(said) = said {
                 object
                     .entry("meaning")
-                    .or_insert_with(|| Value::String(said.to_owned()));
+                    .or_insert_with(|| Value::String(said));
             }
             for value in object.values_mut() {
-                explain(value);
+                explain_with(value, template);
             }
         }
-        Value::Array(values) => values.iter_mut().for_each(explain),
+        Value::Array(values) => values
+            .iter_mut()
+            .for_each(|value| explain_with(value, template)),
         _ => {}
     }
 }
