@@ -161,7 +161,7 @@ test('choosing a row selects its line, and selecting a line chooses its row', as
   await expect(row(page, CE1)).toHaveAttribute('aria-selected', 'true');
   await expect(row(page, SN4)).toHaveAttribute('aria-selected', 'false');
   // A node is no row: none is chosen.
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Sn1/ }).click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1$/ }).click();
   await expect.poll(() => selected(page)).toBe('Sn1');
   await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
 });

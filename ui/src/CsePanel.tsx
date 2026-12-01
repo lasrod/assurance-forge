@@ -12,6 +12,7 @@ import type { CsePairing, CseRegister, CseSide, EvidenceTarget } from './core/Co
 import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
 import { sortedRows, targetText } from './EvidencePanel';
 import type { Language, MessageKey } from './i18n/messages';
+import { saidBeside } from './outline';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -42,24 +43,16 @@ export function chosenPairing(rows: readonly CsePairing[], selected: string | nu
   return row ? pairingId(row) : null;
 }
 
-/**
- * What a node says beside its identifier: its name, else its statement. A
- * name that is the identifier again, as many files write one, says nothing
- * more: its statement is shown.
- */
-function said(identifier: string, name: string | null, statement: string | null): string {
-  return (name !== identifier ? name : null) ?? statement ?? '';
-}
 
 /** The claim: its identifier and what it says, or the line it is (CS5). */
 export function claimText(pairing: CsePairing, t: T): string {
   if (pairing.claim.type !== 'node') return targetText(pairing.claim, t);
-  return [pairing.claim.identifier, said(pairing.claim.identifier, pairing.claimName, pairing.claimStatement)].filter(Boolean).join(' ');
+  return [pairing.claim.identifier, saidBeside(pairing.claim.identifier, pairing.claimName, pairing.claimStatement)].filter(Boolean).join(' ');
 }
 
 /** The evidence: its identifier and what it says. */
 export function evidenceSideText(side: CseSide): string {
-  return [side.identifier, said(side.identifier, side.name, side.statement)].filter(Boolean).join(' ');
+  return [side.identifier, saidBeside(side.identifier, side.name, side.statement)].filter(Boolean).join(' ');
 }
 
 /** For or against, and the Strategy it supports through (CS2, CS3). */
@@ -143,7 +136,7 @@ export function CsePanel({
       {
         id: 'claim',
         header: t('cseClaim'),
-        cell: (row) => (row.claim.type === 'node' ? named(row.claim.identifier, said(row.claim.identifier, row.claimName, row.claimStatement)) : claimText(row, t)),
+        cell: (row) => (row.claim.type === 'node' ? named(row.claim.identifier, saidBeside(row.claim.identifier, row.claimName, row.claimStatement)) : claimText(row, t)),
         share: 2.5,
         minWidth: '11rem',
         sortable: true,
@@ -152,7 +145,7 @@ export function CsePanel({
       {
         id: 'evidence',
         header: t('cseEvidence'),
-        cell: (row) => named(row.evidence.identifier, said(row.evidence.identifier, row.evidence.name, row.evidence.statement)),
+        cell: (row) => named(row.evidence.identifier, saidBeside(row.evidence.identifier, row.evidence.name, row.evidence.statement)),
         icon: (row) =>
           row.counter ? (
             <span className="af-evidence-counter" role="img" aria-label={t('evidenceCounter')} title={t('evidenceCounter')}>

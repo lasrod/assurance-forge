@@ -57,7 +57,7 @@ async function proposeOnF1(page: Page) {
 
 test('a proposal answering a finding shows the case as it leaves it, marked, and closing keeps the case as it was', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page);
   await proposeOnF1(page);
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 is shown: your edits go into it, not the case.');
@@ -91,7 +91,7 @@ test('a proposal answering a finding shows the case as it leaves it, marked, and
 
 test('accepting resolves the finding it answers, as one change Undo takes back', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page);
   await proposeOnF1(page);
   await setStatement(page, PROPOSED);
@@ -119,12 +119,12 @@ test('accepting resolves the finding it answers, as one change Undo takes back',
 
 test('a proposal on a node, rejected with a note, leaves the case as it was', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('Proposal P1');
   await expect(banner(page)).not.toContainText('answers');
   // A removal is said in the banner.
-  await select(page, /^Sn1/, 'Sn1');
+  await select(page, /\bSn1$/, 'Sn1');
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('Delete');
   await expect(page.getByTestId('proposal-removes')).toContainText('Sn1');
@@ -133,7 +133,7 @@ test('a proposal on a node, rejected with a note, leaves the case as it was', as
   await page.getByTestId('proposal-reject-confirm').click();
   await expect(banner(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 rejected.');
-  await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Sn1/ })).toHaveCount(1);
+  await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1$/ })).toHaveCount(1);
 });
 
 test('a new proposal from the Review tab, closed with no change, is dropped', async ({ page }) => {
@@ -150,7 +150,7 @@ test('a new proposal from the Review tab, closed with no change, is dropped', as
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('提案 P1');
   await setStatement(page, '検出される。');
@@ -163,7 +163,7 @@ test('in Japanese', async ({ page }) => {
 
 test('closing the file with a proposal asks first, counting it', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('Proposal P1');
   await setStatement(page, PROPOSED);
@@ -177,7 +177,7 @@ test('closing the file with a proposal asks first, counting it', async ({ page }
 
 test('rejecting a proposal that changes nothing closes it, and nothing is rejected', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('Proposal P1');
   await page.getByTestId('proposal-reject').click();

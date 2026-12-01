@@ -28,7 +28,7 @@ const guideline = (page: Page, id: string) => dialog(page).getByRole('checkbox',
 
 test('a finding filed from Element Properties is listed on its node and in the Problems list', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await section(page).getByRole('button', { name: 'File finding…' }).click();
   await expect(dialog(page)).toContainText('File a finding on Goal G3');
   // The claim profile's four passes; File waits for a guideline and a problem.
@@ -62,7 +62,7 @@ test('a finding filed from Element Properties is listed on its node and in the P
 
 test('a candidate is filed as a finding with its guideline and words', async ({ page }) => {
   await opened(page);
-  await select(page, /^Sn2/, 'Sn2');
+  await select(page, /\bSn2$/, 'Sn2');
   const candidates = page.getByTestId('element-sccg-candidates');
   await candidates.getByRole('button', { name: 'File as finding' }).first().click();
   await expect(dialog(page)).toContainText('File a finding on Solution Sn2');
@@ -79,7 +79,7 @@ test('a candidate is filed as a finding with its guideline and words', async ({ 
 
 test('a guideline of the selected node’s profile is filed from the Guidelines tab', async ({ page }) => {
   await opened(page);
-  await select(page, /^G2/, 'G2');
+  await select(page, /\bG2$/, 'G2');
   await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
   await page.getByRole('tree', { name: 'Guidelines' }).getByRole('treeitem', { name: /^CL\.1 / }).click();
   await page.getByTestId('guideline-file').click();
@@ -90,14 +90,14 @@ test('a guideline of the selected node’s profile is filed from the Guidelines 
   await expect(page.getByTestId('element-review-findings')).toContainText('CL.1');
   // CL.1 is not a guideline of the evidence profile: with a Solution
   // selected, its page offers no filing.
-  await select(page, /^Sn1/, 'Sn1');
+  await select(page, /\bSn1$/, 'Sn1');
   await page.getByRole('tree', { name: 'Guidelines' }).getByRole('treeitem', { name: /^CL\.1 / }).click();
   await expect(page.getByTestId('guideline-file')).toHaveCount(0);
 });
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await section(page).getByRole('button', { name: '指摘を記録…' }).click();
   await expect(dialog(page)).toContainText('ゴール G3 に指摘を記録');
   await guideline(page, 'CL.1').check();
@@ -108,7 +108,7 @@ test('in Japanese', async ({ page }) => {
 
 test('a finding alone is kept by the recovery copy, and restored with it (FI12)', async ({ page, context }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await section(page).getByRole('button', { name: 'File finding…' }).click();
   await guideline(page, 'CL.1').check();
   await page.getByTestId('finding-problem').fill('Vague.');
@@ -121,7 +121,7 @@ test('a finding alone is kept by the recovery copy, and restored with it (FI12)'
   await opened(again);
   await expect(again.getByRole('alertdialog')).toBeVisible();
   await again.getByTestId('recovery-restore').click();
-  await select(again, /^G3/, 'G3');
+  await select(again, /\bG3$/, 'G3');
   await expect(again.getByTestId('element-review-findings')).toContainText('F1');
   await expect(again.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
   expect((await hook(again)).revision).toBe(1);

@@ -52,7 +52,7 @@ test('choosing a candidate selects its node, says what it means, and opens its g
 
 test('Element Properties lists the selected node’s candidates, each guideline opening in the Guidelines tab', async ({ page }) => {
   await opened(page);
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Sn2/ }).click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn2$/ }).click();
   const candidates = page.getByTestId('element-sccg-candidates');
   await expect(candidates.getByRole('listitem')).toHaveCount(2);
   // The catalogue's interpretation goes with them, as published.
@@ -60,7 +60,7 @@ test('Element Properties lists the selected node’s candidates, each guideline 
   await candidates.getByRole('button', { name: 'EV.7' }).click();
   await expect(page.getByTestId('guideline-detail').getByRole('heading', { level: 3 })).toContainText('EV.7');
   // A node with none has no such list.
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Sn1/ }).click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1$/ }).click();
   await expect(page.getByTestId('element-sccg-role')).toHaveText('Evidence');
   await expect(page.getByTestId('element-sccg-candidates')).toHaveCount(0);
 });

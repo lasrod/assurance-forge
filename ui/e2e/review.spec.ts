@@ -46,9 +46,9 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await reviewTab(page);
   await expect(panel(page)).toContainText('No findings yet.');
   await page.getByTestId('review-reviewer').fill('Ana');
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.\nAnd unbounded.');
-  await select(page, /^G2/, 'G2');
+  await select(page, /\bG2$/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await reviewTab(page);
   await expect(page.getByRole('tab', { name: 'Review (2)' })).toBeVisible();
@@ -75,7 +75,7 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
 
 test('resolved with a note, hidden until asked for, and reopened; edited through the dialog', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await reviewTab(page);
   await rows(page).first().click();
@@ -99,7 +99,7 @@ test('resolved with a note, hidden until asked for, and reopened; edited through
 
 test('a finding whose node changed is stale until it still applies; one filed by mistake is removed', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   const statement = page.getByTestId('element-statement');
   await statement.fill('Unintended braking is detected within 50 ms.');
@@ -121,7 +121,7 @@ test('a finding whose node changed is stale until it still applies; one filed by
 
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('Delete');
@@ -144,7 +144,7 @@ test('a finding whose node is gone counts apart, and says why it cannot be edite
 
 test('a finding in the Problems panel opens in the Review tab', async ({ page }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await page.getByTestId('problem-counts').getByRole('button').click();
   await page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1' }).click();
@@ -154,7 +154,7 @@ test('a finding in the Problems panel opens in the Review tab', async ({ page })
 
 test('closing a file with findings asks first; the recovery copy offers them back (FI11, FI12)', async ({ page, context }) => {
   await opened(page);
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
@@ -183,7 +183,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await select(page, /^G3/, 'G3');
+  await select(page, /\bG3$/, 'G3');
   await page.getByTestId('element-review-file').click();
   await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('曖昧です。');

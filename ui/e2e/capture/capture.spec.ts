@@ -207,7 +207,7 @@ test('9 the claims and evidence register, off until turned on', async ({ page })
   const table = page.getByRole('grid', { name: 'Claims and evidence' });
   await table.locator('tbody tr[data-id="AE1 G2 Sn1 G2"]').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('AE1 G2 Sn1');
-  await shot(page, 'app-9b-cse-chosen', 'Turned on: the Claims and evidence tab of cse.sacm.xmi, the pairing Sn1 for G2 chosen, its line selected and its relationship in Element Properties.');
+  await shot(page, 'app-9b-cse-chosen', 'Turned on: the Claims and evidence tab of cse.sacm.xmi, the pairing Sn1 for G2 chosen, its line selected and the line in Element Properties, its SACM relationship closed as it starts.');
 });
 
 test('10 the claims and evidence register of a large case, and in Japanese', async ({ page }) => {
@@ -293,7 +293,7 @@ test('14 the SCCG guidelines', async ({ page }) => {
   await shot(page, 'app-14c-element-review', 'Goal cl_sub_1 selected: its SCCG role and profile, and File finding…, in the Review section of Element Properties.');
   await opened(page, 'prechecks.sacm.xmi', '&lang=en&theme=light');
   await page.getByTestId('problem-counts').getByRole('button').click();
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /^Sn2/ }).click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn2$/ }).click();
   await expect(page.getByTestId('element-sccg-candidates')).toBeVisible();
   await shot(page, 'app-14d-prechecks', 'prechecks.sacm.xmi: SCCG pre-check candidates in the Problems list (Guidelines source, information), and Solution Sn2 selected with its two candidates in Element Properties.');
 });
