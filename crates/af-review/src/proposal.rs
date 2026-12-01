@@ -40,11 +40,12 @@ pub const PROPOSING: &str = "AF-REVIEW-018";
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ProposalStatus {
     Open,
-    /// Accepted at `at`, by `by`; the accept made the case's `revision`.
+    /// Accepted at `at`, by `by`; the accept made the case's `revision`,
+    /// which a proposal read from a report does not know (RR4).
     Accepted {
         at: f64,
         by: Option<String>,
-        revision: u32,
+        revision: Option<u32>,
     },
     /// Rejected at `at`, by `by`, with an optional note of why.
     Rejected {
@@ -287,7 +288,7 @@ impl Review {
         self.proposals[index].status = ProposalStatus::Accepted {
             at,
             by: text(by),
-            revision: record.revision,
+            revision: Some(record.revision),
         };
         self.revision += 1;
         if let (Some(note), Some(answers)) = (resolve, answers) {

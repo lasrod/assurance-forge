@@ -211,7 +211,7 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
             ProposalStatus::Accepted { at, by, .. } => ProposalStatus::Accepted {
                 at: *at,
                 by: by.clone(),
-                revision: 0,
+                revision: None,
             },
             other => other.clone(),
         };
@@ -253,8 +253,8 @@ fn rr1_the_format_is_held_by_a_fixture() {
     assert_eq!(value["version"], 1);
     assert_eq!(value["reviewers"], serde_json::json!(["Ana", "Bo"]));
     assert_eq!(
-        value["case"]["digest"].as_str(),
-        Some(report::digest(case.document()).as_str())
+        value["case"]["digest"].as_str().map(str::to_owned),
+        report::digest(case.document())
     );
 }
 
@@ -369,6 +369,43 @@ fn every_command() -> Vec<Command> {
     ]
 }
 
+/// How many commands a proposal may hold.
+const RUNNABLE: usize = 24;
+
+/// The place of `command` among them; Undo, Redo, Restore and Accept have
+/// none. No `_` arm: a new command must be placed.
+fn listed(command: &Command) -> usize {
+    match command {
+        Command::Add { .. } => 0,
+        Command::SetText { .. } => 1,
+        Command::Remove { .. } => 2,
+        Command::Move { .. } => 3,
+        Command::Connect { .. } => 4,
+        Command::MoveToLine { .. } => 5,
+        Command::SetUndeveloped { .. } => 6,
+        Command::RepairJoin { .. } => 7,
+        Command::AddTermContext { .. } => 8,
+        Command::Challenge { .. } => 9,
+        Command::AddAcp { .. } => 10,
+        Command::LinkAcp { .. } => 11,
+        Command::RemoveAcp { .. } => 12,
+        Command::RemoveLine { .. } => 13,
+        Command::Renumber { .. } => 14,
+        Command::FoldStrategy { .. } => 15,
+        Command::AddTerm { .. } => 16,
+        Command::SetTermText { .. } => 17,
+        Command::SetTermCategories { .. } => 18,
+        Command::RemoveTerm { .. } => 19,
+        Command::AddCategory { .. } => 20,
+        Command::SetCategoryName { .. } => 21,
+        Command::RemoveCategory { .. } => 22,
+        Command::SetEvidenceLocation { .. } => 23,
+        Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
+            usize::MAX
+        }
+    }
+}
+
 fn steps() -> Vec<Step> {
     every_command()
         .into_iter()
@@ -410,17 +447,11 @@ fn rr2_every_command_is_written_by_name_and_reads_back() {
     back.restore(kept, &case);
     let p3 = back.proposal("P3").unwrap_or_else(|| panic!("P3"));
     assert_eq!(p3.steps, steps());
-    // The writer writes them so too.
-    let mut fixture_names: Vec<String> = command_values()
-        .iter()
-        .map(|value| value["command"].as_str().unwrap_or_default().to_owned())
-        .collect();
-    fixture_names.dedup();
-    assert_eq!(
-        fixture_names.len(),
-        every_command().len(),
-        "a command twice"
-    );
+    // Each command once, and every command a proposal may hold: a new one
+    // stops this from compiling until it is listed.
+    let names: std::collections::BTreeSet<usize> = every_command().iter().map(listed).collect();
+    assert_eq!(names.len(), every_command().len(), "a command twice");
+    assert_eq!(names.len(), RUNNABLE);
 }
 
 #[test]
@@ -507,6 +538,51 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
             vec!["F1".to_owned(), "nonsense".to_owned()]
         )
     );
+    // A field beside an open status's state.
+    let (code, arguments) = refusal(&changed(|value| {
+        value["findings"][0]["status"]["note"] = "fixed".into()
+    }));
+    assert_eq!(
+        (code, arguments.first().map(String::as_str)),
+        (FIELD_UNKNOWN, Some("note"))
+    );
+    assert_eq!(
+        refusal(&changed(
+            |value| value["proposals"][2]["status"]["by"] = "Ana".into()
+        ))
+        .0,
+        FIELD_UNKNOWN
+    );
+    // A role the catalogue does not have.
+    assert_eq!(
+        refusal(&changed(
+            |value| value["findings"][0]["filedAgainst"]["role"] = "goal".into()
+        ))
+        .0,
+        MALFORMED
+    );
+    // A field left out is not read as empty, in the file or in a command.
+    let (code, arguments) = refusal(&changed(|value| {
+        value["findings"][0]
+            .as_object_mut()
+            .map(|finding| finding.remove("pass"));
+    }));
+    assert_eq!(
+        (code, arguments),
+        (MALFORMED, vec!["/findings/0/pass".to_owned()])
+    );
+    let moved = serde_json::json!({"command": "move", "element": "G2", "created": []});
+    assert_eq!(
+        refusal(&with_commands(vec![moved])),
+        (MALFORMED, vec!["P3 1 to".to_owned()])
+    );
+    // A key of a command given twice.
+    let twice = String::from_utf8(with_commands(vec![
+        serde_json::json!({"command": "remove", "element": "G2", "created": []}),
+    ]))
+    .unwrap_or_default()
+    .replacen(r#""element":"G2""#, r#""element":"G2","element":"G1""#, 1);
+    assert_eq!(refusal(twice.as_bytes()).0, MALFORMED);
     // In another version, it is read, and is stale (FI4).
     let other = changed(|value| {
         value["findings"][0]["pass"] = "nonsense".into();
@@ -562,4 +638,51 @@ fn rr4_what_comes_back_is_checked_against_the_case_as_it_is() {
     with_case(removed.document(), |at| {
         assert_eq!(back.mark_state(at, &back.marks()[0]), State::Orphaned);
     });
+}
+
+#[test]
+fn rr4_a_case_strict_writing_refuses_has_no_digest_and_no_proposal_is_current_on_it() {
+    // Read tolerantly, a case keeps what a strict write refuses.
+    let kept = CASE.replace(
+        r#"<argumentPackage xmi:id="p"><name content="P"/>"#,
+        r#"<argumentPackage xmi:id="p"><name content="P"/><futureThing xmi:id="f"/>"#,
+    );
+    let tolerant = match xmi::read(
+        kept.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Tolerant),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    assert_eq!(
+        report::digest(&tolerant),
+        None,
+        "setup: strict writing refuses it"
+    );
+    let mut review = Review::new();
+    review
+        .start(&tolerant, None, None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut copy = Session::unbounded(tolerant.clone(), 1);
+    set_statement(&mut copy, "G1", "Other.");
+    review
+        .record(copy.steps())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .close(&tolerant, copy.document(), 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let bytes = report::write(
+        &review,
+        &tolerant,
+        "kept.sacm.xmi",
+        &catalogue().sccg_version,
+        3.0,
+    );
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["case"]["digest"], Value::Null);
+    assert_eq!(value["proposals"][0]["against"], Value::Null);
+    // Read against the same case, it is not taken for current.
+    let back = read_back(&bytes, &tolerant);
+    let p1 = back.proposal("P1").unwrap_or_else(|| panic!("P1"));
+    assert_eq!(back.proposal_state(p1, &tolerant), ProposalState::Stale);
 }

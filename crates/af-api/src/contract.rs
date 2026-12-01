@@ -1787,12 +1787,13 @@ pub struct ProposalChange {
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ProposalStatus {
     Open,
-    /// The accept made the case's `revision`.
+    /// The accept made the case's `revision`: null for a proposal read
+    /// from a review report, whose revision was its session's.
     #[serde(rename_all = "camelCase")]
     Accepted {
         at: f64,
         by: Option<String>,
-        revision: u32,
+        revision: Option<u32>,
     },
     #[serde(rename_all = "camelCase")]
     Rejected {

@@ -1223,7 +1223,7 @@ elements: Array<ProblemElement>,
  */
 created: Array<string>, };
 
-export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
+export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number | null, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
 
 export type ProposalState = "current" | "stale";
 

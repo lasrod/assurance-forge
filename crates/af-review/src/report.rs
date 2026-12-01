@@ -71,7 +71,8 @@ struct File {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CaseOut {
     file: String,
-    digest: String,
+    /// Null for a case strict writing refuses.
+    digest: Option<String>,
 }
 
 /// The numbers the next finding and proposal take.
@@ -100,7 +101,8 @@ struct AgainstOut {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
 enum FindingStatusOut {
-    Open,
+    /// A struct variant, so a field beside its `state` is refused.
+    Open {},
     Resolved {
         at: f64,
         by: Option<String>,
@@ -139,7 +141,7 @@ struct MarkOut {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
 enum ProposalStatusOut {
-    Open,
+    Open {},
     /// The revision the accept made means nothing outside its session, so it
     /// is not written (RR4).
     Accepted {
@@ -166,20 +168,68 @@ struct ProposalOut {
     /// the report was saved, which stays stale until made again.
     against: Option<String>,
     /// Each command by name with its fields, and the ids it created (RR2).
-    commands: Vec<Map<String, Value>>,
+    commands: Vec<StrictMap>,
 }
 
 /// The digest of `document`: SHA-256 of its strict XMI, so two equal
-/// documents have one digest (RR4).
-pub fn digest(document: &Document) -> String {
-    let written =
-        xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict)).unwrap_or_default();
+/// documents have one digest (RR4). `None` for one strict writing refuses:
+/// no two such documents are taken for one.
+pub fn digest(document: &Document) -> Option<String> {
+    let written = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict)).ok()?;
     let hash = Sha256::digest(written.as_bytes());
     let mut out = String::from("sha256:");
     for byte in hash {
         out.push_str(&format!("{byte:02x}"));
     }
-    out
+    Some(out)
+}
+
+/// A JSON object whose keys are each given once: a key given twice is
+/// refused, as the report's own fields are.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(transparent)]
+struct StrictMap(Map<String, Value>);
+
+impl<'de> Deserialize<'de> for StrictMap {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> serde::de::Visitor<'de> for Visitor {
+            type Value = StrictMap;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a command")
+            }
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut access: A,
+            ) -> Result<StrictMap, A::Error> {
+                let mut map = Map::new();
+                while let Some((key, value)) = access.next_entry::<String, Value>()? {
+                    if map.contains_key(&key) {
+                        return Err(serde::de::Error::custom(format!("duplicate field `{key}`")));
+                    }
+                    map.insert(key, value);
+                }
+                Ok(StrictMap(map))
+            }
+        }
+        deserializer.deserialize_map(Visitor)
+    }
+}
+
+/// The digests of the documents of one write, so each is written once.
+struct Digests<'a> {
+    seen: Vec<(&'a Document, Option<String>)>,
+}
+
+impl<'a> Digests<'a> {
+    fn of(&mut self, document: &'a Document) -> Option<String> {
+        if let Some((_, known)) = self.seen.iter().find(|(seen, _)| *seen == document) {
+            return known.clone();
+        }
+        let made = digest(document);
+        self.seen.push((document, made.clone()));
+        made
+    }
 }
 
 /// `review` as a report (RR1): saved with `case`, named `file`, at
@@ -194,7 +244,8 @@ pub fn write(
     saved_at: f64,
 ) -> Vec<u8> {
     let kept = review.kept(case, saved_at);
-    let case_digest = digest(case);
+    let mut digests = Digests { seen: Vec::new() };
+    let case_digest = digests.of(case);
     let mut reviewers = BTreeSet::new();
     let mut name = |who: &Option<String>| {
         if let Some(who) = who {
@@ -223,7 +274,7 @@ pub fn write(
         sccg_version: sccg_version.to_owned(),
         case: CaseOut {
             file: file.to_owned(),
-            digest: case_digest.clone(),
+            digest: case_digest,
         },
         saved_at,
         reviewers: reviewers.into_iter().collect(),
@@ -232,7 +283,7 @@ pub fn write(
         proposals: kept
             .proposals
             .iter()
-            .map(|proposal| proposal_out(proposal, case, &case_digest))
+            .map(|proposal| proposal_out(proposal, &mut digests))
             .collect(),
         next: Next {
             finding: kept.last.saturating_add(1),
@@ -263,6 +314,12 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
     }
     let file: File = serde_json::from_slice(bytes).map_err(|error| typed(&error))?;
+    // Every field is written, null where it holds nothing: one left out is
+    // not read as empty (a proposal's commands are checked one by one).
+    let again = serde_json::to_value(&file).map_err(|_| Refusal::new(MALFORMED, Vec::new()))?;
+    if let Some(missing) = left_out(&value, &again, "") {
+        return Err(Refusal::new(MALFORMED, vec![missing]));
+    }
 
     let mut ids = HashSet::new();
     for id in file
@@ -295,7 +352,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             &finding.filed_against.role,
             finding.pass.as_deref(),
         )
-        .map_err(|pass| Refusal::new(PASS_NOT_IN_PROFILE, vec![finding.id.clone(), pass]))?;
+        .map_err(|refused| refused.of(&finding.id))?;
     }
     for mark in &file.marks {
         in_profile(
@@ -304,7 +361,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             &mark.filed_against.role,
             mark.pass.as_deref(),
         )
-        .map_err(|pass| Refusal::new(PASS_NOT_IN_PROFILE, vec![mark.node.clone(), pass]))?;
+        .map_err(|refused| refused.of(&mark.node))?;
     }
 
     let now = digest(case.document);
@@ -314,7 +371,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             .commands
             .into_iter()
             .enumerate()
-            .map(|(index, command)| step_in(&proposal.id, index, command))
+            .map(|(index, command)| step_in(&proposal.id, index, command.0))
             .collect::<Result<Vec<Step>, Refusal>>()?;
         let mut made = Proposal::kept_as(
             proposal.id,
@@ -324,18 +381,20 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             proposal.made_at,
             proposal.edited_at,
             match proposal.status {
-                ProposalStatusOut::Open => ProposalStatus::Open,
+                ProposalStatusOut::Open {} => ProposalStatus::Open,
                 ProposalStatusOut::Accepted { at, by } => ProposalStatus::Accepted {
                     at,
                     by,
-                    revision: 0,
+                    revision: None,
                 },
                 ProposalStatusOut::Rejected { at, by, note } => {
                     ProposalStatus::Rejected { at, by, note }
                 }
             },
         );
-        made.current = proposal.against.as_deref() == Some(now.as_str());
+        // A case strict writing refuses has no digest: no proposal is
+        // current on it.
+        made.current = now.is_some() && proposal.against == now;
         proposals.push(made);
     }
 
@@ -365,29 +424,65 @@ fn typed(error: &serde_json::Error) -> Refusal {
     Refusal::new(MALFORMED, vec![place(error)])
 }
 
+/// Why a finding or mark is not of its catalogue's profiles.
+enum OutOfProfile {
+    /// A role the catalogue does not have.
+    Role(String),
+    /// A pass the role's profile does not have.
+    Pass(String),
+}
+
+impl OutOfProfile {
+    /// The refusal for the finding or mark `of`, its id or its node.
+    fn of(self, of: &str) -> Refusal {
+        match self {
+            Self::Role(role) => Refusal::new(MALFORMED, vec![format!("{of} role {role}")]),
+            Self::Pass(pass) => Refusal::new(PASS_NOT_IN_PROFILE, vec![of.to_owned(), pass]),
+        }
+    }
+}
+
 /// Whether `pass` is one of the profile of `role` in `catalogue`, where the
 /// finding or mark cites that catalogue's version: a finding of another
-/// version is read, and is stale (FI4). Gives the pass that is not.
+/// version is read, and is stale (FI4).
 fn in_profile(
     catalogue: &Catalogue,
     version: &str,
     role: &str,
     pass: Option<&str>,
-) -> Result<(), String> {
+) -> Result<(), OutOfProfile> {
     if version != catalogue.sccg_version {
         return Ok(());
     }
-    let Some(profile) = ROLES
+    let profile = ROLES
         .iter()
         .find(|each| each.as_str() == role)
         .and_then(|each| profile_of(catalogue, *each))
-    else {
-        return Ok(());
-    };
+        .ok_or_else(|| OutOfProfile::Role(role.to_owned()))?;
     if has_pass(profile, pass) {
         Ok(())
     } else {
-        Err(pass.unwrap_or_default().to_owned())
+        Err(OutOfProfile::Pass(pass.unwrap_or_default().to_owned()))
+    }
+}
+
+/// The first field that `again`, the file as read and written back, has
+/// and `given`, the file as given, leaves out, by its path.
+fn left_out(given: &Value, again: &Value, path: &str) -> Option<String> {
+    match (given, again) {
+        (Value::Object(given), Value::Object(again)) => again.iter().find_map(|(key, inner)| {
+            let at = format!("{path}/{key}");
+            match given.get(key) {
+                None => Some(at),
+                Some(given) => left_out(given, inner, &at),
+            }
+        }),
+        (Value::Array(given), Value::Array(again)) => given
+            .iter()
+            .zip(again)
+            .enumerate()
+            .find_map(|(index, (given, inner))| left_out(given, inner, &format!("{path}/{index}"))),
+        _ => None,
     }
 }
 
@@ -441,8 +536,18 @@ fn step_in(proposal: &str, index: usize, mut command: Map<String, Value>) -> Res
     if !read.runnable() {
         return Err(unknown());
     }
-    // A field the command does not have is not read past.
+    // A field the command does not have is not read past, and one it has
+    // is not left out: a move with no `to` is not a move to the top level.
     let again = serde_json::to_value(&read).map_err(|_| malformed())?;
+    if let Some(field) = again
+        .as_object()
+        .and_then(|again| again.keys().find(|key| !command.contains_key(key.as_str())))
+    {
+        return Err(Refusal::new(
+            MALFORMED,
+            vec![format!("{proposal} {at} {field}")],
+        ));
+    }
     if let Some(field) = command.keys().find(|key| again.get(key.as_str()).is_none()) {
         return Err(Refusal::new(
             FIELD_UNKNOWN,
@@ -511,7 +616,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
         sccg_version: finding.sccg_version.clone(),
         filed_against: against_out(&finding.filed_against),
         status: match &finding.status {
-            Status::Open => FindingStatusOut::Open,
+            Status::Open => FindingStatusOut::Open {},
             Status::Resolved { at, by, note } => FindingStatusOut::Resolved {
                 at: *at,
                 by: by.clone(),
@@ -535,7 +640,7 @@ fn finding_in(finding: FindingOut) -> Finding {
         sccg_version: finding.sccg_version,
         filed_against: against_in(finding.filed_against),
         status: match finding.status {
-            FindingStatusOut::Open => Status::Open,
+            FindingStatusOut::Open {} => Status::Open,
             FindingStatusOut::Resolved { at, by, note } => Status::Resolved { at, by, note },
         },
     }
@@ -563,14 +668,11 @@ fn mark_in(mark: MarkOut) -> Mark {
     }
 }
 
-fn proposal_out(proposal: &Proposal, case: &Document, case_digest: &str) -> ProposalOut {
-    let against = proposal.against.as_ref().map(|against| {
-        if against == case {
-            case_digest.to_owned()
-        } else {
-            digest(against)
-        }
-    });
+fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> ProposalOut {
+    let against = proposal
+        .against
+        .as_ref()
+        .and_then(|against| digests.of(against));
     ProposalOut {
         id: proposal.id.clone(),
         answers: proposal.answers.clone(),
@@ -578,7 +680,7 @@ fn proposal_out(proposal: &Proposal, case: &Document, case_digest: &str) -> Prop
         made_at: proposal.made_at,
         edited_at: proposal.edited_at,
         status: match &proposal.status {
-            ProposalStatus::Open => ProposalStatusOut::Open,
+            ProposalStatus::Open => ProposalStatusOut::Open {},
             ProposalStatus::Accepted { at, by, .. } => ProposalStatusOut::Accepted {
                 at: *at,
                 by: by.clone(),
@@ -590,6 +692,10 @@ fn proposal_out(proposal: &Proposal, case: &Document, case_digest: &str) -> Prop
             },
         },
         against,
-        commands: proposal.steps.iter().map(step_out).collect(),
+        commands: proposal
+            .steps
+            .iter()
+            .map(|step| StrictMap(step_out(step)))
+            .collect(),
     }
 }
