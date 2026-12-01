@@ -1624,3 +1624,129 @@ fn one_context_line_into_a_node_still_enters_the_middle_of_its_side() {
         line.head
     );
 }
+
+#[test]
+fn sp10_no_two_context_arrowheads_into_a_node_meet_in_any_sample() {
+    // Placed or routed, into a side, the top or the bottom: every context
+    // line into one node ends apart from every other.
+    let mut views: Vec<(String, View)> = [
+        "acps",
+        "assurance-forge-example",
+        "challenges",
+        "cse",
+        "evidence",
+        "gallery-attachments",
+        "gallery-japanese",
+        "gallery-long-text",
+        "gallery-roots-and-cycle",
+        "gallery-shared-support",
+        "no-problems",
+        "oasc-ja",
+        "open-autonomy-safety-case.updated.v2",
+        "prechecks",
+        "problems-registers",
+        "review-packets",
+        "sacm_example_core_argument",
+        "safety-case-sanitized-strict",
+        "sample",
+        "terms",
+    ]
+    .into_iter()
+    .map(|name| {
+        (
+            name.to_owned(),
+            sample_view(&format!("{name}.sacm.xmi"), "en"),
+        )
+    })
+    .collect();
+    views.push(("three-goal context".to_owned(), three_goal_context()));
+    let mut engine = engine();
+    let mut shared = 0;
+    for (name, view) in &views {
+        let diagram = engine.layout(view);
+        let mut tips: std::collections::HashMap<&str, Vec<Point>> =
+            std::collections::HashMap::new();
+        for edge in diagram
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::InContextOf)
+        {
+            tips.entry(edge.to.as_str()).or_default().push(edge.head[0]);
+        }
+        for (node, points) in &tips {
+            shared += usize::from(points.len() > 1);
+            for (i, a) in points.iter().enumerate() {
+                for b in &points[i + 1..] {
+                    assert!(
+                        (a.x - b.x).hypot(a.y - b.y) > 12.0,
+                        "{name}: into {node}: {a:?} and {b:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(shared > 0, "setup: no node has two context lines");
+}
+
+/// A case of one argument package holding `body`.
+fn small_case(body: &str) -> View {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="C"/>
+  <argumentPackage xmi:id="p"><name content="P"/>{body}</argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => view(output.document(), "en"),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn el(kind: &str, id: &str, attributes: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{attributes}><name content="{id}"/></argumentElement>"#
+    )
+}
+
+#[test]
+fn sp10_a_routed_context_line_does_not_land_on_the_line_that_placed_the_context() {
+    // `c` sits in the lane right of `g2`, entered by its line at the middle
+    // of its left side. `g3`, left of `g2`, comes round to that side too.
+    let view = small_case(
+        &[
+            el("Claim", "g1", ""),
+            el("Claim", "g3", ""),
+            el("Claim", "g2", ""),
+            el("ArtifactReference", "c", ""),
+            el("AssertedInference", "i", r#" source="g3 g2" target="g1""#),
+            el("AssertedContext", "x1", r#" source="c" target="g2""#),
+            el("AssertedContext", "x2", r#" source="c" target="g3""#),
+        ]
+        .concat(),
+    );
+    let diagram = engine().layout(&view);
+    let tip = |from: &str| {
+        diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == from && edge.to == "c")
+            .unwrap_or_else(|| panic!("no line from {from}"))
+            .head[0]
+    };
+    let (placed, routed) = (tip("g2"), tip("g3"));
+    let left = node(&diagram, "c").bounds.x;
+    // Setup: both end on the left side; a Context's corners are round, so
+    // a point off the middle is a little in.
+    assert!(
+        (placed.x - left).abs() < 8.0 && (routed.x - left).abs() < 8.0,
+        "{placed:?} {routed:?}"
+    );
+    assert!(
+        (placed.x - routed.x).hypot(placed.y - routed.y) > 12.0,
+        "{placed:?} {routed:?}"
+    );
+}
