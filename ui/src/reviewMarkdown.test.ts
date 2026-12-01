@@ -83,4 +83,18 @@ describe('reviewMarkdown', () => {
     expect(text).toContain('— G9');
     expect(text).not.toContain('**P1**');
   });
+
+  it('escapes the ids a report brings, which a hand-edited report may give', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: { ...review, findings: [finding('F*1', 'g1')] },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? '',
+      changeWords: () => '',
+      t: t as never,
+    });
+    expect(text).toContain('**F\\*1**');
+  });
 });
