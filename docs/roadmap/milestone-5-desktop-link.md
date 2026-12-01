@@ -1,0 +1,129 @@
+# Milestone 5, step 2: the desktop link
+
+**Authority: plan.** This page says how af-mcp reaches the open desktop
+application, how the user grants an agent the case and lets it propose, and
+how what an agent files arrives in the application. It is short-lived: when
+the last goal is done, what it decided is folded into
+[`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
+and this page is removed.
+
+Tracked in issue #638. It is the second step of milestone 5 in the
+[plan for review and agents](review-and-agents.md), and builds RA8 (the
+desktop), RA10, RA11, RA13's `propose`, and RA16. It builds on
+[step 1](milestone-5-on-a-file.md) (MF1 to MF12).
+
+## The outcome
+
+The user turns **Agents (MCP)** on in the desktop application. An agent's
+af-mcp then finds the application at the moment it is called, and works on
+the case the user has open rather than on a file. The first time a client
+reads the case, the application asks the user ("Allow Claude Code to read
+brake.sacm.xmi?"). The first time it files a finding or a proposal, it asks
+again ("Allow Claude Code to file findings and proposals?", with "always
+for this client").
+
+What the agent files appears as it is filed:
+- findings and marks in the Review tab and Element Properties;
+- proposals in the Review tab, current, for the user to open, accept or
+  reject.
+
+No agent accepts or applies anything. The application lists the connected
+clients and what each asked for.
+
+### Done when
+
+1. With Agents (MCP) on, af-mcp finds the one running application at each
+   call, over a user-only named pipe (Windows) or Unix socket, with a token
+   from an instance record. With it off, or no application running, af-mcp
+   works on a file as step 1 says.
+2. A session heals: the application starting, closing or restarting is an
+   ordinary event, not a dead session. An interrupted change is never
+   replayed.
+3. Reading is granted per client and per case, in the application. Filing
+   is allowed per client, once or always.
+4. `propose` previews a group of commands against the case as it is, and
+   files it as a proposal. Any of the editor's commands may be in it, and it
+   is checked command by command. No tool accepts.
+5. What an agent files appears in the application at once, stamped with its
+   client.
+6. The application lists the connected clients and their recent requests,
+   never the case's text.
+7. There are tests of the link (a scripted client against a desktop core),
+   browser tests of the dialogs, and the desktop driven where the session
+   allows.
+
+### Out of scope
+
+| Left out | Why |
+|---|---|
+| The web link | Step 3: the same grants, over a WebSocket the page dials (RA9) |
+| Setup per client in the MCP dialog, the bundle and the plugin | Step 4 (RA17) |
+| Several clients connected at once to one application, beyond being listed | RA's open question on a hub and relay, reopened if it proves needed |
+| Choosing among several running applications | Refused (AF-MCP-007): picking a case by which window opened last is choosing a safety case by timestamp (the C++ ADR 0014) |
+| An agent opening or closing a case in the application | The user decides what is open (AF-MCP-013) |
+
+## What the C++ application did
+
+Its adapter linked to the running application over a user-only named pipe
+or Unix socket, with a 256-bit token. It had two gates, MCP on and a grant
+per session, and an unbound session could only say a project was open, never
+which one. It discovered the application at each call, refused to choose
+among several, and never replayed an interrupted change (ADR 0007, ADR 0014,
+`docs/features/mcp-server.md`). Its proposals were staged into a working
+draft the application drew live. This step keeps the link and the gates, and
+puts an agent's proposals into the review as a person's are (PP1).
+
+## Decisions
+
+| | Decision | Why |
+|---|---|---|
+| DL1 | **The instance record**: while Agents (MCP) is on, the application writes `<pid>.json` in a folder of the user's own (Windows: `%LOCALAPPDATA%\AssuranceForge\instances`; Linux: `$XDG_RUNTIME_DIR/assurance-forge`; macOS: the user's caches folder), readable by the user only, with the endpoint, a 256-bit random token and the version. It is removed when the setting goes off or the application ends. A record counts as live only when its endpoint answers af-mcp's greeting with its token and its instance id; af-mcp removes any other, so a record a crash left behind, or one whose process id another program now has, does not block the link | RA8, the C++ design. A token in a user-only file is what keeps another user's process off the link. Process ids are reused: only an answer proves the application is there |
+| DL2 | **The link**: a named pipe with an ACL for the current user alone (Windows), or a Unix socket in a folder only the user can open. One JSON request per line and one answer per line: the first line of a connection carries the token, compared in constant time; each request is an `af-agent` request with the client's name. The application answers it on its own `Core` (MF1) under the same lock as the page's commands, so the user's edits and the agent's are taken one at a time | One owner of the open case, as the C++ application had. The same request type as on a file, so the same answers |
+| DL3 | **Found at each call**: af-mcp looks for a record at every call. One live application: the link. None: the file mode of step 1. Every answer names its mode, and `status` says it before anything is granted. A read interrupted by the link closing is tried once more after reconnecting; a change is never replayed, and its answer says it may or may not have been made (AF-MCP-014). While af-mcp's own review of a file holds findings or marks not saved (MF7), it stays on the file even when an application appears: every answer then says the application is there and that `save_review` is needed first, and the next call after saving goes to the link. The application offers the report beside the case as it opens it (RR9) | The C++ lesson: a session fixed at start was a permanently dead session; a silently doubled change is what this surface exists to prevent |
+| DL4 | **Several applications** running with the setting on: refused (AF-MCP-007). `status` says how many, never which cases | The C++ ADR 0014 |
+| DL5 | **The setting**: **Agents (MCP)…** in the View menu opens the MCP dialog: the setting (off until the user turns it on, kept per user as the layout is), and the connected clients (DL10). With it off, no record is written and nothing listens | RA10: off until the user turns it on |
+| DL6 | **Reading is granted** by the user in the application, per client and per case: "Allow *client* to read *case*? It will send what it reads to the model its user set up." with **Once**, **While this case is open** and **Not now**. Until then, every case tool answers AF-MCP-004 with a request id, and `outcome` says how it ended; **Not now** answers AF-MCP-005 until the case is opened again. `status`, the resources and the prompts never need a grant; before one, `status` says only the mode and whether a case is open, never its name, path or anything else of it, and no answer names the case (MF13 applies once granted) | RA10 and RA11. Elicitation is not relied on (RA12): the question is the application's, not the client's |
+| DL7 | **Filing is allowed** by the user the first time a client files: "Allow *client* to file findings and proposals in this review?" with **Once**, **Always for this client** (kept per user) and **Not now**. Until then, `file_finding`, `mark_nothing_found` and `propose` answer AF-MCP-009 with a request id; after **Not now**, AF-MCP-005, until the case is opened again. A client's name is what it says it is (MCP's `clientInfo`): the question says so, and **Always** is kept for that name. Any program of the user's could already read the user's files; the boundary the link keeps is the user's account (DL2), not a client's honesty | RA10: propose when the user allows it, asked the first time. A name a client gives itself cannot be proved, so the plan says what "always" trusts rather than pretend it is more |
+| DL8 | **Arriving live**: a finding, mark or proposal an agent files is a change to the review (FI6), stamped with its client (MF8). While the user has a proposal open (PP8), nothing is filed, by the user or an agent: `file_finding`, `mark_nothing_found` and `propose` answer AF-MCP-015 until it is closed; reading goes on, of the case, not the proposal (DL11). The page is told at once, and its Review tab, Element Properties, problem marks and status bar follow: "Claude Code filed F3 on G2" | RA16: the user can see what an agent did |
+| DL9 | **`propose`** takes a group of commands by name (RR2, the vocabulary of W1 to W50, described from the Rust types), the finding it answers if any, and the `state` it was made from (MF13). With `preview`, it answers what the group would add, change and remove (PP4), or the place and code of the first command refused, and files nothing. Without, it files a proposal against the case as it is now, as `Review::propose`, which runs the commands on a copy (PP7). Any command may be in it. A `state` no longer current, of another instance, opening or revision, is refused (AF-MCP-006). There is no tool that accepts, rejects or applies | Decided by the user on 1 December 2026: any command, the user accepts. RA5, RA10 |
+| DL10 | **Connections** (RA16): the MCP dialog lists each client connected while the application runs, its grants, and its last twenty requests: the tool, when, and the outcome's code. Never the case's text. The status bar shows "Agent: *client*" while one is connected, and opens the dialog | RA16; Simulation Studio's recent-requests view |
+| DL11 | **What is open and saved is the user's**: on the link, `cases`, `open_case` and `save_review` are refused (AF-MCP-013): the user's Save Review saves the review (RR7), and every answer is of the case the application has open; a proposal open in the application is the case shown to the user, not to the agent, which reads the case | One owner of the open case; PP3's open proposal is the user's view |
+| DL12 | **The desktop's side** listens on a thread of its own, answers through the same `Mutex<Desktop>` as the page's commands, and tells the page by an event (`af-review-changed`, `af-agent-request`) | The shells own threads and I/O; the core answers |
+
+### The codes
+
+| Code | When |
+|---|---|
+| AF-MCP-004 | Asked in the application: the user has not answered yet; the request id is the argument |
+| AF-MCP-005 | The user did not allow it (reading or filing), until the case is opened again |
+| AF-MCP-006 | The case has changed, or is another, since the `state` the request was made from (MF13) |
+| AF-MCP-007 | Several applications are running with Agents (MCP) on: none is chosen |
+| AF-MCP-009 | Filing not allowed yet: asked in the application; the request id is the argument |
+| AF-MCP-013 | On the link, the application decides which case is open and when the review is saved |
+| AF-MCP-015 | The user has a proposal open in the application: nothing is filed until it is closed (PP8) |
+| AF-MCP-014 | The link closed during a change: it may or may not have been made, and is not tried again |
+
+## The pieces
+
+| Piece | Where |
+|---|---|
+| `propose` and `outcome` in the vocabulary; `Review::propose` | `af-agent`, `af-review`, `af-api` |
+| The instance record, the pipe or socket, the token, the grants and their memory | `af-desktop` |
+| Finding the application at each call, the link, the mode in every answer | `af-mcp` |
+| Agents (MCP)…, the grant and filing questions, live arrival, the connections list, the status bar | `ui/` |
+
+## The goals
+
+- [ ] **G1.** `propose` (DL9) in the core: preview and file, every command,
+      a refused command's place, a stale revision; `Review::propose`; the
+      proposal stamped with its client.
+- [ ] **G2.** The link (DL1 to DL4, DL11, DL12): the record, the pipe or
+      socket with its ACL and token (a wrong token refused), finding the
+      application at each call, healing, several refused, a change never
+      replayed; a scripted client against a desktop core in the tests.
+- [ ] **G3.** The interface (DL5 to DL8, DL10): the MCP dialog and its
+      setting, the two questions, `outcome`, findings and proposals arriving
+      live, the connections list and the status bar; browser tests in both
+      languages, and the desktop driven where the session allows.
+- [ ] **G4.** Tried with a real client on the samples, written up: a review
+      filed live, a proposal accepted in the application.

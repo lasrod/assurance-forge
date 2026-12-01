@@ -59,6 +59,8 @@ nav:
     - "Milestone 3, step 4: the full problem list": roadmap/milestone-3-problems.md
     - "Milestone 3, step 5: the SCCG catalogue": roadmap/milestone-3-sccg.md
     - "Milestones 4 and 5: review, and agents over MCP": roadmap/review-and-agents.md
+    - "Milestone 5, step 1: af-mcp on a file": roadmap/milestone-5-on-a-file.md
+    - "Milestone 5, step 2: the desktop link": roadmap/milestone-5-desktop-link.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
     - Moving by dragging spike findings: spikes/drag-move.md

@@ -488,7 +488,9 @@ Milestone 4, review ([its plan](docs/roadmap/review-and-agents.md)), is
 built: findings ([above](#review-findings)), proposals
 ([above](#review-proposals)), review packets ([above](#review-packets)) and
 review reports ([above](#review-reports)). Agents over MCP (milestone 5) are
-next.
+next: af-mcp on a file ([its plan](docs/roadmap/milestone-5-on-a-file.md))
+and the desktop link ([its plan](docs/roadmap/milestone-5-desktop-link.md))
+are planned.
 Nothing else in the planned shape below is started.
 
 Requirements editing places on the parts already built:
@@ -522,6 +524,7 @@ flowchart TD
     desktop[af-desktop] --> api[af-api]
     wasm[af-wasm] --> api
     mcp[af-mcp] --> agent[af-agent]
+    mcp --> api
     api --> agent
     api --> review[af-review]
     api --> layout[af-layout]
@@ -540,13 +543,14 @@ flowchart TD
 
 | Planned crate | Will own |
 |---|---|
-| `af-review` | Review, beyond findings, proposals and packets: review reports |
-| `af-agent` | Operations an external agent may request |
-| `af-mcp` | MCP server executable: stdio to the client, a link to the open desktop or web application, or a file on its own |
+| `af-agent` | Operations an external agent may request: each tool's request and answer, their schemas, the tool list, resources, prompts and the `AF-MCP-*` codes, answered by `af-api` (`Core::answer`) |
+| `af-mcp` | MCP server executable: stdio to the client by `rmcp`, a link to the open desktop or web application, or a file on its own in the folders the user allowed, answered by its own `Core` |
 
 Planned additions to built crates: well-formedness checks in `af-gsn`; SVG
 export in `af-layout`; the change stream and the storage trait in
-`af-session`.
+`af-session`; an agent's answers (`Core::answer`) in `af-api`, and the
+client that filed a finding, mark or proposal, with the report's version 2,
+in `af-review` (milestone 5).
 
 A crate is added when it can be built and tested without the rest.
 
