@@ -492,10 +492,6 @@ impl Review {
         let problem = problem(&content.problem)?;
         let id = self.last.saturating_add(1);
         self.last = id;
-        // A finding in a pass marked as having found nothing takes the mark
-        // away (PK7).
-        self.marks
-            .retain(|mark| !(mark.node == node && mark.pass == pass));
         self.findings.push(Finding {
             id: format!("F{id}"),
             node: node.to_owned(),
@@ -511,7 +507,9 @@ impl Review {
             status: Status::Open,
         });
         self.revision += 1;
-        Ok(self.findings.last().unwrap_or_else(|| unreachable!()))
+        let index = self.findings.len() - 1;
+        self.unmark(index);
+        Ok(&self.findings[index])
     }
 
     /// Changes what finding `id` says (FI3). New guidelines are checked
@@ -566,6 +564,7 @@ impl Review {
         finding.repair = repair;
         finding.edited_at = Some(at);
         self.revision += 1;
+        self.unmark(index);
         Ok(&self.findings[index])
     }
 
@@ -598,6 +597,7 @@ impl Review {
         if self.findings[index].status != Status::Open {
             self.findings[index].status = Status::Open;
             self.revision += 1;
+            self.unmark(index);
         }
         Ok(&self.findings[index])
     }
@@ -629,6 +629,7 @@ impl Review {
             finding.pass = pass;
             finding.sccg_version = version.clone();
             self.revision += 1;
+            self.unmark(index);
         }
         Ok(&self.findings[index])
     }
@@ -703,6 +704,18 @@ impl Review {
         } else {
             State::Stale(changes)
         }
+    }
+
+    /// Takes away the mark of the pass finding `index` is open in (PK7): a
+    /// pass with an open finding has not found nothing.
+    fn unmark(&mut self, index: usize) {
+        let finding = &self.findings[index];
+        if finding.status != Status::Open {
+            return;
+        }
+        let (node, pass) = (finding.node.clone(), finding.pass.clone());
+        self.marks
+            .retain(|mark| !(mark.node == node && mark.pass == pass));
     }
 
     fn index(&self, id: &str) -> Result<usize, Refusal> {

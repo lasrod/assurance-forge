@@ -831,3 +831,161 @@ fn pk9_a_finding_filed_from_a_packet_is_checked_against_it() {
     let ev1 = sn1.guidelines[0].id.clone();
     assert!(check_from_packet(held.case(), &sn1, "Sn1", None, &[ev1]).is_ok());
 }
+
+#[test]
+fn pk7_any_finding_open_in_a_marked_pass_takes_the_mark_away() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    let marked = |review: &Review, pass: &str| {
+        review
+            .marks()
+            .iter()
+            .any(|mark| mark.node == "G2" && mark.pass.as_deref() == Some(pass))
+    };
+    // Reopened: F1, resolved, is open again in the wording pass.
+    review
+        .file(held.case(), "G2", content(&["CL.1"]), None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .resolve("F1", None, None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), None, 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(marked(&review, "wording"));
+    review
+        .reopen("F1")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(!marked(&review, "wording"), "reopened");
+    // Edited into another pass: AR.1 is of the structure pass.
+    review
+        .mark_nothing_found(held.case(), "G2", Some("structure"), None, 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .edit(held.case(), "F1", content(&["AR.1"]), 5.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(!marked(&review, "structure"), "edited into the pass");
+    // A resolved finding edited into a pass leaves its mark.
+    review
+        .resolve("F1", None, None, 6.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .mark_nothing_found(held.case(), "G2", Some("wording"), None, 7.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .edit(held.case(), "F1", content(&["CL.2"]), 8.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        marked(&review, "wording"),
+        "resolved, it takes nothing away"
+    );
+}
+
+#[test]
+fn pk2_a_support_cycle_with_no_evidence_is_no_path_to_evidence() {
+    let held = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4"><name content="G4"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G2"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G2" target="G3"><name content="I3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I4" source="G4" target="G1"><name content="I4"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G4"><name content="E1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    // G2 and G3 support each other and reach nothing: only G4's way is a path.
+    let g1 = held.built("G1");
+    assert_eq!(ids(field(&g1, "EVIDENCE_PATH", "path_elements")), ["G4"]);
+    assert_eq!(ids(field(&g1, "EVIDENCE_PATH", "evidence_items")), ["Sn1"]);
+    let g2 = held.built("G2");
+    assert_eq!(state(&g2, "EVIDENCE_PATH"), Availability::Empty);
+}
+
+#[test]
+fn pk2_an_ancestors_context_is_inherited_once() {
+    let held = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G2"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C1" target="G2"><name content="X2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    let g3 = held.built("G3");
+    assert_eq!(
+        ids(field(&g3, "INHERITED_CONTEXT", "ancestor_context")),
+        ["C1"]
+    );
+}
+
+#[test]
+fn pk2_the_history_gives_each_proposed_command_whole() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    review
+        .start(&held.document, None, Some("Ada"), 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let step = af_session::Step {
+        command: af_session::Command::Remove {
+            element: "Sn1".to_owned(),
+        },
+        created: Vec::new(),
+    };
+    review
+        .record(vec![step])
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let built = held
+        .packet(&review, "G2", None)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let history = field(&built, "CHANGE_HISTORY", "proposal_history");
+    assert_eq!(history[0]["proposal_id"], "P1");
+    assert_eq!(history[0]["status"], "pending");
+    assert_eq!(history[0]["commands"][0]["command"], "remove");
+    assert_eq!(history[0]["commands"][0]["element"], "Sn1");
+}
+
+#[test]
+fn pk1_each_guideline_is_sent_as_published() {
+    let published: Value = serde_json::from_str(include_str!(
+        "../../../external/safety-case-core-guidelines/dist/sccg.full.json"
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    let held = Held::sample();
+    for node in ["G1", "Sn1", "S1", "C1", "A1", "J1", "CG1"] {
+        let built =
+            serde_json::to_value(held.built(node)).unwrap_or_else(|error| panic!("{error}"));
+        let sent = built["guidelines"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no guidelines"));
+        for guideline in sent {
+            let id = &guideline["id"];
+            let original = published["guidelines"]
+                .as_array()
+                .and_then(|all| all.iter().find(|each| each["id"] == *id))
+                .unwrap_or_else(|| panic!("{id} is not published"));
+            assert_eq!(guideline, original, "{id} differs from the catalogue");
+        }
+    }
+}

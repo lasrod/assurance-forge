@@ -569,17 +569,21 @@ impl<'a> Builder<'a> {
                 break;
             }
             let (found, assumed, _) = self.context_of(&parent);
+            // Each once, at its nearest ancestor; never the node itself.
             let selected = json!(self.node.id);
-            contexts.extend(
-                found
-                    .into_iter()
-                    .filter(|each| each["element_id"] != selected),
-            );
-            assumptions.extend(
-                assumed
-                    .into_iter()
-                    .filter(|each| each["element_id"] != selected),
-            );
+            let pairs: [(&mut Vec<Value>, Vec<Value>); 2] =
+                [(&mut contexts, found), (&mut assumptions, assumed)];
+            for (list, more) in pairs {
+                for each in more {
+                    if each["element_id"] != selected
+                        && !list
+                            .iter()
+                            .any(|had| had["element_id"] == each["element_id"])
+                    {
+                        list.push(each);
+                    }
+                }
+            }
             at = parent;
         }
         fields([
@@ -667,11 +671,15 @@ impl<'a> Builder<'a> {
         let mut path: Vec<&str> = Vec::new();
         let mut evidence: Vec<&str> = Vec::new();
         let mut visited: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
-        // Whether a Solution is reached below `at`, recording the way.
+        let mut reaching: HashSet<&str> = HashSet::new();
+        // Whether a Solution is reached below `at`, recording the way. A node
+        // met again counts only once it is known to reach one: a node still
+        // being walked, on a cycle, is not known to.
         fn walk<'v>(
             view: &'v View,
             at: &'v str,
             visited: &mut HashSet<&'v str>,
+            reaching: &mut HashSet<&'v str>,
             path: &mut Vec<&'v str>,
             evidence: &mut Vec<&'v str>,
         ) -> bool {
@@ -692,12 +700,13 @@ impl<'a> Builder<'a> {
                     continue;
                 }
                 if !visited.insert(child.id.as_str()) {
-                    reached |= path.contains(&child.id.as_str());
+                    reached |= reaching.contains(child.id.as_str());
                     continue;
                 }
                 let at_path = path.len();
                 path.push(child.id.as_str());
-                if walk(view, child.id.as_str(), visited, path, evidence) {
+                if walk(view, child.id.as_str(), visited, reaching, path, evidence) {
+                    reaching.insert(child.id.as_str());
                     reached = true;
                 } else {
                     path.truncate(at_path);
@@ -709,6 +718,7 @@ impl<'a> Builder<'a> {
             view,
             self.node.id.as_str(),
             &mut visited,
+            &mut reaching,
             &mut path,
             &mut evidence,
         );
@@ -782,11 +792,12 @@ impl<'a> Builder<'a> {
                 })
             })
             .map(|proposal| {
+                // Each command whole, as the core records it: what it changes,
+                // the elements it names and the texts it sets.
                 let commands: Vec<Value> = proposal
                     .steps
                     .iter()
                     .filter_map(|step| serde_json::to_value(&step.command).ok())
-                    .filter_map(|command| command.get("command").cloned())
                     .collect();
                 json!({
                     "proposal_id": proposal.id,

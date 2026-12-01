@@ -83,7 +83,7 @@ pub struct Guideline {
     pub references: Vec<Reference>,
     pub tool: Tool,
     /// The guidelines it is told apart from, and how.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub distinguish_from: Vec<Distinguish>,
 }
 
@@ -97,7 +97,7 @@ pub struct Examples {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct Reference {
     pub source_id: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clauses: Vec<String>,
 }
 
@@ -113,9 +113,9 @@ pub struct Tool {
     pub applicable_elements: Vec<String>,
     pub detection_hints: Vec<String>,
     pub suggested_checks: Vec<SuggestedCheck>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<Marker>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub thresholds: Vec<Threshold>,
     /// The shape of a repair, offered, never applied without review.
     pub repair: Vec<Repair>,
@@ -146,7 +146,9 @@ pub struct Threshold {
 pub struct Repair {
     pub action: String,
     pub statement: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub element_role: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attach_to: Option<String>,
 }
 
