@@ -152,6 +152,11 @@ test('a mark is stale when its node changes; a profile without passes is marked 
   await page.getByTestId('element-statement').fill('Validation report VR-04, section 6.4.');
   await page.locator('canvas.af-canvas').focus();
   await expect(page.getByTestId('element-review-pass')).toHaveText('The whole profile: Nothing found (node changed since)');
+  // Marked again, against the node as it is now.
+  await page.getByTestId('element-review-packet').click();
+  await dialog(page).getByTestId('packet-remark').click();
+  await expect(dialog(page).getByTestId('packet-pass-standing')).toHaveText('Nothing found');
+  await expect(dialog(page).getByTestId('packet-remark')).toHaveCount(0);
 });
 
 test('the closing question and the recovery copy count marks', async ({ page, context }) => {
@@ -170,7 +175,7 @@ test('the closing question and the recovery copy count marks', async ({ page, co
   await page.close({ runBeforeUnload: false });
   const again = await context.newPage();
   await opened(again);
-  await expect(again.getByTestId('recovery-marks')).toHaveText('It also holds 1 passes marked as having found nothing.');
+  await expect(again.getByTestId('recovery-marks')).toHaveText('It also holds a review: 1 passes marked as having found nothing.');
   await again.getByTestId('recovery-restore').click();
   await select(again, /^G1/, 'G1');
   await expect(pass(again, 'wording')).toHaveText('Wording: Nothing found');
@@ -187,4 +192,21 @@ test('in Japanese', async ({ page }) => {
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('指摘なし');
   await close(page);
   await expect(pass(page, 'wording')).toHaveText('Wording: 指摘なし');
+});
+
+test('the history shows a proposal’s commands whole, and nodes by identifier', async ({ page }) => {
+  await opened(page);
+  await select(page, /^G2/, 'G2');
+  await page.getByTestId('element-review-propose').click();
+  await page.getByTestId('element-statement').fill('Unintended braking is prevented.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
+  await page.getByTestId('proposal-close').click();
+  await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
+  await page.getByTestId('element-review-packet').click();
+  const history = pkg(page, 'CHANGE_HISTORY');
+  await expect(history).toHaveAttribute('data-state', 'available');
+  await expect(history).toContainText('setText');
+  await expect(history).toContainText('Unintended braking is prevented.');
+  await expect(history).not.toContainText('[object Object]');
 });

@@ -2072,6 +2072,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onMark={(pass) => marking(packetFor.node, packetFor.name, pass, true)}
             onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
             onClose={() => setPacketFor(null)}
+            identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
           />
         )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (

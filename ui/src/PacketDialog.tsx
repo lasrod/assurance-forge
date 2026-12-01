@@ -47,14 +47,18 @@ export function standingText(standing: PassStanding, t: T): string {
   }
 }
 
-/** Why a package is not implemented, in words (PK5, PK2). */
-function reasonText(packageShown: PacketPackageShown, t: T): string {
+/** A node's GSN identifier, by its SACM id; the id itself for one not drawn. */
+export type IdentifierOf = (id: string) => string;
+
+/** Why a package is not implemented, in words (PK5, PK2), its nodes by identifier. */
+function reasonText(packageShown: PacketPackageShown, t: T, identifierOf: IdentifierOf): string {
   const reason = packageShown.reason;
   if (!reason) return '';
   if (reason.code === 'AF-REVIEW-019') {
+    const named = (ids: string[]) => ids.map(identifierOf).join(', ');
     return packageShown.id === 'INHERITED_CONTEXT'
-      ? t('packetSeveralAncestors', { node: reason.arguments[1] ?? '', ids: reason.arguments.slice(2).join(', ') })
-      : t('packetSeveral', { ids: reason.arguments.slice(1).join(', ') });
+      ? t('packetSeveralAncestors', { node: identifierOf(reason.arguments[1] ?? ''), ids: named(reason.arguments.slice(2)) })
+      : t('packetSeveral', { ids: named(reason.arguments.slice(1)) });
   }
   return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(', ') }) : t('packetNoCarrier');
 }
@@ -87,7 +91,7 @@ function isElement(value: unknown): value is { element_id: string; element_type:
 }
 
 /** A field's value, as the core gave it: texts, elements, terms, lists. */
-function Value({ value, t }: { value: unknown; t: T }): ReactNode {
+function Value({ value, t, identifierOf }: { value: unknown; t: T; identifierOf: IdentifierOf }): ReactNode {
   if (value === null || value === undefined || value === '') return <span className="datum-meta">{t('packetNone')}</span>;
   if (typeof value === 'boolean') return t(value ? 'packetYes' : 'packetNo');
   if (typeof value === 'string' || typeof value === 'number') return String(value);
@@ -97,7 +101,7 @@ function Value({ value, t }: { value: unknown; t: T }): ReactNode {
       <ul className="af-packet-list">
         {value.map((item, index) => (
           <li key={index}>
-            <Value value={item} t={t} />
+            <Value value={item} t={t} identifierOf={identifierOf} />
           </li>
         ))}
       </ul>
@@ -106,7 +110,9 @@ function Value({ value, t }: { value: unknown; t: T }): ReactNode {
   if (isElement(value)) {
     return (
       <>
-        <span className="datum-mono">{value.element_id}</span>
+        <span className="datum-mono" title={value.element_id}>
+          {identifierOf(value.element_id)}
+        </span>
         {value.element_type && (
           <span className="datum-meta" lang="en">
             {' '}
@@ -133,7 +139,7 @@ function Value({ value, t }: { value: unknown; t: T }): ReactNode {
         {entries.map(([key, inner], index) => (
           <span key={key}>
             {index > 0 && ' · '}
-            <span className="datum-mono">{key}</span>: {Array.isArray(inner) ? inner.join(', ') : String(inner ?? '')}
+            <span className="datum-mono">{key}</span>: <Value value={inner} t={t} identifierOf={identifierOf} />
           </span>
         ))}
       </span>
@@ -153,6 +159,7 @@ export function PacketDialog({
   onMark,
   onUnmark,
   onClose,
+  identifierOf,
 }: {
   /** The node whose packet is shown; null while the dialog is closed. */
   packetFor: PacketFor | null;
@@ -170,8 +177,11 @@ export function PacketDialog({
   onMark: (pass: string | null) => Promise<string | null>;
   onUnmark: (pass: string | null) => Promise<string | null>;
   onClose: () => void;
+  identifierOf: IdentifierOf;
 }) {
+  // The packet shown, and the intent it was built with.
   const [packet, setPacket] = useState<ReviewPacket | null>(null);
+  const [builtWith, setBuiltWith] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [intent, setIntent] = useState('');
   // The intent the packet shown was built with: applied when the field is left.
@@ -183,16 +193,26 @@ export function PacketDialog({
   useEffect(() => {
     if (node === null) return;
     let current = true;
-    void fetch(node, applied.trim() === '' ? null : applied).then((result) => {
-      if (!current) return;
-      if (result.result === 'packet') {
-        setPacket(result.packet);
-        setRefused(null);
-      } else {
+    const intentNow = applied.trim() === '' ? null : applied;
+    setCopied(null);
+    fetch(node, intentNow).then(
+      (result) => {
+        if (!current) return;
+        if (result.result === 'packet') {
+          setPacket(result.packet);
+          setBuiltWith(intentNow);
+          setRefused(null);
+        } else {
+          setPacket(null);
+          setRefused(result.code);
+        }
+      },
+      () => {
+        if (!current) return;
         setPacket(null);
-        setRefused(result.code);
-      }
-    });
+        setRefused('failed');
+      },
+    );
     return () => {
       current = false;
     };
@@ -210,16 +230,21 @@ export function PacketDialog({
         () => setCopied('copied'),
         () => setCopied('failed'),
       );
-    // The intent as typed: the packet shown may be of the one before it.
-    if (intent === applied) {
+    // The intent as typed: the packet shown may be of the one before it,
+    // or a fetch for this one may not have answered yet.
+    const wanted = intent.trim() === '' ? null : intent;
+    if (wanted === builtWith) {
       void write(packet.json);
       return;
     }
     setApplied(intent);
-    void fetch(node, intent.trim() === '' ? null : intent).then((result) => {
-      if (result.result === 'packet') void write(result.packet.json);
-      else setCopied('failed');
-    });
+    fetch(node, wanted).then(
+      (result) => {
+        if (result.result === 'packet') void write(result.packet.json);
+        else setCopied('failed');
+      },
+      () => setCopied('failed'),
+    );
   };
   const act = (run: Promise<string | null>) => {
     setWhy(null);
@@ -274,9 +299,16 @@ export function PacketDialog({
                           {standingText(standing, t)}
                         </span>{' '}
                         {standing.kind === 'nothingFound' ? (
-                          <Button variant="ghost" disabled={!canMark} onClick={() => act(onUnmark(pass.id))} data-testid="packet-unmark">
-                            {t('packetUnmark')}
-                          </Button>
+                          <>
+                            {standing.mark.state.state !== 'current' && (
+                              <Button variant="ghost" disabled={!canMark} onClick={() => act(onMark(pass.id))} data-testid="packet-remark">
+                                {t('packetRemark')}
+                              </Button>
+                            )}
+                            <Button variant="ghost" disabled={!canMark} onClick={() => act(onUnmark(pass.id))} data-testid="packet-unmark">
+                              {t('packetUnmark')}
+                            </Button>
+                          </>
                         ) : (
                           standing.kind === 'notReviewed' && (
                             <Button variant="ghost" disabled={!canMark} onClick={() => act(onMark(pass.id))} data-testid="packet-mark">
@@ -320,7 +352,7 @@ export function PacketDialog({
                           <div key={field}>
                             <dt className="datum-mono">{field}</dt>
                             <dd>
-                              <Value value={value} t={t} />
+                              <Value value={value} t={t} identifierOf={identifierOf} />
                             </dd>
                           </div>
                         ))}
@@ -329,7 +361,7 @@ export function PacketDialog({
                     {shown.state === 'empty' && <p className="datum-meta">{t('packetEmptyText')}</p>}
                     {shown.reason && (
                       <p className="datum-meta" data-testid="packet-package-reason">
-                        {reasonText(shown, t)}
+                        {reasonText(shown, t, identifierOf)}
                       </p>
                     )}
                   </div>
@@ -364,7 +396,10 @@ export function PacketDialog({
                 rows={2}
                 value={intent}
                 placeholder={t('packetIntentHint')}
-                onChange={(event) => setIntent(event.target.value)}
+                onChange={(event) => {
+                  setIntent(event.target.value);
+                  setCopied(null);
+                }}
                 onBlur={() => setApplied(intent)}
                 data-testid="packet-intent"
               />

@@ -65,9 +65,6 @@ export function RecoveryDialog({
       {offered && !offered.baseMatches && (
         <p data-testid="recovery-base-changed">{t(asksWhere ? 'recoveryBaseChanged' : 'recoveryBaseChangedWeb')}</p>
       )}
-      {offered && offered.marks > 0 && (
-        <p data-testid="recovery-marks">{t('recoveryMarks', { count: offered.marks })}</p>
-      )}
       {offered && (offered.findings > 0 || offered.proposals > 0) && (
         <p data-testid="recovery-findings">
           {offered.proposals === 0
@@ -75,6 +72,11 @@ export function RecoveryDialog({
             : offered.findings === 0
               ? t('recoveryProposals', { count: offered.proposals })
               : t('recoveryFindingsProposals', { findings: offered.findings, proposals: offered.proposals })}
+        </p>
+      )}
+      {offered && offered.marks > 0 && (
+        <p data-testid="recovery-marks">
+          {t(offered.findings > 0 || offered.proposals > 0 ? 'recoveryMarks' : 'recoveryMarksOnly', { count: offered.marks })}
         </p>
       )}
       <p>{t('recoveryUndo')}</p>
