@@ -52,6 +52,13 @@ cargo run -p af-desktop -- testdata/sacm/sacm_example_core_argument.sacm.xmi   #
 pnpm --dir ui build && cargo build -p af-desktop --release --features custom-protocol
 ```
 
+af-mcp is the MCP server an agent launches; it opens case files only in the
+folders allowed it:
+
+```bash
+cargo run -p af-mcp -- --allow testdata/sacm   # speaks MCP on stdin and stdout
+```
+
 On Linux, `af-desktop` needs WebKitGTK to build (Tauri's prerequisites); CI
 checks it on Windows and leaves it out of the Linux job.
 

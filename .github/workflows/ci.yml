@@ -90,6 +90,9 @@ jobs:
       - run: cargo clippy -p af-desktop --all-targets -- -D warnings
       # Includes tests/smoke.rs, which starts the debug build with the sample.
       - run: cargo test -p af-desktop
+      # af-mcp resolves paths and links the operating system's way: its
+      # scripted client runs on Windows on every pull request too.
+      - run: cargo test -p af-mcp -p af-files
       - name: Release build over a placeholder page
         shell: bash
         run: |

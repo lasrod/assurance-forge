@@ -242,6 +242,21 @@ impl<'a> Digests<'a> {
     }
 }
 
+/// The name of a case's review report, or its Markdown, by the case's file
+/// name `case`: without its SACM extension, then `.review.` and `extension`
+/// (`brake.sacm.xmi` gives `brake.review.json`, RR7). The desktop and
+/// af-mcp look for the report beside the case by this name.
+pub fn name_beside(case: &str, extension: &str) -> String {
+    let lower = case.to_ascii_lowercase();
+    let stem = [".sacm.xmi", ".sacm.xml", ".xmi", ".sacm", ".xml"]
+        .iter()
+        .find(|suffix| lower.ends_with(*suffix))
+        .map(|suffix| &case[..case.len() - suffix.len()])
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or(case);
+    format!("{stem}.review.{extension}")
+}
+
 /// `review` as a report (RR1): saved with `case`, named `file`, at
 /// `saved_at`, citing the catalogue's `sccg_version`. The open proposal is
 /// written as it stands, and one started and not changed is left out, as a

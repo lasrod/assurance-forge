@@ -747,3 +747,17 @@ fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
     let bytes = serde_json::to_vec(&with_client).unwrap_or_default();
     assert_eq!(refusal(&bytes).0, FIELD_UNKNOWN);
 }
+
+#[test]
+fn a_report_is_named_after_its_case() {
+    for (case, extension, named) in [
+        ("brake.sacm.xmi", "json", "brake.review.json"),
+        ("brake.xmi", "md", "brake.review.md"),
+        ("brake", "json", "brake.review.json"),
+        (".sacm.xmi", "json", ".sacm.xmi.review.json"),
+        ("Brake.SACM.XMI", "json", "Brake.review.json"),
+        ("brake.sacm.xml", "json", "brake.review.json"),
+    ] {
+        assert_eq!(report::name_beside(case, extension), named);
+    }
+}

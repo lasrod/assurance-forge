@@ -32,7 +32,7 @@
 //! from the open, and what validation, the GSN checks and the view find now.
 
 pub mod contract;
-pub use agent::Context as AgentContext;
+pub use agent::{Context as AgentContext, resource as agent_resource};
 
 use af_gsn::commands::{self, Challenged, Target};
 use af_gsn::view::{self, View};

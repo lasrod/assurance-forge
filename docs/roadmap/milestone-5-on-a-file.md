@@ -112,6 +112,7 @@ Codes 004 to 007, 009 and 013 to 015 are the link's and the grant's, in
 | The requests, answers, schemas, tool list, resources, prompts and codes | `crates/af-agent` (new, pure) |
 | `Core::answer`, paging, the client on findings and marks, the report's version 2 | `af-api`, `af-review` |
 | The executable: `rmcp` over stdio, allowed folders, the case on a file, `save_review` | `crates/af-mcp` (new) |
+| Writing a file whole, shared with the desktop | `crates/af-files` (new, out of `af-desktop`) |
 | The scripted client tests; CI on Linux and Windows | `crates/af-mcp/tests`, `.github/workflows` |
 
 ## The goals
@@ -120,7 +121,7 @@ Codes 004 to 007, 009 and 013 to 015 are the link's and the grant's, in
       the tool list fixed by a test, the read tools on every sample, the
       findings and marks with their checks and the client recorded, the
       report's version 2 (version 1 still read), every code made to fire.
-- [ ] **G2.** `af-mcp`: `rmcp` over stdio, the allowed folders (a symbolic
+- [x] **G2.** `af-mcp`: `rmcp` over stdio, the allowed folders (a symbolic
       link out of one refused), `cases`, `open_case` with the report beside
       it, `save_review` (whole, refused over a changed report), resources and
       prompts; a scripted client in the tests, on both protocol revisions.

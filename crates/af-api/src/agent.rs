@@ -636,6 +636,35 @@ fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
     }
 }
 
+/// The resource at `uri` (MF11), as JSON text: the catalogue built in,
+/// whole as SCCG publishes it, or one guideline or review profile of it.
+/// Readable before anything is open; nothing of a case is in it.
+///
+/// # Errors
+///
+/// [`af_review::GUIDELINE_UNKNOWN`] or [`af_review::NO_PROFILE`] for an id
+/// the catalogue has not; [`codes::ARGUMENT`] (`uri`) for another URI.
+pub fn resource(uri: &str) -> Result<String, Refusal> {
+    let source = af_sccg::built_in_source();
+    if uri == "sccg://catalogue" {
+        return Ok(source.to_owned());
+    }
+    let (list, id, unknown) = if let Some(id) = uri.strip_prefix("sccg://guideline/") {
+        ("guidelines", id, af_review::GUIDELINE_UNKNOWN)
+    } else if let Some(id) = uri.strip_prefix("sccg://profile/") {
+        ("review_profiles", id, af_review::NO_PROFILE)
+    } else {
+        return Err(refused(codes::ARGUMENT, vec!["uri".to_owned()]));
+    };
+    let catalogue: serde_json::Value =
+        serde_json::from_str(source).map_err(|_| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))?;
+    catalogue[list]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["id"] == id))
+        .map(serde_json::Value::to_string)
+        .ok_or_else(|| refused(unknown, vec![id.to_owned()]))
+}
+
 /// The guidelines asked for, whole, as the catalogue publishes them.
 fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, Refusal> {
     let catalogue =

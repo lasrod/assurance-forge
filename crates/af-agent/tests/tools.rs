@@ -104,3 +104,85 @@ fn limits_over_their_caps_are_refused_not_cut_down() {
         );
     }
 }
+
+fn refused_with(result: Result<af_agent::Call, af_agent::Refusal>) -> Vec<String> {
+    match result {
+        Ok(call) => panic!("read: {call:?}"),
+        Err(refusal) => {
+            assert_eq!(refusal.code, "AF-MCP-011");
+            refusal.arguments
+        }
+    }
+}
+
+#[test]
+fn a_call_is_read_strictly_naming_the_argument_wrong() {
+    use af_agent::{Call, Request, TreeRequest, call};
+    use serde_json::json;
+    assert_eq!(call("status", None).ok(), Some(Call::Status));
+    assert_eq!(
+        call("argument_tree", Some(&json!({ "depth": 2 }))).ok(),
+        Some(Call::Ask(Request::ArgumentTree(TreeRequest {
+            depth: Some(2),
+            ..TreeRequest::default()
+        })))
+    );
+    // Every tool listed is one `call` reads: an unknown argument is named,
+    // not the tool.
+    for tool in af_agent::TOOLS {
+        assert_eq!(
+            refused_with(call(tool.name, Some(&json!({ "extra": 1 })))),
+            ["extra"],
+            "{}",
+            tool.name
+        );
+    }
+    assert_eq!(
+        refused_with(call(
+            "argument_tree",
+            Some(&json!({ "from": "G1", "depth": "two" }))
+        )),
+        ["depth"]
+    );
+    assert_eq!(refused_with(call("element", Some(&json!({})))), ["id"]);
+    assert_eq!(
+        refused_with(call("file_finding", Some(&json!({ "problem": "x" })))),
+        ["packet"]
+    );
+    assert_eq!(
+        refused_with(call("status", Some(&json!([1])))),
+        ["arguments"]
+    );
+    assert_eq!(refused_with(call("delete_case", None)), ["name"]);
+}
+
+#[test]
+fn a_prompt_is_filled_with_its_arguments_only() {
+    use std::collections::BTreeMap;
+    let given = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
+    };
+    let text = af_agent::prompt("review_node", &given(&[("node", "G3")]))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(text.contains("node G3 ") && !text.contains('{'), "{text}");
+    assert!(af_agent::prompt("review_case", &given(&[])).is_ok());
+    for (name, arguments, wrong) in [
+        ("review_node", given(&[]), "node"),
+        (
+            "review_node",
+            given(&[("node", "G3"), ("depth", "2")]),
+            "depth",
+        ),
+        ("review_everything", given(&[]), "name"),
+    ] {
+        assert_eq!(
+            af_agent::prompt(name, &arguments)
+                .err()
+                .map(|refusal| refusal.arguments),
+            Some(vec![wrong.to_owned()])
+        );
+    }
+}
