@@ -27,6 +27,7 @@ use std::collections::BTreeSet;
 
 pub mod packet;
 pub mod proposal;
+pub mod report;
 pub use packet::{
     ANOTHER_VERSION, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS, NOT_THE_PACKETS_NODE,
     Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult, SEVERAL, Sources,

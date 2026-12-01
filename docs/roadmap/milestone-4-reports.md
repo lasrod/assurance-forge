@@ -133,7 +133,7 @@ watched.
 
 ## The goals
 
-- [ ] **G1.** `af-review` (RR1 to RR5):
+- [x] **G1.** `af-review` (RR1 to RR5):
   - the report written and read;
   - the fixture of its format and of every command's shape;
   - every refusal made to fire and made not to;

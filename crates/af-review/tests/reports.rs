@@ -1,0 +1,565 @@
+//! Review reports (milestone 4, step 4, G1): a review written and read back
+//! with nothing lost, its format and every command's shape held by
+//! fixtures, each refusal made to fire and made not to (RR1 to RR3), and
+//! what comes back checked against a changed case (RR4, RR5).
+//!
+//! Set `AF_UPDATE_FIXTURES=1` to write the fixtures again after a change to
+//! the format, which is then a new version.
+
+use af_gsn::ElementKind;
+use af_gsn::commands::{AcpKind, TextField};
+use af_gsn::view::view;
+use af_review::report::{
+    self, COMMAND_UNKNOWN, FIELD_UNKNOWN, ID_TWICE, MALFORMED, NOT_A_REPORT, PASS_NOT_IN_PROFILE,
+    VERSION_UNKNOWN,
+};
+use af_review::{Case, Content, ProposalState, ProposalStatus, Review, State, Status};
+use af_sccg::{Catalogue, built_in};
+use af_session::{Command, Session, Step};
+use af_terms::edit::TermField;
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+use serde_json::Value;
+
+const CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1"/>
+      <description xmi:id="d_G1"><content><value lang="en" content="The brake is safe."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/>
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/>
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2"><name content="E1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+fn parse() -> Document {
+    match xmi::read(
+        CASE.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn catalogue() -> &'static Catalogue {
+    built_in().unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+/// The first pass of `profile`, and its first guideline.
+fn first(profile: &str) -> (Option<String>, Vec<String>) {
+    let profile = catalogue()
+        .review_profiles
+        .iter()
+        .find(|each| each.id == profile)
+        .unwrap_or_else(|| panic!("{profile}"));
+    match profile.review_passes.first() {
+        Some(pass) => (Some(pass.id.clone()), pass.guideline_ids[..1].to_vec()),
+        None => (None, profile.guideline_ids[..1].to_vec()),
+    }
+}
+
+fn with_case<T>(document: &Document, run: impl FnOnce(Case<'_>) -> T) -> T {
+    let view = view(document, "en");
+    run(Case {
+        document,
+        view: &view,
+        catalogue: catalogue(),
+    })
+}
+
+fn set_statement(session: &mut Session, element: &str, text: &str) {
+    let now = view(session.document(), "en");
+    if let Err(error) = session.set_text(&now, element, TextField::Statement, text, "en") {
+        panic!("{error}");
+    }
+}
+
+/// A review of every kind of thing a report holds, and the case it ends on:
+/// F1 open on G2; F2 on G1, resolved; Sn1's first pass found clean; P1
+/// accepted, P2 rejected, P3 open and current against the case after P1.
+fn reviewed() -> (Review, Session) {
+    let mut case = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let (_, claim) = first("claim_review");
+    let (evidence_pass, _) = first("evidence_review");
+    with_case(case.document(), |at| {
+        let content = Content {
+            guidelines: claim.clone(),
+            problem: "Vague.".to_owned(),
+            repair: Some("Say which hazard.".to_owned()),
+        };
+        review
+            .file(at, "G2", content.clone(), Some("Ana"), 1.0)
+            .map(|_| ())?;
+        review.file(at, "G1", content, None, 2.0).map(|_| ())?;
+        review
+            .mark_nothing_found(at, "Sn1", evidence_pass.as_deref(), Some("Bo"), 3.0)
+            .map(|_| ())
+    })
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review
+        .resolve("F2", Some("Bo"), Some("Reworded."), 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+
+    // P1, accepted: G1 reworded.
+    let made = |review: &mut Review, case: &Session, text: &str, at: f64| {
+        let id = review
+            .start(case.document(), Some("F1"), Some("Ana"), at)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+            .id
+            .clone();
+        let mut copy = Session::unbounded(case.document().clone(), case.revision());
+        set_statement(&mut copy, "G1", text);
+        review
+            .record(copy.steps())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        review
+            .close(case.document(), copy.document(), at)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        id
+    };
+    let p1 = made(&mut review, &case, "The brake is acceptably safe.", 5.0);
+    review
+        .accept(&p1, &mut case, "en", None, Some("Ana"), 6.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let p2 = made(&mut review, &case, "The brake is perfect.", 7.0);
+    review
+        .reject(&p2, Some("Bo"), Some("Overclaims."), 8.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    made(&mut review, &case, "The brake is safe enough.", 9.0);
+    (review, case)
+}
+
+fn written(review: &Review, case: &Document) -> Vec<u8> {
+    report::write(
+        review,
+        case,
+        "brake.sacm.xmi",
+        &catalogue().sccg_version,
+        10.0,
+    )
+}
+
+/// `bytes` read against `case` and taken into a new review, as a session
+/// takes a report in (RR6).
+fn read_back(bytes: &[u8], case: &Document) -> Review {
+    let kept = with_case(case, |at| report::read(bytes, at))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut review = Review::new();
+    review.restore(kept, case);
+    review
+}
+
+fn refusal(bytes: &[u8]) -> (&'static str, Vec<String>) {
+    let case = parse();
+    match with_case(&case, |at| report::read(bytes, at)) {
+        Ok(_) => panic!("read: {}", String::from_utf8_lossy(bytes)),
+        Err(refusal) => (refusal.code, refusal.arguments),
+    }
+}
+
+/// The report of `reviewed` as JSON, changed by `change`, as bytes.
+fn changed(change: impl FnOnce(&mut Value)) -> Vec<u8> {
+    let (review, case) = reviewed();
+    let mut value: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    change(&mut value);
+    serde_json::to_vec(&value).unwrap_or_default()
+}
+
+fn fixture(name: &str, bytes: &[u8]) {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    if std::env::var_os("AF_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, bytes).unwrap_or_else(|error| panic!("{path}: {error}"));
+    }
+    let held = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    assert_eq!(
+        String::from_utf8_lossy(&held).replace("\r\n", "\n"),
+        String::from_utf8_lossy(bytes),
+        "{name}: the format changed; a change is a new version"
+    );
+}
+
+#[test]
+fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
+    let (review, case) = reviewed();
+    let back = read_back(&written(&review, case.document()), case.document());
+    assert_eq!(back.findings(), review.findings());
+    assert_eq!(back.marks(), review.marks());
+    // Every proposal, open, accepted and rejected, with its commands, notes
+    // and who; an accepted one's revision is its session's, not written.
+    assert_eq!(back.proposals().len(), 3);
+    for (back, made) in back.proposals().iter().zip(review.proposals()) {
+        assert_eq!(
+            (&back.id, &back.answers, &back.by, &back.steps),
+            (&made.id, &made.answers, &made.by, &made.steps)
+        );
+        assert_eq!(
+            (back.made_at, back.edited_at),
+            (made.made_at, made.edited_at)
+        );
+        let status = match &made.status {
+            ProposalStatus::Accepted { at, by, .. } => ProposalStatus::Accepted {
+                at: *at,
+                by: by.clone(),
+                revision: 0,
+            },
+            other => other.clone(),
+        };
+        assert_eq!(back.status, status);
+    }
+    // P3 was made against the case it is read against: current.
+    let p3 = back.proposal("P3").unwrap_or_else(|| panic!("P3"));
+    assert_eq!(
+        back.proposal_state(p3, case.document()),
+        ProposalState::Current
+    );
+    // The next ids follow the report's.
+    let mut back = back;
+    let next = with_case(case.document(), |at| {
+        let (_, claim) = first("claim_review");
+        back.file(
+            at,
+            "G2",
+            Content {
+                guidelines: claim,
+                problem: "Again.".to_owned(),
+                repair: None,
+            },
+            None,
+            11.0,
+        )
+        .map(|finding| finding.id.clone())
+    });
+    assert_eq!(next.ok().as_deref(), Some("F3"));
+}
+
+#[test]
+fn rr1_the_format_is_held_by_a_fixture() {
+    let (review, case) = reviewed();
+    let bytes = written(&review, case.document());
+    fixture("report-v1.json", &bytes);
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["format"], "assurance-forge-review");
+    assert_eq!(value["version"], 1);
+    assert_eq!(value["reviewers"], serde_json::json!(["Ana", "Bo"]));
+    assert_eq!(
+        value["case"]["digest"].as_str(),
+        Some(report::digest(case.document()).as_str())
+    );
+}
+
+/// Every command a proposal may hold, with made-up ids.
+fn every_command() -> Vec<Command> {
+    let s = |text: &str| text.to_owned();
+    vec![
+        Command::Add {
+            parent: Some(s("G1")),
+            kind: ElementKind::Goal,
+            package: None,
+        },
+        Command::SetText {
+            element: s("G1"),
+            field: TextField::Statement,
+            text: s("Safe."),
+            language: s("en"),
+        },
+        Command::Remove { element: s("G2") },
+        Command::Move {
+            element: s("G2"),
+            to: None,
+        },
+        Command::Connect {
+            element: s("Sn1"),
+            to: s("G1"),
+        },
+        Command::MoveToLine {
+            element: s("CG1"),
+            relationship: s("I1"),
+            from: s("G1"),
+            to: s("G2"),
+        },
+        Command::SetUndeveloped {
+            element: s("G2"),
+            undeveloped: true,
+        },
+        Command::RepairJoin {
+            element: s("A1"),
+            relationship: s("I2"),
+        },
+        Command::AddTermContext {
+            node: s("G1"),
+            term: s("t1"),
+        },
+        Command::Challenge {
+            at: s("I1"),
+            line: Some((s("G1"), s("G2"))),
+            kind: ElementKind::Goal,
+        },
+        Command::AddAcp {
+            relationship: s("I1"),
+            from: s("G1"),
+            to: s("G2"),
+            kind: AcpKind::Argument,
+            package_name: s("ACP1"),
+        },
+        Command::LinkAcp {
+            relationship: s("I1"),
+            from: s("G1"),
+            to: s("G2"),
+            claim: s("G9"),
+        },
+        Command::RemoveAcp {
+            relationship: s("I1"),
+            claim: s("G9"),
+            with_argument: false,
+        },
+        Command::RemoveLine {
+            relationship: s("I1"),
+            from: s("G1"),
+            to: s("G2"),
+        },
+        Command::Renumber {
+            elements: vec![s("G2"), s("G3")],
+        },
+        Command::FoldStrategy { element: s("S1") },
+        Command::AddTerm {
+            package: None,
+            new_package_name: s("Terms"),
+            name: s("Brake"),
+            text: s("brake"),
+        },
+        Command::SetTermText {
+            element: s("t1"),
+            field: TermField::Definition,
+            text: s("Stops it."),
+            language: s("en"),
+        },
+        Command::SetTermCategories {
+            element: s("t1"),
+            categories: vec![s("c1")],
+        },
+        Command::RemoveTerm { element: s("t1") },
+        Command::AddCategory {
+            package: None,
+            new_package_name: s("Terms"),
+            name: s("Parts"),
+        },
+        Command::SetCategoryName {
+            element: s("c1"),
+            name: s("Bits"),
+        },
+        Command::RemoveCategory { element: s("c1") },
+        Command::SetEvidenceLocation {
+            evidence: s("Sn1"),
+            resource: None,
+            new_package_name: s("Artifacts"),
+            text: s("r.pdf"),
+            language: s("en"),
+        },
+    ]
+}
+
+fn steps() -> Vec<Step> {
+    every_command()
+        .into_iter()
+        .enumerate()
+        .map(|(index, command)| Step {
+            command,
+            created: vec![format!("new{index}")],
+        })
+        .collect()
+}
+
+/// A report whose P3 holds `commands`, as JSON values.
+fn with_commands(commands: Vec<Value>) -> Vec<u8> {
+    changed(|value| value["proposals"][2]["commands"] = Value::Array(commands))
+}
+
+fn command_values() -> Vec<Value> {
+    steps()
+        .iter()
+        .map(|step| {
+            let mut value = serde_json::to_value(&step.command).unwrap_or_default();
+            value["created"] = serde_json::to_value(&step.created).unwrap_or_default();
+            value
+        })
+        .collect()
+}
+
+#[test]
+fn rr2_every_command_is_written_by_name_and_reads_back() {
+    // The shapes are held: a change to one is a new version.
+    let shapes = serde_json::to_vec_pretty(&command_values()).unwrap_or_default();
+    fixture("commands-v1.json", &shapes);
+    // Each command is read back as it was, by name with its fields.
+    let bytes = with_commands(command_values());
+    let case = parse();
+    let kept = with_case(&case, |at| report::read(&bytes, at))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut back = Review::new();
+    back.restore(kept, &case);
+    let p3 = back.proposal("P3").unwrap_or_else(|| panic!("P3"));
+    assert_eq!(p3.steps, steps());
+    // The writer writes them so too.
+    let mut fixture_names: Vec<String> = command_values()
+        .iter()
+        .map(|value| value["command"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    fixture_names.dedup();
+    assert_eq!(
+        fixture_names.len(),
+        every_command().len(),
+        "a command twice"
+    );
+}
+
+#[test]
+fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
+    // Made not to: the report as written reads.
+    let (review, case) = reviewed();
+    let good = written(&review, case.document());
+    assert!(with_case(case.document(), |at| report::read(&good, at)).is_ok());
+
+    assert_eq!(refusal(b"{ not json").0, MALFORMED);
+    assert_eq!(refusal(br#"{"version": 1}"#).0, NOT_A_REPORT);
+    assert_eq!(
+        refusal(&changed(
+            |value| value["format"] = "assurance-forge-recovery".into()
+        ))
+        .0,
+        NOT_A_REPORT
+    );
+    assert_eq!(
+        refusal(&changed(|value| value["version"] = 2.into())),
+        (VERSION_UNKNOWN, vec!["2".to_owned()])
+    );
+    // An unknown field, at the top, in a finding and in a command.
+    assert_eq!(
+        refusal(&changed(|value| value["comment"] = "hi".into())).0,
+        FIELD_UNKNOWN
+    );
+    let (code, arguments) = refusal(&changed(|value| {
+        value["findings"][0]["severity"] = "high".into()
+    }));
+    assert_eq!(
+        (code, arguments.first().map(String::as_str)),
+        (FIELD_UNKNOWN, Some("severity"))
+    );
+    let mut commands = command_values();
+    commands[1]["force"] = true.into();
+    let (code, arguments) = refusal(&with_commands(commands));
+    assert_eq!(
+        (code, arguments.first().map(String::as_str)),
+        (FIELD_UNKNOWN, Some("force"))
+    );
+    // A field of the wrong type.
+    assert_eq!(
+        refusal(&changed(|value| value["savedAt"] = "today".into())).0,
+        MALFORMED
+    );
+    // An id twice: a finding's, a proposal's, and a mark of one pass twice.
+    assert_eq!(
+        refusal(&changed(|value| value["findings"][1]["id"] = "F1".into())),
+        (ID_TWICE, vec!["F1".to_owned()])
+    );
+    assert_eq!(
+        refusal(&changed(|value| value["proposals"][1]["id"] = "P1".into())).0,
+        ID_TWICE
+    );
+    let twice = changed(|value| {
+        let mark = value["marks"][0].clone();
+        value["marks"]
+            .as_array_mut()
+            .unwrap_or_else(|| panic!("marks"))
+            .push(mark);
+    });
+    assert_eq!(refusal(&twice).0, ID_TWICE);
+    // A command this version does not know, and one no proposal holds.
+    let mut commands = command_values();
+    commands[0]["command"] = "explode".into();
+    assert_eq!(
+        refusal(&with_commands(commands)),
+        (
+            COMMAND_UNKNOWN,
+            vec!["P3".to_owned(), "1".to_owned(), "explode".to_owned()]
+        )
+    );
+    let undo = serde_json::json!({"command": "undo", "revision": 3, "created": []});
+    assert_eq!(refusal(&with_commands(vec![undo])).0, COMMAND_UNKNOWN);
+    // A finding of a pass its profile does not have, in the catalogue's version.
+    let (code, arguments) = refusal(&changed(|value| {
+        value["findings"][0]["pass"] = "nonsense".into()
+    }));
+    assert_eq!(
+        (code, arguments),
+        (
+            PASS_NOT_IN_PROFILE,
+            vec!["F1".to_owned(), "nonsense".to_owned()]
+        )
+    );
+    // In another version, it is read, and is stale (FI4).
+    let other = changed(|value| {
+        value["findings"][0]["pass"] = "nonsense".into();
+        value["findings"][0]["sccgVersion"] = "0.1.0".into();
+    });
+    assert!(with_case(case.document(), |at| report::read(&other, at)).is_ok());
+}
+
+#[test]
+fn rr4_what_comes_back_is_checked_against_the_case_as_it_is() {
+    let (review, mut case) = reviewed();
+    let bytes = written(&review, case.document());
+    // The case changes after the report is saved: G2 reworded.
+    set_statement(&mut case, "G2", "Braking loss is mitigated.");
+    let back = read_back(&bytes, case.document());
+    with_case(case.document(), |at| {
+        let f1 = back.finding("F1").unwrap_or_else(|| panic!("F1"));
+        assert!(
+            matches!(back.state(at, f1), State::Stale(_)),
+            "{:?}",
+            back.state(at, f1)
+        );
+        let f2 = back.finding("F2").unwrap_or_else(|| panic!("F2"));
+        // G1 was reworded by P1, accepted after F2 was filed.
+        assert!(matches!(back.state(at, f2), State::Stale(_)));
+        assert!(matches!(f2.status, Status::Resolved { .. }));
+        assert_eq!(back.mark_state(at, &back.marks()[0]), State::Current);
+    });
+    // The open proposal was made on the case before: stale, until made again.
+    let p3 = back.proposal("P3").unwrap_or_else(|| panic!("P3"));
+    assert_eq!(
+        back.proposal_state(p3, case.document()),
+        ProposalState::Stale
+    );
+    // The decided ones keep their status.
+    assert!(matches!(
+        back.proposal("P1").map(|p| &p.status),
+        Some(ProposalStatus::Accepted { .. })
+    ));
+    assert!(matches!(
+        back.proposal("P2").map(|p| &p.status),
+        Some(ProposalStatus::Rejected { .. })
+    ));
+
+    // A node gone: what was filed on it is orphaned.
+    let gone = parse();
+    let mut removed = Session::new(gone, 1);
+    let now = view(removed.document(), "en");
+    if let Err(error) = removed.remove(&now, "Sn1") {
+        panic!("{error}");
+    }
+    let back = read_back(&bytes, removed.document());
+    with_case(removed.document(), |at| {
+        assert_eq!(back.mark_state(at, &back.marks()[0]), State::Orphaned);
+    });
+}
