@@ -100,7 +100,11 @@ test('a click on a line selects that line, and Element Properties shows it and i
   await expect(connection).toContainText('s_hazards');
   await expect(connection).toContainText('g_moving');
   await expect(connection).not.toContainText('g_trap');
+  // The SACM relationship is underneath GSN: its section starts closed.
   const relationship = page.getByTestId('sacm-relationship');
+  await expect(relationship).toBeHidden();
+  await page.getByText('SACM relationship', { exact: true }).click();
+  await expect(relationship).toBeVisible();
   await expect(relationship).toContainText('AssertedInference');
   await expect(relationship).toContainText('g_top');
   await expect(relationship).toContainText('g_trap, g_moving');

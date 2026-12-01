@@ -64,9 +64,11 @@ export function outlineLabel(row: Pick<OutlineRow, 'name' | 'statement'>): strin
  */
 export function outlineTree(rows: readonly OutlineRow[]): Built {
   return nest(rows, (row) => {
-    // A name that is the identifier again is said once, in its column.
-    const text = outlineLabel(row);
-    const label = text === row.identifier ? '' : text;
+    // A name that is the identifier again is said once, in its column: the
+    // statement is shown instead, as the diagram shows it.
+    const name = row.name && row.name.trim() !== row.identifier.trim() ? row.name : null;
+    const text = outlineLabel({ name, statement: row.statement });
+    const label = text.trim() === row.identifier.trim() ? '' : text;
     return { label: named(label), textValue: label ? `${row.identifier} ${label}` : row.identifier, meta: trailing(row.identifier) };
   });
 }

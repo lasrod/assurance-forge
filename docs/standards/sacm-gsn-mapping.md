@@ -559,6 +559,11 @@ in the same place. A second language was shown on request. The rule keeps
 that and puts the interface language first, so the Japanese text of
 `oasc-ja.sacm.xmi` shows in a Japanese interface.
 
+- A **name that repeats the identifier** is drawn once, as the identifier,
+  and the Argument Navigator lists the node by its statement instead; a
+  statement that repeats the name is drawn once, as the name. Files that
+  copy the identifier into the name otherwise read "G1 / G1" (decided on
+  1 December 2026, from trying the review packets sample).
 - A **second description** is not drawn. The converted samples carry a note
   there. The text of clause 8.6 allows one description, although the
   machine-readable model says `0..*` (libSACM reports it as SACM-MULT-001, a

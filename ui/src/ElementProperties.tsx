@@ -503,11 +503,17 @@ function ElementSection({
   return (
     <div data-testid="element-properties">
       <Section title={t('sectionElement')}>
-        {/* As the element reads: its identifier, its name, then what it says.
-            The SACM id is the file's own and is not shown: relationships
-            name it, and it never changes. The fields are keyed by the
-            element, so a draft never moves to another one. */}
+        {/* What it is, then as the element reads: its identifier, its name,
+            then what it says. The SACM id is the file's own and is not
+            shown: relationships name it, and it never changes. The fields
+            are keyed by the element, so a draft never moves to another one. */}
         <div className="af-text-properties" key={details.id}>
+          <div className="af-text-property">
+            <span className="af-text-label">{t('propertyType')}</span>
+            <p className="af-text-value" data-testid="element-type">
+              {kindLabel(details, t)}
+            </p>
+          </div>
           <TextProperty
             label={t('propertyId')}
             value={details.identifier}
@@ -559,13 +565,7 @@ function ElementSection({
               </p>
             </div>
           )}
-          {/* What it is, and what the view says of it: not edited here. */}
-          <div className="af-text-property">
-            <span className="af-text-label">{t('propertyType')}</span>
-            <p className="af-text-value" data-testid="element-type">
-              {kindLabel(details, t)}
-            </p>
-          </div>
+          {/* What the view says of it: not edited here. */}
           {details.codes.length > 0 && (
             <div className="af-text-property">
               <span className="af-text-label">{t('propertyCodes')}</span>
@@ -598,8 +598,9 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
           <PropertyRow label={t('propertyTo')} value={to} mono />
         </PropertyGrid>
       </Section>
-      {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them. */}
-      <Section title={t('sectionRelationship')}>
+      {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
+          GSN is what the user works in, so it starts closed. */}
+      <Section title={t('sectionRelationship')} defaultOpen={false}>
         <PropertyGrid data-values="text" className="af-properties" data-testid="sacm-relationship">
           <PropertyRow label={t('propertySacmClass')} value={details.class} mono />
           <PropertyRow label={t('propertySacmId')} value={details.id} mono />

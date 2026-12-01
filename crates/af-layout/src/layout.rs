@@ -186,12 +186,13 @@ pub(crate) fn layout(view: &View, shaper: &Shaper<'_>, style: Style, cache: &mut
 // ===== Sizing =====
 
 /// The texts a node shows, in order: identifier, name, statement (T1 to T3),
-/// and in a package's diagram the other package it belongs to. A statement
-/// that repeats the name is shown once.
+/// and in a package's diagram the other package it belongs to. A name that
+/// repeats the identifier, and a statement that repeats the name, are shown
+/// once.
 fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
     let mut texts = vec![(TextRole::Identifier, Cow::from(node.identifier.as_str()))];
     let name = node.name.as_deref().filter(|name| !name.trim().is_empty());
-    if let Some(name) = name {
+    if let Some(name) = name.filter(|name| name.trim() != node.identifier.trim()) {
         texts.push((TextRole::Name, Cow::from(name)));
     }
     if let Some(statement) = node.statement.as_deref() {

@@ -59,6 +59,10 @@ describe('outlineTree', () => {
     const [same] = outlineTree([row('g1', 1, { name: 'G1' })]).nodes;
     expect(same).toMatchObject({ label: { props: { children: '' } }, textValue: 'G1' });
     expect(same?.meta).toMatchObject({ props: { children: 'G1' } });
+    // With a statement, the statement is the row's text, as the diagram draws it.
+    const [stated] = outlineTree([row('g1', 1, { name: 'G1', statement: 'The system is safe' })]).nodes;
+    expect(stated).toMatchObject({ label: { props: { children: 'The system is safe' } }, textValue: 'G1 The system is safe' });
+    expect(stated?.meta).toMatchObject({ props: { children: 'G1' } });
   });
 });
 

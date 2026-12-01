@@ -1460,3 +1460,42 @@ fn a_statement_drawn_as_the_name_is_marked_on_the_name_lines() {
         "{marks:?} {name:?}"
     );
 }
+
+#[test]
+fn a_name_that_repeats_the_identifier_is_drawn_once() {
+    // A name that is the identifier again says nothing more: the node shows
+    // the identifier and the statement.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="C"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="d1"><content><value lang="en" content="Every hazard is mitigated"/></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="Hazards"/><description xmi:id="d2"><content><value lang="en" content="Each hazard is identified"/></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let view = view(&document, "en");
+    let mut engine = engine();
+    let diagram = engine.layout(&view);
+    let roles = |id: &str| -> Vec<TextRole> {
+        let mut roles: Vec<TextRole> = node(&diagram, id)
+            .text
+            .iter()
+            .map(|line| line.role)
+            .collect();
+        roles.dedup();
+        roles
+    };
+    assert_eq!(roles("G1"), vec![TextRole::Identifier, TextRole::Statement]);
+    assert_eq!(
+        roles("G2"),
+        vec![TextRole::Identifier, TextRole::Name, TextRole::Statement]
+    );
+}
