@@ -1080,7 +1080,13 @@ export type FindingState = { "state": "current" } | { "state": "stale", changes:
 
 export type FindingChange = { "change": "role" } | { "change": "identifier" } | { "change": "statement" } | { "change": "guideline", id: string, replacedBy: Array<string>, } | { "change": "profile", id: string, } | { "change": "pass" };
 
-export type ReviewResult = { "result": "done", revision: number, finding: string | null, } | { "result": "refused", code: string, arguments: Array<string>, };
+export type ReviewResult = { "result": "done", revision: number, finding: string | null, 
+/**
+ * The marks of passes that found nothing this change took away
+ * (PK7): a finding filed, edited, reopened or confirmed in a marked
+ * pass, or a mark removed.
+ */
+unmarked: Array<Unmarked>, } | { "result": "refused", code: string, arguments: Array<string>, };
 
 export type ReviewMark = { node: ProblemElement, 
 /**
@@ -1091,6 +1097,16 @@ pass: string | null, by: string | null, at: number, sccgVersion: string,
  * Stale when its node has changed since it was marked, as a finding is.
  */
 state: FindingState, };
+
+export type Unmarked = { 
+/**
+ * The node's SACM id.
+ */
+node: string, 
+/**
+ * The pass; null where the profile has no passes.
+ */
+pass: string | null, };
 
 export type PacketResult = { "result": "packet", revision: number, packet: ReviewPacket, } | { "result": "refused", code: string, arguments: Array<string>, };
 

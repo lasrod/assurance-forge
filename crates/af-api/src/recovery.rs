@@ -164,6 +164,40 @@ mod tests {
         drop(proposing);
         let as_two = proposing_json.replace("\"version\":3", "\"version\":2");
         assert_eq!(Envelope::read(as_two.as_bytes()), None);
+        // A review with marks is version 4, with proposals too; only version
+        // 4 holds marks, and version 4 holds them always.
+        let mut marked = review.kept(&case, 1.0);
+        marked.restore(
+            serde_json::from_str(
+                r#"{"findings":[],"last":0,"marks":[{"node":"G1","pass":null,"by":null,"at":1.0,"sccgVersion":"0.11.0","filedAgainst":{"role":"claim","identifier":"G1","statement":[]}}]}"#,
+            )
+            .unwrap_or_else(|error| panic!("{error}")),
+            &case,
+        );
+        assert_eq!(marked.marks().len(), 1, "setup: a mark");
+        let marks_only = Envelope::new(
+            "a.sacm",
+            "sha256:00",
+            1.5e12,
+            "<x/>".to_owned(),
+            Some(marked),
+        );
+        let marks_json = marks_only.to_json().unwrap_or_default();
+        assert!(marks_json.contains("\"version\":4"), "{marks_json}");
+        assert!(Envelope::read(marks_json.as_bytes()).is_some());
+        for version in ["\"version\":2", "\"version\":3"] {
+            let wrong = marks_json.replace("\"version\":4", version);
+            assert_eq!(
+                Envelope::read(wrong.as_bytes()),
+                None,
+                "{version} with marks"
+            );
+        }
+        // Version 4 without marks, with a review or without one, is not it.
+        let as_four = proposing_json.replace("\"version\":3", "\"version\":4");
+        assert_eq!(Envelope::read(as_four.as_bytes()), None);
+        let bare_four = json.replace("\"version\":1", "\"version\":4");
+        assert_eq!(Envelope::read(bare_four.as_bytes()), None);
         let other = json.replace(FORMAT, "something-else");
         assert_eq!(Envelope::read(other.as_bytes()), None);
         assert_eq!(Envelope::read(b"not json"), None);

@@ -5,7 +5,7 @@
 
 use af_api::contract::{
     EditResult, FindingChange, FindingState, OpenResult, PacketResult, ReviewPacket, ReviewResult,
-    TextField,
+    TextField, Unmarked,
 };
 use af_api::{Core, FoundRecovery, RecoveryCopy};
 use af_layout::Style;
@@ -220,4 +220,27 @@ fn pk8_a_copy_with_marks_is_version_4_and_restores_them() {
         again.read_recovery(as_three.as_bytes()),
         FoundRecovery::Unreadable { .. }
     ));
+}
+
+#[test]
+fn pk7_the_result_names_the_marks_a_finding_took_away() {
+    let mut core = opened(&sample(), "en");
+    done(core.mark_nothing_found("G2", Some("wording"), None, AT));
+    done(core.mark_nothing_found("G2", Some("structure"), None, AT));
+    let filed = core.file_finding("G2", &["CL.1".to_owned()], "Vague.", None, None, AT);
+    let ReviewResult::Done { unmarked, .. } = filed else {
+        panic!("refused");
+    };
+    assert_eq!(
+        unmarked,
+        [Unmarked {
+            node: "G2".to_owned(),
+            pass: Some("wording".to_owned())
+        }]
+    );
+    // A change that takes none away names none.
+    let ReviewResult::Done { unmarked, .. } = core.resolve_finding("F1", None, None, AT) else {
+        panic!("refused");
+    };
+    assert!(unmarked.is_empty());
 }

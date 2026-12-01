@@ -1616,6 +1616,17 @@ pub struct ReviewMark {
     pub state: FindingState,
 }
 
+/// A mark of a pass that found nothing, taken away (PK7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Unmarked {
+    /// The node's SACM id.
+    pub node: String,
+    /// The pass; null where the profile has no passes.
+    pub pass: Option<String>,
+}
+
 /// A node's review packet (PK1), or why there is none.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -1907,6 +1918,10 @@ pub enum ReviewResult {
     Done {
         revision: u32,
         finding: Option<String>,
+        /// The marks of passes that found nothing this change took away
+        /// (PK7): a finding filed, edited, reopened or confirmed in a marked
+        /// pass, or a mark removed.
+        unmarked: Vec<Unmarked>,
     },
     /// Refused, with an `AF-REVIEW-*` code and what it names (FI3):
     /// `AF-REVIEW-010` when nothing is open or the catalogue is not there.
@@ -2029,6 +2044,7 @@ pub fn typescript() -> String {
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),
         ReviewMark::decl(&cfg),
+        Unmarked::decl(&cfg),
         PacketResult::decl(&cfg),
         ReviewPacket::decl(&cfg),
         PacketPassShown::decl(&cfg),

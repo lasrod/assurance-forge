@@ -54,7 +54,9 @@ fn file(core: &mut Core, node: &str) -> ReviewResult {
 
 fn done(result: ReviewResult) -> (u32, Option<String>) {
     match result {
-        ReviewResult::Done { revision, finding } => (revision, finding),
+        ReviewResult::Done {
+            revision, finding, ..
+        } => (revision, finding),
         ReviewResult::Refused { code, arguments } => panic!("refused {code} {arguments:?}"),
     }
 }

@@ -1945,14 +1945,32 @@ impl Core {
             catalogue,
         };
         let before = open.review.revision();
+        let marked: Vec<(String, Option<String>)> = open
+            .review
+            .marks()
+            .iter()
+            .map(|mark| (mark.node.clone(), mark.pass.clone()))
+            .collect();
         match change(&mut open.review, case) {
             Ok(finding) => {
                 if open.review.revision() != before {
                     open.problems = None;
                 }
+                let unmarked = marked
+                    .into_iter()
+                    .filter(|(node, pass)| {
+                        !open
+                            .review
+                            .marks()
+                            .iter()
+                            .any(|mark| mark.node == *node && mark.pass == *pass)
+                    })
+                    .map(|(node, pass)| contract::Unmarked { node, pass })
+                    .collect();
                 contract::ReviewResult::Done {
                     revision: open.review.revision(),
                     finding,
+                    unmarked,
                 }
             }
             Err(refusal) => contract::ReviewResult::Refused {
