@@ -15,6 +15,7 @@ fn call(link: &mut af_link::Link, session: &str, tool: &str, arguments: Value) -
         tool: tool.to_owned(),
         arguments: Some(arguments),
         client: Some("scripted".to_owned()),
+        title: Some("Scripted client".to_owned()),
         session: Some(session.to_owned()),
         at: 1_764_000_000_000.0,
     })
@@ -129,7 +130,9 @@ fn an_agent_reads_and_files_only_as_the_user_lets_it() {
         .unwrap_or_else(PoisonError::into_inner)
         .agents();
     assert_eq!(agents.asks.len(), 1);
+    // Asked by its name, which grants are kept by, and shown by its title.
     assert_eq!(agents.asks[0].client, "scripted");
+    assert_eq!(agents.asks[0].title.as_deref(), Some("Scripted client"));
     assert!(open.events().contains(&AgentEvent::Changed));
     let outcome = answer(call(&mut link, "s1", "outcome", json!({ "request": id })));
     assert_eq!(outcome["outcome"], "waiting");
@@ -202,15 +205,19 @@ fn an_agent_reads_and_files_only_as_the_user_lets_it() {
         told.iter().any(|event| matches!(
             event,
             AgentEvent::Filed(filed)
-                if filed.client == "scripted"
+                if filed.client == "Scripted client"
                     && filed.kind == "finding"
                     && filed.id.as_deref() == Some("F1")
                     && filed.node.as_deref() == Some("G3")
         )),
         "{told:?}"
     );
+    // Stamped as people are shown it.
     let review = answer(call(&mut link, "s1", "review", json!({})));
-    assert_eq!(review["findings"][0]["client"], "scripted", "{review}");
+    assert_eq!(
+        review["findings"][0]["client"], "Scripted client",
+        "{review}"
+    );
 
     // The application lists the client, its grants and its requests (DL10),
     // and keeps the client always allowed to file.
@@ -221,6 +228,7 @@ fn an_agent_reads_and_files_only_as_the_user_lets_it() {
         .agents();
     let client = &agents.clients[0];
     assert_eq!(client.name, "scripted");
+    assert_eq!(client.title.as_deref(), Some("Scripted client"));
     assert!(client.reads && client.files);
     assert!(
         client
@@ -365,6 +373,7 @@ fn with_no_case_open_nothing_is_asked_and_polls_are_not_listed() {
             tool: "review".to_owned(),
             arguments: None,
             client: Some("scripted".to_owned()),
+            title: None,
             session: None,
             at: 1.0,
         })

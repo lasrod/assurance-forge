@@ -39,6 +39,9 @@ pub struct AgentLink {
     failed: Option<String>,
     grants: Grants,
     events: Vec<AgentEvent>,
+    /// Each client's title, by its name, as it last gave one: what the
+    /// page shows it as. Grants are kept by the name.
+    titles: std::collections::BTreeMap<String, String>,
 }
 
 impl Desktop {
@@ -48,6 +51,9 @@ impl Desktop {
     /// case open, and recorded (DL10).
     pub fn link_reply(&mut self, instance: &str, call: Call) -> Reply {
         let client = call.client.clone().unwrap_or_default();
+        if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
+            self.agents.titles.insert(client.clone(), title);
+        }
         // A grant **Once** is for a session: a call that names none is not
         // one of af-mcp's.
         let answered = match (
@@ -122,7 +128,7 @@ impl Desktop {
                 self.granted(&client, &session, !preview)?;
                 let answer = self.ask_core(instance, Request::Propose(asked), call)?;
                 if !preview {
-                    self.filed(&client, "proposal", &answer, None);
+                    self.filed(&shown(call), "proposal", &answer, None);
                 }
                 Ok(answer)
             }
@@ -138,7 +144,7 @@ impl Desktop {
                 }
                 let answer = self.ask_core(instance, request, call)?;
                 if let Some((kind, node)) = filing {
-                    self.filed(&client, kind, &answer, node);
+                    self.filed(&shown(call), kind, &answer, node);
                 }
                 Ok(answer)
             }
@@ -178,10 +184,12 @@ impl Desktop {
         call: &Call,
     ) -> Result<serde_json::Value, Refusal> {
         let case = self.case_name().unwrap_or_default();
+        // What is filed is stamped as people are shown the client.
+        let shown = shown(call);
         let context = AgentContext {
             answerer: instance,
             case: &case,
-            client: call.client.as_deref(),
+            client: call.client.is_some().then_some(shown.as_str()),
             at: call.at,
             mode: modes::APPLICATION,
         };
@@ -238,6 +246,7 @@ impl Desktop {
                 .map(|ask| AgentAsk {
                     id: ask.id.clone(),
                     client: ask.client.clone(),
+                    title: self.agents.titles.get(&ask.client).cloned(),
                     need: match ask.need {
                         Need::Read => AgentNeed::Read,
                         Need::File => AgentNeed::File,
@@ -250,6 +259,7 @@ impl Desktop {
                     let (reads, files) = grants.granted(name);
                     AgentClient {
                         name: name.to_owned(),
+                        title: self.agents.titles.get(name).cloned(),
                         reads,
                         files,
                         requests: log
@@ -316,6 +326,15 @@ impl Desktop {
     pub fn take_agent_events(&mut self) -> Vec<AgentEvent> {
         std::mem::take(&mut self.agents.events)
     }
+}
+
+/// The client of `call` as people are shown it: its title, else its name.
+fn shown(call: &Call) -> String {
+    call.title
+        .clone()
+        .filter(|title| !title.is_empty())
+        .or_else(|| call.client.clone())
+        .unwrap_or_default()
 }
 
 /// `value` as an answer's JSON.

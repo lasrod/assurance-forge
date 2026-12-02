@@ -78,7 +78,12 @@ pub struct Welcome {
 pub struct Call {
     pub tool: String,
     pub arguments: Option<Value>,
+    /// The client's `name`: what the user's grants are kept by.
     pub client: Option<String>,
+    /// The client's `title`, meant for people, when it gives one: what the
+    /// application shows ("Claude Code" for `claude-code`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// The af-mcp process that made it: a grant **Once** is for it (DL6).
     pub session: Option<String>,
     pub at: f64,

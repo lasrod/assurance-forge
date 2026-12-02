@@ -42,7 +42,8 @@ export function saveAgents(setting: AgentsSetting): void {
 export const CONNECTED_FOR = 2 * 60 * 1000;
 
 /**
- * The agent the status bar names (DL10): the one that called last, if it
+ * The agent the status bar names (DL10), by its title when it gives one:
+ * the one that called last, if it
  * called within {@link CONNECTED_FOR} of `now` and the link is on; null
  * otherwise.
  */
@@ -51,7 +52,7 @@ export function connectedAgent(agents: Agents | null, now: number): string | nul
   let latest: { name: string; at: number } | null = null;
   for (const client of agents?.clients ?? []) {
     const last = client.requests.at(-1);
-    if (last && (!latest || last.at > latest.at)) latest = { name: client.name, at: last.at };
+    if (last && (!latest || last.at > latest.at)) latest = { name: client.title ?? client.name, at: last.at };
   }
   return latest && now - latest.at <= CONNECTED_FOR ? latest.name : null;
 }

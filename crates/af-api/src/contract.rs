@@ -2039,8 +2039,12 @@ pub struct Agents {
 #[serde(rename_all = "camelCase")]
 pub struct AgentAsk {
     pub id: String,
-    /// The client, as MCP's `clientInfo` names it: nothing proves it.
+    /// The client, by MCP's `clientInfo.name`: what grants are kept by.
+    /// Nothing proves it.
     pub client: String,
+    /// Its `clientInfo.title`, meant for people, when it gives one: what
+    /// the question names it by.
+    pub title: Option<String>,
     /// Read the case, or file in its review.
     pub need: AgentNeed,
 }
@@ -2059,7 +2063,10 @@ pub enum AgentNeed {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentClient {
+    /// By MCP's `clientInfo.name`: what grants are kept by.
     pub name: String,
+    /// Its `clientInfo.title`, when it gives one: what it is shown as.
+    pub title: Option<String>,
     /// It may read the case open, in some session.
     pub reads: bool,
     /// It may file in the case's review.
@@ -2086,6 +2093,7 @@ pub struct AgentRequest {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentFiled {
+    /// The client as people are shown it: its title, else its name.
     pub client: String,
     /// `finding`, `mark` or `proposal`.
     pub kind: String,
