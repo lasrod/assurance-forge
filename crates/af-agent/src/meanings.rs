@@ -53,6 +53,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The cursor is of another answer, case or opening: ask again without a cursor.",
     ),
     (
+        "AF-MCP-015",
+        "The user has a proposal open in Assurance Forge: nothing is filed until they close it. Reading goes on.",
+    ),
+    (
         "AF-MCP-016",
         "The review has findings or marks that are not saved: save_review first, or give discard_review: true to drop them.",
     ),
@@ -142,6 +146,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-027",
         "The node's profile has no such pass, or it has passes and none was named: name one of the passes its packet lists.",
+    ),
+    (
+        "AF-REVIEW-028",
+        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second.",
     ),
     (
         "AF-REVIEW-101",

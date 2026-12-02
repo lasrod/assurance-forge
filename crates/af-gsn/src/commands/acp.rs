@@ -27,7 +27,9 @@ use crate::view::{ACP_DESCRIPTION, ACP_KEY, EdgeKind, NodeKind, View, acp_label}
 pub const ACP_PREFIX: &str = "ACP";
 
 /// What an ACP's argument is (A3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub enum AcpKind {
     /// A `Claim` in the line's package holding the text, drawn only as the
     /// ACP (R17): GSN v3 §1:5.2.3's "paragraph of accompanying text".

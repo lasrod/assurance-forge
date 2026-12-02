@@ -49,7 +49,9 @@ pub enum Origin {
 
 /// A requested change. It serializes with its kind as `command`, so a
 /// review proposal can be kept in a recovery copy (PP11).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 #[serde(
     tag = "command",
     rename_all = "camelCase",

@@ -150,7 +150,7 @@ impl Server {
             Call::Cases => to_value(&self.cases()?),
             Call::OpenCase(open) => to_value(&self.open_case(&open, client, at)?),
             Call::SaveReview => to_value(&self.save_review(client, at)?),
-            Call::Propose => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
+            Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
             Call::Ask(request) => {
                 let context = AgentContext {
                     answerer: self.open.as_ref().map_or("", |open| &open.answerer),

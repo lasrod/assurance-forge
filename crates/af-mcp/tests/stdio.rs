@@ -255,7 +255,21 @@ fn arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error() {
         client.refused("open_case", json!({})),
         ("AF-MCP-011".to_owned(), vec!["path".to_owned()])
     );
-    assert_eq!(client.refused("propose", json!({})).0, "AF-MCP-008");
+    // A proposal is read strictly, then refused on a file: it needs the
+    // application (MF7, DL9).
+    assert_eq!(
+        client.refused("propose", json!({})),
+        ("AF-MCP-011".to_owned(), vec!["commands".to_owned()])
+    );
+    assert_eq!(
+        client
+            .refused(
+                "propose",
+                json!({ "commands": [{ "command": "remove", "element": "G2" }], "state": "x" })
+            )
+            .0,
+        "AF-MCP-008"
+    );
     let unknown = client.send(
         "tools/call",
         json!({ "name": "delete_case", "arguments": {} }),

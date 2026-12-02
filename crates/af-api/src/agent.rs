@@ -4,7 +4,7 @@
 
 use af_agent::{
     Acp, Answer, Argument, Element, Filed, Finding, Guidelines, Line, Mark, NodeRef, Of, Overview,
-    Packet, Problem, Problems, Proposal, Refusal, Request, Review, Tree, TreeRow, codes,
+    Packet, Problem, Problems, Proposal, Proposed, Refusal, Request, Review, Tree, TreeRow, codes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -118,12 +118,122 @@ impl Core {
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
+                self.not_proposing()?;
                 self.agent_file(of, asked, context)
             }
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
+                self.not_proposing()?;
                 self.agent_mark(of, asked, context)
             }
+            Request::Propose(asked) => {
+                let of = self.of(&context)?;
+                self.not_proposing()?;
+                self.agent_propose(of, asked, context)
+            }
+        }
+    }
+
+    /// Refused while the user has a proposal open: nothing is filed, by
+    /// the user or an agent, until it is closed (PP8, DL8).
+    fn not_proposing(&self) -> Result<(), Refusal> {
+        match self
+            .open
+            .as_ref()
+            .and_then(|open| open.review.open_proposal())
+        {
+            Some(open) => Err(refused(codes::PROPOSAL_IN_APP, vec![open.to_owned()])),
+            None => Ok(()),
+        }
+    }
+
+    /// A group of the editor's commands, previewed or filed as a proposal
+    /// stamped with the client (DL9): run on a copy of the case, never on
+    /// the case. The commands are read as a report's are (RR2); an id a
+    /// command names as `created` is given to a later one that names it.
+    fn agent_propose(
+        &mut self,
+        of: Of,
+        asked: af_agent::ProposeRequest,
+        context: Context<'_>,
+    ) -> Result<Answer, Refusal> {
+        if asked.state != of.state {
+            return Err(refused(
+                codes::STATE_CHANGED,
+                vec![asked.state, of.state.clone()],
+            ));
+        }
+        let mut steps = Vec::with_capacity(asked.commands.len());
+        for (index, af_agent::ProposedCommand(mut command)) in
+            asked.commands.into_iter().enumerate()
+        {
+            let place = format!("commands.{}", index + 1);
+            command
+                .entry("created")
+                .or_insert_with(|| Value::Array(Vec::new()));
+            let step = af_review::report::read_step(command).map_err(|error| {
+                use af_review::report::StepError;
+                let arguments = match error {
+                    StepError::Unknown(name) => vec![format!("{place}.command"), name],
+                    StepError::Malformed => vec![place.clone()],
+                    StepError::Missing(field) | StepError::Extra(field) => {
+                        vec![format!("{place}.{field}")]
+                    }
+                };
+                refused(codes::ARGUMENT, arguments)
+            })?;
+            steps.push(step);
+        }
+        let language = self.language.clone();
+        let (added, changed, removed, created) = {
+            let open = self
+                .open
+                .as_ref()
+                .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+            let case = open.session.document();
+            let (made, created) = af_review::Review::made(case, &steps, &language)
+                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+            let shown_view = crate::view::view(made.document(), &language);
+            let (added, changed, removed) =
+                crate::proposal_changes(case, made.document(), &shown_view, &open.view);
+            (added, changed, removed, created)
+        };
+        let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
+        if asked.preview == Some(true) {
+            return Ok(Answer::Proposed(Proposed {
+                of,
+                proposal: None,
+                added,
+                changed,
+                removed,
+                created,
+            }));
+        }
+        let answers = asked.answers;
+        let reviewer = asked.reviewer;
+        let result = self.reviewed(|review, case| {
+            review
+                .propose(
+                    case.document,
+                    &steps,
+                    answers.as_deref(),
+                    reviewer.as_deref(),
+                    context.client,
+                    context.at,
+                    &language,
+                )
+                .map(|proposal| Some(proposal.id.clone()))
+        });
+        match result {
+            contract::ReviewResult::Done { finding, .. } => Ok(Answer::Proposed(Proposed {
+                of,
+                proposal: finding,
+                added,
+                changed,
+                removed,
+                created,
+            })),
+            contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
     }
 

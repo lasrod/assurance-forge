@@ -43,6 +43,9 @@ pub mod codes {
     /// The review has findings or marks not saved: another case is not
     /// opened over them unless they are to be discarded.
     pub const REVIEW_NOT_SAVED: &str = "AF-MCP-016";
+    /// The user has a proposal open in the application: nothing is filed
+    /// until it is closed (PP8, DL8).
+    pub const PROPOSAL_IN_APP: &str = "AF-MCP-015";
 }
 
 /// At most this many rows in one page (MF6).
@@ -194,6 +197,83 @@ pub struct MarkRequest {
     pub reviewer: Option<String>,
 }
 
+/// One command of a proposal, written as a review report keeps it (RR2):
+/// `command`, its name, with exactly the fields the command has, and
+/// optionally `created`, the ids it creates as a preview gave them. Read
+/// strictly by the core.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ProposedCommand(pub serde_json::Map<String, Value>);
+
+impl JsonSchema for ProposedCommand {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ProposedCommand".into()
+    }
+
+    /// The editor's commands as their Rust types describe them (DL9), less
+    /// Undo, Redo, Restore and Accept, which a proposal does not hold (PP1);
+    /// every field required, as a missing one is refused; and `created`.
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> Schema {
+        let mut command = schema_for!(af_session::Command).to_value();
+        if let Some(Value::Object(definitions)) = command
+            .as_object_mut()
+            .and_then(|command| command.remove("$defs"))
+        {
+            generator.definitions_mut().extend(definitions);
+        }
+        if let Some(command) = command.as_object_mut() {
+            command.remove("$schema");
+            command.remove("title");
+        }
+        if let Some(Value::Array(variants)) = command.get_mut("oneOf") {
+            variants.retain(|variant| {
+                !matches!(
+                    variant
+                        .pointer("/properties/command/const")
+                        .and_then(Value::as_str),
+                    Some("restore" | "accept" | "undo" | "redo")
+                )
+            });
+            for variant in variants.iter_mut() {
+                let Some(fields) = variant.get_mut("properties").and_then(Value::as_object_mut)
+                else {
+                    continue;
+                };
+                let required: Vec<Value> = fields.keys().cloned().map(Value::String).collect();
+                fields.insert(
+                    "created".to_owned(),
+                    serde_json::json!({
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "The ids this command creates, in order, as a preview of the same commands answered them. Leave it out unless a later command names one."
+                    }),
+                );
+                variant["required"] = Value::Array(required);
+                variant["additionalProperties"] = Value::Bool(false);
+            }
+        }
+        Schema::try_from(command).unwrap_or_default()
+    }
+}
+
+/// `propose`: a group of the editor's commands, filed as a proposal for the
+/// user to accept or reject, or previewed (DL9).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProposeRequest {
+    /// The commands, in order, each by its name with all its fields.
+    pub commands: Vec<ProposedCommand>,
+    /// The finding it answers, if any.
+    pub answers: Option<String>,
+    /// The `state` of the answer the commands were made from (MF13): a
+    /// proposal against a case changed since is refused.
+    pub state: String,
+    /// Only say what it would add, change and remove; file nothing.
+    pub preview: Option<bool>,
+    /// The reviewer's name, if the agent's user gave one.
+    pub reviewer: Option<String>,
+}
+
 /// What `Core::answer` answers. `cases`, `open_case`, `save_review` and
 /// `status` are af-mcp's own: they are about files, not a case.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,6 +287,7 @@ pub enum Request {
     ReviewPacket(PacketRequest),
     FileFinding(FileFinding),
     MarkNothingFound(MarkRequest),
+    Propose(ProposeRequest),
 }
 
 // ===== Answers =====
@@ -467,6 +548,24 @@ pub struct Filed {
     pub unmarked: Vec<String>,
 }
 
+/// `propose`: the proposal filed, or, for a preview, none; and what it
+/// adds, changes and removes, as the diagram draws it (PP4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Proposed {
+    pub of: Of,
+    /// The proposal's id; absent for a preview.
+    pub proposal: Option<String>,
+    /// The nodes (by SACM id) and lines (by relationship id) it adds and
+    /// changes, and the nodes it removes.
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
+    pub removed: Vec<String>,
+    /// The SACM ids each command created, in order. The same commands on
+    /// the same case create the same ids, so a later command may name them:
+    /// preview a group that adds a node, then name the node in the next.
+    pub created: Vec<Vec<String>>,
+}
+
 /// What `Core::answer` answered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
@@ -478,6 +577,7 @@ pub enum Answer {
     Guidelines(Guidelines),
     Packet(Packet),
     Filed(Filed),
+    Proposed(Proposed),
 }
 
 impl Answer {
@@ -492,6 +592,7 @@ impl Answer {
             Answer::Guidelines(answer) => serde_json::to_value(answer),
             Answer::Packet(answer) => serde_json::to_value(answer),
             Answer::Filed(answer) => serde_json::to_value(answer),
+            Answer::Proposed(answer) => serde_json::to_value(answer),
         };
         value.unwrap_or(Value::Null)
     }
@@ -619,9 +720,9 @@ pub const TOOLS: &[Tool] = &[
     tool!(
         "propose",
         false,
-        Nothing,
-        Filed,
-        "Proposes changes to the case. Needs the Assurance Forge application open: refused on a file."
+        ProposeRequest,
+        Proposed,
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Needs the application open: refused on a file."
     ),
 ];
 
@@ -720,7 +821,8 @@ pub enum Call {
     Cases,
     OpenCase(OpenCase),
     SaveReview,
-    Propose,
+    /// Answered by the core over the link (step 2); refused on a file.
+    Propose(ProposeRequest),
     Ask(Request),
 }
 
@@ -742,7 +844,7 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "cases" => read::<Nothing>(given).map(|_| Call::Cases)?,
         "open_case" => Call::OpenCase(read(given)?),
         "save_review" => read::<Nothing>(given).map(|_| Call::SaveReview)?,
-        "propose" => read::<Nothing>(given).map(|_| Call::Propose)?,
+        "propose" => Call::Propose(read(given)?),
         "case_overview" => read::<Nothing>(given).map(|_| Call::Ask(Request::CaseOverview))?,
         "element" => Call::Ask(Request::Element(read(given)?)),
         "argument_tree" => Call::Ask(Request::ArgumentTree(read(given)?)),

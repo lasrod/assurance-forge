@@ -2024,78 +2024,8 @@ impl Core {
         let proposed = open.proposed.as_ref()?;
         let case = proposed.case.document();
         let shown = open.session.document();
-        let changes = sacm::compare::changes(case, shown);
-        let case_view = view::view(case, &self.language);
-        // The node or line an element is, or is a part of, as `view` draws it.
-        let drawn = |id: &sacm::model::ElementId, document: &sacm::model::Document, view: &View| {
-            let mut at = document.get(id);
-            while let Some(element) = at {
-                let id = element.id().as_str();
-                if view.nodes.iter().any(|node| node.id == id)
-                    || view.edges.iter().any(|edge| edge.relationship == id)
-                {
-                    return Some(id.to_owned());
-                }
-                at = element.parent();
-            }
-            None
-        };
-        let mut added: Vec<String> = Vec::new();
-        let mut changed: Vec<String> = Vec::new();
-        let mut note = |id: String, made: bool| {
-            if made {
-                if !added.contains(&id) {
-                    added.push(id);
-                }
-            } else if !changed.contains(&id) {
-                changed.push(id);
-            }
-        };
-        for id in changes.created_ids() {
-            if let Some(drawn) = drawn(id, shown, &open.view) {
-                // A part made for a node or line the case has, as a first
-                // statement is: the node changed.
-                let made = case.get(&drawn).is_none();
-                note(drawn, made);
-            }
-        }
-        for id in changes.changed_ids() {
-            if let Some(drawn) = drawn(id, shown, &open.view) {
-                let made = case.get(&drawn).is_none();
-                note(drawn, made);
-            }
-        }
-        let mut removed = Vec::new();
-        for id in changes.deleted_ids() {
-            // A line removed, its nodes kept: they changed.
-            for edge in case_view
-                .edges
-                .iter()
-                .filter(|edge| edge.relationship == id.as_str())
-            {
-                for end in [&edge.from, &edge.to] {
-                    if open.view.nodes.iter().any(|node| node.id == *end) {
-                        note(end.clone(), false);
-                    }
-                }
-            }
-            match case_view.nodes.iter().find(|node| node.id == id.as_str()) {
-                Some(node) => removed.push(contract::ProblemElement {
-                    id: node.id.clone(),
-                    identifier: Some(node.identifier.clone()),
-                    kind: Some(convert::node_kind(node.kind)),
-                }),
-                // A part of a node or line the proposal keeps: it changed.
-                None => {
-                    if let Some(drawn) = drawn(id, case, &case_view)
-                        && shown.get(&drawn).is_some()
-                    {
-                        note(drawn, false);
-                    }
-                }
-            }
-        }
-        changed.retain(|id| !added.contains(id));
+        let (added, changed, removed) =
+            proposal_changes(case, shown, &open.view, &view::view(case, &self.language));
         let proposal = open.review.proposal(&proposed.id);
         Some(contract::Proposing {
             revision: self.revision,
@@ -2962,6 +2892,90 @@ fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
         name: argument.name().to_owned(),
         value,
     })
+}
+
+/// What the document `shown`, as `shown_view` draws it, adds, changes and
+/// removes against `case`, as `case_view` draws it (PP4): the nodes (by
+/// SACM id) and lines (by relationship id) it adds and changes, and the
+/// nodes it removes. A proposal open, and one an agent previews (DL9).
+pub(crate) fn proposal_changes(
+    case: &sacm::model::Document,
+    shown: &sacm::model::Document,
+    shown_view: &View,
+    case_view: &View,
+) -> (Vec<String>, Vec<String>, Vec<contract::ProblemElement>) {
+    let changes = sacm::compare::changes(case, shown);
+    // The node or line an element is, or is a part of, as `view` draws it.
+    let drawn = |id: &sacm::model::ElementId, document: &sacm::model::Document, view: &View| {
+        let mut at = document.get(id);
+        while let Some(element) = at {
+            let id = element.id().as_str();
+            if view.nodes.iter().any(|node| node.id == id)
+                || view.edges.iter().any(|edge| edge.relationship == id)
+            {
+                return Some(id.to_owned());
+            }
+            at = element.parent();
+        }
+        None
+    };
+    let mut added: Vec<String> = Vec::new();
+    let mut changed: Vec<String> = Vec::new();
+    let mut note = |id: String, made: bool| {
+        if made {
+            if !added.contains(&id) {
+                added.push(id);
+            }
+        } else if !changed.contains(&id) {
+            changed.push(id);
+        }
+    };
+    for id in changes.created_ids() {
+        if let Some(drawn) = drawn(id, shown, shown_view) {
+            // A part made for a node or line the case has, as a first
+            // statement is: the node changed.
+            let made = case.get(&drawn).is_none();
+            note(drawn, made);
+        }
+    }
+    for id in changes.changed_ids() {
+        if let Some(drawn) = drawn(id, shown, shown_view) {
+            let made = case.get(&drawn).is_none();
+            note(drawn, made);
+        }
+    }
+    let mut removed = Vec::new();
+    for id in changes.deleted_ids() {
+        // A line removed, its nodes kept: they changed.
+        for edge in case_view
+            .edges
+            .iter()
+            .filter(|edge| edge.relationship == id.as_str())
+        {
+            for end in [&edge.from, &edge.to] {
+                if shown_view.nodes.iter().any(|node| node.id == *end) {
+                    note(end.clone(), false);
+                }
+            }
+        }
+        match case_view.nodes.iter().find(|node| node.id == id.as_str()) {
+            Some(node) => removed.push(contract::ProblemElement {
+                id: node.id.clone(),
+                identifier: Some(node.identifier.clone()),
+                kind: Some(convert::node_kind(node.kind)),
+            }),
+            // A part of a node or line the proposal keeps: it changed.
+            None => {
+                if let Some(drawn) = drawn(id, case, case_view)
+                    && shown.get(&drawn).is_some()
+                {
+                    note(drawn, false);
+                }
+            }
+        }
+    }
+    changed.retain(|id| !added.contains(id));
+    (added, changed, removed)
 }
 
 #[cfg(test)]
