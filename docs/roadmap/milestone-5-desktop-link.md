@@ -130,5 +130,58 @@ puts an agent's proposals into the review as a person's are (PP1).
       setting, the two questions, `outcome`, findings and proposals arriving
       live, the connections list and the status bar; browser tests in both
       languages, and the desktop driven where the session allows.
-- [ ] **G4.** Tried with a real client on the samples, written up: a review
+- [x] **G4.** Tried with a real client on the samples, written up: a review
       filed live, a proposal accepted in the application.
+
+### Tried with Claude Code against the desktop
+
+On 2 December 2026, the release application built from main opened a copy
+of `prechecks.sacm.xmi`, and Agents (MCP) was turned on in its window.
+
+A fresh Claude Code session (`claude -p`, Claude Opus 5.5) was configured
+with only af-mcp (`--strict-mcp-config`). af-mcp was given no folder: it
+found the application by its instance record. The session was asked to
+review G3 and to propose a better statement for one finding.
+
+The window was driven as its user would drive it: each question answered
+*Once*, so nothing was kept. The script for this is
+`ui/test-results/desktop-trial.mjs`, kept out of the repository with the
+test results.
+
+The session took 18 turns, 49 s and $0.61. It went as the plan meant:
+
+- **The read question.** The agent's first read of the case was refused
+  with AF-MCP-004, and the question appeared in the window. The agent
+  called `outcome` until it said `allowed` (once `waiting`), then read the
+  case again.
+- **The file question.** Its first finding was refused with AF-MCP-009,
+  and the second question appeared. It filed F1 and F2 once the question
+  was answered, then the refused finding again as F3.
+- **What it found.**
+  - F3: the wording pass, CL.5 and CL.1, for "mitigated" with no bound.
+  - F1: EV.1, no path to evidence and no undeveloped mark.
+  - F2: AR.6, no context.
+  - The sufficiency and reasoning passes were marked as having found
+    nothing.
+  Each arrived in the window as it was filed: the status bar, the Review
+  tab, Element Properties and the mark on G3.
+- **The proposal.** It previewed `setText` on G3's statement (only G3
+  changed), then filed it as P1, answering F3: "The risk from unintended
+  braking is reduced to an acceptable level."
+- **Accepting it.** The user accepted P1 from the Review tab. G3's statement
+  changed as one undo step and F3 was resolved with it. F1, F2 and the two
+  marks were then shown as filed before the node changed, as they were.
+- **The refusals.** The agent judged both refusals' meanings enough to act
+  on without guessing.
+
+It found three things, changed with this write-up:
+
+| What | Changed |
+|---|---|
+| The window named the agent `claude-code`: af-mcp took the client's `name`, while Claude Code also sends `title: "Claude Code"`, the name meant for people | af-mcp names a client by its title when it gives one, else by its name; still only what the client says of itself |
+| Claude Code warned on stderr of each `format: "uint32"` in the output schemas, which are schemars' and not JSON Schema's | af-mcp lists its schemas without integer formats; `minimum: 0` still says a count is not negative |
+| `setText`'s `language` said only "the interface language", and the agent guessed `en` | It says it is a language tag, such as `en` or `ja`, naming the statement's value that is set |
+
+Left open: at this window's width, the Review tab's list of proposals wraps
+a proposal's summary after two words ("P1 · Sets the"), beside its status.
+It is a matter for the list's layout, not for agents.

@@ -71,8 +71,10 @@ pub enum Command {
         element: String,
         field: TextField,
         text: String,
-        /// The interface language it was set in: which of a statement's
-        /// language values it changed (W17).
+        /// A language tag, such as `en` or `ja`: the statement's value in
+        /// that language is the one set, and its other languages are kept
+        /// (W17). A person's edit names the interface's language; a text
+        /// written where there was none is tagged `en`.
         language: String,
     },
     /// Remove the node `element` and what goes with it.

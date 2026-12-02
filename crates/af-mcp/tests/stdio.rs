@@ -86,7 +86,7 @@ impl Client {
         if self.revision == STATELESS {
             params["_meta"] = json!({
                 "io.modelcontextprotocol/protocolVersion": STATELESS,
-                "io.modelcontextprotocol/clientInfo": { "name": "scripted", "version": "1.0.0" },
+                "io.modelcontextprotocol/clientInfo": { "name": "scripted", "title": "Scripted client", "version": "1.0.0" },
                 "io.modelcontextprotocol/clientCapabilities": {}
             });
         }
@@ -196,6 +196,14 @@ fn both_revisions_list_the_tools_with_their_schemas() {
             .iter()
             .filter_map(|tool| tool["name"].as_str())
             .collect();
+        // No schemars integer format reaches a client: they are not JSON
+        // Schema's, and Claude Code warned of each.
+        let text = listed.to_string();
+        assert!(
+            !text.contains("\"format\":\"uint") && !text.contains("\"format\":\"int"),
+            "{revision}: an integer format is listed"
+        );
+        assert!(text.contains("\"minimum\":0"), "{revision}: {text}");
         assert_eq!(
             names,
             [
@@ -419,7 +427,11 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
     assert_eq!(std::fs::read(&case).unwrap_or_default(), original);
     let written: Value =
         serde_json::from_slice(&std::fs::read(&report).unwrap_or_default()).unwrap_or_default();
-    assert_eq!(written["findings"][0]["client"], "scripted", "{written}");
+    // Named by the title it gives (STATELESS's client gives one).
+    assert_eq!(
+        written["findings"][0]["client"], "Scripted client",
+        "{written}"
+    );
 
     // The application reads it back (done when 3).
     let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
@@ -453,7 +465,10 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
     let opened = again.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
     assert_eq!(opened["review"], "prechecks.review.json");
     let review = again.answered("review", json!({}));
-    assert_eq!(review["findings"][0]["client"], "scripted", "{review}");
+    assert_eq!(
+        review["findings"][0]["client"], "Scripted client",
+        "{review}"
+    );
     assert_eq!(
         again
             .refused(
@@ -482,6 +497,7 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
     );
     assert_eq!(filed["finding"], "F2", "{filed}");
     let review = again.answered("review", json!({}));
+    // LEGACY's client gives no title: it goes by its name.
     assert_eq!(review["findings"][1]["client"], "scripted", "{review}");
     // Asked to, it opens the case again, and the finding not saved goes.
     let reopened = again.answered(

@@ -597,8 +597,32 @@ pub fn tools() -> Vec<Tool> {
 
 fn object(schema: &af_agent::Schema) -> serde_json::Map<String, Value> {
     match serde_json::to_value(schema) {
-        Ok(Value::Object(object)) => object,
+        Ok(Value::Object(mut object)) => {
+            object.values_mut().for_each(without_integer_formats);
+            object
+        }
         _ => serde_json::Map::new(),
+    }
+}
+
+/// `schema` without schemars' integer formats (`uint32`, `int64` and the
+/// like): they are not JSON Schema's, and clients that validate warn of
+/// each (Claude Code did, once per field). `minimum` still says a count is
+/// not negative.
+fn without_integer_formats(schema: &mut Value) {
+    match schema {
+        Value::Object(object) => {
+            let integer = object
+                .get("format")
+                .and_then(Value::as_str)
+                .is_some_and(|format| format.starts_with("int") || format.starts_with("uint"));
+            if integer {
+                object.remove("format");
+            }
+            object.values_mut().for_each(without_integer_formats);
+        }
+        Value::Array(items) => items.iter_mut().for_each(without_integer_formats),
+        _ => {}
     }
 }
 
@@ -664,7 +688,7 @@ impl ServerHandler for Mcp {
                 Some(refusal_value(&refusal)),
             )));
         } else {
-            let client = context.client_info().map(|client| client.name);
+            let client = context.client_info().map(client_name);
             let arguments = request.arguments.map(Value::Object);
             self.server
                 .lock()
@@ -809,4 +833,14 @@ impl ServerHandler for Mcp {
             )),
         })
     }
+}
+
+/// The name a client goes by in the application and the review: its title,
+/// meant for people ("Claude Code"), when it gives one, or else its name
+/// ("claude-code"). Either is only what the client says of itself.
+fn client_name(client: rmcp::model::Implementation) -> String {
+    client
+        .title
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or(client.name)
 }
