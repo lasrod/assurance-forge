@@ -1502,6 +1502,18 @@ fn set_agents(
     Ok(agents)
 }
 
+/// The user's latest review request and the node selected now (DL16), as
+/// the page holds them: what an agent's `review_request` reads.
+#[tauri::command]
+fn tell_agents(
+    state: Shared<'_>,
+    asked: Option<af_api::contract::ReviewAsk>,
+    selected: Option<String>,
+) -> Result<(), String> {
+    lock(&state)?.tell_agents(asked.as_ref(), selected);
+    Ok(())
+}
+
 /// The user's answer to the question `id` (DL6, DL7).
 #[tauri::command]
 fn answer_agent(
@@ -1953,6 +1965,7 @@ pub fn run(args: Args) -> i32 {
             start,
             agents,
             set_agents,
+            tell_agents,
             answer_agent,
             review,
             file_finding,

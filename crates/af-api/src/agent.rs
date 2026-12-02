@@ -3,8 +3,9 @@
 //! the web page and af-mcp on a file give the same answer to the same case.
 
 use af_agent::{
-    Acp, Answer, Argument, Element, Filed, Finding, Guidelines, Line, Mark, NodeRef, Of, Overview,
-    Packet, Problem, Problems, Proposal, Proposed, Refusal, Request, Review, Tree, TreeRow, codes,
+    Acp, Answer, Argument, Element, Filed, Finding, Guidelines, InApplication, Line, Mark, NodeRef,
+    Of, Overview, Packet, Problem, Problems, Proposal, Proposed, Refusal, Request, Requested,
+    RequestedNode, Review, ReviewRequested, Tree, TreeRow, codes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -181,6 +182,52 @@ impl Core {
                 self.not_proposing()?;
                 self.agent_propose(of, asked, context)
             }
+            Request::ReviewRequest(held) => {
+                let of = self.of(&context)?;
+                Ok(Answer::ReviewRequested(self.agent_review_request(of, held)))
+            }
+        }
+    }
+
+    /// What the user asked to be reviewed and the node selected (DL16), as
+    /// the shell holds them, each node read on the case: a node removed
+    /// since has no identifier, kind or profile.
+    fn agent_review_request(&self, of: Of, held: InApplication) -> ReviewRequested {
+        let request = held.asked.map(|asked| Requested {
+            nodes: asked
+                .nodes
+                .iter()
+                .map(|id| self.requested_node(id))
+                .collect(),
+            id: asked.id,
+            scope: asked.scope,
+            at: asked.at,
+        });
+        ReviewRequested {
+            of,
+            request,
+            selected: held.selected.map(|id| self.node_ref(&id)),
+        }
+    }
+
+    /// A node of a review request, with the profile its packet is of.
+    fn requested_node(&self, id: &str) -> RequestedNode {
+        let NodeRef {
+            id,
+            identifier,
+            kind,
+        } = self.node_ref(id);
+        let profile = self.open.as_ref().and_then(|open| {
+            let node = open.view.nodes.iter().find(|node| node.id == id)?;
+            let role = af_sccg::role(&open.view, node)?;
+            let catalogue = af_sccg::built_in().ok()?;
+            af_sccg::profile_of(catalogue, role).map(|profile| profile.id.clone())
+        });
+        RequestedNode {
+            id,
+            identifier,
+            kind,
+            profile,
         }
     }
 

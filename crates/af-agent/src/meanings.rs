@@ -84,6 +84,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-016",
         "The review has findings or marks that are not saved: save_review first, or give discard_review: true to drop them.",
     ),
+    (
+        "AF-MCP-017",
+        "Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
