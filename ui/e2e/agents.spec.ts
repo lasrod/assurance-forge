@@ -1,4 +1,4 @@
-// Agents over MCP in the interface (milestone 5, step 2, G3; DL5 to DL10):
+// Agents over MCP in the interface (milestone 5, step 2; DL5 to DL10, DL15, DL16):
 // the setting, off until the user turns it on and kept per user; the
 // questions before an agent reads or files, Escape being Not now; what an
 // agent files said in the status bar; the agents that called listed. The

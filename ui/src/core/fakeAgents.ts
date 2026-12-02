@@ -1,6 +1,6 @@
 // A stand-in for the desktop's link to agents, for the browser tests of the
 // Agents (MCP) dialog, the questions and what an agent files (milestone 5,
-// step 2, G3). Only a build made with `--mode e2e` has it, and only with
+// step 2, DL15). Only a build made with `--mode e2e` has it, and only with
 // `?agents=fake`: a test asks and files through `window.__assuranceForgeAgents`,
 // as af-mcp would through the desktop, and the page answers as it would there.
 

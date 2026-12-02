@@ -141,7 +141,7 @@ record on its local agent bridge and MCP companion, and its live tests):
   from SCCG's `authoring_guidance`, or only to answer findings. Decided by
   the user on 1 December 2026: any of the editor's commands, each proposal
   previewed and accepted or rejected by the user
-  ([step 2's DL9](milestone-5-desktop-link.md)).
+  ([step 2's DL9](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)).
 - The hub and relay of Simulation Studio, if several clients at once prove
   needed (RA8).
 
@@ -154,7 +154,7 @@ record on its local agent bridge and MCP companion, and its live tests):
 | 4 | 3 | **Review packets** ([in `ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-packets)): a node's packet built from the catalogue and the mapping, with the data package rows in the mapping record, and the packet checks of RA4 | Step 1 |
 | 4 | 4 | **Review reports** ([in `ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-reports)): Save Review… and opening a report | Steps 1 and 2 |
 | 5 | 1 | **af-mcp on a file** ([in `ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-a-file)): the server, read tools, resources and prompts, headless in the folders the user allowed (RA8), with a scripted client in the tests | Milestone 4 |
-| 5 | 2 | **The desktop link** ([its plan](milestone-5-desktop-link.md)): the instance record, the pipe or socket and token, the grant and the propose prompt, findings and proposals arriving live | Step 1 |
+| 5 | 2 | **The desktop link** ([in `ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)): the instance record, the pipe or socket and token, the grant and the propose prompt, findings and proposals arriving live | Step 1 |
 | 5 | 3 | **The web link**: the WebSocket the page dials, the pairing code, the same grants | Step 2 |
 | 5 | 4 | **Distribution**: the bundle, the Claude Code plugin with the review skills and agents, the MCP dialog's setup | Step 2 |
 | 5 | 5 | **A live review**: the plugin reviewing the sample cases with a real client, its findings checked, written up as Simulation Studio's live tests were | Steps 3 and 4 |

@@ -1,5 +1,5 @@
 // Drives the real desktop application and a real af-mcp together
-// (milestone 5, step 2, G3): Agents (MCP) turned on in the window, the
+// (milestone 5, step 2; DL6 to DL8, DL15): Agents (MCP) turned on in the window, the
 // user's questions answered there, and an agent's finding arriving live.
 // The application's records go to a folder of the run's own; the setting
 // is turned off and cleared at the end, as the window shares the user's
