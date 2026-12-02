@@ -145,7 +145,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-101",
-        "An open finding on the element; the finding's id and its problem are the arguments.",
+        "An open finding on the element; the finding's id, its problem and, if an agent filed it, the agent are the arguments.",
     ),
     (
         "AF-REVIEW-102",

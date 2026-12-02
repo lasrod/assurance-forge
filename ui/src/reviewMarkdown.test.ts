@@ -57,20 +57,35 @@ describe('reviewMarkdown', () => {
     expect(text.endsWith('\n')).toBe(true);
   });
 
-  it('names the agents apart from the people, and says which findings an agent filed (MF8)', () => {
+  it('names the agents apart from the people, and says what an agent filed, marked or made (FI5)', () => {
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',
-      review: { ...review, findings: [finding('F1', 'g1', { client: 'claude-code' }), finding('F2', 'g2')] },
+      review: {
+        ...review,
+        findings: [finding('F1', 'g1', { client: 'claude-code' }), finding('F2', 'g2', { reviewer: null, client: 'codex' }), finding('F3', 'g2', { reviewer: 'Bo' })],
+        marks: [{ node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'structure', by: null, client: 'claude-code', at: 0, sccgVersion: '0.11.0', state: { state: 'current' }, profile: 'claim_review' }],
+        proposals: [
+          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current' },
+          // Started and unchanged: dropped, so its agent is not counted.
+          { id: 'P2', answers: null, changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current' },
+        ],
+        open: 'P2',
+      },
       order: ['g1', 'g2'],
       nodeText: () => null,
       guidelineTitle: () => null,
       passName: (_, pass) => pass ?? 'all',
-      changeWords: () => '',
+      changeWords: () => 'a change',
       t: t as never,
     });
-    expect(text).toContain('mdReviewers(names=Ana)  \nmdAgents(names=claude-code)\n');
-    expect(text).toContain('  - mdFiledByAgent(client=claude-code)');
-    expect(text.split('mdFiledByAgent').length).toBe(2);
+    expect(text).toContain('mdReviewers(names=Ana, Bo)  \nmdAgents(names=claude-code, codex)\n');
+    // The person named through an agent is read with it.
+    expect(text).toContain('  - mdFiledByAgentFor(reviewer=Ana,client=claude-code)');
+    expect(text).toContain('  - mdFiledByAgent(client=codex)');
+    expect(text).toContain('mdNothingFound(pass=structure) (mdMarkedByAgent(client=claude-code))');
+    expect(text).toContain('  - mdMadeByAgent(client=claude-code)');
+    expect(text).not.toContain('gemini');
+    expect(text).not.toContain('Cy');
   });
 
   it('lists marks by their own profile, stale ones marked, orphaned ones last; a proposal started and unchanged is left out', () => {

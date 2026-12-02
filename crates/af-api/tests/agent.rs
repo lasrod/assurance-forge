@@ -335,6 +335,11 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
         .collect();
     assert!(arguments.contains(&("finding", "F1")), "{arguments:?}");
     assert!(arguments.contains(&("problem", "Vague.")), "{arguments:?}");
+    // And which agent filed it, for the Problems panel to say (FI5).
+    assert!(
+        arguments.contains(&("client", "Claude Code")),
+        "{arguments:?}"
+    );
 
     // A page of the review is of the review as it was: after a filing, its
     // cursor is refused, and the agent reads again (MF13).

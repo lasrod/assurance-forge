@@ -191,8 +191,19 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   // As af-mcp saves it: the finding names the MCP client that filed it.
   const json = JSON.parse(report.text);
   json.findings[0].client = 'claude-code';
+  // And a pass the agent marked as having found nothing.
+  const filed = json.findings[0];
+  json.marks = [{ node: filed.node, pass: 'structure', by: null, at: 1, sccgVersion: json.sccgVersion, filedAgainst: filed.filedAgainst, client: 'claude-code' }];
   await openReport(page, JSON.stringify(json));
-  await expect(status(page)).toHaveText('Review opened: 1 findings, 0 passes found clean and 0 proposals.');
+  await expect(status(page)).toHaveText('Review opened: 1 findings, 1 passes found clean and 0 proposals.');
+  // Element Properties: the finding and the pass say the agent (FI5).
+  await expect(page.getByTestId('element-finding-agent')).toHaveText(' · by the agent claude-code');
+  await expect(page.locator('[data-testid=element-review-pass][data-pass=structure]')).toContainText('Nothing found · by the agent claude-code');
+  // The Problems panel.
+  const problems = /^Problems( \(\d+\))?$/;
+  await page.getByRole('tab', { name: problems }).or(page.getByRole('button', { name: problems })).filter({ visible: true }).first().click();
+  await expect(page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on Goal G3' })).toContainText('Finding F1 on Goal G3, by the agent claude-code: Vague.');
+  // The Review tab.
   const name = /^Review( \(\d+\))?$/;
   await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
   const row = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first();

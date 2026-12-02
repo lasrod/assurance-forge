@@ -589,7 +589,7 @@ function ProposalsPane({
             items={shown.map((each) => ({
               value: each.id,
               label: `${each.id} · ${proposalSummary(each, t, termName)}`,
-              meta: [statusTag(each, open, t), each.answers ? t('proposalAnswersTag', { finding: each.answers }) : null, each.by]
+              meta: [statusTag(each, open, t), each.answers ? t('proposalAnswersTag', { finding: each.answers }) : null, each.by, each.client ? t('reviewAgentTag', { client: each.client }) : null]
                 .filter((part): part is string => part !== null)
                 .join(' · '),
             }))}

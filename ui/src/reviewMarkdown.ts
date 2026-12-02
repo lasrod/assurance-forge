@@ -41,6 +41,11 @@ function named(element: ProblemElement | null | undefined, nodeText: (id: string
 export function reviewMarkdown(input: MarkdownInput): string {
   const { review, t } = input;
   const lines: string[] = [];
+  // A proposal started and not changed is dropped when it closes: not listed,
+  // and so not counted among who reviewed.
+  const kept = review.proposals.filter(
+    (each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0),
+  );
   const reviewers = new Set<string>();
   // The agents that filed, marked or proposed (MF8), named apart from the
   // people: an agent's finding is said to be one (RA3).
@@ -54,7 +59,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (mark.by) reviewers.add(mark.by);
     if (mark.client) agents.add(mark.client);
   }
-  for (const proposal of review.proposals) {
+  for (const proposal of kept) {
     if (proposal.by) reviewers.add(proposal.by);
     if (proposal.client) agents.add(proposal.client);
     if (proposal.status.status !== 'open' && proposal.status.by) reviewers.add(proposal.status.by);
@@ -68,6 +73,10 @@ export function reviewMarkdown(input: MarkdownInput): string {
     lines.push(people, '');
   }
 
+  // Who an agent filed, made or marked it for: the agent, and the person
+  // named through it, so the two are read together (FI5).
+  const byAgent = (alone: MessageKey, through: MessageKey, reviewer: string | null, client: string) =>
+    reviewer ? t(through, { reviewer: plain(reviewer), client: plain(client) }) : t(alone, { client: plain(client) });
   const finding = (each: ReviewFinding) => {
     const status = each.status.status === 'open' ? t('mdOpen') : t('mdResolved');
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
@@ -77,7 +86,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     });
     const out = [`- **${plain(each.id)}** (${status}${state}, ${plain(input.passName(each.profile, each.pass))}): ${cited.join('; ')}`];
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
-    if (each.client) out.push(`  - ${t('mdFiledByAgent', { client: plain(each.client) })}`);
+    if (each.client) out.push(`  - ${byAgent('mdFiledByAgent', 'mdFiledByAgentFor', each.reviewer, each.client)}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
     return out;
@@ -86,16 +95,15 @@ export function reviewMarkdown(input: MarkdownInput): string {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
     const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
     proposal.changes.forEach((_, index) => out.push(`  - ${plain(input.changeWords(proposal, index))}`));
+    if (proposal.client) out.push(`  - ${byAgent('mdMadeByAgent', 'mdMadeByAgentFor', proposal.by, proposal.client)}`);
     if (proposal.status.status === 'rejected' && proposal.status.note) out.push(`  - ${t('mdNote')}: ${plain(proposal.status.note)}`);
     return out;
   };
 
   const mark = (each: Review['marks'][number]) =>
-    `- ${t('mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}`;
-  // A proposal started and not changed is dropped when it closes: not listed.
-  const kept = review.proposals.filter(
-    (each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0),
-  );
+    `- ${t('mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
+      each.client ? ` (${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)})` : ''
+    }`;
   // By node, in the argument's order; then what names no node shown.
   const placed = new Set<string>();
   const shown = new Set<string>();
