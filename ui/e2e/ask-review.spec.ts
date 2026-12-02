@@ -168,6 +168,15 @@ test('a clipboard that refuses leaves the sentence in the status bar', async ({ 
   await expect.poll(async () => (await told(page)).asked?.nodes).toEqual(['G3']);
 });
 
+test('not offered while a proposal is open, when an agent files nothing', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG3$/, 'G3');
+  await expect(page.getByTestId('element-review-ask')).toBeVisible();
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('element-review-proposing')).toBeVisible();
+  await expect(page.getByTestId('element-review-ask')).toHaveCount(0);
+});
+
 test('in Japanese', async ({ page }) => {
   await withAgents(page, 'ja');
   await select(page, /\bG3$/, 'G3');

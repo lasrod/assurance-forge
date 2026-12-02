@@ -86,7 +86,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-017",
-        "Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application.",
+        "Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save_review first: the next call goes to it.",
     ),
     // The review (milestone 4).
     (

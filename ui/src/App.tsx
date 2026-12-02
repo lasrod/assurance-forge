@@ -582,13 +582,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // request, the next replacing it, and tells the shell it and the node
   // selected, which an agent reads with `review_request`.
   const agentsReach = !!core?.agents && agents?.on === true;
-  const [askingReview, setAskingReview] = useState<AskReviewFor | null>(null);
-  const [reviewAsk, setReviewAsk] = useState<ReviewAsk | null>(null);
+  // Each held with the file it was made on: one of an earlier file is
+  // none, from the render that shows the new file, so the shell is never
+  // told the last case's request after the case changed.
+  const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; of: typeof opened } | null>(null);
+  const [askMade, setAskMade] = useState<{ ask: ReviewAsk; of: typeof opened } | null>(null);
+  const askingReview = askingFor?.of === opened ? askingFor.about : null;
+  const reviewAsk = askMade?.of === opened ? askMade.ask : null;
+  const setAskingReview = (about: AskReviewFor | null) => setAskingFor(about ? { about, of: opened } : null);
   const asksMade = useRef(0);
-  useEffect(() => {
-    setAskingReview(null);
-    setReviewAsk(null);
-  }, [opened]);
   const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
   useEffect(() => {
     const link = core?.agents;
@@ -607,16 +609,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (!about) return;
     asksMade.current += 1;
     const ask: ReviewAsk = { id: requestId(asksMade.current), scope, nodes: requestNodes(outline, about.node, scope), at: Date.now() };
-    setReviewAsk(ask);
+    setAskMade({ ask, of: opened });
     setAskingReview(null);
     const sentence = requestSentence(ask, about.name, t);
     const said = (copied: boolean) => doc.say({ kind: 'reviewAsked', id: ask.id, copied, sentence });
-    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-    if (!clipboard) {
-      said(false);
-      return;
+    // A clipboard refused, missing or throwing leaves the sentence in the status bar.
+    let copying: Promise<void>;
+    try {
+      copying = navigator.clipboard.writeText(sentence);
+    } catch {
+      copying = Promise.reject(new Error('no clipboard'));
     }
-    clipboard.writeText(sentence).then(
+    copying.then(
       () => said(true),
       () => said(false),
     );
@@ -2138,7 +2142,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
                         onPacket: development ? openPacket : null,
-                        onAskReview: agentsReach && selectedElement ? () => startAskReview(selectedElement.id) : null,
+                        // Not while a proposal is open: an agent reads the case and files nothing then (DL8, DL11).
+                        onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
                       }}
                       language={language}
                     />
@@ -2428,7 +2433,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 node of no known kind, a challenger, or a node under none. */}
             {addMenu?.parent && !moving && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
-            {addMenu?.parent && !moving && agentsReach && menuNode?.kind !== 'neutral' && <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>}
+            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && (
+              <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
+            )}
             {addMenu?.parent && !moving && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}

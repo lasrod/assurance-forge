@@ -191,14 +191,35 @@ impl Core {
 
     /// What the user asked to be reviewed and the node selected (DL16), as
     /// the shell holds them, each node read on the case: a node removed
-    /// since has no identifier, kind or profile.
+    /// since has no identifier, kind or profile. The view's nodes are
+    /// found by id once, as a whole case's request names every one.
     fn agent_review_request(&self, of: Of, held: InApplication) -> ReviewRequested {
+        let view = self.open.as_ref().map(|open| &open.view);
+        let by_id: std::collections::HashMap<&str, &af_gsn::view::Node> = view
+            .map(|view| {
+                view.nodes
+                    .iter()
+                    .map(|node| (node.id.as_str(), node))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let catalogue = af_sccg::built_in().ok();
+        let requested = |id: &str| {
+            let node = by_id.get(id).copied();
+            RequestedNode {
+                id: id.to_owned(),
+                identifier: node.map(|node| node.identifier.clone()),
+                kind: node.map(|node| word(&convert::node_kind(node.kind))),
+                profile: node
+                    .zip(view)
+                    .and_then(|(node, view)| af_sccg::role(view, node))
+                    .zip(catalogue)
+                    .and_then(|(role, catalogue)| af_sccg::profile_of(catalogue, role))
+                    .map(|profile| profile.id.clone()),
+            }
+        };
         let request = held.asked.map(|asked| Requested {
-            nodes: asked
-                .nodes
-                .iter()
-                .map(|id| self.requested_node(id))
-                .collect(),
+            nodes: asked.nodes.iter().map(|id| requested(id)).collect(),
             id: asked.id,
             scope: asked.scope,
             at: asked.at,
@@ -207,27 +228,6 @@ impl Core {
             of,
             request,
             selected: held.selected.map(|id| self.node_ref(&id)),
-        }
-    }
-
-    /// A node of a review request, with the profile its packet is of.
-    fn requested_node(&self, id: &str) -> RequestedNode {
-        let NodeRef {
-            id,
-            identifier,
-            kind,
-        } = self.node_ref(id);
-        let profile = self.open.as_ref().and_then(|open| {
-            let node = open.view.nodes.iter().find(|node| node.id == id)?;
-            let role = af_sccg::role(&open.view, node)?;
-            let catalogue = af_sccg::built_in().ok()?;
-            af_sccg::profile_of(catalogue, role).map(|profile| profile.id.clone())
-        });
-        RequestedNode {
-            id,
-            identifier,
-            kind,
-            profile,
         }
     }
 
