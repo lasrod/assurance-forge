@@ -43,9 +43,11 @@ export const CONNECTED_FOR = 2 * 60 * 1000;
 
 /**
  * The agent the status bar names (DL10): the one that called last, if it
- * called within {@link CONNECTED_FOR} of `now`; null otherwise.
+ * called within {@link CONNECTED_FOR} of `now` and the link is on; null
+ * otherwise.
  */
 export function connectedAgent(agents: Agents | null, now: number): string | null {
+  if (!agents?.on) return null;
   let latest: { name: string; at: number } | null = null;
   for (const client of agents?.clients ?? []) {
     const last = client.requests.at(-1);

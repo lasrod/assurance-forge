@@ -345,6 +345,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [agentsShown, setAgentsShown] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
+  // The setting kept, handed to the shell as the page starts: what the user
+  // changes after waits for it, so the hand-over cannot undo the change.
+  const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
   agentFiled.current = (what) => {
     doc.reviewChanged();
     const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
@@ -360,13 +363,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     let live = true;
     let stop: (() => void) | null = null;
     const kept = loadAgents();
-    link.set(kept.on, kept.always).then(
-      (state) => {
-        if (live) setAgents(state);
-      },
-      () => undefined,
-    );
-    link
+    // Listening first: a question an agent asks as the link starts is heard.
+    const handOver = () =>
+      link.set(kept.on, kept.always).then(
+        (state) => {
+          if (live) setAgents(state);
+        },
+        () => undefined,
+      );
+    agentsHandedOver.current = link
       .listen(
         () => {
           link.state().then(
@@ -384,7 +389,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           else unlisten();
         },
         () => undefined,
-      );
+      )
+      .then(handOver);
     return () => {
       live = false;
       stop?.();
@@ -402,9 +408,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const setAgentsOn = (on: boolean) => {
     const link = core?.agents;
     if (!link) return;
-    const always = agents?.always ?? loadAgents().always;
-    saveAgents({ on, always });
-    link.set(on, always).then(setAgents, () => undefined);
+    // Kept only once the shell has it: the box and what is kept agree.
+    agentsHandedOver.current
+      .then(() => link.set(on, agents?.always ?? loadAgents().always))
+      .then(
+      (state) => {
+        setAgents(state);
+        saveAgents({ on: state.on, always: state.always });
+      },
+      () => undefined,
+    );
   };
   const answerAgent = (id: string, answer: AgentAnswer) => {
     const link = core?.agents;
@@ -414,6 +427,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         setAgents(state);
         // Always for this client is kept per user (DL7).
         saveAgents({ on: state.on, always: state.always });
+      },
+      // The question is gone, as when the case changed: what waits now is read again.
+      () => {
+        link.state().then(setAgents, () => undefined);
+      },
+    );
+  };
+  // The dialog shows the agents as the shell has them now.
+  const showAgents = () => {
+    const link = core?.agents;
+    if (!link) return;
+    link.state().then(
+      (state) => {
+        setAgents(state);
+        setAgentsShown(true);
       },
       () => undefined,
     );
@@ -1786,7 +1814,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onThemeChange={setTheme}
         language={language}
         onLanguageChange={setLanguage}
-        onAgents={core?.agents ? () => setAgentsShown(true) : null}
+        onAgents={core?.agents ? showAgents : null}
       />
       <input
         ref={reviewInput}
@@ -2447,7 +2475,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {connected !== null && (
           // An agent called lately (DL10): the dialog says what it did.
           <Status data-testid="agent-connected">
-            <button type="button" className="af-status-button" title={t('agentsStatusTip')} onClick={() => setAgentsShown(true)}>
+            <button type="button" className="af-status-button" title={t('agentsStatusTip')} onClick={showAgents}>
               {t('agentsStatus', { client: clientName(connected, t) })}
             </button>
           </Status>

@@ -14,6 +14,8 @@ export interface FakeAgentsHook {
   filed(what: AgentFiled): void;
   /** A client's request, listed (DL10). */
   request(client: string, tool: string, code: string | null): void;
+  /** The question `id` dropped without the page being told, as the desktop drops one when the case changes. */
+  withdraw(id: string): void;
   /** How the question `id` was answered, or null while it waits. */
   answered(id: string): AgentAnswer | null;
   /** What the page last set: on, and the clients always allowed to file. */
@@ -23,6 +25,10 @@ export interface FakeAgentsHook {
 declare global {
   interface Window {
     __assuranceForgeAgents?: FakeAgentsHook;
+    /** Set before the page loads: a client that asks as the link starts, before `set` answers. */
+    __assuranceForgeAgentsAskOnStart?: { client: string; need: AgentNeed };
+    /** Set before the page loads: how long, in ms, the shell takes to listen. */
+    __assuranceForgeAgentsListenDelay?: number;
   }
 }
 
@@ -42,19 +48,23 @@ export function fakeAgents(): AgentsLink {
     return found;
   };
   const copy = (): Agents => structuredClone(state);
+  const ask = (name: string, need: AgentNeed) => {
+    next += 1;
+    const id = `A${next}`;
+    state.asks.push({ id, client: name, need });
+    client(name);
+    changed();
+    return id;
+  };
   window.__assuranceForgeAgents = {
-    ask: (name, need) => {
-      next += 1;
-      const id = `A${next}`;
-      state.asks.push({ id, client: name, need });
-      client(name);
-      changed();
-      return id;
-    },
+    ask,
     filed: (what) => filings.forEach((listener) => listener(what)),
     request: (name, tool, code) => {
       client(name).requests.push({ tool, at: Date.now(), code });
       changed();
+    },
+    withdraw: (id) => {
+      state.asks = state.asks.filter((each) => each.id !== id);
     },
     answered: (id) => answers.get(id) ?? null,
     setting: () => ({ on: state.on, always: [...state.always] }),
@@ -65,6 +75,13 @@ export function fakeAgents(): AgentsLink {
       state.on = on;
       state.listening = on;
       state.always = [...always];
+      // As the desktop's link starts, a client already waiting asks, just
+      // after the answer: told only to a page that already listens.
+      const early = window.__assuranceForgeAgentsAskOnStart;
+      if (on && early) {
+        window.__assuranceForgeAgentsAskOnStart = undefined;
+        setTimeout(() => ask(early.client, early.need), 0);
+      }
       return copy();
     },
     answer: async (id, answer) => {
@@ -81,6 +98,8 @@ export function fakeAgents(): AgentsLink {
       return copy();
     },
     listen: async (onChanged, onFiled) => {
+      // The shell's listening is a round trip, as Tauri's is; a test may make it a slow one.
+      await new Promise((resolve) => setTimeout(resolve, window.__assuranceForgeAgentsListenDelay ?? 50));
       changes.add(onChanged);
       filings.add(onFiled);
       return () => {

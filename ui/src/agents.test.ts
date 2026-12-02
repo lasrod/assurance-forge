@@ -47,4 +47,9 @@ describe('the agent the status bar names (DL10)', () => {
     expect(connectedAgent(agents([client('Codex', [])]), now)).toBeNull();
     expect(connectedAgent(null, now)).toBeNull();
   });
+
+  it('is none once the link is off: no agent can be connected', () => {
+    const now = 1_000_000;
+    expect(connectedAgent({ ...agents([client('Claude Code', [now - 1000])]), on: false }, now)).toBeNull();
+  });
 });

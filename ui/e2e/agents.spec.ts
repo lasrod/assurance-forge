@@ -84,6 +84,7 @@ test('filing is asked apart, and Always for this client is kept per user', async
 });
 
 test('what an agent files is said, and the agent is named in the status bar and listed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
   await page.evaluate(() => {
     window.__assuranceForgeAgents!.request('Claude Code', 'review_packet', null);
@@ -113,6 +114,63 @@ test('the questions are worded in Japanese', async ({ page }) => {
   await ask(page, 'Claude Code', 'file');
   await expect(page.getByRole('alertdialog')).toContainText('Claude Code にこのレビューへの指摘と提案の記録を許可しますか？');
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'このクライアントには常に' })).toBeVisible();
+});
+
+test('a question the shell has dropped, as when the case changes, does not hold the window', async ({ page }) => {
+  await opened(page);
+  const id = await ask(page, 'Claude Code', 'read');
+  const question = page.getByRole('alertdialog');
+  await expect(question).toContainText('Allow Claude Code to read');
+  // Dropped without the page being told: answering it is refused, and the page reads what waits again.
+  await page.evaluate((asked) => window.__assuranceForgeAgents!.withdraw(asked), id);
+  await question.getByRole('button', { name: 'Once' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await answered(page, id)).toBeNull();
+});
+
+test('a client that asks as the link starts is asked', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] }));
+    window.__assuranceForgeAgentsAskOnStart = { client: 'Claude Code', need: 'read' };
+  });
+  await opened(page);
+  await expect(page.getByRole('alertdialog')).toContainText('Allow Claude Code to read prechecks.sacm.xmi?');
+});
+
+test('turning agents on as the page starts is not undone by the setting kept', async ({ page }) => {
+  // The shell is slow to listen: the setting kept (off) is handed over after the user's click.
+  await page.addInitScript(() => {
+    window.__assuranceForgeAgentsListenDelay = 1500;
+  });
+  await opened(page);
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await dialog.getByRole('checkbox').click();
+  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  await page.waitForTimeout(2000);
+  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  expect(await setting(page)).toEqual({ on: true, always: [] });
+});
+
+test('no agent is named once the user turns agents off', async ({ page }) => {
+  await opened(page);
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await dialog.getByRole('checkbox').check();
+  await page.evaluate(() => window.__assuranceForgeAgents!.request('Claude Code', 'review_packet', null));
+  await expect(page.getByTestId('agent-connected')).toHaveText('Agent: Claude Code');
+  await dialog.getByRole('checkbox').uncheck();
+  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  await expect(page.getByTestId('agent-connected')).toHaveCount(0);
+  expect(await setting(page)).toEqual({ on: false, always: [] });
+});
+
+test('a client that gives no name is not quoted as having given one', async ({ page }) => {
+  await opened(page);
+  await ask(page, '', 'read');
+  const question = page.getByRole('alertdialog');
+  await expect(question.getByTestId('agent-ask-text')).toBeVisible();
+  await expect(question).not.toContainText('is the name the agent gives itself');
 });
 
 test('the browser, which has no link yet, offers no Agents (MCP)', async ({ page }) => {

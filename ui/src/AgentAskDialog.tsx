@@ -50,7 +50,8 @@ export function AgentAskDialog({
       )}
     >
       <p data-testid="agent-ask-text">{reading ? t('agentsAskReadText', { client }) : t('agentsAskFileText', { client })}</p>
-      <p className="datum-meta">{t('agentsClientName', { client })}</p>
+      {/* A client that gives no name has none to doubt. */}
+      {ask && ask.client.trim() !== '' && <p className="datum-meta">{t('agentsClientName', { client })}</p>}
     </Dialog>
   );
 }
