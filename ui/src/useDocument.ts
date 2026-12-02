@@ -129,6 +129,8 @@ export type DocumentState =
   | { kind: 'markSet'; node: string; pass: string }
   | { kind: 'markRemoved'; node: string; pass: string }
   | { kind: 'markTaken'; node: string; pass: string }
+  /** What an agent filed in the review (milestone 5, step 2, DL8). */
+  | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
@@ -296,7 +298,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       await show(
         core,
         async () => {
-          const result = await core.open(bytes);
+          // The name goes too: an agent's answers name the case by it (DL13).
+          const result = await core.open(bytes, name);
           // A file the page read itself: the shell keeps it as a recent file
           // if it can. The diagram does not wait for the copy to be written.
           void core.recent.remember(name, bytes, result);
@@ -1488,6 +1491,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     proposal,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
+    /**
+     * The review changed outside the page, by an agent (DL8): the problem
+     * list, which carries the review's revision, is read again, and with
+     * it the review.
+     */
+    reviewChanged: () => {
+      const on = coreRef.current;
+      if (on) readProblems(on, latest.current);
+    },
     save,
     saveReview,
     saveReviewMarkdown,

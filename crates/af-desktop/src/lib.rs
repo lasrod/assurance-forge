@@ -712,6 +712,23 @@ fn lock<'a>(state: &'a Shared<'_>) -> Result<std::sync::MutexGuard<'a, Desktop>,
     state.lock().map_err(|_| "core-poisoned".to_owned())
 }
 
+/// Runs `change` on the desktop, then tells the page what it changed for
+/// agents: a question about the case that was open is gone with it (DL6),
+/// and a question left on the page could not be answered.
+fn telling_agents<T>(
+    app: &tauri::AppHandle,
+    state: &Shared<'_>,
+    change: impl FnOnce(&mut Desktop) -> T,
+) -> Result<T, String> {
+    let (value, events) = {
+        let mut desktop = lock(state)?;
+        let value = change(&mut desktop);
+        (value, desktop.take_agent_events())
+    };
+    link::emit(app, events);
+    Ok(value)
+}
+
 fn raw(request: &Request<'_>) -> Result<Vec<u8>, String> {
     match request.body() {
         InvokeBody::Raw(bytes) => Ok(bytes.clone()),
@@ -745,7 +762,11 @@ fn initial_file(state: Shared<'_>) -> Result<Option<Opened>, String> {
 
 /// Reads bytes the page has, from a drop or a file input.
 #[tauri::command]
-fn open(request: Request<'_>, state: Shared<'_>) -> Result<OpenResult, String> {
+fn open(
+    app: tauri::AppHandle,
+    request: Request<'_>,
+    state: Shared<'_>,
+) -> Result<OpenResult, String> {
     let bytes = raw(&request)?;
     // The file's name, which an agent's answers give the case (DL13): sent
     // percent-encoded, as a header holds ASCII only.
@@ -755,7 +776,9 @@ fn open(request: Request<'_>, state: Shared<'_>) -> Result<OpenResult, String> {
         .and_then(|value| value.to_str().ok())
         .and_then(percent_decoded)
         .filter(|name| !name.is_empty());
-    Ok(lock(&state)?.open_unplaced_named(&bytes, name))
+    telling_agents(&app, &state, |desktop| {
+        desktop.open_unplaced_named(&bytes, name)
+    })
 }
 
 /// The header the page names a dropped file in.
@@ -801,7 +824,7 @@ async fn open_dialog(
     let path = chosen
         .into_path()
         .map_err(|_| "file-unreadable".to_owned())?;
-    lock(&state)?.open_path(&path).map(Some)
+    telling_agents(&app, &state, |desktop| desktop.open_path(&path))?.map(Some)
 }
 
 /// The files opened lately, most recent first.
@@ -813,8 +836,12 @@ fn recent_files(state: Shared<'_>) -> Result<Vec<RecentFile>, String> {
 /// Opens a recent file, or answers `None` when it is no longer there: it is
 /// then off the list.
 #[tauri::command]
-fn open_recent(id: String, state: Shared<'_>) -> Result<Option<Opened>, String> {
-    lock(&state)?.open_recent(&id)
+fn open_recent(
+    app: tauri::AppHandle,
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<Opened>, String> {
+    telling_agents(&app, &state, |desktop| desktop.open_recent(&id))?
 }
 
 #[tauri::command]
@@ -840,9 +867,8 @@ fn packages(state: Shared<'_>) -> Result<Vec<af_api::contract::Package>, String>
 }
 
 #[tauri::command]
-fn close(state: Shared<'_>) -> Result<(), String> {
-    lock(&state)?.close();
-    Ok(())
+fn close(app: tauri::AppHandle, state: Shared<'_>) -> Result<(), String> {
+    telling_agents(&app, &state, Desktop::close)
 }
 
 /// The system's save dialog, starting at the file Save writes, or with

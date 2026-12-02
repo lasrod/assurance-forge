@@ -4,6 +4,8 @@
 // Rust contract in crates/af-api.
 
 import type {
+  AgentFiled,
+  Agents,
   AcpChoices,
   AcpKind,
   AddChoices,
@@ -127,9 +129,28 @@ export interface LineEnds {
   to: string;
 }
 
+/** The user's answer to an agent's question (DL6, DL7). */
+export type AgentAnswer = 'once' | 'whileOpen' | 'always' | 'notNow';
+
+/**
+ * Agents over MCP (milestone 5, step 2): the setting, the questions the
+ * user answers, the clients that have called. Null where the shell has no
+ * link yet: the browser until step 3.
+ */
+export interface AgentsLink {
+  /** The agents as they are now. */
+  state(): Promise<Agents>;
+  /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */
+  set(on: boolean, always: string[]): Promise<Agents>;
+  /** The user's answer to the question `id`. */
+  answer(id: string, answer: AgentAnswer): Promise<Agents>;
+  /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
+  listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
+}
+
 export interface Core {
   /** Reads a SACM 2.3 XMI file. A refused file leaves nothing open. */
-  open(bytes: Uint8Array): Promise<OpenResult>;
+  open(bytes: Uint8Array, name?: string): Promise<OpenResult>;
   /** Closes what is open: after it nothing is. */
   close(): Promise<void>;
   /** The diagram of what is open, or null. */
@@ -452,4 +473,5 @@ export interface Core {
   readonly openDialog: (() => Promise<OpenedFile | null>) | null;
   readonly recent: Recent;
   readonly recovery: Recovery;
+  readonly agents: AgentsLink | null;
 }

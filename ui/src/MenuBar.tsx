@@ -47,6 +47,8 @@ interface MenuBarProps {
   onThemeChange: (theme: ThemeChoice) => void;
   language: Language;
   onLanguageChange: (language: Language) => void;
+  /** View ▸ Agents (MCP)… (milestone 5, step 2, DL5); null where the shell has no link to agents. */
+  onAgents: (() => void) | null;
 }
 
 export function MenuBar({
@@ -73,6 +75,7 @@ export function MenuBar({
   onThemeChange,
   language,
   onLanguageChange,
+  onAgents,
 }: MenuBarProps) {
   return (
     <DatumMenuBar label={t('menu')}>
@@ -176,6 +179,11 @@ export function MenuBar({
           </MenuSection>
         )}
         {panels && <MenuSeparator />}
+        {onAgents && (
+          <MenuItem id="agents" onAction={onAgents}>
+            {t('agentsMenu')}
+          </MenuItem>
+        )}
         <Submenu id="appearance" label={t('appearance')}>
           <Submenu id="theme" label={t('theme')}>
             <MenuSection

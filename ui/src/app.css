@@ -394,6 +394,27 @@
     inline-size: min(48rem, 100%);
   }
 
+  /* Agents (MCP) (milestone 5, step 2, DL5, DL10): the setting, then each
+     client with its latest requests, scrolling inside the dialog. */
+  .af-agents-dialog {
+    inline-size: min(40rem, 100%);
+  }
+
+  .af-agents-clients {
+    display: grid;
+    gap: var(--datum-space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-block-size: 40vh;
+    overflow-y: auto;
+  }
+
+  .af-agents-requests {
+    margin: var(--datum-space-4) 0 0;
+    padding-inline-start: var(--datum-space-16);
+  }
+
   .af-packet {
     display: grid;
     gap: var(--datum-space-12);

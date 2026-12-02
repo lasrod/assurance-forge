@@ -5,6 +5,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
+  AgentFiled,
+  Agents,
   AcpChoices,
   AddChoices,
   Core,
@@ -72,7 +74,10 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     throw match ? new StartError('font-unreadable', match[1]) : new StartError('core');
   }
   return {
-    open: (bytes) => invoke<OpenResult>('open', bytes),
+    // The name goes in a header, percent-encoded: an agent's answers name
+    // the case by it (DL13).
+    open: (bytes, name) =>
+      invoke<OpenResult>('open', bytes, name ? { headers: { 'x-file-name': encodeURIComponent(name) } } : undefined),
     close: () => invoke('close'),
     diagram: () => invoke<DiagramAt | null>('diagram'),
     element: (id) => invoke<ElementDetails | null>('element', { id }),
@@ -173,6 +178,18 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
           ask();
         }),
       quit: () => invoke('quit'),
+    },
+    agents: {
+      state: () => invoke<Agents>('agents'),
+      set: (on, always) => invoke<Agents>('set_agents', { on, always }),
+      answer: (id, answer) => invoke<Agents>('answer_agent', { id, answer }),
+      listen: async (changed, filed) => {
+        const stops = await Promise.all([
+          listen('af-agents-changed', () => changed()),
+          listen<AgentFiled>('af-review-changed', (event) => filed(event.payload)),
+        ]);
+        return () => stops.forEach((stop) => stop());
+      },
     },
     setLanguage: (language) => invoke('set_language', { language }),
     setCseProblems: (on) => invoke('set_cse_problems', { on }),
