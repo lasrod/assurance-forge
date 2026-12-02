@@ -8,8 +8,8 @@ import type { AgentFiled, AgentNeed, Agents } from '../../../crates/af-api/bindi
 import type { AgentAnswer, AgentsLink } from './Core';
 
 export interface FakeAgentsHook {
-  /** A client asks to read or to file: a question, as the desktop's grants make it. */
-  ask(client: string, need: AgentNeed): string;
+  /** A client asks to read or to file: a question, as the desktop's grants make it. `title` is its `clientInfo.title`. */
+  ask(client: string, need: AgentNeed, title?: string): string;
   /** A client files in the review: the page is told (DL8). */
   filed(what: AgentFiled): void;
   /** A client's request, listed (DL10). */
@@ -39,19 +39,23 @@ export function fakeAgents(): AgentsLink {
   const changes = new Set<() => void>();
   const filings = new Set<(what: AgentFiled) => void>();
   const changed = () => changes.forEach((listener) => listener());
+  // Each client's title by its name, as the desktop keeps them.
+  const titles = new Map<string, string>();
   const client = (name: string) => {
     let found = state.clients.find((each) => each.name === name);
     if (!found) {
-      found = { name, reads: false, files: false, requests: [] };
+      found = { name, title: null, reads: false, files: false, requests: [] };
       state.clients.push(found);
     }
+    found.title = titles.get(name) ?? null;
     return found;
   };
   const copy = (): Agents => structuredClone(state);
-  const ask = (name: string, need: AgentNeed) => {
+  const ask = (name: string, need: AgentNeed, title?: string) => {
     next += 1;
     const id = `A${next}`;
-    state.asks.push({ id, client: name, need });
+    if (title) titles.set(name, title);
+    state.asks.push({ id, client: name, title: titles.get(name) ?? null, need });
     client(name);
     changed();
     return id;

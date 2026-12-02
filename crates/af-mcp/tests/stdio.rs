@@ -684,7 +684,12 @@ fn a_libsacm_problem_says_its_templates_words() {
 struct Application {
     server: af_link::Server,
     calls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    /// Each call's client and title, as af-mcp sent them.
+    clients: std::sync::Arc<std::sync::Mutex<Vec<Named>>>,
 }
+
+/// A call's client and title.
+type Named = (Option<String>, Option<String>);
 
 /// What an application does with a call the test says to fail: closes the
 /// connection, as a crash would, unanswered.
@@ -715,11 +720,16 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
     ));
     let core = Arc::new(Mutex::new(core));
     let calls = Arc::new(Mutex::new(Vec::new()));
+    let clients = Arc::new(Mutex::new(Vec::new()));
     let failed_review = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (counted, case) = (Arc::clone(&calls), sample.to_owned());
+    let named = Arc::clone(&clients);
     let handler: af_link::Handler = Arc::new(move |instance: &str, call: af_link::Call| {
         if let Ok(mut calls) = counted.lock() {
             calls.push(call.tool.clone());
+        }
+        if let Ok(mut clients) = named.lock() {
+            clients.push((call.client.clone(), call.title.clone()));
         }
         let fails = match &fail {
             Fail::Never => false,
@@ -792,7 +802,11 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
     });
     let server = af_link::Server::start(instances, "0.0.0-test", handler)
         .unwrap_or_else(|error| panic!("application: {error}"));
-    Application { server, calls }
+    Application {
+        server,
+        calls,
+        clients,
+    }
 }
 
 impl Application {
@@ -819,6 +833,18 @@ fn with_the_application_open_the_agent_works_on_its_case() {
     // Found at the call: the application answers, and says so.
     let status = client.answered("status", json!({}));
     assert_eq!(status["mode"], "application", "{status}");
+    // The client goes by its name, which grants are kept by, with its
+    // title beside it for people.
+    assert_eq!(
+        app.clients
+            .lock()
+            .map(|clients| clients.clone())
+            .unwrap_or_default(),
+        vec![(
+            Some("scripted".to_owned()),
+            Some("Scripted client".to_owned())
+        )]
+    );
     assert_eq!(status["applications"], 1, "{status}");
     // af-mcp's own folders, still: status is af-mcp's on the link too.
     assert_eq!(status["allowed_folders"], 1, "{status}");

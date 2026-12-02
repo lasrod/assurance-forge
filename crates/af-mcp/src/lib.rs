@@ -141,7 +141,7 @@ impl Server {
         &mut self,
         name: &str,
         arguments: Option<&Value>,
-        client: Option<&str>,
+        client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
         let mut answer = self.answer(name, arguments, client, at)?;
@@ -158,7 +158,7 @@ impl Server {
         &mut self,
         name: &str,
         arguments: Option<&Value>,
-        client: Option<&str>,
+        client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
         let call = af_agent::call(name, arguments)?;
@@ -187,7 +187,7 @@ impl Server {
             }
         }
         let waiting = holding && applications > 0;
-        let mut answer = self.on_file(call, client, at, applications)?;
+        let mut answer = self.on_file(call, client.map(Client::shown), at, applications)?;
         if waiting {
             if let Some(of) = answer.get_mut("of").and_then(Value::as_object_mut) {
                 of.insert("waiting".to_owned(), Value::Bool(true));
@@ -210,7 +210,7 @@ impl Server {
         name: &str,
         arguments: Option<&Value>,
         call: Call,
-        client: Option<&str>,
+        client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
         if matches!(call, Call::Cases | Call::OpenCase(_) | Call::SaveReview) {
@@ -220,7 +220,8 @@ impl Server {
         let message = af_link::Call {
             tool: name.to_owned(),
             arguments: arguments.cloned(),
-            client: client.map(str::to_owned),
+            client: client.map(|client| client.name.clone()),
+            title: client.and_then(|client| client.title.clone()),
             session: Some(self.instance.clone()),
             at,
         };
@@ -236,7 +237,7 @@ impl Server {
                 Some(af_link::Found::Several(count)) => {
                     Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
                 }
-                _ => self.on_file(call, client, at, 0),
+                _ => self.on_file(call, client.map(Client::shown), at, 0),
             },
         };
         // The application's status, which names the case once it lets this
@@ -252,7 +253,8 @@ impl Server {
         })
     }
 
-    /// A call answered on a file (step 1).
+    /// A call answered on a file (step 1), `client` named as people are
+    /// shown it: what a finding is stamped with.
     fn on_file(
         &mut self,
         call: Call,
@@ -612,10 +614,18 @@ fn object(schema: &af_agent::Schema) -> serde_json::Map<String, Value> {
 fn without_integer_formats(schema: &mut Value) {
     match schema {
         Value::Object(object) => {
-            let integer = object
-                .get("format")
-                .and_then(Value::as_str)
-                .is_some_and(|format| format.starts_with("int") || format.starts_with("uint"));
+            // Only where the schema is of an integer: a `format` in a
+            // value (`const`, `default`, `examples`) is data, not schema.
+            let of_integer = match object.get("type") {
+                Some(Value::String(kind)) => kind == "integer",
+                Some(Value::Array(kinds)) => kinds.iter().any(|kind| kind == "integer"),
+                _ => false,
+            };
+            let integer = of_integer
+                && object
+                    .get("format")
+                    .and_then(Value::as_str)
+                    .is_some_and(|format| format.starts_with("int") || format.starts_with("uint"));
             if integer {
                 object.remove("format");
             }
@@ -688,12 +698,12 @@ impl ServerHandler for Mcp {
                 Some(refusal_value(&refusal)),
             )));
         } else {
-            let client = context.client_info().map(client_name);
+            let client = context.client_info().map(Client::from);
             let arguments = request.arguments.map(Value::Object);
             self.server
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .call(&name, arguments.as_ref(), client.as_deref(), now())
+                .call(&name, arguments.as_ref(), client.as_ref(), now())
         };
         let elapsed = started.elapsed().as_millis();
         let result = match answer {
@@ -835,12 +845,36 @@ impl ServerHandler for Mcp {
     }
 }
 
-/// The name a client goes by in the application and the review: its title,
-/// meant for people ("Claude Code"), when it gives one, or else its name
-/// ("claude-code"). Either is only what the client says of itself.
-fn client_name(client: rmcp::model::Implementation) -> String {
-    client
-        .title
-        .filter(|title| !title.trim().is_empty())
-        .unwrap_or(client.name)
+/// The client a call came from, as MCP's `clientInfo` gives it: nothing
+/// proves either name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Client {
+    /// Its `name` ("claude-code"): what grants are kept by.
+    pub name: String,
+    /// Its `title` ("Claude Code"), meant for people, when it gives one:
+    /// trimmed, and at most [`TITLE_MAX`] characters.
+    pub title: Option<String>,
+}
+
+/// The longest title kept of a client, in characters.
+pub const TITLE_MAX: usize = 100;
+
+impl Client {
+    /// The name people are shown: its title, else its name.
+    pub fn shown(&self) -> &str {
+        self.title.as_deref().unwrap_or(&self.name)
+    }
+}
+
+impl From<rmcp::model::Implementation> for Client {
+    fn from(client: rmcp::model::Implementation) -> Self {
+        let title = client
+            .title
+            .map(|title| title.trim().chars().take(TITLE_MAX).collect::<String>())
+            .filter(|title| !title.is_empty());
+        Self {
+            name: client.name,
+            title,
+        }
+    }
 }

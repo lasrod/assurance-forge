@@ -68,7 +68,7 @@ export function AgentsDialog({
         <ul className="af-agents-clients" data-testid="agents-clients">
           {agents.clients.map((client) => (
             <li key={client.name} data-testid="agents-client" data-client={client.name}>
-              <strong>{clientName(client.name, t)}</strong>{' '}
+              <strong>{clientName(client.title ?? client.name, t)}</strong>{' '}
               <span className="datum-meta">
                 {t(client.reads ? 'agentsReads' : 'agentsReadsNot')} · {t(client.files ? 'agentsFiles' : 'agentsFilesNot')}
               </span>

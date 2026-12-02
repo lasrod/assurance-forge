@@ -5,6 +5,7 @@ import type { Agents } from './core/Core';
 const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [] });
 const client = (name: string, ats: number[]) => ({
   name,
+  title: null as string | null,
   reads: true,
   files: false,
   requests: ats.map((at) => ({ tool: 'review', at, code: null })),
@@ -46,6 +47,11 @@ describe('the agent the status bar names (DL10)', () => {
     expect(connectedAgent(both, now - 1000 + CONNECTED_FOR + 1)).toBeNull();
     expect(connectedAgent(agents([client('Codex', [])]), now)).toBeNull();
     expect(connectedAgent(null, now)).toBeNull();
+  });
+
+  it('is named by its title when it gives one', () => {
+    const now = 1_000_000;
+    expect(connectedAgent(agents([{ ...client('claude-code', [now - 1000]), title: 'Claude Code' }]), now)).toBe('Claude Code');
   });
 
   it('is none once the link is off: no agent can be connected', () => {

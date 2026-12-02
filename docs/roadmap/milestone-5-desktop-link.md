@@ -145,8 +145,8 @@ review G3 and to propose a better statement for one finding.
 
 The window was driven as its user would drive it: each question answered
 *Once*, so nothing was kept. The script for this is
-`ui/test-results/desktop-trial.mjs`, kept out of the repository with the
-test results.
+`ui/scripts/desktop-trial.mjs`, run locally on Windows; G3's check of the
+desktop with a scripted af-mcp session is `ui/scripts/desktop-agents.mjs`.
 
 The session took 18 turns, 49 s and $0.61. It went as the plan meant:
 
@@ -178,9 +178,9 @@ It found three things, changed with this write-up:
 
 | What | Changed |
 |---|---|
-| The window named the agent `claude-code`: af-mcp took the client's `name`, while Claude Code also sends `title: "Claude Code"`, the name meant for people | af-mcp names a client by its title when it gives one, else by its name; still only what the client says of itself |
+| The window named the agent `claude-code`: af-mcp took the client's `name`, while Claude Code also sends `title: "Claude Code"`, the name meant for people | af-mcp sends the client's `name`, which the grants are kept by, as a title can change with a version or a language, and its `title` beside it. The application shows the title, else the name, in the questions, the clients list and the status bar, and stamps what is filed with it; on a file af-mcp stamps it too. Both are only what the client says of itself, and findings filed before this are stamped with the name |
 | Claude Code warned on stderr of each `format: "uint32"` in the output schemas, which are schemars' and not JSON Schema's | af-mcp lists its schemas without integer formats; `minimum: 0` still says a count is not negative |
-| `setText`'s `language` said only "the interface language", and the agent guessed `en` | It says it is a language tag, such as `en` or `ja`, naming the statement's value that is set |
+| `setText`'s `language` said only "the interface language", and the agent guessed `en` | It says it is a language tag, such as `en` or `ja`, and which value it replaces as T3 reads it: text in a language the statement does not hold replaces its first value, which keeps its tag |
 
 Left open: at this window's width, the Review tab's list of proposals wraps
 a proposal's summary after two words ("P1 · Sets the"), beside its status.

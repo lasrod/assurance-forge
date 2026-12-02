@@ -173,6 +173,20 @@ test('a client that gives no name is not quoted as having given one', async ({ p
   await expect(question).not.toContainText('is the name the agent gives itself');
 });
 
+test('a client is shown by its title and allowed by its name', async ({ page }) => {
+  await opened(page);
+  await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'file', 'Claude Code'));
+  const question = page.getByRole('alertdialog');
+  await expect(question).toContainText('Allow Claude Code to file findings and proposals in this review?');
+  await question.getByRole('button', { name: 'Always for this client' }).click();
+  // Kept by its name, which does not change with the words it is shown by.
+  await expect.poll(() => setting(page)).toEqual({ on: false, always: ['claude-code'] });
+  await viewMenu(page, 'Agents (MCP)…');
+  const listed = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-client');
+  await expect(listed).toHaveAttribute('data-client', 'claude-code');
+  await expect(listed.locator('strong')).toHaveText('Claude Code');
+});
+
 test('the browser, which has no link yet, offers no Agents (MCP)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${SAMPLE}&lang=en`);

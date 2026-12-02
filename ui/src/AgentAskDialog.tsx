@@ -22,7 +22,9 @@ export function AgentAskDialog({
   t: T;
   onAnswer: (id: string, answer: AgentAnswer) => void;
 }) {
-  const client = ask ? clientName(ask.client, t) : '';
+  // Shown by its title, meant for people, when it gives one.
+  const given = ask ? (ask.title ?? ask.client) : '';
+  const client = clientName(given, t);
   const reading = ask?.need === 'read';
   const answer = (given: AgentAnswer) => {
     if (ask) onAnswer(ask.id, given);
@@ -51,7 +53,7 @@ export function AgentAskDialog({
     >
       <p data-testid="agent-ask-text">{reading ? t('agentsAskReadText', { client }) : t('agentsAskFileText', { client })}</p>
       {/* A client that gives no name has none to doubt. */}
-      {ask && ask.client.trim() !== '' && <p className="datum-meta">{t('agentsClientName', { client })}</p>}
+      {ask && given.trim() !== '' && <p className="datum-meta">{t('agentsClientName', { client })}</p>}
     </Dialog>
   );
 }

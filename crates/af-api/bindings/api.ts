@@ -1297,9 +1297,15 @@ always: Array<string>, };
 
 export type AgentAsk = { id: string, 
 /**
- * The client, as MCP's `clientInfo` names it: nothing proves it.
+ * The client, by MCP's `clientInfo.name`: what grants are kept by.
+ * Nothing proves it.
  */
 client: string, 
+/**
+ * Its `clientInfo.title`, meant for people, when it gives one: what
+ * the question names it by.
+ */
+title: string | null, 
 /**
  * Read the case, or file in its review.
  */
@@ -1307,7 +1313,15 @@ need: AgentNeed, };
 
 export type AgentNeed = "read" | "file";
 
-export type AgentClient = { name: string, 
+export type AgentClient = { 
+/**
+ * By MCP's `clientInfo.name`: what grants are kept by.
+ */
+name: string, 
+/**
+ * Its `clientInfo.title`, when it gives one: what it is shown as.
+ */
+title: string | null, 
 /**
  * It may read the case open, in some session.
  */
@@ -1327,7 +1341,11 @@ export type AgentRequest = { tool: string,
  */
 at: number, code: string | null, };
 
-export type AgentFiled = { client: string, 
+export type AgentFiled = { 
+/**
+ * The client as people are shown it: its title, else its name.
+ */
+client: string, 
 /**
  * `finding`, `mark` or `proposal`.
  */
