@@ -27,16 +27,22 @@ XMI, with a recovery copy kept while changes are not saved.
   [Safety Case Core Guidelines](https://github.com/lasrod/safety-case-core-guidelines).
 - **Registers and terminology.** Evidence and CSE registers, and a controlled
   vocabulary for each case.
-- **AI on your terms.** Review with your own provider key, and an MCP server so
-  your own assistant can read a case and propose changes. Nothing leaves your
-  machine without your consent, and an AI never changes the argument by itself.
+- **AI on your terms.** An MCP server so your own assistant, with your own
+  account, can read a case, review it against the guidelines and propose
+  changes. Assurance Forge stores no API key and calls no AI provider. Nothing
+  leaves your machine without your consent, and an AI never changes the
+  argument by itself.
 - **Local, on the desktop or in the browser.** A standalone desktop
   application, and the same tool as a web application. Either opens a file,
   edits it and saves it, and the case stays on your machine.
 
 These describe the tool as a whole. So far the rebuild reads a case, draws it,
-edits its core elements and saves it, on the desktop and in the browser;
-patterns, modules and assurance claim points are not built yet. The
+edits it (assurance claim points, challenges and a node's second parent
+among the edits), saves it, and reviews it against the Safety Case Core
+Guidelines with findings, proposals, review packets and review reports, on
+the desktop and in the browser. Your own agent can review a case file over
+MCP (`af-mcp`), in the folders you allow it; its link to the open
+application comes next. Patterns and modules are not built yet. The
 [plan](docs/roadmap/rust-rebuild-phase-0.md) says which of the rest arrive in
 which release.
 
