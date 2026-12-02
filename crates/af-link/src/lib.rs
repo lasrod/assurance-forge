@@ -187,8 +187,11 @@ fn endpoint(dir: &Path, instance: &str) -> String {
 
 /// The listener on `endpoint`, for the current user alone (DL2). Windows:
 /// a pipe that must be the first of its name, rejects remote clients, and
-/// whose access list lets in its owner and SYSTEM only. Unix: a socket of
-/// mode 600 in a folder of mode 700.
+/// whose access list lets in its owner and SYSTEM only. Unix: a socket in a
+/// folder of mode 700, which is what keeps others out (macOS ignores a
+/// socket's own mode on connecting), and of mode 600 besides. The mode is
+/// set on the socket's path once it is bound: macOS refuses `fchmod` on a
+/// socket, which is how `ListenerOptions::mode` sets it.
 fn listen(endpoint: &str) -> io::Result<interprocess::local_socket::Listener> {
     let name = endpoint.to_fs_name::<GenericFilePath>()?;
     let options = ListenerOptions::new().name(name);
@@ -203,12 +206,13 @@ fn listen(endpoint: &str) -> io::Result<interprocess::local_socket::Listener> {
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?;
         options.security_descriptor(SecurityDescriptor::deserialize(&text)?)
     };
+    let listener = options.create_sync()?;
     #[cfg(unix)]
-    let options = {
-        use interprocess::os::unix::local_socket::ListenerOptionsExt as _;
-        options.mode(0o600)
-    };
-    options.create_sync()
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(endpoint, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(listener)
 }
 
 /// The access list of the pipe on Windows (DL2), in Microsoft's security

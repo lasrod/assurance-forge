@@ -170,7 +170,7 @@ fn several_applications_are_counted_and_none_chosen() {
 
 #[cfg(unix)]
 #[test]
-fn the_folder_and_the_record_are_the_users_alone() {
+fn the_folder_the_record_and_the_socket_are_the_users_alone() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = folder("modes");
     let server = echo(&dir);
@@ -181,6 +181,12 @@ fn the_folder_and_the_record_are_the_users_alone() {
     };
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&records(&dir)[0]), 0o600);
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&records(&dir)[0]).unwrap_or_default())
+            .unwrap_or_default();
+    let socket = std::path::PathBuf::from(record["endpoint"].as_str().unwrap_or_default());
+    assert!(socket.starts_with(&dir), "{record}");
+    assert_eq!(mode(&socket), 0o600, "{record}");
     drop(server);
     let _ = std::fs::remove_dir_all(&dir);
 }
