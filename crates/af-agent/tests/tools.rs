@@ -186,3 +186,51 @@ fn a_prompt_is_filled_with_its_arguments_only() {
         );
     }
 }
+
+#[test]
+fn propose_takes_the_editors_commands_as_their_types_describe_them() {
+    let tool = af_agent::tool("propose").unwrap_or_else(|| panic!("propose"));
+    let schema = serde_json::to_value((tool.input)()).unwrap_or_default();
+    let variants = schema
+        .pointer("/$defs/ProposedCommand/oneOf")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_else(|| panic!("{schema}"));
+    let names: Vec<&str> = variants
+        .iter()
+        .filter_map(|variant| variant.pointer("/properties/command/const")?.as_str())
+        .collect();
+    // The editor's commands, and none of those a proposal does not hold (PP1).
+    for name in [
+        "add",
+        "setText",
+        "remove",
+        "move",
+        "connect",
+        "challenge",
+        "addTerm",
+    ] {
+        assert!(names.contains(&name), "{name}: {names:?}");
+    }
+    for name in ["undo", "redo", "restore", "accept"] {
+        assert!(!names.contains(&name), "{name}: {names:?}");
+    }
+    for variant in &variants {
+        // Every field is required, as a missing one is refused; `created` is
+        // not, and nothing else is taken.
+        let fields: Vec<&String> = variant["properties"]
+            .as_object()
+            .map(|fields| fields.keys().collect())
+            .unwrap_or_default();
+        let required = variant["required"].as_array().cloned().unwrap_or_default();
+        assert!(fields.iter().any(|field| *field == "created"), "{variant}");
+        assert_eq!(required.len() + 1, fields.len(), "{variant}");
+        assert!(
+            !required.contains(&serde_json::json!("created")),
+            "{variant}"
+        );
+        assert_eq!(variant["additionalProperties"], false, "{variant}");
+    }
+    // The kinds the commands name are described, by reference.
+    assert!(schema.pointer("/$defs/ElementKind").is_some(), "{schema}");
+}

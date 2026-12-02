@@ -49,7 +49,9 @@ pub enum Origin {
 
 /// A requested change. It serializes with its kind as `command`, so a
 /// review proposal can be kept in a recovery copy (PP11).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 #[serde(
     tag = "command",
     rename_all = "camelCase",
@@ -57,7 +59,7 @@ pub enum Origin {
 )]
 pub enum Command {
     /// Add an element of `kind` under the node `parent`, or at the top level
-    /// when `None`.
+    /// when it is null.
     Add {
         parent: Option<String>,
         kind: ElementKind,
@@ -76,7 +78,7 @@ pub enum Command {
     /// Remove the node `element` and what goes with it.
     Remove { element: String },
     /// Move the node `element`, with what is under it, under the node `to`,
-    /// or to the top level when `None`.
+    /// or to the top level when it is null.
     Move { element: String, to: Option<String> },
     /// Give the node `element` another parent, the node `to` (W47 to W50).
     Connect { element: String, to: String },
@@ -108,7 +110,7 @@ pub enum Command {
     },
     /// Add an assurance claim point of `kind` to the line from `from` to
     /// `to` of `relationship`; a confidence argument's package is named
-    /// `package_name`.
+    /// `packageName`.
     AddAcp {
         relationship: String,
         from: String,
@@ -126,7 +128,7 @@ pub enum Command {
         claim: String,
     },
     /// Remove the assurance claim point that `relationship` carries for the
-    /// Claim `claim`, with its confidence argument when `with_argument`.
+    /// Claim `claim`, with its confidence argument when `withArgument`.
     RemoveAcp {
         relationship: String,
         claim: String,
@@ -147,7 +149,7 @@ pub enum Command {
     FoldStrategy { element: String },
     /// Add a term written `text`, named `name`, to the terminology package
     /// `package`, or to the file's one; a package made for it is named
-    /// `new_package_name` (W40).
+    /// `newPackageName` (W40).
     AddTerm {
         package: Option<String>,
         new_package_name: String,

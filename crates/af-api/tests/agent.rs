@@ -1,5 +1,5 @@
-//! An agent's requests answered on the open case (milestone 5, step 1, G1;
-//! MF1 to MF13): each tool's answer on a sample, paging and its caps, a
+//! An agent's requests answered on the open case (milestone 5, step 1;
+//! MF1 to MF16): each tool's answer on a sample, paging and its caps, a
 //! finding filed from its packet and stamped with its client, and every
 //! refusal made to fire.
 
@@ -19,6 +19,7 @@ fn context() -> AgentContext<'static> {
         case: "prechecks.sacm.xmi",
         client: Some("Claude Code"),
         at: AT,
+        mode: af_agent::modes::FILE,
     }
 }
 
@@ -460,7 +461,7 @@ fn an_element_says_the_acps_on_its_lines() {
     assert_eq!(acp.label, "ACP1");
 }
 
-// ===== Found trying af-mcp with Claude Code (G3; MF14 to MF16) =====
+// ===== Found trying af-mcp with Claude Code (MF14 to MF16) =====
 
 /// Every sample case, opened, with its file name.
 fn samples() -> Vec<(String, Core)> {
@@ -666,4 +667,397 @@ fn every_problem_of_every_sample_has_a_meaning() {
         .filter(|(code, _)| af_agent::meaning(code).is_none())
         .collect();
     assert!(unworded.is_empty(), "{unworded:?}");
+}
+
+// ===== Proposals from an agent (milestone 5, step 2, DL8, DL9) =====
+
+/// The `state` of the case as an agent reads it (MF13).
+fn state(core: &mut Core) -> String {
+    let Answer::Overview(overview) = answer(core, Request::CaseOverview) else {
+        panic!("overview");
+    };
+    overview.of.state
+}
+
+fn propose(
+    core: &mut Core,
+    commands: serde_json::Value,
+    preview: bool,
+    state: &str,
+) -> Result<Answer, Refusal> {
+    let commands = commands
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|command| af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default()))
+        .collect();
+    core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands,
+            answers: None,
+            state: state.to_owned(),
+            preview: Some(preview),
+            reviewer: None,
+        }),
+        context(),
+    )
+}
+
+fn statement(core: &mut Core, id: &str) -> Option<String> {
+    match answer(
+        core,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element.statement,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays() {
+    let mut core = opened();
+    let state = state(&mut core);
+    let before = statement(&mut core, "G3");
+    let set = serde_json::json!([{
+        "command": "setText", "element": "G3", "field": "Statement",
+        "text": "The brake stops the car within 40 m.", "language": "en"
+    }]);
+    let Ok(Answer::Proposed(preview)) = propose(&mut core, set.clone(), true, &state) else {
+        panic!("preview");
+    };
+    assert_eq!(preview.proposal, None);
+    assert_eq!(preview.changed, vec!["G3"]);
+    assert!(preview.added.is_empty() && preview.removed.is_empty());
+    // A preview files nothing.
+    assert!(
+        core.review()
+            .is_none_or(|review| review.proposals.is_empty())
+    );
+
+    let Ok(Answer::Proposed(filed)) = propose(&mut core, set, false, &state) else {
+        panic!("filed");
+    };
+    assert_eq!(filed.proposal.as_deref(), Some("P1"));
+    assert_eq!(filed.changed, vec!["G3"]);
+    let shown = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(shown.proposals[0].client.as_deref(), Some("Claude Code"));
+    assert!(matches!(
+        shown.proposals[0].status,
+        af_api::contract::ProposalStatus::Open
+    ));
+    // Nothing is applied: the case is as it was, until the user accepts.
+    assert_eq!(statement(&mut core, "G3"), before);
+    // The agent reads its proposal back in the review.
+    let Answer::Review(review) = answer(&mut core, Request::Review(ReviewRequest::default()))
+    else {
+        panic!("review");
+    };
+    assert_eq!(review.proposals[0].commands, vec!["setText"]);
+    assert_eq!(review.proposals[0].client.as_deref(), Some("Claude Code"));
+}
+
+#[test]
+fn a_node_added_in_a_proposal_is_named_by_the_created_a_preview_gave() {
+    let mut core = opened();
+    let state = state(&mut core);
+    let add =
+        serde_json::json!({ "command": "add", "parent": "G3", "kind": "Goal", "package": null });
+    // The preview says what the add creates: the goal first.
+    let Ok(Answer::Proposed(preview)) = propose(&mut core, serde_json::json!([add]), true, &state)
+    else {
+        panic!("preview");
+    };
+    let made = preview.created[0].clone();
+    let goal = made[0].clone();
+    // The goal and the line to it, as the diagram draws them (PP4).
+    assert_eq!(preview.added.len(), 2, "{preview:?}");
+    assert!(preview.added.contains(&goal), "{preview:?}");
+
+    // Named without being given in `created`, a new element is refused,
+    // never guessed at.
+    let unnamed = serde_json::json!([
+        add,
+        { "command": "setText", "element": goal, "field": "Statement",
+          "text": "The brake fails safe.", "language": "en" }
+    ]);
+    let Err(refusal) = propose(&mut core, unnamed, false, &state) else {
+        panic!("filed");
+    };
+    assert_eq!(refusal.code, "AF-REVIEW-029");
+    assert_eq!(refusal.arguments, vec!["2".to_owned(), goal.clone()]);
+
+    // Given in `created`, it stands for what that command makes, even with
+    // another add put in front, which takes the id the preview gave.
+    let mut given = add.clone();
+    given["created"] = serde_json::json!(made);
+    let commands = serde_json::json!([
+        { "command": "add", "parent": "G2", "kind": "Goal", "package": null },
+        given,
+        { "command": "setText", "element": goal, "field": "Statement",
+          "text": "The brake fails safe.", "language": "en" }
+    ]);
+    let Ok(Answer::Proposed(filed)) = propose(&mut core, commands, false, &state) else {
+        panic!("filed");
+    };
+    let first = filed.created[0][0].clone();
+    let second = filed.created[1][0].clone();
+    assert_eq!(first, goal, "the add in front took the previewed id");
+    let id = filed.proposal.unwrap_or_default();
+    // Accepted by the user, the goal under G3 has the statement, and the one
+    // in front of it does not.
+    assert!(matches!(
+        core.accept_proposal(&id, None, None, AT),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        statement(&mut core, &second).as_deref(),
+        Some("The brake fails safe.")
+    );
+    assert_ne!(
+        statement(&mut core, &first).as_deref(),
+        Some("The brake fails safe.")
+    );
+}
+
+#[test]
+fn ids_a_command_gives_as_created_stand_for_those_it_makes() {
+    let mut core = opened();
+    let state = state(&mut core);
+    // As a report's proposal is made again (PP7): each id given is the one
+    // made in its place, in order.
+    let commands = serde_json::json!([
+        { "command": "add", "parent": "G3", "kind": "Goal", "package": null,
+          "created": ["mine", "my-value", "my-line"] },
+        { "command": "setText", "element": "mine", "field": "Statement",
+          "text": "The brake fails safe.", "language": "en" }
+    ]);
+    let Ok(Answer::Proposed(preview)) = propose(&mut core, commands, true, &state) else {
+        panic!("preview");
+    };
+    assert_eq!(preview.created[0].len(), 3);
+    assert_ne!(preview.created[0][0], "mine");
+    assert!(
+        preview.added.contains(&preview.created[0][0]),
+        "{preview:?}"
+    );
+}
+
+#[test]
+fn a_proposal_is_refused_whole_naming_what_is_wrong() {
+    let mut core = opened();
+    let state = state(&mut core);
+    let code = |result: Result<Answer, Refusal>| match result {
+        Ok(answer) => panic!("answered: {answer:?}"),
+        Err(refusal) => (refusal.code, refusal.arguments),
+    };
+    // Read strictly, as a report's commands are (RR2): each wrong field named.
+    // A field that is not optional, named as one that is.
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "connect", "element": "G3" }]),
+            true,
+            &state
+        )),
+        ("AF-MCP-011".to_owned(), vec!["commands.1.to".to_owned()])
+    );
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "move", "element": "G3" }]),
+            true,
+            &state
+        )),
+        ("AF-MCP-011".to_owned(), vec!["commands.1.to".to_owned()])
+    );
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "remove", "element": "G3" }, { "command": "remove", "element": "G2", "why": 1 }]),
+            true,
+            &state
+        )),
+        ("AF-MCP-011".to_owned(), vec!["commands.2.why".to_owned()])
+    );
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "undo", "revision": 1 }]),
+            true,
+            &state
+        )),
+        (
+            "AF-MCP-011".to_owned(),
+            vec!["commands.1.command".to_owned(), "undo".to_owned()]
+        )
+    );
+    // An element the case has not: refused before anything runs.
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "remove", "element": "nothing" }]),
+            false,
+            &state,
+        )),
+        (
+            "AF-REVIEW-029".to_owned(),
+            vec!["1".to_owned(), "nothing".to_owned()]
+        )
+    );
+    // A command the rules refuse: its place and their code, nothing filed.
+    let (refused, arguments) = code(propose(
+        &mut core,
+        serde_json::json!([{ "command": "move", "element": "G3", "to": "G3" }]),
+        false,
+        &state,
+    ));
+    assert_eq!(refused, "AF-REVIEW-028");
+    assert_eq!(arguments[0], "1");
+    assert!(
+        arguments.get(1).is_some_and(|code| code.starts_with("AF-")),
+        "{arguments:?}"
+    );
+    // A placeholder named by a later command, but not created: refused.
+    let (refused, arguments) = code(propose(
+        &mut core,
+        serde_json::json!([
+            { "command": "setText", "element": "G3", "field": "Name", "text": "Brake", "language": "en", "created": ["x"] },
+            { "command": "remove", "element": "x" }
+        ]),
+        false,
+        &state,
+    ));
+    assert_eq!(
+        (refused.as_str(), arguments[0].as_str()),
+        ("AF-REVIEW-028", "1")
+    );
+    // A change to nothing.
+    let same = statement(&mut core, "G3").unwrap_or_default();
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "setText", "element": "G3", "field": "Statement", "text": same, "language": "en" }]),
+            false,
+            &state
+        ))
+        .0,
+        "AF-REVIEW-017"
+    );
+    // Made from a case that has changed since (MF13).
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "remove", "element": "G3" }]),
+            false,
+            "file-1.0"
+        ))
+        .0,
+        "AF-MCP-006"
+    );
+    // Answering a finding the review has not.
+    let asked = af_agent::ProposeRequest {
+        commands: vec![af_agent::ProposedCommand(
+            serde_json::json!({ "command": "remove", "element": "G3" })
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        )],
+        answers: Some("F9".to_owned()),
+        state: state.clone(),
+        preview: None,
+        reviewer: None,
+    };
+    assert_eq!(
+        refusal(&mut core, Request::Propose(asked.clone())).code,
+        "AF-REVIEW-009"
+    );
+    // So is a preview: it says what filing would.
+    let preview = af_agent::ProposeRequest {
+        preview: Some(true),
+        ..asked
+    };
+    assert_eq!(
+        refusal(&mut core, Request::Propose(preview)).code,
+        "AF-REVIEW-009"
+    );
+    assert!(
+        core.review()
+            .is_none_or(|review| review.proposals.is_empty())
+    );
+}
+
+#[test]
+fn nothing_is_filed_while_the_user_has_a_proposal_open() {
+    let mut core = opened();
+    let state = state(&mut core);
+    let packet = packet_ref(&mut core, "G3");
+    let (pass, ids) = claim_pass();
+    assert!(!matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    let open = |result: Result<Answer, Refusal>| result.err().map(|refusal| refusal.code);
+    assert_eq!(
+        open(propose(
+            &mut core,
+            serde_json::json!([{ "command": "remove", "element": "G3" }]),
+            true,
+            &state
+        )),
+        Some("AF-MCP-015".to_owned())
+    );
+    assert_eq!(
+        open(core.answer(
+            Request::FileFinding(FileFinding {
+                packet: packet.clone(),
+                pass: Some(pass.clone()),
+                guidelines: ids[..1].to_vec(),
+                problem: "Vague.".to_owned(),
+                repair: None,
+                reviewer: None,
+            }),
+            context()
+        )),
+        Some("AF-MCP-015".to_owned())
+    );
+    assert_eq!(
+        open(core.answer(
+            Request::MarkNothingFound(MarkRequest {
+                packet,
+                pass: Some(pass),
+                reviewer: None,
+            }),
+            context()
+        )),
+        Some("AF-MCP-015".to_owned())
+    );
+    // Reading goes on.
+    assert!(core.answer(Request::CaseOverview, context()).is_ok());
+}
+
+#[test]
+fn an_agent_reads_the_case_while_the_user_has_a_proposal_open() {
+    let mut core = opened();
+    let before = statement(&mut core, "G3");
+    assert!(!matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            af_api::contract::TextField::Statement,
+            "Changed in the proposal."
+        ),
+        EditResult::Applied { .. }
+    ));
+    // The agent reads the case, not the proposal the user is editing (DL11).
+    assert_eq!(statement(&mut core, "G3"), before);
+    // And the application still shows the proposal.
+    let shown = core
+        .outline()
+        .and_then(|outline| outline.rows.into_iter().find(|row| row.id == "G3"))
+        .and_then(|row| row.statement);
+    assert_eq!(shown.as_deref(), Some("Changed in the proposal."));
 }

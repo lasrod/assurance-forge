@@ -10,7 +10,7 @@ and this page is removed.
 Tracked in issue #638. It is the second step of milestone 5 in the
 [plan for review and agents](review-and-agents.md), and builds RA8 (the
 desktop), RA10, RA11, RA13's `propose`, and RA16. It builds on
-[step 1](milestone-5-on-a-file.md) (MF1 to MF12).
+[step 1](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-a-file) (MF1 to MF16).
 
 ## The outcome
 
@@ -85,10 +85,11 @@ puts an agent's proposals into the review as a person's are (PP1).
 | DL6 | **Reading is granted** by the user in the application, per client and per case: "Allow *client* to read *case*? It will send what it reads to the model its user set up." with **Once**, **While this case is open** and **Not now**. Until then, every case tool answers AF-MCP-004 with a request id, and `outcome` says how it ended; **Not now** answers AF-MCP-005 until the case is opened again. `status`, the resources and the prompts never need a grant; before one, `status` says only the mode and whether a case is open, never its name, path or anything else of it, and no answer names the case (MF13 applies once granted) | RA10 and RA11. Elicitation is not relied on (RA12): the question is the application's, not the client's |
 | DL7 | **Filing is allowed** by the user the first time a client files: "Allow *client* to file findings and proposals in this review?" with **Once**, **Always for this client** (kept per user) and **Not now**. Until then, `file_finding`, `mark_nothing_found` and `propose` answer AF-MCP-009 with a request id; after **Not now**, AF-MCP-005, until the case is opened again. A client's name is what it says it is (MCP's `clientInfo`): the question says so, and **Always** is kept for that name. Any program of the user's could already read the user's files; the boundary the link keeps is the user's account (DL2), not a client's honesty | RA10: propose when the user allows it, asked the first time. A name a client gives itself cannot be proved, so the plan says what "always" trusts rather than pretend it is more |
 | DL8 | **Arriving live**: a finding, mark or proposal an agent files is a change to the review (FI6), stamped with its client (MF8). While the user has a proposal open (PP8), nothing is filed, by the user or an agent: `file_finding`, `mark_nothing_found` and `propose` answer AF-MCP-015 until it is closed; reading goes on, of the case, not the proposal (DL11). The page is told at once, and its Review tab, Element Properties, problem marks and status bar follow: "Claude Code filed F3 on G2" | RA16: the user can see what an agent did |
-| DL9 | **`propose`** takes a group of commands by name (RR2, the vocabulary of W1 to W50, described from the Rust types), the finding it answers if any, and the `state` it was made from (MF13). With `preview`, it answers what the group would add, change and remove (PP4), or the place and code of the first command refused, and files nothing. Without, it files a proposal against the case as it is now, as `Review::propose`, which runs the commands on a copy (PP7). Any command may be in it. A `state` no longer current, of another instance, opening or revision, is refused (AF-MCP-006). There is no tool that accepts, rejects or applies | Decided by the user on 1 December 2026: any command, the user accepts. RA5, RA10 |
+| DL9 | **`propose`** takes a group of commands by name (RR2, the vocabulary of W1 to W50, described from the Rust types), the finding it answers if any, and the `state` it was made from (MF13). With `preview`, it answers what the group would add, change and remove (PP4), or the place and code of the first command refused, and files nothing. Without, it files a proposal against the case as it is now, as `Review::propose`, which runs the commands on a copy (PP7). Any command may be in it. A `state` no longer current, of another instance, opening or revision, is refused (AF-MCP-006). There is no tool that accepts, rejects or applies.<br>Built in G1: the commands are read as a report's are (RR2), each field required and named when wrong (AF-MCP-011, `commands.2.to`); a command the rules refuse refuses the group, naming its place and the rules' code (AF-REVIEW-028). Each answer gives the ids each command created. A command names an element of the case, or one an earlier command gave in its `created`, which stands for what that command makes (PP7): an agent previews a group, copies each command's `created` from the answer, and names the new node by it, so a command put in front shifts nothing. Any other id is refused (AF-REVIEW-029), never guessed at. The schema of `commands` is generated from the editor's `Command` type, less Undo, Redo, Restore and Accept | Decided by the user on 1 December 2026: any command, the user accepts. RA5, RA10 |
 | DL10 | **Connections** (RA16): the MCP dialog lists each client connected while the application runs, its grants, and its last twenty requests: the tool, when, and the outcome's code. Never the case's text. The status bar shows "Agent: *client*" while one is connected, and opens the dialog | RA16; Simulation Studio's recent-requests view |
 | DL11 | **What is open and saved is the user's**: on the link, `cases`, `open_case` and `save_review` are refused (AF-MCP-013): the user's Save Review saves the review (RR7), and every answer is of the case the application has open; a proposal open in the application is the case shown to the user, not to the agent, which reads the case | One owner of the open case; PP3's open proposal is the user's view |
 | DL12 | **The desktop's side** listens on a thread of its own, answers through the same `Mutex<Desktop>` as the page's commands, and tells the page by an event (`af-review-changed`, `af-agent-request`) | The shells own threads and I/O; the core answers |
+| DL13 | **Built in G2**: the link is `af-link`, through `interprocess` (pinned), as the workspace forbids unsafe code. The pipe's access list is `D:P(A;;GA;;;OW)(A;;GA;;;SY)`: its owner, the user who made it, and SYSTEM; the pipe must be the first of its name and rejects remote clients. The records' folder on Windows takes `%LOCALAPPDATA%`'s permissions: the user, SYSTEM and the administrators. A Unix socket is named by the instance's first 12 digits, its path being at most about 104 bytes. Every answer's `of` names its `mode`, `file` or `application`, and `waiting` while a review of a file not saved holds af-mcp there (DL3); `status` says how many applications listen. While the user has a proposal open, an agent reads the case (DL11): the core puts the case's session in view for the call. `ASSURANCE_FORGE_INSTANCES` names the folder of records for the tests. af-mcp waits 5 s for a greeting and 60 s for a reply, on a thread of its own as a Windows pipe takes no timeout; past it a read is tried once more and a change is AF-MCP-014. A server stopped removes its record only while the record names it, so the link turned off and on keeps the new one; connections still open are answered no more. The case of a file dropped on the window has no name over the link yet: the page sends its bytes only, and G3 sends its name with them. The link is not started until the setting of G3 turns it on | Found building G2 |
 
 ### The codes
 
@@ -102,6 +103,8 @@ puts an agent's proposals into the review as a person's are (PP1).
 | AF-MCP-013 | On the link, the application decides which case is open and when the review is saved |
 | AF-MCP-015 | The user has a proposal open in the application: nothing is filed until it is closed (PP8) |
 | AF-MCP-014 | The link closed during a change: it may or may not have been made, and is not tried again |
+| AF-REVIEW-028 | A command of a proposal filed whole was refused: its place from 1, and the rules' code (built in G1) |
+| AF-REVIEW-029 | A command of a proposal filed whole names an element neither in the case nor given by an earlier command's `created`: its place and the id (built in G1) |
 
 ## The pieces
 
@@ -114,10 +117,10 @@ puts an agent's proposals into the review as a person's are (PP1).
 
 ## The goals
 
-- [ ] **G1.** `propose` (DL9) in the core: preview and file, every command,
+- [x] **G1.** `propose` (DL9) in the core: preview and file, every command,
       a refused command's place, a stale revision; `Review::propose`; the
       proposal stamped with its client.
-- [ ] **G2.** The link (DL1 to DL4, DL11, DL12): the record, the pipe or
+- [x] **G2.** The link (DL1 to DL4, DL11, DL12): the record, the pipe or
       socket with its ACL and token (a wrong token refused), finding the
       application at each call, healing, several refused, a change never
       replayed; a scripted client against a desktop core in the tests.

@@ -14,6 +14,8 @@ af-agent = { path = "../af-agent" }
 af-api = { path = "../af-api" }
 af-files = { path = "../af-files" }
 af-layout = { path = "../af-layout" }
+# The link to the open application (step 2).
+af-link = { path = "../af-link" }
 af-review = { path = "../af-review" }
 af-sccg = { path = "../af-sccg" }
 # The official SDK, pinned (MF2). chrono is left out (RUSTSEC-2026-0543).

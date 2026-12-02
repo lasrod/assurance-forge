@@ -1,6 +1,6 @@
 //! What an external agent may ask of Assurance Forge, and what it is
-//! answered (milestone 5, step 1; `docs/roadmap/milestone-5-on-a-file.md`,
-//! MF1 to MF13).
+//! answered (milestone 5, step 1; "Agents over MCP on a file" in
+//! `ARCHITECTURE.md`, MF1 to MF16).
 //!
 //! Each MCP tool is a request and an answer, as Rust types with JSON
 //! schemas: the tool list ([`TOOLS`]) is built from them, so what af-mcp
@@ -43,6 +43,18 @@ pub mod codes {
     /// The review has findings or marks not saved: another case is not
     /// opened over them unless they are to be discarded.
     pub const REVIEW_NOT_SAVED: &str = "AF-MCP-016";
+    /// The user has a proposal open in the application: nothing is filed
+    /// until it is closed (PP8, DL8).
+    pub const PROPOSAL_IN_APP: &str = "AF-MCP-015";
+    /// Several applications are running with Agents (MCP) on: none is
+    /// chosen (DL4).
+    pub const SEVERAL: &str = "AF-MCP-007";
+    /// On the link, the application decides which case is open and when
+    /// the review is saved (DL11).
+    pub const APPLICATION_DECIDES: &str = "AF-MCP-013";
+    /// The link closed during a call: a change may or may not have been
+    /// made, and is not sent again (DL3).
+    pub const LINK_CLOSED: &str = "AF-MCP-014";
 }
 
 /// At most this many rows in one page (MF6).
@@ -92,6 +104,22 @@ impl Refusal {
 pub struct Of {
     pub case: String,
     pub state: String,
+    /// Who answered (DL3): `file`, af-mcp on a case file, or
+    /// `application`, the Assurance Forge application open.
+    pub mode: String,
+    /// An application is listening, and af-mcp stays on this file until
+    /// its review is saved (DL3): `save_review`, and the next call goes to
+    /// the application.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
+}
+
+/// The modes an answer names (DL3).
+pub mod modes {
+    /// af-mcp on a case file, with no application open (step 1).
+    pub const FILE: &str = "file";
+    /// The Assurance Forge application open, over the link (step 2).
+    pub const APPLICATION: &str = "application";
 }
 
 // ===== Requests =====
@@ -194,6 +222,83 @@ pub struct MarkRequest {
     pub reviewer: Option<String>,
 }
 
+/// One command of a proposal, written as a review report keeps it (RR2):
+/// `command`, its name, with exactly the fields the command has, and
+/// optionally `created`, the ids it creates as a preview gave them, by which
+/// a later command names a new element. Read strictly by the core.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ProposedCommand(pub serde_json::Map<String, Value>);
+
+impl JsonSchema for ProposedCommand {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ProposedCommand".into()
+    }
+
+    /// The editor's commands as their Rust types describe them (DL9), less
+    /// Undo, Redo, Restore and Accept, which a proposal does not hold (PP1);
+    /// every field required, as a missing one is refused; and `created`.
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> Schema {
+        let mut command = schema_for!(af_session::Command).to_value();
+        if let Some(Value::Object(definitions)) = command
+            .as_object_mut()
+            .and_then(|command| command.remove("$defs"))
+        {
+            generator.definitions_mut().extend(definitions);
+        }
+        if let Some(command) = command.as_object_mut() {
+            command.remove("$schema");
+            command.remove("title");
+        }
+        if let Some(Value::Array(variants)) = command.get_mut("oneOf") {
+            variants.retain(|variant| {
+                !matches!(
+                    variant
+                        .pointer("/properties/command/const")
+                        .and_then(Value::as_str),
+                    Some("restore" | "accept" | "undo" | "redo")
+                )
+            });
+            for variant in variants.iter_mut() {
+                let Some(fields) = variant.get_mut("properties").and_then(Value::as_object_mut)
+                else {
+                    continue;
+                };
+                let required: Vec<Value> = fields.keys().cloned().map(Value::String).collect();
+                fields.insert(
+                    "created".to_owned(),
+                    serde_json::json!({
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here."
+                    }),
+                );
+                variant["required"] = Value::Array(required);
+                variant["additionalProperties"] = Value::Bool(false);
+            }
+        }
+        Schema::try_from(command).unwrap_or_default()
+    }
+}
+
+/// `propose`: a group of the editor's commands, filed as a proposal for the
+/// user to accept or reject, or previewed (DL9).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProposeRequest {
+    /// The commands, in order, each by its name with all its fields.
+    pub commands: Vec<ProposedCommand>,
+    /// The finding it answers, if any.
+    pub answers: Option<String>,
+    /// The `state` of the answer the commands were made from (MF13): a
+    /// proposal against a case changed since is refused.
+    pub state: String,
+    /// Only say what it would add, change and remove; file nothing.
+    pub preview: Option<bool>,
+    /// The reviewer's name, if the agent's user gave one.
+    pub reviewer: Option<String>,
+}
+
 /// What `Core::answer` answers. `cases`, `open_case`, `save_review` and
 /// `status` are af-mcp's own: they are about files, not a case.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,6 +312,7 @@ pub enum Request {
     ReviewPacket(PacketRequest),
     FileFinding(FileFinding),
     MarkNothingFound(MarkRequest),
+    Propose(ProposeRequest),
 }
 
 // ===== Answers =====
@@ -214,7 +320,8 @@ pub enum Request {
 /// `status`: where af-mcp is, before anything is granted or open.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Status {
-    /// `file` (a case on a file), or `none` (nothing open yet).
+    /// `application` (the Assurance Forge application open), `file` (a
+    /// case on a file), or `none` (nothing open yet).
     pub mode: String,
     /// The case file open, on a file; absent when none is.
     pub case: Option<String>,
@@ -222,6 +329,13 @@ pub struct Status {
     pub server_version: String,
     /// How many folders af-mcp was allowed (MF3).
     pub allowed_folders: u32,
+    /// How many applications are listening with Agents (MCP) on (DL3,
+    /// DL4): one is the one answering; several, none is.
+    pub applications: u32,
+    /// An application is listening, and af-mcp stays on its case file
+    /// until its review is saved (DL3), as every answer's `of` says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
 }
 
 /// `cases`: the SACM files in the allowed folders, by path.
@@ -467,6 +581,24 @@ pub struct Filed {
     pub unmarked: Vec<String>,
 }
 
+/// `propose`: the proposal filed, or, for a preview, none; and what it
+/// adds, changes and removes, as the diagram draws it (PP4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Proposed {
+    pub of: Of,
+    /// The proposal's id; absent for a preview.
+    pub proposal: Option<String>,
+    /// The nodes (by SACM id) and lines (by relationship id) it adds and
+    /// changes, and the nodes it removes.
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
+    pub removed: Vec<String>,
+    /// The SACM ids each command created, in order. To name a new element
+    /// in a later command, copy a command's list here into its `created`
+    /// and use the id: it then stands for what that command makes.
+    pub created: Vec<Vec<String>>,
+}
+
 /// What `Core::answer` answered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
@@ -478,6 +610,7 @@ pub enum Answer {
     Guidelines(Guidelines),
     Packet(Packet),
     Filed(Filed),
+    Proposed(Proposed),
 }
 
 impl Answer {
@@ -492,6 +625,7 @@ impl Answer {
             Answer::Guidelines(answer) => serde_json::to_value(answer),
             Answer::Packet(answer) => serde_json::to_value(answer),
             Answer::Filed(answer) => serde_json::to_value(answer),
+            Answer::Proposed(answer) => serde_json::to_value(answer),
         };
         value.unwrap_or(Value::Null)
     }
@@ -619,9 +753,9 @@ pub const TOOLS: &[Tool] = &[
     tool!(
         "propose",
         false,
-        Nothing,
-        Filed,
-        "Proposes changes to the case. Needs the Assurance Forge application open: refused on a file."
+        ProposeRequest,
+        Proposed,
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Needs the application open: refused on a file."
     ),
 ];
 
@@ -720,7 +854,8 @@ pub enum Call {
     Cases,
     OpenCase(OpenCase),
     SaveReview,
-    Propose,
+    /// Answered by the core over the link (step 2); refused on a file.
+    Propose(ProposeRequest),
     Ask(Request),
 }
 
@@ -742,7 +877,7 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "cases" => read::<Nothing>(given).map(|_| Call::Cases)?,
         "open_case" => Call::OpenCase(read(given)?),
         "save_review" => read::<Nothing>(given).map(|_| Call::SaveReview)?,
-        "propose" => read::<Nothing>(given).map(|_| Call::Propose)?,
+        "propose" => Call::Propose(read(given)?),
         "case_overview" => read::<Nothing>(given).map(|_| Call::Ask(Request::CaseOverview))?,
         "element" => Call::Ask(Request::Element(read(given)?)),
         "argument_tree" => Call::Ask(Request::ArgumentTree(read(given)?)),

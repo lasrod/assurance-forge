@@ -34,6 +34,13 @@ pub const PROPOSAL_OPEN: &str = "AF-REVIEW-016";
 pub const PROPOSAL_EMPTY: &str = "AF-REVIEW-017";
 /// Findings are not filed or changed while a proposal is open.
 pub const PROPOSING: &str = "AF-REVIEW-018";
+/// A command of a proposal filed whole was refused: its place from 1, and
+/// the rules' code if they gave one (DL9).
+pub const COMMAND_REFUSED: &str = "AF-REVIEW-028";
+/// A command of a proposal filed whole names an element neither in the
+/// case nor given by an earlier command's `created`: its place from 1, and
+/// the id (DL9).
+pub const ELEMENT_UNKNOWN: &str = "AF-REVIEW-029";
 
 /// Whether a proposal is open, accepted or rejected (PP1).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -180,6 +187,137 @@ impl Review {
         self.opened_steps = Vec::new();
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
+    }
+
+    /// What the commands `steps` leave of `case`, run on a copy of it in the
+    /// view made for `language` (DL9): a session holding them, and the ids
+    /// each command created, in order.
+    ///
+    /// A command names an element of the case, or one an earlier command
+    /// of the group gave in its `created`: each id given there stands for
+    /// the one made in its place, as a proposal made again is (PP7). An agent
+    /// previews a group, copies each command's `created` from the answer,
+    /// and names the new elements by them; a command put in front then
+    /// shifts nothing. An id neither in the case nor given so is refused,
+    /// never guessed at.
+    ///
+    /// # Errors
+    ///
+    /// [`ELEMENT_UNKNOWN`] for a command naming an element neither in the
+    /// case nor given by an earlier command; [`COMMAND_REFUSED`] for the
+    /// first command refused, or that created fewer or more elements than
+    /// its `created` gives while a later one names one of them;
+    /// [`PROPOSAL_EMPTY`] when they change nothing.
+    pub fn made(
+        case: &Document,
+        steps: &[Step],
+        language: &str,
+    ) -> Result<(Session, Vec<Vec<String>>), Refusal> {
+        let refused = |index: usize, error: Option<RunError>| {
+            let mut arguments = vec![(index + 1).to_string()];
+            if let Some(RunError::Refused(code)) = error {
+                arguments.push(code.to_owned());
+            }
+            Refusal::new(COMMAND_REFUSED, arguments)
+        };
+        let mut session = Session::unbounded(case.clone(), 0);
+        let mut ids = std::collections::HashMap::new();
+        let mut given: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        let mut created = Vec::with_capacity(steps.len());
+        for (index, step) in steps.iter().enumerate() {
+            if !step.command.runnable() {
+                return Err(refused(index, None));
+            }
+            if let Some(unknown) = step
+                .command
+                .ids()
+                .into_iter()
+                .find(|id| case.get(id.as_str()).is_none() && !given.contains(id.as_str()))
+            {
+                return Err(Refusal::new(
+                    ELEMENT_UNKNOWN,
+                    vec![(index + 1).to_string(), unknown],
+                ));
+            }
+            let command = step.command.with_ids(&ids);
+            let made = session
+                .run(&command, language)
+                .map_err(|error| refused(index, Some(error)))?
+                .map(|record| record.created)
+                .unwrap_or_default();
+            given.extend(step.created.iter().map(String::as_str));
+            if !step.created.is_empty() {
+                if made.len() != step.created.len() {
+                    let named = steps[index + 1..]
+                        .iter()
+                        .any(|later| step.created.iter().any(|id| later.command.names(id)));
+                    if named {
+                        return Err(refused(index, None));
+                    }
+                } else {
+                    for (was, is) in step.created.iter().zip(&made) {
+                        if was != is {
+                            ids.insert(was.clone(), is.clone());
+                        }
+                    }
+                }
+            }
+            created.push(made);
+        }
+        if session.document() == case {
+            return Err(Refusal::new(PROPOSAL_EMPTY, Vec::new()));
+        }
+        Ok((session, created))
+    }
+
+    /// Files a proposal whole against `case`, from `made`, the session
+    /// [`Review::made`] gave for its commands on `case` (DL9): answering the
+    /// finding `answers` if given, by `by` and stamped with `client`, the MCP
+    /// client that filed it (MF8). It is not opened: the user opens, accepts
+    /// or rejects it. While a proposal is open nothing is filed (PP8).
+    ///
+    /// # Errors
+    ///
+    /// [`PROPOSAL_OPEN`] while one is open; [`FINDING_UNKNOWN`] for a finding
+    /// the review has not.
+    pub fn propose(
+        &mut self,
+        case: &Document,
+        made: &Session,
+        answers: Option<&str>,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Proposal, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        self.answerable(answers)?;
+        self.last_proposal = self.last_proposal.saturating_add(1);
+        self.proposals.push(Proposal {
+            id: format!("P{}", self.last_proposal),
+            answers: answers.map(str::to_owned),
+            steps: made.steps(),
+            by: text(by),
+            made_at: at,
+            edited_at: None,
+            status: ProposalStatus::Open,
+            client: text(client),
+            current: false,
+            against: Some(case.clone()),
+        });
+        self.revision += 1;
+        Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
+    }
+
+    /// Refused with [`FINDING_UNKNOWN`] when `answers` names a finding the
+    /// review has not: what a proposal answers is checked before it is
+    /// previewed or filed.
+    pub fn answerable(&self, answers: Option<&str>) -> Result<(), Refusal> {
+        match answers {
+            Some(answers) if self.finding(answers).is_none() => {
+                Err(Refusal::new(FINDING_UNKNOWN, vec![answers.to_owned()]))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Opens proposal `id`: a session over a copy of `case` with its

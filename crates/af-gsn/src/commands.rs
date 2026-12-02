@@ -305,7 +305,17 @@ pub use af_terms::text::DEFAULT_LANGUAGE;
 use af_terms::text::first_written;
 
 /// A text of a node that can be changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
 pub enum TextField {
     /// The GSN identifier (T1).
     Identifier,

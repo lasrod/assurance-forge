@@ -50,6 +50,8 @@ use tauri_plugin_dialog::DialogExt;
 
 use recent::{RecentFile, RecentFiles};
 
+pub mod link;
+
 /// What the command line asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Args {

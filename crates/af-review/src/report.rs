@@ -561,55 +561,84 @@ fn has_pass(profile: &Profile, pass: Option<&str>) -> bool {
     }
 }
 
-/// One command of proposal `proposal`, at `index`, read back (RR2): by its
-/// name, with exactly the fields the command has, and the ids it created.
-fn step_in(proposal: &str, index: usize, mut command: Map<String, Value>) -> Result<Step, Refusal> {
+/// One command of proposal `proposal`, at `index`, read back (RR2), with
+/// each reason it is not refused as the report's code.
+fn step_in(proposal: &str, index: usize, command: Map<String, Value>) -> Result<Step, Refusal> {
     let at = (index + 1).to_string();
+    read_step(command).map_err(|error| match error {
+        StepError::Unknown(name) => {
+            Refusal::new(COMMAND_UNKNOWN, vec![proposal.to_owned(), at, name])
+        }
+        StepError::Malformed => Refusal::new(MALFORMED, vec![format!("{proposal} {at}")]),
+        StepError::Missing(field) => {
+            Refusal::new(MALFORMED, vec![format!("{proposal} {at} {field}")])
+        }
+        StepError::Extra(field) => {
+            Refusal::new(FIELD_UNKNOWN, vec![field, format!("{proposal} {at}")])
+        }
+    })
+}
+
+/// Why a command written out was not read ([`read_step`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StepError {
+    /// No command of this name a proposal holds (Undo, Redo, Restore and
+    /// Accept are none: PP1); the name is given.
+    Unknown(String),
+    /// Not an object of a command, or a field of the wrong type.
+    Malformed,
+    /// A field the command has is not given.
+    Missing(String),
+    /// A field the command does not have.
+    Extra(String),
+}
+
+/// One command written out as a report keeps it (RR2), and as an agent
+/// proposes it (DL9): by its name in `command`, with exactly the fields the
+/// command has, and `created`, the ids it created. A field the command does
+/// not have is not read past, and one it has is not left out: a move with
+/// no `to` is not a move to the top level.
+///
+/// # Errors
+///
+/// A [`StepError`] saying what is wrong.
+pub fn read_step(mut command: Map<String, Value>) -> Result<Step, StepError> {
     let name = command
         .get("command")
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let unknown = || {
-        Refusal::new(
-            COMMAND_UNKNOWN,
-            vec![proposal.to_owned(), at.clone(), name.clone()],
-        )
-    };
-    let malformed = || Refusal::new(MALFORMED, vec![format!("{proposal} {at}")]);
     let created: Vec<String> = match command.remove("created") {
-        Some(created) => serde_json::from_value(created).map_err(|_| malformed())?,
-        None => return Err(malformed()),
+        Some(created) => serde_json::from_value(created).map_err(|_| StepError::Malformed)?,
+        None => return Err(StepError::Missing("created".to_owned())),
     };
     let fields = Value::Object(command.clone());
     let read = Command::deserialize(&fields).map_err(|error| {
-        if error.to_string().starts_with("unknown variant") {
-            unknown()
+        let said = error.to_string();
+        if said.starts_with("unknown variant") {
+            StepError::Unknown(name.clone())
+        } else if let Some(field) = said
+            .strip_prefix("missing field `")
+            .and_then(|rest| rest.split('`').next())
+        {
+            StepError::Missing(field.to_owned())
         } else {
-            malformed()
+            StepError::Malformed
         }
     })?;
     // Undo, Redo, Restore and Accept are not a proposal's (PP1).
     if !read.runnable() {
-        return Err(unknown());
+        return Err(StepError::Unknown(name));
     }
-    // A field the command does not have is not read past, and one it has
-    // is not left out: a move with no `to` is not a move to the top level.
-    let again = serde_json::to_value(&read).map_err(|_| malformed())?;
+    let again = serde_json::to_value(&read).map_err(|_| StepError::Malformed)?;
     if let Some(field) = again
         .as_object()
         .and_then(|again| again.keys().find(|key| !command.contains_key(key.as_str())))
     {
-        return Err(Refusal::new(
-            MALFORMED,
-            vec![format!("{proposal} {at} {field}")],
-        ));
+        return Err(StepError::Missing(field.clone()));
     }
     if let Some(field) = command.keys().find(|key| again.get(key.as_str()).is_none()) {
-        return Err(Refusal::new(
-            FIELD_UNKNOWN,
-            vec![field.clone(), format!("{proposal} {at}")],
-        ));
+        return Err(StepError::Extra(field.clone()));
     }
     Ok(Step {
         command: read,

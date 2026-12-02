@@ -1,5 +1,5 @@
 //! af-mcp: the MCP server the user's own agent launches (milestone 5, step
-//! 1; `docs/roadmap/milestone-5-on-a-file.md`, MF1 to MF13).
+//! 1; "Agents over MCP on a file" in `ARCHITECTURE.md`, MF1 to MF16).
 //!
 //! [`Server`] is what af-mcp does, with no protocol: the folders it was
 //! allowed (MF3), the case open on a file and the report beside it (MF4,
@@ -83,10 +83,14 @@ struct OnFile {
     seen: Option<Vec<u8>>,
 }
 
-/// What af-mcp does on a file, with no protocol.
+/// What af-mcp does, with no protocol: on a file, or over the link to the
+/// open application (DL3).
 pub struct Server {
     /// The allowed folders, resolved.
     allowed: Vec<PathBuf>,
+    /// The folder of the applications' instance records; `None` for no
+    /// link, on a file only.
+    instances: Option<PathBuf>,
     /// This process, as `state` names it: a restart is another answerer.
     instance: String,
     openings: u32,
@@ -106,11 +110,20 @@ impl Server {
             .collect();
         Self {
             allowed,
+            instances: None,
             instance: instance.to_owned(),
             openings: 0,
             core: Core::without_fonts(Style::default(), "en"),
             open: None,
         }
+    }
+
+    /// The server looking for the application in `dir`, the folder of
+    /// instance records, at each call (DL3).
+    #[must_use]
+    pub fn with_instances(mut self, dir: Option<PathBuf>) -> Self {
+        self.instances = dir;
+        self
     }
 
     /// How many allowed folders were found.
@@ -138,6 +151,9 @@ impl Server {
         Ok(answer)
     }
 
+    /// Answers a call, read strictly first (MF9), by the application
+    /// found at this call, or on a file (DL3). A review of a file not saved
+    /// keeps af-mcp on the file, each answer saying an application waits.
     fn answer(
         &mut self,
         name: &str,
@@ -145,18 +161,113 @@ impl Server {
         client: Option<&str>,
         at: f64,
     ) -> Result<Value, Refusal> {
-        match af_agent::call(name, arguments)? {
-            Call::Status => to_value(&self.status()),
+        let call = af_agent::call(name, arguments)?;
+        let holding = self.open.is_some() && self.core.history().review_modified;
+        let found = self
+            .instances
+            .as_deref()
+            .map_or(af_link::Found::None, af_link::find);
+        let applications = match &found {
+            af_link::Found::None => 0,
+            af_link::Found::One(_) => 1,
+            af_link::Found::Several(count) => *count,
+        };
+        if !holding {
+            match found {
+                af_link::Found::One(link) => {
+                    return self.over_link(link, name, arguments, call, client, at);
+                }
+                af_link::Found::Several(count) => {
+                    return match call {
+                        Call::Status => to_value(&self.status(count)),
+                        _ => Err(Refusal::new(codes::SEVERAL, vec![count.to_string()])),
+                    };
+                }
+                af_link::Found::None => {}
+            }
+        }
+        let waiting = holding && applications > 0;
+        let mut answer = self.on_file(call, client, at, applications)?;
+        if waiting {
+            if let Some(of) = answer.get_mut("of").and_then(Value::as_object_mut) {
+                of.insert("waiting".to_owned(), Value::Bool(true));
+            } else if let Some(status) = answer.as_object_mut()
+                && status.contains_key("applications")
+            {
+                status.insert("waiting".to_owned(), Value::Bool(true));
+            }
+        }
+        Ok(answer)
+    }
+
+    /// A call answered by the application at the other end of `link`
+    /// (DL2, DL11). A read the link closed during is tried once more after
+    /// finding the application again; a change is never sent twice
+    /// (AF-MCP-014). An application gone by then leaves the file mode.
+    fn over_link(
+        &mut self,
+        mut link: af_link::Link,
+        name: &str,
+        arguments: Option<&Value>,
+        call: Call,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
+        if matches!(call, Call::Cases | Call::OpenCase(_) | Call::SaveReview) {
+            return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
+        }
+        // af-mcp's own status: its folders, and the one application. The
+        // case is the application's to name once it grants (DL6).
+        if matches!(call, Call::Status) {
+            let mut status = self.status(1);
+            status.mode = af_agent::modes::APPLICATION.to_owned();
+            status.case = None;
+            return to_value(&status);
+        }
+        let message = af_link::Call {
+            tool: name.to_owned(),
+            arguments: arguments.cloned(),
+            client: client.map(str::to_owned),
+            at,
+        };
+        let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
+        match link.call(&message) {
+            Ok(reply) => replied(reply),
+            Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
+            Err(_) => match self.instances.as_deref().map(af_link::find) {
+                Some(af_link::Found::One(mut again)) => again
+                    .call(&message)
+                    .map_err(|_| Refusal::new(codes::LINK_CLOSED, Vec::new()))
+                    .and_then(replied),
+                Some(af_link::Found::Several(count)) => {
+                    Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
+                }
+                _ => self.on_file(call, client, at, 0),
+            },
+        }
+    }
+
+    /// A call answered on a file (step 1).
+    fn on_file(
+        &mut self,
+        call: Call,
+        client: Option<&str>,
+        at: f64,
+        applications: usize,
+    ) -> Result<Value, Refusal> {
+        match call {
+            Call::Status => to_value(&self.status(applications)),
             Call::Cases => to_value(&self.cases()?),
             Call::OpenCase(open) => to_value(&self.open_case(&open, client, at)?),
             Call::SaveReview => to_value(&self.save_review(client, at)?),
-            Call::Propose => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
+            Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
             Call::Ask(request) => {
                 let context = AgentContext {
                     answerer: self.open.as_ref().map_or("", |open| &open.answerer),
                     case: self.open.as_ref().map_or("", |open| &open.name),
                     client,
                     at,
+                    mode: af_agent::modes::FILE,
                 };
                 self.core
                     .answer(request, context)
@@ -165,15 +276,22 @@ impl Server {
         }
     }
 
-    fn status(&self) -> Status {
+    fn status(&self, applications: usize) -> Status {
         Status {
-            mode: if self.open.is_some() { "file" } else { "none" }.to_owned(),
+            mode: if self.open.is_some() {
+                af_agent::modes::FILE
+            } else {
+                "none"
+            }
+            .to_owned(),
             case: self.open.as_ref().map(|open| open.name.clone()),
             sccg_version: af_sccg::built_in()
                 .map(|catalogue| catalogue.sccg_version.clone())
                 .unwrap_or_default(),
             server_version: env!("CARGO_PKG_VERSION").to_owned(),
             allowed_folders: u32::try_from(self.allowed.len()).unwrap_or(u32::MAX),
+            applications: u32::try_from(applications).unwrap_or(u32::MAX),
+            waiting: false,
         }
     }
 
@@ -405,6 +523,7 @@ impl Server {
             case: &open.name,
             client,
             at,
+            mode: af_agent::modes::FILE,
         };
         match self.core.answer(Request::CaseOverview, context)? {
             af_agent::Answer::Overview(overview) => Ok(overview.of),
@@ -472,6 +591,14 @@ fn object(schema: &af_agent::Schema) -> serde_json::Map<String, Value> {
     match serde_json::to_value(schema) {
         Ok(Value::Object(object)) => object,
         _ => serde_json::Map::new(),
+    }
+}
+
+/// The application's reply as the tool's answer or refusal.
+fn replied(reply: af_link::Reply) -> Result<Value, Refusal> {
+    match reply {
+        af_link::Reply::Answer { answer } => Ok(answer),
+        af_link::Reply::Refused { code, arguments } => Err(Refusal::new(&code, arguments)),
     }
 }
 

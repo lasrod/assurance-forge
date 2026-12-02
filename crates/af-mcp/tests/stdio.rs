@@ -1,5 +1,5 @@
-//! A scripted MCP client drives af-mcp over stdio (milestone 5, step 1,
-//! G2): on both protocol revisions, the tool list and its schemas, the
+//! A scripted MCP client drives af-mcp over stdio (milestone 5, step 1;
+//! MF1 to MF16): on both protocol revisions, the tool list and its schemas, the
 //! allowed folders and the ways out of them refused, a case opened, a
 //! finding filed and saved as the report beside it, which the core reads
 //! back, a changed report not written over, and the resources and prompts.
@@ -24,10 +24,19 @@ struct Client {
 
 impl Client {
     fn start(folders: &[&Path], revision: &'static str) -> Self {
+        Self::start_in(folders, revision, None)
+    }
+
+    /// af-mcp looking for applications in `instances`; with none, in a
+    /// folder that is not there, so an application running here is not
+    /// found by the tests.
+    fn start_in(folders: &[&Path], revision: &'static str, instances: Option<&Path>) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_af-mcp"));
         for folder in folders {
             command.arg("--allow").arg(folder);
         }
+        let nowhere = std::env::temp_dir().join("af-mcp-tests-no-applications");
+        command.env(af_link::INSTANCES_VARIABLE, instances.unwrap_or(&nowhere));
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -255,7 +264,21 @@ fn arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error() {
         client.refused("open_case", json!({})),
         ("AF-MCP-011".to_owned(), vec!["path".to_owned()])
     );
-    assert_eq!(client.refused("propose", json!({})).0, "AF-MCP-008");
+    // A proposal is read strictly, then refused on a file: it needs the
+    // application (MF7, DL9).
+    assert_eq!(
+        client.refused("propose", json!({})),
+        ("AF-MCP-011".to_owned(), vec!["commands".to_owned()])
+    );
+    assert_eq!(
+        client
+            .refused(
+                "propose",
+                json!({ "commands": [{ "command": "remove", "element": "G2" }], "state": "x" })
+            )
+            .0,
+        "AF-MCP-008"
+    );
     let unknown = client.send(
         "tools/call",
         json!({ "name": "delete_case", "arguments": {} }),
@@ -628,5 +651,309 @@ fn a_libsacm_problem_says_its_templates_words() {
         said.contains("In libSACM's words: {class} {id:?} has {count}"),
         "{said}"
     );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+// ===== The link to the open application (milestone 5, step 2, DL1 to DL4, DL11) =====
+
+/// How an application in the tests answers: as the desktop does
+/// (`Desktop::link_reply`), on a core with a sample open, counting calls,
+/// and failing on purpose where a test asks it to.
+struct Application {
+    server: af_link::Server,
+    calls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+/// What an application does with a call the test says to fail: closes the
+/// connection, as a crash would, unanswered.
+#[derive(Clone)]
+enum Fail {
+    Never,
+    /// Every `file_finding`.
+    Filing,
+    /// The first `review`, then never again.
+    FirstReview,
+    /// The first `review`, after writing this record of another
+    /// application in that folder: the retry finds two.
+    FirstReviewWithAnother(PathBuf, af_link::Record),
+}
+
+fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
+    use af_agent::{Call, Refusal, Request, Status, codes, modes};
+    use std::sync::{Arc, Mutex};
+    let path = format!(
+        "{}/../../testdata/sacm/{sample}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
+    assert!(matches!(
+        core.open(&bytes),
+        af_api::contract::OpenResult::Opened { .. }
+    ));
+    let core = Arc::new(Mutex::new(core));
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let failed_review = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (counted, case) = (Arc::clone(&calls), sample.to_owned());
+    let handler: af_link::Handler = Arc::new(move |instance: &str, call: af_link::Call| {
+        if let Ok(mut calls) = counted.lock() {
+            calls.push(call.tool.clone());
+        }
+        let fails = match &fail {
+            Fail::Never => false,
+            Fail::Filing => call.tool == "file_finding",
+            Fail::FirstReview => {
+                call.tool == "review"
+                    && !failed_review.swap(true, std::sync::atomic::Ordering::SeqCst)
+            }
+            Fail::FirstReviewWithAnother(dir, record) => {
+                let first = call.tool == "review"
+                    && !failed_review.swap(true, std::sync::atomic::Ordering::SeqCst);
+                if first {
+                    let _ = std::fs::write(
+                        dir.join("2.json"),
+                        serde_json::to_vec(record).unwrap_or_default(),
+                    );
+                }
+                first
+            }
+        };
+        // A panic ends the connection's thread: af-mcp reads no reply.
+        assert!(!fails, "failing on purpose");
+        let refused = |refusal: Refusal| af_link::Reply::Refused {
+            code: refusal.code,
+            arguments: refusal.arguments,
+        };
+        let context = af_api::AgentContext {
+            answerer: instance,
+            case: &case,
+            client: call.client.as_deref(),
+            at: call.at,
+            mode: modes::APPLICATION,
+        };
+        let mut core = core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let answered = match af_agent::call(&call.tool, call.arguments.as_ref()) {
+            Err(refusal) => Err(refusal),
+            Ok(Call::Status) => Ok(serde_json::to_value(Status {
+                mode: modes::APPLICATION.to_owned(),
+                case: None,
+                sccg_version: String::new(),
+                server_version: String::new(),
+                allowed_folders: 0,
+                applications: 1,
+                waiting: false,
+            })
+            .unwrap_or_default()),
+            Ok(Call::Cases | Call::OpenCase(_) | Call::SaveReview) => {
+                Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
+            }
+            Ok(Call::Propose(asked)) => core
+                .answer(Request::Propose(asked), context)
+                .map(|answer| answer.to_value()),
+            Ok(Call::Ask(request)) => core
+                .answer(request, context)
+                .map(|answer| answer.to_value()),
+        };
+        match answered {
+            Ok(answer) => af_link::Reply::Answer { answer },
+            Err(refusal) => refused(refusal),
+        }
+    });
+    let server = af_link::Server::start(instances, "0.0.0-test", handler)
+        .unwrap_or_else(|error| panic!("application: {error}"));
+    Application { server, calls }
+}
+
+impl Application {
+    fn calls(&self, tool: &str) -> usize {
+        self.calls
+            .lock()
+            .map(|calls| calls.iter().filter(|each| *each == tool).count())
+            .unwrap_or_default()
+    }
+}
+
+fn instances(test: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("af-mcp-link-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn with_the_application_open_the_agent_works_on_its_case() {
+    let dir = instances("open");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("open-with-application", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    // Found at the call: the application answers, and says so.
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["mode"], "application", "{status}");
+    assert_eq!(status["applications"], 1, "{status}");
+    // af-mcp's own folders, still: status is af-mcp's on the link too.
+    assert_eq!(status["allowed_folders"], 1, "{status}");
+    let overview = client.answered("case_overview", json!({}));
+    assert_eq!(overview["of"]["mode"], "application", "{overview}");
+    assert_eq!(overview["of"]["case"], "prechecks.sacm.xmi");
+    assert!(
+        overview["of"]["state"]
+            .as_str()
+            .is_some_and(|state| state.starts_with(&app.server.record().instance)),
+        "{overview}"
+    );
+    // The application decides what is open and when it is saved (DL11).
+    for (tool, arguments) in [
+        ("cases", json!({})),
+        ("open_case", json!({ "path": "prechecks.sacm.xmi" })),
+        ("save_review", json!({})),
+    ] {
+        assert_eq!(client.refused(tool, arguments).0, "AF-MCP-013", "{tool}");
+    }
+    // A proposal is the application's to take now: previewed there.
+    let state = overview["of"]["state"].clone();
+    let preview = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                           "text": "Brakes stop the car.", "language": "en" }],
+            "state": state, "preview": true
+        }),
+    );
+    assert_eq!(preview["changed"], json!(["G3"]), "{preview}");
+    // Strictly read, still, and refused with the application's meaning.
+    let (code, _) = client.refused("element", json!({ "id": "G3", "extra": 1 }));
+    assert_eq!(code, "AF-MCP-011");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_session_heals_as_the_application_comes_and_goes() {
+    let dir = instances("heals");
+    let folder = scratch("heals", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    // No application: the file mode of step 1.
+    assert_eq!(client.answered("status", json!({}))["mode"], "none");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    assert_eq!(client.answered("status", json!({}))["mode"], "application");
+    drop(app);
+    // Gone: back on the file, its record removed or never answering.
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["mode"], "none", "{status}");
+    assert_eq!(status["applications"], 0);
+    // And back again, a new instance: an answer of the old one is stale.
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    assert_eq!(client.answered("status", json!({}))["mode"], "application");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn several_applications_are_refused_and_counted() {
+    let dir = instances("several");
+    let first = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let other = instances("several-other");
+    let second = application(&other, "prechecks.sacm.xmi", Fail::Never);
+    // A second application's record, beside the first's.
+    std::fs::write(
+        dir.join("2.json"),
+        serde_json::to_vec(second.server.record()).unwrap_or_default(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["applications"], 2, "{status}");
+    assert_eq!(
+        client.refused("case_overview", json!({})),
+        ("AF-MCP-007".to_owned(), vec!["2".to_owned()])
+    );
+    drop((first, second));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&other);
+}
+
+#[test]
+fn a_read_is_tried_again_and_a_change_is_never_sent_twice() {
+    let dir = instances("replay");
+    // A change the link closes during: may or may not have been made, and
+    // not sent again (AF-MCP-014).
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Filing);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    let (code, _) = client.refused(
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": "Vague."
+        }),
+    );
+    assert_eq!(code, "AF-MCP-014");
+    assert_eq!(app.calls("file_finding"), 1, "a change is sent once");
+    drop(app);
+
+    // A read the link closes during: tried once more, and answered.
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::FirstReview);
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["of"]["mode"], "application", "{review}");
+    assert_eq!(app.calls("review"), 2);
+    drop(app);
+
+    // A read tried again that finds several applications by then: refused,
+    // never answered on a file instead (DL4).
+    let other = instances("replay-other");
+    let second = application(&other, "prechecks.sacm.xmi", Fail::Never);
+    let app = application(
+        &dir,
+        "prechecks.sacm.xmi",
+        Fail::FirstReviewWithAnother(dir.clone(), second.server.record().clone()),
+    );
+    assert_eq!(
+        client.refused("review", json!({})),
+        ("AF-MCP-007".to_owned(), vec!["2".to_owned()])
+    );
+    drop((app, second));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&other);
+}
+
+#[test]
+fn a_review_not_saved_on_a_file_keeps_af_mcp_there_until_it_is() {
+    let dir = instances("holding");
+    let folder = scratch("holding", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    client.answered(
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": "Vague."
+        }),
+    );
+    // The application appears: the finding not saved keeps af-mcp on the
+    // file, each answer saying the application waits (DL3).
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["of"]["mode"], "file", "{review}");
+    assert_eq!(review["of"]["waiting"], true, "{review}");
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["waiting"], true, "{status}");
+    assert_eq!(status["applications"], 1, "{status}");
+    assert_eq!(app.calls("review"), 0);
+    // Saved, the next call goes to the application.
+    client.answered("save_review", json!({}));
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["of"]["mode"], "application", "{review}");
+    assert!(review["of"].get("waiting").is_none(), "{review}");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&folder);
 }

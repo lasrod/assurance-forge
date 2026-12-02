@@ -1,5 +1,5 @@
 //! What each code an agent can meet means, in English (MF15; found trying
-//! af-mcp with Claude Code, G3).
+//! af-mcp with Claude Code).
 //!
 //! The core sends codes, and the interface words them for a person in the
 //! interface's language. An agent has no interface: a refusal of
@@ -37,6 +37,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The case has changed, or another case or opening of it is open, since the state given: read again (for a finding, review_packet) and use the new state.",
     ),
     (
+        "AF-MCP-007",
+        "Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.",
+    ),
+    (
         "AF-MCP-008",
         "Proposals need the Assurance Forge application open; on a case file they are refused.",
     ),
@@ -51,6 +55,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-012",
         "The cursor is of another answer, case or opening: ask again without a cursor.",
+    ),
+    (
+        "AF-MCP-013",
+        "The application decides which case is open and when the review is saved: over the link, cases, open_case and save_review are refused. The case is the one open in the application, and the user saves the review there.",
+    ),
+    (
+        "AF-MCP-014",
+        "The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.",
+    ),
+    (
+        "AF-MCP-015",
+        "The user has a proposal open in Assurance Forge, whose id is the argument: nothing is filed until they close it. Reading goes on.",
     ),
     (
         "AF-MCP-016",
@@ -142,6 +158,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-027",
         "The node's profile has no such pass, or it has passes and none was named: name one of the passes its packet lists.",
+    ),
+    (
+        "AF-REVIEW-028",
+        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second.",
+    ),
+    (
+        "AF-REVIEW-029",
+        "A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, copy the creating command's created from a preview.",
     ),
     (
         "AF-REVIEW-101",
