@@ -40,8 +40,9 @@ These describe the tool as a whole. So far the rebuild reads a case, draws it,
 edits it (assurance claim points, challenges and a node's second parent
 among the edits), saves it, and reviews it against the Safety Case Core
 Guidelines with findings, proposals, review packets and review reports, on
-the desktop and in the browser. Patterns and modules are not built yet, and
-agents over MCP come next. The
+the desktop and in the browser. Your own agent can review a case file over
+MCP (`af-mcp`), in the folders you allow it; its link to the open
+application comes next. Patterns and modules are not built yet. The
 [plan](docs/roadmap/rust-rebuild-phase-0.md) says which of the rest arrive in
 which release.
 
