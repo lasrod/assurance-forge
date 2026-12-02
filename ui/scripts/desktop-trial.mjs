@@ -8,7 +8,7 @@
 //
 // Windows, run locally, built as `desktop-agents.mjs` says, with Claude
 // Code installed and signed in: the session it starts is paid, capped at
-// $3 (G4's cost $0.61).
+// $3 (the trial in ARCHITECTURE.md cost $0.61).
 //
 //   node ui/scripts/desktop-trial.mjs <out-dir>
 
