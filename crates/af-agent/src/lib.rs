@@ -199,8 +199,8 @@ pub struct MarkRequest {
 
 /// One command of a proposal, written as a review report keeps it (RR2):
 /// `command`, its name, with exactly the fields the command has, and
-/// optionally `created`, the ids it creates as a preview gave them. Read
-/// strictly by the core.
+/// optionally `created`, the ids it creates as a preview gave them, by which
+/// a later command names a new element. Read strictly by the core.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProposedCommand(pub serde_json::Map<String, Value>);
@@ -245,7 +245,7 @@ impl JsonSchema for ProposedCommand {
                     serde_json::json!({
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "The ids this command creates, in order, as a preview of the same commands answered them. Leave it out unless a later command names one."
+                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here."
                     }),
                 );
                 variant["required"] = Value::Array(required);
@@ -560,9 +560,9 @@ pub struct Proposed {
     pub added: Vec<String>,
     pub changed: Vec<String>,
     pub removed: Vec<String>,
-    /// The SACM ids each command created, in order. The same commands on
-    /// the same case create the same ids, so a later command may name them:
-    /// preview a group that adds a node, then name the node in the next.
+    /// The SACM ids each command created, in order. To name a new element
+    /// in a later command, copy a command's list here into its `created`
+    /// and use the id: it then stands for what that command makes.
     pub created: Vec<Vec<String>>,
 }
 

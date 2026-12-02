@@ -614,8 +614,14 @@ pub fn read_step(mut command: Map<String, Value>) -> Result<Step, StepError> {
     };
     let fields = Value::Object(command.clone());
     let read = Command::deserialize(&fields).map_err(|error| {
-        if error.to_string().starts_with("unknown variant") {
+        let said = error.to_string();
+        if said.starts_with("unknown variant") {
             StepError::Unknown(name.clone())
+        } else if let Some(field) = said
+            .strip_prefix("missing field `")
+            .and_then(|rest| rest.split('`').next())
+        {
+            StepError::Missing(field.to_owned())
         } else {
             StepError::Malformed
         }

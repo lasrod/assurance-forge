@@ -54,7 +54,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-015",
-        "The user has a proposal open in Assurance Forge: nothing is filed until they close it. Reading goes on.",
+        "The user has a proposal open in Assurance Forge, whose id is the argument: nothing is filed until they close it. Reading goes on.",
     ),
     (
         "AF-MCP-016",
@@ -150,6 +150,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-028",
         "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second.",
+    ),
+    (
+        "AF-REVIEW-029",
+        "A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, copy the creating command's created from a preview.",
     ),
     (
         "AF-REVIEW-101",

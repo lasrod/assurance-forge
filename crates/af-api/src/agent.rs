@@ -185,18 +185,23 @@ impl Core {
             steps.push(step);
         }
         let language = self.language.clone();
-        let (added, changed, removed, created) = {
+        let (made, added, changed, removed, created) = {
             let open = self
                 .open
                 .as_ref()
                 .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+            // What a preview says is what filing would do: the finding it
+            // answers is checked first.
+            open.review
+                .answerable(asked.answers.as_deref())
+                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
             let (made, created) = af_review::Review::made(case, &steps, &language)
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let shown_view = crate::view::view(made.document(), &language);
             let (added, changed, removed) =
                 crate::proposal_changes(case, made.document(), &shown_view, &open.view);
-            (added, changed, removed, created)
+            (made, added, changed, removed, created)
         };
         let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
         if asked.preview == Some(true) {
@@ -215,12 +220,11 @@ impl Core {
             review
                 .propose(
                     case.document,
-                    &steps,
+                    &made,
                     answers.as_deref(),
                     reviewer.as_deref(),
                     context.client,
                     context.at,
-                    &language,
                 )
                 .map(|proposal| Some(proposal.id.clone()))
         });

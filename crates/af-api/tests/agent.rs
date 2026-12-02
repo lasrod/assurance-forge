@@ -757,7 +757,7 @@ fn a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays() {
 }
 
 #[test]
-fn a_node_added_in_a_proposal_is_named_by_the_id_a_preview_gave_it() {
+fn a_node_added_in_a_proposal_is_named_by_the_created_a_preview_gave() {
     let mut core = opened();
     let state = state(&mut core);
     let add =
@@ -767,28 +767,54 @@ fn a_node_added_in_a_proposal_is_named_by_the_id_a_preview_gave_it() {
     else {
         panic!("preview");
     };
-    let goal = preview.created[0][0].clone();
+    let made = preview.created[0].clone();
+    let goal = made[0].clone();
     // The goal and the line to it, as the diagram draws them (PP4).
     assert_eq!(preview.added.len(), 2, "{preview:?}");
     assert!(preview.added.contains(&goal), "{preview:?}");
-    // The same add makes the same goal: the next command names it.
-    let commands = serde_json::json!([
+
+    // Named without being given in `created`, a new element is refused,
+    // never guessed at.
+    let unnamed = serde_json::json!([
         add,
+        { "command": "setText", "element": goal, "field": "Statement",
+          "text": "The brake fails safe.", "language": "en" }
+    ]);
+    let Err(refusal) = propose(&mut core, unnamed, false, &state) else {
+        panic!("filed");
+    };
+    assert_eq!(refusal.code, "AF-REVIEW-029");
+    assert_eq!(refusal.arguments, vec!["2".to_owned(), goal.clone()]);
+
+    // Given in `created`, it stands for what that command makes, even with
+    // another add put in front, which takes the id the preview gave.
+    let mut given = add.clone();
+    given["created"] = serde_json::json!(made);
+    let commands = serde_json::json!([
+        { "command": "add", "parent": "G2", "kind": "Goal", "package": null },
+        given,
         { "command": "setText", "element": goal, "field": "Statement",
           "text": "The brake fails safe.", "language": "en" }
     ]);
     let Ok(Answer::Proposed(filed)) = propose(&mut core, commands, false, &state) else {
         panic!("filed");
     };
-    assert_eq!(filed.created[0][0], goal);
+    let first = filed.created[0][0].clone();
+    let second = filed.created[1][0].clone();
+    assert_eq!(first, goal, "the add in front took the previewed id");
     let id = filed.proposal.unwrap_or_default();
-    // Accepted by the user, the new goal has its statement.
+    // Accepted by the user, the goal under G3 has the statement, and the one
+    // in front of it does not.
     assert!(matches!(
         core.accept_proposal(&id, None, None, AT),
         EditResult::Applied { .. }
     ));
     assert_eq!(
-        statement(&mut core, &goal).as_deref(),
+        statement(&mut core, &second).as_deref(),
+        Some("The brake fails safe.")
+    );
+    assert_ne!(
+        statement(&mut core, &first).as_deref(),
         Some("The brake fails safe.")
     );
 }
@@ -825,6 +851,16 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
         Err(refusal) => (refusal.code, refusal.arguments),
     };
     // Read strictly, as a report's commands are (RR2): each wrong field named.
+    // A field that is not optional, named as one that is.
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "connect", "element": "G3" }]),
+            true,
+            &state
+        )),
+        ("AF-MCP-011".to_owned(), vec!["commands.1.to".to_owned()])
+    );
     assert_eq!(
         code(propose(
             &mut core,
@@ -855,15 +891,32 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
             vec!["commands.1.command".to_owned(), "undo".to_owned()]
         )
     );
-    // A command the rules refuse: its place, and nothing filed.
+    // An element the case has not: refused before anything runs.
+    assert_eq!(
+        code(propose(
+            &mut core,
+            serde_json::json!([{ "command": "remove", "element": "nothing" }]),
+            false,
+            &state,
+        )),
+        (
+            "AF-REVIEW-029".to_owned(),
+            vec!["1".to_owned(), "nothing".to_owned()]
+        )
+    );
+    // A command the rules refuse: its place and their code, nothing filed.
     let (refused, arguments) = code(propose(
         &mut core,
-        serde_json::json!([{ "command": "remove", "element": "nothing" }]),
+        serde_json::json!([{ "command": "move", "element": "G3", "to": "G3" }]),
         false,
         &state,
     ));
     assert_eq!(refused, "AF-REVIEW-028");
     assert_eq!(arguments[0], "1");
+    assert!(
+        arguments.get(1).is_some_and(|code| code.starts_with("AF-")),
+        "{arguments:?}"
+    );
     // A placeholder named by a later command, but not created: refused.
     let (refused, arguments) = code(propose(
         &mut core,
@@ -915,7 +968,16 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
         reviewer: None,
     };
     assert_eq!(
-        refusal(&mut core, Request::Propose(asked)).code,
+        refusal(&mut core, Request::Propose(asked.clone())).code,
+        "AF-REVIEW-009"
+    );
+    // So is a preview: it says what filing would.
+    let preview = af_agent::ProposeRequest {
+        preview: Some(true),
+        ..asked
+    };
+    assert_eq!(
+        refusal(&mut core, Request::Propose(preview)).code,
         "AF-REVIEW-009"
     );
     assert!(
