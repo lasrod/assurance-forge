@@ -78,6 +78,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
+    # A hung test fails in half an hour, not in six.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
@@ -119,6 +121,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # A hung test fails in half an hour, not in six.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
