@@ -15,14 +15,31 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /** The name the glossary shown gives a term or category, or null. */
 export type TermName = (id: string) => string | null;
 
+/** How a change names a node, in words. */
+type NodeWords = (element: ProblemElement | undefined) => string;
+
+/** A node by its identifier as the view draws it, or as what the proposal added, or as lost. */
+function plainNode(t: T, added: ReadonlySet<string>, named: ReadonlyMap<string, string> = new Map()): NodeWords {
+  return (element) => {
+    if (element?.identifier) return element.identifier;
+    if (element && added.has(element.id)) {
+      const identifier = named.get(element.id);
+      return identifier ? t('proposalNodeAddedNamed', { identifier }) : t('proposalNodeAdded');
+    }
+    return t('proposalNodeNotInCase');
+  };
+}
+
 /**
  * A change of a proposal in words; `added` holds what the proposal's earlier
  * changes created.
  */
 export function changeWords(change: ProposalChange, t: T, termName: TermName, added: ReadonlySet<string> = new Set()): string {
+  return wordsWith(change, t, termName, plainNode(t, added));
+}
+
+function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords): string {
   const [a, b, c, d] = change.elements;
-  const node = (element: ProblemElement | undefined) =>
-    element?.identifier ?? (element && added.has(element.id) ? t('proposalNodeAdded') : t('proposalNodeNotInCase'));
   const kind = change.kind ? kindName(change.kind, t) : '';
   const term = (element: ProblemElement | undefined) => (element ? termName(element.id) : null);
   // A term or category the glossary does not have is said without a name.
@@ -89,6 +106,72 @@ export function changeWords(change: ProposalChange, t: T, termName: TermName, ad
     default:
       return t('proposalChangeOther');
   }
+}
+
+/** A piece of a change in words: text, or a node the case draws, which the detail makes a link. */
+export type WordPart = string | { node: string; label: string };
+
+/** A line of a proposal's detail: the change in words, and the words it writes, quoted. */
+export interface ProposalLine {
+  parts: WordPart[];
+  quotes: string[];
+}
+
+/** Stands for a node in a sentence until it is cut into parts: no translation holds it. */
+const MARK = String.fromCharCode(1);
+
+/**
+ * A proposal's changes as its detail shows them (PP10 as amended): a node it
+ * adds and the texts it then sets on it are one line ("Adds a new goal under
+ * G2", quoting what it says); every other change is a line of its own,
+ * quoting the words it writes; each node the case draws is a link.
+ */
+export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
+  const created = new Set(proposal.changes.flatMap((change) => change.created));
+  // The texts set on each node the proposal adds, the last of each kind.
+  const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
+  for (const change of proposal.changes) {
+    const [target] = change.elements;
+    if (change.command === 'setText' && change.field && target && created.has(target.id) && change.text !== null) {
+      setOn.set(target.id, { ...setOn.get(target.id), [change.field]: change.text });
+    }
+  }
+  const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier ? [[id, texts.identifier] as const] : [])));
+  const added = new Set<string>();
+  const lines: ProposalLine[] = [];
+  for (const change of proposal.changes) {
+    const [target] = change.elements;
+    const folded = change.command === 'setText' && target !== undefined && created.has(target.id) && setOn.has(target.id);
+    if (!folded) {
+      const links: Array<{ node: string; label: string }> = [];
+      const node: NodeWords = (element) => {
+        if (element?.identifier) {
+          links.push({ node: element.id, label: element.identifier });
+          return `${MARK}${links.length - 1}${MARK}`;
+        }
+        return plainNode(t, added, named)(element);
+      };
+      let words = wordsWith(change, t, termName, node);
+      let quotes = change.text !== null && change.text !== undefined ? [change.text] : [];
+      const made = change.command === 'add' || change.command === 'challenge' ? change.created[0] : undefined;
+      const texts = made ? setOn.get(made) : undefined;
+      if (made && texts) {
+        if (texts.identifier) words = `${words} (${texts.identifier})`;
+        quotes = [texts.name, texts.statement].filter((text): text is string => typeof text === 'string' && text !== '');
+      }
+      lines.push({ parts: cut(words, links), quotes });
+    }
+    change.created.forEach((id) => added.add(id));
+  }
+  return lines;
+}
+
+/** `words` cut at its marks into text and the links they stand for. */
+function cut(words: string, links: ReadonlyArray<{ node: string; label: string }>): WordPart[] {
+  return words
+    .split(MARK)
+    .map((piece, index) => (index % 2 === 1 ? (links[Number(piece)] ?? piece) : piece))
+    .filter((piece) => piece !== '');
 }
 
 /** Every change of a proposal in words, in order, each knowing what the ones before it created. */

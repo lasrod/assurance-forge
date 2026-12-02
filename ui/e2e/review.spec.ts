@@ -41,11 +41,22 @@ async function reviewTab(page: Page) {
   await expect(panel(page)).toBeVisible();
 }
 
+/** Turns an option of the Review tab's View menu on or off. */
+async function viewOption(page: Page, name: RegExp) {
+  await page.getByTestId('review-view').click();
+  await page.getByRole('menuitemcheckbox', { name }).click();
+  if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
 test('the tab lists the findings by node, under the reviewer’s name, and choosing one selects its node', async ({ page }) => {
   await opened(page);
   await reviewTab(page);
-  await expect(panel(page)).toContainText('No findings yet.');
+  await expect(panel(page)).toContainText('Nothing to review yet.');
+  await page.getByTestId('review-reviewer-shown').click();
   await page.getByTestId('review-reviewer').fill('Ana');
+  await page.getByTestId('review-reviewer').press('Enter');
+  await expect(page.getByTestId('review-reviewer-shown')).toHaveText('Reviewing as: Ana');
   await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.\nAnd unbounded.');
   await select(page, /\bG2$/, 'G2');
@@ -61,7 +72,8 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await expect(page.getByTestId('review-finding-problem')).toHaveText('Vague.\nAnd unbounded.');
   await expect(detail(page)).toContainText('Filed by Ana');
   // By guideline: CL.1 first.
-  await panel(page).getByRole('radio', { name: 'By guideline' }).click();
+  await page.getByTestId('review-view').click();
+  await page.getByRole('menuitemradio', { name: 'By guideline' }).click();
   await expect(rows(page).first()).toContainText('F1');
   // The name is kept for the next visit; the findings come back from the
   // recovery copy, offered first.
@@ -70,7 +82,7 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await page.getByTestId('recovery-restore').click();
   await reviewTab(page);
-  await expect(page.getByTestId('review-reviewer')).toHaveValue('Ana');
+  await expect(page.getByTestId('review-reviewer-shown')).toHaveText('Reviewing as: Ana');
 });
 
 test('resolved with a note, hidden until asked for, and reopened; edited through the dialog', async ({ page }) => {
@@ -79,17 +91,19 @@ test('resolved with a note, hidden until asked for, and reopened; edited through
   await file(page, 'CL.1', 'Vague.');
   await reviewTab(page);
   await rows(page).first().click();
+  await page.getByTestId('review-resolve-start').click();
   await page.getByTestId('review-resolve-note').fill('Reworded with a measure.');
   await page.getByTestId('review-resolve').click();
   await expect(rows(page)).toHaveCount(0);
   await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 0 warnings/);
-  await page.getByTestId('review-show-resolved').click();
+  await viewOption(page, /^(Show done|完了も表示)/);
   await rows(page).first().click();
   await expect(page.getByTestId('review-finding-resolved')).toContainText('Reworded with a measure.');
   await page.getByTestId('review-reopen').click();
   await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
 
-  await page.getByTestId('review-edit').click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Edit…' }).click();
   await expect(page.getByRole('dialog')).toContainText('Edit F1 on Goal G3');
   await expect(page.getByTestId('finding-problem')).toHaveValue('Vague.');
   await page.getByTestId('finding-problem').fill('Vague: mitigated by how much?');
@@ -108,15 +122,16 @@ test('a finding whose node changed is stale until it still applies; one filed by
   await expect(page.getByTestId('element-finding-stale')).toBeVisible();
   await reviewTab(page);
   await rows(page).first().click();
-  await expect(rows(page).first()).toContainText('changed since filed');
+  await expect(rows(page).first()).toContainText('element changed since');
   await expect(page.getByTestId('review-finding-stale')).toContainText('Unintended braking is mitigated.');
   await page.getByTestId('review-confirm').click();
   await expect(page.getByTestId('review-finding-stale')).toHaveCount(0);
-  await expect(rows(page).first()).not.toContainText('changed since filed');
+  await expect(rows(page).first()).not.toContainText('element changed since');
 
-  await page.getByTestId('review-remove').click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
   await page.getByTestId('review-remove-confirm').click();
-  await expect(panel(page)).toContainText('No findings yet.');
+  await expect(panel(page)).toContainText('Nothing to review yet.');
 });
 
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
@@ -130,10 +145,11 @@ test('a finding whose node is gone counts apart, and says why it cannot be edite
   // Not counted in the tab, not listed until asked for.
   await expect(page.getByRole('tab', { name: 'Review', exact: true })).toBeVisible();
   await expect(rows(page)).toHaveCount(0);
-  await page.getByTestId('review-show-orphaned').click();
+  await viewOption(page, /^(Show done|完了も表示)/);
   await rows(page).first().click();
   await expect(page.getByTestId('review-finding-orphaned')).toBeVisible();
-  await page.getByTestId('review-edit').click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Edit…' }).click();
   await expect(detail(page).getByRole('alert')).toHaveText('Its node is gone, or has no review profile now: the finding can be resolved or removed.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   // Undo brings the node back, and the finding with it.

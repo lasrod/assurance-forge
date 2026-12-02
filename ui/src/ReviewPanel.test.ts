@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ReviewFinding } from './core/Core';
-import { filedKey, madeKey, ordered } from './ReviewPanel';
+import type { Review, ReviewFinding } from './core/Core';
+import { filedKey, madeKey } from './ReviewPanel';
+import { queue } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id,
@@ -30,13 +31,17 @@ describe('the Review tab’s order (FI9)', () => {
   ];
   const nodes = ['G1', 'G2', 'G3'];
 
-  it('orders by node in the argument’s order, then as filed; hides the resolved and the orphaned', () => {
-    expect(ordered(all, 'node', { resolved: false, orphaned: false }, nodes).map((each) => each.id)).toEqual(['F2', 'F1']);
-    expect(ordered(all, 'node', { resolved: true, orphaned: true }, nodes).map((each) => each.id)).toEqual(['F2', 'F1', 'F3', 'F4']);
+  const review = { revision: 1, sccgVersion: '0.11.0', findings: all, proposals: [], open: null, marks: [] } as Review;
+  const ids = (showDone: boolean, order: 'node' | 'guideline') =>
+    queue(review, { filter: 'findings', showDone, order, nodeOrder: nodes, only: null }).map((row) => (row.kind === 'finding' ? row.finding : null));
+
+  it('orders by element in the argument’s order, then as filed; what is done after, when shown', () => {
+    expect(ids(false, 'node').map((each) => each?.id)).toEqual(['F2', 'F1']);
+    expect(ids(true, 'node').map((each) => each?.id)).toEqual(['F2', 'F1', 'F3', 'F4']);
   });
 
-  it('orders by guideline, numbers as numbers', () => {
-    expect(ordered(all, 'guideline', { resolved: true, orphaned: true }, nodes).map((each) => each.guidelines[0])).toEqual(['AR.1', 'CL.1', 'CL.2', 'CL.10']);
+  it('orders by guideline, numbers as numbers, what waits first', () => {
+    expect(ids(true, 'guideline').map((each) => each?.guidelines[0])).toEqual(['CL.2', 'CL.10', 'AR.1', 'CL.1']);
   });
 });
 

@@ -62,7 +62,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
-import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
+import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { changeWords, proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
@@ -352,10 +352,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // review or a recovery copy restored starts with none: their ids are
   // another review's.
   const [agentNews, setAgentNews] = useState<AgentNews[]>([]);
-  useEffect(() => setAgentNews([]), [opened]);
+  // What an agent filed that the user has not chosen in the Review tab yet:
+  // its row is marked new there.
+  const [agentUnseen, setAgentUnseen] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    setAgentNews([]);
+    setAgentUnseen(new Set());
+  }, [opened]);
   useEffect(() => {
     // A recovery copy restored over the same diagram says findingsRestored.
-    if (state.kind === 'reviewOpened' || state.kind === 'restored' || state.kind === 'findingsRestored') setAgentNews([]);
+    if (state.kind !== 'reviewOpened' && state.kind !== 'restored' && state.kind !== 'findingsRestored') return;
+    setAgentNews([]);
+    setAgentUnseen(new Set());
   }, [state]);
   // What the user has dealt with otherwise goes for good: reopened later, it
   // is not news from the agent again.
@@ -374,6 +382,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
     doc.say({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
     setAgentNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
+    if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
+      const key = itemKey(what.kind, what.id);
+      setAgentUnseen((before) => new Set([...before, key]));
+    }
   };
   useEffect(() => {
     const link = core?.agents;
@@ -592,6 +604,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // changes is marked on the diagram of the revision it was read at (PP4).
   const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
   const proposing = useProposing(core, diagram);
+  // What the proposal previewed changes, of the revision drawn.
+  const proposingShown = proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null;
   const proposedMarks = useMemo<ProposedMarks | null>(() => {
     if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
     return { added: new Set(proposing.added), changed: new Set(proposing.changed) };
@@ -708,6 +722,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // is not opened on the diagram: while a proposal is open nothing can be
   // filed (PP8), and an agent still reviewing would be refused.
   const shownNews = waitingNews(agentNews, review);
+  // What the Review tab says in words: checks by their published names,
+  // guidelines with their titles, a node's statement as it is now.
+  const reviewWords = {
+    passName: (profile: string | null, pass: string | null) => passName(profile, pass),
+    guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
+    statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
+    termName,
+  };
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);
     setAgentNews([]);
@@ -1914,12 +1936,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {proposalOpen && (
                   <ProposalBanner
                     id={proposalOpen}
-                    proposing={proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null}
+                    client={review?.proposals.find((each) => each.id === proposalOpen)?.client ?? null}
+                    proposing={proposingShown}
+                    marked={
+                      proposingShown
+                        ? [...proposingShown.added, ...proposingShown.changed].filter((id) => diagram?.diagram.nodes.some((node) => node.id === id))
+                        : []
+                    }
                     language={language}
                     t={t}
                     onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
                     onReject={() => setDeciding({ id: proposalOpen, how: 'reject' })}
                     onClose={() => closeProposal(proposalOpen)}
+                    onShowChanges={() => openProposalDetail(proposalOpen)}
+                    onStep={showNode}
                   />
                 )}
                 {moving && !moving.dragged && (
@@ -2146,7 +2176,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       reviewer={reviewer}
                       onReviewer={setReviewer}
                       actions={reviewActions}
-                      termName={termName}
+                      words={reviewWords}
+                      unseen={agentUnseen}
+                      onSeen={(key) =>
+                        setAgentUnseen((before) => {
+                          const next = new Set(before);
+                          next.delete(key);
+                          return next;
+                        })
+                      }
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
                     />
@@ -2331,6 +2369,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             key={deciding.id}
             id={deciding.id}
             finding={answeredOpen(deciding.id)}
+            changes={review?.proposals.find((each) => each.id === deciding.id)?.changes.length ?? 0}
             open
             t={t}
             onAccept={(resolve) => acceptProposal(deciding.id, resolve)}

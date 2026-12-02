@@ -403,6 +403,19 @@ fn pp10_an_add_names_its_parent_alone_and_a_top_level_goal_nothing() {
 }
 
 #[test]
+fn rt5_a_change_carries_the_words_it_writes_and_an_add_none() {
+    let mut core = opened(&sample());
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.add(Some("G3"), ElementKind::Solution, core.revision()));
+    applied(&core.set_text("G3", TextField::Statement, PROPOSED));
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    let changes = &review.proposals[0].changes;
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    assert_eq!(changes[0].text, None, "an add writes no words");
+    assert_eq!(changes[1].text.as_deref(), Some(PROPOSED));
+}
+
+#[test]
 fn pp10_an_acps_description_is_named_as_the_case_draws_it() {
     let path = format!(
         "{}/../../testdata/sacm/acps.sacm.xmi",

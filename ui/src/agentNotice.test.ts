@@ -99,12 +99,13 @@ describe('noticeTarget', () => {
         { client: 'a', kind: 'proposal', id: 'P2', node: null },
         { client: 'a', kind: 'finding', id: 'F9', node: 'x' },
       ]),
-    ).toEqual({ kind: 'proposal', id: 'P2', select: true });
+    ).toEqual({ kind: 'proposal', id: 'P2', select: true, filter: 'agents' });
     expect(
       noticeTarget([
         { client: 'a', kind: 'finding', id: 'F1', node: 'x' },
         { client: 'a', kind: 'finding', id: 'F2', node: 'x' },
       ]),
-    ).toEqual({ kind: 'finding', id: 'F2', select: true });
+    ).toEqual({ kind: 'finding', id: 'F2', select: true, filter: 'agents' });
+    expect(noticeTarget([{ client: 'a', kind: 'finding', id: 'F1', node: 'x' }])).toEqual({ kind: 'finding', id: 'F1', select: true });
   });
 });

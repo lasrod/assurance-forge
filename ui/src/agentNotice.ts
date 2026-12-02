@@ -81,10 +81,12 @@ export function noticeText(news: readonly AgentNews[], t: T, names: NewsNames): 
 
 /**
  * Where View goes: the latest proposal, since it is what waits on the user's
- * decision, else the latest finding. Its node is selected.
+ * decision, else the latest finding. Its node is selected; several are shown
+ * under From agents, the rest beside it.
  */
 export function noticeTarget(news: readonly AgentNews[]): ReviewReveal | null {
   const proposal = [...news].reverse().find((each) => each.kind === 'proposal');
   const pick = proposal ?? news[news.length - 1];
-  return pick ? { kind: pick.kind, id: pick.id, select: true } : null;
+  if (!pick) return null;
+  return news.length > 1 ? { kind: pick.kind, id: pick.id, select: true, filter: 'agents' } : { kind: pick.kind, id: pick.id, select: true };
 }

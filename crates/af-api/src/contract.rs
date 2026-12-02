@@ -1821,6 +1821,10 @@ pub struct ProposalChange {
     pub kind: Option<ElementKind>,
     /// The text a `setText` sets.
     pub field: Option<TextField>,
+    /// The words it writes, for the change in words to quote: a node's or a
+    /// term's text set, a term or category's name, a location of evidence.
+    /// Null for a change that writes none.
+    pub text: Option<String>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the
     /// proposal open, draws one as a node. An add names its parent alone

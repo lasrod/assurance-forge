@@ -109,7 +109,7 @@ async function keptProposal(page: Page) {
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-propose').click();
-  await expect(page.getByTestId('proposal-banner')).toContainText('Proposal P1');
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
   await page.locator('canvas.af-canvas').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
@@ -192,7 +192,7 @@ test('a proposal shown from Element Properties leaves the selection where the us
   await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review \(/ })).filter({ visible: true }).first().click();
   await page.getByTestId('review-list').getByRole('option', { name: /^F1 / }).click();
   await page.getByTestId('review-propose').click();
-  await expect(page.getByTestId('proposal-banner')).toContainText('Proposal P1');
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G5');
   await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');

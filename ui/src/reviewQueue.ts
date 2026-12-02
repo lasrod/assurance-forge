@@ -1,0 +1,135 @@
+// The Review tab's one list (FI9, PP9 as amended): what waits on the user
+// first, a proposal that answers a finding under that finding, and what is
+// done behind Show done. Kind is a filter, not a place. A derived view of the
+// review: nothing here is kept.
+
+import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
+import { touching } from './proposalWords';
+
+/** Which items the list shows. */
+export type ReviewFilter = 'all' | 'proposals' | 'findings' | 'agents' | 'checked';
+
+/** How findings are ordered: by element in the argument's order, or by guideline. */
+export type ReviewOrder = 'node' | 'guideline';
+
+/** A row of the list: a finding or a proposal, at level 1, or 2 under the finding it answers. */
+export type QueueItem = { kind: 'finding'; finding: ReviewFinding; level: 1 } | { kind: 'proposal'; proposal: ReviewProposal; level: 1 | 2 };
+
+/** A finding waits on the user while open and its node is in the case. */
+export const findingWaits = (finding: ReviewFinding) => finding.status.status === 'open' && finding.state.state !== 'orphaned';
+
+/** A proposal waits on the user until accepted or rejected. */
+export const proposalWaits = (proposal: ReviewProposal) => proposal.status.status === 'open';
+
+export interface QueueOptions {
+  filter: ReviewFilter;
+  /** Resolved findings, those whose element is gone, and accepted or rejected proposals too. */
+  showDone: boolean;
+  order: ReviewOrder;
+  /** The nodes in the argument's order. */
+  nodeOrder: readonly string[];
+  /** Only what is on this node, or touches it; null for all. */
+  only: string | null;
+}
+
+/** The list's rows, in the order shown. The `checked` filter has none: it lists marks. */
+export function queue(review: Review | null, options: QueueOptions): QueueItem[] {
+  if (!review || options.filter === 'checked') return [];
+  const { filter, showDone, order, nodeOrder, only } = options;
+  const place = new Map(nodeOrder.map((id, index) => [id, index]));
+  const filed = new Map(review.findings.map((finding, index) => [finding.id, index]));
+  const onNode = only === null ? null : new Set(touching(review.proposals, review.findings, only).map((proposal) => proposal.id));
+  const findingShown = (finding: ReviewFinding) =>
+    (showDone || findingWaits(finding)) && (filter !== 'agents' || finding.client !== null) && (only === null || finding.node.id === only);
+  const proposalShown = (proposal: ReviewProposal) =>
+    (showDone || proposalWaits(proposal)) &&
+    (filter !== 'agents' || proposal.client !== null) &&
+    (onNode === null || onNode.has(proposal.id) || touchesDecided(proposal, only));
+  const key = (finding: ReviewFinding): [number | string, number] =>
+    order === 'node' ? [place.get(finding.node.id) ?? Number.MAX_SAFE_INTEGER, filed.get(finding.id) ?? 0] : [finding.guidelines[0] ?? '', filed.get(finding.id) ?? 0];
+  const sorted = (findings: ReviewFinding[]) =>
+    [...findings].sort((a, b) => {
+      const [x, i] = key(a);
+      const [y, j] = key(b);
+      if (x !== y) return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true });
+      return i - j;
+    });
+  const findings = filter === 'proposals' ? [] : sorted(review.findings.filter(findingShown));
+  const proposals = filter === 'findings' ? [] : review.proposals.filter(proposalShown);
+  // Flat when one kind is asked for; nested under its finding otherwise.
+  const nest = filter === 'all' || filter === 'agents';
+  const nestedUnder = new Set(nest ? findings.map((finding) => finding.id) : []);
+  const rows: QueueItem[] = [];
+  const loose = proposals.filter((proposal) => proposal.answers === null || !nestedUnder.has(proposal.answers));
+  const add = (finding: ReviewFinding) => {
+    rows.push({ kind: 'finding', finding, level: 1 });
+    if (!nest) return;
+    for (const proposal of proposals) if (proposal.answers === finding.id) rows.push({ kind: 'proposal', proposal, level: 2 });
+  };
+  // What waits first: proposals that answer no finding shown, then findings.
+  for (const proposal of loose.filter(proposalWaits)) rows.push({ kind: 'proposal', proposal, level: 1 });
+  for (const finding of findings.filter(findingWaits)) add(finding);
+  for (const finding of findings.filter((each) => !findingWaits(each))) add(finding);
+  for (const proposal of loose.filter((each) => !proposalWaits(each))) rows.push({ kind: 'proposal', proposal, level: 1 });
+  return rows;
+}
+
+/** A decided proposal names the node: `touching` holds the open ones only. */
+function touchesDecided(proposal: ReviewProposal, node: string | null): boolean {
+  return node !== null && !proposalWaits(proposal) && proposal.changes.some((change) => change.elements.some((element) => element.id === node));
+}
+
+/** How many of each kind wait on the user, for the filters' labels. */
+export function waitingCounts(review: Review | null): Record<Exclude<ReviewFilter, 'checked'>, number> {
+  const findings = review?.findings.filter(findingWaits) ?? [];
+  const proposals = review?.proposals.filter(proposalWaits) ?? [];
+  return {
+    all: findings.length + proposals.length,
+    findings: findings.length,
+    proposals: proposals.length,
+    agents: findings.filter((each) => each.client !== null).length + proposals.filter((each) => each.client !== null).length,
+  };
+}
+
+/** How many items Show done would add. */
+export function doneCount(review: Review | null): number {
+  return (review?.findings.filter((each) => !findingWaits(each)).length ?? 0) + (review?.proposals.filter((each) => !proposalWaits(each)).length ?? 0);
+}
+
+/** How far the review has got: of the elements, how many were looked at, and what came of it. */
+export interface Coverage {
+  /** The elements of the argument. */
+  elements: number;
+  /** Those with a pass marked as having found nothing, or a finding. */
+  checked: number;
+  /** Those with a finding open. */
+  withFindings: number;
+  /** Those with a mark or an open finding made before the element last changed. */
+  changedSince: number;
+}
+
+export function coverage(review: Review | null, nodeOrder: readonly string[]): Coverage {
+  const inCase = new Set(nodeOrder);
+  const marks = review?.marks.filter((mark) => inCase.has(mark.node.id)) ?? [];
+  const findings = review?.findings.filter((finding) => inCase.has(finding.node.id) && finding.state.state !== 'orphaned') ?? [];
+  const checked = new Set([...marks.map((mark) => mark.node.id), ...findings.map((finding) => finding.node.id)]);
+  const withFindings = new Set(findings.filter((finding) => finding.status.status === 'open').map((finding) => finding.node.id));
+  const changedSince = new Set([
+    ...marks.filter((mark) => mark.state.state === 'stale').map((mark) => mark.node.id),
+    ...findings.filter((finding) => finding.status.status === 'open' && finding.state.state === 'stale').map((finding) => finding.node.id),
+  ]);
+  return { elements: nodeOrder.length, checked: checked.size, withFindings: withFindings.size, changedSince: changedSince.size };
+}
+
+/** The marks by element, in the argument's order: the Checked filter's list. */
+export function marksByNode(review: Review | null, nodeOrder: readonly string[], only: string | null): Array<{ node: string; marks: ReviewMark[] }> {
+  const byNode = new Map<string, ReviewMark[]>();
+  for (const mark of review?.marks ?? []) {
+    if (only !== null && mark.node.id !== only) continue;
+    byNode.set(mark.node.id, [...(byNode.get(mark.node.id) ?? []), mark]);
+  }
+  const place = new Map(nodeOrder.map((id, index) => [id, index]));
+  return [...byNode.entries()]
+    .sort(([a], [b]) => (place.get(a) ?? Number.MAX_SAFE_INTEGER) - (place.get(b) ?? Number.MAX_SAFE_INTEGER))
+    .map(([node, marks]) => ({ node, marks }));
+}

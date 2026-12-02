@@ -555,10 +555,21 @@ pub(crate) fn proposal(
                 }),
                 _ => None,
             };
+            let text = match &step.command {
+                Command::SetText { text, .. }
+                | Command::SetTermText { text, .. }
+                | Command::AddTerm { text, .. }
+                | Command::SetEvidenceLocation { text, .. } => Some(text.clone()),
+                Command::AddCategory { name, .. } | Command::SetCategoryName { name, .. } => {
+                    Some(name.clone())
+                }
+                _ => None,
+            };
             ProposalChange {
                 command,
                 kind,
                 field,
+                text,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.
                 elements: match &step.command {
