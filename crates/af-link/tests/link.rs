@@ -258,8 +258,11 @@ fn a_call_not_answered_in_time_is_given_up_and_the_link_not_used_again() {
 fn a_crashed_applications_socket_goes_with_its_record() {
     let dir = folder("socket");
     std::fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("{error}"));
+    // A socket whose listener is gone, as a crash leaves one: connecting
+    // to it is refused. (A plain file is not refused on macOS.)
     let socket = dir.join("gone.sock");
-    std::fs::write(&socket, b"").unwrap_or_else(|error| panic!("{error}"));
+    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap_or_else(|error| panic!("{error}")));
+    assert!(socket.exists());
     let left = Record {
         instance: "0".repeat(32),
         pid: 1,
