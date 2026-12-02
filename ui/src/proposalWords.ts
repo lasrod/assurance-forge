@@ -127,13 +127,21 @@ const MARK = String.fromCharCode(1);
  * quoting the words it writes; each node the case draws is a link.
  */
 export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
-  const created = new Set(proposal.changes.flatMap((change) => change.created));
-  // The texts set on each node the proposal adds, the last of each kind.
+  // What each add or challenge created, by id: the change that shows the
+  // texts later changes set on it. Another change that creates (an ACP, a
+  // term) shows its own words, and a text set on what it made is a line of
+  // its own.
+  const madeBy = new Map<string, ProposalChange>();
+  for (const change of proposal.changes) {
+    if (change.command === 'add' || change.command === 'challenge') change.created.forEach((id) => madeBy.set(id, change));
+  }
+  // The texts set on each node an add or challenge made, the last of each kind.
   const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
   for (const change of proposal.changes) {
     const [target] = change.elements;
-    if (change.command === 'setText' && change.field && target && created.has(target.id) && change.text !== null) {
-      setOn.set(target.id, { ...setOn.get(target.id), [change.field]: change.text });
+    const [text] = change.texts;
+    if (change.command === 'setText' && change.field && target && madeBy.has(target.id) && text !== undefined) {
+      setOn.set(target.id, { ...setOn.get(target.id), [change.field]: text });
     }
   }
   const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier ? [[id, texts.identifier] as const] : [])));
@@ -141,7 +149,7 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
   const lines: ProposalLine[] = [];
   for (const change of proposal.changes) {
     const [target] = change.elements;
-    const folded = change.command === 'setText' && target !== undefined && created.has(target.id) && setOn.has(target.id);
+    const folded = change.command === 'setText' && target !== undefined && setOn.has(target.id);
     if (!folded) {
       const links: Array<{ node: string; label: string }> = [];
       const node: NodeWords = (element) => {
@@ -152,10 +160,10 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
         return plainNode(t, added, named)(element);
       };
       let words = wordsWith(change, t, termName, node);
-      let quotes = change.text !== null && change.text !== undefined ? [change.text] : [];
-      const made = change.command === 'add' || change.command === 'challenge' ? change.created[0] : undefined;
-      const texts = made ? setOn.get(made) : undefined;
-      if (made && texts) {
+      let quotes = change.texts.filter((text) => text !== '');
+      // The texts set on what this change made, whichever of its ids they name.
+      const texts = change.created.map((id) => setOn.get(id)).find((each) => each !== undefined);
+      if (madeBy.get(change.created[0] ?? '') === change && texts) {
         if (texts.identifier) words = `${words} (${texts.identifier})`;
         quotes = [texts.name, texts.statement].filter((text): text is string => typeof text === 'string' && text !== '');
       }

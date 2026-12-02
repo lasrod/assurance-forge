@@ -1936,7 +1936,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {proposalOpen && (
                   <ProposalBanner
                     id={proposalOpen}
-                    client={review?.proposals.find((each) => each.id === proposalOpen)?.client ?? null}
+                    client={(() => {
+                      const client = review?.proposals.find((each) => each.id === proposalOpen)?.client ?? null;
+                      return client === null ? null : clientName(client, t);
+                    })()}
                     proposing={proposingShown}
                     marked={
                       proposingShown

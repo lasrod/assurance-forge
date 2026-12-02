@@ -32,7 +32,7 @@ export function ProposalBanner({
 }: {
   /** The proposal previewed. */
   id: string;
-  /** The agent that made it, if one did. */
+  /** The agent that made it, in words, if one did. */
   client: string | null;
   /** What it changes, of the revision shown; null until read. */
   proposing: Proposing | null;
@@ -52,14 +52,16 @@ export function ProposalBanner({
   const removed = proposing?.removed ?? [];
   const step = (by: number) => {
     if (marked.length === 0) return;
-    const next = (((at + by) % marked.length) + marked.length) % marked.length;
+    // The first step back goes to the last.
+    const from = at < 0 && by < 0 ? 0 : at;
+    const next = (((from + by) % marked.length) + marked.length) % marked.length;
     setAt(next);
     onStep(marked[next]);
   };
   return (
     <div className="af-proposal-banner" role="status" data-testid="proposal-banner">
       <span className="af-proposal-name">
-        {client ? t('proposalPreviewingFrom', { id, client }) : t('proposalPreviewing', { id })}
+        {client !== null ? t('proposalPreviewingFrom', { id, client }) : t('proposalPreviewing', { id })}
         {answers && <> · {t('proposalAnswersTag', { finding: answers })}</>}
       </span>
       {proposing && (

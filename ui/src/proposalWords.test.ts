@@ -10,7 +10,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   command,
   kind: null,
   field: null,
-  text: null,
+  texts: [],
   elements,
   created: [],
   ...extra,
@@ -104,9 +104,9 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     const lines = proposalLines(
       proposal('P1', [
         change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }),
-        change('setText', [node('claim_2', null)], { field: 'identifier', text: 'G6' }),
-        change('setText', [node('claim_2', null)], { field: 'statement', text: 'The brake applies only on demand.' }),
-        change('setText', [node('G1')], { field: 'statement', text: 'The braking function is acceptably safe.' }),
+        change('setText', [node('claim_2', null)], { field: 'identifier', texts: ['G6'] }),
+        change('setText', [node('claim_2', null)], { field: 'statement', texts: ['The brake applies only on demand.'] }),
+        change('setText', [node('G1')], { field: 'statement', texts: ['The braking function is acceptably safe.'] }),
         change('add', [node('claim_2', null)], { kind: 'solution', created: ['sn_1'] }),
       ]),
       en,
@@ -126,6 +126,23 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       { node: 'sn', label: 'Sn1' },
       ' under ',
       { node: 'g', label: 'G2' },
+    ]);
+  });
+
+  it('keeps a text set on what an ACP made as a line of its own, and quotes a term’s name and text', () => {
+    const lines = proposalLines(
+      proposal('P1', [
+        change('addAcp', [node('r1'), node('g', 'G2'), node('s', 'S1')], { created: ['acp_claim', 'tv'] }),
+        change('setText', [node('acp_claim', null)], { field: 'statement', texts: ['The split is complete.'] }),
+        change('addTerm', [], { texts: ['Hazard', 'A potential source of harm.'], created: ['term_1'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds an assurance claim point to the line from [G2] to [S1]', quotes: [] },
+      { words: 'Sets the statement of a node this proposal adds', quotes: ['The split is complete.'] },
+      { words: 'Adds a term', quotes: ['Hazard', 'A potential source of harm.'] },
     ]);
   });
 });

@@ -411,8 +411,8 @@ fn rt5_a_change_carries_the_words_it_writes_and_an_add_none() {
     let review = core.review().unwrap_or_else(|| panic!("a review"));
     let changes = &review.proposals[0].changes;
     assert_eq!(changes.len(), 2, "{changes:?}");
-    assert_eq!(changes[0].text, None, "an add writes no words");
-    assert_eq!(changes[1].text.as_deref(), Some(PROPOSED));
+    assert!(changes[0].texts.is_empty(), "an add writes no words");
+    assert_eq!(changes[1].texts, vec![PROPOSED.to_owned()]);
 }
 
 #[test]

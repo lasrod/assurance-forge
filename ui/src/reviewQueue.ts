@@ -44,7 +44,7 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   const proposalShown = (proposal: ReviewProposal) =>
     (showDone || proposalWaits(proposal)) &&
     (filter !== 'agents' || proposal.client !== null) &&
-    (onNode === null || onNode.has(proposal.id) || touchesDecided(proposal, only));
+    (onNode === null || onNode.has(proposal.id) || touchesDecided(proposal, only, review.findings));
   const key = (finding: ReviewFinding): [number | string, number] =>
     order === 'node' ? [place.get(finding.node.id) ?? Number.MAX_SAFE_INTEGER, filed.get(finding.id) ?? 0] : [finding.guidelines[0] ?? '', filed.get(finding.id) ?? 0];
   const sorted = (findings: ReviewFinding[]) =>
@@ -74,21 +74,17 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   return rows;
 }
 
-/** A decided proposal names the node: `touching` holds the open ones only. */
-function touchesDecided(proposal: ReviewProposal, node: string | null): boolean {
-  return node !== null && !proposalWaits(proposal) && proposal.changes.some((change) => change.elements.some((element) => element.id === node));
+/** A decided proposal touches the node as `touching` says an open one does: it names it, or answers one of its findings. */
+function touchesDecided(proposal: ReviewProposal, node: string | null, findings: readonly ReviewFinding[]): boolean {
+  if (node === null || proposalWaits(proposal)) return false;
+  if (proposal.changes.some((change) => change.elements.some((element) => element.id === node))) return true;
+  return proposal.answers !== null && findings.some((finding) => finding.id === proposal.answers && finding.node.id === node);
 }
 
-/** How many of each kind wait on the user, for the filters' labels. */
-export function waitingCounts(review: Review | null): Record<Exclude<ReviewFilter, 'checked'>, number> {
-  const findings = review?.findings.filter(findingWaits) ?? [];
-  const proposals = review?.proposals.filter(proposalWaits) ?? [];
-  return {
-    all: findings.length + proposals.length,
-    findings: findings.length,
-    proposals: proposals.length,
-    agents: findings.filter((each) => each.client !== null).length + proposals.filter((each) => each.client !== null).length,
-  };
+/** How many of each kind wait on the user, for the filters' labels: on the node `only` alone when given, as the list shows them. */
+export function waitingCounts(review: Review | null, only: string | null = null): Record<Exclude<ReviewFilter, 'checked'>, number> {
+  const count = (filter: ReviewFilter) => queue(review, { filter, showDone: false, order: 'node', nodeOrder: [], only }).length;
+  return { all: count('all'), findings: count('findings'), proposals: count('proposals'), agents: count('agents') };
 }
 
 /** How many items Show done would add. */
@@ -124,8 +120,10 @@ export function coverage(review: Review | null, nodeOrder: readonly string[]): C
 /** The marks by element, in the argument's order: the Checked filter's list. */
 export function marksByNode(review: Review | null, nodeOrder: readonly string[], only: string | null): Array<{ node: string; marks: ReviewMark[] }> {
   const byNode = new Map<string, ReviewMark[]>();
+  const inCase = new Set(nodeOrder);
   for (const mark of review?.marks ?? []) {
-    if (only !== null && mark.node.id !== only) continue;
+    // As `coverage` counts them: an element no longer in the case is not listed.
+    if (!inCase.has(mark.node.id) || (only !== null && mark.node.id !== only)) continue;
     byNode.set(mark.node.id, [...(byNode.get(mark.node.id) ?? []), mark]);
   }
   const place = new Map(nodeOrder.map((id, index) => [id, index]));

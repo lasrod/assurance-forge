@@ -109,6 +109,27 @@ test('Show done and Selected element only', async ({ page }) => {
   await expect(rows(page)).toHaveText([/^F2 · /]);
 });
 
+test('while the list follows the selection, choosing a row leaves the selection where it is', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await reviewTab(page);
+  // P1 answers F1 on G2 and changes G5 alone.
+  await rows(page).first().click();
+  await page.getByTestId('review-propose').click();
+  await select(page, /\bG5$/, 'G5');
+  await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');
+  await page.locator('canvas.af-canvas').focus();
+  await page.getByTestId('proposal-close').click();
+  await select(page, /\bG2$/, 'G2');
+  await viewOption(page, /^Selected element only/);
+  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+  await rows(page).filter({ hasText: 'P1 ·' }).click();
+  await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');
+  expect((await hook(page)).selected).toBe('G2');
+  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+});
+
 test('how far the review got, and the Checked filter', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

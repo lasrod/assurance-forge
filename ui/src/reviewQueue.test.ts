@@ -80,10 +80,12 @@ describe('queue', () => {
     expect(rows(queue(shown, { ...all, filter: 'agents' }))).toEqual(['P1', 'F2']);
   });
 
-  it('keeps what is on the selected element, or touches it', () => {
+  it('keeps what is on the selected element, or touches it, decided or not', () => {
     // P2 answers F1, which is on G3.
     expect(rows(queue(shown, { ...all, only: 'G3' }))).toEqual(['F1', '  P2']);
     expect(rows(queue(shown, { ...all, only: 'G1' }))).toEqual(['F2']);
+    // P4, accepted, answers F3, which is on G2.
+    expect(rows(queue(shown, { ...all, only: 'G2', showDone: true }))).toEqual(['F3', '  P4', 'F4']);
   });
 });
 
@@ -96,6 +98,9 @@ describe('counts', () => {
     expect(waitingCounts(shown)).toEqual({ all: 2, findings: 1, proposals: 1, agents: 1 });
     expect(doneCount(shown)).toBe(2);
     expect(waitingCounts(null)).toEqual({ all: 0, findings: 0, proposals: 0, agents: 0 });
+    // On one element, as the list shows it.
+    expect(waitingCounts(shown, 'G9')).toEqual({ all: 0, findings: 0, proposals: 0, agents: 0 });
+    expect(waitingCounts(shown, 'G1')).toEqual({ all: 1, findings: 1, proposals: 0, agents: 0 });
   });
 });
 
@@ -110,7 +115,7 @@ describe('coverage', () => {
   });
 
   it('lists the marks by element in the argument order', () => {
-    const shown = review([], [], [mark('G3'), mark('G1'), mark('G3')]);
+    const shown = review([], [], [mark('G3'), mark('G1'), mark('G3'), mark('G9')]);
     expect(marksByNode(shown, ['G1', 'G2', 'G3'], null).map((each) => [each.node, each.marks.length])).toEqual([
       ['G1', 1],
       ['G3', 2],

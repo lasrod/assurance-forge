@@ -205,7 +205,7 @@ export function ReviewPanel({
   }, [reveal]);
 
   const rows = queue(review, { filter, showDone, order, nodeOrder, only });
-  const counts = waitingCounts(review);
+  const counts = waitingCounts(review, only);
   const done = doneCount(review);
   const covered = coverage(review, nodeOrder);
   const checked = marksByNode(review, nodeOrder, only);
@@ -216,7 +216,8 @@ export function ReviewPanel({
     const picked = findings.find((each) => each.id === id);
     if (!picked) return;
     if (!findingWaits(picked)) setShowDone(true);
-    if (filter === 'proposals' || filter === 'checked') setFilter('all');
+    setSelectedOnly(false);
+    if (filter === 'proposals' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
     choose(itemKey('finding', id));
     setPane('detail');
   };
@@ -224,7 +225,8 @@ export function ReviewPanel({
     const picked = proposals.find((each) => each.id === id);
     if (!picked) return;
     if (!proposalWaits(picked)) setShowDone(true);
-    if (filter === 'findings' || filter === 'checked') setFilter('all');
+    setSelectedOnly(false);
+    if (filter === 'findings' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
     choose(itemKey('proposal', id));
     setPane('detail');
   };
@@ -389,7 +391,9 @@ export function ReviewPanel({
                           const picked = proposals.find((each) => itemKey('proposal', each.id) === key);
                           return picked ? firstDrawn(picked) : null;
                         })();
-                  if (node && node !== selected) onShow(node);
+                  // Not while the list follows the selection: it would
+                  // change under the row chosen.
+                  if (node && node !== selected && !selectedOnly) onShow(node);
                 }}
               />
             )}
@@ -869,7 +873,7 @@ function CheckedDetail({
       </h3>
       <ul>
         {marks.map((mark) => (
-          <li key={`${mark.pass ?? ''}`}>
+          <li key={`${mark.profile ?? ''}:${mark.pass ?? ''}`}>
             {t('reviewCheckedLine', {
               check: words.passName(mark.profile, mark.pass),
               who: mark.client ? t('reviewAgentTag', { client: mark.client }) : (mark.by ?? t('reviewReviewerNone')),
