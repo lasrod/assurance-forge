@@ -301,6 +301,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
           })}`,
         };
       }
+      // A new case not made had no file to open: its words say so alone.
+      if (result.code === 'AF-NEW-001') return { text: wordRefusal(result, language), tone: 'error' };
       return { text: t('notOpened', { reason: wordRefusal(result, language) }), tone: 'error' };
     }
   }

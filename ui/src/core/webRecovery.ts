@@ -29,6 +29,14 @@ export interface WebRecovery extends Recovery {
   giveUp(): Promise<void>;
   /** The case is saved as `name`: its copy goes (R3). */
   saved(name: string): Promise<void>;
+  /**
+   * What opens next is a new case (NC3), after `giveUp`: none is looked for
+   * and none is kept until another file opens. Every new case has one name
+   * and one content, so a copy under that name could be another tab's, or
+   * one a crash left, and would be offered, discarded or written over as
+   * this case's. The desktop keeps none for a case with no path either.
+   */
+  unplaced(): void;
 }
 
 const NOT_WRITTEN = 'AF-RECOVER-004';
@@ -41,6 +49,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // Counts the files looked for and given up: a look that a later open or
   // close overtook must not mark its copy found for the file open now.
   let generation = 0;
+  // A new case is open (NC3): no copy is looked for or kept.
+  let placeless = false;
   // Writes run one after another, in the order asked.
   let writing: Promise<unknown> = Promise.resolve();
   const queue = <T>(work: () => Promise<T>): Promise<T> => {
@@ -53,6 +63,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
 
   return {
     found: async (name) => {
+      if (placeless) return null;
       found = null;
       // The file is the session's once the look is done: a copy found by a
       // look still on its way is not given up unseen.
@@ -104,7 +115,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       await remove(name);
     },
     keep: async (name, revision): Promise<KeepResult> => {
-      if (found) return { result: 'skipped' };
+      if (found || placeless) return { result: 'skipped' };
       const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
       if (answer.result === 'refused') return answer;
       if (answer.revision !== revision) return { result: 'skipped' };
@@ -123,6 +134,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     },
     giveUp: async () => {
       generation += 1;
+      placeless = false;
       const name = current;
       const undecided = found !== null;
       found = null;
@@ -132,9 +144,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     // The browser saves under the name the file has, so the session's copy
     // is the one under that name.
     saved: async (name) => {
-      if (found) return;
+      if (found || placeless) return;
       current = name;
       await remove(name);
+    },
+    unplaced: () => {
+      placeless = true;
     },
   };
 }

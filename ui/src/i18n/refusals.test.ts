@@ -43,8 +43,14 @@ describe('wordRefusal', () => {
   });
 
   it('says a new case was not made, in both languages', () => {
-    const refusal = { code: 'AF-NEW-001', template: '', arguments: [], line: null, column: null };
-    expect(wordRefusal(refusal, 'en')).toBe('The new case could not be made. [AF-NEW-001]');
-    expect(wordRefusal(refusal, 'ja')).toBe('新しいケースを作成できませんでした。 [AF-NEW-001]');
+    const refusal = {
+      code: 'AF-NEW-001',
+      template: '',
+      arguments: [{ name: 'cause', value: { type: 'text' as const, value: 'AF-EDIT-045' } }],
+      line: null,
+      column: null,
+    };
+    expect(wordRefusal(refusal, 'en')).toBe('The new case could not be made. (cause: AF-EDIT-045) [AF-NEW-001]');
+    expect(wordRefusal(refusal, 'ja')).toBe('新しいケースを作成できませんでした。 (cause: AF-EDIT-045) [AF-NEW-001]');
   });
 });

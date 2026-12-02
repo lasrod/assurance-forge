@@ -74,9 +74,11 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
   };
   return {
     open,
-    // The browser keeps no file of it: Save downloads it as `name`.
+    // The browser keeps no file of it: Save downloads it as `name`. It
+    // has no recovery copy (NC3): every new case shares that name.
     newCase: async (_name, caseName, packageName) => {
       await recovery.giveUp();
+      recovery.unplaced();
       return JSON.parse(core.newCase(caseName, packageName)) as OpenResult;
     },
     newCaseShortcut: false,

@@ -168,7 +168,16 @@ fn a_name_the_core_cannot_write_refuses_the_new_case_and_leaves_nothing_open() {
     let before = core.revision();
     // U+0001 is no character an XML 1.0 file can hold.
     match core.new_case("New\u{1}case", PACKAGE) {
-        OpenResult::Refused(refusal) => assert_eq!(refusal.code, "AF-NEW-001"),
+        OpenResult::Refused(refusal) => {
+            assert_eq!(refusal.code, "AF-NEW-001");
+            // Why, as a code: a character a file cannot hold.
+            assert_eq!(refusal.arguments.len(), 1);
+            assert_eq!(refusal.arguments[0].name, "cause");
+            assert_eq!(
+                refusal.arguments[0].value,
+                af_api::contract::ArgumentValue::Text("AF-EDIT-045".to_owned())
+            );
+        }
         OpenResult::Opened { .. } => panic!("opened"),
     }
     assert!(

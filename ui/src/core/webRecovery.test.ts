@@ -156,4 +156,23 @@ describe('the browser recovery copies', () => {
     const recovery = createWebRecovery(fakeCore({ revision: 1, modified: true }).core, store);
     expect(await recovery.keep('a.sacm', 1)).toEqual({ result: 'refused', code: 'AF-RECOVER-004' });
   });
+
+  it('neither offers nor keeps a copy for a new case, until another file opens', async () => {
+    const { copies, store } = memory();
+    const state = { revision: 3, modified: true };
+    // Another tab's new case, or one a crash left, under the same name.
+    copies.set('New case.sacm.xmi', 'ok copy of another new case');
+    const recovery = createWebRecovery(fakeCore(state).core, store, () => 7);
+    await recovery.giveUp();
+    recovery.unplaced();
+    expect(await recovery.found('New case.sacm.xmi')).toBeNull();
+    expect(await recovery.keep('New case.sacm.xmi', 3)).toEqual({ result: 'skipped' });
+    await recovery.discard();
+    await recovery.saved('New case.sacm.xmi');
+    await recovery.giveUp();
+    expect(copies.get('New case.sacm.xmi')).toBe('ok copy of another new case');
+    // A file opened after it is looked for and kept again.
+    expect(await recovery.found('a.sacm')).toBeNull();
+    expect(await recovery.keep('a.sacm', 3)).toEqual({ result: 'kept' });
+  });
 });
