@@ -47,6 +47,11 @@ describe('problem words', () => {
     const stale = { ...finding, code: 'AF-REVIEW-102' };
     expect(wordProblem(stale, 'en')).toBe('Finding F1 on Goal G3, which has changed since it was filed: Vague.');
     expect(wordProblem(stale, 'ja')).not.toContain('{');
+    // One an agent filed names the agent (FI5).
+    const agent = { ...finding, arguments: [...finding.arguments, { name: 'client', value: { type: 'text' as const, value: 'claude-code' } }] };
+    expect(wordProblem(agent, 'en')).toBe('Finding F1 on Goal G3, by the agent claude-code: Vague.');
+    expect(wordProblem(agent, 'ja')).toBe('ゴール G3 への指摘 F1（エージェント claude-code）：Vague.');
+    expect(wordProblem({ ...agent, code: 'AF-REVIEW-102' }, 'en')).toBe('Finding F1 on Goal G3, by the agent claude-code, which has changed since it was filed: Vague.');
   });
 
   it('words a cycle of one and of several', () => {

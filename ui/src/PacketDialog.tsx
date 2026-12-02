@@ -40,8 +40,11 @@ export function standingText(standing: PassStanding, t: T): string {
   switch (standing.kind) {
     case 'findings':
       return t('packetPassFindings', { count: standing.count });
-    case 'nothingFound':
-      return standing.mark.state.state === 'current' ? t('packetNothingFound') : t('packetNothingFoundStale');
+    case 'nothingFound': {
+      const said = standing.mark.state.state === 'current' ? t('packetNothingFound') : t('packetNothingFoundStale');
+      // A pass an agent marked says so (FI5).
+      return standing.mark.client ? `${said} · ${t('reviewAgentTag', { client: standing.mark.client })}` : said;
+    }
     case 'notReviewed':
       return t('packetNotReviewed');
   }

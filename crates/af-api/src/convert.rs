@@ -219,6 +219,7 @@ pub(crate) fn finding(
         problem: finding.problem.clone(),
         repair: finding.repair.clone(),
         reviewer: finding.reviewer.clone(),
+        client: finding.client.clone(),
         filed_at: finding.filed_at,
         edited_at: finding.edited_at,
         sccg_version: finding.sccg_version.clone(),
@@ -286,6 +287,7 @@ pub(crate) fn mark(
         },
         pass: mark.pass.clone(),
         by: mark.by.clone(),
+        client: mark.client.clone(),
         at: mark.at,
         sccg_version: mark.sccg_version.clone(),
         state: finding_state(state),
@@ -572,6 +574,7 @@ pub(crate) fn proposal(
         answers: proposal.answers.clone(),
         changes,
         by: proposal.by.clone(),
+        client: proposal.client.clone(),
         made_at: proposal.made_at,
         edited_at: proposal.edited_at,
         status: match &proposal.status {

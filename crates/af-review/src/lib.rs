@@ -192,6 +192,10 @@ pub struct Finding {
     pub filed_against: FiledAgainst,
     #[serde(flatten)]
     pub status: Status,
+    /// The MCP client that filed it for its user's agent (MF8, RA16), as
+    /// it names itself; `None` for a person's, filed in the interface.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
 }
 
 /// What a finding says: the guidelines it cites, its problem and repair.
@@ -251,6 +255,10 @@ pub struct Mark {
     /// The catalogue's version the pass is of.
     pub sccg_version: String,
     pub filed_against: FiledAgainst,
+    /// The MCP client that filed it for its user's agent (MF8, RA16), as
+    /// it names itself; `None` for a person's, filed in the interface.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
 }
 
 /// The findings and proposals of one open case, and the revision of the
@@ -332,6 +340,20 @@ impl Review {
         by: Option<&str>,
         at: f64,
     ) -> Result<&Mark, Refusal> {
+        self.mark_nothing_found_by(case, node, pass, by, None, at)
+    }
+
+    /// [`Review::mark_nothing_found`] for an agent: the mark names the MCP
+    /// `client` that made it (MF8).
+    pub fn mark_nothing_found_by(
+        &mut self,
+        case: Case<'_>,
+        node: &str,
+        pass: Option<&str>,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Mark, Refusal> {
         self.not_proposing(PROPOSING)?;
         let at_node = case
             .node(node)
@@ -366,6 +388,7 @@ impl Review {
             at,
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
+            client: text(client),
         };
         let index = match self
             .marks
@@ -492,6 +515,20 @@ impl Review {
         reviewer: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        self.file_by(case, node, content, reviewer, None, at)
+    }
+
+    /// [`Review::file`] for an agent: the finding names the MCP `client`
+    /// that filed it (MF8), beside the reviewer's name if it gave one.
+    pub fn file_by(
+        &mut self,
+        case: Case<'_>,
+        node: &str,
+        content: Content,
+        reviewer: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let at_node = case
             .node(node)
@@ -515,6 +552,7 @@ impl Review {
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
             status: Status::Open,
+            client: text(client),
         });
         self.revision += 1;
         let index = self.findings.len() - 1;

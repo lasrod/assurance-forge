@@ -1,0 +1,669 @@
+//! An agent's requests answered on the open case (milestone 5, step 1, G1;
+//! MF1 to MF13): each tool's answer on a sample, paging and its caps, a
+//! finding filed from its packet and stamped with its client, and every
+//! refusal made to fire.
+
+use af_agent::{
+    Answer, FileFinding, GuidelinesRequest, MarkRequest, PacketRequest, ProblemsRequest, Refusal,
+    Request, ReviewRequest, TreeRequest,
+};
+use af_api::contract::{EditResult, ElementKind, OpenResult};
+use af_api::{AgentContext, Core};
+use af_layout::Style;
+
+const AT: f64 = 1_764_000_000_000.0;
+
+fn context() -> AgentContext<'static> {
+    AgentContext {
+        answerer: "file-1",
+        case: "prechecks.sacm.xmi",
+        client: Some("Claude Code"),
+        at: AT,
+    }
+}
+
+fn opened() -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+fn answer(core: &mut Core, request: Request) -> Answer {
+    core.answer(request, context())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+}
+
+fn refusal(core: &mut Core, request: Request) -> Refusal {
+    match core.answer(request, context()) {
+        Ok(answer) => panic!("answered: {answer:?}"),
+        Err(refusal) => refusal,
+    }
+}
+
+fn claim_pass() -> (String, Vec<String>) {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let profile = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"));
+    let pass = &profile.review_passes[0];
+    (pass.id.clone(), pass.guideline_ids.clone())
+}
+
+fn packet_ref(core: &mut Core, node: &str) -> String {
+    match answer(
+        core,
+        Request::ReviewPacket(PacketRequest {
+            node: node.to_owned(),
+            intent: None,
+        }),
+    ) {
+        Answer::Packet(packet) => {
+            assert!(
+                packet.packet["sccg_version"].is_string(),
+                "{:?}",
+                packet.packet
+            );
+            packet.packet_ref
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn nothing_open_is_said() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert_eq!(refusal(&mut core, Request::CaseOverview).code, "AF-MCP-001");
+}
+
+#[test]
+fn the_overview_and_an_element_name_their_case() {
+    let mut core = opened();
+    let Answer::Overview(overview) = answer(&mut core, Request::CaseOverview) else {
+        panic!("overview");
+    };
+    assert_eq!(overview.of.case, "prechecks.sacm.xmi");
+    assert!(overview.of.state.starts_with("file-1."));
+    assert!(
+        overview
+            .nodes
+            .iter()
+            .any(|count| count.name == "goal" && count.count > 0)
+    );
+    assert_eq!(overview.findings_open, 0);
+
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G3".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    assert_eq!(element.node.identifier.as_deref(), Some("G3"));
+    assert_eq!(element.node.kind.as_deref(), Some("goal"));
+    assert!(element.above.iter().any(|line| line.kind == "supportedBy"));
+    // The case's text is data, in its field.
+    assert!(element.statement.is_some());
+    assert_eq!(
+        refusal(
+            &mut core,
+            Request::Element(af_agent::ElementRequest {
+                id: "nothing".to_owned()
+            })
+        )
+        .code,
+        "AF-REVIEW-001"
+    );
+}
+
+#[test]
+fn the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused() {
+    let mut core = opened();
+    let tree =
+        |core: &mut Core, asked: TreeRequest| match answer(core, Request::ArgumentTree(asked)) {
+            Answer::Tree(tree) => tree,
+            other => panic!("{other:?}"),
+        };
+    let top = tree(
+        &mut core,
+        TreeRequest {
+            depth: Some(1),
+            ..TreeRequest::default()
+        },
+    );
+    // Depth counts the levels below the start: the roots and their children.
+    assert!(top.rows.iter().all(|row| row.level <= 2), "{:?}", top.rows);
+    assert!(top.rows.iter().any(|row| row.level == 2), "{:?}", top.rows);
+    let from = tree(
+        &mut core,
+        TreeRequest {
+            from: Some("G2".to_owned()),
+            depth: Some(1),
+            ..TreeRequest::default()
+        },
+    );
+    assert_eq!(from.rows[0].node.id, "G2");
+    assert_eq!(from.rows[0].level, 1);
+    assert!(from.rows.len() > 1, "{:?}", from.rows);
+    assert!(
+        from.rows.iter().skip(1).all(|row| row.level == 2),
+        "{:?}",
+        from.rows
+    );
+    // Paged, two at a time, the cursor going on where it left off.
+    let first = tree(
+        &mut core,
+        TreeRequest {
+            depth: Some(6),
+            limit: Some(2),
+            ..TreeRequest::default()
+        },
+    );
+    assert_eq!(first.rows.len(), 2);
+    let next = first.next.clone().unwrap_or_else(|| panic!("more rows"));
+    let second = tree(
+        &mut core,
+        TreeRequest {
+            depth: Some(6),
+            limit: Some(2),
+            cursor: Some(next.clone()),
+            ..TreeRequest::default()
+        },
+    );
+    assert_ne!(second.rows[0].node.id, first.rows[0].node.id);
+    // A cursor is of its tool: the tree's is refused by the problems.
+    assert_eq!(
+        refusal(
+            &mut core,
+            Request::Problems(ProblemsRequest {
+                cursor: Some(next.clone()),
+                ..ProblemsRequest::default()
+            })
+        )
+        .code,
+        "AF-MCP-012"
+    );
+    // Over the caps: refused, not cut down (MF6).
+    let over = refusal(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            depth: Some(7),
+            ..TreeRequest::default()
+        }),
+    );
+    assert_eq!(
+        (over.code.as_str(), over.arguments[0].as_str()),
+        ("AF-MCP-011", "depth")
+    );
+    assert_eq!(
+        refusal(
+            &mut core,
+            Request::ArgumentTree(TreeRequest {
+                limit: Some(500),
+                ..TreeRequest::default()
+            })
+        )
+        .code,
+        "AF-MCP-011"
+    );
+    // The case changed: the cursor is of another state (MF13).
+    let revision = core.revision();
+    assert!(matches!(
+        core.add(None, ElementKind::Goal, revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        refusal(
+            &mut core,
+            Request::ArgumentTree(TreeRequest {
+                depth: Some(6),
+                limit: Some(2),
+                cursor: Some(next),
+                ..TreeRequest::default()
+            })
+        )
+        .code,
+        "AF-MCP-012"
+    );
+}
+
+#[test]
+fn problems_are_filtered_and_guidelines_given_by_profile_and_pass() {
+    let mut core = opened();
+    let Answer::Problems(all) = answer(&mut core, Request::Problems(ProblemsRequest::default()))
+    else {
+        panic!("problems");
+    };
+    let Answer::Problems(warnings) = answer(
+        &mut core,
+        Request::Problems(ProblemsRequest {
+            severity: Some(vec!["warning".to_owned()]),
+            ..ProblemsRequest::default()
+        }),
+    ) else {
+        panic!("problems");
+    };
+    assert!(
+        warnings
+            .rows
+            .iter()
+            .all(|problem| problem.severity == "warning")
+    );
+    assert!(warnings.rows.len() <= all.rows.len());
+
+    let (pass, ids) = claim_pass();
+    let Answer::Guidelines(guidelines) = answer(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            profile: Some("claim_review".to_owned()),
+            pass: Some(pass),
+            ids: None,
+        }),
+    ) else {
+        panic!("guidelines");
+    };
+    let got: Vec<String> = guidelines
+        .guidelines
+        .iter()
+        .filter_map(|each| each["id"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(got.len(), ids.len());
+    assert!(got.iter().all(|id| ids.contains(id)));
+    // A pass names nothing without its profile.
+    let lone = refusal(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            pass: Some("wording".to_owned()),
+            ..GuidelinesRequest::default()
+        }),
+    );
+    assert_eq!(lone.code, "AF-MCP-011");
+}
+
+#[test]
+fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
+    let mut core = opened();
+    let (pass, ids) = claim_pass();
+    let packet = packet_ref(&mut core, "G3");
+    let file = |packet: &str, guidelines: Vec<String>| {
+        Request::FileFinding(FileFinding {
+            packet: packet.to_owned(),
+            pass: Some(pass.clone()),
+            guidelines,
+            problem: "Vague.".to_owned(),
+            repair: None,
+            reviewer: None,
+        })
+    };
+    let Answer::Filed(filed) = answer(&mut core, file(&packet, ids[..1].to_vec())) else {
+        panic!("filed");
+    };
+    assert_eq!(filed.finding.as_deref(), Some("F1"));
+    let Answer::Review(review) = answer(&mut core, Request::Review(ReviewRequest::default()))
+    else {
+        panic!("review");
+    };
+    assert_eq!(review.findings[0].client.as_deref(), Some("Claude Code"));
+    assert_eq!(review.findings[0].node.id, "G3");
+    // The interface is told too, so a person sees an agent's finding as one
+    // (RA3).
+    let shown = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(shown.findings[0].client.as_deref(), Some("Claude Code"));
+    // The open finding is a problem, its arguments by name and as plain
+    // text, not quoted as JSON.
+    let Answer::Problems(problems) =
+        answer(&mut core, Request::Problems(ProblemsRequest::default()))
+    else {
+        panic!("problems");
+    };
+    let arguments: Vec<(&str, &str)> = problems
+        .rows
+        .iter()
+        .filter(|problem| problem.source == "review")
+        .flat_map(|problem| &problem.arguments)
+        .map(|argument| (argument.name.as_str(), argument.value.as_str()))
+        .collect();
+    assert!(arguments.contains(&("finding", "F1")), "{arguments:?}");
+    assert!(arguments.contains(&("problem", "Vague.")), "{arguments:?}");
+    // And which agent filed it, for the Problems panel to say (FI5).
+    assert!(
+        arguments.contains(&("client", "Claude Code")),
+        "{arguments:?}"
+    );
+
+    // A page of the review is of the review as it was: after a filing, its
+    // cursor is refused, and the agent reads again (MF13).
+    assert!(matches!(
+        answer(&mut core, file(&packet, ids[..1].to_vec())),
+        Answer::Filed(_)
+    ));
+    let Answer::Review(paged) = answer(
+        &mut core,
+        Request::Review(ReviewRequest {
+            limit: Some(1),
+            cursor: None,
+        }),
+    ) else {
+        panic!("review");
+    };
+    let next = paged.next.unwrap_or_else(|| panic!("a second page"));
+    assert!(matches!(
+        answer(&mut core, file(&packet, ids[..1].to_vec())),
+        Answer::Filed(_)
+    ));
+    assert_eq!(
+        refusal(
+            &mut core,
+            Request::Review(ReviewRequest {
+                limit: Some(1),
+                cursor: Some(next),
+            })
+        )
+        .code,
+        "AF-MCP-012"
+    );
+
+    // A guideline of another pass is refused against the packet (PK9).
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let other = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .map(|profile| profile.review_passes[1].guideline_ids[0].clone())
+        .unwrap_or_default();
+    assert_eq!(
+        refusal(&mut core, file(&packet, vec![other])).code,
+        "AF-REVIEW-025"
+    );
+    // A packet reference that is not one.
+    assert_eq!(
+        refusal(&mut core, file("{\"node\":\"G3\"}", ids[..1].to_vec())).code,
+        "AF-MCP-011"
+    );
+    // The case changed since the packet: read again first (MF13).
+    let revision = core.revision();
+    assert!(matches!(
+        core.add(None, ElementKind::Goal, revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        refusal(&mut core, file(&packet, ids[..1].to_vec())).code,
+        "AF-MCP-006"
+    );
+}
+
+#[test]
+fn a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused() {
+    let mut core = opened();
+    let (pass, _) = claim_pass();
+    let packet = packet_ref(&mut core, "G3");
+    let mark = |pass: Option<String>| {
+        Request::MarkNothingFound(MarkRequest {
+            packet: packet.clone(),
+            pass,
+            reviewer: None,
+        })
+    };
+    assert!(matches!(
+        answer(&mut core, mark(Some(pass))),
+        Answer::Filed(_)
+    ));
+    let Answer::Review(review) = answer(&mut core, Request::Review(ReviewRequest::default()))
+    else {
+        panic!("review");
+    };
+    assert_eq!(review.marks[0].client.as_deref(), Some("Claude Code"));
+    let shown = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(shown.marks[0].client.as_deref(), Some("Claude Code"));
+    assert_eq!(
+        refusal(&mut core, mark(Some("nonsense".to_owned()))).code,
+        "AF-REVIEW-027"
+    );
+}
+
+#[test]
+fn an_element_says_the_acps_on_its_lines() {
+    let path = format!(
+        "{}/../../testdata/sacm/acps.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G1".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    let acp = element
+        .acps
+        .iter()
+        .find(|acp| acp.claim == "ACP1")
+        .unwrap_or_else(|| panic!("{:?}", element.acps));
+    assert_eq!(acp.relationship, "I1");
+    assert_eq!(acp.label, "ACP1");
+}
+
+// ===== Found trying af-mcp with Claude Code (G3; MF14 to MF16) =====
+
+/// Every sample case, opened, with its file name.
+fn samples() -> Vec<(String, Core)> {
+    let folder = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<String> = std::fs::read_dir(&folder)
+        .unwrap_or_else(|error| panic!("setup: {folder}: {error}"))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".sacm.xmi"))
+        .collect();
+    names.sort();
+    assert!(names.len() > 10, "setup: {names:?}");
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let bytes = std::fs::read(format!("{folder}/{name}")).ok()?;
+            let mut core = Core::without_fonts(Style::default(), "en");
+            matches!(core.open(&bytes), OpenResult::Opened { .. }).then_some((name, core))
+        })
+        .collect()
+}
+
+/// The most an answer that an agent cannot page may be, about 16,000
+/// tokens: Claude Code would not show a packet of 102 KB, and other clients
+/// show less. A packet's evidence path is the case's and grows with it (11
+/// KB for the top goal of the largest sample), so this is not a bound on
+/// every case.
+const AN_ANSWER: usize = 64_000;
+
+#[test]
+fn every_packet_of_every_sample_fits_an_agents_answer() {
+    let mut largest = (0, String::new());
+    let mut packets = 0;
+    for (name, mut core) in samples() {
+        let nodes: Vec<String> = core
+            .outline()
+            .map(|outline| {
+                outline
+                    .rows
+                    .into_iter()
+                    .filter(|row| !row.reference)
+                    .map(|row| row.id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for node in nodes {
+            let asked = Request::ReviewPacket(PacketRequest {
+                node: node.clone(),
+                intent: None,
+            });
+            let Ok(Answer::Packet(packet)) = core.answer(asked, context()) else {
+                continue;
+            };
+            packets += 1;
+            for guideline in packet.packet["guidelines"].as_array().into_iter().flatten() {
+                let fields: Vec<&String> = guideline
+                    .as_object()
+                    .map(|fields| fields.keys().collect())
+                    .unwrap_or_default();
+                assert!(
+                    fields
+                        .iter()
+                        .all(|field| af_agent::PACKET_GUIDELINE_FIELDS.contains(&field.as_str())),
+                    "{name} {node}: {fields:?}"
+                );
+                assert!(guideline["short_rule"].is_string(), "{name} {node}");
+            }
+            assert_eq!(
+                packet.guideline_fields,
+                af_agent::PACKET_GUIDELINE_FIELDS.to_vec()
+            );
+            let size = Answer::Packet(packet).to_value().to_string().len();
+            if size > largest.0 {
+                largest = (size, format!("{name} {node}"));
+            }
+        }
+    }
+    assert!(packets > 50, "{packets}");
+    assert!(largest.0 < AN_ANSWER, "{largest:?}");
+}
+
+#[test]
+fn guidelines_are_whole_only_by_id_and_given_before_a_case() {
+    // Of the catalogue, not a case: answered with nothing open.
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let Answer::Guidelines(all) =
+        answer(&mut core, Request::Guidelines(GuidelinesRequest::default()))
+    else {
+        panic!("guidelines");
+    };
+    assert!(!all.whole);
+    assert!(all.guidelines.len() > 30);
+    assert!(
+        all.guidelines
+            .iter()
+            .all(|guideline| guideline.get("rationale").is_none()
+                && guideline["review_prompts"].is_array())
+    );
+    assert!(
+        Answer::Guidelines(all).to_value().to_string().len() < AN_ANSWER,
+        "the whole catalogue, short"
+    );
+    // By id, whole.
+    let Answer::Guidelines(by_id) = answer(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            ids: Some(vec!["CL.1".to_owned()]),
+            ..GuidelinesRequest::default()
+        }),
+    ) else {
+        panic!("guidelines");
+    };
+    assert!(by_id.whole);
+    assert!(by_id.guideline_fields.is_empty());
+    assert!(by_id.guidelines[0]["rationale"].is_string());
+    // More than ten whole is refused, never cut down.
+    let ids: Vec<String> = (1..=11).map(|n| format!("SU.{n}")).collect();
+    let over = refusal(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            ids: Some(ids),
+            ..GuidelinesRequest::default()
+        }),
+    );
+    assert_eq!(over.code, "AF-MCP-011");
+    assert_eq!(over.arguments, vec!["ids", "11"]);
+    // An id given again is the same guideline, not one more.
+    let Answer::Guidelines(again) = answer(
+        &mut core,
+        Request::Guidelines(GuidelinesRequest {
+            ids: Some(vec!["CL.1".to_owned(); 11]),
+            ..GuidelinesRequest::default()
+        }),
+    ) else {
+        panic!("guidelines");
+    };
+    assert_eq!(again.guidelines.len(), 1);
+}
+
+#[test]
+fn the_tree_gives_each_nodes_statement_beside_its_name() {
+    let path = format!(
+        "{}/../../testdata/sacm/sacm_example_core_argument.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let Answer::Tree(tree) = answer(&mut core, Request::ArgumentTree(TreeRequest::default()))
+    else {
+        panic!("tree");
+    };
+    let top = &tree.rows[0];
+    assert_eq!(top.text.as_deref(), Some("TopClaim"));
+    assert_eq!(
+        top.statement.as_deref(),
+        Some("The braking function is acceptably safe in the defined operational context.")
+    );
+    // A node whose name is its identifier shows its statement as its text,
+    // and it is not given twice.
+    let mut core = opened();
+    let Answer::Tree(tree) = answer(&mut core, Request::ArgumentTree(TreeRequest::default()))
+    else {
+        panic!("tree");
+    };
+    let shown = tree
+        .rows
+        .iter()
+        .find(|row| row.statement.is_none() && row.text.is_some())
+        .unwrap_or_else(|| panic!("{:?}", tree.rows));
+    assert_ne!(shown.text.as_deref(), shown.node.identifier.as_deref());
+}
+
+#[test]
+fn every_problem_of_every_sample_has_a_meaning() {
+    let mut codes = std::collections::BTreeSet::new();
+    for (name, mut core) in samples() {
+        let asked = Request::Problems(ProblemsRequest {
+            limit: Some(af_agent::MAX_LIMIT),
+            ..ProblemsRequest::default()
+        });
+        let mut next = Some(asked);
+        while let Some(asked) = next.take() {
+            let Answer::Problems(page) = answer(&mut core, asked) else {
+                panic!("{name}: problems");
+            };
+            for problem in &page.rows {
+                assert!(problem.meaning.is_none(), "the core words nothing");
+                codes.insert((problem.code.clone(), name.clone()));
+            }
+            next = page.next.map(|cursor| {
+                Request::Problems(ProblemsRequest {
+                    limit: Some(af_agent::MAX_LIMIT),
+                    cursor: Some(cursor),
+                    ..ProblemsRequest::default()
+                })
+            });
+        }
+    }
+    assert!(codes.len() > 10, "{codes:?}");
+    let unworded: Vec<&(String, String)> = codes
+        .iter()
+        .filter(|(code, _)| af_agent::meaning(code).is_none())
+        .collect();
+    assert!(unworded.is_empty(), "{unworded:?}");
+}

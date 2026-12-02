@@ -228,7 +228,8 @@ pub const REVIEW_STALE: &str = "AF-REVIEW-102";
 
 /// `list` with the open findings of `review` (FI10): each a warning about
 /// its node, by its id (`finding`) and its problem's first line
-/// (`problem`), with its guideline ids, joined by ", ", as the requirement.
+/// (`problem`), and the agent that filed it (`client`), if one did (FI5),
+/// with its guideline ids, joined by ", ", as the requirement.
 /// A resolved finding is no problem; nor is one whose node is gone, which
 /// the Review tab lists apart. The list is ordered again as [`problems`]
 /// orders it.
@@ -260,16 +261,20 @@ pub fn with_review(
             .lines()
             .find(|line| !line.trim().is_empty())
             .unwrap_or_default();
+        let mut arguments = vec![
+            ("finding".to_owned(), Value::Text(finding.id.clone())),
+            ("problem".to_owned(), Value::Text(first.trim().to_owned())),
+        ];
+        if let Some(client) = &finding.client {
+            arguments.push(("client".to_owned(), Value::Text(client.clone())));
+        }
         list.push(Problem {
             source: Source::Review,
             severity: Severity::Warning,
             code: code.to_owned(),
             requirement: Some(finding.guidelines.join(", ")),
             template: None,
-            arguments: vec![
-                ("finding".to_owned(), Value::Text(finding.id.clone())),
-                ("problem".to_owned(), Value::Text(first.trim().to_owned())),
-            ],
+            arguments,
             elements: vec![finding.node.clone()],
             relationship: None,
             line: None,

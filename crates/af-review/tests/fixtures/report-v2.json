@@ -1,0 +1,167 @@
+{
+  "format": "assurance-forge-review",
+  "version": 2,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "brake.sacm.xmi",
+    "digest": "sha256:ef3c1643c3bbd0c308f0a04dec765c91476ae4bb9e7d423e1514fcdeed6f334d"
+  },
+  "savedAt": 10.0,
+  "reviewers": [
+    "Ana",
+    "Bo"
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "node": "G2",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Vague.",
+      "repair": "Say which hazard.",
+      "reviewer": "Ana",
+      "filedAt": 1.0,
+      "editedAt": null,
+      "sccgVersion": "0.11.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G2",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Loss of braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "open"
+      },
+      "client": "Claude Code"
+    },
+    {
+      "id": "F2",
+      "node": "G1",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Vague.",
+      "repair": "Say which hazard.",
+      "reviewer": null,
+      "filedAt": 2.0,
+      "editedAt": null,
+      "sccgVersion": "0.11.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The brake is safe."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 4.0,
+        "by": "Bo",
+        "note": "Reworded."
+      }
+    }
+  ],
+  "marks": [
+    {
+      "node": "Sn1",
+      "pass": null,
+      "by": "Bo",
+      "at": 3.0,
+      "sccgVersion": "0.11.0",
+      "filedAgainst": {
+        "role": "evidence",
+        "identifier": "Sn1",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Brake test report."
+          }
+        ]
+      }
+    }
+  ],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": "F1",
+      "by": "Ana",
+      "madeAt": 5.0,
+      "editedAt": 5.0,
+      "status": {
+        "state": "accepted",
+        "at": 6.0,
+        "by": "Ana"
+      },
+      "against": "sha256:c7a5436039882e08f364576c0ee933be210dfbf7345e609936ce58d1026bfb2e",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G1",
+          "field": "Statement",
+          "language": "en",
+          "text": "The brake is acceptably safe."
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "answers": "F1",
+      "by": "Ana",
+      "madeAt": 7.0,
+      "editedAt": 7.0,
+      "status": {
+        "state": "rejected",
+        "at": 8.0,
+        "by": "Bo",
+        "note": "Overclaims."
+      },
+      "against": "sha256:ef3c1643c3bbd0c308f0a04dec765c91476ae4bb9e7d423e1514fcdeed6f334d",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G1",
+          "field": "Statement",
+          "language": "en",
+          "text": "The brake is perfect."
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "answers": "F1",
+      "by": "Ana",
+      "madeAt": 9.0,
+      "editedAt": 9.0,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:ef3c1643c3bbd0c308f0a04dec765c91476ae4bb9e7d423e1514fcdeed6f334d",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G1",
+          "field": "Statement",
+          "language": "en",
+          "text": "The brake is safe enough."
+        }
+      ]
+    }
+  ],
+  "next": {
+    "finding": 3,
+    "proposal": 4
+  }
+}

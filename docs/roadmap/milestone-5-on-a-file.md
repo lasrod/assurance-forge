@@ -41,8 +41,8 @@ resources, and the review method as prompts (RA14).
    read back in the application from the report it saved.
 4. Outside the allowed folders, or with none given, af-mcp opens nothing,
    and says why with a code.
-5. Every refusal is a code with its arguments; an unknown argument is
-   refused, never ignored.
+5. Every refusal is a code with its arguments, and says what the code
+   means (MF15); an unknown argument is refused, never ignored.
 6. Text read from a case reaches the model only as data in fields.
 7. A scripted MCP client drives af-mcp in the tests; CI builds and tests it
    on Linux and Windows.
@@ -89,6 +89,9 @@ also files findings, into a report the application reads.
 | MF11 | **Resources and prompts** (RA14): `sccg://catalogue`, `sccg://guideline/{id}`, `sccg://profile/{id}`, readable before anything is open; prompts `review_node` and `review_case`, which give SCCG's method (per node, per pass, `review_pass_instruction`, the merge rule) and name the tools to use. They hold nothing of a case | A client can show them; the review method is the catalogue's, not ours |
 | MF12 | **Logging**: to stderr, never a case's text, only tool names, codes and timings (RA16) | stdout is the protocol; a log is not a place for the case |
 | MF13 | **Which case an answer is of**: every answer names the case (its file name) and carries an opaque `state`: who answered (af-mcp on a file, or an application's instance, step 2), which opening of the case, and its revision. A cursor, and every request that changes the review (`file_finding`, `mark_nothing_found`, `propose`), carry the `state` they were made from, and one of another answerer, opening or revision is refused (AF-MCP-012, AF-MCP-006): after a mode switch (step 2's DL3) or a restart, the agent reads again before it files | A revision is one session's (RR4): after a restart, or another case opened, the same number is another case. Naming the case lets the agent see a switch |
+| MF14 | **A packet an agent can read**: in `review_packet`, each guideline has its `id`, `title`, `statement`, `short_rule`, `review_prompts` and `distinguish_from`, and the answer names those fields (`guideline_fields`). `guidelines` gives the same fields by profile, by pass or for the whole catalogue, and each guideline whole only when asked by `ids`, at most 10 (more is refused, AF-MCP-011). It is the catalogue's, so it answers before a case is open, as the resources do. The application's own packet (PK1) keeps each guideline whole | Found in G3: a claim's packet was 102 KB, 95 KB of it its 33 guidelines whole, and Claude Code would not show it; `guidelines` for one profile was 92 KB. A reviewer judges and cites by the rule, the prompts and what to tell it from; the rest of a guideline is one call away |
+| MF15 | **What a code means**: af-mcp sends each code with a `meaning`, one or two English sentences from `af_agent::meanings`: beside a refusal's code and arguments, and in each problem and each package's reason. The core still sends codes only; af-mcp is the shell an agent speaks to, as the interface is a person's. A libSACM problem's meaning goes on with its template's English pattern, from the catalogue libSACM publishes (`sacm::diagnostic::CATALOG_JSON`), whose placeholders are the problem's arguments by name. English only: the agent words it for its user. Tests fail on a code an agent can meet that has no meaning: af-mcp's and the core's, read from the sources; libSACM's, from its catalogue; SCCG's pre-checks, from the catalogue built in | Found in G3: `{"code":"AF-MCP-016","arguments":[]}` and `AF-GSN-004` told an agent nothing it could act on, and it has no interface to word them. This refines RA13's "codes, not sentences" for the agent: the code and its arguments stay, and a sentence goes beside them |
+| MF16 | **What each node says**: an `argument_tree` row gives the node's `statement` beside its name, where the outline shows a name | Found in G3: the tree showed names such as "TopClaim", so an agent called `element` on every node to read the argument |
 
 ### The codes
 
@@ -101,6 +104,7 @@ also files findings, into a report the application reads.
 | AF-MCP-010 | The report beside the case has changed since it was read: not written over |
 | AF-MCP-011 | An argument the tool does not take, of the wrong type, or missing; its name is the argument |
 | AF-MCP-012 | A page cursor of another answer, or of a case, an opening or an answerer other than the one it was made from (MF13) |
+| AF-MCP-016 | `open_case` while the review has findings or marks not saved, unless `discard_review` is given (found building G2: opening another case dropped them) |
 
 Codes 004 to 007, 009 and 013 to 015 are the link's and the grant's, in
 [step 2](milestone-5-desktop-link.md).
@@ -112,18 +116,79 @@ Codes 004 to 007, 009 and 013 to 015 are the link's and the grant's, in
 | The requests, answers, schemas, tool list, resources, prompts and codes | `crates/af-agent` (new, pure) |
 | `Core::answer`, paging, the client on findings and marks, the report's version 2 | `af-api`, `af-review` |
 | The executable: `rmcp` over stdio, allowed folders, the case on a file, `save_review` | `crates/af-mcp` (new) |
+| Writing a file whole, shared with the desktop | `crates/af-files` (new, out of `af-desktop`) |
 | The scripted client tests; CI on Linux and Windows | `crates/af-mcp/tests`, `.github/workflows` |
 
 ## The goals
 
-- [ ] **G1.** `af-agent` and `Core::answer`: every tool's types and schemas,
+- [x] **G1.** `af-agent` and `Core::answer`: every tool's types and schemas,
       the tool list fixed by a test, the read tools on every sample, the
       findings and marks with their checks and the client recorded, the
       report's version 2 (version 1 still read), every code made to fire.
-- [ ] **G2.** `af-mcp`: `rmcp` over stdio, the allowed folders (a symbolic
+- [x] **G2.** `af-mcp`: `rmcp` over stdio, the allowed folders (a symbolic
       link out of one refused), `cases`, `open_case` with the report beside
       it, `save_review` (whole, refused over a changed report), resources and
       prompts; a scripted client in the tests, on both protocol revisions.
-- [ ] **G3.** Tried with a real client (Claude Code) on the samples, written
+- [x] **G3.** Tried with a real client (Claude Code) on the samples, written
       up: what the agent did, what it filed, and the report opened in the
-      application.
+      application ([below](#tried-with-claude-code-g3)).
+
+## Tried with Claude Code (G3)
+
+af-mcp was registered in Claude Code as the user would do it
+(`claude mcp add -s user assurance-forge -- <repo>/target/debug/af-mcp.exe
+--allow C:/tmp/af-cases`), on copies of the samples.
+
+**First trial, 2 December 2026 (the build of G2).** The agent:
+- listed the 20 cases and opened `sacm_example_core_argument.sacm.xmi`;
+- read the overview, the tree, the problems and the top goal `cl_top`;
+- read `cl_top`'s packet and reviewed it pass by pass.
+
+It filed:
+- F1 under CL.5 in the wording pass: "acceptably safe" has no stated
+  criterion;
+- F2 under SU.1 in the sufficiency pass: no challenge is raised.
+
+It marked structure and reasoning as having found nothing, and saved. The
+report named `claude-code` as each finding's client, and the case file was
+unchanged. Every refusal it was given was the right one: AF-REVIEW-025,
+AF-MCP-008, 016, 002 (a path out, and `..` out) and 003. The web application
+opened the report: 2 findings and 2 passes found clean on `cl_top`, each
+under its pass.
+
+What it found, fixed here:
+1. The packet was 102 KB, 95 KB of it its 33 guidelines whole, and Claude
+   Code would not show it: it saved it to a file for the agent to dig
+   through. `guidelines` for one profile was 92 KB and for the catalogue
+   122 KB (MF14).
+2. A refusal or a problem was a code alone, which an agent has no
+   interface to word (MF15).
+3. The tree showed names, not statements, so reading the argument took a
+   call per node (MF16).
+4. `guidelines`, which is of the catalogue, was refused before a case was
+   open (MF14).
+5. The application opening the report said "a version this application
+   does not read (2)": its WebAssembly core predated report version 2. It
+   was a stale build, not a fault: `pnpm --dir ui wasm` rebuilds it.
+
+**Second trial, the same day, with the fixes.** A new Claude Code session
+(`claude -p`, with only af-mcp configured) reviewed the top goal and one
+other goal of `review-packets.sacm.xmi`, in 26 turns:
+- **Every answer reached it whole.** A packet was about 40 KB.
+- It filed 9 findings, under CL.5, SU.2, RD.3, LF.5, EV.1, SU.1, LF.2 and
+  AR.5, marked one pass clean, and saved. The report is version 2, with each
+  finding's client `claude-code`, and the case was unchanged.
+- Of the three refusals asked for (a path out, a guideline under another
+  pass, another case over a finding not saved), it judged each meaning
+  enough to act on.
+
+Left open, from the two trials:
+
+| What | Where it goes |
+|---|---|
+| The application did not show who filed a finding, though the report records the client (RA3) | Done: the Review tab and the Markdown export name the agent (FI5) |
+| A packet repeats its profile's guidelines for each node, about 25 KB of a 40 KB packet; a review of many nodes spends that each time | Step 4's review skills, which can read the guidelines once |
+| A packet's evidence path is the case's and grows with it: 11 KB for the top goal of the largest sample | Watched; SCCG names no state for a package cut short |
+| A claim's pre-check `check-explicit-strategy` points to AR.2, which no pass of the claim profile has, so the agent cannot cite it there | A question for SCCG, not yet raised |
+| AF-REVIEW-025 names the guideline and the pass, not the pass that has the guideline | A later change to the core's refusal |
+| The packet reference is JSON inside a string; `unmarked` and `save_review`'s bare file name were not clear to the agent | Their descriptions, when the tools are next changed |

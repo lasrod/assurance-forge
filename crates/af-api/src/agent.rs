@@ -1,0 +1,797 @@
+//! An external agent's requests, answered on the open case (milestone 5,
+//! step 1, MF1): the `af-agent` vocabulary over this core, so the desktop,
+//! the web page and af-mcp on a file give the same answer to the same case.
+
+use af_agent::{
+    Acp, Answer, Argument, Element, Filed, Finding, Guidelines, Line, Mark, NodeRef, Of, Overview,
+    Packet, Problem, Problems, Proposal, Refusal, Request, Review, Tree, TreeRow, codes,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::{Core, contract, convert};
+
+/// Who asks, and of what: what an answer needs that the core does not hold.
+#[derive(Clone, Copy, Debug)]
+pub struct Context<'a> {
+    /// Who answers, unique to its process: af-mcp on a file, or an
+    /// application's instance (MF13).
+    pub answerer: &'a str,
+    /// The case's file name, as the answer names it.
+    pub case: &'a str,
+    /// The MCP client that asks, as it names itself (MF8).
+    pub client: Option<&'a str>,
+    /// Now, by the shell's clock, in milliseconds since 1970.
+    pub at: f64,
+}
+
+/// A packet reference: what a finding or mark filed from a packet gives
+/// back, to be checked against the packet built again (PK9, MF7).
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PacketRef {
+    node: String,
+    sccg_version: String,
+    state: String,
+}
+
+/// A value of the contract in its one word, as its JSON says it.
+fn word<T: Serialize>(value: &T) -> String {
+    match serde_json::to_value(value) {
+        Ok(Value::String(word)) => word,
+        Ok(other) => other.to_string(),
+        Err(_) => String::new(),
+    }
+}
+
+fn refused(code: &str, arguments: Vec<String>) -> Refusal {
+    Refusal::new(code, arguments)
+}
+
+/// The rows of a page of `tool`: `limit` rows from the cursor, and the
+/// next cursor, bound to the tool and `state`.
+fn page<T: Clone>(
+    tool: &str,
+    rows: &[T],
+    limit: Option<u32>,
+    cursor: Option<&str>,
+    state: &str,
+) -> Result<(Vec<T>, Option<String>), Refusal> {
+    let limit = af_agent::limit(limit)?;
+    let from = af_agent::read_cursor(cursor, tool, state)?;
+    let end = from.saturating_add(limit).min(rows.len());
+    let shown = rows.get(from..end).map(<[T]>::to_vec).unwrap_or_default();
+    let next = (end < rows.len()).then(|| af_agent::cursor(tool, state, end));
+    Ok((shown, next))
+}
+
+/// An argument's value as text: a text as it is, a count in digits.
+fn argument_value(value: &contract::ArgumentValue) -> String {
+    match value {
+        contract::ArgumentValue::Text(text) => text.clone(),
+        contract::ArgumentValue::Count(count) => count.to_string(),
+    }
+}
+
+impl Core {
+    /// The `state` of the open case for `answerer` (MF13): it changes when
+    /// the case changes or another is opened, not with the review.
+    fn agent_state(&self, answerer: &str) -> String {
+        format!("{answerer}.{}", self.revision)
+    }
+
+    /// Answers an agent's request on the open case (MF1, MF5).
+    ///
+    /// # Errors
+    ///
+    /// A refusal with its code: `AF-MCP-001` when nothing is open (but for
+    /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
+    /// request, or the core's own code.
+    pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
+        match request {
+            // The catalogue's, as its resources are: answered before a case
+            // is open (found in G3).
+            Request::Guidelines(asked) => agent_guidelines(&asked).map(Answer::Guidelines),
+            Request::CaseOverview => {
+                let of = self.of(&context)?;
+                self.overview(of).map(Answer::Overview)
+            }
+            Request::Element(asked) => {
+                let of = self.of(&context)?;
+                self.agent_element(of, &asked.id)
+            }
+            Request::ArgumentTree(asked) => {
+                let of = self.of(&context)?;
+                self.agent_tree(of, asked).map(Answer::Tree)
+            }
+            Request::Problems(asked) => {
+                let of = self.of(&context)?;
+                self.agent_problems(of, asked).map(Answer::Problems)
+            }
+            Request::Review(asked) => {
+                let of = self.of(&context)?;
+                self.agent_review(of, asked).map(Answer::Review)
+            }
+            Request::ReviewPacket(asked) => {
+                let of = self.of(&context)?;
+                self.agent_packet(of, &asked.node, asked.intent.as_deref())
+            }
+            Request::FileFinding(asked) => {
+                let of = self.of(&context)?;
+                self.agent_file(of, asked, context)
+            }
+            Request::MarkNothingFound(asked) => {
+                let of = self.of(&context)?;
+                self.agent_mark(of, asked, context)
+            }
+        }
+    }
+
+    /// Which case an answer is of (MF13).
+    ///
+    /// # Errors
+    ///
+    /// `AF-MCP-001` when nothing is open.
+    fn of(&self, context: &Context<'_>) -> Result<Of, Refusal> {
+        if self.open.is_none() {
+            return Err(refused(codes::NO_CASE, Vec::new()));
+        }
+        Ok(Of {
+            case: context.case.to_owned(),
+            state: self.agent_state(context.answerer),
+        })
+    }
+
+    fn node_ref(&self, id: &str) -> NodeRef {
+        let node = self
+            .open
+            .as_ref()
+            .and_then(|open| open.view.nodes.iter().find(|node| node.id == id));
+        NodeRef {
+            id: id.to_owned(),
+            identifier: node.map(|node| node.identifier.clone()),
+            kind: node.map(|node| word(&convert::node_kind(node.kind))),
+        }
+    }
+
+    fn overview(&mut self, of: Of) -> Result<Overview, Refusal> {
+        let packages = self
+            .packages()
+            .into_iter()
+            .map(|package| af_agent::Count {
+                name: format!("{} ({})", package.name.unwrap_or(package.id), package.kind),
+                count: package.elements,
+            })
+            .collect();
+        let problems = self
+            .problems()
+            .map(|problems| problems.problems)
+            .unwrap_or_default();
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let mut nodes: Vec<af_agent::Count> = Vec::new();
+        for node in &open.view.nodes {
+            let kind = word(&convert::node_kind(node.kind));
+            match nodes.iter_mut().find(|count| count.name == kind) {
+                Some(count) => count.count += 1,
+                None => nodes.push(af_agent::Count {
+                    name: kind,
+                    count: 1,
+                }),
+            }
+        }
+        let mut by_severity: Vec<af_agent::Count> = Vec::new();
+        for problem in &problems {
+            let severity = word(&problem.severity);
+            match by_severity.iter_mut().find(|count| count.name == severity) {
+                Some(count) => count.count += 1,
+                None => by_severity.push(af_agent::Count {
+                    name: severity,
+                    count: 1,
+                }),
+            }
+        }
+        let findings = open.review.findings();
+        let open_findings = findings
+            .iter()
+            .filter(|finding| finding.status == af_review::Status::Open)
+            .count();
+        Ok(Overview {
+            of,
+            packages,
+            nodes,
+            problems: by_severity,
+            findings_open: crate::count(open_findings),
+            findings_resolved: crate::count(findings.len() - open_findings),
+            marks: crate::count(open.review.marks().len()),
+            proposals: crate::count(open.review.proposals().len()),
+        })
+    }
+
+    fn agent_findings(&self, node: Option<&str>) -> (Vec<Finding>, Vec<Mark>) {
+        let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
+            return (Vec::new(), Vec::new());
+        };
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue,
+        };
+        let state = |state: af_review::State| match state {
+            af_review::State::Current => "current",
+            af_review::State::Stale(_) => "stale",
+            af_review::State::Orphaned => "orphaned",
+        };
+        let findings = open
+            .review
+            .findings()
+            .iter()
+            .filter(|finding| node.is_none_or(|node| finding.node == node))
+            .map(|finding| Finding {
+                id: finding.id.clone(),
+                node: self.node_ref(&finding.node),
+                guidelines: finding.guidelines.clone(),
+                pass: finding.pass.clone(),
+                problem: finding.problem.clone(),
+                repair: finding.repair.clone(),
+                status: match finding.status {
+                    af_review::Status::Open => "open",
+                    af_review::Status::Resolved { .. } => "resolved",
+                }
+                .to_owned(),
+                state: state(open.review.state(case, finding)).to_owned(),
+                reviewer: finding.reviewer.clone(),
+                client: finding.client.clone(),
+            })
+            .collect();
+        let marks = open
+            .review
+            .marks()
+            .iter()
+            .filter(|mark| node.is_none_or(|node| mark.node == node))
+            .map(|mark| Mark {
+                node: self.node_ref(&mark.node),
+                pass: mark.pass.clone(),
+                state: state(open.review.mark_state(case, mark)).to_owned(),
+                client: mark.client.clone(),
+            })
+            .collect();
+        (findings, marks)
+    }
+
+    fn agent_problem_rows(&mut self) -> Vec<Problem> {
+        self.problems()
+            .map(|problems| problems.problems)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|problem: contract::Problem| Problem {
+                code: problem.code,
+                severity: word(&problem.severity),
+                source: word(&problem.source),
+                template: problem.template,
+                elements: problem
+                    .elements
+                    .into_iter()
+                    .map(|element| element.id)
+                    .collect(),
+                arguments: problem
+                    .arguments
+                    .iter()
+                    .map(|argument| Argument {
+                        name: argument.name.clone(),
+                        value: argument_value(&argument.value),
+                    })
+                    .collect(),
+                meaning: None,
+            })
+            .collect()
+    }
+
+    fn agent_element(&mut self, of: Of, id: &str) -> Result<Answer, Refusal> {
+        let problems: Vec<Problem> = self
+            .agent_problem_rows()
+            .into_iter()
+            .filter(|problem| problem.elements.iter().any(|element| element == id))
+            .collect();
+        let (findings, marks) = self.agent_findings(Some(id));
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let node = open
+            .view
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .ok_or_else(|| refused(af_review::NODE_UNKNOWN, vec![id.to_owned()]))?;
+        let line = |edge: &af_gsn::view::Edge, other: &str| Line {
+            kind: word(&convert::edge_kind(edge.kind)),
+            node: self.node_ref(other),
+            relationship: edge.relationship.clone(),
+        };
+        let above = open
+            .view
+            .edges
+            .iter()
+            .filter(|edge| edge.to == id && !edge.to_relationship)
+            .map(|edge| line(edge, &edge.from))
+            .collect();
+        let below = open
+            .view
+            .edges
+            .iter()
+            .filter(|edge| edge.from == id && !edge.to_relationship)
+            .map(|edge| line(edge, &edge.to))
+            .collect();
+        let acps = open
+            .view
+            .acps
+            .iter()
+            .filter(|acp| acp.from == id || acp.to == id)
+            .map(|acp| Acp {
+                relationship: acp.relationship.clone(),
+                from: acp.from.clone(),
+                to: acp.to.clone(),
+                claim: acp.claim.clone(),
+                label: acp.label.clone(),
+            })
+            .collect();
+        Ok(Answer::Element(Box::new(Element {
+            of,
+            node: self.node_ref(id),
+            name: node.name.clone(),
+            statement: node.statement.clone(),
+            undeveloped: node.undeveloped,
+            above,
+            below,
+            acps,
+            problems,
+            findings,
+            marks,
+        })))
+    }
+
+    fn agent_tree(&self, of: Of, asked: af_agent::TreeRequest) -> Result<Tree, Refusal> {
+        let depth = asked.depth.unwrap_or(3);
+        if !(1..=af_agent::MAX_DEPTH).contains(&depth) {
+            return Err(refused(
+                codes::ARGUMENT,
+                vec!["depth".to_owned(), depth.to_string()],
+            ));
+        }
+        let rows = self
+            .outline()
+            .map(|outline| outline.rows)
+            .unwrap_or_default();
+        let (start, base) = match asked.from.as_deref() {
+            None => (0, 0),
+            Some(from) => {
+                let at = rows
+                    .iter()
+                    .position(|row| row.id == from && !row.reference)
+                    .ok_or_else(|| refused(af_review::NODE_UNKNOWN, vec![from.to_owned()]))?;
+                (at, rows[at].level.saturating_sub(1))
+            }
+        };
+        let mut chosen: Vec<TreeRow> = Vec::new();
+        for (index, row) in rows.iter().enumerate().skip(start) {
+            if index > start && asked.from.is_some() && row.level <= base + 1 {
+                break;
+            }
+            // The start is level 1; `depth` levels below it.
+            if row.level > base + 1 + depth {
+                continue;
+            }
+            // The text as the navigator shows it, and the statement beside
+            // it where the text is a name (MF16).
+            let (said, statement) = match row.name.as_deref() {
+                Some(name) if !name.trim().is_empty() && name.trim() != row.identifier.trim() => {
+                    (Some(name.to_owned()), row.statement.clone())
+                }
+                _ => (row.statement.clone(), None),
+            };
+            chosen.push(TreeRow {
+                node: self.node_ref(&row.id),
+                level: row.level - base,
+                text: said,
+                statement: statement.filter(|statement| !statement.trim().is_empty()),
+                reference: row.reference,
+            });
+        }
+        let (rows, next) = page(
+            "argument_tree",
+            &chosen,
+            asked.limit,
+            asked.cursor.as_deref(),
+            &of.state,
+        )?;
+        Ok(Tree { of, rows, next })
+    }
+
+    fn agent_problems(
+        &mut self,
+        of: Of,
+        asked: af_agent::ProblemsRequest,
+    ) -> Result<Problems, Refusal> {
+        let rows: Vec<Problem> = self
+            .agent_problem_rows()
+            .into_iter()
+            .filter(|problem| {
+                asked
+                    .severity
+                    .as_ref()
+                    .is_none_or(|wanted| wanted.contains(&problem.severity))
+                    && asked
+                        .source
+                        .as_ref()
+                        .is_none_or(|wanted| wanted.contains(&problem.source))
+            })
+            .collect();
+        let (rows, next) = page(
+            "problems",
+            &rows,
+            asked.limit,
+            asked.cursor.as_deref(),
+            &of.state,
+        )?;
+        Ok(Problems { of, rows, next })
+    }
+
+    fn agent_review(&self, of: Of, asked: af_agent::ReviewRequest) -> Result<Review, Refusal> {
+        let (findings, marks) = self.agent_findings(None);
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let case = open.session.document();
+        let proposals: Vec<Proposal> = open
+            .review
+            .proposals()
+            .iter()
+            .map(|proposal| Proposal {
+                id: proposal.id.clone(),
+                answers: proposal.answers.clone(),
+                status: match proposal.status {
+                    af_review::ProposalStatus::Open => "open",
+                    af_review::ProposalStatus::Accepted { .. } => "accepted",
+                    af_review::ProposalStatus::Rejected { .. } => "rejected",
+                }
+                .to_owned(),
+                state: match open.review.proposal_state(proposal, case) {
+                    af_review::ProposalState::Current => "current",
+                    af_review::ProposalState::Stale => "stale",
+                }
+                .to_owned(),
+                commands: proposal
+                    .steps
+                    .iter()
+                    .map(|step| {
+                        serde_json::to_value(&step.command)
+                            .ok()
+                            .and_then(|value| {
+                                value
+                                    .get("command")
+                                    .and_then(Value::as_str)
+                                    .map(str::to_owned)
+                            })
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+                client: proposal.client.clone(),
+            })
+            .collect();
+        // One sequence, findings then marks then proposals, paged together.
+        #[derive(Clone)]
+        enum Item {
+            Finding(Box<Finding>),
+            Mark(Mark),
+            Proposal(Proposal),
+        }
+        let items: Vec<Item> = findings
+            .into_iter()
+            .map(|finding| Item::Finding(Box::new(finding)))
+            .chain(marks.into_iter().map(Item::Mark))
+            .chain(proposals.into_iter().map(Item::Proposal))
+            .collect();
+        // The review moves as findings are filed: its cursor is of the
+        // review's revision too, so a page after a filing is read again.
+        let review_state = format!("{}.r{}", of.state, open.review.revision());
+        let (shown, next) = page(
+            "review",
+            &items,
+            asked.limit,
+            asked.cursor.as_deref(),
+            &review_state,
+        )?;
+        let mut answer = Review {
+            of,
+            sccg_version: af_sccg::built_in()
+                .map(|catalogue| catalogue.sccg_version.clone())
+                .unwrap_or_default(),
+            findings: Vec::new(),
+            marks: Vec::new(),
+            proposals: Vec::new(),
+            next,
+        };
+        for item in shown {
+            match item {
+                Item::Finding(finding) => answer.findings.push(*finding),
+                Item::Mark(mark) => answer.marks.push(mark),
+                Item::Proposal(proposal) => answer.proposals.push(proposal),
+            }
+        }
+        Ok(answer)
+    }
+
+    fn agent_packet(&self, of: Of, node: &str, intent: Option<&str>) -> Result<Answer, Refusal> {
+        match self.packet(node, intent) {
+            contract::PacketResult::Packet { packet, .. } => {
+                let reference = PacketRef {
+                    node: node.to_owned(),
+                    sccg_version: packet.sccg_version.clone(),
+                    state: of.state.clone(),
+                };
+                let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
+                abridge_guidelines(&mut whole);
+                Ok(Answer::Packet(Packet {
+                    packet_ref: serde_json::to_string(&reference).unwrap_or_default(),
+                    packet: whole,
+                    guideline_fields: packet_guideline_fields(),
+                    of,
+                }))
+            }
+            contract::PacketResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
+        }
+    }
+
+    /// The packet a reference names, built again for the case as it is, and
+    /// checked to be of this case and this catalogue (MF7, MF13).
+    fn packet_again(
+        &self,
+        of: &Of,
+        reference: &str,
+    ) -> Result<(String, af_review::Packet), Refusal> {
+        let reference: PacketRef = serde_json::from_str(reference)
+            .map_err(|_| refused(codes::ARGUMENT, vec!["packet".to_owned()]))?;
+        if reference.state != of.state {
+            return Err(refused(
+                codes::STATE_CHANGED,
+                vec![reference.state, of.state.clone()],
+            ));
+        }
+        let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
+            return Err(refused(codes::NO_CASE, Vec::new()));
+        };
+        let document = open.session.document();
+        let glossary = af_terms::glossary(document, &self.language);
+        let case = af_review::Case {
+            document,
+            view: &open.view,
+            catalogue,
+        };
+        let sources = af_review::Sources {
+            glossary: &glossary,
+            review: &open.review,
+        };
+        let packet = af_review::packet(case, sources, &reference.node, None)
+            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        if reference.sccg_version != packet.sccg_version {
+            return Err(refused(
+                af_review::ANOTHER_VERSION,
+                vec![reference.sccg_version, packet.sccg_version.clone()],
+            ));
+        }
+        Ok((reference.node, packet))
+    }
+
+    fn agent_file(
+        &mut self,
+        of: Of,
+        asked: af_agent::FileFinding,
+        context: Context<'_>,
+    ) -> Result<Answer, Refusal> {
+        let (node, packet) = self.packet_again(&of, &asked.packet)?;
+        {
+            let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
+                return Err(refused(codes::NO_CASE, Vec::new()));
+            };
+            let case = af_review::Case {
+                document: open.session.document(),
+                view: &open.view,
+                catalogue,
+            };
+            af_review::check_from_packet(
+                case,
+                &packet,
+                &node,
+                asked.pass.as_deref(),
+                &asked.guidelines,
+            )
+            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        }
+        let content = af_review::Content {
+            guidelines: asked.guidelines,
+            problem: asked.problem,
+            repair: asked.repair,
+        };
+        let reviewer = asked.reviewer;
+        let result = self.reviewed(|review, case| {
+            review
+                .file_by(
+                    case,
+                    &node,
+                    content,
+                    reviewer.as_deref(),
+                    context.client,
+                    context.at,
+                )
+                .map(|finding| Some(finding.id.clone()))
+        });
+        filed(of, result)
+    }
+
+    fn agent_mark(
+        &mut self,
+        of: Of,
+        asked: af_agent::MarkRequest,
+        context: Context<'_>,
+    ) -> Result<Answer, Refusal> {
+        // The packet is of this case (MF13); the pass is checked by the
+        // core against the node's profile, as a person's mark is (PK7).
+        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let reviewer = asked.reviewer;
+        let pass = asked.pass;
+        let result = self.reviewed(|review, case| {
+            review
+                .mark_nothing_found_by(
+                    case,
+                    &node,
+                    pass.as_deref(),
+                    reviewer.as_deref(),
+                    context.client,
+                    context.at,
+                )
+                .map(|_| None)
+        });
+        filed(of, result)
+    }
+}
+
+/// A review change's result as an agent's answer.
+fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
+    match result {
+        contract::ReviewResult::Done {
+            finding, unmarked, ..
+        } => Ok(Answer::Filed(Filed {
+            of,
+            finding,
+            unmarked: unmarked
+                .into_iter()
+                .map(|mark| format!("{}/{}", mark.node, mark.pass.unwrap_or_default()))
+                .collect(),
+        })),
+        contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
+    }
+}
+
+/// The resource at `uri` (MF11), as JSON text: the catalogue built in,
+/// whole as SCCG publishes it, or one guideline or review profile of it.
+/// Readable before anything is open; nothing of a case is in it.
+///
+/// # Errors
+///
+/// [`af_review::GUIDELINE_UNKNOWN`] or [`af_review::NO_PROFILE`] for an id
+/// the catalogue has not; [`codes::ARGUMENT`] (`uri`) for another URI.
+pub fn resource(uri: &str) -> Result<String, Refusal> {
+    let source = af_sccg::built_in_source();
+    if uri == "sccg://catalogue" {
+        return Ok(source.to_owned());
+    }
+    let (list, id, unknown) = if let Some(id) = uri.strip_prefix("sccg://guideline/") {
+        ("guidelines", id, af_review::GUIDELINE_UNKNOWN)
+    } else if let Some(id) = uri.strip_prefix("sccg://profile/") {
+        ("review_profiles", id, af_review::NO_PROFILE)
+    } else {
+        return Err(refused(codes::ARGUMENT, vec!["uri".to_owned()]));
+    };
+    let catalogue: serde_json::Value =
+        serde_json::from_str(source).map_err(|_| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))?;
+    catalogue[list]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["id"] == id))
+        .map(serde_json::Value::to_string)
+        .ok_or_else(|| refused(unknown, vec![id.to_owned()]))
+}
+
+/// Keeps of each guideline in `packet` only the fields an agent's packet
+/// carries (MF14). The packet's other parts are as the core built them.
+fn abridge_guidelines(packet: &mut Value) {
+    if let Some(guidelines) = packet.get_mut("guidelines").and_then(Value::as_array_mut) {
+        guidelines.iter_mut().for_each(abridge);
+    }
+}
+
+/// The guidelines asked for: by id, whole, as the catalogue publishes them;
+/// otherwise each with the fields a packet gives it (MF14).
+fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, Refusal> {
+    // Counted once each: an id given twice is one guideline.
+    let asked_for = asked.ids.as_ref().map_or(0, |ids| {
+        ids.iter().collect::<std::collections::BTreeSet<_>>().len()
+    });
+    if asked_for > af_agent::MAX_WHOLE_GUIDELINES {
+        return Err(refused(
+            codes::ARGUMENT,
+            vec!["ids".to_owned(), asked_for.to_string()],
+        ));
+    }
+    let whole = asked.ids.is_some();
+    let catalogue =
+        af_sccg::built_in().map_err(|_| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))?;
+    let mut wanted: Option<Vec<String>> = asked.ids.clone();
+    if let Some(profile) = &asked.profile {
+        let found = catalogue
+            .review_profiles
+            .iter()
+            .find(|each| each.id == *profile)
+            .ok_or_else(|| refused(af_review::NO_PROFILE, vec![profile.clone()]))?;
+        let ids = match &asked.pass {
+            None => found.guideline_ids.clone(),
+            Some(pass) => found
+                .review_passes
+                .iter()
+                .find(|each| each.id == *pass)
+                .map(|each| each.guideline_ids.clone())
+                .ok_or_else(|| {
+                    refused(af_review::PASS_UNKNOWN, vec![pass.clone(), profile.clone()])
+                })?,
+        };
+        wanted = Some(match wanted {
+            Some(given) => given.into_iter().filter(|id| ids.contains(id)).collect(),
+            None => ids,
+        });
+    } else if asked.pass.is_some() {
+        return Err(refused(codes::ARGUMENT, vec!["pass".to_owned()]));
+    }
+    let guidelines = catalogue
+        .guidelines
+        .iter()
+        .filter(|guideline| {
+            wanted
+                .as_ref()
+                .is_none_or(|ids| ids.contains(&guideline.id))
+        })
+        .filter_map(|guideline| serde_json::to_value(guideline).ok())
+        .map(|mut guideline| {
+            if !whole {
+                abridge(&mut guideline);
+            }
+            guideline
+        })
+        .collect();
+    Ok(Guidelines {
+        sccg_version: catalogue.sccg_version.clone(),
+        whole,
+        guideline_fields: if whole {
+            Vec::new()
+        } else {
+            packet_guideline_fields()
+        },
+        guidelines,
+    })
+}
+
+fn packet_guideline_fields() -> Vec<String> {
+    af_agent::PACKET_GUIDELINE_FIELDS
+        .iter()
+        .map(|field| (*field).to_owned())
+        .collect()
+}
+
+/// Keeps of `guideline` only the fields an agent's packet gives it (MF14).
+fn abridge(guideline: &mut Value) {
+    if let Value::Object(fields) = guideline {
+        fields.retain(|name, _| af_agent::PACKET_GUIDELINE_FIELDS.contains(&name.as_str()));
+    }
+}

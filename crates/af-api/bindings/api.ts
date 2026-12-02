@@ -1084,6 +1084,11 @@ pass: string | null,
  */
 problem: string, repair: string | null, reviewer: string | null, 
 /**
+ * The MCP client that filed it, if an agent did (MF8): shown beside
+ * the reviewer, so a person sees an agent's finding as one (RA3).
+ */
+client: string | null, 
+/**
  * Milliseconds since 1970, by the frontend's clock.
  */
 filedAt: number, editedAt: number | null, sccgVersion: string, filedAgainst: FiledAgainst, 
@@ -1123,7 +1128,11 @@ export type ReviewMark = { node: ProblemElement,
 /**
  * The pass; null where the node's profile has no passes.
  */
-pass: string | null, by: string | null, at: number, sccgVersion: string, 
+pass: string | null, by: string | null, 
+/**
+ * The MCP client that marked it, if an agent did (MF8).
+ */
+client: string | null, at: number, sccgVersion: string, 
 /**
  * Stale when its node has changed since it was marked, as a finding is.
  */
@@ -1201,6 +1210,10 @@ answers: string | null,
  * Its commands, in order, for the interface to say in words (PP10).
  */
 changes: Array<ProposalChange>, by: string | null, 
+/**
+ * The MCP client that made it, if an agent did (MF8).
+ */
+client: string | null, 
 /**
  * Milliseconds since 1970, by the frontend's clock.
  */

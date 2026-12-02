@@ -1,0 +1,22 @@
+[package]
+name = "af-agent"
+description = "What an external agent may ask of Assurance Forge and what it is answered: each MCP tool's request and answer, their JSON schemas, the tool list, resources, prompts and the AF-MCP codes. Pure: no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+schemars = "1.2.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[dev-dependencies]
+# The codes libSACM and SCCG publish, each checked to have a meaning (MF15).
+af-sccg = { path = "../af-sccg" }
+sacm = "0.5.0"
+
+[lints]
+workspace = true

@@ -1,0 +1,518 @@
+//! What each code an agent can meet means, in English (MF15; found trying
+//! af-mcp with Claude Code, G3).
+//!
+//! The core sends codes, and the interface words them for a person in the
+//! interface's language. An agent has no interface: a refusal of
+//! `{"code":"AF-MCP-016","arguments":[]}` told it nothing it could act on.
+//! So af-mcp, the shell an agent speaks to, adds a `meaning` beside each
+//! code it sends ([`explain`], [`refusal_meaning`]). The code and its
+//! arguments stay as they were, and the core still sends no sentence.
+//!
+//! A meaning is one plain English sentence or two: what the code says, and
+//! where there is one, what to do about it. A problem's elements are named
+//! by their place in its `elements`, as "the first element" and "the
+//! second". English only: the agent words it for its user.
+
+use serde_json::Value;
+
+use crate::Refusal;
+
+/// Each code an agent can meet, and what it means.
+pub const MEANINGS: &[(&str, &str)] = &[
+    // af-mcp's own (MF5 to MF13).
+    (
+        "AF-MCP-001",
+        "No case is open: open one with open_case (cases lists them).",
+    ),
+    (
+        "AF-MCP-002",
+        "The path is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists.",
+    ),
+    (
+        "AF-MCP-003",
+        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it.",
+    ),
+    (
+        "AF-MCP-006",
+        "The case has changed, or another case or opening of it is open, since the state given: read again (for a finding, review_packet) and use the new state.",
+    ),
+    (
+        "AF-MCP-008",
+        "Proposals need the Assurance Forge application open; on a case file they are refused.",
+    ),
+    (
+        "AF-MCP-010",
+        "The review report beside the case has changed since it was read, so it is not written over. Open the case again to read it (discard_review drops what is not saved) and file again.",
+    ),
+    (
+        "AF-MCP-011",
+        "An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.",
+    ),
+    (
+        "AF-MCP-012",
+        "The cursor is of another answer, case or opening: ask again without a cursor.",
+    ),
+    (
+        "AF-MCP-016",
+        "The review has findings or marks that are not saved: save_review first, or give discard_review: true to drop them.",
+    ),
+    // The review (milestone 4).
+    (
+        "AF-REVIEW-001",
+        "The case has no node with this id; the id is the argument.",
+    ),
+    (
+        "AF-REVIEW-002",
+        "The node has no SCCG review profile, so it is not reviewed against the guidelines.",
+    ),
+    (
+        "AF-REVIEW-003",
+        "The SCCG catalogue publishes no guideline with this id; the id is the argument.",
+    ),
+    (
+        "AF-REVIEW-004",
+        "The guideline is retired; the guidelines that replace it follow it in the arguments. Cite one of those.",
+    ),
+    (
+        "AF-REVIEW-005",
+        "The guideline is not in the node's profile: cite one its review packet lists.",
+    ),
+    (
+        "AF-REVIEW-006",
+        "The guidelines given are of more than one pass: file one finding for each pass, citing only that pass's guidelines.",
+    ),
+    (
+        "AF-REVIEW-007",
+        "No guideline was given: a finding cites at least one.",
+    ),
+    ("AF-REVIEW-008", "The problem is blank: say what is wrong."),
+    ("AF-REVIEW-009", "No finding has this id."),
+    (
+        "AF-REVIEW-010",
+        "Nothing is open to review, or the SCCG catalogue is not there.",
+    ),
+    ("AF-REVIEW-012", "No proposal has this id."),
+    (
+        "AF-REVIEW-013",
+        "The proposal is stale: the case has changed since it was made.",
+    ),
+    (
+        "AF-REVIEW-014",
+        "Made again on the case as it is, one of the proposal's commands was refused or created a different number of elements.",
+    ),
+    (
+        "AF-REVIEW-015",
+        "The proposal has been accepted or rejected already.",
+    ),
+    ("AF-REVIEW-016", "A proposal is open already, or none is."),
+    ("AF-REVIEW-017", "The proposal changes nothing."),
+    (
+        "AF-REVIEW-018",
+        "Findings are not filed or changed while a proposal is open.",
+    ),
+    (
+        "AF-REVIEW-019",
+        "Not implemented: the node has several parents or strategies, or an ancestor several parents, so this package is not built. It tells the review nothing about the case.",
+    ),
+    (
+        "AF-REVIEW-020",
+        "Not implemented: the case has no place that holds this package, so it is not built. It tells the review nothing about the case.",
+    ),
+    (
+        "AF-REVIEW-021",
+        "The node has no SCCG review profile, so it has no review packet.",
+    ),
+    (
+        "AF-REVIEW-022",
+        "The pass has an open finding on this node, so it is not marked as having found nothing.",
+    ),
+    ("AF-REVIEW-023", "There is no such mark."),
+    (
+        "AF-REVIEW-024",
+        "The finding's node is not the packet's: file it from that node's own packet.",
+    ),
+    (
+        "AF-REVIEW-025",
+        "A guideline cited is not in the pass named; the guideline and the pass are the arguments. Cite only the guidelines that pass lists, or file the finding under the pass that lists the guideline.",
+    ),
+    (
+        "AF-REVIEW-026",
+        "The packet is of another version of the SCCG catalogue: read the node's packet again.",
+    ),
+    (
+        "AF-REVIEW-027",
+        "The node's profile has no such pass, or it has passes and none was named: name one of the passes its packet lists.",
+    ),
+    (
+        "AF-REVIEW-101",
+        "An open finding on the element; the finding's id, its problem and, if an agent filed it, the agent are the arguments.",
+    ),
+    (
+        "AF-REVIEW-102",
+        "An open finding on an element that has changed since the finding was filed, or whose catalogue has: check that it still holds.",
+    ),
+    // The review report beside the case (RR1 to RR7).
+    (
+        "AF-REPORT-001",
+        "The file beside the case is not an Assurance Forge review report.",
+    ),
+    (
+        "AF-REPORT-002",
+        "The review report is of a version this server does not read; the version is the argument.",
+    ),
+    (
+        "AF-REPORT-003",
+        "The review report is not valid JSON, or a field of it has the wrong type; the place is the argument.",
+    ),
+    (
+        "AF-REPORT-004",
+        "The review report has a field this version does not know; its name and place are the arguments.",
+    ),
+    (
+        "AF-REPORT-005",
+        "The review report gives an id twice; the id is the argument.",
+    ),
+    (
+        "AF-REPORT-006",
+        "The review report has a proposal command this version does not know.",
+    ),
+    (
+        "AF-REPORT-007",
+        "The review report has a finding or mark of a pass its node's profile does not have.",
+    ),
+    (
+        "AF-REPORT-008",
+        "A review report is not opened while a proposal is open.",
+    ),
+    (
+        "AF-REPORT-009",
+        "The review changed while it was being saved, so it is not marked saved: save again.",
+    ),
+    (
+        "AF-REPORT-010",
+        "The report written did not read back the same, so nothing was written.",
+    ),
+    ("AF-SAVE-005", "The system refused to write the file."),
+    // GSN well-formedness (milestone 1).
+    (
+        "AF-GSN-001",
+        "Circular support: the elements support each other, or the one supports itself, so none of them is established.",
+    ),
+    (
+        "AF-GSN-002",
+        "The first element is supported by the second, but in GSN nothing goes under a Solution, Context, Assumption or Justification.",
+    ),
+    (
+        "AF-GSN-003",
+        "The first element has the second as its context, but in GSN nothing is joined to a Solution, Context, Assumption or Justification.",
+    ),
+    (
+        "AF-GSN-004",
+        "The first element is supported by the second, but in GSN a Context, Assumption or Justification is joined by InContextOf, not SupportedBy.",
+    ),
+    (
+        "AF-GSN-005",
+        "The first element has the second as its context, but in GSN only a Context, Assumption or Justification is context.",
+    ),
+    (
+        "AF-GSN-006",
+        "The first element, a Strategy, is supported by the second, but in GSN a Strategy is supported only by Goals.",
+    ),
+    (
+        "AF-GSN-007",
+        "The elements are premises or conclusions of a relationship, but in GSN a Strategy is the reasoning between a Goal and its sub-goals.",
+    ),
+    (
+        "AF-GSN-008",
+        "The Strategy supports nothing: a Strategy needs a Goal under it.",
+    ),
+    (
+        "AF-GSN-009",
+        "The elements share one GSN identifier: in GSN each element has its own.",
+    ),
+    (
+        "AF-GSN-010",
+        "The element is marked undeveloped but is supported: the mark or the support is out of date.",
+    ),
+    // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
+    (
+        "check-explicit-strategy",
+        "The element is supported directly by a sub-claim, with no strategy saying how: a candidate finding under AR.2, for a reviewer to judge.",
+    ),
+    (
+        "check-evidence-trace",
+        "The element has no evidence below it and is not marked undeveloped: a candidate finding under EV.1, for a reviewer to judge.",
+    ),
+    (
+        "check-evidence-citation-precision",
+        "The evidence cites an artifact without a section, table, figure or test identifier: a candidate finding under EV.4, for a reviewer to judge.",
+    ),
+    (
+        "check-evidence-control-attributes",
+        "The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge.",
+    ),
+    (
+        "check-evidence-state-fixed",
+        "The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge.",
+    ),
+    // The evidence register.
+    (
+        "AF-REG-001",
+        "The evidence supports and challenges nothing.",
+    ),
+    (
+        "AF-REG-002",
+        "The evidence has no location: it cites no resource with a location, and no other document.",
+    ),
+    (
+        "AF-REG-003",
+        "A resource is cited by nothing; its name, where it has one, is the argument.",
+    ),
+    (
+        "AF-REG-004",
+        "The Goal has no evidence and no argument under it, and is not marked undeveloped.",
+    ),
+    // The glossary.
+    (
+        "AF-GLOS-001",
+        "Several terms of the glossary have this text, so where it is used it could mean any of them; the text is the argument.",
+    ),
+    (
+        "AF-GLOS-002",
+        "The term has no definition; its text is the argument.",
+    ),
+    (
+        "AF-GLOS-003",
+        "The element uses a word the glossary does not define; the word is the argument.",
+    ),
+    // What the diagram does not draw (the mapping record's AF-VIEW codes).
+    (
+        "AF-VIEW-001",
+        "The GSN type the file records for the element does not agree with what it is, so it is not used.",
+    ),
+    (
+        "AF-VIEW-002",
+        "The element is declared defeated or as cited, which the diagram does not draw yet: it is drawn neutral.",
+    ),
+    (
+        "AF-VIEW-003",
+        "The element is neither plainly evidence nor plainly context: it is drawn neutral.",
+    ),
+    (
+        "AF-VIEW-004",
+        "The element is a citation, which the diagram draws neutral until modules are drawn.",
+    ),
+    (
+        "AF-VIEW-005",
+        "The element is abstract (uninstantiated), which the diagram does not mark yet.",
+    ),
+    (
+        "AF-VIEW-006",
+        "The element is of a kind the diagram does not draw.",
+    ),
+    (
+        "AF-VIEW-008",
+        "The declaration of the relationship is not drawn.",
+    ),
+    (
+        "AF-VIEW-009",
+        "An end of the relationship cannot be placed in the diagram; the end, where one is named, is the argument.",
+    ),
+    (
+        "AF-VIEW-010",
+        "The relationship is between artifacts, which the diagram does not draw.",
+    ),
+    (
+        "AF-VIEW-011",
+        "The relationship is defeated: it is drawn neutral.",
+    ),
+    (
+        "AF-VIEW-012",
+        "The meta-claims of the element are not drawn.",
+    ),
+    ("AF-VIEW-013", "The structure of the Strategy is not drawn."),
+    (
+        "AF-VIEW-014",
+        "The element holds the place a Strategy's first Goal will take, for SACM, and is not drawn.",
+    ),
+    (
+        "AF-VIEW-015",
+        "The element is the confidence Claim an assurance claim point shows; it is not drawn as a node.",
+    ),
+    // libSACM's, as the interface words them; the template says which form.
+    (
+        "SACM-ABS-001",
+        "An element is abstract where SACM 2.3 does not allow it, or the other way round.",
+    ),
+    (
+        "SACM-CITE-001",
+        "An element cites another but is not marked as a citation.",
+    ),
+    (
+        "SACM-CITE-002",
+        "An assertion is declared as cited but does not cite an assertion.",
+    ),
+    (
+        "SACM-EXPR-001",
+        "A text has both an expression and a content, and SACM 2.3 says it has one or the other.",
+    ),
+    ("SACM-ID-001", "An id is used for more than one element."),
+    ("SACM-ID-002", "An id is not a valid XML name."),
+    ("SACM-ID-003", "Elements share a gid, which must be unique."),
+    (
+        "SACM-ID-004",
+        "An id has white space around it, which is read and saved without it.",
+    ),
+    (
+        "SACM-MULT-001",
+        "An element has more or fewer of something than SACM 2.3 allows.",
+    ),
+    (
+        "SACM-PKG-001",
+        "A package holds an element SACM 2.3 does not allow in it.",
+    ),
+    (
+        "SACM-PKG-002",
+        "An interface is not inside the package it implements.",
+    ),
+    ("SACM-REF-001", "A reference names no element of the file."),
+    (
+        "SACM-REF-002",
+        "A reference names an element of the wrong kind.",
+    ),
+    (
+        "SACM-REF-003",
+        "A reference names content the file keeps but this version does not read, so it is not checked.",
+    ),
+    (
+        "SACM-SEC-001",
+        "The file has a DOCTYPE, which is refused before anything is read.",
+    ),
+    (
+        "SACM-SEC-002",
+        "The file is larger or deeper than this version can hold.",
+    ),
+    (
+        "SACM-SEC-003",
+        "The file passes a limit of what this version reads: its size, its depth, or how many elements, namespaces or attributes it has.",
+    ),
+    (
+        "SACM-XMI-001",
+        "The file does not start with a SACM 2.3 package.",
+    ),
+    ("SACM-XMI-002", "The file is not in the SACM 2.3 namespace."),
+    (
+        "SACM-XMI-003",
+        "The file has content SACM 2.3 does not allow where it stands.",
+    ),
+    (
+        "SACM-XMI-004",
+        "An element has no id: it is given one, which a save writes.",
+    ),
+    (
+        "SACM-XMI-005",
+        "An element has no type where SACM needs one.",
+    ),
+    (
+        "SACM-XMI-008",
+        "The file is in the namespace of another SACM revision; this version reads SACM 2.3.",
+    ),
+    (
+        "SACM-XMI-010",
+        "An element is typed with xsi:type, which SACM 2.3's XMI does not allow; it is read as xmi:type.",
+    ),
+    (
+        "SACM-XMI-011",
+        "An XMI version attribute in the file is ignored: the XMI namespace says the version, and a save does not write it.",
+    ),
+    (
+        "SACM-XMI-012",
+        "The file uses a shape of the C++ application, which a strict read refuses.",
+    ),
+    (
+        "SACM-XMI-013",
+        "A name in the file is spelled as another form of the SACM specification spells it; it is read with the model's name, or kept as it was read.",
+    ),
+    (
+        "SACM-XMI-015",
+        "An XMI element is not in the XMI namespace.",
+    ),
+    (
+        "SACM-XMI-017",
+        "The file names reference targets by EMF fragment paths, which XMI does not define; each that names an element of the file is read as that element's id.",
+    ),
+    (
+        "SACM-ENUM-001",
+        "A property holds a value that is not one of its literals; it is kept as it was read, which a tolerant save writes back and a strict save refuses.",
+    ),
+    ("SACM-XML-001", "The file is not well-formed XML."),
+    (
+        "SACM-XML-002",
+        "The file is in an encoding this version does not read; it reads UTF-8.",
+    ),
+];
+
+/// What `code` means, in English, if an agent can meet it.
+pub fn meaning(code: &str) -> Option<&'static str> {
+    MEANINGS
+        .iter()
+        .find(|(known, _)| *known == code)
+        .map(|(_, meaning)| *meaning)
+}
+
+/// What a refusal means: its code's meaning, then the meaning of each of
+/// its arguments that is itself a code, such as the core's reason after
+/// AF-MCP-003's path.
+pub fn refusal_meaning(refusal: &Refusal) -> Option<String> {
+    let mut said = meaning(&refusal.code)?.to_owned();
+    for argument in &refusal.arguments {
+        if let Some(inner) = meaning(argument) {
+            said.push_str(&format!(" {argument}: {inner}"));
+        }
+    }
+    Some(said)
+}
+
+/// Adds a `meaning` beside each `code` in `answer` that has one: a
+/// problem's, or a package's reason in a packet. A case's own text is in
+/// strings, never in an object with a `code`, so none of it is touched.
+pub fn explain(answer: &mut Value) {
+    explain_with(answer, &|_| None);
+}
+
+/// As [`explain`], with the English pattern of a problem's libSACM
+/// `template` (such as `SACM-MULT-001/too-many`) after its code's meaning:
+/// libSACM's codes are general, and the template says which form it is.
+/// Its placeholders are the problem's arguments, by name. `template` gives
+/// the pattern of a template id, from libSACM's catalogue.
+pub fn explain_with(answer: &mut Value, template: &dyn Fn(&str) -> Option<String>) {
+    match answer {
+        Value::Object(object) => {
+            let code = object.get("code").and_then(Value::as_str).and_then(meaning);
+            let pattern = object
+                .get("template")
+                .and_then(Value::as_str)
+                .and_then(template);
+            let said = match (code, pattern) {
+                (Some(code), Some(pattern)) => {
+                    Some(format!("{code} In libSACM's words: {pattern}"))
+                }
+                (Some(code), None) => Some(code.to_owned()),
+                (None, Some(pattern)) => Some(pattern),
+                (None, None) => None,
+            };
+            if let Some(said) = said {
+                object
+                    .entry("meaning")
+                    .or_insert_with(|| Value::String(said));
+            }
+            for value in object.values_mut() {
+                explain_with(value, template);
+            }
+        }
+        Value::Array(values) => values
+            .iter_mut()
+            .for_each(|value| explain_with(value, template)),
+        _ => {}
+    }
+}

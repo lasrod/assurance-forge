@@ -357,6 +357,12 @@ pub fn built_in() -> Result<&'static Catalogue, &'static CatalogueError> {
     ONCE.get_or_init(|| read(BUILT_IN)).as_ref()
 }
 
+/// The built-in catalogue's JSON, as SCCG publishes it: what an agent
+/// reads as a resource (MF11).
+pub fn built_in_source() -> &'static str {
+    BUILT_IN
+}
+
 fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
     // x.y.z, each a number, of this major.
     let parts: Vec<Option<u32>> = catalogue

@@ -15,6 +15,7 @@ publish = false
 typescript = ["dep:ts-rs"]
 
 [dependencies]
+af-agent = { path = "../af-agent" }
 af-gsn = { path = "../af-gsn" }
 af-layout = { path = "../af-layout" }
 af-problems = { path = "../af-problems" }
