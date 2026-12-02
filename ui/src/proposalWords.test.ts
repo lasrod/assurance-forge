@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
 import { translate } from './i18n/messages';
-import { changeWords, proposalSummary, proposalWords, touching } from './proposalWords';
+import { changeWords, proposalLines, proposalSummary, proposalWords, touching, type ProposalLine } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -10,6 +10,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   command,
   kind: null,
   field: null,
+  texts: [],
   elements,
   created: [],
   ...extra,
@@ -92,5 +93,76 @@ describe('the open proposals that touch a node (PP9)', () => {
   it('are those naming it or answering one of its findings, and only the open', () => {
     expect(touching([onG3, answering, elsewhere, rejected], [finding], 'G3').map((each) => each.id)).toEqual(['P1', 'P2']);
     expect(touching([onG3, answering, elsewhere, rejected], [finding], 'Sn1').map((each) => each.id)).toEqual(['P2', 'P3']);
+  });
+});
+
+describe('a proposal’s lines in its detail (PP10 as amended)', () => {
+  const said = (lines: ProposalLine[]) =>
+    lines.map((line) => ({ words: line.parts.map((part) => (typeof part === 'string' ? part : `[${part.label}]`)).join(''), quotes: line.quotes }));
+
+  it('makes a node it adds and the texts it sets on it one line, quoting them', () => {
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }),
+        change('setText', [node('claim_2', null)], { field: 'identifier', texts: ['G6'] }),
+        change('setText', [node('claim_2', null)], { field: 'statement', texts: ['The brake applies only on demand.'] }),
+        change('setText', [node('G1')], { field: 'statement', texts: ['The braking function is acceptably safe.'] }),
+        change('add', [node('claim_2', null)], { kind: 'solution', created: ['sn_1'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds a new Goal under [G3] (G6)', quotes: ['The brake applies only on demand.'] },
+      { words: 'Sets the statement of [G1]', quotes: ['The braking function is acceptably safe.'] },
+      { words: 'Adds a new Solution under G6 (new)', quotes: [] },
+    ]);
+  });
+
+  it('quotes a Goal added under a new Strategy under the Goal, not the Strategy', () => {
+    // Add Strategy makes the Strategy and a placeholder Goal; the Goal added
+    // next takes the placeholder and creates nothing of its own.
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G1')], { kind: 'strategy', created: ['s_new', 'g_placeholder'] }),
+        change('add', [node('s_new', null)], { kind: 'goal', created: [] }),
+        change('setText', [node('s_new', null)], { field: 'statement', texts: ['Argument over each hazard.'] }),
+        change('setText', [node('g_placeholder', null)], { field: 'statement', texts: ['H1 is mitigated.'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds a new Strategy under [G1]', quotes: ['Argument over each hazard.'] },
+      { words: 'Adds a new Goal under a node this proposal adds', quotes: [] },
+      { words: 'Sets the statement of a node this proposal adds', quotes: ['H1 is mitigated.'] },
+    ]);
+  });
+
+  it('links each node the case draws, by its id', () => {
+    const [line] = proposalLines(proposal('P1', [change('move', [node('sn', 'Sn1'), node('g', 'G2')])]), en, noTerms);
+    expect(line.parts).toEqual([
+      'Moves ',
+      { node: 'sn', label: 'Sn1' },
+      ' under ',
+      { node: 'g', label: 'G2' },
+    ]);
+  });
+
+  it('keeps a text set on what an ACP made as a line of its own, and quotes a term’s name and text', () => {
+    const lines = proposalLines(
+      proposal('P1', [
+        change('addAcp', [node('r1'), node('g', 'G2'), node('s', 'S1')], { created: ['acp_claim', 'tv'] }),
+        change('setText', [node('acp_claim', null)], { field: 'statement', texts: ['The split is complete.'] }),
+        change('addTerm', [], { texts: ['Hazard', 'A potential source of harm.'], created: ['term_1'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds an assurance claim point to the line from [G2] to [S1]', quotes: [] },
+      { words: 'Sets the statement of a node this proposal adds', quotes: ['The split is complete.'] },
+      { words: 'Adds a term', quotes: ['Hazard', 'A potential source of harm.'] },
+    ]);
   });
 });

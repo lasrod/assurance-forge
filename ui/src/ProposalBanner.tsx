@@ -4,44 +4,87 @@
 
 import { useState } from 'react';
 import type { Proposing } from './core/Core';
-import { Button, Checkbox, Dialog, Field } from './design';
+import { Button, Checkbox, ChevronDown, ChevronUp, Dialog, Field } from './design';
 import { elementName } from './i18n/problems';
 import type { Language, MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
- * Says which proposal is shown, the finding it answers, how many changes it
- * makes and what it removes, with Accept…, Reject… and Close.
+ * Says that the diagram shows a proposal previewed, whose it is, how many
+ * changes it makes (a button that shows them in the Review tab), what it
+ * removes, and that edits go into it; steps through the nodes it marks; and
+ * offers Accept…, Reject… and Back to the case. A legend says what the marks
+ * on the diagram mean.
  */
 export function ProposalBanner({
   id,
+  client,
   proposing,
+  marked,
   language,
   t,
   onAccept,
   onReject,
   onClose,
+  onShowChanges,
+  onStep,
 }: {
-  /** The proposal open. */
+  /** The proposal previewed. */
   id: string;
+  /** The agent that made it, in words, if one did. */
+  client: string | null;
   /** What it changes, of the revision shown; null until read. */
   proposing: Proposing | null;
+  /** The nodes it marks on the diagram, added or changed, in the order stepped through. */
+  marked: readonly string[];
   language: Language;
   t: T;
   onAccept: () => void;
   onReject: () => void;
   onClose: () => void;
+  onShowChanges: () => void;
+  /** Selects and shows a marked node. */
+  onStep: (node: string) => void;
 }) {
+  const [at, setAt] = useState(-1);
   const answers = proposing?.answers ?? null;
   const removed = proposing?.removed ?? [];
+  const step = (by: number) => {
+    if (marked.length === 0) return;
+    // The first step back goes to the last.
+    const from = at < 0 && by < 0 ? 0 : at;
+    const next = (((from + by) % marked.length) + marked.length) % marked.length;
+    setAt(next);
+    onStep(marked[next]);
+  };
   return (
     <div className="af-proposal-banner" role="status" data-testid="proposal-banner">
-      <span className="af-proposal-name">{answers ? t('proposalAnswering', { id, finding: answers }) : t('proposalShown', { id })}</span>
-      {proposing && <span data-testid="proposal-commands">{t('proposalCommands', { count: proposing.commands })}</span>}
+      <span className="af-proposal-name">
+        {client !== null ? t('proposalPreviewingFrom', { id, client }) : t('proposalPreviewing', { id })}
+        {answers && <> · {t('proposalAnswersTag', { finding: answers })}</>}
+      </span>
+      {proposing && (
+        <Button variant="ghost" data-testid="proposal-commands" onClick={onShowChanges}>
+          {t('proposalCommands', { count: proposing.commands })}
+        </Button>
+      )}
+      {marked.length > 0 && (
+        <span className="af-proposal-step">
+          <Button variant="ghost" iconOnly icon={<ChevronUp />} aria-label={t('proposalStepBack')} title={t('proposalStepBack')} data-testid="proposal-step-back" onClick={() => step(-1)} />
+          <Button variant="ghost" iconOnly icon={<ChevronDown />} aria-label={t('proposalStepNext')} title={t('proposalStepNext')} data-testid="proposal-step-next" onClick={() => step(1)} />
+        </span>
+      )}
       {removed.length > 0 && (
         <span data-testid="proposal-removes">{t('proposalRemoves', { nodes: removed.map((node) => elementName(node, language)).join(', ') })}</span>
       )}
+      <span className="datum-meta af-proposal-legend" data-testid="proposal-legend">
+        <span className="af-proposal-key af-proposal-key-added" aria-hidden="true" /> {t('proposalLegendAdded')}{' '}
+        <span className="af-proposal-key af-proposal-key-changed" aria-hidden="true" /> {t('proposalLegendChanged')}
+      </span>
+      <span className="datum-meta" data-testid="proposal-edits-note">
+        {t('proposalEditsGoIn')}
+      </span>
       <Button variant="primary" data-testid="proposal-accept" onClick={onAccept}>
         {t('proposalAccept')}
       </Button>
@@ -63,12 +106,15 @@ export function ProposalBanner({
 export function AcceptProposalDialog({
   id,
   finding,
+  changes,
   open,
   t,
   onAccept,
   onCancel,
 }: {
   id: string;
+  /** How many changes it makes. */
+  changes: number;
   /** The open finding it answers, if any. */
   finding: string | null;
   open: boolean;
@@ -93,7 +139,7 @@ export function AcceptProposalDialog({
         </>
       )}
     >
-      <p>{t('proposalAcceptText')}</p>
+      <p>{t('proposalAcceptText', { count: changes })}</p>
       {finding && (
         <Checkbox
           data-testid="proposal-accept-resolve"

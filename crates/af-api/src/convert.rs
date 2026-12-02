@@ -555,10 +555,28 @@ pub(crate) fn proposal(
                 }),
                 _ => None,
             };
+            let texts = match &step.command {
+                Command::SetText { text, .. }
+                | Command::SetTermText { text, .. }
+                | Command::SetEvidenceLocation { text, .. } => vec![text.clone()],
+                Command::AddTerm { name, text, .. } => vec![name.clone(), text.clone()],
+                Command::AddCategory { name, .. } | Command::SetCategoryName { name, .. } => {
+                    vec![name.clone()]
+                }
+                // A description's text is set by a later change; an argument
+                // goes into a package of this name.
+                Command::AddAcp {
+                    kind: af_gsn::commands::AcpKind::Argument,
+                    package_name,
+                    ..
+                } => vec![package_name.clone()],
+                _ => Vec::new(),
+            };
             ProposalChange {
                 command,
                 kind,
                 field,
+                texts,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.
                 elements: match &step.command {

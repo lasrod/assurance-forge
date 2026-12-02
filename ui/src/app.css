@@ -212,6 +212,29 @@
     font-weight: 600;
   }
 
+  .af-proposal-step {
+    display: inline-flex;
+  }
+
+  /* What the marks on the diagram mean: a solid outline for what the
+     proposal adds, a dashed one for what it changes, in its colour. */
+  .af-proposal-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  .af-proposal-key {
+    display: inline-block;
+    inline-size: 0.9em;
+    block-size: 0.6em;
+    border: 2px solid var(--af-diagram-proposed);
+  }
+
+  .af-proposal-key-changed {
+    border-style: dashed;
+  }
+
   .af-move-prompt {
     min-inline-size: 0;
     overflow: hidden;
@@ -545,9 +568,55 @@
     flex-wrap: wrap;
   }
 
+  /* Under the bar, the lines that are there (how far the review got, that it
+     is paused), then the list and the detail, which take the rest. */
+  .af-review.af-glossary {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .af-review > .af-glossary-body {
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+
   .af-review-reviewer {
     margin-inline-start: auto;
+  }
+
+  .af-review-reviewer .datum-field {
     min-inline-size: 10rem;
+  }
+
+  /* How far the review got, under the bar; and, while a proposal is
+     previewed, that the review waits, in the proposal's colour. */
+  .af-review-paused,
+  .af-review-coverage {
+    margin: 0;
+    padding: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  .af-review-paused {
+    border-inline-start: 3px solid var(--af-diagram-proposed);
+  }
+
+  /* The element's statement as it is now, under a finding's title. */
+  .af-review-statement {
+    white-space: pre-wrap;
+  }
+
+  .af-review-guidelines {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: 0;
+    list-style: none;
+  }
+
+  /* The words a change writes, under it. */
+  .af-proposal-quote {
+    margin: var(--datum-space-4) 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    white-space: pre-wrap;
   }
 
   .af-finding h3 {
@@ -659,6 +728,33 @@
     line-clamp: 8;
     overflow: hidden;
     overflow-wrap: anywhere;
+  }
+
+  /* A notice of what an agent filed (DL8): DATUM's popover surface, at the
+     window's end corner above the status bar. Its live region is placed
+     there and is always in the page, empty and without size while there is
+     no notice, so that a screen reader hears one come. */
+  .af-notice-live {
+    position: fixed;
+    z-index: 40;
+    inset-block-end: calc(var(--datum-space-8) * 5);
+    inset-inline-end: var(--datum-space-12);
+  }
+
+  .af-notice {
+    inline-size: min(22rem, calc(100vw - 2 * var(--datum-space-12)));
+    box-shadow: 0 var(--datum-space-4) var(--datum-space-12) rgb(0 0 0 / 0.18);
+  }
+
+  .af-notice-text {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-notice-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--datum-space-8);
   }
 
   .af-glossary-categories {

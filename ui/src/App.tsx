@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
+import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents } from './core/Core';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
@@ -37,6 +38,7 @@ import {
   PanelRightOpen,
   Status,
   StatusBar,
+  Notice,
   StatusBarSpacer,
   Submenu,
   Tree,
@@ -60,7 +62,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
-import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
+import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { changeWords, proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
@@ -345,6 +347,32 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [agentsShown, setAgentsShown] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
+  // What an agent filed that the user has not been to see: the notice asks
+  // whether to show it (DL8). Another file, a report opened in place of the
+  // review or a recovery copy restored starts with none: their ids are
+  // another review's.
+  const [agentNews, setAgentNews] = useState<AgentNews[]>([]);
+  // What an agent filed that the user has not chosen in the Review tab yet:
+  // its row is marked new there.
+  const [agentUnseen, setAgentUnseen] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    setAgentNews([]);
+    setAgentUnseen(new Set());
+  }, [opened]);
+  useEffect(() => {
+    // A recovery copy restored over the same diagram says findingsRestored.
+    if (state.kind !== 'reviewOpened' && state.kind !== 'restored' && state.kind !== 'findingsRestored') return;
+    setAgentNews([]);
+    setAgentUnseen(new Set());
+  }, [state]);
+  // What the user has dealt with otherwise goes for good: reopened later, it
+  // is not news from the agent again.
+  useEffect(() => {
+    setAgentNews((before) => {
+      const next = unsettledNews(before, review);
+      return next.length === before.length ? before : next;
+    });
+  }, [review]);
   // The setting kept, handed to the shell as the page starts: what the user
   // changes after waits for it, so the hand-over cannot undo the change.
   const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
@@ -353,6 +381,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
     const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
     doc.say({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
+    setAgentNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
+    if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
+      const key = itemKey(what.kind, what.id);
+      setAgentUnseen((before) => new Set([...before, key]));
+    }
   };
   useEffect(() => {
     const link = core?.agents;
@@ -571,6 +604,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // changes is marked on the diagram of the revision it was read at (PP4).
   const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
   const proposing = useProposing(core, diagram);
+  // What the proposal previewed changes, of the revision drawn.
+  const proposingShown = proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null;
   const proposedMarks = useMemo<ProposedMarks | null>(() => {
     if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
     return { added: new Set(proposing.added), changed: new Set(proposing.changed) };
@@ -681,6 +716,34 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   // As the tab's list shows them at first: open, their node there.
   const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
+  // What waits on the user in the review: open findings and undecided proposals.
+  const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
+  // The notice's View: what it names, chosen and shown in the Review tab. It
+  // is not opened on the diagram: while a proposal is open nothing can be
+  // filed (PP8), and an agent still reviewing would be refused.
+  const shownNews = waitingNews(agentNews, review);
+  // What the Review tab says in words: checks by their published names,
+  // guidelines with their titles, a node's statement as it is now.
+  const reviewWords = {
+    passName: (profile: string | null, pass: string | null) => passName(profile, pass),
+    guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
+    statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
+    termName,
+  };
+  const viewAgentNews = () => {
+    const target = noticeTarget(shownNews);
+    setAgentNews([]);
+    if (!target) return;
+    setReviewReveal(target);
+    workspace.current?.showView('review');
+  };
+  const newsNames = {
+    client: (client: string) => clientName(client, t),
+    node: (id: string) => {
+      const row = outline.find((candidate) => candidate.id === id);
+      return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
+    },
+  };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -1873,12 +1936,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {proposalOpen && (
                   <ProposalBanner
                     id={proposalOpen}
-                    proposing={proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null}
+                    client={(() => {
+                      const client = review?.proposals.find((each) => each.id === proposalOpen)?.client ?? null;
+                      return client === null ? null : clientName(client, t);
+                    })()}
+                    proposing={proposingShown}
+                    marked={
+                      proposingShown
+                        ? [...proposingShown.added, ...proposingShown.changed].filter((id) => diagram?.diagram.nodes.some((node) => node.id === id))
+                        : []
+                    }
                     language={language}
                     t={t}
                     onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
                     onReject={() => setDeciding({ id: proposalOpen, how: 'reject' })}
                     onClose={() => closeProposal(proposalOpen)}
+                    onShowChanges={() => openProposalDetail(proposalOpen)}
+                    onStep={showNode}
                   />
                 )}
                 {moving && !moving.dragged && (
@@ -2090,7 +2164,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 },
                 {
                   id: 'review',
-                  label: openFindings > 0 ? t('reviewCount', { count: openFindings }) : t('review'),
+                  label: waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
                   nameInText: t('reviewInText'),
                   content: (
                     <ReviewPanel
@@ -2105,7 +2179,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       reviewer={reviewer}
                       onReviewer={setReviewer}
                       actions={reviewActions}
-                      termName={termName}
+                      words={reviewWords}
+                      unseen={agentUnseen}
+                      onSeen={(key) =>
+                        setAgentUnseen((before) => {
+                          const next = new Set(before);
+                          next.delete(key);
+                          return next;
+                        })
+                      }
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
                     />
@@ -2290,6 +2372,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             key={deciding.id}
             id={deciding.id}
             finding={answeredOpen(deciding.id)}
+            changes={review?.proposals.find((each) => each.id === deciding.id)?.changes.length ?? 0}
             open
             t={t}
             onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
@@ -2491,6 +2574,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           onClose={() => setAgentsShown(false)}
         />
       )}
+      <Notice
+        open={shownNews.length > 0}
+        data-testid="agent-notice"
+        onDismiss={() => setAgentNews([])}
+        actions={[
+          { label: t('agentNoticeLater'), onClick: () => setAgentNews([]), 'data-testid': 'agent-notice-later' },
+          { label: t('agentNoticeView'), onClick: viewAgentNews, primary: true, 'data-testid': 'agent-notice-view' },
+        ]}
+      >
+        {noticeText(shownNews, t, newsNames)}
+      </Notice>
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
     </DatumRoot>
   );
