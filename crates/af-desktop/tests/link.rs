@@ -1,17 +1,21 @@
-//! The desktop's side of the link (milestone 5, step 2, DL2, DL11): af-mcp's
-//! calls answered by the desktop's own core over a real pipe or socket.
+//! The desktop's side of the link (milestone 5, step 2, DL2, DL5 to DL11):
+//! af-mcp's calls answered by the desktop's own core over a real pipe or
+//! socket, once the user has let the client read and file.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use af_agent::grants::Answer;
+use af_desktop::link::AgentEvent;
 use af_desktop::{Args, Desktop};
 use af_link::{Call, Found, Reply, Server, find};
 use serde_json::{Value, json};
 
-fn call(link: &mut af_link::Link, tool: &str, arguments: Value) -> Reply {
+fn call(link: &mut af_link::Link, session: &str, tool: &str, arguments: Value) -> Reply {
     link.call(&Call {
         tool: tool.to_owned(),
         arguments: Some(arguments),
         client: Some("scripted".to_owned()),
+        session: Some(session.to_owned()),
         at: 1_764_000_000_000.0,
     })
     .unwrap_or_else(|error| panic!("{tool}: {error}"))
@@ -24,15 +28,22 @@ fn answer(reply: Reply) -> Value {
     }
 }
 
-fn code(reply: Reply) -> String {
+fn refused(reply: Reply) -> (String, Vec<String>) {
     match reply {
-        Reply::Refused { code, .. } => code,
+        Reply::Refused { code, arguments } => (code, arguments),
         Reply::Answer { answer } => panic!("answered: {answer}"),
     }
 }
 
-#[test]
-fn the_desktop_answers_an_agent_on_the_case_it_has_open() {
+struct Open {
+    desktop: Arc<Mutex<Desktop>>,
+    server: Server,
+    dir: std::path::PathBuf,
+}
+
+/// The desktop with the sample open and the link listening in a folder of
+/// its own.
+fn open(test: &str) -> Open {
     let sample = format!(
         "{}/../../testdata/sacm/prechecks.sacm.xmi",
         env!("CARGO_MANIFEST_DIR")
@@ -42,7 +53,7 @@ fn the_desktop_answers_an_agent_on_the_case_it_has_open() {
         smoke: false,
     });
     let desktop = Arc::new(Mutex::new(desktop));
-    let dir = std::env::temp_dir().join(format!("af-desktop-link-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("af-desktop-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let shared = Arc::clone(&desktop);
     let server = Server::start(
@@ -56,63 +67,229 @@ fn the_desktop_answers_an_agent_on_the_case_it_has_open() {
         }),
     )
     .unwrap_or_else(|error| panic!("start: {error}"));
-    let Found::One(mut link) = find(&dir) else {
-        panic!("one application");
-    };
+    Open {
+        desktop,
+        server,
+        dir,
+    }
+}
 
-    // Before any grant, status never names the case (DL6).
-    let status = answer(call(&mut link, "status", json!({})));
+impl Open {
+    fn link(&self) -> af_link::Link {
+        match find(&self.dir) {
+            Found::One(link) => link,
+            _ => panic!("one application"),
+        }
+    }
+
+    fn answer(&self, id: &str, given: Answer) {
+        self.desktop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .answer_ask(id, given)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+
+    fn events(&self) -> Vec<AgentEvent> {
+        self.desktop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take_agent_events()
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn an_agent_reads_and_files_only_as_the_user_lets_it() {
+    let open = open("grants");
+    let mut link = open.link();
+    // Before reading is granted: the mode and whether a case is open, never
+    // its name (DL6).
+    let status = answer(call(&mut link, "s1", "status", json!({})));
     assert_eq!(status["mode"], "application");
+    assert_eq!(status["case_open"], true);
     assert_eq!(status["case"], Value::Null, "{status}");
-    // The case open, by its file name, answered by this instance.
-    let overview = answer(call(&mut link, "case_overview", json!({})));
+    // The catalogue needs no grant.
+    assert!(matches!(
+        call(&mut link, "s1", "guidelines", json!({ "ids": ["CL.1"] })),
+        Reply::Answer { .. }
+    ));
+    // A case tool asks the user, and says so with the ask's id.
+    let (code, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    let id = asked[0].clone();
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    assert_eq!(agents.asks.len(), 1);
+    assert_eq!(agents.asks[0].client, "scripted");
+    assert!(open.events().contains(&AgentEvent::Changed));
+    let outcome = answer(call(&mut link, "s1", "outcome", json!({ "request": id })));
+    assert_eq!(outcome["outcome"], "waiting");
+
+    // Once: this session reads; the status names the case for it.
+    open.answer(&id, Answer::Once);
+    assert_eq!(
+        answer(call(&mut link, "s1", "outcome", json!({ "request": id })))["outcome"],
+        "allowed"
+    );
+    let overview = answer(call(&mut link, "s1", "case_overview", json!({})));
     assert_eq!(overview["of"]["case"], "prechecks.sacm.xmi");
     assert_eq!(overview["of"]["mode"], "application");
     assert!(
         overview["of"]["state"]
             .as_str()
-            .is_some_and(|state| state.starts_with(&server.record().instance)),
+            .is_some_and(|state| state.starts_with(&open.server.record().instance)),
         "{overview}"
     );
-    // What is open and saved is the user's (DL11).
-    for tool in ["cases", "save_review"] {
-        assert_eq!(code(call(&mut link, tool, json!({}))), "AF-MCP-013");
-    }
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(status["case"], "prechecks.sacm.xmi");
+    // Another session of the client is asked again.
     assert_eq!(
-        code(call(
-            &mut link,
-            "open_case",
-            json!({ "path": "x.sacm.xmi" })
-        )),
-        "AF-MCP-013"
+        refused(call(&mut link, "s2", "case_overview", json!({}))).0,
+        "AF-MCP-004"
     );
+
+    // What is open and saved is the user's (DL11), granted or not.
+    for tool in ["cases", "save_review"] {
+        assert_eq!(
+            refused(call(&mut link, "s1", tool, json!({}))).0,
+            "AF-MCP-013"
+        );
+    }
     // Read strictly, as on a file.
     assert_eq!(
-        code(call(
+        refused(call(
             &mut link,
+            "s1",
             "element",
             json!({ "id": "G3", "extra": 1 })
-        )),
+        ))
+        .0,
         "AF-MCP-011"
     );
-    // A finding filed from its packet lands in the desktop's review, with
-    // its client.
-    let packet = answer(call(&mut link, "review_packet", json!({ "node": "G3" })));
-    let pass = &packet["packet"]["passes"][0];
-    let filed = answer(call(
+
+    // Filing is asked apart, the first time (DL7).
+    let packet = answer(call(
         &mut link,
-        "file_finding",
-        json!({
-            "packet": packet["packet_ref"],
-            "pass": pass["id"],
-            "guidelines": [pass["guideline_ids"][0]],
-            "problem": "Vague."
-        }),
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
     ));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"],
+        "pass": pass["id"],
+        "guidelines": [pass["guideline_ids"][0]],
+        "problem": "Vague."
+    });
+    let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    let _ = open.events();
+    let filed = answer(call(&mut link, "s1", "file_finding", finding));
     assert_eq!(filed["finding"], "F1", "{filed}");
-    let review = answer(call(&mut link, "review", json!({})));
+    // The page is told what was filed, by whom, on what (DL8).
+    let told: Vec<AgentEvent> = open.events();
+    assert!(
+        told.iter().any(|event| matches!(
+            event,
+            AgentEvent::Filed(filed)
+                if filed.client == "scripted"
+                    && filed.kind == "finding"
+                    && filed.id.as_deref() == Some("F1")
+                    && filed.node.as_deref() == Some("G3")
+        )),
+        "{told:?}"
+    );
+    let review = answer(call(&mut link, "s1", "review", json!({})));
     assert_eq!(review["findings"][0]["client"], "scripted", "{review}");
-    drop(link);
-    server.stop();
-    let _ = std::fs::remove_dir_all(&dir);
+
+    // The application lists the client, its grants and its requests (DL10),
+    // and keeps the client always allowed to file.
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    let client = &agents.clients[0];
+    assert_eq!(client.name, "scripted");
+    assert!(client.reads && client.files);
+    assert!(
+        client
+            .requests
+            .iter()
+            .any(|request| request.tool == "file_finding"
+                && request.code.as_deref() == Some("AF-MCP-009"))
+    );
+    assert_eq!(agents.always, vec!["scripted"]);
+}
+
+#[test]
+fn not_now_refuses_until_the_case_is_opened_again() {
+    let open = open("not-now");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "review", json!({})));
+    open.answer(&asked[0], Answer::NotNow);
+    assert_eq!(
+        refused(call(&mut link, "s1", "review", json!({}))),
+        ("AF-MCP-005".to_owned(), Vec::new())
+    );
+    // The case opened again: asked again.
+    let sample = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let _ = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .open_path(std::path::Path::new(&sample));
+    assert_eq!(
+        refused(call(&mut link, "s1", "review", json!({}))).0,
+        "AF-MCP-004"
+    );
+}
+
+#[test]
+fn turned_off_the_link_stops_and_what_was_granted_goes() {
+    let open = open("off");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "review", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    assert!(matches!(
+        call(&mut link, "s1", "review", json!({})),
+        Reply::Answer { .. }
+    ));
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    // On with a link that starts: it listens; off: it does not, and the
+    // grant is gone; the clients always allowed to file are the page's.
+    let dir = open.dir.join("own");
+    desktop.set_agents(true, vec!["Codex".to_owned()], || {
+        Server::start(
+            &dir,
+            "0.0.0-test",
+            Arc::new(|_: &str, _: Call| Reply::Answer {
+                answer: Value::Null,
+            }),
+        )
+    });
+    assert!(desktop.agents().listening);
+    assert_eq!(desktop.agents().always, vec!["Codex"]);
+    desktop.set_agents(false, vec!["Codex".to_owned()], || {
+        Err(std::io::Error::other("not started when off"))
+    });
+    let agents = desktop.agents();
+    assert!(!agents.on && !agents.listening);
+    assert!(!agents.clients[0].reads, "{agents:?}");
+    // A link that cannot start says so.
+    desktop.set_agents(true, Vec::new(), || Err(std::io::Error::other("no")));
+    assert_eq!(desktop.agents().failed.as_deref(), Some("link-failed"));
 }

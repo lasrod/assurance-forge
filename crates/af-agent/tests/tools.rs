@@ -23,6 +23,7 @@ fn the_tool_list_is_held() {
             "file_finding",
             "mark_nothing_found",
             "save_review",
+            "outcome",
             "propose",
         ]
     );
@@ -62,7 +63,8 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "problems",
             "review",
             "guidelines",
-            "review_packet"
+            "review_packet",
+            "outcome"
         ]
     );
     assert!(tool("propose").is_some_and(|tool| !tool.read_only));

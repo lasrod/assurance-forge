@@ -212,6 +212,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "file_finding",
                 "mark_nothing_found",
                 "save_review",
+                "outcome",
                 "propose"
             ],
             "{revision}"
@@ -263,6 +264,11 @@ fn arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error() {
     assert_eq!(
         client.refused("open_case", json!({})),
         ("AF-MCP-011".to_owned(), vec!["path".to_owned()])
+    );
+    // Nothing is asked on a file: no outcome to give.
+    assert_eq!(
+        client.refused("outcome", json!({ "request": "A1" })),
+        ("AF-MCP-011".to_owned(), vec!["request".to_owned()])
     );
     // A proposal is read strictly, then refused on a file: it needs the
     // application (MF7, DL9).
@@ -720,6 +726,12 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
         };
         // A panic ends the connection's thread: af-mcp reads no reply.
         assert!(!fails, "failing on purpose");
+        // af-mcp names its session, which a grant Once is for (DL6).
+        assert!(
+            call.session
+                .as_deref()
+                .is_some_and(|session| !session.is_empty())
+        );
         let refused = |refusal: Refusal| af_link::Reply::Refused {
             code: refusal.code,
             arguments: refusal.arguments,
@@ -739,6 +751,7 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
             Ok(Call::Status) => Ok(serde_json::to_value(Status {
                 mode: modes::APPLICATION.to_owned(),
                 case: None,
+                case_open: true,
                 sccg_version: String::new(),
                 server_version: String::new(),
                 allowed_folders: 0,
@@ -746,7 +759,7 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
                 waiting: false,
             })
             .unwrap_or_default()),
-            Ok(Call::Cases | Call::OpenCase(_) | Call::SaveReview) => {
+            Ok(Call::Cases | Call::OpenCase(_) | Call::SaveReview | Call::Outcome(_)) => {
                 Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
             }
             Ok(Call::Propose(asked)) => core

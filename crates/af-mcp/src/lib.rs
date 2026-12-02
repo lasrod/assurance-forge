@@ -216,22 +216,16 @@ impl Server {
         if matches!(call, Call::Cases | Call::OpenCase(_) | Call::SaveReview) {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
-        // af-mcp's own status: its folders, and the one application. The
-        // case is the application's to name once it grants (DL6).
-        if matches!(call, Call::Status) {
-            let mut status = self.status(1);
-            status.mode = af_agent::modes::APPLICATION.to_owned();
-            status.case = None;
-            return to_value(&status);
-        }
+        let status = matches!(call, Call::Status);
         let message = af_link::Call {
             tool: name.to_owned(),
             arguments: arguments.cloned(),
             client: client.map(str::to_owned),
+            session: Some(self.instance.clone()),
             at,
         };
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
-        match link.call(&message) {
+        let answer = match link.call(&message) {
             Ok(reply) => replied(reply),
             Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
             Err(_) => match self.instances.as_deref().map(af_link::find) {
@@ -244,7 +238,18 @@ impl Server {
                 }
                 _ => self.on_file(call, client, at, 0),
             },
-        }
+        };
+        // The application's status, which names the case once it lets this
+        // client read it (DL6), with af-mcp's own folders.
+        answer.map(|mut answer| {
+            if status && let Some(fields) = answer.as_object_mut() {
+                fields.insert(
+                    "allowed_folders".to_owned(),
+                    Value::from(u32::try_from(self.allowed.len()).unwrap_or(u32::MAX)),
+                );
+            }
+            answer
+        })
     }
 
     /// A call answered on a file (step 1).
@@ -261,6 +266,8 @@ impl Server {
             Call::OpenCase(open) => to_value(&self.open_case(&open, client, at)?),
             Call::SaveReview => to_value(&self.save_review(client, at)?),
             Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
+            // Nothing is asked on a file: no ask has an outcome here.
+            Call::Outcome(_) => Err(Refusal::new(codes::ARGUMENT, vec!["request".to_owned()])),
             Call::Ask(request) => {
                 let context = AgentContext {
                     answerer: self.open.as_ref().map_or("", |open| &open.answerer),
@@ -285,6 +292,7 @@ impl Server {
             }
             .to_owned(),
             case: self.open.as_ref().map(|open| open.name.clone()),
+            case_open: self.open.is_some(),
             sccg_version: af_sccg::built_in()
                 .map(|catalogue| catalogue.sccg_version.clone())
                 .unwrap_or_default(),

@@ -32,6 +32,7 @@ fn call(tool: &str) -> Call {
         tool: tool.to_owned(),
         arguments: None,
         client: Some("scripted".to_owned()),
+        session: Some("s1".to_owned()),
         at: 1.0,
     }
 }

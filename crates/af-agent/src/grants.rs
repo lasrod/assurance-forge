@@ -1,0 +1,294 @@
+//! What the user has let each agent do, in the application (milestone 5,
+//! step 2; DL6, DL7, DL10 of `docs/roadmap/milestone-5-desktop-link.md`).
+//!
+//! An agent reaches the case the application has open only once the user
+//! grants it: reading per client and per case, and filing per client. The
+//! first call that needs a grant asks the user and is answered with the
+//! ask's id (AF-MCP-004 to read, AF-MCP-009 to file); the agent learns how
+//! the ask ended with `outcome`. **Not now** refuses (AF-MCP-005) until the
+//! case is opened again.
+//!
+//! A client is what MCP's `clientInfo` names it: nothing proves a name, so
+//! **Always for this client** trusts that name and no more (DL7). A
+//! session is one af-mcp process: **Once** lasts as long as it does.
+//!
+//! Pure: no clock, no storage. The shell gives the time, keeps what is
+//! kept per user, and tells the user what is asked.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Refusal, codes};
+
+/// How many requests of each client the application lists (DL10).
+pub const LOGGED: usize = 20;
+
+/// What a call needs of the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Need {
+    /// To read the case: every case tool.
+    Read,
+    /// To file findings, marks and proposals in its review.
+    File,
+}
+
+/// The user's answer to an ask (DL6, DL7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answer {
+    /// For this session of the client.
+    Once,
+    /// Reading: for every session of the client, while this case is open.
+    WhileOpen,
+    /// Filing: for the client, kept per user.
+    Always,
+    /// Refused until the case is opened again.
+    NotNow,
+}
+
+/// How an ask ended, as `outcome` says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    /// The user has not answered yet.
+    Waiting,
+    Allowed,
+    Refused,
+}
+
+/// A question to the user.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ask {
+    /// `A1`, `A2`, …: what the agent's refusal names.
+    pub id: String,
+    pub client: String,
+    /// The session that asked: **Once** is for it.
+    pub session: String,
+    pub need: Need,
+    pub outcome: Outcome,
+}
+
+/// One request of a client, as the application lists it (DL10): never the
+/// case's text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Logged {
+    pub tool: String,
+    /// Milliseconds since 1970, by the shell's clock.
+    pub at: f64,
+    /// The refusal's code; `None` when answered.
+    pub code: Option<String>,
+}
+
+/// A grant, to one session or every session of a client.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Grant {
+    /// To this session (Once).
+    Session(String),
+    /// To every session (While this case is open; Always).
+    Client,
+    /// Refused until the case is opened again.
+    Refused,
+}
+
+/// What the user has granted, asked and seen (DL6, DL7, DL10).
+#[derive(Clone, Debug, Default)]
+pub struct Grants {
+    /// Reading, per client, for the case open now.
+    read: BTreeMap<String, Vec<Grant>>,
+    /// Filing, per client, for the case open now; and the clients always
+    /// allowed to file, kept per user.
+    file: BTreeMap<String, Vec<Grant>>,
+    always: BTreeSet<String>,
+    asks: Vec<Ask>,
+    last_ask: u32,
+    log: BTreeMap<String, VecDeque<Logged>>,
+}
+
+impl Grants {
+    /// No grants, with `always` the clients always allowed to file.
+    pub fn new(always: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            always: always.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
+    /// The clients always allowed to file are `always`, as the shell keeps
+    /// them.
+    pub fn set_always(&mut self, always: impl IntoIterator<Item = String>) {
+        self.always = always.into_iter().collect();
+    }
+
+    /// The clients always allowed to file, for the shell to keep.
+    pub fn always(&self) -> impl Iterator<Item = &str> {
+        self.always.iter().map(String::as_str)
+    }
+
+    /// Whether `client`, in `session`, may do what `need` says: `Ok` when
+    /// the user allowed it.
+    ///
+    /// # Errors
+    ///
+    /// AF-MCP-005 when the user answered **Not now** for the case open;
+    /// AF-MCP-004 (reading) or AF-MCP-009 (filing) with the ask's id when
+    /// not yet answered: the ask is made, or the one waiting named again.
+    pub fn check(&mut self, client: &str, session: &str, need: Need) -> Result<(), Refusal> {
+        if need == Need::File && self.always.contains(client) {
+            return Ok(());
+        }
+        let grants = match need {
+            Need::Read => self.read.get(client),
+            Need::File => self.file.get(client),
+        };
+        if grants.is_some_and(|grants| grants.contains(&Grant::Refused)) {
+            return Err(Refusal::new(codes::NOT_NOW, Vec::new()));
+        }
+        if grants.is_some_and(|grants| {
+            grants.iter().any(|grant| match grant {
+                Grant::Client => true,
+                Grant::Session(given) => given == session,
+                Grant::Refused => false,
+            })
+        }) {
+            return Ok(());
+        }
+        let code = match need {
+            Need::Read => codes::ASKED_TO_READ,
+            Need::File => codes::ASKED_TO_FILE,
+        };
+        if let Some(waiting) = self
+            .asks
+            .iter()
+            .find(|ask| ask.client == client && ask.need == need && ask.outcome == Outcome::Waiting)
+        {
+            return Err(Refusal::new(code, vec![waiting.id.clone()]));
+        }
+        self.last_ask += 1;
+        let id = format!("A{}", self.last_ask);
+        self.asks.push(Ask {
+            id: id.clone(),
+            client: client.to_owned(),
+            session: session.to_owned(),
+            need,
+            outcome: Outcome::Waiting,
+        });
+        Err(Refusal::new(code, vec![id]))
+    }
+
+    /// The user's `answer` to the ask `id`: **Once** is for the session
+    /// that asked. **Always** is for filing and **While this case is open**
+    /// for reading; either other way is taken as for every session of the
+    /// client while the case is open.
+    ///
+    /// # Errors
+    ///
+    /// AF-MCP-011 (`request`) for an ask there is not, or answered already.
+    pub fn answer(&mut self, id: &str, answer: Answer) -> Result<(), Refusal> {
+        let ask = self
+            .asks
+            .iter_mut()
+            .find(|ask| ask.id == id && ask.outcome == Outcome::Waiting)
+            .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))?;
+        let grant = match answer {
+            Answer::Once => Grant::Session(ask.session.clone()),
+            Answer::WhileOpen => Grant::Client,
+            Answer::Always => {
+                if ask.need == Need::File {
+                    self.always.insert(ask.client.clone());
+                }
+                Grant::Client
+            }
+            Answer::NotNow => Grant::Refused,
+        };
+        ask.outcome = if grant == Grant::Refused {
+            Outcome::Refused
+        } else {
+            Outcome::Allowed
+        };
+        let grants = match ask.need {
+            Need::Read => &mut self.read,
+            Need::File => &mut self.file,
+        };
+        grants.entry(ask.client.clone()).or_default().push(grant);
+        Ok(())
+    }
+
+    /// How the ask `id` ended.
+    ///
+    /// # Errors
+    ///
+    /// AF-MCP-011 (`request`) for an ask there is not.
+    pub fn outcome(&self, id: &str) -> Result<Outcome, Refusal> {
+        self.asks
+            .iter()
+            .find(|ask| ask.id == id)
+            .map(|ask| ask.outcome)
+            .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))
+    }
+
+    /// The asks the user has not answered, oldest first.
+    pub fn waiting(&self) -> impl Iterator<Item = &Ask> {
+        self.asks
+            .iter()
+            .filter(|ask| ask.outcome == Outcome::Waiting)
+    }
+
+    /// Whether `client`, in `session`, may read the case now: what `status`
+    /// may say of it.
+    pub fn reads(&self, client: &str, session: &str) -> bool {
+        self.read.get(client).is_some_and(|grants| {
+            !grants.contains(&Grant::Refused)
+                && grants.iter().any(|grant| match grant {
+                    Grant::Client => true,
+                    Grant::Session(given) => given == session,
+                    Grant::Refused => false,
+                })
+        })
+    }
+
+    /// What `client` holds, in some session: reading, filing.
+    pub fn granted(&self, client: &str) -> (bool, bool) {
+        let holds = |grants: Option<&Vec<Grant>>| {
+            grants.is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
+        };
+        (
+            holds(self.read.get(client)),
+            self.always.contains(client) || holds(self.file.get(client)),
+        )
+    }
+
+    /// The case open changed: grants and refusals for the case go, as do
+    /// the asks not answered; filing allowed always stays (DL6, DL7).
+    pub fn case_changed(&mut self) {
+        self.read.clear();
+        self.file.clear();
+        for ask in &mut self.asks {
+            if ask.outcome == Outcome::Waiting {
+                ask.outcome = Outcome::Refused;
+            }
+        }
+    }
+
+    /// Records a request of `client`, answered or refused with `code`.
+    pub fn record(&mut self, client: &str, tool: &str, at: f64, code: Option<&str>) {
+        let log = self.log.entry(client.to_owned()).or_default();
+        log.push_back(Logged {
+            tool: tool.to_owned(),
+            at,
+            code: code.map(str::to_owned),
+        });
+        while log.len() > LOGGED {
+            log.pop_front();
+        }
+    }
+
+    /// The clients that have called, each with its latest requests, most
+    /// recent last.
+    pub fn clients(&self) -> impl Iterator<Item = (&str, &VecDeque<Logged>)> {
+        self.log.iter().map(|(client, log)| (client.as_str(), log))
+    }
+}
