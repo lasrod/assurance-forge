@@ -158,6 +158,7 @@ record on its local agent bridge and MCP companion, and its live tests):
 | 5 | 3 | **The web link**: the WebSocket the page dials, the pairing code, the same grants | Step 2 |
 | 5 | 4 | **Distribution**: the bundle, the Claude Code plugin with the review skills and agents, the MCP dialog's setup | Step 2 |
 | 5 | 5 | **A live review**: the plugin reviewing the sample cases with a real client, its findings checked, written up as Simulation Studio's live tests were | Steps 3 and 4 |
+| 5 | 6 | **A case built by an agent** ([its plan](agent-authoring.md)): open proposals rebased when one is accepted, one proposal after another, filing while the user looks, why a proposal is made, waiting for a decision, and a trial building a case from a folder of evidence | Step 2, and File ▸ New case |
 
 ## Out of scope
 
