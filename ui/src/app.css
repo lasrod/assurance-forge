@@ -661,6 +661,29 @@
     overflow-wrap: anywhere;
   }
 
+  /* A notice of what an agent filed (DL8): DATUM's popover surface, at the
+     window's end corner above the status bar, over nothing the user needs to
+     reach while it is up. */
+  .af-notice {
+    position: fixed;
+    z-index: 40;
+    inset-block-end: calc(var(--datum-space-8) * 5);
+    inset-inline-end: var(--datum-space-12);
+    inline-size: min(22rem, calc(100vw - 2 * var(--datum-space-12)));
+    box-shadow: 0 var(--datum-space-4) var(--datum-space-12) rgb(0 0 0 / 0.18);
+  }
+
+  .af-notice-text {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-notice-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--datum-space-8);
+  }
+
   .af-glossary-categories {
     display: flex;
     align-items: center;

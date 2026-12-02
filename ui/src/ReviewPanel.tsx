@@ -60,6 +60,11 @@ export interface ReviewActions {
   proposals: ProposalActions;
 }
 
+/** The first node a proposal names that the diagram draws, by its id: the one selected when the proposal is chosen. */
+export function firstDrawn(proposal: ReviewProposal): string | null {
+  return proposal.changes.flatMap((change) => change.elements).find((element) => element.identifier !== null)?.id ?? null;
+}
+
 /** The proposals shown: the open ones, and the decided when asked for, in the order made. */
 export function shownProposals(proposals: readonly ReviewProposal[], decided: boolean): ReviewProposal[] {
   return proposals.filter((proposal) => decided || proposal.status.status === 'open');
@@ -165,7 +170,8 @@ export function ReviewPanel({
   const findings = review?.findings ?? [];
   const proposals = review?.proposals ?? [];
   // A finding or proposal asked for is chosen, and shown even if a toggle
-  // would hide it.
+  // would hide it; its node is selected on the diagram, as choosing its row
+  // selects it.
   useEffect(() => {
     if (!reveal) return;
     if (reveal.kind === 'finding') {
@@ -178,6 +184,7 @@ export function ReviewPanel({
           orphaned: before.orphaned || finding.state.state === 'orphaned',
         }));
         setPane('detail');
+        if (finding.state.state !== 'orphaned' && finding.node.id !== selected) onShow(finding.node.id);
       }
     } else {
       const proposal = proposals.find((each) => each.id === reveal.id);
@@ -186,6 +193,8 @@ export function ReviewPanel({
         setChosenProposal(reveal.id);
         setDecided((before) => before || proposal.status.status !== 'open');
         setPane('detail');
+        const node = firstDrawn(proposal);
+        if (node && node !== selected) onShow(node);
       }
     }
     onRevealed?.();
@@ -596,10 +605,9 @@ function ProposalsPane({
             value={proposal && shown.some((each) => each.id === proposal.id) ? proposal.id : null}
             onChange={(id) => {
               onChoose(id);
-              // The first node it names that the diagram draws is selected.
               const picked = proposals.find((each) => each.id === id);
-              const node = picked?.changes.flatMap((change) => change.elements).find((element) => element.identifier !== null);
-              if (node && node.id !== selected) onShow(node.id);
+              const node = picked ? firstDrawn(picked) : null;
+              if (node && node !== selected) onShow(node);
             }}
           />
         )}

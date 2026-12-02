@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
+import { noticeTarget, noticeText, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents } from './core/Core';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
@@ -37,6 +38,7 @@ import {
   PanelRightOpen,
   Status,
   StatusBar,
+  Notice,
   StatusBarSpacer,
   Submenu,
   Tree,
@@ -345,6 +347,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [agentsShown, setAgentsShown] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
+  // What an agent filed that the user has not been to see: the notice asks
+  // whether to show it (DL8). Another file starts with none.
+  const [agentNews, setAgentNews] = useState<AgentNews[]>([]);
+  useEffect(() => setAgentNews([]), [opened]);
   // The setting kept, handed to the shell as the page starts: what the user
   // changes after waits for it, so the hand-over cannot undo the change.
   const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
@@ -353,6 +359,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
     const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
     doc.say({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
+    setAgentNews((before) => withNews(before, { client: clientName(what.client, t), kind: what.kind, id: what.id ?? null, node }));
   };
   useEffect(() => {
     const link = core?.agents;
@@ -681,6 +688,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   // As the tab's list shows them at first: open, their node there.
   const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
+  // What waits on the user in the review: open findings and undecided proposals.
+  const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
+  // The notice's View: what it names, chosen and shown in the Review tab. It
+  // is not opened on the diagram: while a proposal is open nothing can be
+  // filed (PP8), and an agent still reviewing would be refused.
+  const viewAgentNews = () => {
+    const target = noticeTarget(agentNews);
+    setAgentNews([]);
+    if (target?.kind === 'proposal') openProposalDetail(target.id);
+    else if (target) openFinding(target.id);
+  };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -2090,7 +2108,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 },
                 {
                   id: 'review',
-                  label: openFindings > 0 ? t('reviewCount', { count: openFindings }) : t('review'),
+                  label: waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
                   nameInText: t('reviewInText'),
                   content: (
                     <ReviewPanel
@@ -2491,6 +2509,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           onClose={() => setAgentsShown(false)}
         />
       )}
+      <Notice
+        open={agentNews.length > 0}
+        data-testid="agent-notice"
+        onDismiss={() => setAgentNews([])}
+        actions={[
+          { label: t('agentNoticeLater'), onClick: () => setAgentNews([]), 'data-testid': 'agent-notice-later' },
+          { label: t('agentNoticeView'), onClick: viewAgentNews, primary: true, 'data-testid': 'agent-notice-view' },
+        ]}
+      >
+        {noticeText(agentNews, t)}
+      </Notice>
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
     </DatumRoot>
   );
