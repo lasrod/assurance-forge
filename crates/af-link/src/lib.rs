@@ -79,6 +79,8 @@ pub struct Call {
     pub tool: String,
     pub arguments: Option<Value>,
     pub client: Option<String>,
+    /// The af-mcp process that made it: a grant **Once** is for it (DL6).
+    pub session: Option<String>,
     pub at: f64,
 }
 

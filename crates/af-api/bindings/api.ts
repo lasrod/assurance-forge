@@ -1268,3 +1268,75 @@ added: Array<string>, changed: Array<string>,
  * The nodes it removes, as the case draws them.
  */
 removed: Array<ProblemElement>, };
+
+export type Agents = { 
+/**
+ * Agents (MCP) is on (DL5).
+ */
+on: boolean, 
+/**
+ * The link listens; false while it is off, or when it could not start.
+ */
+listening: boolean, 
+/**
+ * Why it could not start, as a code; null when it did, or is off.
+ */
+failed: string | null, 
+/**
+ * The questions waiting for the user, oldest first (DL6, DL7).
+ */
+asks: Array<AgentAsk>, 
+/**
+ * Each client that has called while the application runs (DL10).
+ */
+clients: Array<AgentClient>, 
+/**
+ * The clients always allowed to file (DL7).
+ */
+always: Array<string>, };
+
+export type AgentAsk = { id: string, 
+/**
+ * The client, as MCP's `clientInfo` names it: nothing proves it.
+ */
+client: string, 
+/**
+ * Read the case, or file in its review.
+ */
+need: AgentNeed, };
+
+export type AgentNeed = "read" | "file";
+
+export type AgentClient = { name: string, 
+/**
+ * It may read the case open, in some session.
+ */
+reads: boolean, 
+/**
+ * It may file in the case's review.
+ */
+files: boolean, 
+/**
+ * Its latest requests, most recent last: at most 20.
+ */
+requests: Array<AgentRequest>, };
+
+export type AgentRequest = { tool: string, 
+/**
+ * Milliseconds since 1970.
+ */
+at: number, code: string | null, };
+
+export type AgentFiled = { client: string, 
+/**
+ * `finding`, `mark` or `proposal`.
+ */
+kind: string, 
+/**
+ * The finding's or proposal's id; null for a mark.
+ */
+id: string | null, 
+/**
+ * The node it is on, by its SACM id; null for a proposal.
+ */
+node: string | null, };

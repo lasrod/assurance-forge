@@ -2010,6 +2010,91 @@ pub enum ReviewResult {
     },
 }
 
+/// The agents that reach the application over the link (milestone 5, step
+/// 2; DL5 to DL10): whether Agents (MCP) is on, the questions the user has
+/// not answered, each client that has called with its grants and latest
+/// requests, and the clients always allowed to file, for the page to keep
+/// per user. Never the case's text.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Agents {
+    /// Agents (MCP) is on (DL5).
+    pub on: bool,
+    /// The link listens; false while it is off, or when it could not start.
+    pub listening: bool,
+    /// Why it could not start, as a code; null when it did, or is off.
+    pub failed: Option<String>,
+    /// The questions waiting for the user, oldest first (DL6, DL7).
+    pub asks: Vec<AgentAsk>,
+    /// Each client that has called while the application runs (DL10).
+    pub clients: Vec<AgentClient>,
+    /// The clients always allowed to file (DL7).
+    pub always: Vec<String>,
+}
+
+/// A question to the user about a client (DL6, DL7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAsk {
+    pub id: String,
+    /// The client, as MCP's `clientInfo` names it: nothing proves it.
+    pub client: String,
+    /// Read the case, or file in its review.
+    pub need: AgentNeed,
+}
+
+/// What a client asks to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum AgentNeed {
+    Read,
+    File,
+}
+
+/// A client that has called (DL10).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentClient {
+    pub name: String,
+    /// It may read the case open, in some session.
+    pub reads: bool,
+    /// It may file in the case's review.
+    pub files: bool,
+    /// Its latest requests, most recent last: at most 20.
+    pub requests: Vec<AgentRequest>,
+}
+
+/// One request of a client: the tool, when, and the refusal's code if it
+/// was refused.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRequest {
+    pub tool: String,
+    /// Milliseconds since 1970.
+    pub at: f64,
+    pub code: Option<String>,
+}
+
+/// What an agent filed, for the page to say and show (DL8): "Claude Code
+/// filed F3 on G2".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFiled {
+    pub client: String,
+    /// `finding`, `mark` or `proposal`.
+    pub kind: String,
+    /// The finding's or proposal's id; null for a mark.
+    pub id: Option<String>,
+    /// The node it is on, by its SACM id; null for a proposal.
+    pub node: Option<String>,
+}
+
 /// The TypeScript declarations of every type above, in one module, as
 /// `bindings/api.ts` holds them.
 #[cfg(feature = "typescript")]
@@ -2138,6 +2223,12 @@ pub fn typescript() -> String {
         ProposalStatus::decl(&cfg),
         ProposalState::decl(&cfg),
         Proposing::decl(&cfg),
+        Agents::decl(&cfg),
+        AgentAsk::decl(&cfg),
+        AgentNeed::decl(&cfg),
+        AgentClient::decl(&cfg),
+        AgentRequest::decl(&cfg),
+        AgentFiled::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

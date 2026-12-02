@@ -33,6 +33,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it.",
     ),
     (
+        "AF-MCP-004",
+        "The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.",
+    ),
+    (
+        "AF-MCP-005",
+        "The user did not allow it now, reading or filing: it stays refused until the case is opened again in the application.",
+    ),
+    (
         "AF-MCP-006",
         "The case has changed, or another case or opening of it is open, since the state given: read again (for a finding, review_packet) and use the new state.",
     ),
@@ -43,6 +51,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-008",
         "Proposals need the Assurance Forge application open; on a case file they are refused.",
+    ),
+    (
+        "AF-MCP-009",
+        "The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.",
     ),
     (
         "AF-MCP-010",

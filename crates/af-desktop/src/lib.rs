@@ -232,6 +232,12 @@ pub struct Desktop {
     /// The review report the review was opened from or last saved to, which
     /// Save Review writes (RR7); `None` until there is one.
     review_file: Option<PathBuf>,
+    /// The name of a case opened without a path (a drop), as the page gave
+    /// it: what an agent's answers name.
+    unplaced_name: Option<String>,
+    /// Agents over MCP: the setting, the link and the grants (milestone 5,
+    /// step 2).
+    agents: link::AgentLink,
 }
 
 impl Desktop {
@@ -281,6 +287,8 @@ impl Desktop {
             ended: false,
             quit_chosen: false,
             review_file: None,
+            unplaced_name: None,
+            agents: link::AgentLink::default(),
         };
         desktop.look_for_recovery();
         (desktop, line)
@@ -449,6 +457,8 @@ impl Desktop {
         let result = self.core.open(bytes);
         self.recent.record(path, &result, recent::now());
         self.review_file = None;
+        self.unplaced_name = None;
+        self.agents_case_changed();
         self.file = matches!(result, OpenResult::Opened { .. }).then(|| FileOnDisk {
             path: path.to_owned(),
             content: digest(bytes),
@@ -463,9 +473,17 @@ impl Desktop {
     /// Opens bytes the page read itself (a drop): there is no path to save
     /// to, so Save is Save As… (S6).
     pub fn open_unplaced(&mut self, bytes: &[u8]) -> OpenResult {
+        self.open_unplaced_named(bytes, None)
+    }
+
+    /// [`Desktop::open_unplaced`], the case named `name`, as the page read
+    /// it: the name an agent's answers give it.
+    pub fn open_unplaced_named(&mut self, bytes: &[u8], name: Option<String>) -> OpenResult {
         self.give_up_recovery();
         self.file = None;
         self.review_file = None;
+        self.unplaced_name = name;
+        self.agents_case_changed();
         self.core.open(bytes)
     }
 
@@ -474,6 +492,8 @@ impl Desktop {
         self.give_up_recovery();
         self.file = None;
         self.review_file = None;
+        self.unplaced_name = None;
+        self.agents_case_changed();
         self.core.close();
     }
 
@@ -727,7 +747,35 @@ fn initial_file(state: Shared<'_>) -> Result<Option<Opened>, String> {
 #[tauri::command]
 fn open(request: Request<'_>, state: Shared<'_>) -> Result<OpenResult, String> {
     let bytes = raw(&request)?;
-    Ok(lock(&state)?.open_unplaced(&bytes))
+    // The file's name, which an agent's answers give the case (DL13): sent
+    // percent-encoded, as a header holds ASCII only.
+    let name = request
+        .headers()
+        .get(FILE_NAME_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(percent_decoded)
+        .filter(|name| !name.is_empty());
+    Ok(lock(&state)?.open_unplaced_named(&bytes, name))
+}
+
+/// The header the page names a dropped file in.
+const FILE_NAME_HEADER: &str = "x-file-name";
+
+/// `text` with each `%XX` read as the byte it names, as UTF-8; `None` when
+/// it is not.
+pub fn percent_decoded(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        if byte == b'%' {
+            let high = char::from(rest.next()?).to_digit(16)?;
+            let low = char::from(rest.next()?).to_digit(16)?;
+            bytes.push(u8::try_from(high * 16 + low).ok()?);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// Shows the system's open dialog and opens the file chosen, or answers
@@ -1370,6 +1418,55 @@ fn guidelines(state: Shared<'_>) -> Result<Option<af_api::contract::Guidelines>,
     Ok(lock(&state)?.core.guidelines())
 }
 
+/// The agents: the setting, the questions waiting, the clients and their
+/// latest requests (milestone 5, step 2, DL5, DL10).
+#[tauri::command]
+fn agents(state: Shared<'_>) -> Result<af_api::contract::Agents, String> {
+    Ok(lock(&state)?.agents())
+}
+
+/// Agents (MCP) on or off (DL5), with the clients always allowed to file,
+/// as the page keeps them per user. On, the link listens.
+#[tauri::command]
+fn set_agents(
+    app: tauri::AppHandle,
+    state: Shared<'_>,
+    on: bool,
+    always: Vec<String>,
+) -> Result<af_api::contract::Agents, String> {
+    let (agents, events) = {
+        let mut desktop = lock(&state)?;
+        let handler = link::handler(app.clone());
+        desktop.set_agents(on, always, || {
+            let dir = af_link::instances()
+                .ok_or_else(|| std::io::Error::other("no folder for instance records"))?;
+            af_link::Server::start(&dir, env!("CARGO_PKG_VERSION"), handler)
+        });
+        (desktop.agents(), desktop.take_agent_events())
+    };
+    link::emit(&app, events);
+    Ok(agents)
+}
+
+/// The user's answer to the question `id` (DL6, DL7).
+#[tauri::command]
+fn answer_agent(
+    app: tauri::AppHandle,
+    state: Shared<'_>,
+    id: String,
+    answer: af_agent::grants::Answer,
+) -> Result<af_api::contract::Agents, String> {
+    let (agents, events) = {
+        let mut desktop = lock(&state)?;
+        desktop
+            .answer_ask(&id, answer)
+            .map_err(|refusal| refusal.code)?;
+        (desktop.agents(), desktop.take_agent_events())
+    };
+    link::emit(&app, events);
+    Ok(agents)
+}
+
 /// The open case's review: its findings with their states.
 #[tauri::command]
 fn review(state: Shared<'_>) -> Result<Option<af_api::contract::Review>, String> {
@@ -1800,6 +1897,9 @@ pub fn run(args: Args) -> i32 {
         .manage(CloseHold::default())
         .invoke_handler(tauri::generate_handler![
             start,
+            agents,
+            set_agents,
+            answer_agent,
             review,
             file_finding,
             edit_finding,

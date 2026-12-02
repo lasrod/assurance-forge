@@ -13,6 +13,7 @@
 //! Text read from a case is data: it is in fields of an answer, never in a
 //! tool's description, a prompt or an instruction (MF10).
 
+pub mod grants;
 pub mod meanings;
 
 pub use meanings::{explain, explain_with, meaning, refusal_meaning};
@@ -55,6 +56,15 @@ pub mod codes {
     /// The link closed during a call: a change may or may not have been
     /// made, and is not sent again (DL3).
     pub const LINK_CLOSED: &str = "AF-MCP-014";
+    /// Asked in the application whether the client may read the case: the
+    /// user has not answered yet; the ask's id is the argument (DL6).
+    pub const ASKED_TO_READ: &str = "AF-MCP-004";
+    /// The user did not allow it, reading or filing, until the case is
+    /// opened again (DL6, DL7).
+    pub const NOT_NOW: &str = "AF-MCP-005";
+    /// Asked in the application whether the client may file: the user has
+    /// not answered yet; the ask's id is the argument (DL7).
+    pub const ASKED_TO_FILE: &str = "AF-MCP-009";
 }
 
 /// At most this many rows in one page (MF6).
@@ -299,6 +309,14 @@ pub struct ProposeRequest {
     pub reviewer: Option<String>,
 }
 
+/// `outcome`: how an ask of the application ended (DL6, DL7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OutcomeRequest {
+    /// The ask's id, as AF-MCP-004 or AF-MCP-009 gave it.
+    pub request: String,
+}
+
 /// What `Core::answer` answers. `cases`, `open_case`, `save_review` and
 /// `status` are af-mcp's own: they are about files, not a case.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -323,8 +341,11 @@ pub struct Status {
     /// `application` (the Assurance Forge application open), `file` (a
     /// case on a file), or `none` (nothing open yet).
     pub mode: String,
-    /// The case file open, on a file; absent when none is.
+    /// The case open, by its file name; absent when none is, and over the
+    /// link until the user lets this client read it (DL6).
     pub case: Option<String>,
+    /// Whether a case is open: said before any grant (DL6).
+    pub case_open: bool,
     pub sccg_version: String,
     pub server_version: String,
     /// How many folders af-mcp was allowed (MF3).
@@ -599,6 +620,14 @@ pub struct Proposed {
     pub created: Vec<Vec<String>>,
 }
 
+/// `outcome`: the ask, and how it ended: `waiting` while the user has not
+/// answered, `allowed` or `refused`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OutcomeAnswer {
+    pub request: String,
+    pub outcome: grants::Outcome,
+}
+
 /// What `Core::answer` answered.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
@@ -751,6 +780,13 @@ pub const TOOLS: &[Tool] = &[
         "Writes the review as a report beside the case, which Assurance Forge opens. The case file is never written."
     ),
     tool!(
+        "outcome",
+        true,
+        OutcomeRequest,
+        OutcomeAnswer,
+        "How a question the application asked its user for this client ended: waiting, allowed or refused. Ask again after allowed."
+    ),
+    tool!(
         "propose",
         false,
         ProposeRequest,
@@ -856,6 +892,8 @@ pub enum Call {
     SaveReview,
     /// Answered by the core over the link (step 2); refused on a file.
     Propose(ProposeRequest),
+    /// The application's: how an ask of its user ended (DL6, DL7).
+    Outcome(OutcomeRequest),
     Ask(Request),
 }
 
@@ -878,6 +916,7 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "open_case" => Call::OpenCase(read(given)?),
         "save_review" => read::<Nothing>(given).map(|_| Call::SaveReview)?,
         "propose" => Call::Propose(read(given)?),
+        "outcome" => Call::Outcome(read(given)?),
         "case_overview" => read::<Nothing>(given).map(|_| Call::Ask(Request::CaseOverview))?,
         "element" => Call::Ask(Request::Element(read(given)?)),
         "argument_tree" => Call::Ask(Request::ArgumentTree(read(given)?)),
