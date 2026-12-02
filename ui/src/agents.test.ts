@@ -1,0 +1,50 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONNECTED_FOR, connectedAgent, loadAgents, saveAgents } from './agents';
+import type { Agents } from './core/Core';
+
+const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [] });
+const client = (name: string, ats: number[]) => ({
+  name,
+  reads: true,
+  files: false,
+  requests: ats.map((at) => ({ tool: 'review', at, code: null })),
+});
+
+describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
+  // The browser's storage, in memory: the tests run without a browser.
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is off, with nobody always allowed, until set; then as set', () => {
+    expect(loadAgents()).toEqual({ on: false, always: [] });
+    saveAgents({ on: true, always: ['Claude Code'] });
+    expect(loadAgents()).toEqual({ on: true, always: ['Claude Code'] });
+  });
+
+  it('reads anything else as off', () => {
+    localStorage.setItem('assurance-forge.agents.v1', '{"on":"yes","always":["Codex",3]}');
+    expect(loadAgents()).toEqual({ on: false, always: ['Codex'] });
+    localStorage.setItem('assurance-forge.agents.v1', 'not json');
+    expect(loadAgents()).toEqual({ on: false, always: [] });
+  });
+});
+
+describe('the agent the status bar names (DL10)', () => {
+  it('is the one that called last, while it called lately', () => {
+    const now = 1_000_000;
+    const both = agents([client('Codex', [now - 5000]), client('Claude Code', [now - 9000, now - 1000])]);
+    expect(connectedAgent(both, now)).toBe('Claude Code');
+    // Claude Code called last, 1000 ms before now.
+    expect(connectedAgent(both, now - 1000 + CONNECTED_FOR)).toBe('Claude Code');
+    expect(connectedAgent(both, now - 1000 + CONNECTED_FOR + 1)).toBeNull();
+    expect(connectedAgent(agents([client('Codex', [])]), now)).toBeNull();
+    expect(connectedAgent(null, now)).toBeNull();
+  });
+});

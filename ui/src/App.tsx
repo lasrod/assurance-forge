@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { AgentAskDialog } from './AgentAskDialog';
+import { AgentsDialog, clientName } from './AgentsDialog';
+import { connectedAgent, loadAgents, saveAgents } from './agents';
+import type { AgentAnswer, AgentFiled, Agents } from './core/Core';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
@@ -270,6 +274,15 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
     case 'markTaken':
       return { text: t('markTakenStatus', { node: state.node, pass: state.pass }) };
+    case 'agentFiled':
+      return {
+        text:
+          state.what === 'mark'
+            ? t('agentFiledMark', { client: state.client, node: state.node })
+            : state.what === 'proposal'
+              ? t('agentFiledProposal', { client: state.client, id: state.id })
+              : t('agentFiledFinding', { client: state.client, id: state.id, node: state.node }),
+      };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -326,6 +339,85 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The review (milestone 4, step 1): read again with the document and with
   // the review's own revision, which the problem list carries (FI6).
   const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null);
+  // Agents over MCP (milestone 5, step 2): the setting the page keeps,
+  // handed to the shell; the questions; what an agent filed (DL5 to DL10).
+  const [agents, setAgents] = useState<Agents | null>(null);
+  const [agentsShown, setAgentsShown] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
+  agentFiled.current = (what) => {
+    doc.reviewChanged();
+    const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
+    const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
+    doc.say({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
+  };
+  useEffect(() => {
+    const link = core?.agents;
+    if (!link) {
+      setAgents(null);
+      return;
+    }
+    let live = true;
+    let stop: (() => void) | null = null;
+    const kept = loadAgents();
+    link.set(kept.on, kept.always).then(
+      (state) => {
+        if (live) setAgents(state);
+      },
+      () => undefined,
+    );
+    link
+      .listen(
+        () => {
+          link.state().then(
+            (state) => {
+              if (live) setAgents(state);
+            },
+            () => undefined,
+          );
+        },
+        (what) => agentFiled.current(what),
+      )
+      .then(
+        (unlisten) => {
+          if (live) stop = unlisten;
+          else unlisten();
+        },
+        () => undefined,
+      );
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, [core]);
+  // Who called lately is said for two minutes: the clock moves it on.
+  useEffect(() => {
+    if (!agents?.on) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(tick);
+  }, [agents?.on]);
+  useEffect(() => {
+    setNow(Date.now());
+  }, [agents]);
+  const setAgentsOn = (on: boolean) => {
+    const link = core?.agents;
+    if (!link) return;
+    const always = agents?.always ?? loadAgents().always;
+    saveAgents({ on, always });
+    link.set(on, always).then(setAgents, () => undefined);
+  };
+  const answerAgent = (id: string, answer: AgentAnswer) => {
+    const link = core?.agents;
+    if (!link) return;
+    link.answer(id, answer).then(
+      (state) => {
+        setAgents(state);
+        // Always for this client is kept per user (DL7).
+        saveAgents({ on: state.on, always: state.always });
+      },
+      () => undefined,
+    );
+  };
   const selectedElement = details?.type === 'element' ? details.element : null;
   const selectedFindings =
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && finding.status.status === 'open') : [];
@@ -1655,6 +1747,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
 
   const status = message(state, t, language);
+  const connected = connectedAgent(agents, now);
   // The add menu is named after what it adds to: "Goal G3", or "Add" on the empty canvas.
   const menuNode = addMenu?.parent ? diagram?.diagram.nodes.find((node) => node.id === addMenu.parent) : undefined;
   const menuOutline = addMenu?.parent ? outline.find((row) => row.id === addMenu.parent) : undefined;
@@ -1693,6 +1786,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onThemeChange={setTheme}
         language={language}
         onLanguageChange={setLanguage}
+        onAgents={core?.agents ? () => setAgentsShown(true) : null}
       />
       <input
         ref={reviewInput}
@@ -2350,8 +2444,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {t('reviewModified')}
           </Status>
         )}
+        {connected !== null && (
+          // An agent called lately (DL10): the dialog says what it did.
+          <Status data-testid="agent-connected">
+            <button type="button" className="af-status-button" title={t('agentsStatusTip')} onClick={() => setAgentsShown(true)}>
+              {t('agentsStatus', { client: clientName(connected, t) })}
+            </button>
+          </Status>
+        )}
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}
       </StatusBar>
+      {agentsShown && agents && (
+        <AgentsDialog
+          agents={agents}
+          t={t}
+          time={(at) => new Date(at).toLocaleTimeString(language)}
+          onSet={setAgentsOn}
+          onClose={() => setAgentsShown(false)}
+        />
+      )}
+      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
     </DatumRoot>
   );
 }

@@ -1,0 +1,55 @@
+// Agents over MCP (milestone 5, step 2; DL5, DL7, DL10 of
+// docs/roadmap/milestone-5-desktop-link.md): the setting and the clients
+// always allowed to file, kept per user as the layout is, and which agent
+// the status bar names.
+
+import type { Agents } from './core/Core';
+
+const AGENTS_KEY = 'assurance-forge.agents.v1';
+
+/** What the page keeps of agents: Agents (MCP) on or off, and the clients always allowed to file. */
+export interface AgentsSetting {
+  on: boolean;
+  always: string[];
+}
+
+const OFF: AgentsSetting = { on: false, always: [] };
+
+/** The setting kept; off, with nobody always allowed, when none is or it cannot be read. */
+export function loadAgents(): AgentsSetting {
+  try {
+    const stored = JSON.parse(localStorage.getItem(AGENTS_KEY) ?? 'null') as unknown;
+    if (typeof stored !== 'object' || stored === null) return OFF;
+    const { on, always } = stored as { on?: unknown; always?: unknown };
+    return {
+      on: on === true,
+      always: Array.isArray(always) ? always.filter((name): name is string => typeof name === 'string') : [],
+    };
+  } catch {
+    return OFF;
+  }
+}
+
+export function saveAgents(setting: AgentsSetting): void {
+  try {
+    localStorage.setItem(AGENTS_KEY, JSON.stringify(setting));
+  } catch {
+    // Not kept: the setting holds for this session only.
+  }
+}
+
+/** How long after its last request an agent counts as connected (DL10). */
+export const CONNECTED_FOR = 2 * 60 * 1000;
+
+/**
+ * The agent the status bar names (DL10): the one that called last, if it
+ * called within {@link CONNECTED_FOR} of `now`; null otherwise.
+ */
+export function connectedAgent(agents: Agents | null, now: number): string | null {
+  let latest: { name: string; at: number } | null = null;
+  for (const client of agents?.clients ?? []) {
+    const last = client.requests.at(-1);
+    if (last && (!latest || last.at > latest.at)) latest = { name: client.name, at: last.at };
+  }
+  return latest && now - latest.at <= CONNECTED_FOR ? latest.name : null;
+}

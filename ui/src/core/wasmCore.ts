@@ -1,5 +1,6 @@
 // The browser's core: crates/af-wasm, built by `pnpm wasm` into src/wasm/.
 
+import { fakeAgents } from './fakeAgents';
 import init, { WasmCore } from '../wasm/af_wasm';
 import { reviewName } from '../reviewFile';
 import type {
@@ -193,6 +194,10 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
       return { result: 'saved', revision: 0, name };
     },
     closeGuard: null,
+    // The browser's link to agents is step 3. The browser tests stand one
+    // in, in a build made for them, to try the dialogs.
+    agents:
+      import.meta.env.MODE === 'e2e' && new URLSearchParams(location.search).get('agents') === 'fake' ? fakeAgents() : null,
     setLanguage: async (language) => core.setLanguage(language),
     setCseProblems: async (on) => core.setCseProblems(on),
     setStyle: async (style) =>
