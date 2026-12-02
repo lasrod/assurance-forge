@@ -48,17 +48,29 @@ impl Desktop {
     /// case open, and recorded (DL10).
     pub fn link_reply(&mut self, instance: &str, call: Call) -> Reply {
         let client = call.client.clone().unwrap_or_default();
-        let answered = match af_agent::call(&call.tool, call.arguments.as_ref()) {
-            Ok(read) => self.answer_agent(instance, read, &call),
-            Err(refusal) => Err(refusal),
+        // A grant **Once** is for a session: a call that names none is not
+        // one of af-mcp's.
+        let answered = match (
+            call.session
+                .as_deref()
+                .filter(|session| !session.is_empty()),
+            af_agent::call(&call.tool, call.arguments.as_ref()),
+        ) {
+            (None, _) => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
+            (Some(_), Ok(read)) => self.answer_agent(instance, read, &call),
+            (Some(_), Err(refusal)) => Err(refusal),
         };
-        self.agents.grants.record(
-            &client,
-            &call.tool,
-            call.at,
-            answered.as_ref().err().map(|refusal| refusal.code.as_str()),
-        );
-        self.agents.events.push(AgentEvent::Changed);
+        // What the user is shown of a client's requests (DL10): not its
+        // polls of `status` and `outcome`, which would crowd out the rest.
+        if !matches!(call.tool.as_str(), "status" | "outcome") {
+            self.agents.grants.record(
+                &client,
+                &call.tool,
+                call.at,
+                answered.as_ref().err().map(|refusal| refusal.code.as_str()),
+            );
+            self.agents.events.push(AgentEvent::Changed);
+        }
         match answered {
             Ok(answer) => Reply::Answer { answer },
             Err(refusal) => refused(refusal),
@@ -91,7 +103,10 @@ impl Desktop {
                 })
             }
             Tool::Outcome(asked) => {
-                let outcome = self.agents.grants.outcome(&asked.request)?;
+                let outcome = self
+                    .agents
+                    .grants
+                    .outcome(&asked.request, &client, &session)?;
                 json(&OutcomeAnswer {
                     request: asked.request,
                     outcome,
@@ -100,10 +115,15 @@ impl Desktop {
             Tool::Cases | Tool::OpenCase(_) | Tool::SaveReview => {
                 Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
             }
+            // A preview is a read: it files nothing, and the page is told
+            // nothing.
             Tool::Propose(asked) => {
-                self.granted(&client, &session, true)?;
+                let preview = asked.preview == Some(true);
+                self.granted(&client, &session, !preview)?;
                 let answer = self.ask_core(instance, Request::Propose(asked), call)?;
-                self.filed(&client, "proposal", &answer, None);
+                if !preview {
+                    self.filed(&client, "proposal", &answer, None);
+                }
                 Ok(answer)
             }
             Tool::Ask(request) => {
@@ -129,6 +149,10 @@ impl Desktop {
     /// `files`: a question made of what is not granted yet is told to the
     /// page (DL6, DL7).
     fn granted(&mut self, client: &str, session: &str, files: bool) -> Result<(), Refusal> {
+        // Nothing open: nothing to ask about.
+        if !self.core.is_open() {
+            return Err(Refusal::new(codes::NO_CASE, Vec::new()));
+        }
         let asked = self.agents.grants.waiting().count();
         let checked = self
             .agents

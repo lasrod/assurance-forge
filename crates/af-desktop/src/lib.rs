@@ -747,7 +747,35 @@ fn initial_file(state: Shared<'_>) -> Result<Option<Opened>, String> {
 #[tauri::command]
 fn open(request: Request<'_>, state: Shared<'_>) -> Result<OpenResult, String> {
     let bytes = raw(&request)?;
-    Ok(lock(&state)?.open_unplaced(&bytes))
+    // The file's name, which an agent's answers give the case (DL13): sent
+    // percent-encoded, as a header holds ASCII only.
+    let name = request
+        .headers()
+        .get(FILE_NAME_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(percent_decoded)
+        .filter(|name| !name.is_empty());
+    Ok(lock(&state)?.open_unplaced_named(&bytes, name))
+}
+
+/// The header the page names a dropped file in.
+const FILE_NAME_HEADER: &str = "x-file-name";
+
+/// `text` with each `%XX` read as the byte it names, as UTF-8; `None` when
+/// it is not.
+pub fn percent_decoded(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        if byte == b'%' {
+            let high = char::from(rest.next()?).to_digit(16)?;
+            let low = char::from(rest.next()?).to_digit(16)?;
+            bytes.push(u8::try_from(high * 16 + low).ok()?);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// Shows the system's open dialog and opens the file chosen, or answers

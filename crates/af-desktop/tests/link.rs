@@ -293,3 +293,112 @@ fn turned_off_the_link_stops_and_what_was_granted_goes() {
     desktop.set_agents(true, Vec::new(), || Err(std::io::Error::other("no")));
     assert_eq!(desktop.agents().failed.as_deref(), Some("link-failed"));
 }
+
+#[test]
+fn a_preview_is_a_read_and_files_nothing() {
+    let open = open("preview");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    let overview = answer(call(&mut link, "s1", "case_overview", json!({})));
+    let _ = open.events();
+    // Previewed with reading allowed, filing not: answered, nothing asked,
+    // and the page told of no filing.
+    let preview = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({
+            "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                           "text": "The brake stops the car.", "language": "en" }],
+            "state": overview["of"]["state"], "preview": true
+        }),
+    ));
+    assert_eq!(preview["proposal"], Value::Null, "{preview}");
+    assert!(
+        !open
+            .events()
+            .iter()
+            .any(|event| matches!(event, AgentEvent::Filed(_)))
+    );
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    assert!(agents.asks.is_empty(), "{agents:?}");
+}
+
+#[test]
+fn with_no_case_open_nothing_is_asked_and_polls_are_not_listed() {
+    let open = open("closed");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .close();
+    let mut link = open.link();
+    assert_eq!(
+        refused(call(&mut link, "s1", "review", json!({}))),
+        ("AF-MCP-001".to_owned(), Vec::new())
+    );
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(status["case_open"], false);
+    for _ in 0..3 {
+        let _ = call(&mut link, "s1", "outcome", json!({ "request": "A1" }));
+    }
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    assert!(agents.asks.is_empty());
+    // The review call is listed; status and outcome, polls, are not.
+    let tools: Vec<&str> = agents.clients[0]
+        .requests
+        .iter()
+        .map(|request| request.tool.as_str())
+        .collect();
+    assert_eq!(tools, vec!["review"]);
+    // A call without a session is not af-mcp's.
+    let reply = link
+        .call(&Call {
+            tool: "review".to_owned(),
+            arguments: None,
+            client: Some("scripted".to_owned()),
+            session: None,
+            at: 1.0,
+        })
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        refused(reply),
+        ("AF-MCP-011".to_owned(), vec!["session".to_owned()])
+    );
+}
+
+#[test]
+fn a_dropped_case_is_named_as_the_page_read_it() {
+    let open = open("dropped");
+    let sample = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&sample).unwrap_or_else(|error| panic!("{error}"));
+    let _ = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .open_unplaced_named(&bytes, Some("ブレーキ.sacm.xmi".to_owned()));
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "review", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    assert_eq!(
+        answer(call(&mut link, "s1", "review", json!({})))["of"]["case"],
+        "ブレーキ.sacm.xmi"
+    );
+    // As the page sends it, percent-encoded.
+    assert_eq!(
+        af_desktop::percent_decoded("%E3%83%96%E3%83%AC%E3%83%BC%E3%82%AD.sacm.xmi").as_deref(),
+        Some("ブレーキ.sacm.xmi")
+    );
+    assert_eq!(af_desktop::percent_decoded("%E3%8"), None);
+}

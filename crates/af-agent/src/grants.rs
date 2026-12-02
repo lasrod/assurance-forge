@@ -65,8 +65,8 @@ pub struct Ask {
     /// `A1`, `A2`, …: what the agent's refusal names.
     pub id: String,
     pub client: String,
-    /// The session that asked: **Once** is for it.
-    pub session: String,
+    /// The sessions it was handed to: **Once** is for them.
+    pub sessions: Vec<String>,
     pub need: Need,
     pub outcome: Outcome,
 }
@@ -160,11 +160,16 @@ impl Grants {
             Need::Read => codes::ASKED_TO_READ,
             Need::File => codes::ASKED_TO_FILE,
         };
+        // One question per client and need: a session that asks while it
+        // waits is handed it too, and its answer is for each of them.
         if let Some(waiting) = self
             .asks
-            .iter()
+            .iter_mut()
             .find(|ask| ask.client == client && ask.need == need && ask.outcome == Outcome::Waiting)
         {
+            if !waiting.sessions.iter().any(|given| given == session) {
+                waiting.sessions.push(session.to_owned());
+            }
             return Err(Refusal::new(code, vec![waiting.id.clone()]));
         }
         self.last_ask += 1;
@@ -172,15 +177,15 @@ impl Grants {
         self.asks.push(Ask {
             id: id.clone(),
             client: client.to_owned(),
-            session: session.to_owned(),
+            sessions: vec![session.to_owned()],
             need,
             outcome: Outcome::Waiting,
         });
         Err(Refusal::new(code, vec![id]))
     }
 
-    /// The user's `answer` to the ask `id`: **Once** is for the session
-    /// that asked. **Always** is for filing and **While this case is open**
+    /// The user's `answer` to the ask `id`: **Once** is for the sessions it
+    /// was handed to. **Always** is for filing and **While this case is open**
     /// for reading; either other way is taken as for every session of the
     /// client while the case is open.
     ///
@@ -193,18 +198,18 @@ impl Grants {
             .iter_mut()
             .find(|ask| ask.id == id && ask.outcome == Outcome::Waiting)
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))?;
-        let grant = match answer {
-            Answer::Once => Grant::Session(ask.session.clone()),
-            Answer::WhileOpen => Grant::Client,
+        let given: Vec<Grant> = match answer {
+            Answer::Once => ask.sessions.iter().cloned().map(Grant::Session).collect(),
+            Answer::WhileOpen => vec![Grant::Client],
             Answer::Always => {
                 if ask.need == Need::File {
                     self.always.insert(ask.client.clone());
                 }
-                Grant::Client
+                vec![Grant::Client]
             }
-            Answer::NotNow => Grant::Refused,
+            Answer::NotNow => vec![Grant::Refused],
         };
-        ask.outcome = if grant == Grant::Refused {
+        ask.outcome = if given.contains(&Grant::Refused) {
             Outcome::Refused
         } else {
             Outcome::Allowed
@@ -213,19 +218,25 @@ impl Grants {
             Need::Read => &mut self.read,
             Need::File => &mut self.file,
         };
-        grants.entry(ask.client.clone()).or_default().push(grant);
+        grants.entry(ask.client.clone()).or_default().extend(given);
         Ok(())
     }
 
-    /// How the ask `id` ended.
+    /// How the ask `id` ended, told to `client` in `session` only if it
+    /// was handed the ask: not another client's, nor an id of an earlier
+    /// run of the application.
     ///
     /// # Errors
     ///
-    /// AF-MCP-011 (`request`) for an ask there is not.
-    pub fn outcome(&self, id: &str) -> Result<Outcome, Refusal> {
+    /// AF-MCP-011 (`request`) for an ask there is not, or not this one's.
+    pub fn outcome(&self, id: &str, client: &str, session: &str) -> Result<Outcome, Refusal> {
         self.asks
             .iter()
-            .find(|ask| ask.id == id)
+            .find(|ask| {
+                ask.id == id
+                    && ask.client == client
+                    && ask.sessions.iter().any(|given| given == session)
+            })
             .map(|ask| ask.outcome)
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))
     }

@@ -1210,12 +1210,12 @@ impl Core {
         }
     }
 
-    /// What Edit ▸ Undo and Redo would do. Both false when nothing is open.
     /// Whether a case is open.
     pub fn is_open(&self) -> bool {
         self.open.is_some()
     }
 
+    /// What Edit ▸ Undo and Redo would do. Both false when nothing is open.
     pub fn history(&self) -> History {
         let Some(open) = self.open.as_ref() else {
             return History {
