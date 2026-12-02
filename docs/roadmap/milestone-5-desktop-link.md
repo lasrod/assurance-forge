@@ -89,6 +89,7 @@ puts an agent's proposals into the review as a person's are (PP1).
 | DL10 | **Connections** (RA16): the MCP dialog lists each client connected while the application runs, its grants, and its last twenty requests: the tool, when, and the outcome's code. Never the case's text. The status bar shows "Agent: *client*" while one is connected, and opens the dialog | RA16; Simulation Studio's recent-requests view |
 | DL11 | **What is open and saved is the user's**: on the link, `cases`, `open_case` and `save_review` are refused (AF-MCP-013): the user's Save Review saves the review (RR7), and every answer is of the case the application has open; a proposal open in the application is the case shown to the user, not to the agent, which reads the case | One owner of the open case; PP3's open proposal is the user's view |
 | DL12 | **The desktop's side** listens on a thread of its own, answers through the same `Mutex<Desktop>` as the page's commands, and tells the page by an event (`af-review-changed`, `af-agent-request`) | The shells own threads and I/O; the core answers |
+| DL13 | **Built in G2**: the link is `af-link`, through `interprocess` (pinned), as the workspace forbids unsafe code. The pipe's access list is `D:P(A;;GA;;;OW)(A;;GA;;;SY)`: its owner, the user who made it, and SYSTEM; the pipe must be the first of its name and rejects remote clients. The records' folder on Windows takes `%LOCALAPPDATA%`'s permissions: the user, SYSTEM and the administrators. A Unix socket is named by the instance's first 12 digits, its path being at most about 104 bytes. Every answer's `of` names its `mode`, `file` or `application`, and `waiting` while a review of a file not saved holds af-mcp there (DL3); `status` says how many applications listen. While the user has a proposal open, an agent reads the case (DL11): the core puts the case's session in view for the call. `ASSURANCE_FORGE_INSTANCES` names the folder of records for the tests. The link is not started until the setting of G3 turns it on | Found building G2 |
 
 ### The codes
 
@@ -119,7 +120,7 @@ puts an agent's proposals into the review as a person's are (PP1).
 - [x] **G1.** `propose` (DL9) in the core: preview and file, every command,
       a refused command's place, a stale revision; `Review::propose`; the
       proposal stamped with its client.
-- [ ] **G2.** The link (DL1 to DL4, DL11, DL12): the record, the pipe or
+- [x] **G2.** The link (DL1 to DL4, DL11, DL12): the record, the pipe or
       socket with its ACL and token (a wrong token refused), finding the
       application at each call, healing, several refused, a change never
       replayed; a scripted client against a desktop core in the tests.

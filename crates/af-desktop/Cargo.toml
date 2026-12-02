@@ -26,16 +26,19 @@ tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
 af-api = { path = "../af-api" }
+af-agent = { path = "../af-agent" }
 af-files = { path = "../af-files" }
 af-layout = { path = "../af-layout" }
+# The link to af-mcp (milestone 5, step 2).
+af-link = { path = "../af-link" }
 af-review = { path = "../af-review" }
+af-sccg = { path = "../af-sccg" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "=2.12.5", features = [] }
 tauri-plugin-dialog = "=2.8.4"
 
 [dev-dependencies]
-af-sccg = { path = "../af-sccg" }
 sacm = "0.5.0"
 
 [lints]

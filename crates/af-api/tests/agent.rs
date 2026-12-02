@@ -19,6 +19,7 @@ fn context() -> AgentContext<'static> {
         case: "prechecks.sacm.xmi",
         client: Some("Claude Code"),
         at: AT,
+        mode: af_agent::modes::FILE,
     }
 }
 
@@ -1033,4 +1034,30 @@ fn nothing_is_filed_while_the_user_has_a_proposal_open() {
     );
     // Reading goes on.
     assert!(core.answer(Request::CaseOverview, context()).is_ok());
+}
+
+#[test]
+fn an_agent_reads_the_case_while_the_user_has_a_proposal_open() {
+    let mut core = opened();
+    let before = statement(&mut core, "G3");
+    assert!(!matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            af_api::contract::TextField::Statement,
+            "Changed in the proposal."
+        ),
+        EditResult::Applied { .. }
+    ));
+    // The agent reads the case, not the proposal the user is editing (DL11).
+    assert_eq!(statement(&mut core, "G3"), before);
+    // And the application still shows the proposal.
+    let shown = core
+        .outline()
+        .and_then(|outline| outline.rows.into_iter().find(|row| row.id == "G3"))
+        .and_then(|row| row.statement);
+    assert_eq!(shown.as_deref(), Some("Changed in the proposal."));
 }

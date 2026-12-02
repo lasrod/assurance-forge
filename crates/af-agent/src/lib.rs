@@ -46,6 +46,15 @@ pub mod codes {
     /// The user has a proposal open in the application: nothing is filed
     /// until it is closed (PP8, DL8).
     pub const PROPOSAL_IN_APP: &str = "AF-MCP-015";
+    /// Several applications are running with Agents (MCP) on: none is
+    /// chosen (DL4).
+    pub const SEVERAL: &str = "AF-MCP-007";
+    /// On the link, the application decides which case is open and when
+    /// the review is saved (DL11).
+    pub const APPLICATION_DECIDES: &str = "AF-MCP-013";
+    /// The link closed during a call: a change may or may not have been
+    /// made, and is not sent again (DL3).
+    pub const LINK_CLOSED: &str = "AF-MCP-014";
 }
 
 /// At most this many rows in one page (MF6).
@@ -95,6 +104,22 @@ impl Refusal {
 pub struct Of {
     pub case: String,
     pub state: String,
+    /// Who answered (DL3): `file`, af-mcp on a case file, or
+    /// `application`, the Assurance Forge application open.
+    pub mode: String,
+    /// An application is listening, and af-mcp stays on this file until
+    /// its review is saved (DL3): `save_review`, and the next call goes to
+    /// the application.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
+}
+
+/// The modes an answer names (DL3).
+pub mod modes {
+    /// af-mcp on a case file, with no application open (step 1).
+    pub const FILE: &str = "file";
+    /// The Assurance Forge application open, over the link (step 2).
+    pub const APPLICATION: &str = "application";
 }
 
 // ===== Requests =====
@@ -295,7 +320,8 @@ pub enum Request {
 /// `status`: where af-mcp is, before anything is granted or open.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Status {
-    /// `file` (a case on a file), or `none` (nothing open yet).
+    /// `application` (the Assurance Forge application open), `file` (a
+    /// case on a file), or `none` (nothing open yet).
     pub mode: String,
     /// The case file open, on a file; absent when none is.
     pub case: Option<String>,
@@ -303,6 +329,9 @@ pub struct Status {
     pub server_version: String,
     /// How many folders af-mcp was allowed (MF3).
     pub allowed_folders: u32,
+    /// How many applications are listening with Agents (MCP) on (DL3,
+    /// DL4): one is the one answering; several, none is.
+    pub applications: u32,
 }
 
 /// `cases`: the SACM files in the allowed folders, by path.

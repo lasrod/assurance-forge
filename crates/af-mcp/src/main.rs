@@ -38,7 +38,7 @@ fn main() -> ExitCode {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
     let instance = format!("{started:x}{:x}", std::process::id());
-    let server = Server::new(&folders, &instance);
+    let server = Server::new(&folders, &instance).with_instances(af_link::instances());
     if server.allowed_folders() < folders.len() {
         eprintln!(
             "af-mcp: {} of {} allowed folders are not folders",

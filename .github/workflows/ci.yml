@@ -92,7 +92,7 @@ jobs:
       - run: cargo test -p af-desktop
       # af-mcp resolves paths and links the operating system's way: its
       # scripted client runs on Windows on every pull request too.
-      - run: cargo test -p af-mcp -p af-files
+      - run: cargo test -p af-mcp -p af-files -p af-link
       - name: Release build over a placeholder page
         shell: bash
         run: |

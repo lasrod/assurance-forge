@@ -1,0 +1,25 @@
+[package]
+name = "af-link"
+description = "The link between af-mcp and the open desktop application: the instance record, a pipe or socket for the user alone, a token, and one JSON request and answer per line (milestone 5, step 2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# The token, 256 bits from the operating system (DL1).
+getrandom = "0.4.3"
+# A named pipe with a security descriptor, or a Unix socket with a mode,
+# through safe calls: the workspace forbids unsafe code (DL2). Pinned.
+interprocess = "=2.4.11"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[target.'cfg(windows)'.dependencies]
+# The security descriptor's text, as interprocess takes it.
+widestring = "1.0.2"
+
+[lints]
+workspace = true

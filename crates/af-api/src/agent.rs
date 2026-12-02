@@ -23,6 +23,8 @@ pub struct Context<'a> {
     pub client: Option<&'a str>,
     /// Now, by the shell's clock, in milliseconds since 1970.
     pub at: f64,
+    /// Who answers (DL3): `af_agent::modes::FILE` or `APPLICATION`.
+    pub mode: &'a str,
 }
 
 /// A packet reference: what a finding or mark filed from a packet gives
@@ -88,6 +90,35 @@ impl Core {
     /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
     /// request, or the core's own code.
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
+        // While the user has a proposal open, the application shows the
+        // case as it leaves it; an agent reads the case (DL11), and files
+        // nothing until it is closed (DL8).
+        let swapped = self.case_in_view();
+        let answer = self.answer_on(request, context);
+        if swapped {
+            self.case_in_view();
+        }
+        answer
+    }
+
+    /// Puts the case's session in the place of the open proposal's, or the
+    /// proposal's back, with the view and problems of what is put there.
+    /// `false` when no proposal is open: nothing is moved.
+    fn case_in_view(&mut self) -> bool {
+        let language = self.language.clone();
+        let Some(open) = self.open.as_mut() else {
+            return false;
+        };
+        let Some(proposed) = open.proposed.as_mut() else {
+            return false;
+        };
+        std::mem::swap(&mut open.session, &mut proposed.case);
+        open.view = crate::view::view(open.session.document(), &language);
+        open.problems = None;
+        true
+    }
+
+    fn answer_on(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
         match request {
             // The catalogue's, as its resources are: answered before a case
             // is open (MF14).
@@ -253,6 +284,8 @@ impl Core {
         Ok(Of {
             case: context.case.to_owned(),
             state: self.agent_state(context.answerer),
+            mode: context.mode.to_owned(),
+            waiting: false,
         })
     }
 
