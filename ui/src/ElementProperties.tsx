@@ -375,6 +375,12 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                       </Fragment>
                     ))}
                     {firstLine(finding.problem)}
+                    {finding.client && (
+                      <span className="af-finding-tag" data-testid="element-finding-agent">
+                        {' · '}
+                        {t('reviewAgentTag', { client: finding.client })}
+                      </span>
+                    )}
                     {finding.state.state !== 'current' && (
                       <span className="af-finding-tag" data-testid="element-finding-stale">
                         {' '}

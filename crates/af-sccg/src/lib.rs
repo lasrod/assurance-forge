@@ -15,5 +15,5 @@ pub mod catalogue;
 pub mod prechecks;
 pub mod roles;
 
-pub use catalogue::{Catalogue, CatalogueError, built_in, read};
+pub use catalogue::{Catalogue, CatalogueError, built_in, built_in_source, read};
 pub use roles::{Role, profile_of, role};

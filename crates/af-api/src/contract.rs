@@ -1678,6 +1678,8 @@ pub struct ReviewMark {
     /// The pass; null where the node's profile has no passes.
     pub pass: Option<String>,
     pub by: Option<String>,
+    /// The MCP client that marked it, if an agent did (MF8).
+    pub client: Option<String>,
     pub at: f64,
     pub sccg_version: String,
     /// Stale when its node has changed since it was marked, as a finding is.
@@ -1797,6 +1799,8 @@ pub struct ReviewProposal {
     /// Its commands, in order, for the interface to say in words (PP10).
     pub changes: Vec<ProposalChange>,
     pub by: Option<String>,
+    /// The MCP client that made it, if an agent did (MF8).
+    pub client: Option<String>,
     /// Milliseconds since 1970, by the frontend's clock.
     pub made_at: f64,
     pub edited_at: Option<f64>,
@@ -1894,6 +1898,9 @@ pub struct ReviewFinding {
     pub problem: String,
     pub repair: Option<String>,
     pub reviewer: Option<String>,
+    /// The MCP client that filed it, if an agent did (MF8): shown beside
+    /// the reviewer, so a person sees an agent's finding as one (RA3).
+    pub client: Option<String>,
     /// Milliseconds since 1970, by the frontend's clock.
     pub filed_at: f64,
     pub edited_at: Option<f64>,

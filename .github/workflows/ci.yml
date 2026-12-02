@@ -67,7 +67,7 @@ jobs:
       - run: cargo clippy --workspace --exclude af-desktop --all-targets -- -D warnings
       - run: cargo test --workspace --exclude af-desktop
       # The pure crates must build for the browser. Add each new pure crate here.
-      - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-api -p af-wasm --target wasm32-unknown-unknown
+      - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
 
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. CI cannot build the interface (DATUM is private), so the
@@ -90,6 +90,9 @@ jobs:
       - run: cargo clippy -p af-desktop --all-targets -- -D warnings
       # Includes tests/smoke.rs, which starts the debug build with the sample.
       - run: cargo test -p af-desktop
+      # af-mcp resolves paths and links the operating system's way: its
+      # scripted client runs on Windows on every pull request too.
+      - run: cargo test -p af-mcp -p af-files
       - name: Release build over a placeholder page
         shell: bash
         run: |

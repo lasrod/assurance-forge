@@ -1,0 +1,28 @@
+[package]
+name = "af-mcp"
+description = "The MCP server an agent launches: Assurance Forge's tools over stdio, on a case file in the folders the user allowed (milestone 5, step 1)."
+version.workspace = true
+edition.workspace = true
+# rmcp's; the other crates keep the workspace's.
+rust-version = "1.88"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+af-agent = { path = "../af-agent" }
+af-api = { path = "../af-api" }
+af-files = { path = "../af-files" }
+af-layout = { path = "../af-layout" }
+af-review = { path = "../af-review" }
+af-sccg = { path = "../af-sccg" }
+# The official SDK, pinned (MF2). chrono is left out (RUSTSEC-2026-0543).
+# libSACM's catalogue of codes and templates, for what each means (MF15).
+sacm = "0.5.0"
+rmcp = { version = "=3.12.0", default-features = false, features = ["base64", "server", "transport-io"] }
+serde = "1.0.229"
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "io-std"] }
+
+[lints]
+workspace = true

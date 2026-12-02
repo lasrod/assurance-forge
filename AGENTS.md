@@ -15,7 +15,7 @@ git submodule update --init external/safety-case-core-guidelines   # first: af-s
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-api -p af-wasm --target wasm32-unknown-unknown
+cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
 ```
 
 The interface (`ui/`) needs DATUM, which is private and never enters this
@@ -52,6 +52,13 @@ cargo run -p af-desktop -- testdata/sacm/sacm_example_core_argument.sacm.xmi   #
 pnpm --dir ui build && cargo build -p af-desktop --release --features custom-protocol
 ```
 
+af-mcp is the MCP server an agent launches; it opens case files only in the
+folders allowed it:
+
+```bash
+cargo run -p af-mcp -- --allow testdata/sacm   # speaks MCP on stdin and stdout
+```
+
 On Linux, `af-desktop` needs WebKitGTK to build (Tauri's prerequisites); CI
 checks it on Windows and leaves it out of the Linux job.
 
@@ -74,7 +81,9 @@ workspace before pushing.
   through the user's own agent over MCP; it calls no provider and stores no
   key (`docs/roadmap/review-and-agents.md`, RA1).
 - **The core sends codes, not sentences.** Text for users is produced and
-  translated in the frontend.
+  translated in the frontend. An agent has no frontend: af-mcp sends each
+  code with its English meaning from `af_agent::meanings`, and a new code an
+  agent can meet needs one there (a test fails without it).
 - **Never invent a GSN to SACM mapping.** Mappings are recorded with their
   evidence in `docs/standards/sacm-gsn-mapping.md`. Load the `gsn-expert` skill
   before GSN work.

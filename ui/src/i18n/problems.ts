@@ -36,7 +36,9 @@ const en: Words = {
   'check-evidence-control-attributes': '{a} gives no owner, version, status, date or location: a candidate for EV.7.',
   'check-evidence-state-fixed': '{a} cites content that may change, with no fixed version: a candidate for EV.8.',
   'AF-REVIEW-101': 'Finding {finding} on {a}: {problem}',
+  'AF-REVIEW-101-agent': 'Finding {finding} on {a}, by the agent {client}: {problem}',
   'AF-REVIEW-102': 'Finding {finding} on {a}, which has changed since it was filed: {problem}',
+  'AF-REVIEW-102-agent': 'Finding {finding} on {a}, by the agent {client}, which has changed since it was filed: {problem}',
   'AF-VIEW-001': '{a}: the GSN type the file records for it does not agree with what it is, so it is not used.',
   'AF-VIEW-002': '{a} is declared defeated or as cited, which the diagram does not draw yet: it is drawn neutral.',
   'AF-VIEW-003': '{a} is neither plainly evidence nor plainly context: it is drawn neutral.',
@@ -93,7 +95,9 @@ const ja: Words = {
   'check-evidence-control-attributes': '{a} には所有者・版・状態・日付・場所のいずれもありません（EV.7 の候補）。',
   'check-evidence-state-fixed': '{a} は変わりうる内容を、固定した版なしに引用しています（EV.8 の候補）。',
   'AF-REVIEW-101': '{a} への指摘 {finding}：{problem}',
+  'AF-REVIEW-101-agent': '{a} への指摘 {finding}（エージェント {client}）：{problem}',
   'AF-REVIEW-102': '{a} への指摘 {finding}（記録後に {a} が変更されました）：{problem}',
+  'AF-REVIEW-102-agent': '{a} への指摘 {finding}（エージェント {client}、記録後に {a} が変更されました）：{problem}',
   'AF-VIEW-001': '{a}：ファイルに記録された GSN の種類が要素と一致しないため、使っていません。',
   'AF-VIEW-002': '{a} は反駁済みまたは引用として宣言されており、図ではまだ描けないため中立の形で描いています。',
   'AF-VIEW-003': '{a} は証拠ともコンテキストとも明確でないため、中立の形で描いています。',
@@ -183,6 +187,8 @@ export function wordProblem(problem: Problem, language: Language): string {
       // A review finding (FI10): its id and its problem's first line.
       finding: String(argument('finding') ?? ''),
       problem: String(argument('problem') ?? ''),
+      // The agent that filed it, if one did (FI5).
+      client: String(argument('client') ?? ''),
     };
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.
@@ -198,6 +204,7 @@ function variant(problem: Problem, hasEnd: boolean): string {
   if (problem.code === 'AF-GSN-007' && many) return 'AF-GSN-007-many';
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
   if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';
+  if ((problem.code === 'AF-REVIEW-101' || problem.code === 'AF-REVIEW-102') && problem.arguments.some((argument) => argument.name === 'client')) return `${problem.code}-agent`;
   return problem.code;
 }
 

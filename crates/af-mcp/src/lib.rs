@@ -1,0 +1,677 @@
+//! af-mcp: the MCP server the user's own agent launches (milestone 5, step
+//! 1; `docs/roadmap/milestone-5-on-a-file.md`, MF1 to MF13).
+//!
+//! [`Server`] is what af-mcp does, with no protocol: the folders it was
+//! allowed (MF3), the case open on a file and the report beside it (MF4,
+//! MF7), and every other tool handed to the core (`Core::answer`). [`Mcp`]
+//! speaks MCP over stdio through `rmcp` and hands each call to it.
+//!
+//! The case file is never written. The report is written only beside the
+//! case, in an allowed folder, whole, and never over a report that changed
+//! since it was read.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+use af_agent::{Call, Cases, Of, Opened, Refusal, Request, Saved, Status, codes};
+use af_api::contract::{OpenResult, ReviewOpened, ReviewWrite};
+use af_api::{AgentContext, Core};
+use af_layout::Style;
+use rmcp::ServerHandler;
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
+    GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult,
+    ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+    Prompt, PromptArgument, PromptMessage, ReadResourceRequestParams, ReadResourceResponse,
+    ReadResourceResult, Resource, ResourceContents, ResourceTemplate, Role, ServerCapabilities,
+    ServerConfig, Tool, ToolAnnotations,
+};
+use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
+use serde_json::Value;
+
+/// AF-SAVE-005: the system refused to write the file (the desktop's code
+/// for the same).
+const NOT_WRITABLE: &str = "AF-SAVE-005";
+
+/// The English pattern of a libSACM template, such as
+/// `SACM-MULT-001/too-many`, from the catalogue libSACM publishes.
+pub fn sacm_template(id: &str) -> Option<&'static str> {
+    static TEMPLATES: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
+    TEMPLATES
+        .get_or_init(|| {
+            let catalog: Value =
+                serde_json::from_str(sacm::diagnostic::CATALOG_JSON).unwrap_or(Value::Null);
+            catalog["templates"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|template| {
+                    Some((
+                        template["id"].as_str()?.to_owned(),
+                        template["english"].as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        })
+        .get(id)
+        .map(String::as_str)
+}
+
+/// How deep `cases` looks into an allowed folder (MF4).
+const CASES_DEPTH: usize = 4;
+/// At most this many case files are listed.
+const CASES_MAX: usize = 500;
+
+/// The case file names `cases` lists: SACM's.
+const CASE_SUFFIXES: [&str; 4] = [".sacm.xmi", ".sacm.xml", ".sacm", ".xmi"];
+
+/// The case open on a file, and the report beside it.
+struct OnFile {
+    /// Resolved: inside an allowed folder.
+    path: PathBuf,
+    /// Its file name: what every answer names (MF13).
+    name: String,
+    /// `file-{instance}-{opening}`: who answered and which opening.
+    answerer: String,
+    /// Where the report goes (RR7).
+    report: PathBuf,
+    /// What the report held when it was read or last saved; `None` when
+    /// there was none. A report that holds other bytes now is not written
+    /// over (AF-MCP-010).
+    seen: Option<Vec<u8>>,
+}
+
+/// What af-mcp does on a file, with no protocol.
+pub struct Server {
+    /// The allowed folders, resolved.
+    allowed: Vec<PathBuf>,
+    /// This process, as `state` names it: a restart is another answerer.
+    instance: String,
+    openings: u32,
+    core: Core,
+    open: Option<OnFile>,
+}
+
+impl Server {
+    /// A server allowed `folders`, which are resolved now; one that does
+    /// not resolve to a folder is left out. `instance` tells this process
+    /// from another (MF13).
+    pub fn new(folders: &[PathBuf], instance: &str) -> Self {
+        let allowed = folders
+            .iter()
+            .filter_map(|folder| std::fs::canonicalize(folder).ok())
+            .filter(|folder| folder.is_dir())
+            .collect();
+        Self {
+            allowed,
+            instance: instance.to_owned(),
+            openings: 0,
+            core: Core::without_fonts(Style::default(), "en"),
+            open: None,
+        }
+    }
+
+    /// How many allowed folders were found.
+    pub fn allowed_folders(&self) -> usize {
+        self.allowed.len()
+    }
+
+    /// Answers the tool `name` with `arguments`, for `client` at `at`
+    /// (milliseconds since the epoch): the answer's JSON, or a refusal.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`]: a code and its arguments.
+    pub fn call(
+        &mut self,
+        name: &str,
+        arguments: Option<&Value>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
+        let mut answer = self.answer(name, arguments, client, at)?;
+        // An agent has no interface to word a code: each is sent with what
+        // it means, and a libSACM problem with its template's words (MF15).
+        af_agent::explain_with(&mut answer, &|id| sacm_template(id).map(str::to_owned));
+        Ok(answer)
+    }
+
+    fn answer(
+        &mut self,
+        name: &str,
+        arguments: Option<&Value>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
+        match af_agent::call(name, arguments)? {
+            Call::Status => to_value(&self.status()),
+            Call::Cases => to_value(&self.cases()?),
+            Call::OpenCase(open) => to_value(&self.open_case(&open, client, at)?),
+            Call::SaveReview => to_value(&self.save_review(client, at)?),
+            Call::Propose => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
+            Call::Ask(request) => {
+                let context = AgentContext {
+                    answerer: self.open.as_ref().map_or("", |open| &open.answerer),
+                    case: self.open.as_ref().map_or("", |open| &open.name),
+                    client,
+                    at,
+                };
+                self.core
+                    .answer(request, context)
+                    .map(|answer| answer.to_value())
+            }
+        }
+    }
+
+    fn status(&self) -> Status {
+        Status {
+            mode: if self.open.is_some() { "file" } else { "none" }.to_owned(),
+            case: self.open.as_ref().map(|open| open.name.clone()),
+            sccg_version: af_sccg::built_in()
+                .map(|catalogue| catalogue.sccg_version.clone())
+                .unwrap_or_default(),
+            server_version: env!("CARGO_PKG_VERSION").to_owned(),
+            allowed_folders: u32::try_from(self.allowed.len()).unwrap_or(u32::MAX),
+        }
+    }
+
+    /// The path `given` names, if it is inside an allowed folder, as given
+    /// and resolved: links followed and `..` taken out first, so neither
+    /// leads out (MF3). A relative path is of an allowed folder.
+    ///
+    /// # Errors
+    ///
+    /// [`codes::NOT_A_CASE`] for a path inside an allowed folder with no
+    /// file there; [`codes::NOT_ALLOWED`] for any other.
+    fn resolve(&self, given: &Path, argument: &str) -> Result<(PathBuf, PathBuf), Refusal> {
+        let candidates: Vec<PathBuf> = if given.is_absolute() {
+            vec![given.to_owned()]
+        } else {
+            self.allowed
+                .iter()
+                .map(|folder| folder.join(given))
+                .collect()
+        };
+        let mut missing = false;
+        for candidate in candidates {
+            match std::fs::canonicalize(&candidate) {
+                Ok(resolved) if self.allowed_holds(&resolved) => {
+                    return Ok((candidate, resolved));
+                }
+                Ok(_) => {}
+                // Nothing there: inside a folder allowed, it is a path
+                // that cannot be read, not one outside.
+                Err(_) => {
+                    missing |= candidate
+                        .parent()
+                        .and_then(|parent| std::fs::canonicalize(parent).ok())
+                        .is_some_and(|parent| self.allowed_holds(&parent));
+                }
+            }
+        }
+        let code = if missing {
+            codes::NOT_A_CASE
+        } else {
+            codes::NOT_ALLOWED
+        };
+        Err(Refusal::new(code, vec![argument.to_owned()]))
+    }
+
+    fn allowed_holds(&self, resolved: &Path) -> bool {
+        self.allowed
+            .iter()
+            .any(|folder| resolved.starts_with(folder))
+    }
+
+    fn cases(&self) -> Result<Cases, Refusal> {
+        if self.allowed.is_empty() {
+            return Err(Refusal::new(codes::NOT_ALLOWED, Vec::new()));
+        }
+        let mut cases = Vec::new();
+        for folder in &self.allowed {
+            self.walk(folder, 0, &mut cases);
+        }
+        cases.sort();
+        cases.dedup();
+        let more = cases.len() > CASES_MAX;
+        cases.truncate(CASES_MAX);
+        Ok(Cases { cases, more })
+    }
+
+    /// The case files under `folder`, in the order of their names, so a
+    /// list cut at [`CASES_MAX`] is the same each time; one more than that
+    /// says there are more.
+    fn walk(&self, folder: &Path, depth: usize, cases: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return;
+        };
+        let mut entries: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if cases.len() > CASES_MAX {
+                return;
+            }
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if name.starts_with('.') {
+                continue;
+            }
+            // A link out of an allowed folder is not followed.
+            let Ok((_, resolved)) = self.resolve(&path, "") else {
+                continue;
+            };
+            if resolved.is_dir() {
+                if depth + 1 < CASES_DEPTH {
+                    self.walk(&path, depth + 1, cases);
+                }
+            } else if CASE_SUFFIXES.iter().any(|suffix| name.ends_with(suffix)) {
+                // Listed as it is named, a link by its own name, as
+                // `open_case` takes it.
+                cases.push(shown(&path));
+            }
+        }
+    }
+
+    fn open_case(
+        &mut self,
+        asked: &af_agent::OpenCase,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<Opened, Refusal> {
+        let given = asked.path.as_str();
+        if self.allowed.is_empty() {
+            return Err(Refusal::new(codes::NOT_ALLOWED, vec![given.to_owned()]));
+        }
+        // Findings not saved are not dropped unasked.
+        if self.open.is_some()
+            && self.core.history().review_modified
+            && asked.discard_review != Some(true)
+        {
+            return Err(Refusal::new(codes::REVIEW_NOT_SAVED, Vec::new()));
+        }
+        let (path, resolved) = self.resolve(Path::new(given), given)?;
+        let not_a_case = |more: Vec<String>| {
+            let mut arguments = vec![given.to_owned()];
+            arguments.extend(more);
+            Refusal::new(codes::NOT_A_CASE, arguments)
+        };
+        let bytes = std::fs::read(&resolved).map_err(|_| not_a_case(Vec::new()))?;
+        // A new core: one that refuses leaves the case open as it was.
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let nodes = match core.open(&bytes) {
+            OpenResult::Opened { nodes, .. } => nodes,
+            OpenResult::Refused(refusal) => {
+                let mut more = vec![refusal.code];
+                more.extend(
+                    refusal
+                        .arguments
+                        .iter()
+                        .map(|argument| match &argument.value {
+                            af_api::contract::ArgumentValue::Text(text) => text.clone(),
+                            af_api::contract::ArgumentValue::Count(count) => count.to_string(),
+                        }),
+                );
+                return Err(not_a_case(more));
+            }
+        };
+        // Named and placed by the path given, as the desktop names and
+        // places it: a link's report is beside the link (RR7).
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let report = path.with_file_name(af_review::report::name_beside(&name, "json"));
+        // The review so far (RR6): the report beside the case, if it is in
+        // an allowed folder too. One that does not open refuses the case,
+        // so it is never written over unread.
+        let seen = match std::fs::symlink_metadata(&report) {
+            Err(_) => None,
+            Ok(_) => {
+                let (_, beside) = self.resolve(&report, &shown(&report))?;
+                let bytes = std::fs::read(&beside)
+                    .map_err(|_| Refusal::new(codes::NOT_A_CASE, vec![shown(&report)]))?;
+                if let ReviewOpened::Refused { code, arguments } = core.open_review(&bytes, at) {
+                    return Err(Refusal::new(&code, arguments));
+                }
+                Some(bytes)
+            }
+        };
+        self.openings += 1;
+        self.core = core;
+        self.open = Some(OnFile {
+            path,
+            name,
+            answerer: format!("file-{}-{}", self.instance, self.openings),
+            report,
+            seen: seen.clone(),
+        });
+        Ok(Opened {
+            of: self.of(client, at)?,
+            nodes,
+            review: seen.and(self.open.as_ref().map(|open| report_name(&open.report))),
+        })
+    }
+
+    fn save_review(&mut self, client: Option<&str>, at: f64) -> Result<Saved, Refusal> {
+        let Some(open) = self.open.as_ref() else {
+            return Err(Refusal::new(codes::NO_CASE, Vec::new()));
+        };
+        let name = report_name(&open.report);
+        let case_name = open.name.clone();
+        let report = open.report.clone();
+        let seen = open.seen.clone();
+        let (revision, json) = match self.core.write_review(&case_name, at) {
+            ReviewWrite::Written {
+                review_revision,
+                json,
+            } => (review_revision, json),
+            ReviewWrite::Refused { code } => return Err(Refusal::new(&code, Vec::new())),
+        };
+        // Checked last, just before the write: a link put there since leads
+        // nowhere outside, and a report changed since it was read is not
+        // written over (MF7).
+        if std::fs::symlink_metadata(&report).is_ok() {
+            self.resolve(&report, &shown(&report))?;
+        }
+        if std::fs::read(&report).ok() != seen {
+            return Err(Refusal::new(codes::REPORT_CHANGED, vec![name]));
+        }
+        af_files::write_whole(&report, json.as_bytes())
+            .map_err(|_| Refusal::new(NOT_WRITABLE, vec![name.clone()]))?;
+        self.core.mark_review_saved(revision);
+        if let Some(open) = self.open.as_mut() {
+            open.seen = Some(json.into_bytes());
+        }
+        Ok(Saved {
+            of: self.of(client, at)?,
+            report: name,
+        })
+    }
+
+    /// Which case an answer is of, as the core says it (MF13).
+    fn of(&mut self, client: Option<&str>, at: f64) -> Result<Of, Refusal> {
+        let Some(open) = self.open.as_ref() else {
+            return Err(Refusal::new(codes::NO_CASE, Vec::new()));
+        };
+        let context = AgentContext {
+            answerer: &open.answerer,
+            case: &open.name,
+            client,
+            at,
+        };
+        match self.core.answer(Request::CaseOverview, context)? {
+            af_agent::Answer::Overview(overview) => Ok(overview.of),
+            _ => Err(Refusal::new(codes::NO_CASE, Vec::new())),
+        }
+    }
+
+    /// The case file open, if any.
+    pub fn case_path(&self) -> Option<&Path> {
+        self.open.as_ref().map(|open| open.path.as_path())
+    }
+}
+
+fn to_value<T: serde::Serialize>(answer: &T) -> Result<Value, Refusal> {
+    Ok(serde_json::to_value(answer).unwrap_or(Value::Null))
+}
+
+fn report_name(report: &Path) -> String {
+    report
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// A resolved path as an agent is shown it: on Windows without the `\\?\`
+/// that resolving adds, which `open_case` takes back.
+fn shown(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => rest.to_owned(),
+        _ => text.into_owned(),
+    }
+}
+
+// ===== MCP =====
+
+/// af-mcp's MCP side: each call handed to the [`Server`] (MF2). Logs go to
+/// stderr, with tool names, codes and timings, never a case's text (MF12).
+#[derive(Clone)]
+pub struct Mcp {
+    server: Arc<Mutex<Server>>,
+}
+
+impl Mcp {
+    pub fn new(server: Server) -> Self {
+        Self {
+            server: Arc::new(Mutex::new(server)),
+        }
+    }
+}
+
+/// The tools as MCP lists them, from [`af_agent::TOOLS`].
+pub fn tools() -> Vec<Tool> {
+    af_agent::TOOLS
+        .iter()
+        .map(|tool| {
+            Tool::new(tool.name, tool.description, object(&(tool.input)()))
+                .with_raw_output_schema(Arc::new(object(&(tool.output)())))
+                .with_annotations(ToolAnnotations::new().read_only(tool.read_only))
+        })
+        .collect()
+}
+
+fn object(schema: &af_agent::Schema) -> serde_json::Map<String, Value> {
+    match serde_json::to_value(schema) {
+        Ok(Value::Object(object)) => object,
+        _ => serde_json::Map::new(),
+    }
+}
+
+/// A refusal as it is sent: its code and arguments, and what they mean
+/// (MF15).
+fn refusal_value(refusal: &Refusal) -> Value {
+    let mut value = serde_json::json!({ "code": refusal.code, "arguments": refusal.arguments });
+    if let Some(meaning) = af_agent::refusal_meaning(refusal) {
+        value["meaning"] = Value::String(meaning);
+    }
+    value
+}
+
+fn now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
+}
+
+impl ServerHandler for Mcp {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_resources()
+                .enable_prompts()
+                .build(),
+        )
+        .with_server_info(Implementation::new("af-mcp", env!("CARGO_PKG_VERSION")))
+        .with_instructions(af_agent::INSTRUCTIONS)
+    }
+
+    fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListToolsResult, rmcp::ErrorData>> + MaybeSendFuture + '_ {
+        std::future::ready(Ok(ListToolsResult::with_all_items(tools())))
+    }
+
+    fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<CallToolResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
+    {
+        let started = Instant::now();
+        let name = request.name.to_string();
+        let answer = if af_agent::tool(&name).is_none() {
+            // A tool there is not is the protocol's error, not the tool's.
+            let refusal = Refusal::new(codes::ARGUMENT, vec!["name".to_owned()]);
+            eprintln!("af-mcp: {name}: {}", refusal.code);
+            return std::future::ready(Err(rmcp::ErrorData::invalid_params(
+                codes::ARGUMENT,
+                Some(refusal_value(&refusal)),
+            )));
+        } else {
+            let client = context.client_info().map(|client| client.name);
+            let arguments = request.arguments.map(Value::Object);
+            self.server
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .call(&name, arguments.as_ref(), client.as_deref(), now())
+        };
+        let elapsed = started.elapsed().as_millis();
+        let result = match answer {
+            Ok(value) => {
+                eprintln!("af-mcp: {name}: ok ({elapsed} ms)");
+                CallToolResult::structured(value)
+            }
+            // A refusal is not the tool's answer, so it is not structured
+            // content, which the tool's output schema describes: its code
+            // and arguments are the text.
+            Err(refusal) => {
+                eprintln!("af-mcp: {name}: {} ({elapsed} ms)", refusal.code);
+                CallToolResult::error(vec![ContentBlock::text(
+                    refusal_value(&refusal).to_string(),
+                )])
+            }
+        };
+        std::future::ready(Ok(result.into()))
+    }
+
+    fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListResourcesResult, rmcp::ErrorData>> + MaybeSendFuture + '_
+    {
+        let resources = af_agent::RESOURCES
+            .iter()
+            .map(|(uri, description)| {
+                Resource::new(*uri, *uri)
+                    .with_description(*description)
+                    .with_mime_type("application/json")
+            })
+            .collect();
+        std::future::ready(Ok(ListResourcesResult::with_all_items(resources)))
+    }
+
+    fn list_resource_templates(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListResourceTemplatesResult, rmcp::ErrorData>> + MaybeSendFuture + '_
+    {
+        let templates = af_agent::RESOURCE_TEMPLATES
+            .iter()
+            .map(|(uri, description)| {
+                ResourceTemplate::new(*uri, *uri)
+                    .with_description(*description)
+                    .with_mime_type("application/json")
+            })
+            .collect();
+        std::future::ready(Ok(ListResourceTemplatesResult::with_all_items(templates)))
+    }
+
+    fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ReadResourceResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
+    {
+        std::future::ready(match af_api::agent_resource(&request.uri) {
+            Ok(text) => Ok(ReadResourceResult::new(vec![
+                ResourceContents::text(text, request.uri).with_mime_type("application/json"),
+            ])
+            .into()),
+            Err(refusal) => {
+                eprintln!("af-mcp: resource: {}", refusal.code);
+                Err(rmcp::ErrorData::resource_not_found(
+                    refusal.code.clone(),
+                    Some(refusal_value(&refusal)),
+                ))
+            }
+        })
+    }
+
+    fn list_prompts(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListPromptsResult, rmcp::ErrorData>> + MaybeSendFuture + '_
+    {
+        let prompts = af_agent::PROMPTS
+            .iter()
+            .map(|prompt| {
+                let arguments: Vec<PromptArgument> = prompt
+                    .arguments
+                    .iter()
+                    .map(|(name, description)| {
+                        PromptArgument::new(*name)
+                            .with_description(*description)
+                            .with_required(true)
+                    })
+                    .collect();
+                Prompt::new(
+                    prompt.name,
+                    Some(prompt.description),
+                    (!arguments.is_empty()).then_some(arguments),
+                )
+            })
+            .collect();
+        std::future::ready(Ok(ListPromptsResult::with_all_items(prompts)))
+    }
+
+    fn get_prompt(
+        &self,
+        request: GetPromptRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<GetPromptResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
+    {
+        let mut arguments = BTreeMap::new();
+        for (name, value) in request.arguments.unwrap_or_default() {
+            let Value::String(value) = value else {
+                let refusal = Refusal::new(codes::ARGUMENT, vec![name]);
+                return std::future::ready(Err(rmcp::ErrorData::invalid_params(
+                    codes::ARGUMENT,
+                    Some(refusal_value(&refusal)),
+                )));
+            };
+            arguments.insert(name, value);
+        }
+        std::future::ready(match af_agent::prompt(&request.name, &arguments) {
+            Ok(text) => {
+                let description = af_agent::PROMPTS
+                    .iter()
+                    .find(|prompt| prompt.name == request.name)
+                    .map(|prompt| prompt.description)
+                    .unwrap_or_default();
+                Ok(
+                    GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
+                        .with_description(description)
+                        .into(),
+                )
+            }
+            Err(refusal) => Err(rmcp::ErrorData::invalid_params(
+                refusal.code.clone(),
+                Some(refusal_value(&refusal)),
+            )),
+        })
+    }
+}

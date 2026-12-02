@@ -32,7 +32,6 @@ pub mod recent;
 pub mod recovery;
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -181,57 +180,7 @@ struct FileOnDisk {
     content: u64,
 }
 
-/// Writes `bytes` to `path` whole or not at all: to a temporary file in the
-/// same folder, flushed to disk, then renamed over `path`. On failure the
-/// temporary file is removed and `path` is as it was.
-///
-/// A link is followed: the file it names is the one written, and the link
-/// stays. A read-only file is not written. The new file has the old one's
-/// permissions.
-///
-/// # Errors
-///
-/// What the system refused: creating, writing or renaming the file;
-/// `PermissionDenied` for a read-only file.
-pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let target = match std::fs::canonicalize(path) {
-        Ok(target) => target,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => path.to_owned(),
-        Err(error) => return Err(error),
-    };
-    let existing = std::fs::metadata(&target)
-        .ok()
-        .filter(std::fs::Metadata::is_file);
-    if existing
-        .as_ref()
-        .is_some_and(|metadata| metadata.permissions().readonly())
-    {
-        return Err(std::io::ErrorKind::PermissionDenied.into());
-    }
-    let name = target
-        .file_name()
-        .ok_or(std::io::ErrorKind::InvalidInput)?
-        .to_string_lossy();
-    let folder = target
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let temporary = folder.join(format!(".{name}.af-save-{}", std::process::id()));
-    let written = (|| {
-        let mut file = std::fs::File::create(&temporary)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        if let Some(metadata) = &existing {
-            std::fs::set_permissions(&temporary, metadata.permissions())?;
-        }
-        std::fs::rename(&temporary, &target)
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    written
-}
+pub use af_files::write_whole;
 
 /// AF-SAVE-004: the file has changed on disk since it was read or saved.
 const CHANGED_ON_DISK: &str = "AF-SAVE-004";
@@ -886,17 +835,9 @@ fn choose_path(
 }
 
 /// The name of the open case's review report or its Markdown, by the
-/// case's file name `case`: without its SACM extension, then `.review.` and
-/// `extension` (`brake.sacm.xmi` gives `brake.review.json`, RR7).
+/// case's file name `case` (RR7): af-mcp names it the same way.
 pub fn review_name(case: &str, extension: &str) -> String {
-    let lower = case.to_ascii_lowercase();
-    let stem = [".sacm.xmi", ".sacm.xml", ".xmi", ".sacm", ".xml"]
-        .iter()
-        .find(|suffix| lower.ends_with(*suffix))
-        .map(|suffix| &case[..case.len() - suffix.len()])
-        .filter(|stem| !stem.is_empty())
-        .unwrap_or(case);
-    format!("{stem}.review.{extension}")
+    af_review::report::name_beside(case, extension)
 }
 
 /// File ▸ Save of the document at `revision`: to the file it was read from
@@ -2201,16 +2142,6 @@ mod tests {
                 .file_finding("cl_top", &[guideline], "Vague.", None, None, 1.0),
             af_api::contract::ReviewResult::Done { .. }
         ));
-    }
-
-    #[test]
-    fn a_review_report_is_named_after_the_case() {
-        assert_eq!(review_name("brake.sacm.xmi", "json"), "brake.review.json");
-        assert_eq!(review_name("brake.xmi", "md"), "brake.review.md");
-        assert_eq!(review_name("brake", "json"), "brake.review.json");
-        assert_eq!(review_name(".sacm.xmi", "json"), ".sacm.xmi.review.json");
-        assert_eq!(review_name("Brake.SACM.XMI", "json"), "Brake.review.json");
-        assert_eq!(review_name("brake.sacm.xml", "json"), "brake.review.json");
     }
 
     #[test]
