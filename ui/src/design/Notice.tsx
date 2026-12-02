@@ -19,8 +19,9 @@ export interface NoticeAction {
 }
 
 /**
- * A notice saying `children`, with `actions` under it; null renders nothing.
- * Escape, with focus in it, dismisses it.
+ * A notice saying `children`, with `actions` under it, while `open`; nothing
+ * shows while it is not. Escape, with focus in it, dismisses it. The live
+ * region is always there, so that a screen reader hears the notice come.
  */
 export function Notice({
   open,
@@ -35,35 +36,36 @@ export function Notice({
   onDismiss: () => void;
   'data-testid'?: string;
 }) {
-  if (!open) return null;
   return (
-    <div
-      className="datum-popover af-notice"
-      role="status"
-      aria-live="polite"
-      data-testid={testId}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          onDismiss();
-        }
-      }}
-    >
-      <div className="datum-popover-content">
-        <p className="af-notice-text">{children}</p>
-        <div className="af-notice-actions">
-          {actions.map((action) => (
-            <Button
-              key={action.label}
-              variant={action.primary ? 'primary' : undefined}
-              data-testid={action['data-testid']}
-              onClick={action.onClick}
-            >
-              {action.label}
-            </Button>
-          ))}
+    <div role="status" aria-live="polite" className="af-notice-live">
+      {open && (
+        <div
+          className="datum-popover af-notice"
+          data-testid={testId}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              onDismiss();
+            }
+          }}
+        >
+          <div className="datum-popover-content">
+            <p className="af-notice-text">{children}</p>
+            <div className="af-notice-actions">
+              {actions.map((action) => (
+                <Button
+                  key={action.label}
+                  variant={action.primary ? 'primary' : undefined}
+                  data-testid={action['data-testid']}
+                  onClick={action.onClick}
+                >
+                  {action.label}
+                </Button>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

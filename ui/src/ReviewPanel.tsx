@@ -26,6 +26,12 @@ export type ReviewShown = 'findings' | 'proposals';
 export interface ReviewReveal {
   kind: 'finding' | 'proposal';
   id: string;
+  /**
+   * Its node is selected on the diagram too, as choosing its row selects it:
+   * for the agent notice's View, which comes from no node. A panel that
+   * shows a node's findings and proposals leaves the selection alone.
+   */
+  select?: boolean;
 }
 
 /**
@@ -170,8 +176,7 @@ export function ReviewPanel({
   const findings = review?.findings ?? [];
   const proposals = review?.proposals ?? [];
   // A finding or proposal asked for is chosen, and shown even if a toggle
-  // would hide it; its node is selected on the diagram, as choosing its row
-  // selects it.
+  // would hide it; its node is selected when the reveal asks.
   useEffect(() => {
     if (!reveal) return;
     if (reveal.kind === 'finding') {
@@ -184,7 +189,7 @@ export function ReviewPanel({
           orphaned: before.orphaned || finding.state.state === 'orphaned',
         }));
         setPane('detail');
-        if (finding.state.state !== 'orphaned' && finding.node.id !== selected) onShow(finding.node.id);
+        if (reveal.select && finding.state.state !== 'orphaned' && finding.node.id !== selected) onShow(finding.node.id);
       }
     } else {
       const proposal = proposals.find((each) => each.id === reveal.id);
@@ -193,7 +198,7 @@ export function ReviewPanel({
         setChosenProposal(reveal.id);
         setDecided((before) => before || proposal.status.status !== 'open');
         setPane('detail');
-        const node = firstDrawn(proposal);
+        const node = reveal.select ? firstDrawn(proposal) : null;
         if (node && node !== selected) onShow(node);
       }
     }

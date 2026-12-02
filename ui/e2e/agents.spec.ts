@@ -139,9 +139,23 @@ test('a proposal an agent files is announced, and View shows it in the Review ta
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
 });
 
+/** Files F1 on G3 by hand, citing CL.1: a finding in the review for an agent's filing to name. */
+async function keptFinding(page: Page) {
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await page.getByTestId('element-review-file').click();
+  await page.getByTestId('finding-search').fill('CL.1');
+  await page.getByTestId('finding-picker').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByTestId('finding-dialog')).toHaveCount(0);
+}
+
 test('several filings make one notice, and Not now dismisses it', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
+  await keptFinding(page);
+  await keptProposal(page);
   await page.evaluate(() => {
     window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' });
     window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'mark', id: null, node: 'G3' });
@@ -153,9 +167,49 @@ test('several filings make one notice, and Not now dismisses it', async ({ page 
   await expect(notice).toHaveCount(0);
 });
 
+test('a filing the review does not hold, or that the user has dealt with, is not asked about', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await keptProposal(page);
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F7', node: 'G3' }));
+  await expect(page.getByTestId('status')).toHaveText('Claude Code filed F7 on Goal G3');
+  await expect(page.getByTestId('agent-notice')).toHaveCount(0);
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null }));
+  const notice = page.getByTestId('agent-notice');
+  await expect(notice).toBeVisible();
+  // Rejected from Element Properties' link to it, the notice goes.
+  await page.getByTestId('element-review-proposals').getByRole('button', { name: 'P1' }).click();
+  await expect(page.getByTestId('review-proposal')).toContainText('P1');
+  await page.getByTestId('review-proposal-reject').click();
+  await page.getByTestId('proposal-reject-confirm').click();
+  await expect(notice).toHaveCount(0);
+});
+
+test('a proposal shown from Element Properties leaves the selection where the user had it', async ({ page }) => {
+  await opened(page);
+  await keptFinding(page);
+  // P1 answers F1 on G3 and changes G5 alone.
+  await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review \(/ })).filter({ visible: true }).first().click();
+  await page.getByTestId('review-list').getByRole('option', { name: /^F1 / }).click();
+  await page.getByTestId('review-propose').click();
+  await expect(page.getByTestId('proposal-banner')).toContainText('Proposal P1');
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G5');
+  await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');
+  await page.locator('canvas.af-canvas').focus();
+  await page.getByTestId('proposal-close').click();
+  await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await page.getByTestId('element-review-proposals').getByRole('button', { name: 'P1' }).click();
+  await expect(page.getByTestId('review-proposal')).toContainText('P1');
+  expect((await hook(page)).selected).toBe('G3');
+});
+
 test('the notice is worded in Japanese', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page, 'ja');
+  await keptFinding(page);
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
   const notice = page.getByTestId('agent-notice');
   await expect(notice).toContainText('Claude Code が');
