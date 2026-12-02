@@ -332,6 +332,10 @@ pub struct Status {
     /// How many applications are listening with Agents (MCP) on (DL3,
     /// DL4): one is the one answering; several, none is.
     pub applications: u32,
+    /// An application is listening, and af-mcp stays on its case file
+    /// until its review is saved (DL3), as every answer's `of` says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
 }
 
 /// `cases`: the SACM files in the allowed folders, by path.

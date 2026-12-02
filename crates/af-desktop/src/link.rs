@@ -44,6 +44,7 @@ impl Desktop {
                 server_version: env!("CARGO_PKG_VERSION").to_owned(),
                 allowed_folders: 0,
                 applications: 1,
+                waiting: false,
             })
             .map_err(|_| Refusal::new(codes::ARGUMENT, Vec::new())),
             Tool::Cases | Tool::OpenCase(_) | Tool::SaveReview => {

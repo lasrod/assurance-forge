@@ -30,6 +30,15 @@ pub const INSTANCES_VARIABLE: &str = "ASSURANCE_FORGE_INSTANCES";
 /// this is not a request or an answer of this link.
 const LINE_MAX: u64 = 16 * 1024 * 1024;
 
+/// How long af-mcp waits for the application to answer its greeting: a
+/// record of an application that hangs does not hold up the search.
+const GREETING_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long af-mcp waits for the application to answer a call, which may
+/// wait on the application's lock behind a long layout. Past it, the call
+/// is taken as the link closing during it (DL3).
+pub const CALL_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// An application listening for af-mcp (DL1): written as `<pid>.json` in
 /// [`instances`], readable by the user only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -269,14 +278,18 @@ impl Server {
                             break;
                         }
                         let Ok(stream) = stream else { continue };
-                        let (token, instance, handler) =
-                            (token.clone(), instance.clone(), Arc::clone(&handler));
+                        let (token, instance, handler, stop) = (
+                            token.clone(),
+                            instance.clone(),
+                            Arc::clone(&handler),
+                            Arc::clone(&stop),
+                        );
                         // One thread per connection: one client, its calls
                         // in order. The handler takes the core's lock.
                         let _ = std::thread::Builder::new()
                             .name("af-link connection".to_owned())
                             .spawn(move || {
-                                let _ = answer(stream, &token, &instance, &handler);
+                                let _ = answer(stream, &token, &instance, &handler, &stop);
                             });
                     }
                 })?
@@ -306,19 +319,30 @@ impl Server {
     }
 
     fn end(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        // The record is this server's only while it names this instance:
+        // another server of this process may have written its own since.
+        let ours = std::fs::read(&self.path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
+            .is_some_and(|record| record.instance == self.record.instance);
+        if ours {
+            let _ = std::fs::remove_file(&self.path);
+        }
         if let Some(thread) = self.thread.take() {
+            // Connections open stop answering at their next call.
             self.stop.store(true, Ordering::SeqCst);
-            // The listener waits for a connection: one wakes it to stop.
-            if let Ok(name) = self
+            // The listener waits for a connection: one wakes it to stop. If
+            // none can be made, it is left waiting rather than waited for.
+            let woken = self
                 .record
                 .endpoint
                 .as_str()
                 .to_fs_name::<GenericFilePath>()
-            {
-                let _ = Stream::connect(name);
+                .and_then(Stream::connect)
+                .is_ok();
+            if woken {
+                let _ = thread.join();
             }
-            let _ = thread.join();
         }
         if !cfg!(windows) {
             let _ = std::fs::remove_file(&self.record.endpoint);
@@ -348,7 +372,13 @@ fn write_record(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 /// One connection: the greeting with the token, then each call answered in
 /// turn. A wrong token closes it unanswered.
-fn answer(stream: Stream, token: &str, instance: &str, handler: &Handler) -> io::Result<()> {
+fn answer(
+    stream: Stream,
+    token: &str,
+    instance: &str,
+    handler: &Handler,
+    stop: &AtomicBool,
+) -> io::Result<()> {
     let mut reader = BufReader::new(stream);
     let Some(line) = read_line(&mut reader)? else {
         return Ok(());
@@ -364,6 +394,10 @@ fn answer(stream: Stream, token: &str, instance: &str, handler: &Handler) -> io:
         },
     )?;
     while let Some(line) = read_line(&mut reader)? {
+        // The link turned off: a connection still open is answered no more.
+        if stop.load(Ordering::SeqCst) {
+            return Ok(());
+        }
         let reply = match serde_json::from_str::<Call>(&line) {
             Ok(call) => handler(instance, call),
             Err(_) => Reply::Refused {
@@ -382,38 +416,76 @@ pub const MALFORMED: &str = "AF-MCP-011";
 /// af-mcp's side of the link: a connection greeted and welcomed by the
 /// instance its record names.
 pub struct Link {
-    reader: BufReader<Stream>,
+    /// The connection; `None` once a call outwaited [`CALL_WAIT`], when
+    /// it is left to the thread still reading it.
+    reader: Option<BufReader<Stream>>,
     record: Record,
 }
 
+/// What `work` gives, if it gives it within `wait`; it runs on a thread of
+/// its own, as a Windows pipe takes no timeout. Past `wait` it is left to
+/// end when what it waits on does: `TimedOut`.
+fn within<T: Send + 'static>(
+    wait: std::time::Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<T> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("af-link wait".to_owned())
+        .spawn(move || {
+            let _ = sender.send(work());
+        })?;
+    receiver
+        .recv_timeout(wait)
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no answer in time"))
+}
+
+/// Connects to `record`'s endpoint, greets it with its token and reads
+/// the welcome.
+fn greet(record: &Record) -> io::Result<BufReader<Stream>> {
+    let name = record.endpoint.as_str().to_fs_name::<GenericFilePath>()?;
+    let mut stream = Stream::connect(name)?;
+    write_line(
+        &mut stream,
+        &Hello {
+            token: record.token.clone(),
+        },
+    )?;
+    let mut reader = BufReader::new(stream);
+    let line = read_line(&mut reader)?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "no welcome"))?;
+    let welcome: Welcome = serde_json::from_str(&line).map_err(io::Error::other)?;
+    if welcome.instance != record.instance {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "another instance",
+        ));
+    }
+    Ok(reader)
+}
+
+/// One call and its reply on `reader`.
+fn exchange(reader: &mut BufReader<Stream>, call: &Call) -> io::Result<Reply> {
+    write_line(reader.get_mut(), call)?;
+    let line = read_line(reader)?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "link closed"))?;
+    serde_json::from_str(&line).map_err(io::Error::other)
+}
+
 impl Link {
-    /// Connects to `record`'s endpoint and greets it with its token.
+    /// Connects to `record`'s endpoint and greets it with its token, waiting
+    /// [`GREETING_WAIT`] at most: a record of an application that hangs
+    /// does not hold up the search.
     ///
     /// # Errors
     ///
-    /// What the system refused, or `InvalidData` when what answered is not
-    /// the instance the record names.
+    /// What the system refused; `InvalidData` when what answered is not the
+    /// instance the record names; `TimedOut`.
     pub fn open(record: &Record) -> io::Result<Self> {
-        let name = record.endpoint.as_str().to_fs_name::<GenericFilePath>()?;
-        let mut stream = Stream::connect(name)?;
-        write_line(
-            &mut stream,
-            &Hello {
-                token: record.token.clone(),
-            },
-        )?;
-        let mut reader = BufReader::new(stream);
-        let line = read_line(&mut reader)?
-            .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "no welcome"))?;
-        let welcome: Welcome = serde_json::from_str(&line).map_err(io::Error::other)?;
-        if welcome.instance != record.instance {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "another instance",
-            ));
-        }
+        let given = record.clone();
+        let reader = within(GREETING_WAIT, move || greet(&given))??;
         Ok(Self {
-            reader,
+            reader: Some(reader),
             record: record.clone(),
         })
     }
@@ -423,17 +495,37 @@ impl Link {
         &self.record
     }
 
-    /// Sends `call` and waits for its reply.
+    /// Sends `call` and waits for its reply, [`CALL_WAIT`] at most: the
+    /// reply may wait on the application's lock.
     ///
     /// # Errors
     ///
-    /// The link closed, or what came back is not a reply: the call may or
-    /// may not have been answered.
+    /// The link closed, or what came back is not a reply, or none came in
+    /// time: the call may or may not have been answered, and this link is
+    /// not used again.
     pub fn call(&mut self, call: &Call) -> io::Result<Reply> {
-        write_line(self.reader.get_mut(), call)?;
-        let line = read_line(&mut self.reader)?
-            .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "link closed"))?;
-        serde_json::from_str(&line).map_err(io::Error::other)
+        self.call_within(call, CALL_WAIT)
+    }
+
+    /// [`Link::call`], waiting `wait` at most.
+    ///
+    /// # Errors
+    ///
+    /// As [`Link::call`].
+    pub fn call_within(&mut self, call: &Call, wait: std::time::Duration) -> io::Result<Reply> {
+        let mut reader = self
+            .reader
+            .take()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "link closed"))?;
+        let call = call.clone();
+        let (reader, reply) = within(wait, move || {
+            let reply = exchange(&mut reader, &call);
+            (reader, reply)
+        })?;
+        if reply.is_ok() {
+            self.reader = Some(reader);
+        }
+        reply
     }
 }
 
@@ -473,8 +565,13 @@ pub fn find(dir: &Path) -> Found {
                     io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
                 ) =>
             {
-                // Nothing listens there any more.
+                // Nothing listens there any more: its record goes, and on
+                // Unix the socket it left in this folder.
                 let _ = std::fs::remove_file(&path);
+                let socket = Path::new(&record.endpoint);
+                if !cfg!(windows) && socket.parent() == Some(dir) {
+                    let _ = std::fs::remove_file(socket);
+                }
             }
             Err(_) => {}
         }

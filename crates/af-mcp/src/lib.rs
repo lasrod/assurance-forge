@@ -186,12 +186,16 @@ impl Server {
                 af_link::Found::None => {}
             }
         }
+        let waiting = holding && applications > 0;
         let mut answer = self.on_file(call, client, at, applications)?;
-        if holding
-            && applications > 0
-            && let Some(of) = answer.get_mut("of").and_then(Value::as_object_mut)
-        {
-            of.insert("waiting".to_owned(), Value::Bool(true));
+        if waiting {
+            if let Some(of) = answer.get_mut("of").and_then(Value::as_object_mut) {
+                of.insert("waiting".to_owned(), Value::Bool(true));
+            } else if let Some(status) = answer.as_object_mut()
+                && status.contains_key("applications")
+            {
+                status.insert("waiting".to_owned(), Value::Bool(true));
+            }
         }
         Ok(answer)
     }
@@ -212,6 +216,14 @@ impl Server {
         if matches!(call, Call::Cases | Call::OpenCase(_) | Call::SaveReview) {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
+        // af-mcp's own status: its folders, and the one application. The
+        // case is the application's to name once it grants (DL6).
+        if matches!(call, Call::Status) {
+            let mut status = self.status(1);
+            status.mode = af_agent::modes::APPLICATION.to_owned();
+            status.case = None;
+            return to_value(&status);
+        }
         let message = af_link::Call {
             tool: name.to_owned(),
             arguments: arguments.cloned(),
@@ -227,6 +239,9 @@ impl Server {
                     .call(&message)
                     .map_err(|_| Refusal::new(codes::LINK_CLOSED, Vec::new()))
                     .and_then(replied),
+                Some(af_link::Found::Several(count)) => {
+                    Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
+                }
                 _ => self.on_file(call, client, at, 0),
             },
         }
@@ -276,6 +291,7 @@ impl Server {
             server_version: env!("CARGO_PKG_VERSION").to_owned(),
             allowed_folders: u32::try_from(self.allowed.len()).unwrap_or(u32::MAX),
             applications: u32::try_from(applications).unwrap_or(u32::MAX),
+            waiting: false,
         }
     }
 

@@ -183,3 +183,110 @@ fn the_folder_and_the_record_are_the_users_alone() {
     drop(server);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_server_stopped_leaves_another_servers_record() {
+    let dir = folder("replaced");
+    let first = echo(&dir);
+    // Turned off and on again: the new server writes `<pid>.json` before
+    // the old one is dropped.
+    let second = echo(&dir);
+    drop(first);
+    let left: Record =
+        serde_json::from_slice(&std::fs::read(&records(&dir)[0]).unwrap_or_default())
+            .unwrap_or_else(|error| panic!("record: {error}"));
+    assert_eq!(left.instance, second.record().instance);
+    assert!(matches!(find(&dir), Found::One(_)));
+    drop(second);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_connection_open_is_answered_no_more_once_the_link_stops() {
+    let dir = folder("stopped");
+    let server = echo(&dir);
+    let mut link = Link::open(server.record()).unwrap_or_else(|error| panic!("open: {error}"));
+    assert!(link.call(&call("status")).is_ok());
+    server.stop();
+    assert!(link.call(&call("status")).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_call_not_answered_in_time_is_given_up_and_the_link_not_used_again() {
+    let dir = folder("slow");
+    let server = Server::start(
+        &dir,
+        "0.0.0-test",
+        Arc::new(|_: &str, call: Call| {
+            if call.tool == "slow" {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            Reply::Answer {
+                answer: json!(call.tool),
+            }
+        }),
+    )
+    .unwrap_or_else(|error| panic!("start: {error}"));
+    let mut link = Link::open(server.record()).unwrap_or_else(|error| panic!("open: {error}"));
+    let wait = std::time::Duration::from_millis(200);
+    let late = link.call_within(&call("slow"), wait);
+    assert_eq!(
+        late.err().map(|error| error.kind()),
+        Some(std::io::ErrorKind::TimedOut)
+    );
+    // Its reply may still come: this link is not read again.
+    assert_eq!(
+        link.call_within(&call("status"), wait)
+            .err()
+            .map(|error| error.kind()),
+        Some(std::io::ErrorKind::NotConnected)
+    );
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_crashed_applications_socket_goes_with_its_record() {
+    let dir = folder("socket");
+    std::fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("{error}"));
+    let socket = dir.join("gone.sock");
+    std::fs::write(&socket, b"").unwrap_or_else(|error| panic!("{error}"));
+    let left = Record {
+        instance: "0".repeat(32),
+        pid: 1,
+        endpoint: socket.to_string_lossy().into_owned(),
+        token: "0".repeat(64),
+        version: "0".to_owned(),
+    };
+    std::fs::write(
+        dir.join("1.json"),
+        serde_json::to_vec(&left).unwrap_or_default(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(find(&dir), Found::None));
+    assert!(!socket.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn stopping_does_not_wait_for_a_listener_nothing_can_wake() {
+    let dir = folder("unwakeable");
+    let server = echo(&dir);
+    // The socket removed under it, as a cleaner of the folder might.
+    let _ = std::fs::remove_file(&server.record().endpoint);
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        server.stop();
+        let _ = done.send(());
+    });
+    assert!(
+        finished
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .is_ok(),
+        "stop returned"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -92,30 +92,49 @@ impl Core {
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
         // While the user has a proposal open, the application shows the
         // case as it leaves it; an agent reads the case (DL11), and files
-        // nothing until it is closed (DL8).
-        let swapped = self.case_in_view();
+        // nothing until it is closed (DL8). The catalogue needs no case.
+        let shown = if matches!(request, Request::Guidelines(_)) {
+            None
+        } else {
+            self.case_in_view()
+        };
         let answer = self.answer_on(request, context);
-        if swapped {
-            self.case_in_view();
+        if let Some(shown) = shown {
+            self.proposal_in_view(shown);
         }
         answer
     }
 
-    /// Puts the case's session in the place of the open proposal's, or the
-    /// proposal's back, with the view and problems of what is put there.
-    /// `false` when no proposal is open: nothing is moved.
-    fn case_in_view(&mut self) -> bool {
+    /// Puts the case's session in the place of the open proposal's, with
+    /// the case's view, and gives back the proposal's view and problems,
+    /// kept aside for [`Self::proposal_in_view`]. `None` when no proposal
+    /// is open: nothing is moved.
+    fn case_in_view(&mut self) -> Option<(af_gsn::view::View, Option<contract::Problems>)> {
         let language = self.language.clone();
+        let open = self.open.as_mut()?;
+        let proposed = open.proposed.as_mut()?;
+        std::mem::swap(&mut open.session, &mut proposed.case);
+        let view = crate::view::view(open.session.document(), &language);
+        Some((
+            std::mem::replace(&mut open.view, view),
+            open.problems.take(),
+        ))
+    }
+
+    /// Puts the open proposal's session back, with its view and problems.
+    fn proposal_in_view(
+        &mut self,
+        (view, problems): (af_gsn::view::View, Option<contract::Problems>),
+    ) {
         let Some(open) = self.open.as_mut() else {
-            return false;
+            return;
         };
         let Some(proposed) = open.proposed.as_mut() else {
-            return false;
+            return;
         };
         std::mem::swap(&mut open.session, &mut proposed.case);
-        open.view = crate::view::view(open.session.document(), &language);
-        open.problems = None;
-        true
+        open.view = view;
+        open.problems = problems;
     }
 
     fn answer_on(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {

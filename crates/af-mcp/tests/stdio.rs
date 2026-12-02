@@ -666,13 +666,16 @@ struct Application {
 
 /// What an application does with a call the test says to fail: closes the
 /// connection, as a crash would, unanswered.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Fail {
     Never,
     /// Every `file_finding`.
     Filing,
     /// The first `review`, then never again.
     FirstReview,
+    /// The first `review`, after writing this record of another
+    /// application in that folder: the retry finds two.
+    FirstReviewWithAnother(PathBuf, af_link::Record),
 }
 
 fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
@@ -696,12 +699,23 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
         if let Ok(mut calls) = counted.lock() {
             calls.push(call.tool.clone());
         }
-        let fails = match fail {
+        let fails = match &fail {
             Fail::Never => false,
             Fail::Filing => call.tool == "file_finding",
             Fail::FirstReview => {
                 call.tool == "review"
                     && !failed_review.swap(true, std::sync::atomic::Ordering::SeqCst)
+            }
+            Fail::FirstReviewWithAnother(dir, record) => {
+                let first = call.tool == "review"
+                    && !failed_review.swap(true, std::sync::atomic::Ordering::SeqCst);
+                if first {
+                    let _ = std::fs::write(
+                        dir.join("2.json"),
+                        serde_json::to_vec(record).unwrap_or_default(),
+                    );
+                }
+                first
             }
         };
         // A panic ends the connection's thread: af-mcp reads no reply.
@@ -729,6 +743,7 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
                 server_version: String::new(),
                 allowed_folders: 0,
                 applications: 1,
+                waiting: false,
             })
             .unwrap_or_default()),
             Ok(Call::Cases | Call::OpenCase(_) | Call::SaveReview) => {
@@ -770,10 +785,14 @@ fn instances(test: &str) -> PathBuf {
 fn with_the_application_open_the_agent_works_on_its_case() {
     let dir = instances("open");
     let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
-    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let folder = scratch("open-with-application", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
     // Found at the call: the application answers, and says so.
     let status = client.answered("status", json!({}));
     assert_eq!(status["mode"], "application", "{status}");
+    assert_eq!(status["applications"], 1, "{status}");
+    // af-mcp's own folders, still: status is af-mcp's on the link too.
+    assert_eq!(status["allowed_folders"], 1, "{status}");
     let overview = client.answered("case_overview", json!({}));
     assert_eq!(overview["of"]["mode"], "application", "{overview}");
     assert_eq!(overview["of"]["case"], "prechecks.sacm.xmi");
@@ -883,7 +902,23 @@ fn a_read_is_tried_again_and_a_change_is_never_sent_twice() {
     assert_eq!(review["of"]["mode"], "application", "{review}");
     assert_eq!(app.calls("review"), 2);
     drop(app);
+
+    // A read tried again that finds several applications by then: refused,
+    // never answered on a file instead (DL4).
+    let other = instances("replay-other");
+    let second = application(&other, "prechecks.sacm.xmi", Fail::Never);
+    let app = application(
+        &dir,
+        "prechecks.sacm.xmi",
+        Fail::FirstReviewWithAnother(dir.clone(), second.server.record().clone()),
+    );
+    assert_eq!(
+        client.refused("review", json!({})),
+        ("AF-MCP-007".to_owned(), vec!["2".to_owned()])
+    );
+    drop((app, second));
     let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -909,6 +944,9 @@ fn a_review_not_saved_on_a_file_keeps_af_mcp_there_until_it_is() {
     let review = client.answered("review", json!({}));
     assert_eq!(review["of"]["mode"], "file", "{review}");
     assert_eq!(review["of"]["waiting"], true, "{review}");
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["waiting"], true, "{status}");
+    assert_eq!(status["applications"], 1, "{status}");
     assert_eq!(app.calls("review"), 0);
     // Saved, the next call goes to the application.
     client.answered("save_review", json!({}));
