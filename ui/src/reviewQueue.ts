@@ -58,13 +58,18 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   const proposals = filter === 'findings' ? [] : review.proposals.filter(proposalShown);
   // Flat when one kind is asked for; nested under its finding otherwise.
   const nest = filter === 'all' || filter === 'agents';
-  const nestedUnder = new Set(nest ? findings.map((finding) => finding.id) : []);
+  // A proposal is under the finding it answers when both wait or both are
+  // done, so that what waits stays first; otherwise it stands in its own place.
+  const parent = new Map(nest ? findings.map((finding) => [finding.id, finding] as const) : []);
+  const under = (proposal: ReviewProposal) => {
+    const finding = proposal.answers === null ? undefined : parent.get(proposal.answers);
+    return finding !== undefined && findingWaits(finding) === proposalWaits(proposal) ? finding : undefined;
+  };
   const rows: QueueItem[] = [];
-  const loose = proposals.filter((proposal) => proposal.answers === null || !nestedUnder.has(proposal.answers));
+  const loose = proposals.filter((proposal) => under(proposal) === undefined);
   const add = (finding: ReviewFinding) => {
     rows.push({ kind: 'finding', finding, level: 1 });
-    if (!nest) return;
-    for (const proposal of proposals) if (proposal.answers === finding.id) rows.push({ kind: 'proposal', proposal, level: 2 });
+    for (const proposal of proposals) if (under(proposal) === finding) rows.push({ kind: 'proposal', proposal, level: 2 });
   };
   // What waits first: proposals that answer no finding shown, then findings.
   for (const proposal of loose.filter(proposalWaits)) rows.push({ kind: 'proposal', proposal, level: 1 });

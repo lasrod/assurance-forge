@@ -119,6 +119,26 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     ]);
   });
 
+  it('quotes a Goal added under a new Strategy under the Goal, not the Strategy', () => {
+    // Add Strategy makes the Strategy and a placeholder Goal; the Goal added
+    // next takes the placeholder and creates nothing of its own.
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G1')], { kind: 'strategy', created: ['s_new', 'g_placeholder'] }),
+        change('add', [node('s_new', null)], { kind: 'goal', created: [] }),
+        change('setText', [node('s_new', null)], { field: 'statement', texts: ['Argument over each hazard.'] }),
+        change('setText', [node('g_placeholder', null)], { field: 'statement', texts: ['H1 is mitigated.'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds a new Strategy under [G1]', quotes: ['Argument over each hazard.'] },
+      { words: 'Adds a new Goal under a node this proposal adds', quotes: [] },
+      { words: 'Sets the statement of a node this proposal adds', quotes: ['H1 is mitigated.'] },
+    ]);
+  });
+
   it('links each node the case draws, by its id', () => {
     const [line] = proposalLines(proposal('P1', [change('move', [node('sn', 'Sn1'), node('g', 'G2')])]), en, noTerms);
     expect(line.parts).toEqual([

@@ -69,6 +69,19 @@ describe('queue', () => {
     expect(rows(queue(shown, { ...all, showDone: true }))).toEqual(['P1', 'F2', 'F1', '  P2', 'F3', '  P4', 'F4', 'P3']);
   });
 
+  it('nests a proposal under its finding only when both wait or both are done', () => {
+    const mixed = review(
+      [finding('F1', 'G1', { status: { status: 'resolved', at: 0, by: null, note: null } }), finding('F2', 'G2')],
+      [proposal('P1', { answers: 'F1' }), proposal('P2', { answers: 'F2', status: { status: 'rejected', at: 0, by: null, note: null } })],
+    );
+    // P1 waits under a resolved finding; P2 is decided under an open one.
+    expect(rows(queue(mixed, { ...all, showDone: true }))).toEqual(['P1', 'F2', 'F1', 'P2']);
+  });
+
+  it('shows nothing when it follows a selection of nothing', () => {
+    expect(rows(queue(shown, { ...all, only: '' }))).toEqual([]);
+  });
+
   it('lists one kind flat, and orders findings by guideline when asked', () => {
     expect(rows(queue(shown, { ...all, filter: 'proposals' }))).toEqual(['P1', 'P2']);
     expect(rows(queue(shown, { ...all, filter: 'findings' }))).toEqual(['F2', 'F1']);

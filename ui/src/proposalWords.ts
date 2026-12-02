@@ -127,13 +127,15 @@ const MARK = String.fromCharCode(1);
  * quoting the words it writes; each node the case draws is a link.
  */
 export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
-  // What each add or challenge created, by id: the change that shows the
-  // texts later changes set on it. Another change that creates (an ACP, a
-  // term) shows its own words, and a text set on what it made is a line of
-  // its own.
+  // The node each add or challenge made, its first id created: the change
+  // that shows the texts later changes set on it. What else it created (an
+  // Add Strategy's placeholder Goal, which the Goal added next takes) is not
+  // its node, and a text set on it is a line of its own, as is one set on
+  // what an ACP or a term made.
   const madeBy = new Map<string, ProposalChange>();
   for (const change of proposal.changes) {
-    if (change.command === 'add' || change.command === 'challenge') change.created.forEach((id) => madeBy.set(id, change));
+    const [made] = change.created;
+    if ((change.command === 'add' || change.command === 'challenge') && made !== undefined) madeBy.set(made, change);
   }
   // The texts set on each node an add or challenge made, the last of each kind.
   const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
@@ -161,9 +163,9 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
       };
       let words = wordsWith(change, t, termName, node);
       let quotes = change.texts.filter((text) => text !== '');
-      // The texts set on what this change made, whichever of its ids they name.
-      const texts = change.created.map((id) => setOn.get(id)).find((each) => each !== undefined);
-      if (madeBy.get(change.created[0] ?? '') === change && texts) {
+      const made = change.created[0];
+      const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
+      if (texts) {
         if (texts.identifier) words = `${words} (${texts.identifier})`;
         quotes = [texts.name, texts.statement].filter((text): text is string => typeof text === 'string' && text !== '');
       }

@@ -178,7 +178,8 @@ export function ReviewPanel({
   const findings = review?.findings ?? [];
   const proposals = review?.proposals ?? [];
   const open = review?.open ?? null;
-  const only = selectedOnly ? selected : null;
+  // Following a selection of nothing shows nothing: no node has this id.
+  const only = selectedOnly ? (selected ?? '') : null;
 
   const choose = (key: string) => {
     setChosen(key);

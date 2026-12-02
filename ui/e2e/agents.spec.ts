@@ -217,9 +217,12 @@ test('a finding the user resolved is not asked about again when reopened', async
   const name = /^Review( \(\d+\))?$/;
   await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('option').first().click();
+  await page.getByTestId('review-resolve-start').click();
   await page.getByTestId('review-resolve').click();
   await expect(notice).toHaveCount(0);
-  await page.getByTestId('review-show-resolved').click();
+  await page.getByTestId('review-view').click();
+  await page.getByRole('menuitemcheckbox', { name: /^Show done/ }).click();
+  if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
   await page.getByTestId('review-panel').getByRole('option').first().click();
   await page.getByTestId('review-reopen').click();
   await expect(page.getByTestId('problem-counts')).toHaveText(/1 warning/);
