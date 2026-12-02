@@ -467,3 +467,112 @@ fn a_new_case_is_the_open_case_an_agent_sees() {
     assert_eq!(tree["rows"][0]["node"]["identifier"], "G1", "{tree}");
     assert_eq!(tree["rows"].as_array().map(Vec::len), Some(1), "{tree}");
 }
+
+#[test]
+fn review_request_reads_what_the_user_asked_and_the_selection_once_granted() {
+    let open = open("review-request");
+    let mut link = open.link();
+    // Of the case: read only once the user lets the client read (DL6).
+    let (code, asked) = refused(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    // Nothing asked yet, nothing selected.
+    let none = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(none["of"]["mode"], "application", "{none}");
+    assert_eq!(none["request"], Value::Null, "{none}");
+    assert_eq!(none["selected"], Value::Null, "{none}");
+    // The page tells the shell the user's request and selection (DL16).
+    let request = af_api::contract::ReviewAsk {
+        id: "R1".to_owned(),
+        scope: af_api::contract::ReviewScope::Branch,
+        nodes: vec!["G2".to_owned(), "G4".to_owned(), "Sn1".to_owned()],
+        at: 1_764_000_000_000.0,
+    };
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), Some("G3".to_owned()));
+    let read = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(read["request"]["id"], "R1", "{read}");
+    assert_eq!(read["request"]["scope"], "branch", "{read}");
+    assert_eq!(read["request"]["at"], 1_764_000_000_000_u64, "{read}");
+    let nodes: Vec<(&str, &str)> = read["request"]["nodes"]
+        .as_array()
+        .map(|nodes| {
+            nodes
+                .iter()
+                .map(|node| {
+                    (
+                        node["identifier"].as_str().unwrap_or_default(),
+                        node["kind"].as_str().unwrap_or_default(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(
+        nodes,
+        [("G2", "goal"), ("G4", "goal"), ("Sn1", "solution")],
+        "{read}"
+    );
+    // Each with the profile its packet is of.
+    assert_eq!(read["request"]["nodes"][0]["profile"], "claim_review");
+    assert_eq!(read["selected"]["id"], "G3", "{read}");
+    assert_eq!(read["selected"]["identifier"], "G3", "{read}");
+    assert_eq!(read["selected"]["kind"], "goal", "{read}");
+    // Named as the user's sentence names it: the latest is answered, and
+    // one the user has asked again since is refused (DL17).
+    let named = answer(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(named["request"]["id"], "R1", "{named}");
+    let again = af_api::contract::ReviewAsk {
+        id: "R2".to_owned(),
+        scope: af_api::contract::ReviewScope::Element,
+        nodes: vec!["G2".to_owned()],
+        at: 1_764_000_000_001.0,
+    };
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&again), Some("G2".to_owned()));
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-018", vec!["R1".to_owned(), "R2".to_owned()])
+    );
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), Some("G3".to_owned()));
+    // A read: the page is told of no filing.
+    assert!(
+        !open
+            .events()
+            .iter()
+            .any(|event| matches!(event, AgentEvent::Filed(_)))
+    );
+    // Another case opened: the request and the selection go with the old one.
+    let sample = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let _ = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .open_path(std::path::Path::new(&sample));
+    let (_, asked) = refused(call(&mut link, "s1", "review_request", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    let gone = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(gone["request"], Value::Null, "{gone}");
+    assert_eq!(gone["selected"], Value::Null, "{gone}");
+}

@@ -131,6 +131,8 @@ export type DocumentState =
   | { kind: 'markTaken'; node: string; pass: string }
   /** What an agent filed in the review (milestone 5, step 2, DL8). */
   | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
+  /** A review request recorded for the user's own agent (DL16): whether its sentence was copied, and the sentence. */
+  | { kind: 'reviewAsked'; id: string; copied: boolean; sentence: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };

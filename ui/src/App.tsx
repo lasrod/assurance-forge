@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
+import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, ReviewAsk, ReviewScope } from './core/Core';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
@@ -52,7 +53,8 @@ import {
 } from './design';
 import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
-import { loadLayout, loadOptional, loadProblemFilters, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
+import { loadDevelopment, loadLayout, loadOptional, loadProblemFilters, saveDevelopment, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
+import { nodesUnder, requestId, requestNodes, requestSentence, wholeCase } from './reviewRequest';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
 import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
@@ -102,6 +104,8 @@ const CHALLENGE = 'challenge:';
 const ACP = 'acp:';
 /** A Solution's or Context's Add ACP, which says why it is not yet. */
 const ACP_NODE = 'acpNode';
+/** Ask an agent to review… (DL16). */
+const ASK_REVIEW = 'askReview';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -285,6 +289,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
               ? t('agentFiledProposal', { client: state.client, id: state.id })
               : t('agentFiledFinding', { client: state.client, id: state.id, node: state.node }),
       };
+    case 'reviewAsked':
+      return { text: state.copied ? t('reviewAskedStatus', { id: state.id }) : t('reviewAskedNotCopied', { id: state.id, sentence: state.sentence }) };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -543,6 +549,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     setPacketFor(null);
   }, [opened]);
+  // View ▸ Development mode (DL18): the review packet is shown only while it
+  // is on, and turning it off closes the packet's dialog.
+  const [development, setDevelopmentOn] = useState(loadDevelopment);
+  const setDevelopment = (on: boolean) => {
+    setDevelopmentOn(on);
+    saveDevelopment(on);
+    if (!on) setPacketFor(null);
+  };
   const openPacket = () => {
     if (!selectedElement) return;
     setPacketFor({
@@ -562,6 +576,62 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
     return null;
+  };
+  // Ask an agent to review… (DL16): offered while the user's own agents can
+  // reach the case (Agents (MCP) on, in the desktop). The page records the
+  // request, the next replacing it, and tells the shell it and the node
+  // selected, which an agent reads with `review_request`.
+  const agentsReach = !!core?.agents && agents?.on === true;
+  // Each held with the file it was made on: one of an earlier file is
+  // none, from the render that shows the new file, so the shell is never
+  // told the last case's request after the case changed.
+  const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; of: typeof opened } | null>(null);
+  const [askMade, setAskMade] = useState<{ ask: ReviewAsk; of: typeof opened } | null>(null);
+  // File ▸ Close leaves `opened` as it was: with no case open there is no
+  // request either, and none is kept for after.
+  const caseOpen = diagram !== null;
+  const askingReview = caseOpen && askingFor?.of === opened ? askingFor.about : null;
+  const reviewAsk = caseOpen && askMade?.of === opened ? askMade.ask : null;
+  useEffect(() => {
+    if (caseOpen) return;
+    setAskingFor(null);
+    setAskMade(null);
+  }, [caseOpen]);
+  const setAskingReview = (about: AskReviewFor | null) => setAskingFor(about ? { about, of: opened } : null);
+  const asksMade = useRef(0);
+  const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
+  useEffect(() => {
+    const link = core?.agents;
+    if (!link || !agentsReach) return;
+    link.tell(reviewAsk, selectedNode).catch(() => undefined);
+  }, [core, agentsReach, reviewAsk, selectedNode]);
+  const nodeName = (id: string) => {
+    const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
+    return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
+  };
+  const startAskReview = (id: string) => {
+    setAskingReview({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length });
+  };
+  const askReview = (scope: ReviewScope) => {
+    const about = askingReview;
+    if (!about) return;
+    asksMade.current += 1;
+    const ask: ReviewAsk = { id: requestId(asksMade.current), scope, nodes: requestNodes(outline, about.node, scope), at: Date.now() };
+    setAskMade({ ask, of: opened });
+    setAskingReview(null);
+    const sentence = requestSentence(ask, about.name, t);
+    const said = (copied: boolean) => doc.say({ kind: 'reviewAsked', id: ask.id, copied, sentence });
+    // A clipboard refused, missing or throwing leaves the sentence in the status bar.
+    let copying: Promise<void>;
+    try {
+      copying = navigator.clipboard.writeText(sentence);
+    } catch {
+      copying = Promise.reject(new Error('no clipboard'));
+    }
+    copying.then(
+      () => said(true),
+      () => said(false),
+    );
   };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
@@ -1293,6 +1363,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (menu.parent) void startConnect(menu.parent);
       return;
     }
+    if (id === ASK_REVIEW) {
+      if (menu.parent) startAskReview(menu.parent);
+      return;
+    }
     if (id === MOVE_HERE) {
       if (menu.line) moveToLine(menu.line);
       else moveTo(menu.parent);
@@ -1910,6 +1984,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         language={language}
         onLanguageChange={setLanguage}
         onAgents={core?.agents ? showAgents : null}
+        development={development}
+        onDevelopmentChange={setDevelopment}
       />
       <input
         ref={reviewInput}
@@ -2073,7 +2149,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         onShowProposal: openProposalDetail,
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
-                        onPacket: openPacket,
+                        onPacket: development ? openPacket : null,
+                        // Not while a proposal is open: an agent reads the case and files nothing then (DL8, DL11).
+                        onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
                       }}
                       language={language}
                     />
@@ -2362,6 +2440,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {/* Offered only where W47 may allow it: not on a Strategy, a
                 node of no known kind, a challenger, or a node under none. */}
             {addMenu?.parent && !moving && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
+            {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
+            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && (
+              <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
+            )}
             {addMenu?.parent && !moving && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}
@@ -2509,7 +2591,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             }}
           />
         )}
-        {hasFile && packetFor && (
+        {hasFile && development && packetFor && (
           <PacketDialog
             key={packetFor.node}
             packetFor={packetFor}
@@ -2524,6 +2606,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
             onClose={() => setPacketFor(null)}
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
+          />
+        )}
+        {hasFile && askingReview && (
+          <AskReviewDialog
+            key={askingReview.node}
+            about={askingReview}
+            next={requestId(asksMade.current + 1)}
+            t={t}
+            onAsk={askReview}
+            onClose={() => setAskingReview(null)}
           />
         )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (

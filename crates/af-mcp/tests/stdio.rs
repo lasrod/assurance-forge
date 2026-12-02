@@ -215,6 +215,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "argument_tree",
                 "problems",
                 "review",
+                "review_request",
                 "guidelines",
                 "review_packet",
                 "file_finding",
@@ -277,6 +278,21 @@ fn arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error() {
     assert_eq!(
         client.refused("outcome", json!({ "request": "A1" })),
         ("AF-MCP-011".to_owned(), vec!["request".to_owned()])
+    );
+    // A selection and a review request are the application's (DL16), and
+    // the refusal says so.
+    assert_eq!(
+        client.refused("review_request", json!({})),
+        ("AF-MCP-017".to_owned(), Vec::new())
+    );
+    let said = client.send(
+        "tools/call",
+        json!({ "name": "review_request", "arguments": {} }),
+    );
+    assert!(
+        said.to_string()
+            .contains("Only the Assurance Forge application has a selection"),
+        "{said}"
     );
     // A proposal is read strictly, then refused on a file: it needs the
     // application (MF7, DL9).
@@ -791,6 +807,25 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
             Ok(Call::Propose(asked)) => core
                 .answer(Request::Propose(asked), context)
                 .map(|answer| answer.to_value()),
+            // As the desktop holds them: the user asked for G3, and G3 is
+            // selected (DL16).
+            Ok(Call::ReviewRequest(which)) => core
+                .answer(
+                    Request::ReviewRequest(
+                        af_agent::InApplication {
+                            asked: Some(af_agent::AskedReview {
+                                id: "R1".to_owned(),
+                                scope: "element".to_owned(),
+                                nodes: vec!["G3".to_owned()],
+                                at: 1_764_000_000_000,
+                            }),
+                            selected: Some("G3".to_owned()),
+                        },
+                        which,
+                    ),
+                    context,
+                )
+                .map(|answer| answer.to_value()),
             Ok(Call::Ask(request)) => core
                 .answer(request, context)
                 .map(|answer| answer.to_value()),
@@ -865,6 +900,19 @@ fn with_the_application_open_the_agent_works_on_its_case() {
     ] {
         assert_eq!(client.refused(tool, arguments).0, "AF-MCP-013", "{tool}");
     }
+    // What the user asked to be reviewed, and the selection, are read
+    // from the application (DL16), each node with its kind and profile.
+    let asked = client.answered("review_request", json!({}));
+    assert_eq!(asked["of"]["mode"], "application", "{asked}");
+    assert_eq!(asked["request"]["id"], "R1", "{asked}");
+    assert_eq!(asked["request"]["scope"], "element", "{asked}");
+    assert_eq!(asked["request"]["nodes"][0]["id"], "G3", "{asked}");
+    assert_eq!(asked["request"]["nodes"][0]["kind"], "goal", "{asked}");
+    assert_eq!(
+        asked["request"]["nodes"][0]["profile"], "claim_review",
+        "{asked}"
+    );
+    assert_eq!(asked["selected"]["identifier"], "G3", "{asked}");
     // A proposal is the application's to take now: previewed there.
     let state = overview["of"]["state"].clone();
     let preview = client.answered(

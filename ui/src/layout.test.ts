@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FILTERS, DEFAULT_LAYOUT, DEFAULT_OPTIONAL, readLayout, readOptional, readProblemFilters } from './layout';
+import { DEFAULT_FILTERS, DEFAULT_LAYOUT, DEFAULT_OPTIONAL, readDevelopment, readLayout, readOptional, readProblemFilters } from './layout';
 
 // The earlier version's `{ layout }` wrapper is unwrapped by loadLayout, by its key.
 
@@ -41,5 +41,14 @@ describe('readProblemFilters (PL8)', () => {
     expect(readProblemFilters({ severities: ['info', 'nonsense'], sources: ['glossary', 3] })).toEqual({ severities: ['info'], sources: ['glossary'] });
     expect(readProblemFilters({ severities: 'info' })).toEqual({ severities: [], sources: [] });
     expect(readProblemFilters(null)).toEqual(DEFAULT_FILTERS);
+  });
+});
+
+describe('readDevelopment (DL18)', () => {
+  it('is on only when the stored choice is true', () => {
+    expect(readDevelopment(true)).toBe(true);
+    expect(readDevelopment('true')).toBe(false);
+    expect(readDevelopment({ on: true })).toBe(false);
+    expect(readDevelopment(null)).toBe(false);
   });
 });

@@ -2109,6 +2109,54 @@ pub struct AgentFiled {
     pub node: Option<String>,
 }
 
+/// What the user asked agents to review (milestone 5, step 2, DL16): the
+/// page records it and hands it to the shell, which an agent reads with
+/// `review_request`. Never in a file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewAsk {
+    /// Its short id, `R1`, `R2`, …, as the sentence the user pastes names it.
+    pub id: String,
+    pub scope: ReviewScope,
+    /// The SACM ids of the nodes to review, in the argument's order: for
+    /// an element and a branch, the element chosen first.
+    pub nodes: Vec<String>,
+    /// When the user asked, by the page's clock, in milliseconds since 1970.
+    pub at: f64,
+}
+
+/// What a review request covers (DL16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewScope {
+    /// The element chosen, alone.
+    Element,
+    /// The element and everything under it, as the Argument Navigator nests
+    /// them.
+    Branch,
+    /// Every node of the case.
+    Case,
+}
+
+impl From<&ReviewAsk> for af_agent::AskedReview {
+    fn from(asked: &ReviewAsk) -> Self {
+        Self {
+            id: asked.id.clone(),
+            scope: match asked.scope {
+                ReviewScope::Element => af_agent::scopes::ELEMENT,
+                ReviewScope::Branch => af_agent::scopes::BRANCH,
+                ReviewScope::Case => af_agent::scopes::CASE,
+            }
+            .to_owned(),
+            nodes: asked.nodes.clone(),
+            // A time the page gave: whole milliseconds, never before 1970.
+            at: asked.at.max(0.0) as u64,
+        }
+    }
+}
+
 /// The TypeScript declarations of every type above, in one module, as
 /// `bindings/api.ts` holds them.
 #[cfg(feature = "typescript")]
@@ -2243,6 +2291,8 @@ pub fn typescript() -> String {
         AgentClient::decl(&cfg),
         AgentRequest::decl(&cfg),
         AgentFiled::decl(&cfg),
+        ReviewAsk::decl(&cfg),
+        ReviewScope::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

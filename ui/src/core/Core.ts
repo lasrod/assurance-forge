@@ -6,6 +6,7 @@
 import type {
   AgentFiled,
   Agents,
+  ReviewAsk,
   AcpChoices,
   AcpKind,
   AddChoices,
@@ -146,6 +147,8 @@ export interface AgentsLink {
   answer(id: string, answer: AgentAnswer): Promise<Agents>;
   /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
   listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
+  /** The user's latest review request and the node selected now, for an agent's `review_request` (DL16). */
+  tell(asked: ReviewAsk | null, selected: string | null): Promise<void>;
 }
 
 export interface Core {

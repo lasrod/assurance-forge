@@ -18,6 +18,7 @@ fn the_tool_list_is_held() {
             "argument_tree",
             "problems",
             "review",
+            "review_request",
             "guidelines",
             "review_packet",
             "file_finding",
@@ -62,6 +63,7 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "argument_tree",
             "problems",
             "review",
+            "review_request",
             "guidelines",
             "review_packet",
             "outcome"

@@ -1061,3 +1061,117 @@ fn an_agent_reads_the_case_while_the_user_has_a_proposal_open() {
         .and_then(|row| row.statement);
     assert_eq!(shown.as_deref(), Some("Changed in the proposal."));
 }
+
+fn review_request(asked: Option<af_agent::AskedReview>, selected: Option<&str>) -> Request {
+    Request::ReviewRequest(
+        af_agent::InApplication {
+            asked,
+            selected: selected.map(str::to_owned),
+        },
+        af_agent::WhichRequest::default(),
+    )
+}
+
+#[test]
+fn a_review_request_names_its_nodes_with_their_kinds_and_profiles() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    // Of a case: nothing open is said, as for every case tool.
+    assert_eq!(
+        refusal(&mut core, review_request(None, None)).code,
+        "AF-MCP-001"
+    );
+    let mut core = opened();
+    let Answer::ReviewRequested(none) = answer(&mut core, review_request(None, None)) else {
+        panic!("not a review request's answer");
+    };
+    assert_eq!(none.request, None);
+    assert_eq!(none.selected, None);
+    assert_eq!(none.of.case, "prechecks.sacm.xmi");
+    // The page's request, as the shell holds it, with a node since removed.
+    let asked = af_agent::AskedReview {
+        id: "R2".to_owned(),
+        scope: af_agent::scopes::CASE.to_owned(),
+        nodes: vec!["G1".to_owned(), "S1".to_owned(), "gone".to_owned()],
+        at: 1_764_000_000_000,
+    };
+    let Answer::ReviewRequested(read) = answer(&mut core, review_request(Some(asked), Some("Sn1")))
+    else {
+        panic!("not a review request's answer");
+    };
+    let request = read.request.unwrap_or_else(|| panic!("no request"));
+    assert_eq!(request.id, "R2");
+    assert_eq!(request.scope, "case");
+    // Each as `id identifier kind profile`, a dash for none.
+    let nodes: Vec<String> = request
+        .nodes
+        .iter()
+        .map(|node| {
+            [
+                Some(node.id.as_str()),
+                node.identifier.as_deref(),
+                node.kind.as_deref(),
+                node.profile.as_deref(),
+            ]
+            .map(|part| part.unwrap_or("-"))
+            .join(" ")
+        })
+        .collect();
+    assert_eq!(
+        nodes,
+        [
+            "G1 G1 goal claim_review",
+            "S1 S1 strategy strategy_review",
+            "gone - - -",
+        ]
+    );
+    let selected = read.selected.unwrap_or_else(|| panic!("no selection"));
+    assert_eq!(
+        (selected.identifier.as_deref(), selected.kind.as_deref()),
+        (Some("Sn1"), Some("solution"))
+    );
+}
+
+#[test]
+fn a_review_request_named_is_answered_only_while_it_is_the_latest() {
+    // The user asked for R1, then asked again: R2. A sentence naming R1
+    // pasted after that must not have the agent review R2's nodes (DL17).
+    let mut core = opened();
+    let held = |id: Option<&str>| af_agent::InApplication {
+        asked: id.map(|id| af_agent::AskedReview {
+            id: id.to_owned(),
+            scope: af_agent::scopes::BRANCH.to_owned(),
+            nodes: vec!["G1".to_owned()],
+            at: 1_764_000_000_000,
+        }),
+        selected: None,
+    };
+    let named = |id: &str| af_agent::WhichRequest {
+        request: Some(id.to_owned()),
+    };
+    let replaced = refusal(
+        &mut core,
+        Request::ReviewRequest(held(Some("R2")), named("R1")),
+    );
+    assert_eq!(
+        (replaced.code.as_str(), replaced.arguments.as_slice()),
+        ("AF-MCP-018", ["R1".to_owned(), "R2".to_owned()].as_slice())
+    );
+    // Dropped with the case opened or closed since: none is the latest.
+    let dropped = refusal(&mut core, Request::ReviewRequest(held(None), named("R1")));
+    assert_eq!(
+        (dropped.code.as_str(), dropped.arguments.as_slice()),
+        ("AF-MCP-018", ["R1".to_owned()].as_slice())
+    );
+    // The latest named, or none named, is answered.
+    for which in [named("R2"), af_agent::WhichRequest::default()] {
+        let Answer::ReviewRequested(read) =
+            answer(&mut core, Request::ReviewRequest(held(Some("R2")), which))
+        else {
+            panic!("not a review request's answer");
+        };
+        assert_eq!(
+            read.request.map(|request| request.id).as_deref(),
+            Some("R2")
+        );
+    }
+}

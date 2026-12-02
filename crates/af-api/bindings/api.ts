@@ -1366,3 +1366,20 @@ id: string | null,
  * The node it is on, by its SACM id; null for a proposal.
  */
 node: string | null, };
+
+export type ReviewAsk = { 
+/**
+ * Its short id, `R1`, `R2`, …, as the sentence the user pastes names it.
+ */
+id: string, scope: ReviewScope, 
+/**
+ * The SACM ids of the nodes to review, in the argument's order: for
+ * an element and a branch, the element chosen first.
+ */
+nodes: Array<string>, 
+/**
+ * When the user asked, by the page's clock, in milliseconds since 1970.
+ */
+at: number, };
+
+export type ReviewScope = "element" | "branch" | "case";

@@ -18,6 +18,8 @@ const packetPass = (page: Page, id: string) => dialog(page).locator(`[data-testi
 
 async function opened(page: Page, query = '&lang=en') {
   await page.setViewportSize({ width: 1280, height: 900 });
+  // The packet is offered in View ▸ Development mode (DL18), kept per user.
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.development.v1', 'true'));
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
 }
