@@ -587,8 +587,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // told the last case's request after the case changed.
   const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; of: typeof opened } | null>(null);
   const [askMade, setAskMade] = useState<{ ask: ReviewAsk; of: typeof opened } | null>(null);
-  const askingReview = askingFor?.of === opened ? askingFor.about : null;
-  const reviewAsk = askMade?.of === opened ? askMade.ask : null;
+  // File ▸ Close leaves `opened` as it was: with no case open there is no
+  // request either, and none is kept for after.
+  const caseOpen = diagram !== null;
+  const askingReview = caseOpen && askingFor?.of === opened ? askingFor.about : null;
+  const reviewAsk = caseOpen && askMade?.of === opened ? askMade.ask : null;
+  useEffect(() => {
+    if (caseOpen) return;
+    setAskingFor(null);
+    setAskMade(null);
+  }, [caseOpen]);
   const setAskingReview = (about: AskReviewFor | null) => setAskingFor(about ? { about, of: opened } : null);
   const asksMade = useRef(0);
   const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;

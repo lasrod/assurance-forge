@@ -175,6 +175,31 @@ test('not offered while a proposal is open, when an agent files nothing', async 
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('element-review-proposing')).toBeVisible();
   await expect(page.getByTestId('element-review-ask')).toHaveCount(0);
+  // Nor from the node's menu.
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === 'G3')!;
+  const box = (await canvas(page).boundingBox())!;
+  const view = (await hook(page)).viewport!;
+  await page.mouse.click(
+    box.x + (node.bounds.x + node.bounds.width / 2) * view.scale + view.offsetX,
+    box.y + (node.bounds.y + node.bounds.height / 2) * view.scale + view.offsetY,
+    { button: 'right' },
+  );
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Move…' })).toBeVisible();
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' })).toHaveCount(0);
+});
+
+test('closing the case drops the request, and the shell is told none', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG3$/, 'G3');
+  await page.getByTestId('element-review-ask').click();
+  await page.getByTestId('ask-review-ask').click();
+  await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
+  await expect.poll(async () => (await hook(page))?.revision ?? null).toBeNull();
+  // Held for a moment: an effect that sends the old request again would land by now.
+  await page.waitForTimeout(300);
+  expect(await told(page)).toEqual({ asked: null, selected: null });
 });
 
 test('in Japanese', async ({ page }) => {
