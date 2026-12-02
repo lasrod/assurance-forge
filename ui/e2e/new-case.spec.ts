@@ -149,3 +149,20 @@ test('a new case is named in Japanese when the interface is', async ({ page }) =
   await expect(page.getByRole('menu', { name: 'ファイル' }).getByRole('menuitem', { name: '新しいケース', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 });
+
+test('a text being typed when New Case is chosen is applied, and asked about before it is lost', async ({ page }) => {
+  // The text's answer comes late, as the desktop's can.
+  await page.goto(`/?sample=${SAMPLE}&slowTexts=400`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  const top = await nodeCentre(page, 'cl_top');
+  await page.mouse.click(top.x, top.y);
+  // Typed, not applied: the menu's click leaves the field, which sends it.
+  await page.getByTestId('element-name').fill('Braking is safe');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'New Case', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toHaveAccessibleName(`Save the changes to ${SAMPLE}?`);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
+  expect((await hook(page)).revision).toBe(2);
+});

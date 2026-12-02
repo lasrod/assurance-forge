@@ -1685,14 +1685,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (!reviewModified) setLosing(null);
   }, [reviewModified]);
-  const guard = useCallback((then: () => void) => {
+  /** Asks about the review and then the case, as `reviewModified` and `modified` say, before `then`. */
+  const ask = useCallback((modified: boolean, reviewModified: boolean, then: () => void) => {
     const unsavedThen = () => {
-      if (modifiedNow.current) setUnsaved(() => then);
+      if (modified) setUnsaved(() => then);
       else then();
     };
-    if (findingsNow.current) setLosing(() => unsavedThen);
+    if (reviewModified) setLosing(() => unsavedThen);
     else unsavedThen();
   }, []);
+  const guard = useCallback((then: () => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
+  // `guard`, once the edits on their way are answered: a text field left by
+  // the click that asked has sent its text, and is asked about.
+  const { settledHistory } = doc;
+  const guardSettled = useCallback(
+    (then: () => void) =>
+      void settledHistory().then(
+        (past) => (past ? ask(past.modified, past.reviewModified, then) : guard(then)),
+        () => guard(then),
+      ),
+    [ask, guard, settledHistory],
+  );
   const { save: saveWith } = doc;
   const save = useCallback(() => void saveWith(false), [saveWith]);
   const saveAs = useCallback(() => void saveWith(true), [saveWith]);
@@ -1783,12 +1796,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const chooseFile = useCallback(() => guard(() => chooseWith(() => input.current?.click())), [chooseWith, guard]);
   const openRecent = (id: string) => guard(() => doc.openRecent(id));
   // File ▸ New Case and the welcome page's New case (W51): asked about
-  // first as opening another file is. The file's and the packages' names
+  // first as opening another file is, once the edits on their way are
+  // answered. The file's and the packages' names
   // are the interface's words, in its language.
   const { newCase: newCaseWith } = doc;
   const newCase = useCallback(
-    () => guard(() => newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'))),
-    [guard, newCaseWith, t],
+    () => guardSettled(() => newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'))),
+    [guardSettled, newCaseWith, t],
   );
   const closeFile = () => guard(doc.closeFile);
 
