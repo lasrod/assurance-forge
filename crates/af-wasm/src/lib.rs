@@ -58,6 +58,13 @@ impl WasmCore {
         json(&self.core.open(bytes))
     }
 
+    /// A new case (W51), named in the interface's words: `OpenResult` as
+    /// JSON.
+    #[wasm_bindgen(js_name = newCase)]
+    pub fn new_case(&mut self, case_name: &str, package_name: &str) -> Result<String, JsError> {
+        json(&self.core.new_case(case_name, package_name))
+    }
+
     /// `DiagramAt` as JSON, or `None` when nothing is open.
     pub fn diagram(&mut self) -> Result<Option<String>, JsError> {
         self.core.diagram_ref().map(|at| json(&at)).transpose()

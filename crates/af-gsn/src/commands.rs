@@ -15,7 +15,7 @@
 //! [`acp_removal`] and [`remove_acp`] do the same for an ACP (W35), and
 //! [`line_removal`] and [`remove_line`] for one line (W37).
 //! [`connect_targets`] and [`connect_node`] give a node another parent
-//! (W47 to W50).
+//! (W47 to W50). [`new_case`] makes the document of a new case (W51).
 
 use std::fmt;
 
@@ -38,6 +38,7 @@ mod challenge;
 mod connect;
 mod fold;
 mod move_node;
+mod new_case;
 mod remove;
 mod remove_acp;
 mod remove_line;
@@ -55,6 +56,7 @@ pub use challenge::{
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
+pub use new_case::{NewCase, new_case};
 pub use remove::{Removal, Removed, removal, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};

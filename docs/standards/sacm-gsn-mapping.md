@@ -777,6 +777,19 @@ the ruling of 25 November 2026.
 | W49 | The line it gets | As an add makes it (W24): under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal, with an empty name (W12). Context under a Strategy: `CreateAssertedContext` to the Strategy. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, as W24. Support connected under an undeveloped Goal develops it (W11) | Decided | W1, W3 to W7, W11, W24 |
 | W50 | What it keeps | Every relationship the node already has, unchanged; the node's text and what is under it. Adding the node to a Strategy's inference is refused when something makes a claim about that inference (AF-EDIT-015), as W25 refuses it: a challenge of it, or a `metaClaim` | Decided | "Never silently change an argument": a claim about "A and B support C" is not one about "A, B and D support C" |
 
+### A new case
+
+What File ▸ New Case and the welcome page's New case make: the smallest
+case the reading rules draw as a GSN argument with somewhere to build.
+`af-gsn` (`commands::new_case`) builds it with libSACM's operations on an
+empty document, and `af-api` (`Core::new_case`) writes it by the checked
+write (S1) and opens those bytes as a file is opened, with no path. Built on
+2 December 2026 from the rules below; nothing in it is a mapping of its own.
+
+| Rule | Made | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W51 | A new case | `CreateAssuranceCasePackage` as the one root; `CreateArgumentPackage` in it; then a top-level Goal as W8 adds one from the empty canvas into that package (W9): `CreateClaim` (asserted, by no declaration) reached by nothing, with `CreateTaggedValue` `assuranceForge.gsn.identifier` = `G1` (W10), an empty name and no `description` (W12). The two packages are named as the interface words them ("New assurance case", "Main argument"; in Japanese 「新しいアシュアランスケース」「主論証」), without a language, as W34 names a confidence argument's package. No `ArtifactPackage` or `TerminologyPackage`: W40 and W45 make one when it is first needed. The Goal is not marked undeveloped: it is what W8 makes, and the user marks it (W26) or builds under it (W1 to W7). Written and read back strictly, it reads with no diagnostic and writes the same bytes again; its one problem is SCCG's pre-check candidate of a claim with nothing below it (`check-evidence-trace`, information) | Decided | SACM 2.3 §9.2: `AssuranceCasePackage` holds `argumentPackage`, and is the package a case file starts with (`testdata/sacm`; libSACM refuses a file that starts with no package, SACM-XMI-001). Mapping table: a GSN Module is an `ArgumentPackage` and a Goal a `Claim` [M]. W8 to W10 and W12 for the Goal; W34, W40 and W45 for a package the editor names. `no-problems.sacm.xmi` holds the same shape, with a statement and an undeveloped mark the user would write |
+
 ### The undeveloped mark
 
 How the editor marks a Goal undeveloped and clears the mark: the inverse of

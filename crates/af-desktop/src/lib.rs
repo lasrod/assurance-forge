@@ -487,6 +487,20 @@ impl Desktop {
         self.core.open(bytes)
     }
 
+    /// Opens a new case (W51) as a drop opens: with no path, so Save is
+    /// Save As… (S6), and named `name`, the name the page gives it, which
+    /// the save dialog starts with and an agent's answers give the case.
+    /// `case_name` and `package_name` are the interface's words for its
+    /// packages.
+    pub fn new_case(&mut self, name: String, case_name: &str, package_name: &str) -> OpenResult {
+        self.give_up_recovery();
+        self.file = None;
+        self.review_file = None;
+        self.unplaced_name = Some(name);
+        self.agents_case_changed();
+        self.core.new_case(case_name, package_name)
+    }
+
     /// Closes what is open: nothing to save after.
     pub fn close(&mut self) {
         self.give_up_recovery();
@@ -864,6 +878,20 @@ fn outline(state: Shared<'_>) -> Result<Option<af_api::contract::Outline>, Strin
 #[tauri::command]
 fn packages(state: Shared<'_>) -> Result<Vec<af_api::contract::Package>, String> {
     Ok(lock(&state)?.core.packages())
+}
+
+/// File ▸ New case (W51): a case with no file yet, named `name`.
+#[tauri::command]
+fn new_case(
+    app: tauri::AppHandle,
+    name: String,
+    case_name: String,
+    package_name: String,
+    state: Shared<'_>,
+) -> Result<OpenResult, String> {
+    telling_agents(&app, &state, |desktop| {
+        desktop.new_case(name, &case_name, &package_name)
+    })
 }
 
 #[tauri::command]
@@ -1946,6 +1974,7 @@ pub fn run(args: Args) -> i32 {
             proposing,
             initial_file,
             open,
+            new_case,
             open_dialog,
             recent_files,
             open_recent,
