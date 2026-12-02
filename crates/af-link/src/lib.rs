@@ -350,21 +350,27 @@ impl Server {
             self.stop.store(true, Ordering::SeqCst);
             // The listener waits for a connection: one wakes it to stop. If
             // none can be made, it is left waiting rather than waited for.
-            let woken = self
-                .record
-                .endpoint
-                .as_str()
-                .to_fs_name::<GenericFilePath>()
-                .and_then(Stream::connect)
-                .is_ok();
-            if woken {
+            let waking = wake(&self.record.endpoint);
+            if waking.is_some() {
                 let _ = thread.join();
             }
+            drop(waking);
         }
         if !cfg!(windows) {
             let _ = std::fs::remove_file(&self.record.endpoint);
         }
     }
+}
+
+/// The connection that wakes the listener on `endpoint`, kept open until it
+/// has stopped. On Windows a named pipe's client that has gone before the
+/// listener looks is passed over, and the listener waits for the next: a
+/// server stopped as soon as it started would wait for ever.
+fn wake(endpoint: &str) -> Option<Stream> {
+    endpoint
+        .to_fs_name::<GenericFilePath>()
+        .and_then(Stream::connect)
+        .ok()
 }
 
 impl Drop for Server {
@@ -597,5 +603,36 @@ pub fn find(dir: &Path) -> Found {
         0 => Found::None,
         1 => live.pop().map_or(Found::None, Found::One),
         count => Found::Several(count),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_connection_that_wakes_the_listener_is_there_when_it_looks() {
+        // Woken before it first waits, as a server stopped as soon as it
+        // started is: the listener still finds the connection.
+        let dir = std::env::temp_dir().join(format!("af-link-wake-{}", std::process::id()));
+        user_folder(&dir).unwrap_or_else(|error| panic!("folder: {error}"));
+        let endpoint = endpoint(
+            &dir,
+            &random_hex(16).unwrap_or_else(|error| panic!("{error}")),
+        );
+        let listener = listen(&endpoint).unwrap_or_else(|error| panic!("listen: {error}"));
+        let waking = wake(&endpoint);
+        assert!(waking.is_some(), "connected");
+        let (done, accepted) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = done.send(listener.accept().is_ok());
+        });
+        assert_eq!(
+            accepted.recv_timeout(std::time::Duration::from_secs(5)),
+            Ok(true),
+            "the listener woke"
+        );
+        drop(waking);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
