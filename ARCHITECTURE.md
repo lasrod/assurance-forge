@@ -499,20 +499,27 @@ The code cites these decisions by their numbers.
 | AF-MCP-001 | No case is open |
 | AF-MCP-002 | The path is not inside a folder af-mcp was allowed, or none was allowed |
 | AF-MCP-003 | The file cannot be read, or is not a SACM file the core opens; the core's code follows. So too a review report beside the case that cannot be read |
+| AF-MCP-006 | The case has changed, or is another, since the `state` a packet or a request was made from (MF13): read again |
 | AF-MCP-008 | Proposals need the application: on a file they are refused |
 | AF-MCP-010 | The report beside the case has changed since it was read: not written over |
 | AF-MCP-011 | An argument the tool does not take, of the wrong type, missing, or over its cap; its name is the argument, then the value given or, for a list, how many |
 | AF-MCP-012 | A page cursor of another answer, or of a case, an opening or an answerer other than the one it was made from (MF13) |
 | AF-MCP-016 | `open_case` while the review has findings or marks not saved, unless `discard_review` is given (found while building it: opening another case dropped them) |
 
-Codes 004 to 007, 009 and 013 to 015 are the link's and the grant's, in
+Codes 004, 005, 007, 009 and 013 to 015 are the link's and the grant's, in
 [step 2](docs/roadmap/milestone-5-desktop-link.md).
 
 **Tried with Claude Code** (2 December 2026). af-mcp was registered in Claude
-Code as a user would do it and run on copies of the samples. In the first
-trial an agent reviewed the top goal of `sacm_example_core_argument.sacm.xmi`,
-filed two findings and marked two passes clean, and the application opened
-its report. What got in its way is MF14 to MF16 and FI5's agent. In the
+Code as a user would do it (`claude mcp add -s user assurance-forge --
+<repo>/target/debug/af-mcp --allow <folder>`) and run on copies of the
+samples. In the first trial an agent reviewed the top goal of
+`sacm_example_core_argument.sacm.xmi`, filed two findings (CL.5, SU.1) and
+marked two passes clean; the case file was unchanged, and the application
+opened its report once its WebAssembly core was rebuilt (`pnpm --dir ui
+wasm`: the one it ran predated report version 2). Each refusal it met was
+the right one: AF-REVIEW-025 (a guideline of another pass), AF-MCP-008,
+016, 002 (a path out, and one through `..`) and 003. What got in its way is
+MF14 to MF16 and FI5's agent. In the
 second, a fresh session (`claude -p`, with only af-mcp configured) reviewed
 two goals of `review-packets.sacm.xmi` in 26 turns: every answer reached it
 whole, it filed 9 findings, and it judged each refusal's meaning enough to

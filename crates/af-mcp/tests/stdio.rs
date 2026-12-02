@@ -1,5 +1,5 @@
-//! A scripted MCP client drives af-mcp over stdio (milestone 5, step 1,
-//! G2): on both protocol revisions, the tool list and its schemas, the
+//! A scripted MCP client drives af-mcp over stdio (milestone 5, step 1;
+//! MF1 to MF16): on both protocol revisions, the tool list and its schemas, the
 //! allowed folders and the ways out of them refused, a case opened, a
 //! finding filed and saved as the report beside it, which the core reads
 //! back, a changed report not written over, and the resources and prompts.

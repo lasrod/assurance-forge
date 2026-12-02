@@ -1,5 +1,5 @@
-//! An agent's requests answered on the open case (milestone 5, step 1, G1;
-//! MF1 to MF13): each tool's answer on a sample, paging and its caps, a
+//! An agent's requests answered on the open case (milestone 5, step 1;
+//! MF1 to MF16): each tool's answer on a sample, paging and its caps, a
 //! finding filed from its packet and stamped with its client, and every
 //! refusal made to fire.
 
@@ -460,7 +460,7 @@ fn an_element_says_the_acps_on_its_lines() {
     assert_eq!(acp.label, "ACP1");
 }
 
-// ===== Found trying af-mcp with Claude Code (G3; MF14 to MF16) =====
+// ===== Found trying af-mcp with Claude Code (MF14 to MF16) =====
 
 /// Every sample case, opened, with its file name.
 fn samples() -> Vec<(String, Core)> {

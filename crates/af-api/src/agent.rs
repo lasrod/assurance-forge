@@ -90,7 +90,7 @@ impl Core {
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
         match request {
             // The catalogue's, as its resources are: answered before a case
-            // is open (found in G3).
+            // is open (MF14).
             Request::Guidelines(asked) => agent_guidelines(&asked).map(Answer::Guidelines),
             Request::CaseOverview => {
                 let of = self.of(&context)?;

@@ -1,5 +1,5 @@
 //! What each code means to an agent (MF15; found trying af-mcp with Claude
-//! Code, G3): every code an agent can meet has a meaning, and the meaning
+//! Code): every code an agent can meet has a meaning, and the meaning
 //! is added beside the code without touching anything else.
 
 use std::collections::{BTreeMap, BTreeSet};

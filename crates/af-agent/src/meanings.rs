@@ -1,5 +1,5 @@
 //! What each code an agent can meet means, in English (MF15; found trying
-//! af-mcp with Claude Code, G3).
+//! af-mcp with Claude Code).
 //!
 //! The core sends codes, and the interface words them for a person in the
 //! interface's language. An agent has no interface: a refusal of
