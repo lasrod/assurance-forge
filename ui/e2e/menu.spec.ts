@@ -47,6 +47,7 @@ test('View holds the panels and Appearance; File holds Open…, Open Recent, Sav
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'File' }).getByRole('menuitem')).toHaveText([
+    'New Case',
     /^Open…/,
     /^Open Recent/,
     /^Save/,

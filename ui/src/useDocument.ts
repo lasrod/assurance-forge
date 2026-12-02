@@ -426,6 +426,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       .catch(() => unreadable(request));
   };
 
+  /**
+   * File ▸ New Case and the welcome page's New case (W51): a case with no
+   * file, `name` until it is saved, its packages named `caseName` and
+   * `packageName` in the interface's words. Not a recent file: there is no
+   * file to open again.
+   */
+  const newCase = useCallback(
+    (name: string, caseName: string, packageName: string) => {
+      if (!core) return;
+      const request = begin();
+      void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
+    },
+    [core, show],
+  );
+
   const openRecent = (id: string) => {
     if (!core) return;
     const request = begin();
@@ -1446,6 +1461,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     opened,
     openFile,
     openExample,
+    newCase,
     openRecent,
     clearRecent,
     closeFile,

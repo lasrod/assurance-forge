@@ -78,6 +78,10 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     // the case by it (DL13).
     open: (bytes, name) =>
       invoke<OpenResult>('open', bytes, name ? { headers: { 'x-file-name': encodeURIComponent(name) } } : undefined),
+    // No path: the shell's Save is Save As… starting at `name`, and an
+    // agent's answers name the case by it (DL13).
+    newCase: (name, caseName, packageName) => invoke<OpenResult>('new_case', { name, caseName, packageName }),
+    newCaseShortcut: true,
     close: () => invoke('close'),
     diagram: () => invoke<DiagramAt | null>('diagram'),
     element: (id) => invoke<ElementDetails | null>('element', { id }),

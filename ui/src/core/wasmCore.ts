@@ -74,6 +74,12 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
   };
   return {
     open,
+    // The browser keeps no file of it: Save downloads it as `name`.
+    newCase: async (_name, caseName, packageName) => {
+      await recovery.giveUp();
+      return JSON.parse(core.newCase(caseName, packageName)) as OpenResult;
+    },
+    newCaseShortcut: false,
     // The methods below throw `core-serialize` if the core's answer cannot be
     // written, which is the core's failure, not the file's.
     close: async () => {

@@ -53,7 +53,7 @@ import {
 import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
 import { loadLayout, loadOptional, loadProblemFilters, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
-import { editShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
+import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
 import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
@@ -1780,6 +1780,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { chooseFile: chooseWith, editsPending } = doc;
   const chooseFile = useCallback(() => guard(() => chooseWith(() => input.current?.click())), [chooseWith, guard]);
   const openRecent = (id: string) => guard(() => doc.openRecent(id));
+  // File ▸ New Case and the welcome page's New case (W51): asked about
+  // first as opening another file is. The file's and the packages' names
+  // are the interface's words, in its language.
+  const { newCase: newCaseWith } = doc;
+  const newCase = useCallback(
+    () => guard(() => newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'))),
+    [guard, newCaseWith, t],
+  );
   const closeFile = () => guard(doc.closeFile);
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
@@ -1815,6 +1823,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         if (command === 'redo' && history?.canRedo) redo();
         return;
       }
+      // Ctrl+N (⌘N), as File ▸ New Case says, where the window hands it to the page.
+      if (core?.newCaseShortcut && isNewCaseShortcut(event)) {
+        event.preventDefault();
+        newCase();
+        return;
+      }
       if (!isOpenShortcut(event)) return;
       event.preventDefault();
       // As the File menu: nothing to open into until the core has started.
@@ -1822,7 +1836,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, core, history, undo, redo, editsPending, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, history, undo, redo, editsPending, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
@@ -1858,6 +1872,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         canOpen={core !== null}
         starting={state.kind === 'starting'}
         onOpen={chooseFile}
+        onNewCase={newCase}
+        newCaseShortcut={core?.newCaseShortcut ?? false}
         recent={recent}
         onRecent={openRecent}
         canClose={hasFile}
@@ -1912,6 +1928,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             language={language}
             ready={core !== null}
             onOpen={chooseFile}
+            onNewCase={newCase}
+            newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={doc.openExample}
             recent={recent}
             onRecent={doc.openRecent}

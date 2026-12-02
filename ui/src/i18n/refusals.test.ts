@@ -41,4 +41,10 @@ describe('wordRefusal', () => {
     const unknown = { code: 'SACM-NEW-001', template: 'SACM-NEW-001/x', arguments: [], line: null, column: null };
     expect(wordRefusal(unknown, 'en')).toBe('The file was not read. [SACM-NEW-001]');
   });
+
+  it('says a new case was not made, in both languages', () => {
+    const refusal = { code: 'AF-NEW-001', template: '', arguments: [], line: null, column: null };
+    expect(wordRefusal(refusal, 'en')).toBe('The new case could not be made. [AF-NEW-001]');
+    expect(wordRefusal(refusal, 'ja')).toBe('新しいケースを作成できませんでした。 [AF-NEW-001]');
+  });
 });

@@ -64,6 +64,7 @@ export {
   ChevronUp,
   CircleMinus,
   CircleX,
+  FilePlus,
   FileText,
   FolderOpen,
   Info,
