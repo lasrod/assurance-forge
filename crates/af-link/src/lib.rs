@@ -187,11 +187,12 @@ fn endpoint(dir: &Path, instance: &str) -> String {
 
 /// The listener on `endpoint`, for the current user alone (DL2). Windows:
 /// a pipe that must be the first of its name, rejects remote clients, and
-/// whose access list lets in its owner and SYSTEM only. Unix: a socket in a
-/// folder of mode 700, which is what keeps others out (macOS ignores a
-/// socket's own mode on connecting), and of mode 600 besides. The mode is
-/// set on the socket's path once it is bound: macOS refuses `fchmod` on a
-/// socket, which is how `ListenerOptions::mode` sets it.
+/// whose access list lets in its owner and SYSTEM only. Unix: a socket of
+/// mode 600 in a folder of mode 700. On Linux the mode is set before the
+/// socket is bound (`ListenerOptions::mode`, by `fchmod`); macOS and the
+/// other Unixes refuse `fchmod` on a socket, so there it is set on the
+/// socket's path once it is bound, the folder of mode 700 keeping others
+/// out until then.
 fn listen(endpoint: &str) -> io::Result<interprocess::local_socket::Listener> {
     let name = endpoint.to_fs_name::<GenericFilePath>()?;
     let options = ListenerOptions::new().name(name);
@@ -206,8 +207,13 @@ fn listen(endpoint: &str) -> io::Result<interprocess::local_socket::Listener> {
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?;
         options.security_descriptor(SecurityDescriptor::deserialize(&text)?)
     };
+    #[cfg(target_os = "linux")]
+    let options = {
+        use interprocess::os::unix::local_socket::ListenerOptionsExt as _;
+        options.mode(0o600)
+    };
     let listener = options.create_sync()?;
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "linux")))]
     {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(endpoint, std::fs::Permissions::from_mode(0o600))?;

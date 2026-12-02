@@ -181,12 +181,9 @@ fn the_folder_the_record_and_the_socket_are_the_users_alone() {
     };
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&records(&dir)[0]), 0o600);
-    let record: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&records(&dir)[0]).unwrap_or_default())
-            .unwrap_or_default();
-    let socket = std::path::PathBuf::from(record["endpoint"].as_str().unwrap_or_default());
-    assert!(socket.starts_with(&dir), "{record}");
-    assert_eq!(mode(&socket), 0o600, "{record}");
+    let socket = std::path::PathBuf::from(&server.record().endpoint);
+    assert!(socket.starts_with(&dir), "{}", socket.display());
+    assert_eq!(mode(&socket), 0o600, "{}", socket.display());
     drop(server);
     let _ = std::fs::remove_dir_all(&dir);
 }
