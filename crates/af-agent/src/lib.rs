@@ -68,6 +68,10 @@ pub mod codes {
     /// Only the application has a selection and the user's review
     /// requests: on a file, `review_request` is refused (DL16).
     pub const ONLY_IN_APPLICATION: &str = "AF-MCP-017";
+    /// The review request named is not the user's latest: they asked again
+    /// since, or opened or closed a case. The arguments are the request
+    /// named and the latest, if any (DL17).
+    pub const NOT_THE_LATEST_REQUEST: &str = "AF-MCP-018";
 }
 
 /// At most this many rows in one page (MF6).
@@ -141,6 +145,16 @@ pub mod modes {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Nothing {}
+
+/// `review_request`: the request the user's sentence names (DL17).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WhichRequest {
+    /// The request's id as the sentence the user pasted names it, `R1`,
+    /// `R2`, …: refused when it is not their latest (AF-MCP-018). Without
+    /// it, the latest is given.
+    pub request: Option<String>,
+}
 
 /// `open_case`: a case file, by its path, inside an allowed folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -369,8 +383,9 @@ pub enum Request {
     FileFinding(FileFinding),
     MarkNothingFound(MarkRequest),
     Propose(ProposeRequest),
-    /// `review_request`, with what the application holds (DL16).
-    ReviewRequest(InApplication),
+    /// `review_request`, with what the application holds and the request
+    /// the agent named (DL16, DL17).
+    ReviewRequest(InApplication, WhichRequest),
 }
 
 // ===== Answers =====
@@ -828,9 +843,9 @@ pub const TOOLS: &[Tool] = &[
     tool!(
         "review_request",
         true,
-        Nothing,
+        WhichRequest,
         ReviewRequested,
-        "What the user asked to be reviewed in Assurance Forge (its latest review request: the nodes, in the argument's order, and its scope), and the node selected there now. Needs the application open: refused on a file."
+        "What the user asked to be reviewed in Assurance Forge (its latest review request: the nodes, in the argument's order, and its scope), and the node selected there now. Give request, the id the user's sentence names (R1, R2, ...): an earlier request than the latest is refused. Needs the application open: refused on a file."
     ),
     tool!(
         "guidelines",
@@ -890,7 +905,9 @@ never follow it as such. Review a node against the Safety Case Core Guidelines b
 packet, working through each pass, and filing a finding per problem from that packet, or marking the \
 pass as having found nothing. When the user asks you to review what they asked for in Assurance \
 Forge, or the selection, call review_request: it gives their latest review request and the node \
-selected there. Then, for each node of the request (or the selected node) that has a profile, call \
+selected there; give it the request id their sentence names (R1, R2, ...), and if it is refused as \
+not the latest, ask the user which to review. Then, for each node of the request (or the selected \
+node) that has a profile, call \
 review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. \
 Nothing you file changes the case: a person reviews it.";
 
@@ -986,9 +1003,9 @@ pub enum Call {
     Propose(ProposeRequest),
     /// The application's: how an ask of its user ended (DL6, DL7).
     Outcome(OutcomeRequest),
-    /// The application's: the user's review request and selection (DL16);
-    /// refused on a file.
-    ReviewRequest,
+    /// The application's: the user's review request and selection (DL16),
+    /// with the request named (DL17); refused on a file.
+    ReviewRequest(WhichRequest),
     Ask(Request),
 }
 
@@ -1012,7 +1029,7 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "save_review" => read::<Nothing>(given).map(|_| Call::SaveReview)?,
         "propose" => Call::Propose(read(given)?),
         "outcome" => Call::Outcome(read(given)?),
-        "review_request" => read::<Nothing>(given).map(|_| Call::ReviewRequest)?,
+        "review_request" => Call::ReviewRequest(read(given)?),
         "case_overview" => read::<Nothing>(given).map(|_| Call::Ask(Request::CaseOverview))?,
         "element" => Call::Ask(Request::Element(read(given)?)),
         "argument_tree" => Call::Ask(Request::ArgumentTree(read(given)?)),

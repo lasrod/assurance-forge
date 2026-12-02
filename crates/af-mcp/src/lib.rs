@@ -272,7 +272,7 @@ impl Server {
             Call::Outcome(_) => Err(Refusal::new(codes::ARGUMENT, vec!["request".to_owned()])),
             // A selection and the user's review requests are the
             // application's: a file has none (DL16).
-            Call::ReviewRequest => Err(Refusal::new(codes::ONLY_IN_APPLICATION, Vec::new())),
+            Call::ReviewRequest(_) => Err(Refusal::new(codes::ONLY_IN_APPLICATION, Vec::new())),
             Call::Ask(request) => {
                 let context = AgentContext {
                     answerer: self.open.as_ref().map_or("", |open| &open.answerer),

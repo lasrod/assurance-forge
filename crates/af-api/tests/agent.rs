@@ -1063,10 +1063,13 @@ fn an_agent_reads_the_case_while_the_user_has_a_proposal_open() {
 }
 
 fn review_request(asked: Option<af_agent::AskedReview>, selected: Option<&str>) -> Request {
-    Request::ReviewRequest(af_agent::InApplication {
-        asked,
-        selected: selected.map(str::to_owned),
-    })
+    Request::ReviewRequest(
+        af_agent::InApplication {
+            asked,
+            selected: selected.map(str::to_owned),
+        },
+        af_agent::WhichRequest::default(),
+    )
 }
 
 #[test]
@@ -1126,4 +1129,49 @@ fn a_review_request_names_its_nodes_with_their_kinds_and_profiles() {
         (selected.identifier.as_deref(), selected.kind.as_deref()),
         (Some("Sn1"), Some("solution"))
     );
+}
+
+#[test]
+fn a_review_request_named_is_answered_only_while_it_is_the_latest() {
+    // The user asked for R1, then asked again: R2. A sentence naming R1
+    // pasted after that must not have the agent review R2's nodes (DL17).
+    let mut core = opened();
+    let held = |id: Option<&str>| af_agent::InApplication {
+        asked: id.map(|id| af_agent::AskedReview {
+            id: id.to_owned(),
+            scope: af_agent::scopes::BRANCH.to_owned(),
+            nodes: vec!["G1".to_owned()],
+            at: 1_764_000_000_000,
+        }),
+        selected: None,
+    };
+    let named = |id: &str| af_agent::WhichRequest {
+        request: Some(id.to_owned()),
+    };
+    let replaced = refusal(
+        &mut core,
+        Request::ReviewRequest(held(Some("R2")), named("R1")),
+    );
+    assert_eq!(
+        (replaced.code.as_str(), replaced.arguments.as_slice()),
+        ("AF-MCP-018", ["R1".to_owned(), "R2".to_owned()].as_slice())
+    );
+    // Dropped with the case opened or closed since: none is the latest.
+    let dropped = refusal(&mut core, Request::ReviewRequest(held(None), named("R1")));
+    assert_eq!(
+        (dropped.code.as_str(), dropped.arguments.as_slice()),
+        ("AF-MCP-018", ["R1".to_owned()].as_slice())
+    );
+    // The latest named, or none named, is answered.
+    for which in [named("R2"), af_agent::WhichRequest::default()] {
+        let Answer::ReviewRequested(read) =
+            answer(&mut core, Request::ReviewRequest(held(Some("R2")), which))
+        else {
+            panic!("not a review request's answer");
+        };
+        assert_eq!(
+            read.request.map(|request| request.id).as_deref(),
+            Some("R2")
+        );
+    }
 }

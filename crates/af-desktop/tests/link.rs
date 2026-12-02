@@ -520,6 +520,39 @@ fn review_request_reads_what_the_user_asked_and_the_selection_once_granted() {
     assert_eq!(read["selected"]["id"], "G3", "{read}");
     assert_eq!(read["selected"]["identifier"], "G3", "{read}");
     assert_eq!(read["selected"]["kind"], "goal", "{read}");
+    // Named as the user's sentence names it: the latest is answered, and
+    // one the user has asked again since is refused (DL17).
+    let named = answer(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(named["request"]["id"], "R1", "{named}");
+    let again = af_api::contract::ReviewAsk {
+        id: "R2".to_owned(),
+        scope: af_api::contract::ReviewScope::Element,
+        nodes: vec!["G2".to_owned()],
+        at: 1_764_000_000_001.0,
+    };
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&again), Some("G2".to_owned()));
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-018", vec!["R1".to_owned(), "R2".to_owned()])
+    );
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), Some("G3".to_owned()));
     // A read: the page is told of no filing.
     assert!(
         !open

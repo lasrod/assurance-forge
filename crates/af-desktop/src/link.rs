@@ -128,10 +128,10 @@ impl Desktop {
             }
             // What the user asked to be reviewed, and the selection: of the
             // case, so under the read grant (DL6, DL16).
-            Tool::ReviewRequest => {
+            Tool::ReviewRequest(which) => {
                 self.granted(&client, &session, false)?;
                 let held = self.agents.held.clone();
-                self.ask_core(instance, Request::ReviewRequest(held), call)
+                self.ask_core(instance, Request::ReviewRequest(held, which), call)
             }
             // A preview is a read: it files nothing, and the page is told
             // nothing.

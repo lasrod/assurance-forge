@@ -809,17 +809,20 @@ fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
                 .map(|answer| answer.to_value()),
             // As the desktop holds them: the user asked for G3, and G3 is
             // selected (DL16).
-            Ok(Call::ReviewRequest) => core
+            Ok(Call::ReviewRequest(which)) => core
                 .answer(
-                    Request::ReviewRequest(af_agent::InApplication {
-                        asked: Some(af_agent::AskedReview {
-                            id: "R1".to_owned(),
-                            scope: "element".to_owned(),
-                            nodes: vec!["G3".to_owned()],
-                            at: 1_764_000_000_000,
-                        }),
-                        selected: Some("G3".to_owned()),
-                    }),
+                    Request::ReviewRequest(
+                        af_agent::InApplication {
+                            asked: Some(af_agent::AskedReview {
+                                id: "R1".to_owned(),
+                                scope: "element".to_owned(),
+                                nodes: vec!["G3".to_owned()],
+                                at: 1_764_000_000_000,
+                            }),
+                            selected: Some("G3".to_owned()),
+                        },
+                        which,
+                    ),
                     context,
                 )
                 .map(|answer| answer.to_value()),

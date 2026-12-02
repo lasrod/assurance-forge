@@ -5,7 +5,7 @@
 use af_agent::{
     Acp, Answer, Argument, Element, Filed, Finding, Guidelines, InApplication, Line, Mark, NodeRef,
     Of, Overview, Packet, Problem, Problems, Proposal, Proposed, Refusal, Request, Requested,
-    RequestedNode, Review, ReviewRequested, Tree, TreeRow, codes,
+    RequestedNode, Review, ReviewRequested, Tree, TreeRow, WhichRequest, codes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -49,6 +49,22 @@ fn word<T: Serialize>(value: &T) -> String {
 
 fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
+}
+
+/// Refused when the request the agent names is not the latest the
+/// application holds (DL17): a sentence pasted from before the user asked
+/// again would have the agent review what they did not ask for.
+fn the_latest(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> {
+    let Some(named) = which.request else {
+        return Ok(());
+    };
+    let latest = held.asked.as_ref().map(|asked| asked.id.as_str());
+    if latest == Some(named.as_str()) {
+        return Ok(());
+    }
+    let mut arguments = vec![named];
+    arguments.extend(latest.map(str::to_owned));
+    Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments))
 }
 
 /// The rows of a page of `tool`: `limit` rows from the cursor, and the
@@ -182,8 +198,9 @@ impl Core {
                 self.not_proposing()?;
                 self.agent_propose(of, asked, context)
             }
-            Request::ReviewRequest(held) => {
+            Request::ReviewRequest(held, which) => {
                 let of = self.of(&context)?;
+                the_latest(&held, which)?;
                 Ok(Answer::ReviewRequested(self.agent_review_request(of, held)))
             }
         }
