@@ -170,7 +170,7 @@ fn several_applications_are_counted_and_none_chosen() {
 
 #[cfg(unix)]
 #[test]
-fn the_folder_and_the_record_are_the_users_alone() {
+fn the_folder_the_record_and_the_socket_are_the_users_alone() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = folder("modes");
     let server = echo(&dir);
@@ -181,6 +181,9 @@ fn the_folder_and_the_record_are_the_users_alone() {
     };
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&records(&dir)[0]), 0o600);
+    let socket = std::path::PathBuf::from(&server.record().endpoint);
+    assert!(socket.starts_with(&dir), "{}", socket.display());
+    assert_eq!(mode(&socket), 0o600, "{}", socket.display());
     drop(server);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -252,8 +255,11 @@ fn a_call_not_answered_in_time_is_given_up_and_the_link_not_used_again() {
 fn a_crashed_applications_socket_goes_with_its_record() {
     let dir = folder("socket");
     std::fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("{error}"));
+    // A socket whose listener is gone, as a crash leaves one: connecting
+    // to it is refused. (A plain file is not refused on macOS.)
     let socket = dir.join("gone.sock");
-    std::fs::write(&socket, b"").unwrap_or_else(|error| panic!("{error}"));
+    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap_or_else(|error| panic!("{error}")));
+    assert!(socket.exists());
     let left = Record {
         instance: "0".repeat(32),
         pid: 1,
