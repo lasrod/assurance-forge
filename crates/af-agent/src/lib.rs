@@ -1,6 +1,6 @@
 //! What an external agent may ask of Assurance Forge, and what it is
-//! answered (milestone 5, step 1; `docs/roadmap/milestone-5-on-a-file.md`,
-//! MF1 to MF13).
+//! answered (milestone 5, step 1; "Agents over MCP on a file" in
+//! `ARCHITECTURE.md`, MF1 to MF16).
 //!
 //! Each MCP tool is a request and an answer, as Rust types with JSON
 //! schemas: the tool list ([`TOOLS`]) is built from them, so what af-mcp

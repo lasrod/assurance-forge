@@ -10,7 +10,7 @@ and this page is removed.
 Tracked in issue #638. It is the second step of milestone 5 in the
 [plan for review and agents](review-and-agents.md), and builds RA8 (the
 desktop), RA10, RA11, RA13's `propose`, and RA16. It builds on
-[step 1](milestone-5-on-a-file.md) (MF1 to MF12).
+[step 1](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-a-file) (MF1 to MF16).
 
 ## The outcome
 

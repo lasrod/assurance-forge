@@ -1,5 +1,5 @@
 //! af-mcp: the MCP server the user's own agent launches (milestone 5, step
-//! 1; `docs/roadmap/milestone-5-on-a-file.md`, MF1 to MF13).
+//! 1; "Agents over MCP on a file" in `ARCHITECTURE.md`, MF1 to MF16).
 //!
 //! [`Server`] is what af-mcp does, with no protocol: the folders it was
 //! allowed (MF3), the case open on a file and the report beside it (MF4,
