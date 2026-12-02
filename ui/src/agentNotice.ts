@@ -41,6 +41,23 @@ export function waitingNews(news: readonly AgentNews[], review: Review | null): 
   );
 }
 
+/**
+ * `news` without what the review holds and no longer waits on the user: a
+ * finding resolved or gone, a proposal decided. One the review has not read
+ * yet stays, to be asked about once it arrives.
+ */
+export function unsettledNews(news: readonly AgentNews[], review: Review | null): AgentNews[] {
+  if (!review) return [...news];
+  return news.filter((each) => {
+    if (each.kind === 'finding') {
+      const finding = review.findings.find((candidate) => candidate.id === each.id);
+      return !finding || finding.status.status === 'open';
+    }
+    const proposal = review.proposals.find((candidate) => candidate.id === each.id);
+    return !proposal || proposal.status.status === 'open';
+  });
+}
+
 /** How a client and a node are shown, in the language shown now. */
 export interface NewsNames {
   client: (client: string) => string;

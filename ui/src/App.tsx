@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
-import { noticeTarget, noticeText, waitingNews, withNews, type AgentNews } from './agentNotice';
+import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents } from './core/Core';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
@@ -354,8 +354,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [agentNews, setAgentNews] = useState<AgentNews[]>([]);
   useEffect(() => setAgentNews([]), [opened]);
   useEffect(() => {
-    if (state.kind === 'reviewOpened' || state.kind === 'restored') setAgentNews([]);
+    // A recovery copy restored over the same diagram says findingsRestored.
+    if (state.kind === 'reviewOpened' || state.kind === 'restored' || state.kind === 'findingsRestored') setAgentNews([]);
   }, [state]);
+  // What the user has dealt with otherwise goes for good: reopened later, it
+  // is not news from the agent again.
+  useEffect(() => {
+    setAgentNews((before) => {
+      const next = unsettledNews(before, review);
+      return next.length === before.length ? before : next;
+    });
+  }, [review]);
   // The setting kept, handed to the shell as the page starts: what the user
   // changes after waits for it, so the hand-over cannot undo the change.
   const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());

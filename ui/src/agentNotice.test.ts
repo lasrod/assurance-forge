@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review } from './core/Core';
-import { noticeTarget, noticeText, waitingNews, withNews, type AgentNews } from './agentNotice';
+import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -41,6 +41,25 @@ describe('waitingNews', () => {
     // F2 resolved and P2 accepted by the user meanwhile; P3 not read yet.
     expect(waitingNews(news, review).map((each) => each.id)).toEqual(['F1', 'P1']);
     expect(waitingNews(news, null)).toEqual([]);
+  });
+});
+
+describe('unsettledNews', () => {
+  it('drops what the review holds and no longer waits on the user, and keeps what it has not read yet', () => {
+    const review = {
+      findings: [
+        { id: 'F1', status: { status: 'open' } },
+        { id: 'F2', status: { status: 'resolved' } },
+      ],
+      proposals: [{ id: 'P1', status: { status: 'rejected' } }],
+    } as unknown as Review;
+    const news: AgentNews[] = [
+      { client: 'a', kind: 'finding', id: 'F1', node: 'G2' },
+      { client: 'a', kind: 'finding', id: 'F2', node: 'G2' },
+      { client: 'a', kind: 'proposal', id: 'P1', node: null },
+      { client: 'a', kind: 'proposal', id: 'P2', node: null },
+    ];
+    expect(unsettledNews(news, review).map((each) => each.id)).toEqual(['F1', 'P2']);
   });
 });
 

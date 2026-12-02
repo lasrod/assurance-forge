@@ -206,6 +206,26 @@ test('a proposal shown from Element Properties leaves the selection where the us
   expect((await hook(page)).selected).toBe('G3');
 });
 
+test('a finding the user resolved is not asked about again when reopened', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await keptFinding(page);
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
+  const notice = page.getByTestId('agent-notice');
+  await expect(notice).toBeVisible();
+  // Resolved in the Review tab, without answering the notice.
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByTestId('review-panel').getByRole('option').first().click();
+  await page.getByTestId('review-resolve').click();
+  await expect(notice).toHaveCount(0);
+  await page.getByTestId('review-show-resolved').click();
+  await page.getByTestId('review-panel').getByRole('option').first().click();
+  await page.getByTestId('review-reopen').click();
+  await expect(page.getByTestId('problem-counts')).toHaveText(/1 warning/);
+  await expect(notice).toHaveCount(0);
+});
+
 test('the notice is worded in Japanese', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page, 'ja');
