@@ -426,6 +426,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       .catch(() => unreadable(request));
   };
 
+  /**
+   * File ▸ New Case and the welcome page's New case (W51): a case with no
+   * file, `name` until it is saved, its packages named `caseName` and
+   * `packageName` in the interface's words. Not a recent file: there is no
+   * file to open again.
+   */
+  const newCase = useCallback(
+    (name: string, caseName: string, packageName: string) => {
+      if (!core) return;
+      const request = begin();
+      void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
+    },
+    [core, show],
+  );
+
   const openRecent = (id: string) => {
     if (!core) return;
     const request = begin();
@@ -620,6 +635,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     if (revision !== shown.current || inflight.current.size === 0) return revision;
     await Promise.allSettled([...inflight.current]);
     return shown.current ?? revision;
+  }, []);
+  /**
+   * The history once the edits on their way are answered: whether the case
+   * and its review have changes not saved, as a question before replacing
+   * the case must know it. The last answer shown can be older: a field left
+   * by the click that asked sends its text just before. Null when nothing is
+   * open or the core did not answer.
+   */
+  const settledHistory = useCallback(async (): Promise<History | null> => {
+    await Promise.allSettled([...inflight.current]);
+    const on = coreRef.current;
+    if (!on || shown.current === null) return null;
+    try {
+      return await on.history();
+    } catch {
+      return null;
+    }
   }, []);
   // Undos and redos on their way: a key held down sends no more until they
   // are answered, since Edit ▸ Undo's state is of the revision before them.
@@ -1446,6 +1478,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     opened,
     openFile,
     openExample,
+    newCase,
     openRecent,
     clearRecent,
     closeFile,
@@ -1488,6 +1521,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     undo,
     redo,
     editsPending,
+    settledHistory,
     proposal,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,

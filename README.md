@@ -95,7 +95,8 @@ pnpm --dir ui wasm       # build the core as WebAssembly for the browser
 ```
 
 **In the browser.** Start the development server and open
-<http://localhost:5183>. Open a case from the welcome page, or name a sample:
+<http://localhost:5183>. Open a case or start a new one from the welcome page,
+or name a sample:
 <http://localhost:5183/?sample=sacm_example_core_argument.sacm.xmi>.
 
 ```bash

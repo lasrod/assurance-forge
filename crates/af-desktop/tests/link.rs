@@ -5,6 +5,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use af_agent::grants::Answer;
+use af_api::contract::OpenResult;
 use af_desktop::link::AgentEvent;
 use af_desktop::{Args, Desktop};
 use af_link::{Call, Found, Reply, Server, find};
@@ -410,4 +411,59 @@ fn a_dropped_case_is_named_as_the_page_read_it() {
         Some("ブレーキ.sacm.xmi")
     );
     assert_eq!(af_desktop::percent_decoded("%E3%8"), None);
+}
+
+#[test]
+fn a_new_case_is_the_open_case_an_agent_sees() {
+    let open = open("new-case");
+    let mut link = open.link();
+    // Granted on the sample first: a new case is another case (DL6).
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    assert_eq!(
+        answer(call(&mut link, "s1", "status", json!({})))["case"],
+        "prechecks.sacm.xmi"
+    );
+    let result = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .new_case(
+            "New case.sacm.xmi".to_owned(),
+            "New assurance case",
+            "Argument",
+        );
+    assert!(matches!(result, OpenResult::Opened { .. }), "{result:?}");
+    {
+        let desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        // No file: Save is Save As… (S6), and nothing is lost yet.
+        assert_eq!(desktop.save_path(), None);
+        assert!(!desktop.is_modified());
+    }
+    assert!(open.events().contains(&AgentEvent::Changed));
+    // Open, and not named until the user lets the agent read it again.
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(status["case_open"], true);
+    assert_eq!(status["case"], Value::Null, "{status}");
+    let (code, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(status["case"], "New case.sacm.xmi");
+    let overview = answer(call(&mut link, "s1", "case_overview", json!({})));
+    assert_eq!(overview["of"]["case"], "New case.sacm.xmi", "{overview}");
+    let goals: Vec<&Value> = overview["nodes"]
+        .as_array()
+        .map(|counts| {
+            counts
+                .iter()
+                .filter(|count| count["name"] == "goal")
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(goals.len(), 1, "{overview}");
+    assert_eq!(goals[0]["count"], 1, "{overview}");
+    let tree = answer(call(&mut link, "s1", "argument_tree", json!({})));
+    assert_eq!(tree["rows"][0]["node"]["identifier"], "G1", "{tree}");
+    assert_eq!(tree["rows"].as_array().map(Vec::len), Some(1), "{tree}");
 }

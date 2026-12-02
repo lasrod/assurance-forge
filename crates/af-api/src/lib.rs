@@ -253,6 +253,42 @@ impl Core {
         result
     }
 
+    /// Opens a new case (W51): an `AssuranceCasePackage` named `case_name`
+    /// holding an `ArgumentPackage` named `package_name`, with one
+    /// top-level Goal, G1, that says nothing yet. The names are the
+    /// interface's words. The document is written by the checked write (S1)
+    /// and opened from those bytes as a file is, so what is open is what a
+    /// save of it writes, and it opens saved: nothing is lost until it is
+    /// changed. Where it is saved is the shell's: it has no file yet.
+    /// Refused with `AF-NEW-001`, and nothing open, if it could not be made;
+    /// its argument `cause` is the code of why: the edit's (AF-EDIT-045 for
+    /// a name a file cannot hold) or the write's (AF-SAVE-002, 003).
+    pub fn new_case(&mut self, case_name: &str, package_name: &str) -> OpenResult {
+        let xmi = match commands::new_case(case_name, package_name) {
+            Ok(made) => checked_xmi(&made.document),
+            Err(commands::AddError::Edit(error)) => Err(edit_code(&error)),
+            Err(commands::AddError::Refused(refusal)) => Err(refusal.code()),
+        };
+        match xmi {
+            Ok(xmi) => self.open(xmi.as_bytes()),
+            Err(cause) => {
+                self.close();
+                self.revision += 1;
+                self.layout += 1;
+                OpenResult::Refused(Refusal {
+                    code: NEW_CASE_NOT_MADE.to_owned(),
+                    template: String::new(),
+                    arguments: vec![MessageArgument {
+                        name: "cause".to_owned(),
+                        value: ArgumentValue::Text(cause.to_owned()),
+                    }],
+                    line: None,
+                    column: None,
+                })
+            }
+        }
+    }
+
     /// Closes what is open, as a refused file does: nothing is open after.
     pub fn close(&mut self) {
         self.open = None;
@@ -2498,12 +2534,22 @@ const UNREPRESENTABLE: &str = "AF-EDIT-045";
 /// cannot hold, which the user typed; AF-EDIT-010, a fault in the rules, for
 /// any other.
 fn not_made(error: &sacm::edit::BatchError) -> EditResult {
+    refused(edit_code(error))
+}
+
+/// The code of an operation libSACM refused: a character a file cannot
+/// hold, or a fault in the rules.
+fn edit_code(error: &sacm::edit::BatchError) -> &'static str {
     match error.error() {
-        sacm::edit::EditError::UnrepresentableCharacter { .. } => refused(UNREPRESENTABLE),
-        _ => refused(NOT_MADE),
+        sacm::edit::EditError::UnrepresentableCharacter { .. } => UNREPRESENTABLE,
+        _ => NOT_MADE,
     }
 }
 
+/// AF-NEW-001: a new case could not be made (W51): a name the interface
+/// gave holds a character a file cannot, or the document did not write and
+/// read back. A fault, not something the user did.
+const NEW_CASE_NOT_MADE: &str = "AF-NEW-001";
 /// AF-SAVE-001: nothing is open to save.
 const SAVE_NOTHING_OPEN: &str = "AF-SAVE-001";
 /// A review report is not opened: a proposal is open and cannot be closed

@@ -1,5 +1,5 @@
 // The menu bar, arranged as the C++ application's (plan decision D9): File,
-// Edit and View. File opens a file, a recent one, saves what is open (Save As…
+// Edit and View. File starts a new case, opens a file, a recent one, saves what is open (Save As…
 // where the shell has a save dialog), and closes it.
 // Edit undoes and redoes; adding is on the canvas's context menu. View holds the panels, which are DATUM Workspace's
 // views, the panels a user turns on (Claims and evidence, CS11), and Appearance ▸ Theme and Language, as in the C++
@@ -8,7 +8,7 @@
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
-import { openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
+import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
   id: string;
@@ -21,6 +21,10 @@ interface MenuBarProps {
   /** The core is still starting: why Open… is unavailable, if it is. */
   starting: boolean;
   onOpen: () => void;
+  /** File ▸ New Case (W51), available as Open… is. */
+  onNewCase: () => void;
+  /** Whether the window hands Ctrl+N (⌘N) to the page, so the menu shows it. */
+  newCaseShortcut: boolean;
   recent: readonly RecentFile[];
   onRecent: (id: string) => void;
   /** A file is open, so there is one to save and to close. */
@@ -56,6 +60,8 @@ export function MenuBar({
   canOpen,
   starting,
   onOpen,
+  onNewCase,
+  newCaseShortcut,
   recent,
   onRecent,
   canClose,
@@ -80,6 +86,16 @@ export function MenuBar({
   return (
     <DatumMenuBar label={t('menu')}>
       <MenuBarMenu id="file" label={t('file')}>
+        <MenuItem
+          id="newCase"
+          shortcut={newCaseShortcut ? newCaseKey() : undefined}
+          textValue={t('newCaseMenu')}
+          unavailable={!canOpen}
+          note={!canOpen && starting ? t('starting') : undefined}
+          onAction={onNewCase}
+        >
+          {t('newCaseMenu')}
+        </MenuItem>
         <MenuItem
           id="open"
           shortcut={openShortcut()}

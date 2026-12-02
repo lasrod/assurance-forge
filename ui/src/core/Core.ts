@@ -151,6 +151,18 @@ export interface AgentsLink {
 export interface Core {
   /** Reads a SACM 2.3 XMI file. A refused file leaves nothing open. */
   open(bytes: Uint8Array, name?: string): Promise<OpenResult>;
+  /**
+   * Opens a new case (W51): an assurance case package named `caseName`
+   * holding an argument package named `packageName`, with one top-level
+   * Goal, G1, that says nothing yet. It has no file: it is `name` until it
+   * is saved, and Save asks where. It opens saved, as a file does.
+   */
+  newCase(name: string, caseName: string, packageName: string): Promise<OpenResult>;
+  /**
+   * Whether the window hands Ctrl+N (⌘N) to the page, so File ▸ New Case
+   * has it: the desktop's does; a browser keeps it for a window of its own.
+   */
+  readonly newCaseShortcut: boolean;
   /** Closes what is open: after it nothing is. */
   close(): Promise<void>;
   /** The diagram of what is open, or null. */

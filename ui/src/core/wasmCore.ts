@@ -36,6 +36,7 @@ import type {
   SaveResult,
   WriteResult,
 } from './Core';
+import { inOrder } from './inOrder';
 import { createWebRecent } from './webRecent';
 import { createWebRecovery, indexedDbRecovery } from './webRecovery';
 import { StartError, type FontBytes } from './start';
@@ -64,22 +65,39 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     const match = /font-unreadable:(\w+)/.exec(String(error));
     throw match ? new StartError('font-unreadable', match[1]) : new StartError('core');
   }
+  const slowTexts = import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get('slowTexts') ?? 0) || 0 : 0;
   const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : (JSON.parse(json) as T));
   const recovery = createWebRecovery(core, indexedDbRecovery);
+  // Opening, a new case and closing each give up the case open, waiting
+  // for its copy to go (R3), and then replace it in the core: one at a
+  // time, in the order asked, so a replacement asked first cannot reach
+  // the core last and leave it holding another case than the page shows.
+  const replacing = inOrder();
   // Opening a file gives up the one open, after the page asked about its
   // changes: their copy goes (R3).
-  const open = async (bytes: Uint8Array) => {
-    await recovery.giveUp();
-    return JSON.parse(core.open(bytes)) as OpenResult;
-  };
+  const open = (bytes: Uint8Array) =>
+    replacing(async () => {
+      await recovery.giveUp();
+      return JSON.parse(core.open(bytes)) as OpenResult;
+    });
   return {
     open,
+    // The browser keeps no file of it: Save downloads it as `name`. It
+    // has no recovery copy (NC3): every new case shares that name.
+    newCase: (_name, caseName, packageName) =>
+      replacing(async () => {
+        await recovery.giveUp();
+        recovery.unplaced();
+        return JSON.parse(core.newCase(caseName, packageName)) as OpenResult;
+      }),
+    newCaseShortcut: false,
     // The methods below throw `core-serialize` if the core's answer cannot be
     // written, which is the core's failure, not the file's.
-    close: async () => {
-      await recovery.giveUp();
-      core.close();
-    },
+    close: () =>
+      replacing(async () => {
+        await recovery.giveUp();
+        core.close();
+      }),
     diagram: async () => parse<DiagramAt>(core.diagram()),
     element: async (id) => parse<ElementDetails>(core.element(id)),
     relationship: async (id) => parse<RelationshipDetails>(core.relationship(id)),
@@ -152,7 +170,13 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     setUndeveloped: async (id, undeveloped, revision) => JSON.parse(core.setUndeveloped(id, undeveloped, revision)) as EditResult,
     addTermContext: async (node, term, revision) => JSON.parse(core.addTermContext(node, term, revision)) as EditResult,
     repairJoin: async (id, relationship, revision) => JSON.parse(core.repairJoin(id, relationship, revision)) as EditResult,
-    setText: async (id, field, text) => JSON.parse(core.setText(id, field, text)) as EditResult,
+    setText: async (id, field, text) => {
+      const answer = JSON.parse(core.setText(id, field, text)) as EditResult;
+      // The browser tests stand in the desktop's slower answer, in a build
+      // made for them, to try what a click does while one is on its way.
+      if (slowTexts > 0) await new Promise((resolve) => setTimeout(resolve, slowTexts));
+      return answer;
+    },
     undo: async () => JSON.parse(core.undo()) as EditResult,
     redo: async () => JSON.parse(core.redo()) as EditResult,
     history: async () => JSON.parse(core.history()) as History,
