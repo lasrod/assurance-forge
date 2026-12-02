@@ -105,6 +105,37 @@ export function saveOptional(optional: Optional) {
   }
 }
 
+/**
+ * View ▸ Development mode (DL18), kept as the registers a user turns on are:
+ * in this browser, the user's own, and never in a file. Off until the user
+ * turns it on: what it shows (the review packet, PK6) is for developing and
+ * checking the review, not for reviewing.
+ */
+const DEVELOPMENT_KEY = 'assurance-forge.development.v1';
+
+/** A stored choice, checked: anything but `true` is off. */
+export function readDevelopment(value: unknown): boolean {
+  return value === true;
+}
+
+export function loadDevelopment(): boolean {
+  try {
+    const stored = localStorage.getItem(DEVELOPMENT_KEY);
+    if (stored !== null) return readDevelopment(JSON.parse(stored));
+  } catch {
+    // No storage, or something unreadable in it: off.
+  }
+  return false;
+}
+
+export function saveDevelopment(on: boolean) {
+  try {
+    localStorage.setItem(DEVELOPMENT_KEY, JSON.stringify(on));
+  } catch {
+    // Storage is a convenience.
+  }
+}
+
 /** A severity the Problems panel filters by (PL8). */
 export type SeverityFilter = 'error' | 'warning' | 'info';
 /** A source the Problems panel filters by: where to look, not which check found it (PL8). */

@@ -315,15 +315,18 @@ export interface GuidelinesShown {
   termName: TermName;
   /** The node's passes marked as having found nothing (milestone 4, step 3, PK7). */
   marks: readonly ReviewMark[];
-  /** Open the node's review packet (PK6). */
-  onPacket: () => void;
+  /** Open the node's review packet (PK6); null unless View ▸ Development mode is on (DL18). */
+  onPacket: (() => void) | null;
+  /** Ask the user's own agent to review the node (DL16); null where no agent can be reached: Agents (MCP) off, or the browser. */
+  onAskReview: (() => void) | null;
 }
 
 /**
  * The selected node's review (FI7): its role and profile on one line, the
  * profile's guidelines a link away in the Guidelines tab; its open findings;
  * its pre-check candidates, each of which can be filed as a finding; and
- * File finding…. The catalogue's names are English, as published (SG8). A
+ * File finding…, with Ask an agent to review… beside it while an agent can
+ * be reached (DL16). The catalogue's names are English, as published (SG8). A
  * node with no role says SCCG reviews none such.
  */
 function ReviewSection({ details, guidelines, t, language }: { details: ElementDetails; guidelines: GuidelinesShown; t: T; language: Language }) {
@@ -428,23 +431,39 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
               <Button data-testid="element-review-file" onClick={() => guidelines.onFile([], '')}>
                 {t('reviewFileFinding')}
               </Button>
+              {guidelines.onAskReview && (
+                <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
+                  {t('askReview')}
+                </Button>
+              )}
               <Button data-testid="element-review-propose" onClick={() => guidelines.onPropose?.()}>
                 {t('proposalPropose')}
               </Button>
-              <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
-                {t('packetOpen')}
-              </Button>
+              {guidelines.onPacket && (
+                <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                  {t('packetOpen')}
+                </Button>
+              )}
             </div>
           ) : (
             <>
               <p className="datum-meta" data-testid="element-review-proposing">
                 {t('proposalFindingsWait')}
               </p>
-              <div className="af-element-actions">
-                <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
-                  {t('packetOpen')}
-                </Button>
-              </div>
+              {(guidelines.onAskReview || guidelines.onPacket) && (
+                <div className="af-element-actions">
+                  {guidelines.onAskReview && (
+                    <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
+                      {t('askReview')}
+                    </Button>
+                  )}
+                  {guidelines.onPacket && (
+                    <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                      {t('packetOpen')}
+                    </Button>
+                  )}
+                </div>
+              )}
             </>
           )}
         </>

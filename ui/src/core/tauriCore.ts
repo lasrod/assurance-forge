@@ -187,6 +187,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       state: () => invoke<Agents>('agents'),
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),
       answer: (id, answer) => invoke<Agents>('answer_agent', { id, answer }),
+      tell: (asked, selected) => invoke('tell_agents', { asked, selected }),
       listen: async (changed, filed) => {
         const stops = await Promise.all([
           listen('af-agents-changed', () => changed()),

@@ -423,6 +423,16 @@
     inline-size: min(40rem, 100%);
   }
 
+  /* Ask an agent to review… (DL16): the three scopes on one row where they
+     fit, apart from the words around them. */
+  .af-ask-review-dialog {
+    inline-size: min(44rem, 100%);
+  }
+
+  .af-ask-review-scope {
+    margin-block: var(--datum-space-12);
+  }
+
   .af-agents-clients {
     display: grid;
     gap: var(--datum-space-8);
