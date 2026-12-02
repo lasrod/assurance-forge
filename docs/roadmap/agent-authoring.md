@@ -7,7 +7,7 @@ done, what it decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and this page is removed.
 
-It is a step of milestone 5 in the
+Tracked in issue #657. It is a step of milestone 5 in the
 [plan for review and agents](review-and-agents.md), and builds on
 [step 2, the desktop link](milestone-5-desktop-link.md) (DL9's `propose`)
 and on the proposals of milestone 4
