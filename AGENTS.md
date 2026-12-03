@@ -56,6 +56,10 @@ alone needs no DATUM:
 cargo run --release -p af-layout --example gallery -- <out-dir>
 ```
 
+The checks above, with a real agent over af-mcp and a ZAP scan, run each night
+on the maintainer's machine (`scripts/nightly/run.ps1`; `-DryRun` checks
+without building): see [`docs/testing/nightly.md`](docs/testing/nightly.md).
+
 The desktop application (`af-desktop`) loads the development server in a
 debug build and embeds `ui/dist` in a release build:
 

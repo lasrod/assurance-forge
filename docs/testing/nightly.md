@@ -1,0 +1,170 @@
+# The nightly run
+
+Public CI cannot check the real interface, because DATUM is private and never
+enters it, and it cannot run an agent, because it holds no API key. The
+nightly run does both, on the maintainer's own Windows machine, every night
+at about 02:00, and opens an issue when something fails.
+
+Decided by the user on 3 December 2026:
+
+- It runs on the maintainer's machine from a Windows scheduled task. Never on
+  a self-hosted GitHub runner: the repository is public, and any pull request
+  could run its code there.
+- It includes a real agent: Claude Code, headless, driving af-mcp over a
+  sample case. It uses the maintainer's own Claude usage, which the user
+  accepted. No API key is anywhere in the repository or CI.
+- Reports stay on the machine. On a failure, a GitHub issue gets a text-only
+  summary: no screenshots, and nothing of DATUM.
+
+## What runs
+
+`scripts/nightly/run.ps1`, in this order. Each step has a time limit; a step
+that fails does not stop the steps that do not need it.
+
+| Step | What | Limit |
+|---|---|--:|
+| checkout | Its own checkout, `C:\development\af-nightly`, reset to `origin/main` (cloned the first time), cleaned but for `ui/node_modules`, the SCCG submodule updated. Never the working checkout | 15 min |
+| datum | DATUM's tarballs copied from the working checkout's `ui/vendor/datum` (made there by `pnpm --dir ui datum`) | 2 min |
+| ui-install | `pnpm --dir ui install`, and Playwright's three browsers. `ui/package.json` and `ui/pnpm-lock.yaml` are restored afterwards, as pnpm writes Windows paths into them | 30 min |
+| fmt, clippy | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | 10, 60 min |
+| test | `cargo test --workspace`, af-mcp's stdio tests among them | 90 min |
+| wasm32 | The pure crates built for `wasm32-unknown-unknown`, as in `CLAUDE.md` | 30 min |
+| deny | `cargo deny check`, when cargo-deny is installed | 15 min |
+| verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the captures and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
+| af-mcp, agent | af-mcp built, then a real agent's review (below) | 15, 25 min |
+| web-build, zap | The production web build (`pnpm --dir ui build`), served on `127.0.0.1` and scanned by the OWASP ZAP baseline in Docker (below) | 15, 40 min |
+
+The whole run stops starting steps after 230 minutes; the scheduled task
+stops it at 4 hours.
+
+So that the machine stays usable if the maintainer is up, the run is at
+**BelowNormal** priority (its children inherit it), with
+`CARGO_BUILD_JOBS=4`, `--test-threads=4` and two Playwright workers. It
+builds into its own `CARGO_TARGET_DIR` (`C:\development\af-nightly-target`),
+so it never locks or invalidates the working checkout's build, nor the
+af-mcp that a Claude session has registered. Playwright's servers use their
+own ports (4194, 4195; ZAP's preview 4196), set by `AF_E2E_PORT`,
+`AF_CAPTURE_PORT` and `AF_E2E_WORKERS`, so a preview left on 4174 by another
+checkout cannot stop the run. It needs more than 20 GB free: a full disk once
+truncated the WebAssembly build without an error.
+
+Each night runs the steps of the commit it tests: after the reset, the
+checkout's own copy of `run.ps1` runs the rest.
+
+### The real-agent run
+
+`scripts/nightly/agent-run.mjs` copies `testdata/sacm/prechecks.sacm.xmi`
+into a folder of the run's own and starts Claude Code headless:
+
+```text
+claude -p <the prompt> --model sonnet --mcp-config <the run's mcp.json> --strict-mcp-config
+       --allowedTools mcp__assurance-forge --tools "" --setting-sources project
+       --disable-slash-commands --no-session-persistence --max-budget-usd 2
+       --output-format stream-json --verbose
+```
+
+The MCP configuration starts the freshly built af-mcp with `--allow` that
+folder alone, and an empty folder for `ASSURANCE_FORGE_INSTANCES`, so a
+desktop application the maintainer has open is never found. The agent has
+no built-in tool and none of the maintainer's own MCP servers or settings.
+It is asked to open the case, review node G3 against SCCG through its review
+packet, file a finding or mark nothing found for each pass, and save the
+review. Nothing it starts outlives it.
+
+It passes when, checked by a scripted MCP client of the run's own, not by
+what the agent says:
+
+- claude exits 0, within 15 minutes and 40 turns (`num_turns` of its result),
+  and its result is not an error;
+- the review report beside the scratch case exists and reads;
+- each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
+  finding or a nothing-found mark in it;
+- the case file is unchanged;
+- no af-mcp refusal came back but `AF-MCP-006` (a state read again). The
+  review's own refusals (`AF-REVIEW-*`), which tell the agent what to
+  correct, are listed, not failed.
+
+The transcript (`agent/transcript.jsonl`), the MCP configuration, the prompt,
+the review saved and `result.json` (turns, time, cost, tools called,
+refusals) stay in the report. **Cost**: one node of one case, capped at
+2 USD by `--max-budget-usd`, on the maintainer's Claude subscription; a
+review of one node with proposals cost 0.61 USD in milestone 5's trial. The
+model is `sonnet` (`-AgentModel` changes it).
+
+### The ZAP baseline
+
+The production build is served by `vite preview` on `127.0.0.1:4196`, and
+ZAP's baseline (`ghcr.io/zaproxy/zaproxy:stable`, `zap-baseline.py`) runs in
+Docker against it, reaching the host as `af-nightly.localhost`, a name
+Vite's preview lets in. Its passive scan reports headers and content
+findings: the web build has no CSP or security headers yet (see the
+[OWASP plan](../security/owasp.md), V3). ZAP's warnings are reported as
+**warned** and do not fail the run; a FAIL rule, or a scan that could not
+run, does.
+
+If Docker Desktop is not running, the run starts it (`docker desktop start`)
+and stops it after. Without Docker the step says "not run: no Docker". To
+install it: Docker Desktop for Windows (WSL 2 backend). The first run pulls
+the ZAP image, about 1.5 GB. A local ZAP install is not used.
+
+## Where the reports go
+
+`C:\development\af-nightly-reports\<date>-<time>-<sha>\`, outside every
+checkout, the last 14 runs kept:
+
+| | |
+|---|---|
+| `summary.md`, `summary.json` | Each step, its result (passed, failed, warned, skipped), time and detail, and the last lines of each failure's log |
+| `nightly.log` | What the run did, step by step |
+| `logs/` | Each step's output |
+| `verify/` | `pnpm verify`'s report, `report.md` and `index.html` with the screenshots. Private: DATUM is drawn in them |
+| `agent/` | The agent's transcript, its result and the review it saved |
+| `zap/` | ZAP's report: `zap.html`, `zap.md`, `zap.json` |
+
+`last-result.json` beside the runs says how the last one ended.
+
+## When it fails
+
+The run opens an issue labelled `nightly` (the label is made if absent),
+titled "Nightly run failed on <date> (<sha>)", or comments on the `nightly`
+issue already open. The text is the summary table and the last 40 lines of
+each failing step's log, with the paths under the user's profile shortened
+and any line that names DATUM left out. After a failure, the first green run
+comments that it passed. The run never closes an issue: close it once the
+cause is understood.
+
+To read a failure: open the issue for which step failed, then that run's
+`summary.md` on the machine, and the step's log in `logs/`. A browser test's
+trace is under `verify/traces/` (`pnpm exec playwright show-trace`). For the
+agent, `agent/result.json` says which check failed and `agent/transcript.jsonl`
+what it did.
+
+## Running it
+
+```powershell
+# What it would do, and whether everything it needs is here. Builds nothing.
+powershell -File scripts\nightly\run.ps1 -DryRun
+
+# A run now, by hand (hours). -Ref tests another branch of origin;
+# -Skip leaves steps out; -NoIssue keeps it off GitHub.
+powershell -File scripts\nightly\run.ps1 -Ref main -Skip zap -NoIssue
+
+# The scheduled task: daily at 02:00.
+powershell -File scripts\nightly\register.ps1
+powershell -File scripts\nightly\register.ps1 -At 03:30
+powershell -File scripts\nightly\register.ps1 -Unregister
+```
+
+The task runs as the maintainer, **only while they are logged on**; a locked
+session counts, and Playwright runs headless then. Running whether logged on
+or not would need the password stored with the task, or an S4U logon, which
+cannot read the Windows credential store that `gh` signs in from. It wakes
+the computer where the power plan allows wake timers, does not start while a
+run is still going, and does not make up a start missed while the computer
+was off (`-CatchUp` does). The desktop application is not driven: it needs
+an unlocked session, and CI builds it and opens a sample on Windows.
+
+It needs: git, Rust with the `wasm32-unknown-unknown` target, wasm-pack,
+Node and pnpm, `gh` signed in, Claude Code signed in, DATUM's tarballs in the
+working checkout, and, for the optional steps, cargo-deny and Docker
+Desktop. `-DryRun` checks each.

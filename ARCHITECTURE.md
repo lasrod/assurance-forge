@@ -603,9 +603,11 @@ act on. Left open from the trials:
 | Dependencies (RustSec, osv.dev, licences, sources), secrets in the history, CodeQL on Rust and TypeScript, the desktop's CSP and capabilities, an SBOM, OpenSSF Scorecard | `.github/workflows/security.yml`, with `deny.toml`, `osv-scanner.toml`, `.gitleaksignore`; what it is for is [the OWASP plan](docs/security/owasp.md) | CI, every change and weekly; Scorecard on `main` |
 | Layout geometry on the gallery fixtures: overlaps, lines through nodes, text outside its shape, crossings, size, time | `cargo run --release -p af-layout --example gallery` | locally; its invariants are also layout tests in CI |
 | All of the above against the real application, with screenshots and a report | `pnpm --dir ui verify` | locally only: it needs DATUM |
+| All of the above each night, a real agent reviewing a node over af-mcp, and an OWASP ZAP baseline of the web build; an issue on a failure | `scripts/nightly/run.ps1`, [the nightly run](docs/testing/nightly.md) | the maintainer's machine, a scheduled task at 02:00; never a self-hosted runner |
 
 DATUM is private and never enters CI, so **public CI does not verify the real
-interface**. Interface results are run locally and put in each pull request.
+interface**. Interface results are run locally and put in each pull request,
+and the nightly run checks `main` with them each night.
 
 ## What is next
 
@@ -748,6 +750,7 @@ working state kept outside the file.
 |---|---|
 | `crates/` | The Rust workspace |
 | `ui/` | The interface |
+| `scripts/nightly/` | The nightly run on the maintainer's machine ([docs/testing/nightly.md](docs/testing/nightly.md)) |
 | `docs/` | The documentation site: roadmap, standards notes, reference |
 | `testdata/sacm/` | Sample SACM files |
 | `testdata/fonts/` | Faces for the layout's tests |

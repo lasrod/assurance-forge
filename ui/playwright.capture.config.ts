@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Its own port, which the nightly run sets (docs/testing/nightly.md).
+const port = Number(process.env.AF_CAPTURE_PORT ?? 4175);
+
 // Screenshots for review (e2e/capture), run by `pnpm verify`: one browser,
 // one worker, the pixel ratio fixed at 1, so two runs compare image to image.
 // Like the browser tests, it drives the production build made with `--mode e2e`.
@@ -9,11 +12,11 @@ export default defineConfig({
   reporter: 'list',
   timeout: 120_000,
   outputDir: 'test-results/capture',
-  use: { baseURL: 'http://localhost:4175', deviceScaleFactor: 1, trace: 'retain-on-failure' },
+  use: { baseURL: `http://localhost:${port}`, deviceScaleFactor: 1, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1 } }],
   webServer: {
-    command: 'pnpm exec vite preview --outDir dist-e2e --port 4175 --strictPort',
-    port: 4175,
+    command: `pnpm exec vite preview --outDir dist-e2e --port ${port} --strictPort`,
+    port,
     reuseExistingServer: false,
   },
 });

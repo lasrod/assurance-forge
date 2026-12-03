@@ -69,6 +69,8 @@ nav:
     - Moving by dragging spike findings: spikes/drag-move.md
     - Moving a challenge spike findings: spikes/challenge-move.md
     - Terms on the canvas spike findings: spikes/term-canvas.md
+  - Testing:
+    - The nightly run: testing/nightly.md
   - Security:
     - "OWASP: the plan and the self-assessment": security/owasp.md
   - Standards:
