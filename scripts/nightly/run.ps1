@@ -117,7 +117,9 @@ function Read-Lines([string]$Path) {
 }
 
 function Get-Tail([string]$Path, [int]$Count = 40) {
-    $lines = @(Read-Lines $Path | Where-Object { $_.Trim() -ne '' })
+    # Node's warnings say nothing about the failure.
+    $noise = '(DeprecationWarning|ExperimentalWarning|Warning: The .NO_COLOR. env|^\(Use `node --trace|Some chunks are larger than|dynamic import\(\) to code-split|manualChunks|chunkSizeWarningLimit)'
+    $lines = @(Read-Lines $Path | Where-Object { $_.Trim() -ne '' -and $_ -notmatch $noise })
     if ($lines.Count -le $Count) { return $lines }
     return $lines[($lines.Count - $Count)..($lines.Count - 1)]
 }
@@ -426,7 +428,6 @@ $env:CARGO_TARGET_DIR = $TargetDir
 $env:CARGO_BUILD_JOBS = "$Jobs"
 $env:CARGO_TERM_COLOR = 'never'
 $env:FORCE_COLOR = '0'
-$env:NO_COLOR = '1'
 $env:AF_E2E_WORKERS = "$Workers"
 $env:AF_E2E_PORT = "$E2ePort"
 $env:AF_CAPTURE_PORT = "$CapturePort"
@@ -575,6 +576,8 @@ function Get-Failures([bool]$Public) {
     $lines = @()
     foreach ($row in $failed) {
         if (-not $row.Log) { continue }
+        # verify's own failing checks give their tails; its log would repeat them.
+        if ($row.Name -eq 'verify' -and @($failed | Where-Object { $_.Name -like 'verify: *' }).Count -gt 0) { continue }
         $path = Join-Path $RunDir ($row.Log -replace '/', '\')
         $tail = @(Get-Tail $path 40)
         if ($tail.Count -eq 0) { continue }
