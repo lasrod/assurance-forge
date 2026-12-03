@@ -270,7 +270,13 @@ fn au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_with_the_elem
 fn au6_a_command_refused_on_the_case_now_is_said_by_its_place() {
     let mut core = opened();
     let then = state(&mut core);
+    // A first command that changes nothing then, which no step keeps.
+    let name = core
+        .element("G1")
+        .and_then(|element| element.name)
+        .unwrap_or_else(|| panic!("setup: G1's name"));
     let solution = serde_json::json!([
+        { "command": "setText", "element": "G1", "field": "Name", "text": name, "language": "en" },
         statement_of("G1", "Top, reworded by the agent."),
         { "command": "add", "parent": "G3", "kind": "Solution", "package": null }
     ]);
@@ -282,7 +288,7 @@ fn au6_a_command_refused_on_the_case_now_is_said_by_its_place() {
     assert_eq!(code, "AF-MCP-006");
     assert_eq!(
         arguments[..4],
-        [then, now, "refused".to_owned(), "2".to_owned()],
+        [then, now, "refused".to_owned(), "3".to_owned()],
         "{arguments:?}"
     );
 }
@@ -405,4 +411,44 @@ fn au6_built_on_another_from_an_earlier_state_names_what_that_one_made_then() {
     assert_eq!(below(&mut core, &is), 1, "the Solution under P1's Goal");
     let users_under = below(&mut core, &users);
     assert_eq!(users_under, 0, "nothing under the user's Goal");
+}
+
+#[test]
+fn au6_built_on_one_whose_own_was_accepted_since_is_refused_naming_it() {
+    let mut core = opened();
+    let then = state(&mut core);
+    let (p1, created) = filed(propose(
+        &mut core,
+        &then,
+        &serde_json::json!([goal_under("G3")]),
+        None,
+        false,
+    ));
+    let goal = created[0][0].clone();
+    let (p2, created) = filed(propose(
+        &mut core,
+        &then,
+        &serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]),
+        Some(&p1),
+        false,
+    ));
+    let solution = created[0][0].clone();
+    // P1 accepted alone: P2 is made against the case that left, built on
+    // none, and no longer runs on the case as it was then.
+    assert!(!matches!(
+        core.accept_proposal(&p1, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(of(&core, &p2).after, None);
+    let now = state(&mut core);
+    let reword = serde_json::json!([statement_of(&solution, "Brake pedal test report.")]);
+    assert_eq!(
+        propose(&mut core, &then, &reword, Some(&p2), false),
+        Err((
+            "AF-MCP-006".to_owned(),
+            vec![then, now.clone(), "after".to_owned(), p2.clone()]
+        ))
+    );
+    // From the state now, it is taken.
+    filed(propose(&mut core, &now, &reword, Some(&p2), false));
 }

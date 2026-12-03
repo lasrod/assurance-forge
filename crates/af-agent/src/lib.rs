@@ -165,7 +165,8 @@ pub mod since {
     /// On the case now, the commands change nothing.
     pub const EMPTY: &str = "empty";
     /// The proposal it is built on does not run on the case as it was
-    /// then: its id follows.
+    /// then, as when one it was built on has been accepted since: its id
+    /// follows.
     pub const AFTER: &str = "after";
 }
 

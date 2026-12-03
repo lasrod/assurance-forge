@@ -425,6 +425,12 @@ impl Review {
         steps: &[Step],
         language: &str,
     ) -> Result<(Session, Vec<Vec<String>>), Refusal> {
+        Self::made_kept(case, steps, language).map(|(session, created, _)| (session, created))
+    }
+
+    /// [`Review::made`], with the place in `steps`, from 0, of each step
+    /// the session kept: a command that changes nothing is not kept.
+    fn made_kept(case: &Document, steps: &[Step], language: &str) -> Result<Kept, Refusal> {
         let refused = |index: usize, error: Option<RunError>| {
             let mut arguments = vec![(index + 1).to_string()];
             if let Some(RunError::Refused(code)) = error {
@@ -436,6 +442,7 @@ impl Review {
         let mut ids = std::collections::HashMap::new();
         let mut given: std::collections::HashSet<&str> = std::collections::HashSet::new();
         let mut created = Vec::with_capacity(steps.len());
+        let mut kept = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             if !step.command.runnable() {
                 return Err(refused(index, None));
@@ -452,11 +459,13 @@ impl Review {
                 ));
             }
             let command = step.command.with_ids(&ids);
-            let made = session
+            let record = session
                 .run(&command, language)
-                .map_err(|error| refused(index, Some(error)))?
-                .map(|record| record.created)
-                .unwrap_or_default();
+                .map_err(|error| refused(index, Some(error)))?;
+            if record.is_some() {
+                kept.push(index);
+            }
+            let made = record.map(|record| record.created).unwrap_or_default();
             given.extend(step.created.iter().map(String::as_str));
             if !step.created.is_empty() {
                 if made.len() != step.created.len() {
@@ -479,7 +488,7 @@ impl Review {
         if session.document() == case {
             return Err(Refusal::new(PROPOSAL_EMPTY, Vec::new()));
         }
-        Ok((session, created))
+        Ok((session, created, kept))
     }
 
     /// Files a proposal whole against `case`, from `made`, the session
@@ -1360,7 +1369,10 @@ impl Review {
     /// made against `then` would be at the rebase, and judged by what the
     /// change from `then` to `case` touched. The commands name what the case
     /// held then, and, built on the proposal `after`, what it left of the
-    /// case then; what has another id now is named by the id it has now.
+    /// case then, by the ids they had then; the proposal filed names each
+    /// by the id it has now. A command that changes nothing then is not
+    /// kept, as [`Review::made`] keeps none; a reason's place is still
+    /// that of the command as given.
     ///
     /// # Errors
     ///
@@ -1404,8 +1416,8 @@ impl Review {
             None => (None, HashMap::new()),
         };
         let base_then = on.as_ref().map_or(then, |(left, _)| left);
-        let (made_then, created_then) =
-            Review::made(base_then, steps, language).map_err(NotSince::Refused)?;
+        let (made_then, created_then, kept) =
+            Review::made_kept(base_then, steps, language).map_err(NotSince::Refused)?;
         let was_view = af_gsn::view::view(then, language);
         let case_view = af_gsn::view::view(case, language);
         let touched = case_touched(then, &was_view, case, &case_view);
@@ -1427,6 +1439,17 @@ impl Review {
         )
         .map_err(|mut held| {
             held.arguments.remove(0);
+            // A place is of the steps kept: said as the command's given.
+            if held.code == PROPOSAL_REACHES || held.code == PROPOSAL_NOT_MADE {
+                let given = held
+                    .arguments
+                    .first()
+                    .and_then(|place| place.parse::<usize>().ok())
+                    .and_then(|place| kept.get(place.checked_sub(1)?));
+                if let (Some(given), Some(place)) = (given, held.arguments.first_mut()) {
+                    *place = (given + 1).to_string();
+                }
+            }
             NotSince::Held(held)
         })?;
         let ids: HashMap<&str, &str> = again
@@ -1543,6 +1566,10 @@ impl Review {
         }
     }
 }
+
+/// What [`Review::made`] gives, with the place, from 0, of each command
+/// the session kept a step of.
+type Kept = (Session, Vec<Vec<String>>, Vec<usize>);
 
 /// Commands made on an earlier state of the case, made against it now
 /// ([`Review::made_since`], AU6).
