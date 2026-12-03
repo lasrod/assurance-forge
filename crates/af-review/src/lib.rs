@@ -341,11 +341,13 @@ impl Review {
         by: Option<&str>,
         at: f64,
     ) -> Result<&Mark, Refusal> {
+        self.not_proposing(PROPOSING)?;
         self.mark_nothing_found_by(case, node, pass, by, None, at)
     }
 
     /// [`Review::mark_nothing_found`] for an agent: the mark names the MCP
-    /// `client` that made it (MF8).
+    /// `client` that made it (MF8). Taken while a proposal is open (AU5):
+    /// `case` is the case an agent reads (DL11), not the proposal shown.
     pub fn mark_nothing_found_by(
         &mut self,
         case: Case<'_>,
@@ -355,7 +357,6 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Mark, Refusal> {
-        self.not_proposing(PROPOSING)?;
         let at_node = case
             .node(node)
             .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
@@ -516,11 +517,14 @@ impl Review {
         reviewer: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         self.file_by(case, node, content, reviewer, None, at)
     }
 
     /// [`Review::file`] for an agent: the finding names the MCP `client`
     /// that filed it (MF8), beside the reviewer's name if it gave one.
+    /// Taken while a proposal is open (AU5): `case` is the case an agent
+    /// reads (DL11), not the proposal shown.
     pub fn file_by(
         &mut self,
         case: Case<'_>,
@@ -530,7 +534,6 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
-        self.not_proposing(PROPOSING)?;
         let at_node = case
             .node(node)
             .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;

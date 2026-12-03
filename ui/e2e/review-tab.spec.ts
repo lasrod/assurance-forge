@@ -172,7 +172,7 @@ test('while a proposal is previewed the review says it is paused, and the banner
   await expect(page.getByTestId('proposal-edits-note')).toHaveText('Edits you make now go into the proposal.');
   await expect(page.getByTestId('proposal-legend')).toHaveText(/added\s+changed/);
   await expect(page.getByTestId('review-paused')).toHaveText(
-    'The review is paused while you preview P1. Agents cannot file until you go back to the case.',
+    'You cannot file or change findings while you preview P1. Agents still file against the case, and what they file appears here.',
   );
   await select(page, /\bG1$/, 'G1');
   await page.getByTestId('proposal-step-next').click();

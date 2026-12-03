@@ -151,6 +151,23 @@ async function keptFinding(page: Page) {
   await expect(page.getByTestId('finding-dialog')).toHaveCount(0);
 }
 
+test('what an agent files while the user previews a proposal is announced, and View leaves the preview open', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await keptFinding(page);
+  // The user previews a proposal of their own (AU5: an agent files on
+  // against the case meanwhile).
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
+  const notice = page.getByTestId('agent-notice');
+  await expect(notice).toHaveText(/Claude Code filed F1 on Goal G3\. View it now\?/);
+  await notice.getByTestId('agent-notice-view').click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByTestId('review-finding')).toContainText('F1');
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
+});
+
 test('several filings make one notice, and Not now dismisses it', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);

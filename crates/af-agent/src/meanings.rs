@@ -78,7 +78,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-015",
-        "The user has a proposal open in Assurance Forge, whose id is the argument: nothing is filed until they close it. Reading goes on.",
+        "The proposal named is the one the user has open in Assurance Forge, whose id is the argument: what needs it waits until they close it. Filing findings, marks and other proposals goes on while it is open, against the case.",
     ),
     (
         "AF-MCP-016",

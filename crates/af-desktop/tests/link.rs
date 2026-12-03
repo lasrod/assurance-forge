@@ -576,3 +576,96 @@ fn review_request_reads_what_the_user_asked_and_the_selection_once_granted() {
     assert_eq!(gone["request"], Value::Null, "{gone}");
     assert_eq!(gone["selected"], Value::Null, "{gone}");
 }
+
+#[test]
+fn an_agent_files_while_the_user_looks_at_a_proposal() {
+    let open = open("while-open");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Always);
+    let state = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    // The user opens a proposal in the window (PP3).
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(!matches!(
+            desktop.core_mut().start_proposal(None, None, 0.0),
+            af_api::contract::EditResult::Refused { .. }
+        ));
+    }
+    let _ = open.events();
+    // The agent's finding and proposal are taken, against the case (AU5),
+    // and the page is told of each (DL8).
+    let packet = answer(call(
+        &mut link,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
+    ));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"],
+        "pass": pass["id"],
+        "guidelines": [pass["guideline_ids"][0]],
+        "problem": "Vague."
+    });
+    let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    // The user types in the proposal after the agent read its packet and
+    // state: the case did not change, so neither did they.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(matches!(
+            desktop.core_mut().set_text(
+                "G3",
+                af_api::contract::TextField::Statement,
+                "Typed in the proposal."
+            ),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    let _ = open.events();
+    let filed = answer(call(&mut link, "s1", "file_finding", finding));
+    assert_eq!(filed["finding"], "F1", "{filed}");
+    let proposed = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({
+            "state": state,
+            "commands": [{ "command": "setText", "element": "G1", "field": "Statement",
+                "text": "Proposed while the user looks.", "language": "en" }]
+        }),
+    ));
+    assert_eq!(proposed["proposal"], "P2", "{proposed}");
+    let told: Vec<(String, Option<String>)> = open
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::Filed(filed) => Some((filed.kind, filed.id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("finding".to_owned(), Some("F1".to_owned())),
+            ("proposal".to_owned(), Some("P2".to_owned()))
+        ]
+    );
+    // The user's proposal is still open.
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let review = desktop
+        .core_mut()
+        .review()
+        .unwrap_or_else(|| panic!("review"));
+    assert_eq!(review.open.as_deref(), Some("P1"));
+    // And still holds what the user typed.
+    assert_eq!(
+        desktop
+            .core_mut()
+            .proposing()
+            .map(|shown| shown.changed.len()),
+        Some(1)
+    );
+}
