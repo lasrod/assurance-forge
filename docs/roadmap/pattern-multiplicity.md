@@ -5,7 +5,7 @@ carries GSN's structural abstraction (multiplicity, optionality and choice)
 in a SACM 2.3 file, what the diagram draws, and what another tool reads.
 Each decision below gives the options, the recommended answer and the
 reasons; the user decided all of them as recommended on 3 December 2026
-("go with the recommendations for the pattern plan"). Nothing is built yet.
+("go with the recommendations for the pattern plan"). G1, the uninstantiated mark, is built; the rest is not yet.
 The mapping record gets each row with the goal that builds it, and what this
 page decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -112,8 +112,8 @@ Choice [N]). What it has for patterns:
 
 - `isAbstract` on every `SACMElement` (§8.2), "to indicate whether an element
   is part of a pattern or template". The mapping record already maps GSN
-  `uninstantiated` to it, and the view reads it (R13) without drawing it
-  (AF-VIEW-005). SACM's own notation draws an abstract relationship dashed
+  `uninstantiated` to it, and the view reads it (R13), drawing it on a
+  node since G1 and on no line (AF-VIEW-005). SACM's own notation draws an abstract relationship dashed
   (Annex C, Figure C20); GSN draws no such line.
 - `abstractForm` (§8.2): a concrete element names the abstract element it
   conforms to, "and should satisfy" that element's implementation
@@ -266,10 +266,12 @@ The 99-command example, written as PT2 to PT6 recommend:
 
 As decided:
 
-- [ ] **G1.** The uninstantiated mark: drawn, with its overlay on the
+- [x] **G1.** The uninstantiated mark: drawn, with its overlay on the
       undeveloped decorator, and set and cleared from the node's menu
       (AF-PAT-001, 002, 009 of the C++ matrix). AF-VIEW-005 retired for
-      nodes; it stays for abstract relationships.
+      nodes; it stays for abstract relationships. Built on 3 December 2026
+      as R13 and W54 of the mapping record, with codes AF-EDIT-050 to 052
+      for a mark an implementation constraint or an abstract form needs.
 - [ ] **G2.** Reading and drawing multiplicity and optionality (PT2 to PT5,
       PT8, PT11), with the gallery's `pattern` fixture: the 99-command
       example.

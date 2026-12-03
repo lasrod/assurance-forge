@@ -574,3 +574,46 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
     );
     assert_eq!(session.records().len(), records);
 }
+
+#[test]
+fn the_uninstantiated_mark_is_one_command_that_undo_restores_exactly() {
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let record = match session.set_uninstantiated(&now, "cl_top", true) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert!(record.created.is_empty() && record.deleted.is_empty());
+    assert_eq!(record.changed, ["cl_top"]);
+    assert_eq!(
+        record.command,
+        Command::SetUninstantiated {
+            element: "cl_top".to_owned(),
+            uninstantiated: true,
+        }
+    );
+    assert!(
+        session
+            .document()
+            .get("cl_top")
+            .is_some_and(|element| element.is_abstract())
+    );
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // Set to what it is, nothing is recorded; a refusal records nothing.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(matches!(
+        session.set_uninstantiated(&now, "cl_top", true),
+        Ok(None)
+    ));
+    assert!(session.set_uninstantiated(&now, "nothing", true).is_err());
+    assert_eq!(session.records().len(), records);
+}

@@ -124,6 +124,15 @@ pub struct ElementDetails {
     /// (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported), or
     /// null when it can.
     pub undeveloped_refusal: Option<String>,
+    /// The uninstantiated decorator: the element is abstract (R13).
+    pub uninstantiated: bool,
+    /// Why the uninstantiated mark cannot be changed to what it is not
+    /// (`AF-EDIT-002`: a neutral node; `AF-EDIT-050`, `AF-EDIT-051`:
+    /// clearing it would leave an implementation constraint, or the
+    /// abstract form of another element, on a concrete element;
+    /// `AF-EDIT-052`: the element is an instance of a pattern element), or
+    /// null when it can (W54).
+    pub uninstantiated_refusal: Option<String>,
     /// A `SupportedBy` line leaves the node: with `undeveloped`, the mark
     /// is out of date.
     pub supported: bool,
@@ -410,6 +419,9 @@ pub struct TermMark {
 pub enum Decorator {
     /// A hollow diamond.
     Undeveloped { centre: Point, half: f32 },
+    /// A hollow triangle, apex up: the upper half of the diamond about the
+    /// same centre. Drawn after a diamond, the two are the combined mark.
+    Uninstantiated { centre: Point, half: f32 },
     /// The `A` or `J` of an Assumption or Justification.
     Letter {
         text: String,

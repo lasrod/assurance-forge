@@ -94,6 +94,8 @@ export type DocumentState =
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string }
+  /** A node's uninstantiated mark set or cleared (W54): its identifier. */
+  | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
   | { kind: 'repaired'; repaired: NodeKind | null; identifier: string }
   /** Nodes that shared an identifier renumbered: the identifiers they were given. */
   | { kind: 'renumbered'; identifiers: string[] }
@@ -1012,6 +1014,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit, followingEdits],
   );
   /**
+   * Marks the node `id` uninstantiated, or clears the mark (W54), as asked
+   * at `revision`; the view keeps the node in place. The core refuses it if
+   * the revision is not current.
+   */
+  const setUninstantiated = useCallback(
+    (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
+      edit(
+        async (on) => on.setUninstantiated(id, uninstantiated, await followingEdits(revision)),
+        'mark',
+        id,
+        about,
+        onShown,
+        { kind: 'uninstantiatedSet', uninstantiated, identifier },
+      ),
+    [edit, followingEdits],
+  );
+  /**
    * Makes the repair a problem of `revision` offers: the element joined by a
    * support line is joined by context. The core refuses it if the revision
    * is not current.
@@ -1540,6 +1559,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     move,
     moveRefused,
     setUndeveloped,
+    setUninstantiated,
     addTermContext,
     repair,
     renumber,

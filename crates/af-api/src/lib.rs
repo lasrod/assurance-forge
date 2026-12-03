@@ -401,6 +401,15 @@ impl Core {
             )
             .err()
             .map(|refusal| refusal.code().to_owned()),
+            uninstantiated: node.uninstantiated,
+            uninstantiated_refusal: commands::uninstantiated_change(
+                open.session.document(),
+                view,
+                id,
+                !node.uninstantiated,
+            )
+            .err()
+            .map(|refusal| refusal.code().to_owned()),
             supported: view
                 .edges
                 .iter()
@@ -1184,6 +1193,32 @@ impl Core {
             return refused(OUT_OF_DATE);
         }
         match open.session.set_undeveloped(&open.view, id, undeveloped) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Marks the node with SACM id `id` uninstantiated, or clears the mark
+    /// (W54), as asked at `revision`: asked at another, it is refused
+    /// (AF-EDIT-009). `Unchanged` when it was that already.
+    pub fn set_uninstantiated(
+        &mut self,
+        id: &str,
+        uninstantiated: bool,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open
+            .session
+            .set_uninstantiated(&open.view, id, uninstantiated)
+        {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),

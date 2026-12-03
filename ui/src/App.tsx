@@ -101,6 +101,8 @@ const MOVE_CANCEL = 'moveCancel';
 const CONNECT = 'connect';
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
 const UNDEVELOPED = 'undeveloped';
+/** The menu item that marks a node uninstantiated, or clears the mark (W54). */
+const UNINSTANTIATED = 'uninstantiated';
 /** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
 const CHALLENGE = 'challenge:';
 const ACP = 'acp:';
@@ -204,6 +206,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('challengeMoved', { identifier: state.identifier, to: state.to }) };
     case 'undevelopedSet':
       return { text: t(state.undeveloped ? 'markedUndeveloped' : 'clearedUndeveloped', { identifier: state.identifier }) };
+    case 'uninstantiatedSet':
+      return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
     case 'termAdded':
@@ -993,7 +997,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
-  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, repair: repairWith, renumber: renumberWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
@@ -1004,6 +1008,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     (id: string, undeveloped: boolean, revision: number, identifier: string) =>
       setUndevelopedWith(id, undeveloped, revision, identifier, followEdit),
     [setUndevelopedWith, followEdit],
+  );
+  /** The uninstantiated mark of a node set or cleared (W54); the view keeps the node in place. */
+  const setUninstantiated = useCallback(
+    (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null) =>
+      setUninstantiatedWith(id, uninstantiated, revision, identifier, about, followEdit),
+    [setUninstantiatedWith, followEdit],
   );
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
@@ -1025,6 +1035,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     choices: AddChoice[];
     /** For a Goal whose undeveloped mark can be changed: what it is now, and its identifier. */
     undeveloped?: { marked: boolean; identifier: string } | null;
+    /**
+     * For a node of a known kind: its uninstantiated mark now, its
+     * identifier, and why the mark cannot be changed, which choosing the
+     * item says (W54).
+     */
+    uninstantiated?: { marked: boolean; identifier: string; refusal: string | null } | null;
     /** A line's menu: the relationship its line is drawn for, and its ends. `parent` is then null. */
     line?: ({ relationship: string } & LineEnds) | null;
     /** The challengers that may challenge the node or the line. */
@@ -1282,11 +1298,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           challenges,
           acpNode: about === 'solution' || about === 'context',
         };
-        if (!parent || about !== 'goal' || !core) {
+        if (!parent || about === null || about === 'neutral' || !core) {
           setAddMenu(menu);
           return;
         }
-        // A Goal's menu also sets or clears its undeveloped mark, where it can be.
+        // A Goal's menu also sets or clears its undeveloped mark, where it
+        // can be; any GSN element's its uninstantiated mark (W54), saying
+        // why when it cannot be.
         void core.element(parent).then(
           (details) =>
             // Not if another menu was asked for, or a move began, meanwhile.
@@ -1294,7 +1312,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             !dragged.current &&
             setAddMenu({
               ...menu,
-              undeveloped: details && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
+              undeveloped:
+                details && about === 'goal' && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
+              uninstantiated:
+                details && details.uninstantiatedRefusal !== 'AF-EDIT-002' && details.uninstantiatedRefusal !== 'AF-EDIT-011'
+                  ? { marked: details.uninstantiated, identifier: details.identifier, refusal: details.uninstantiatedRefusal }
+                  : null,
             }),
           () => {
             if (request === menuRequest.current) setAddMenu(menu);
@@ -1539,6 +1562,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === UNDEVELOPED) {
       if (menu.parent && menu.undeveloped) setUndeveloped(menu.parent, !menu.undeveloped.marked, menu.revision, menu.undeveloped.identifier);
+      return;
+    }
+    if (id === UNINSTANTIATED) {
+      const mark = menu.uninstantiated;
+      if (!menu.parent || !mark) return;
+      if (mark.refusal) moveRefused(mark.refusal, menu.about);
+      else setUninstantiated(menu.parent, !mark.marked, menu.revision, mark.identifier, menu.about);
       return;
     }
     add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded());
@@ -2590,6 +2620,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {addMenu?.parent && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.acpNode) && <MenuSeparator />}
             {addMenu?.parent && !moving && addMenu.undeveloped && (
               <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
+            )}
+            {addMenu?.parent && !moving && addMenu.uninstantiated && (
+              <MenuItem id={UNINSTANTIATED}>{t(addMenu.uninstantiated.marked ? 'clearUninstantiated' : 'markUninstantiated')}</MenuItem>
             )}
             {addMenu?.parent && !moving && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
             {/* Offered only where W47 may allow it: not on a Strategy, a

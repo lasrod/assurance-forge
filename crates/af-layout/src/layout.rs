@@ -338,20 +338,36 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
 
     let mut decorators = Vec::new();
     let mut footprint = rect;
+    // Both marks sit at the bottom centre (GSN v3 Tables 1:2-1 and 1:3-2),
+    // about one point: the triangle is the diamond's upper half, so the two
+    // overlaid are the standard's combined mark, a diamond bisected by the
+    // triangle's base.
+    let mark = Point {
+        x: centre.x,
+        y: rect.bottom() + DIAMOND,
+    };
     if node.undeveloped {
-        let diamond = Point {
-            x: centre.x,
-            y: rect.bottom() + DIAMOND,
-        };
         decorators.push(Decorator::Undeveloped {
-            centre: diamond,
+            centre: mark,
             half: DIAMOND,
         });
         footprint = footprint.union(&Rect {
-            x: diamond.x - DIAMOND,
+            x: mark.x - DIAMOND,
             y: rect.bottom(),
             width: 2.0 * DIAMOND,
             height: 2.0 * DIAMOND,
+        });
+    }
+    if node.uninstantiated {
+        decorators.push(Decorator::Uninstantiated {
+            centre: mark,
+            half: DIAMOND,
+        });
+        footprint = footprint.union(&Rect {
+            x: mark.x - DIAMOND,
+            y: rect.bottom(),
+            width: 2.0 * DIAMOND,
+            height: DIAMOND,
         });
     }
     let letter = match node.kind {
@@ -418,6 +434,13 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
             .iter()
             .map(|decorator| match *decorator {
                 Decorator::Undeveloped { centre, half } => Decorator::Undeveloped {
+                    centre: Point {
+                        x: centre.x + origin.x,
+                        y: centre.y + origin.y,
+                    },
+                    half,
+                },
+                Decorator::Uninstantiated { centre, half } => Decorator::Uninstantiated {
                     centre: Point {
                         x: centre.x + origin.x,
                         y: centre.y + origin.y,
@@ -1343,7 +1366,7 @@ fn curve(a: Point, c1: Point, c2: Point, b: Point, out: &mut Vec<Point>) {
 /// The line from `top` down to `bottom`, in the row below it: straight down
 /// to the band between the rows, across inside it, and straight down again.
 fn vertical_path(top: &DiagramNode, bottom: &DiagramNode, band_top: f32) -> Vec<Point> {
-    let a = top.shape.outline_point(0.0, 1.0);
+    let a = below_mark(top, top.shape.outline_point(0.0, 1.0));
     let b = bottom.shape.outline_point(0.0, -1.0);
     let y1 = band_top.max(a.y + ARROW_RUN);
     let y2 = (band_top + V_GAP).min(b.y - ARROW_RUN);
@@ -1460,7 +1483,10 @@ fn ports(
     used: &mut HashMap<String, Used>,
 ) -> (Vec<Port>, Vec<Port>) {
     let port = |node: &DiagramNode, out: Dir, offset: f32, cost: f32| {
-        route::port(&node.shape, node.bounds, out, offset, cost)
+        below_marks(
+            node,
+            route::port(&node.shape, node.bounds, out, offset, cost),
+        )
     };
     let sides = |node: &DiagramNode, cost: f32| {
         [
@@ -1522,6 +1548,39 @@ fn ports(
             (all(from), all(to))
         }
     }
+}
+
+/// A port below `node` that a mark at its bottom centre covers moves to the
+/// mark's lower edge, so that a line leaving or entering there meets the
+/// mark and does not cross it: an uninstantiated Goal's support leaves from
+/// the triangle's base.
+fn below_marks(node: &DiagramNode, mut port: route::Port) -> route::Port {
+    if port.out == Dir::Down {
+        port.at = below_mark(node, port.at);
+    }
+    port
+}
+
+/// `at`, on the bottom of `node`'s shape, moved down to the lower edge of a
+/// mark at the bottom centre that covers it.
+fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
+    for decorator in &node.decorators {
+        let (centre, half, diamond) = match *decorator {
+            Decorator::Undeveloped { centre, half } => (centre, half, true),
+            Decorator::Uninstantiated { centre, half } => (centre, half, false),
+            Decorator::Letter { .. } => continue,
+        };
+        let across = (at.x - centre.x).abs();
+        if across <= half {
+            let lowest = if diamond {
+                centre.y + half - across
+            } else {
+                centre.y
+            };
+            at.y = at.y.max(lowest);
+        }
+    }
+    at
 }
 
 /// What `ports` counts for each node: the lines into the left and the right

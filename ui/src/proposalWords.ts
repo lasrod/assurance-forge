@@ -66,6 +66,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeMoveToLine', { node: node(a), from: node(c), to: node(d) });
     case 'setUndeveloped':
       return t('proposalChangeUndeveloped', { node: node(a) });
+    case 'setUninstantiated':
+      return t('proposalChangeUninstantiated', { node: node(a) });
     case 'repairJoin':
       return t('proposalChangeRepairJoin', { node: node(a) });
     case 'addTermContext': {

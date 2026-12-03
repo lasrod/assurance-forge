@@ -852,6 +852,19 @@ function drawNode(
       context.fillStyle = palette.ground;
       context.fill();
       context.stroke();
+    } else if (decorator.type === 'uninstantiated') {
+      // The diamond's upper half: drawn after a diamond about the same
+      // centre, the two are GSN's combined mark (Table 1:3-2).
+      const { centre, half } = decorator;
+      polyline(context, [
+        { x: centre.x, y: centre.y - half },
+        { x: centre.x + half, y: centre.y },
+        { x: centre.x - half, y: centre.y },
+      ]);
+      context.closePath();
+      context.fillStyle = palette.ground;
+      context.fill();
+      context.stroke();
     } else if (!far) {
       context.fillStyle = palette.text;
       context.font = `600 ${decorator.size}px ${families.text}`;

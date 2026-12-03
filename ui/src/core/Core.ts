@@ -420,6 +420,15 @@ export interface Core {
    */
   setUndeveloped(id: string, undeveloped: boolean, revision: number): Promise<EditResult>;
   /**
+   * Marks the node with this SACM id uninstantiated, or clears the mark
+   * (W54). `unchanged` when it was that already; refused for a node of no
+   * known kind (AF-EDIT-002), and when clearing it would leave an
+   * implementation constraint (AF-EDIT-050) or another element's abstract
+   * form (AF-EDIT-051) concrete, or marking it would make an instance of a
+   * pattern element abstract (AF-EDIT-052).
+   */
+  setUninstantiated(id: string, uninstantiated: boolean, revision: number): Promise<EditResult>;
+  /**
    * Adds the term with SACM id `term` as context of the node `node` (W44),
    * as asked at `revision`; the new context is the element answered.
    * Refused as a Context is there (AF-EDIT-001, 002, 005), for no term

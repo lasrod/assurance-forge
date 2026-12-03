@@ -313,7 +313,7 @@ E10) carries only its own code.
 | R10 | `ArtifactReference` reached only as the source of `AssertedContext` | Context | Decided | v2.2 §2.1; "Context — undecidable by design" above |
 | R11 | `ArtifactReference` reached as both, as neither, or in any other way | Neutral, code AF-VIEW-003 | Decided in #493 | [R11](#r11-an-artifactreference-that-is-not-plainly-evidence-or-context) below |
 | R12 | Any node element with `isCitation` set | Neutral, code AF-VIEW-004 | Decided | Away elements (GSN3-MOD-003) come with modules |
-| R13 | Any element with `isAbstract` set, node or relationship | Its kind by the other rules, with code AF-VIEW-005: the uninstantiated decorator is not drawn yet | Decided | Attribute table above, `uninstantiated` ↔ `isAbstract`. Patterns are a later step, and the code keeps the omission visible |
+| R13 | Any element with `isAbstract` set, node or relationship | A node: its kind by the other rules, with the uninstantiated decorator, a hollow triangle at the bottom centre; overlaid on the undeveloped diamond when R3 marks it too, the two drawn about one centre, the triangle the diamond's upper half. A relationship: its kind by the other rules, with code AF-VIEW-005, as GSN draws no mark on a line and SACM's dashed abstract line (Annex C, Figure C20) is not drawn | Decided; the node drawn on 3 December 2026 (pattern plan, G1, PT8) | Attribute table above, `uninstantiated` ↔ `isAbstract`. GSN v3 Table 1:3-2 (page 28): the decorator "can be applied to any GSN element type, and should be applied to the bottom centre of the element"; "decorators can be overlaid" with the undeveloped one, which the table draws as a diamond bisected by the triangle's base. A line leaving or entering the bottom centre starts or ends at the mark's lower edge, so it meets the mark rather than crossing it |
 | R14 | `ArgumentGroup`, and any kind of the Argumentation package that no other rule names | Not drawn, code AF-VIEW-006. A group's members are references, not contents, and are drawn by their own rules | Decided | Groups are not core GSN. A kind a later SACM or libSACM adds is kept in view by its code until a rule names it |
 | R15 | `ArgumentPackageInterface`, `ArgumentPackageBinding`, and the elements they contain at any depth; and the argument elements inside an `AssuranceCasePackageInterface` or `AssuranceCasePackageBinding` | Not drawn, code AF-VIEW-006 for each | Decided | Modules and contracts are a later step. An interface's elements stand for elements of another package, so drawing them now would draw those twice |
 | R16 | A `Claim` tagged `assuranceForge.gsn.placeholder` = `subGoal` that says nothing more: no other child, no name content, no description, declared `asserted` or not at all, not cited, not abstract, no `metaClaim`; whose one referrer is an `AssertedInference`, asserted and not a counter, cited or abstract, holding it as its only source, with a target, and with a drawn `ArgumentReasoning` as its `reasoning` | Not drawn, code AF-VIEW-014. The inference draws its target's line to the Strategy (E1) and nothing below it. A placeholder that says anything more is drawn as R2 says | Decided on 25 November 2026 | W2: the place a Strategy holds for its first Goal. Drawing anything that says more keeps every statement of the file in view |
@@ -623,7 +623,7 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-002 | A Claim's declaration (`defeated`, `asCited`) leaves its GSN type unknown |
 | AF-VIEW-003 | An `ArtifactReference` is neither plainly evidence nor plainly context |
 | AF-VIEW-004 | A citation (an Away element or a cited relationship), drawn neutral until modules |
-| AF-VIEW-005 | The uninstantiated decorator is not drawn yet |
+| AF-VIEW-005 | An abstract (uninstantiated) relationship, whose line the diagram does not mark (R13). Retired for nodes on 3 December 2026: a node's mark is drawn |
 | AF-VIEW-006 | An element kind this step does not draw |
 | AF-VIEW-007 | Retired on 21 November 2026, and no longer sent. It said a counter relationship was drawn neutral; a counter relationship is drawn as a challenge (E5) |
 | AF-VIEW-008 | A relationship's declaration is not drawn |
@@ -843,6 +843,18 @@ writing it would invent a mapping. A Strategy offers no mark, and one in a
 file is not read from anything. The gap is row 15 of
 [`sacm-gsn-metamodel-gaps.md`](sacm-gsn-metamodel-gaps.md), with row 3
 (defeat on a Strategy), whose remedy would carry it too.
+
+### The uninstantiated mark
+
+How the editor marks a node uninstantiated and clears the mark: the inverse
+of R13. `af-gsn` (`commands::set_uninstantiated`) applies it as one
+`sacm::edit::batch`, one undo step, from the node's menu. Decided on
+3 December 2026 by the [pattern plan](../roadmap/pattern-multiplicity.md)
+(PT9), built as its goal G1.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W54 | The uninstantiated mark of a node | `SetFlag(isAbstract)` on the element the node draws: `true` to mark it, `false` to clear the mark. Any node of a known kind: a Goal, a Strategy, a Solution, a Context, an Assumption or a Justification, undeveloped or not; a node drawn neutral is not (AF-EDIT-002). Nothing else changes: the declaration, and with it the undeveloped mark (W26), is the user's to set apart. Refused when clearing it would leave the element concrete while it has an `ImplementationConstraint` (AF-EDIT-050) or another element names it as its `abstractForm` (AF-EDIT-051); and when marking an element that names an `abstractForm` of its own (AF-EDIT-052) | Decided (3 December 2026, pattern plan PT9) | The attribute table: `uninstantiated` ↔ `isAbstract` (SACM 2.3 §8.2: "to indicate whether an element is part of a pattern or template"). GSN v3 Table 1:3-2: "any GSN element type". §8.6: implementation constraints are specified only on an abstract element; §8.2: `abstractForm` is given to a concrete element, and names an abstract one. libSACM's validation reports each as SACM-ABS-001, so the editor refuses rather than write a file it would report. A ball of multiplicity (PT6, PT9) refuses the clearing too when it is built (G3) |
 
 ### Repairing a join
 
@@ -1082,6 +1094,9 @@ was refused. Nothing changes.
 | AF-EDIT-047 | The term is already a context of the node (W44) |
 | AF-EDIT-048 | A Strategy, a counter goal or counter evidence is not given another parent (W47) |
 | AF-EDIT-049 | The node is under no node: it is moved, not connected (W47) |
+| AF-EDIT-050 | The element has an implementation constraint, which only an abstract element has (SACM 2.3 §8.6): its uninstantiated mark is not cleared (W54) |
+| AF-EDIT-051 | Another element names the element as its abstract form, which is abstract (§8.2): its uninstantiated mark is not cleared (W54) |
+| AF-EDIT-052 | The element names an abstract form: it is an instance of a pattern element, concrete (§8.2), and is not marked uninstantiated (W54) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

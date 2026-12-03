@@ -99,6 +99,11 @@ pub enum Command {
     },
     /// Mark the Goal `element` undeveloped, or clear the mark.
     SetUndeveloped { element: String, undeveloped: bool },
+    /// Mark the node `element` uninstantiated, or clear the mark (W54).
+    SetUninstantiated {
+        element: String,
+        uninstantiated: bool,
+    },
     /// Join the node `element` by context in place of the support line that
     /// `relationship` draws.
     RepairJoin {
@@ -268,6 +273,7 @@ impl Command {
             Command::SetText { element, .. }
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
+            | Command::SetUninstantiated { element, .. }
             | Command::FoldStrategy { element }
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
@@ -551,6 +557,10 @@ impl Session {
                 element,
                 undeveloped,
             } => gsn(self.set_undeveloped(&view, element, *undeveloped))?,
+            Command::SetUninstantiated {
+                element,
+                uninstantiated,
+            } => gsn(self.set_uninstantiated(&view, element, *uninstantiated))?,
             Command::RepairJoin {
                 element,
                 relationship,
@@ -1085,6 +1095,31 @@ impl Session {
         let command = Command::SetUndeveloped {
             element: element.to_owned(),
             undeveloped,
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Marks the node `element` uninstantiated, or clears the mark (W54).
+    /// `None` when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_uninstantiated`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_uninstantiated(
+        &mut self,
+        view: &View,
+        element: &str,
+        uninstantiated: bool,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_uninstantiated(&mut self.document, view, element, uninstantiated)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetUninstantiated {
+            element: element.to_owned(),
+            uninstantiated,
         };
         Ok(Some(self.made(before, command, &mutation)))
     }

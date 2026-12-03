@@ -965,6 +965,107 @@ fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
 }
 
 #[test]
+fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
+    use af_api::contract::{Decorator, EditResult};
+    let mut core = core("en");
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", true, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    let triangles = |core: &mut Core, id: &str| {
+        core.diagram()
+            .and_then(|at| at.diagram.nodes.into_iter().find(|node| node.id == id))
+            .map(|node| {
+                node.decorators
+                    .iter()
+                    .filter(|decorator| matches!(decorator, Decorator::Uninstantiated { .. }))
+                    .count()
+            })
+    };
+    // Any GSN element; cl_sub_2 is undeveloped, so the marks are overlaid.
+    for id in ["cl_top", "ar_1", "ev_1", "ctx_1", "cl_sub_2"] {
+        let details = core.element(id).unwrap_or_else(|| panic!("{id}"));
+        assert!(!details.uninstantiated, "{id}");
+        assert_eq!(details.uninstantiated_refusal, None, "{id}");
+        assert_eq!(triangles(&mut core, id), Some(0), "{id}");
+    }
+    // Asked at another revision, it is refused.
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", true, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    let EditResult::Applied {
+        revision,
+        created,
+        deleted,
+        ..
+    } = core.set_uninstantiated("cl_top", true, 1)
+    else {
+        panic!("not marked");
+    };
+    assert_eq!(revision, 2);
+    assert!(created.is_empty() && deleted.is_empty());
+    assert!(
+        core.element("cl_top")
+            .is_some_and(|details| details.uninstantiated)
+    );
+    assert_eq!(triangles(&mut core, "cl_top"), Some(1));
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", true, 2),
+        EditResult::Unchanged
+    ));
+    assert!(matches!(
+        core.set_uninstantiated("cl_sub_2", true, 2),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    let diagram = core.diagram().map(|at| at.diagram);
+    let sub = diagram
+        .as_ref()
+        .and_then(|diagram| diagram.nodes.iter().find(|node| node.id == "cl_sub_2"));
+    let centres: Vec<_> = sub
+        .map(|node| {
+            node.decorators
+                .iter()
+                .filter_map(|decorator| match decorator {
+                    Decorator::Undeveloped { centre, .. }
+                    | Decorator::Uninstantiated { centre, .. } => Some((centre.x, centre.y)),
+                    Decorator::Letter { .. } => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(centres.len(), 2, "the diamond and the triangle");
+    assert_eq!(centres[0], centres[1], "about one centre");
+    // The view no longer codes a node's mark.
+    let codes = core
+        .element("cl_top")
+        .map(|details| details.codes)
+        .unwrap_or_default();
+    assert!(codes.is_empty(), "{codes:?}");
+    // Undo takes each back, one step each.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(triangles(&mut core, "cl_sub_2"), Some(0));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(triangles(&mut core, "cl_top"), Some(0));
+    assert!(
+        core.element("cl_top")
+            .is_some_and(|details| !details.uninstantiated)
+    );
+    assert!(matches!(core.redo(), EditResult::Applied { .. }));
+    assert_eq!(triangles(&mut core, "cl_top"), Some(1));
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", false, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(triangles(&mut core, "cl_top"), Some(0));
+    assert!(matches!(
+        core.set_uninstantiated("nothing", true, core.revision()),
+        EditResult::Refused { ref code } if code == "AF-EDIT-011"
+    ));
+}
+
+#[test]
 fn the_undeveloped_mark_is_set_where_it_can_be_and_a_wrong_join_is_repaired() {
     use af_api::contract::EditResult;
     let mut core = core("en");

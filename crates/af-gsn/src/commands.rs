@@ -16,6 +16,7 @@
 //! [`line_removal`] and [`remove_line`] for one line (W37).
 //! [`connect_targets`] and [`connect_node`] give a node another parent
 //! (W47 to W50). [`new_case`] makes the document of a new case (W51).
+//! [`set_uninstantiated`] sets or clears a node's uninstantiated mark (W54).
 
 use std::fmt;
 
@@ -46,6 +47,7 @@ mod renumber;
 mod repair;
 mod repairs;
 mod term_context;
+mod uninstantiated;
 pub use acp::{
     ACP_KINDS, ACP_PREFIX, AcpChoices, AcpGoal, AcpKind, acp_choices, acp_node_refusal, add_acp,
     link_acp,
@@ -64,6 +66,7 @@ pub use renumber::{Renumbered, renumber, renumbering};
 pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
 pub use repairs::{Repair, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
+pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
 /// what an ACP goes on (W33), and what a line's removal takes (W37).
@@ -199,6 +202,17 @@ pub enum Refusal {
     /// AF-EDIT-049: the node is under no node: it is moved, not connected
     /// (W47).
     UnderNone,
+    /// AF-EDIT-050: the element has an implementation constraint, which
+    /// only an abstract element has (SACM 2.3 §8.6), so its uninstantiated
+    /// mark is not cleared (W54).
+    ConstraintNeedsMark,
+    /// AF-EDIT-051: another element names it as its abstract form, which
+    /// is abstract (§8.2), so its uninstantiated mark is not cleared (W54).
+    PatternOfInstance,
+    /// AF-EDIT-052: the element names an abstract form: it is an instance of
+    /// a pattern element, which is concrete (§8.2), so it is not marked
+    /// uninstantiated (W54).
+    InstanceOfPattern,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -252,6 +266,9 @@ impl Refusal {
             Refusal::AlreadyTermContext => "AF-EDIT-047",
             Refusal::NotConnectable => "AF-EDIT-048",
             Refusal::UnderNone => "AF-EDIT-049",
+            Refusal::ConstraintNeedsMark => "AF-EDIT-050",
+            Refusal::PatternOfInstance => "AF-EDIT-051",
+            Refusal::InstanceOfPattern => "AF-EDIT-052",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

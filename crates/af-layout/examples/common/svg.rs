@@ -221,6 +221,18 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                         centre.y
                     );
                 }
+                Decorator::Uninstantiated { centre, half } => {
+                    let _ = writeln!(
+                        svg,
+                        r##"<polygon points="{},{} {},{} {},{}" fill="#fff" stroke="#333"/>"##,
+                        centre.x,
+                        centre.y - half,
+                        centre.x + half,
+                        centre.y,
+                        centre.x - half,
+                        centre.y
+                    );
+                }
                 Decorator::Letter {
                     text,
                     x,

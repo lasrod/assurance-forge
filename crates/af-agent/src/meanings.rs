@@ -418,7 +418,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-005",
-        "The element is abstract (uninstantiated), which the diagram does not mark yet.",
+        "The relationship is abstract (uninstantiated), which the diagram does not mark on its line; an abstract node is drawn with the uninstantiated mark and sends no code.",
     ),
     (
         "AF-VIEW-006",

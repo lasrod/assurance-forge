@@ -232,5 +232,13 @@
     "field": "Version",
     "newPackageName": "Artifacts",
     "text": "abc1234"
+  },
+  {
+    "command": "setUninstantiated",
+    "created": [
+      "new26"
+    ],
+    "element": "G2",
+    "uninstantiated": true
   }
 ]

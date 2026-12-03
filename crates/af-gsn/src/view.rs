@@ -31,7 +31,9 @@ pub enum Code {
     ArtifactReferenceNotPlaced,
     /// AF-VIEW-004: a citation, drawn neutral until modules (R12, E9).
     Citation,
-    /// AF-VIEW-005: the uninstantiated decorator is not drawn yet (R13).
+    /// AF-VIEW-005: an abstract (uninstantiated) relationship, which the
+    /// diagram does not mark (R13). A node's mark is drawn: a node sends no
+    /// code for it.
     UninstantiatedNotDrawn,
     /// AF-VIEW-006: an element kind this step does not draw (R14, R15).
     KindNotDrawn,
@@ -160,6 +162,8 @@ pub struct Node {
     pub kind: NodeKind,
     /// The undeveloped decorator (R3).
     pub undeveloped: bool,
+    /// The uninstantiated decorator: the element is abstract (R13).
+    pub uninstantiated: bool,
     /// The GSN identifier (T1).
     pub identifier: String,
     /// The name drawn (T2): a term context's term's while it has none of
@@ -900,10 +904,7 @@ fn node(
         }
     };
 
-    // R13, E11.
-    if element.is_abstract() {
-        builder.finding(Code::UninstantiatedNotDrawn, id, None);
-    }
+    // R13 is drawn, as the node's `uninstantiated`; E11.
     if !element.meta_claims().is_empty() {
         builder.finding(Code::MetaClaimNotDrawn, id, None);
     }
@@ -948,6 +949,7 @@ fn node(
         elsewhere: None,
         kind,
         undeveloped,
+        uninstantiated: element.is_abstract(),
         identifier: tagged_value(element, GSN_IDENTIFIER_KEY)
             .filter(|identifier| !identifier.is_empty())
             .unwrap_or(id)

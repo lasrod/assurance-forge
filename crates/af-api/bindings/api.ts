@@ -142,6 +142,19 @@ id: string, kind: NodeKind, undeveloped: boolean,
  */
 undevelopedRefusal: string | null, 
 /**
+ * The uninstantiated decorator: the element is abstract (R13).
+ */
+uninstantiated: boolean, 
+/**
+ * Why the uninstantiated mark cannot be changed to what it is not
+ * (`AF-EDIT-002`: a neutral node; `AF-EDIT-050`, `AF-EDIT-051`:
+ * clearing it would leave an implementation constraint, or the
+ * abstract form of another element, on a concrete element;
+ * `AF-EDIT-052`: the element is an instance of a pattern element), or
+ * null when it can (W54).
+ */
+uninstantiatedRefusal: string | null, 
+/**
  * A `SupportedBy` line leaves the node: with `undeveloped`, the mark
  * is out of date.
  */
@@ -402,7 +415,7 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
-export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, };
+export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, };
 
 export type DiagramNode = { 
 /**
