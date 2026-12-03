@@ -38,7 +38,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2, 3 or 4 copy.
+    /// The review, in a version 2 to 5 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
 }
@@ -148,7 +148,7 @@ fn review_twice(review: Raw) -> Option<serde_json::Value> {
                 proposals
                     .into_iter()
                     .map(|proposal| match proposal {
-                        Raw::Object(fields) => {
+                        Raw::Object(fields) if decided_twice(&fields) => {
                             let mut seen = false;
                             Raw::Object(
                                 fields
@@ -175,6 +175,18 @@ fn review_twice(review: Raw) -> Option<serde_json::Value> {
         }
     }
     Some(serde_json::Value::Object(out))
+}
+
+/// Whether a proposal's fields are a decided one's as written before
+/// version 5: accepted or rejected, with `by` twice. Any other proposal
+/// keeps its fields, and a key twice in it is not read.
+fn decided_twice(fields: &[(String, Raw)]) -> bool {
+    let decided = fields.iter().any(|(key, value)| {
+        key == "status"
+            && matches!(value, Raw::Value(serde_json::Value::String(status))
+                if status == "accepted" || status == "rejected")
+    });
+    decided && fields.iter().filter(|(key, _)| key == "by").count() == 2
 }
 
 /// JSON read with every key of an object kept, a key given twice too.

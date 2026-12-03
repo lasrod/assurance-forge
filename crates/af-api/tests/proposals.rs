@@ -532,7 +532,14 @@ fn pp11_a_copy_with_proposals_decided_reads_back_with_who_made_and_who_decided_e
     // Any other key twice is not guessed at; nor is version 3 holding a
     // decided proposal without the key twice.
     let twice = copy.replacen("\"name\":", "\"name\":\"other\",\"name\":", 1);
-    for unread in [twice, copy.replace("\"version\":5", "\"version\":3")] {
+    // An open proposal with `by` twice is no copy an earlier build wrote.
+    let open_twice = before.replacen("\"status\":\"rejected\"", "\"status\":\"open\"", 1);
+    assert_ne!(open_twice, before, "setup: P2 open");
+    for unread in [
+        twice,
+        copy.replace("\"version\":5", "\"version\":3"),
+        open_twice,
+    ] {
         let again = opened(&sample());
         assert!(matches!(
             again.read_recovery(unread.as_bytes()),
