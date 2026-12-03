@@ -1,12 +1,14 @@
 # Modules: away elements first
 
-**Authority: plan, proposed.** This page says how Assurance Forge could
-carry GSN's Modular Extension in a SACM 2.3 file, away elements first: what
+**Authority: plan, decided.** This page says how Assurance Forge
+carries GSN's Modular Extension in a SACM 2.3 file, away elements first: what
 the diagram draws, what the editor writes, and what another tool reads. Each
-decision below gives the options, a recommended answer and the reasons. None
-is decided: the user decides, and until then nothing here is built and no
-row of the [mapping record](../standards/sacm-gsn-mapping.md) changes. The
-mapping record gets each row with the goal that builds it, and what this page
+decision below gives the options, the recommended answer and the reasons;
+the user decided all of them as recommended on 3 December 2026 ("go with
+the recommendations for the modular plan"), MX16's change to the attribute
+table included. Nothing is built yet. The
+[mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
+goal that builds it, and what this page
 decides is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -198,9 +200,9 @@ contract module, a later plan (MX1).
 
 ## Decisions
 
-Proposed. Each row's recommendation stands until the user decides it.
+Decided by the user on 3 December 2026, each as its row recommends.
 
-| | Question | Options | Recommended | Why |
+| | Question | Options | Recommended, and decided | Why |
 |---|---|---|---|---|
 | MX1 | **What the first steps cover** | (a) away goals, assumptions and justifications, then away solutions and contexts, with what is needed to have a second module; (b) the same and the public decorator, module and contract references, and to-be-supported-by-contract; (c) all of §1:4, contract modules and the architecture view included | (a) as M1 to M6, then (b)'s rest as M7 to M9; (c)'s contract modules and architecture view in plans of their own | Away elements are what the C++ application had and other tools write. Contract modules need bindings drawn as diagrams of their own, and the architecture view a view of modules; each is a step of its size |
 | MX2 | **The carrier** | A to D above | A: in the citing module, a `Claim` (away goal, assumption, justification) or an `ArtifactReference` (away solution, context, MX7) with `isCitation` and `citedElement` | Above |
@@ -240,9 +242,9 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 | A GSN check, M7 | An away element citing an element that no interface of its package publishes, when that package has one (§2:9.6.7), warning |
 | A GSN check, M9 | A goal to be supported by contract that is supported in its module (§1:4.3.2), error |
 
-## What another tool reads
+## What another tool reads, as decided
 
-"G1 is supported by G7 of module B", written as MX2 to MX4 recommend:
+"G1 is supported by G7 of module B", written as MX2 to MX4 decide:
 
 | | Reads |
 |---|---|
@@ -266,7 +268,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 
 ## The goals
 
-Proposed:
+As decided:
 
 - [ ] **M1.** Away goals, assumptions and justifications read and drawn
       (MX2 to MX5, MX7 to MX11, MX14), with a fixture
