@@ -791,8 +791,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // What waits on the user in the review: open findings and undecided proposals.
   const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
   // The notice's View: what it names, chosen and shown in the Review tab. It
-  // is not opened on the diagram: while a proposal is open nothing can be
-  // filed (PP8), and an agent still reviewing would be refused.
+  // is not opened on the diagram: while a proposal is open the user files
+  // nothing (PP8), though an agent goes on filing against the case (AU5).
   const shownNews = waitingNews(agentNews, review);
   // What the Review tab says in words: checks by their published names,
   // guidelines with their titles, a node's statement as it is now.
@@ -813,7 +813,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     client: (client: string) => clientName(client, t),
     node: (id: string) => {
       const row = outline.find((candidate) => candidate.id === id);
-      return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
+      if (row) return elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language);
+      // An agent files against the case (AU5): while a proposal that
+      // removes the node is shown, it is named as it was filed against.
+      return review?.findings.find((finding) => finding.node.id === id)?.filedAgainst.identifier ?? id;
     },
   };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
@@ -2150,7 +2153,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
                         onPacket: development ? openPacket : null,
-                        // Not while a proposal is open: an agent reads the case and files nothing then (DL8, DL11).
+                        // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).
                         onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
                       }}
                       language={language}

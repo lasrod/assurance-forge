@@ -95,14 +95,15 @@ fn argument_value(value: &contract::ArgumentValue) -> String {
 impl Core {
     /// The `state` of the open case for `answerer` (MF13): it changes when
     /// the case changes or another is opened, not with the review. It is
-    /// the case's revision, which an answer reads with the case in view
-    /// (DL11): the user's edits in an open proposal do not move it, so an
+    /// the case's own state, the revision of the command that made its
+    /// document (`Session::state`), read with the case in view (DL11):
+    /// opening, editing or closing a proposal does not move it, so an
     /// agent's packets and state stay good while the user looks (AU5).
     fn agent_state(&self, answerer: &str) -> String {
         let revision = self
             .open
             .as_ref()
-            .map_or(self.revision, |open| open.session.revision());
+            .map_or(self.revision, |open| open.session.state());
         format!("{answerer}.{revision}")
     }
 

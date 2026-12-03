@@ -1026,6 +1026,7 @@ fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
     };
     assert_eq!(filed.finding.as_deref(), Some("F1"));
     let packet = packet_ref(&mut core, "G1");
+    let g2 = packet_ref(&mut core, "G2");
     assert!(matches!(
         answer(
             &mut core,
@@ -1091,6 +1092,22 @@ fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
     let p2 = &review.proposals[1];
     assert_eq!(p2.changes.len(), 1, "{:?}", p2.changes);
     assert_eq!(p2.client.as_deref(), Some("Claude Code"));
+    // A packet read during the preview still files once it is closed: the
+    // case did not change, so neither did its state.
+    let Answer::Filed(after) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet: g2,
+            pass: Some(pass),
+            guidelines: ids[..1].to_vec(),
+            problem: "Read while the user looked.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("not filed after the close");
+    };
+    assert_eq!(after.finding.as_deref(), Some("F2"));
 }
 
 #[test]

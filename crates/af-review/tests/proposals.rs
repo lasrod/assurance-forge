@@ -213,6 +213,59 @@ fn pp8_while_a_proposal_is_open_nothing_else_in_the_review_changes() {
 }
 
 #[test]
+fn au5_an_agent_files_against_the_case_while_a_proposal_is_open() {
+    let (case, mut review) = reviewed();
+    let id = review
+        .start(case.document(), None, None, 2.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let doc = case.document();
+    let held = view(doc, "en");
+    let at = Case {
+        document: doc,
+        view: &held,
+        catalogue: catalogue(),
+    };
+    // The user's own filing waits (PP8).
+    assert_eq!(code(file(&mut review, doc)), PROPOSING);
+    assert_eq!(
+        code(review.mark_nothing_found(at, "G1", Some("wording"), None, 3.0)),
+        PROPOSING
+    );
+    // An agent's is taken, against the case it reads (AU5).
+    let filed = review
+        .file_by(at, "G2", content(), None, Some("Claude Code"), 3.0)
+        .map(|finding| finding.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(filed, "F2");
+    if let Err(refusal) =
+        review.mark_nothing_found_by(at, "G1", Some("wording"), None, Some("Claude Code"), 3.0)
+    {
+        panic!("{refusal:?}");
+    }
+    let mut draft = Session::unbounded(doc.clone(), case.revision());
+    set_statement(&mut draft, "G2", "Proposed while the user looks.");
+    let proposed = review
+        .propose(doc, &draft, None, None, Some("Claude Code"), 3.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // The open proposal is not touched, and the agent's is of the case.
+    assert_eq!(review.open_proposal(), Some(id.as_str()));
+    assert!(
+        review
+            .proposal(&id)
+            .is_some_and(|proposal| proposal.steps.is_empty())
+    );
+    let made = review
+        .proposal(&proposed)
+        .unwrap_or_else(|| panic!("no {proposed}"));
+    assert_eq!(review.proposal_state(made, doc), ProposalState::Current);
+    // Closed unchanged, the one started is dropped and the agent's stays.
+    assert_eq!(review.close(doc, doc, 4.0), Ok(false));
+    assert!(review.proposal(&proposed).is_some());
+}
+
+#[test]
 fn pp3_a_proposal_opens_as_its_commands_made_again_on_the_case() {
     let (mut case, mut review) = reviewed();
     let id = propose(&mut review, &case, "Detected within 50 ms.");
