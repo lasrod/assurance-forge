@@ -356,6 +356,24 @@ fn no_two_nodes_overlap() {
     }
 }
 
+/// Whether `point` is on the node's outline, or, for a line leaving or
+/// entering the bottom centre where a mark is, on the mark's lower edge: the
+/// diamond's lower edges, or the triangle's base.
+fn on_outline_or_mark(node: &DiagramNode, point: Point) -> bool {
+    let below = |(centre, half): (Point, f32), diamond: bool| {
+        let across = (point.x - centre.x).abs();
+        let lowest = if diamond {
+            centre.y + half - across
+        } else {
+            centre.y
+        };
+        across <= half && (point.y - lowest).abs() < 0.05
+    };
+    node.shape.outline_distance(point) < 0.05
+        || mark(node, true).is_some_and(|m| below(m, true))
+        || mark(node, false).is_some_and(|m| below(m, false))
+}
+
 #[test]
 fn edges_start_and_end_on_their_nodes_outlines() {
     for name in SAMPLES {
@@ -364,22 +382,8 @@ fn edges_start_and_end_on_their_nodes_outlines() {
             let from = node(&diagram, &edge.from);
             let start = edge.points[0];
             let tip = edge.head[0];
-            // A line leaving the bottom centre, where a mark is, starts at
-            // the mark's lower edge: the diamond's lower vertex, or the
-            // triangle's base.
-            let below = |(centre, half): (Point, f32), diamond: bool| {
-                let across = (start.x - centre.x).abs();
-                let lowest = if diamond {
-                    centre.y + half - across
-                } else {
-                    centre.y
-                };
-                across <= half && (start.y - lowest).abs() < 0.05
-            };
-            let at_mark = mark(from, true).is_some_and(|m| below(m, true))
-                || mark(from, false).is_some_and(|m| below(m, false));
             assert!(
-                from.shape.outline_distance(start) < 0.05 || at_mark,
+                on_outline_or_mark(from, start),
                 "{name}: {} starts off {}",
                 edge.relationship,
                 from.id
@@ -397,7 +401,7 @@ fn edges_start_and_end_on_their_nodes_outlines() {
             }
             let to = node(&diagram, &edge.to);
             assert!(
-                to.shape.outline_distance(tip) < 0.05,
+                on_outline_or_mark(to, tip),
                 "{name}: {} ends off {}",
                 edge.relationship,
                 to.id

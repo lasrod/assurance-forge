@@ -348,6 +348,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REG-004",
         "The Goal has no evidence and no argument under it, and is not marked undeveloped.",
     ),
+    // The uninstantiated mark refused (W54), as propose's refusal names it.
+    (
+        "AF-EDIT-050",
+        "The element has an implementation constraint, which only an abstract (uninstantiated) element may have, so its uninstantiated mark is not cleared.",
+    ),
+    (
+        "AF-EDIT-051",
+        "Another element names this one as its abstract form, which must stay abstract, so its uninstantiated mark is not cleared.",
+    ),
+    (
+        "AF-EDIT-052",
+        "The element names an abstract form: it is an instance of a pattern element, which is concrete, so it is not marked uninstantiated.",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (

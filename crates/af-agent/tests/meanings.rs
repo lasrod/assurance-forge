@@ -95,6 +95,11 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         .collect();
     assert!(without.is_empty(), "no meaning: {without:?}");
     assert!(meaning("AF-SAVE-005").is_some(), "af-mcp's save");
+    // The EDIT family is the interface's, but propose names the refusals
+    // of the uninstantiated mark (W54) an agent's command can meet.
+    for code in ["AF-EDIT-050", "AF-EDIT-051", "AF-EDIT-052"] {
+        assert!(meaning(code).is_some(), "{code}");
+    }
     // Each is said once, as a sentence.
     for (index, (code, said)) in af_agent::meanings::MEANINGS.iter().enumerate() {
         assert!(
