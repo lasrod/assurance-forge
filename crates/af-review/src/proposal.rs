@@ -57,7 +57,9 @@ pub const PROPOSAL_CONFLICT: &str = "AF-REVIEW-030";
 /// number of elements or changes nothing.
 pub const PROPOSAL_REACHES: &str = "AF-REVIEW-031";
 
-/// Whether a proposal is open, accepted or rejected (PP1).
+/// Whether a proposal is open, accepted or rejected (PP1). Flattened into
+/// the proposal, whose own `by` is who made it: who decided is written as
+/// `decidedBy`, so a recovery copy does not hold the key twice.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ProposalStatus {
@@ -66,12 +68,14 @@ pub enum ProposalStatus {
     /// which a proposal read from a report does not know (RR4).
     Accepted {
         at: f64,
+        #[serde(rename = "decidedBy")]
         by: Option<String>,
         revision: Option<u32>,
     },
     /// Rejected at `at`, by `by`, with an optional note of why.
     Rejected {
         at: f64,
+        #[serde(rename = "decidedBy")]
         by: Option<String>,
         note: Option<String>,
     },
