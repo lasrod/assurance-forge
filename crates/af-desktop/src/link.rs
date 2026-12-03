@@ -44,7 +44,7 @@ pub struct AgentLink {
     /// Each client's title, by its name, as it last gave one: what the
     /// page shows it as. Grants are kept by the name.
     titles: std::collections::BTreeMap<String, String>,
-    /// The user's latest review request and the node selected, as the page
+    /// The user's active review request and the node selected, as the page
     /// told them (DL16): what `review_request` answers.
     held: InApplication,
 }
@@ -248,7 +248,7 @@ impl Desktop {
         self.agents.events.push(AgentEvent::Changed);
     }
 
-    /// The user's latest review request and the node selected now, as the
+    /// The user's active review request and the node selected now, as the
     /// page holds them (DL16): what an agent's `review_request` is
     /// answered from. Each replaces what was told before.
     pub fn tell_agents(

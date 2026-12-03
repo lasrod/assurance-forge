@@ -377,6 +377,36 @@ impl WasmCore {
         json(&self.core.remove_mark(node, pass.as_deref()))
     }
 
+    /// Asks the user's own agent to review `nodes` (DL16): a review
+    /// request of `scope`, `element`, `branch` or `case`. `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = askReview)]
+    pub fn ask_review(
+        &mut self,
+        scope: &str,
+        nodes: Vec<String>,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let scope = serde_json::from_value(serde_json::Value::String(scope.to_owned()))
+            .map_err(|error| JsError::new(&error.to_string()))?;
+        json(&self.core.ask_review(scope, nodes, by.as_deref(), at))
+    }
+
+    /// Withdraws the active review request `id` (DL16). `ReviewResult` as
+    /// JSON.
+    #[wasm_bindgen(js_name = withdrawReviewRequest)]
+    pub fn withdraw_review_request(&mut self, id: &str, at: f64) -> Result<String, JsError> {
+        json(&self.core.withdraw_review_request(id, at))
+    }
+
+    /// Dismisses the active review request `id`, every node checked
+    /// (DL16). `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = dismissReviewRequest)]
+    pub fn dismiss_review_request(&mut self, id: &str, at: f64) -> Result<String, JsError> {
+        json(&self.core.dismiss_review_request(id, at))
+    }
+
     /// Starts a proposal and shows it (PP3). `EditResult` as JSON.
     #[wasm_bindgen(js_name = startProposal)]
     pub fn start_proposal(

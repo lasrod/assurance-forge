@@ -1508,7 +1508,7 @@ fn set_agents(
     Ok(agents)
 }
 
-/// The user's latest review request and the node selected now (DL16), as
+/// The user's active review request and the node selected now (DL16), as
 /// the page holds them: what an agent's `review_request` reads.
 #[tauri::command]
 fn tell_agents(
@@ -1639,6 +1639,37 @@ fn remove_mark(
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
     Ok(lock(&state)?.core.remove_mark(&node, pass.as_deref()))
+}
+
+#[tauri::command]
+fn ask_review(
+    scope: af_api::contract::ReviewScope,
+    nodes: Vec<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .ask_review(scope, nodes, by.as_deref(), at))
+}
+
+#[tauri::command]
+fn withdraw_review_request(
+    id: String,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.withdraw_review_request(&id, at))
+}
+
+#[tauri::command]
+fn dismiss_review_request(
+    id: String,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.dismiss_review_request(&id, at))
 }
 
 #[tauri::command]
@@ -1996,6 +2027,9 @@ pub fn run(args: Args) -> i32 {
             packet,
             mark_nothing_found,
             remove_mark,
+            ask_review,
+            withdraw_review_request,
+            dismiss_review_request,
             start_proposal,
             open_proposal,
             close_proposal,

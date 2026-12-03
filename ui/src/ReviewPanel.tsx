@@ -203,6 +203,7 @@ export function ReviewPanel({
   onSeen,
   reveal = null,
   onRevealed,
+  request = null,
 }: {
   review: Review | null;
   language: Language;
@@ -224,6 +225,8 @@ export function ReviewPanel({
   /** A finding or a proposal to choose and show, asked for by another panel. */
   reveal?: ReviewReveal | null;
   onRevealed?: () => void;
+  /** The user's active review request, shown above the list (DL16). */
+  request?: ReactNode;
 }) {
   const findings = review?.findings ?? [];
   const proposals = review?.proposals ?? [];
@@ -583,6 +586,7 @@ export function ReviewPanel({
           )}
         </div>
       </div>
+      {request}
       {open && (
         <p className="af-review-paused" role="status" data-testid="review-paused">
           {t('reviewPaused', { id: open })}

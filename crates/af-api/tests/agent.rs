@@ -1208,9 +1208,9 @@ fn a_review_request_names_its_nodes_with_their_kinds_and_profiles() {
 }
 
 #[test]
-fn a_review_request_named_is_answered_only_while_it_is_the_latest() {
-    // The user asked for R1, then asked again: R2. A sentence naming R1
-    // pasted after that must not have the agent review R2's nodes (DL17).
+fn a_review_request_named_is_answered_only_while_it_is_active() {
+    // The user asked for R1, then asked again: R2. An agent told R1 after
+    // that must not review R2's nodes (DL17).
     let mut core = opened();
     let held = |id: Option<&str>| af_agent::InApplication {
         asked: id.map(|id| af_agent::AskedReview {
@@ -1232,13 +1232,13 @@ fn a_review_request_named_is_answered_only_while_it_is_the_latest() {
         (replaced.code.as_str(), replaced.arguments.as_slice()),
         ("AF-MCP-018", ["R1".to_owned(), "R2".to_owned()].as_slice())
     );
-    // Dropped with the case opened or closed since: none is the latest.
+    // Withdrawn, or dropped with the case opened or closed since: none is active.
     let dropped = refusal(&mut core, Request::ReviewRequest(held(None), named("R1")));
     assert_eq!(
         (dropped.code.as_str(), dropped.arguments.as_slice()),
         ("AF-MCP-018", ["R1".to_owned()].as_slice())
     );
-    // The latest named, or none named, is answered.
+    // The active one named, or none named, is answered.
     for which in [named("R2"), af_agent::WhichRequest::default()] {
         let Answer::ReviewRequested(read) =
             answer(&mut core, Request::ReviewRequest(held(Some("R2")), which))

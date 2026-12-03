@@ -123,6 +123,7 @@ const palette: Palette = {
   warning: '#fa0',
   onWarning: '#000',
   proposed: '#08f',
+  requested: '#05c',
 };
 const families: Families = { text: 'sans', identifier: 'mono' };
 
@@ -313,6 +314,45 @@ describe('a proposal open', () => {
     expect(changed.outlines).toHaveLength(1);
     expect(changed.outlines[0]?.style).toBe('#08f');
     expect(changed.outlines[0]?.dash.length).toBe(2);
+  });
+});
+
+describe('a review request', () => {
+  const at = { scale: 1, offsetX: 0, offsetY: 0 };
+  const size = { width: 800, height: 600, dpr: 1 };
+  const requested = { nodes: new Set(['G1']), checked: new Set<string>() };
+
+  it('outlines a node to check in dots, and a checked one whole with a tick', () => {
+    const toCheck = recorder();
+    draw(toCheck.context, diagram, at, palette, families, size, { selected: null, hovered: null, requested });
+    expect(toCheck.strokes.filter((style) => style === '#05c')).toHaveLength(1);
+    // Dots: a dash far shorter than its gap.
+    const dotted = toCheck.dashes.find((pattern) => pattern.length === 2);
+    expect(dotted && dotted[0]! < dotted[1]!).toBe(true);
+    expect(toCheck.fills).not.toContain('#05c');
+
+    const checked = recorder();
+    draw(checked.context, diagram, at, palette, families, size, {
+      selected: null,
+      hovered: null,
+      requested: { nodes: requested.nodes, checked: new Set(['G1']) },
+    });
+    // The whole outline, and the tick's disc in the request's colour, its stroke in the node's fill.
+    expect(checked.dashes.some((pattern) => pattern.length === 2)).toBe(false);
+    expect(checked.fills).toContain('#05c');
+    expect(checked.strokes).toContain(palette.fill);
+  });
+
+  it('is not drawn while a proposal is', () => {
+    const both = recorder();
+    draw(both.context, diagram, at, palette, families, size, {
+      selected: null,
+      hovered: null,
+      requested,
+      proposed: { added: new Set(['G1']), changed: new Set() },
+    });
+    expect(both.strokes).not.toContain('#05c');
+    expect(both.outlines).toEqual([{ style: '#08f', dash: [] }]);
   });
 });
 

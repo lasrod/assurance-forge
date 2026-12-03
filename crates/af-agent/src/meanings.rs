@@ -90,7 +90,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-018",
-        "The review request named (the first argument) is not the user's latest in Assurance Forge: they asked again since, and the latest is the second argument, or, with none, they opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
+        "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
     ),
     // The review (milestone 4).
     (
@@ -206,6 +206,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-034",
         "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again.",
+    ),
+    (
+        "AF-REVIEW-035",
+        "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-036",
+        "The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-037",
+        "A review request must name at least one node. Only the user asks for reviews, in Assurance Forge.",
     ),
     (
         "AF-REVIEW-101",

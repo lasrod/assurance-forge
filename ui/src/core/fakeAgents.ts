@@ -20,7 +20,7 @@ export interface FakeAgentsHook {
   answered(id: string): AgentAnswer | null;
   /** What the page last set: on, and the clients always allowed to file. */
   setting(): { on: boolean; always: string[] };
-  /** What the page last told the shell for `review_request` (DL16): the latest review request and the node selected. */
+  /** What the page last told the shell for `review_request` (DL16): the active review request and the node selected. */
   told(): { asked: ReviewAsk | null; selected: string | null };
 }
 

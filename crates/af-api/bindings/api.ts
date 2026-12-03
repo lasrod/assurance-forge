@@ -973,7 +973,11 @@ proposals: number,
 /**
  * How many passes it carries as having found nothing (PK8).
  */
-marks: number, } | { "result": "unreadable", code: string, };
+marks: number, 
+/**
+ * How many review requests it carries (DL16).
+ */
+requests: number, } | { "result": "unreadable", code: string, };
 
 export type KeepResult = { "result": "kept" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
 
@@ -1059,7 +1063,16 @@ open: string | null,
  * The passes marked as having found nothing (PK7), each with its state
  * against the case as shown.
  */
-marks: Array<ReviewMark>, };
+marks: Array<ReviewMark>, 
+/**
+ * The user's review requests, in the order asked; one active at most
+ * (DL16).
+ */
+requests: Array<ReviewRequestKept>, 
+/**
+ * The id the next request will be given: `R1`, `R2`, ….
+ */
+nextRequest: string, };
 
 export type ReviewFinding = { 
 /**
@@ -1410,7 +1423,7 @@ node: string | null, };
 
 export type ReviewAsk = { 
 /**
- * Its short id, `R1`, `R2`, …, as the sentence the user pastes names it.
+ * Its short id, `R1`, `R2`, …, as the Review tab shows it.
  */
 id: string, scope: ReviewScope, 
 /**
@@ -1424,3 +1437,7 @@ nodes: Array<string>,
 at: number, };
 
 export type ReviewScope = "element" | "branch" | "case";
+
+export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, };
+
+export type ReviewRequestStatus = { "status": "active" } | { "status": "withdrawn", at: number, } | { "status": "dismissed", at: number, } | { "status": "replaced", at: number, };

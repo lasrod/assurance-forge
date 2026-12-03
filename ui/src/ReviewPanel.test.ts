@@ -31,7 +31,7 @@ describe('the Review tab’s order (FI9)', () => {
   ];
   const nodes = ['G1', 'G2', 'G3'];
 
-  const review = { revision: 1, sccgVersion: '0.11.0', findings: all, proposals: [], open: null, marks: [] } as Review;
+  const review = { revision: 1, sccgVersion: '0.11.0', findings: all, proposals: [], open: null, marks: [], requests: [], nextRequest: 'R1' } as Review;
   const ids = (showDone: boolean, order: 'node' | 'guideline') =>
     queue(review, { filter: 'findings', showDone, order, nodeOrder: nodes, only: null }).map((row) => (row.kind === 'finding' ? row.finding : null));
 
@@ -85,7 +85,7 @@ describe('choosing an item shows it on the diagram or goes back to the case (RT9
     proposal('P4', { status: { status: 'rejected', at: 1, by: null, note: null } }),
     proposal('P5', { after: 'P1' }),
   ];
-  const reviewWith = (open: string | null) => ({ revision: 1, sccgVersion: '0.11.0', findings: [finding('F1', 'G1', 'CL.1')], proposals, open, marks: [] }) as Review;
+  const reviewWith = (open: string | null) => ({ revision: 1, sccgVersion: '0.11.0', findings: [finding('F1', 'G1', 'CL.1')], proposals, open, marks: [], requests: [], nextRequest: 'R1' }) as Review;
 
   it('previews a proposal that waits and applies, one built on another too', () => {
     expect(diagramFor('proposal:P1', reviewWith(null))).toEqual({ preview: 'P1' });

@@ -11,7 +11,7 @@ import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
-import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
+import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
@@ -54,7 +54,8 @@ import {
 import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
 import { keptLayout, loadDevelopment, loadLayout, loadOptional, loadProblemFilters, saveDevelopment, saveLayout, saveOptional, saveProblemFilters, shownLayout, type Optional, type ProblemFilters } from './layout';
-import { nodesUnder, requestId, requestNodes, requestSentence, wholeCase } from './reviewRequest';
+import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } from './reviewRequest';
+import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
 import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
@@ -291,7 +292,11 @@ function message(state: DocumentState, t: T, language: Language): { text: string
               : t('agentFiledFinding', { client: state.client, id: state.id, node: state.node }),
       };
     case 'reviewAsked':
-      return { text: state.copied ? t('reviewAskedStatus', { id: state.id }) : t('reviewAskedNotCopied', { id: state.id, sentence: state.sentence }) };
+      return { text: t('reviewAskedStatus', { id: state.id }) };
+    case 'reviewWithdrawn':
+      return { text: t('reviewWithdrawnStatus', { id: state.id }) };
+    case 'reviewRequestRefused':
+      return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -349,7 +354,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   // The review (milestone 4, step 1): read again with the document and with
   // the review's own revision, which the problem list carries (FI6).
-  const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null);
+  const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened);
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -582,27 +587,37 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     return null;
   };
   // Ask an agent to review… (DL16): offered while the user's own agents can
-  // reach the case (Agents (MCP) on, in the desktop). The page records the
-  // request, the next replacing it, and tells the shell it and the node
-  // selected, which an agent reads with `review_request`.
+  // reach the case (Agents (MCP) on, in the desktop). Asking is a change to
+  // the review, as filing is: the request is kept in it, and in its report
+  // and recovery copy, the next replacing it. The page shows the active one
+  // in the Review tab and on the diagram until it is withdrawn, and tells
+  // the shell it and the node selected, which an agent reads with
+  // `review_request` when the user asks it to in its chat. Nothing is
+  // copied: the user asks in their own words.
   const agentsReach = !!core?.agents && agents?.on === true;
-  // Each held with the file it was made on: one of an earlier file is
-  // none, from the render that shows the new file, so the shell is never
-  // told the last case's request after the case changed.
+  // Held with the file it was made on: one of an earlier file is none, from
+  // the render that shows the new file.
   const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; of: typeof opened } | null>(null);
-  const [askMade, setAskMade] = useState<{ ask: ReviewAsk; of: typeof opened } | null>(null);
   // File ▸ Close leaves `opened` as it was: with no case open there is no
-  // request either, and none is kept for after.
+  // request either.
   const caseOpen = diagram !== null;
   const askingReview = caseOpen && askingFor?.of === opened ? askingFor.about : null;
-  const reviewAsk = caseOpen && askMade?.of === opened ? askMade.ask : null;
   useEffect(() => {
     if (caseOpen) return;
     setAskingFor(null);
-    setAskMade(null);
   }, [caseOpen]);
   const setAskingReview = (about: AskReviewFor | null) => setAskingFor(about ? { about, of: opened } : null);
-  const asksMade = useRef(0);
+  // The review's active request, as the shell is told it. The review is of
+  // the file open (`useReview`), so the shell is never told the last case's
+  // request after the case changed.
+  const activeRequest = caseOpen ? (review?.requests.find((request) => request.status.status === 'active') ?? null) : null;
+  const reviewAsk = useMemo<ReviewAsk | null>(
+    () => (activeRequest ? { id: activeRequest.id, scope: activeRequest.scope, nodes: activeRequest.nodes, at: activeRequest.at } : null),
+    // A new review read holds the same request again: told once, unless
+    // what it is changed (another report opened in place of the review).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeRequest?.id, activeRequest?.at, activeRequest?.scope, activeRequest?.nodes.join(' ')],
+  );
   const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
   useEffect(() => {
     const link = core?.agents;
@@ -616,26 +631,40 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const startAskReview = (id: string) => {
     setAskingReview({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length });
   };
-  const askReview = (scope: ReviewScope) => {
+  const askReview = async (scope: ReviewScope) => {
     const about = askingReview;
     if (!about) return;
-    asksMade.current += 1;
-    const ask: ReviewAsk = { id: requestId(asksMade.current), scope, nodes: requestNodes(outline, about.node, scope), at: Date.now() };
-    setAskMade({ ask, of: opened });
     setAskingReview(null);
-    const sentence = requestSentence(ask, about.name, t);
-    const said = (copied: boolean) => doc.say({ kind: 'reviewAsked', id: ask.id, copied, sentence });
-    // A clipboard refused, missing or throwing leaves the sentence in the status bar.
-    let copying: Promise<void>;
-    try {
-      copying = navigator.clipboard.writeText(sentence);
-    } catch {
-      copying = Promise.reject(new Error('no clipboard'));
+    const result = await doc.changeReview((on) => on.askReview(scope, requestNodes(outline, about.node, scope), named, Date.now()));
+    if (result.result === 'refused') {
+      doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
+      return;
     }
-    copying.then(
-      () => said(true),
-      () => said(false),
-    );
+    doc.say({ kind: 'reviewAsked', id: result.finding ?? '' });
+    // Where it is kept: the Review tab, with how to start it.
+    workspace.current?.showView('review');
+  };
+  // How far the request has come: a node is checked by a pass marked or a
+  // finding filed on it since it was asked, by anyone. A node no longer in
+  // the case, and a neutral node, which has no profile and so no packet,
+  // cannot be: they are left out, of the count and of the marks.
+  const reviewProgress = useMemo(() => {
+    if (!reviewAsk) return null;
+    const reviewable = new Set(outline.filter((row) => row.kind !== 'neutral').map((row) => row.id));
+    return requestProgress(reviewAsk, review, new Set(reviewAsk.nodes.filter((node) => !reviewable.has(node))));
+  }, [reviewAsk, review, outline]);
+  const requestedMarks = useMemo<RequestedMarks | null>(
+    () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked } : null),
+    [reviewProgress],
+  );
+  /** Ends the request: Withdraw, or Dismiss once it is done. The shell is then told none. */
+  const endReviewRequest = async () => {
+    if (!reviewAsk) return;
+    const id = reviewAsk.id;
+    const done = reviewProgress?.done === true;
+    const result = await doc.changeReview((on) => (done ? on.dismissReviewRequest(id, Date.now()) : on.withdrawReviewRequest(id, Date.now())));
+    if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
+    else if (!done) doc.say({ kind: 'reviewWithdrawn', id });
   };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
@@ -1958,6 +1987,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         const change = proposal.changes[index];
         return change ? changeWords(change, t, termName) : '';
       },
+      identifierOf: (id) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
       t,
     });
     void saveReviewMarkdown(text);
@@ -2400,6 +2430,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       }
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
+                      request={
+                        reviewAsk && reviewProgress ? (
+                          <ReviewRequestStrip
+                            request={{
+                              id: reviewAsk.id,
+                              what: requestWhat(reviewAsk, nodeName(reviewAsk.nodes[0] ?? ''), t),
+                              checked: reviewProgress.checked.size,
+                              total: reviewProgress.nodes.length,
+                              done: reviewProgress.done,
+                              reach: agentsReach,
+                              marked: !proposalOpen,
+                              // The review changes nothing while a proposal is open (PP8).
+                              canEnd: !proposalOpen,
+                            }}
+                            t={t}
+                            onWithdraw={() => void endReviewRequest()}
+                            onAgents={core?.agents ? showAgents : null}
+                          />
+                        ) : null
+                      }
                     />
                   ),
                 },
@@ -2440,6 +2490,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onTermClick={clickTerm}
               problems={problemMarks}
               proposed={proposalOpen ? proposedMarks : null}
+              requested={proposalOpen ? null : requestedMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
             />
@@ -2732,9 +2783,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <AskReviewDialog
             key={askingReview.node}
             about={askingReview}
-            next={requestId(asksMade.current + 1)}
+            next={review?.nextRequest ?? 'R1'}
+            replacing={reviewAsk?.id ?? null}
             t={t}
-            onAsk={askReview}
+            onAsk={(scope) => void askReview(scope)}
             onClose={() => setAskingReview(null)}
           />
         )}

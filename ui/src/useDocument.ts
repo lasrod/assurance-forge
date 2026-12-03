@@ -131,8 +131,12 @@ export type DocumentState =
   | { kind: 'markTaken'; node: string; pass: string }
   /** What an agent filed in the review (milestone 5, step 2, DL8). */
   | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
-  /** A review request recorded for the user's own agent (DL16): whether its sentence was copied, and the sentence. */
-  | { kind: 'reviewAsked'; id: string; copied: boolean; sentence: string }
+  /** A review request recorded for the user's own agent (DL16). */
+  | { kind: 'reviewAsked'; id: string }
+  /** The review request withdrawn in the Review tab (DL16). */
+  | { kind: 'reviewWithdrawn'; id: string }
+  /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
+  | { kind: 'reviewRequestRefused'; text: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
@@ -277,7 +281,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setProblems(listed);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks });
+          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }
@@ -1614,26 +1618,30 @@ export function useGuidelines(core: Core | null) {
  * document changes, since a finding's state is against the case as it is,
  * and when the review does (`reviewRevision`, from the problem list).
  */
-export function useReview(core: Core | null, diagram: DiagramAt | null, reviewRevision: number | null) {
-  const [review, setReview] = useState<Review | null>(null);
+export function useReview(core: Core | null, diagram: DiagramAt | null, reviewRevision: number | null, of = 0) {
+  // Held with the file it was read for (`of`, the count of files opened):
+  // an earlier file's review is none, from the render that shows the new
+  // file, so what it holds (the active review request, DL16) is never taken
+  // for the new file's while the new one is read.
+  const [review, setReview] = useState<{ found: Review | null; of: number }>({ found: null, of });
   const asked = useRef(0);
   useEffect(() => {
     asked.current += 1;
     const request = asked.current;
     if (!core || !diagram) {
-      setReview(null);
+      setReview({ found: null, of });
       return;
     }
     core.review().then(
       (found) => {
-        if (request === asked.current) setReview(found);
+        if (request === asked.current) setReview({ found, of });
       },
       () => {
-        if (request === asked.current) setReview(null);
+        if (request === asked.current) setReview({ found: null, of });
       },
     );
-  }, [core, diagram, reviewRevision]);
-  return review;
+  }, [core, diagram, reviewRevision, of]);
+  return review.of === of ? review.found : null;
 }
 
 /** The case's glossary. */

@@ -1,7 +1,7 @@
 // Ask an agent to review… (milestone 5, step 2, DL16): what to review, the
 // element alone, it and everything under it, or the whole case. Asking
-// records the request, which the user's own agent reads with
-// `review_request`, and copies a sentence to paste into the agent's chat.
+// records the request, shown in the Review tab, which the user's own agent
+// reads with `review_request` when the user asks it to in its chat.
 // Assurance Forge calls no AI itself (RA1), and the dialog says so.
 
 import { useState } from 'react';
@@ -25,6 +25,7 @@ export interface AskReviewFor {
 export function AskReviewDialog({
   about,
   next,
+  replacing = null,
   t,
   onAsk,
   onClose,
@@ -32,6 +33,8 @@ export function AskReviewDialog({
   about: AskReviewFor;
   /** The id the request will be recorded as. */
   next: string;
+  /** The request active now, which this one replaces. */
+  replacing?: string | null;
   t: T;
   onAsk: (scope: ReviewScope) => void;
   onClose: () => void;
@@ -75,6 +78,11 @@ export function AskReviewDialog({
       <p className="datum-meta" data-testid="ask-review-next">
         {t('askReviewNext', { id: next })}
       </p>
+      {replacing && (
+        <p className="datum-meta" data-testid="ask-review-replaces">
+          {t('askReviewReplaces', { id: replacing })}
+        </p>
+      )}
     </Dialog>
   );
 }

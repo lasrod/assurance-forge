@@ -1,6 +1,6 @@
 {
   "format": "assurance-forge-review",
-  "version": 3,
+  "version": 4,
   "sccgVersion": "0.11.0",
   "case": {
     "file": "prechecks.sacm.xmi",
@@ -98,8 +98,10 @@
       "after": "P2"
     }
   ],
+  "requests": [],
   "next": {
     "finding": 1,
-    "proposal": 4
+    "proposal": 4,
+    "request": 1
   }
 }

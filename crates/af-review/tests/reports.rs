@@ -13,7 +13,10 @@ use af_review::report::{
     self, COMMAND_UNKNOWN, FIELD_UNKNOWN, ID_TWICE, MALFORMED, NOT_A_REPORT, PASS_NOT_IN_PROFILE,
     VERSION_UNKNOWN,
 };
-use af_review::{Case, Content, ProposalState, ProposalStatus, Review, State, Status};
+use af_review::{
+    Case, Content, ProposalState, ProposalStatus, RequestScope, RequestStatus, Review, State,
+    Status,
+};
 use af_sccg::{Catalogue, built_in};
 use af_session::{Command, Session, Step};
 use af_terms::edit::TermField;
@@ -85,7 +88,8 @@ fn set_statement(session: &mut Session, element: &str, text: &str) {
 
 /// A review of every kind of thing a report holds, and the case it ends on:
 /// F1 open on G2; F2 on G1, resolved; Sn1's first pass found clean; P1
-/// accepted, P2 rejected, P3 open and current against the case after P1.
+/// accepted, P2 rejected, P3 open and current against the case after P1;
+/// R1 of G2's branch withdrawn, R2 replaced by R3 of G1, active.
 fn reviewed() -> (Review, Session) {
     let mut case = Session::new(parse(), 1);
     let mut review = Review::new();
@@ -116,6 +120,29 @@ fn reviewed() -> (Review, Session) {
     review
         .resolve("F2", Some("Bo"), Some("Reworded."), 4.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    with_case(case.document(), |at| {
+        let ask = |review: &mut Review, scope, nodes: &[&str], by, when| {
+            let nodes = nodes.iter().map(|node| (*node).to_owned()).collect();
+            review.ask(at, scope, nodes, by, when).map(|_| ())
+        };
+        ask(
+            &mut review,
+            RequestScope::Branch,
+            &["G2", "Sn1"],
+            Some("Ana"),
+            4.1,
+        )?;
+        review.withdraw_request("R1", 4.2).map(|_| ())?;
+        ask(
+            &mut review,
+            RequestScope::Case,
+            &["G1", "G2", "Sn1"],
+            None,
+            4.3,
+        )?;
+        ask(&mut review, RequestScope::Element, &["G1"], Some("Cy"), 4.4)
+    })
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
 
     // P1, accepted: G1 reworded.
     let made = |review: &mut Review, case: &Session, text: &str, at: f64| {
@@ -202,6 +229,18 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
     let back = read_back(&written(&review, case.document()), case.document());
     assert_eq!(back.findings(), review.findings());
     assert_eq!(back.marks(), review.marks());
+    // Every request, with how it ended; R3 active.
+    assert_eq!(back.requests(), review.requests());
+    assert_eq!(back.requests().len(), 3);
+    assert_eq!(
+        back.active_request().map(|request| request.id.as_str()),
+        Some("R3")
+    );
+    assert_eq!(
+        back.requests()[1].status,
+        RequestStatus::Replaced { at: 4.4 }
+    );
+    assert_eq!(back.next_request(), "R4");
     // Every proposal, open, accepted and rejected, with its commands, notes
     // and who; an accepted one's revision is its session's, not written.
     assert_eq!(back.proposals().len(), 3);
@@ -254,11 +293,14 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
 fn rr1_the_format_is_held_by_a_fixture() {
     let (review, case) = reviewed();
     let bytes = written(&review, case.document());
-    fixture("report-v3.json", &bytes);
+    fixture("report-v4.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(value["format"], "assurance-forge-review");
-    assert_eq!(value["version"], 3);
-    assert_eq!(value["reviewers"], serde_json::json!(["Ana", "Bo"]));
+    assert_eq!(value["version"], 4);
+    assert_eq!(value["reviewers"], serde_json::json!(["Ana", "Bo", "Cy"]));
+    assert_eq!(value["next"]["request"], 4);
+    assert_eq!(value["requests"][0]["status"]["state"], "withdrawn");
+    assert_eq!(value["requests"][2]["status"]["state"], "active");
     assert_eq!(
         value["case"]["digest"].as_str().map(str::to_owned),
         report::digest(case.document())
@@ -478,8 +520,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 4.into())),
-        (VERSION_UNKNOWN, vec!["4".to_owned()])
+        refusal(&changed(|value| value["version"] = 5.into())),
+        (VERSION_UNKNOWN, vec!["5".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -770,6 +812,109 @@ fn a_version_2_report_still_reads_and_has_no_after() {
             (FIELD_UNKNOWN, vec!["after".to_owned(), String::new()])
         );
     }
+}
+
+#[test]
+fn a_version_3_report_still_reads_and_has_no_requests() {
+    // As the build before review requests were kept (DL16) wrote it.
+    let path = format!(
+        "{}/tests/fixtures/report-v3.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let v3 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let base = parse();
+    let read = with_case(&base, |at| report::read(&v3, at))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(read.requests().is_empty());
+    assert_eq!(read.next_request(), "R1");
+    // ...but not with requests, or the next request's number, which it does
+    // not have, not even empty.
+    let given: Value = serde_json::from_slice(&v3).unwrap_or_else(|error| panic!("{error}"));
+    let mut with_requests = given.clone();
+    with_requests["requests"] = serde_json::json!([]);
+    let mut with_next = given;
+    with_next["next"]["request"] = 1.into();
+    for changed in [with_requests, with_next] {
+        let bytes = serde_json::to_vec(&changed).unwrap_or_default();
+        assert_eq!(
+            refusal(&bytes),
+            (FIELD_UNKNOWN, vec!["requests".to_owned(), String::new()])
+        );
+    }
+}
+
+#[test]
+fn requests_are_read_strictly() {
+    // Version 4 writes them: left out, they are not read as none.
+    let (code, arguments) = refusal(&changed(|value| {
+        value
+            .as_object_mut()
+            .map(|object| object.remove("requests"));
+    }));
+    assert_eq!((code, arguments), (MALFORMED, vec!["/requests".to_owned()]));
+    let (code, arguments) = refusal(&changed(|value| {
+        value["next"]
+            .as_object_mut()
+            .map(|object| object.remove("request"));
+    }));
+    assert_eq!(
+        (code, arguments),
+        (MALFORMED, vec!["/next/request".to_owned()])
+    );
+    // Null is not none either.
+    let (code, arguments) = refusal(&changed(|value| value["requests"] = Value::Null));
+    assert_eq!((code, arguments), (MALFORMED, vec!["/requests".to_owned()]));
+    let (code, arguments) = refusal(&changed(|value| value["next"]["request"] = Value::Null));
+    assert_eq!(
+        (code, arguments),
+        (MALFORMED, vec!["/next/request".to_owned()])
+    );
+    // Two active, an id twice, a scope or state it does not know.
+    let (code, arguments) = refusal(&changed(|value| {
+        value["requests"][0]["status"] = serde_json::json!({ "state": "active" });
+    }));
+    assert_eq!(
+        (code, arguments),
+        (MALFORMED, vec!["requests.status".to_owned()])
+    );
+    let (code, arguments) = refusal(&changed(|value| {
+        value["requests"][1]["id"] = "R1".into();
+    }));
+    assert_eq!((code, arguments), (ID_TWICE, vec!["R1".to_owned()]));
+    assert_eq!(
+        refusal(&changed(
+            |value| value["requests"][0]["scope"] = "half".into()
+        ))
+        .0,
+        MALFORMED
+    );
+    assert_eq!(
+        refusal(&changed(|value| {
+            value["requests"][0]["status"] = serde_json::json!({ "state": "lost", "at": 1.0 });
+        }))
+        .0,
+        MALFORMED
+    );
+    assert_eq!(
+        refusal(&changed(|value| value["requests"][0]["why"] = "hi".into())).0,
+        FIELD_UNKNOWN
+    );
+    assert_eq!(
+        refusal(&changed(
+            |value| value["requests"][0]["nodes"] = serde_json::json!([])
+        )),
+        (MALFORMED, vec!["requests.nodes".to_owned()])
+    );
+    // The next request's number is above every id, whatever the file says.
+    let (review, case) = reviewed();
+    let mut value: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    value["next"]["request"] = 1.into();
+    let back = read_back(
+        &serde_json::to_vec(&value).unwrap_or_default(),
+        case.document(),
+    );
+    assert_eq!(back.next_request(), "R4");
 }
 
 #[test]

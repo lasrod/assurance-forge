@@ -68,6 +68,10 @@
     /* What a proposal adds and changes (PP4): the status colour for
        information, not the selection's. */
     --af-diagram-proposed: var(--datum-status-info);
+    /* The user's review request (DL16): the status colour for information
+       too, told from a proposal's marks by its round corners and its tick,
+       and never shown with them. */
+    --af-diagram-requested: var(--datum-status-info);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -657,6 +661,66 @@
 
   .af-review-paused {
     border-inline-start: 3px solid var(--af-diagram-proposed);
+  }
+
+  /* The user's active review request (DL16), above the list: its outline
+     on the diagram is the key's, round and dotted, whole once checked. */
+  .af-review-request {
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-4);
+    flex: none;
+    padding: var(--datum-space-4) var(--datum-space-8);
+    border-inline-start: 3px solid var(--af-diagram-requested);
+    border-block-end: 1px solid var(--datum-line-divider);
+  }
+
+  .af-review-request p {
+    margin: 0;
+  }
+
+  .af-review-request-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  .af-review-request-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  .af-review-request-key {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  .af-review-request-swatch {
+    position: relative;
+    display: inline-block;
+    width: 18px;
+    height: 12px;
+    border: 2px dotted var(--af-diagram-requested);
+    border-radius: 4px;
+  }
+
+  .af-review-request-swatch[data-checked] {
+    border-style: solid;
+  }
+
+  .af-review-request-swatch[data-checked] > svg {
+    position: absolute;
+    top: -7px;
+    left: -7px;
+    border-radius: 50%;
+    padding: 1px;
+    background: var(--af-diagram-requested);
+    color: var(--af-diagram-fill);
   }
 
   /* The element's statement as it is now, under a finding's title. */

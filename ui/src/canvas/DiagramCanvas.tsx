@@ -28,6 +28,7 @@ import {
   type Palette,
   type ProblemMarkSeverity,
   type ProposedMarks,
+  type RequestedMarks,
   type TermHit,
   type Viewport,
 } from './draw';
@@ -72,6 +73,7 @@ function palette(element: Element, style: CanvasStyle): Palette {
     warning: color('warning', 'Mark'),
     onWarning: color('on-warning', 'MarkText'),
     proposed: color('proposed', 'Highlight'),
+    requested: color('requested', 'Highlight'),
   };
 }
 
@@ -173,6 +175,7 @@ export function DiagramCanvas({
   onTermClick,
   problems = null,
   proposed = null,
+  requested = null,
   onProblemHover,
   onProblemClick,
 }: {
@@ -210,6 +213,8 @@ export function DiagramCanvas({
   problems?: ReadonlyMap<string, ProblemMarkSeverity> | null;
   /** What the proposal open adds and changes: marked (PP4). */
   proposed?: ProposedMarks | null;
+  /** The nodes of the user's review request, and those checked: marked (DL16). */
+  requested?: RequestedMarks | null;
   /** The pointer came onto a node's problem mark, or left the one it was on. */
   onProblemHover?: (pointed: ProblemPointed | null) => void;
   /** A click on a node's problem mark (PL5). */
@@ -273,6 +278,7 @@ export function DiagramCanvas({
       terms: { hovered: termHover ? { node: termHover.node, occurrence: termHover.mark.occurrence } : null },
       problems,
       proposed,
+      requested,
     });
     report({
       revision: diagram.revision,
@@ -283,8 +289,10 @@ export function DiagramCanvas({
       hovered: shownHover,
       dragging: drag?.id ?? null,
       proposed: proposed ? { added: [...proposed.added], changed: [...proposed.changed], theirs: [...(proposed.theirs ?? [])] } : null,
+      // As drawn: none while a proposal's marks are.
+      requested: requested && !proposed ? { nodes: [...requested.nodes], checked: [...requested.checked] } : null,
     });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems, proposed]);
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems, proposed, requested]);
 
   // The problem mark under the pointer, told once each time it changes; the
   // view or the diagram changing takes the pointer off it, as for a term.

@@ -7,6 +7,7 @@ import type {
   AgentFiled,
   Agents,
   ReviewAsk,
+  ReviewScope,
   AcpChoices,
   AcpKind,
   AddChoices,
@@ -147,7 +148,7 @@ export interface AgentsLink {
   answer(id: string, answer: AgentAnswer): Promise<Agents>;
   /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
   listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
-  /** The user's latest review request and the node selected now, for an agent's `review_request` (DL16). */
+  /** The user's active review request and the node selected now, for an agent's `review_request` (DL16). */
   tell(asked: ReviewAsk | null, selected: string | null): Promise<void>;
 }
 
@@ -224,6 +225,12 @@ export interface Core {
   markNothingFound(node: string, pass: string | null, by: string | null, at: number): Promise<ReviewResult>;
   /** Removes that mark. */
   removeMark(node: string, pass: string | null): Promise<ReviewResult>;
+  /** Asks the user's own agent to review `nodes` (DL16): a review request, replacing the one active; its id is the result's `finding`. */
+  askReview(scope: ReviewScope, nodes: string[], by: string | null, at: number): Promise<ReviewResult>;
+  /** Withdraws the active review request `id` (DL16). */
+  withdrawReviewRequest(id: string, at: number): Promise<ReviewResult>;
+  /** Dismisses the active review request `id`, every node checked (DL16). */
+  dismissReviewRequest(id: string, at: number): Promise<ReviewResult>;
   /**
    * Starts a proposal (milestone 4, step 2), answering the finding `answers`
    * if given, and shows it: every view is then of the case as it leaves it,

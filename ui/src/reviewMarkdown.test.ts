@@ -35,6 +35,8 @@ const review: Review = {
   proposals: [],
   open: null,
   marks: [],
+  requests: [],
+  nextRequest: 'R1',
 };
 
 describe('reviewMarkdown', () => {
@@ -128,5 +130,30 @@ describe('reviewMarkdown', () => {
       t: t as never,
     });
     expect(text).toContain('**F\\*1**');
+  });
+
+  it('lists the review requests, in the order asked, with how each ended (DL16)', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [],
+        requests: [
+          { id: 'R1', scope: 'branch', nodes: ['g1', 'g2'], by: 'Cy', at: 1, status: { status: 'replaced', at: 2 } },
+          { id: 'R2', scope: 'element', nodes: ['g2'], by: null, at: 2, status: { status: 'active' } },
+        ],
+      },
+      order: ['g1', 'g2'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      changeWords: () => '',
+      identifierOf: (id) => id.toUpperCase(),
+      t: t as never,
+    });
+    expect(text).toContain('## mdRequests');
+    expect(text).toContain('- **R1** (mdRequestReplaced, mdRequestBranch, mdAskedBy(name=Cy)): G1, G2');
+    expect(text).toContain('- **R2** (mdRequestActive, mdRequestElement): G2');
+    expect(text).toContain('mdReviewers(names=Cy)');
   });
 });

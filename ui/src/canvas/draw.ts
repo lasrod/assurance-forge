@@ -37,6 +37,8 @@ export interface Palette {
   onWarning: string;
   /** What the proposal open adds and changes (PP4): its outline and lines. */
   proposed: string;
+  /** The nodes of the user's review request (DL16): their outline and tick. */
+  requested: string;
 }
 
 /**
@@ -64,6 +66,19 @@ export interface Marks {
    * drawn in the proposal's colour.
    */
   proposed?: ProposedMarks | null;
+  /**
+   * The nodes of the user's active review request (DL16): a dotted outline
+   * with round corners for a node still to check, and a whole one with a
+   * tick for a node checked since it was asked. Not drawn with a proposal
+   * open, which has marks of its own.
+   */
+  requested?: RequestedMarks | null;
+}
+
+/** The nodes a review request covers, and those of them checked (DL16). */
+export interface RequestedMarks {
+  nodes: ReadonlySet<string>;
+  checked: ReadonlySet<string>;
 }
 
 export interface ProposedMarks {
@@ -75,6 +90,10 @@ export interface ProposedMarks {
 
 /** How far outside its shape a proposed node's outline is, in CSS px, whatever the zoom. */
 const PROPOSED_GAP = 5;
+/** How far outside its shape a requested node's outline is, its corners' radius, and its tick's, in CSS px whatever the zoom. */
+const REQUESTED_GAP = 6;
+const REQUESTED_RADIUS = 8;
+const REQUESTED_TICK = 7;
 
 /** What a node's problem mark shows: its worst problem's severity (PL4). */
 export type ProblemMarkSeverity = 'error' | 'warning';
@@ -469,6 +488,7 @@ export function draw(
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
+  if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, palette, marks.requested, scale, visible);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
@@ -510,6 +530,56 @@ function drawProposedMarks(
       const { rect } = node.shape;
       context.strokeRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2);
     }
+  }
+  context.restore();
+}
+
+/**
+ * The nodes of the user's review request (DL16): an outline with round
+ * corners a few pixels outside each node's shape, dotted while the node is
+ * still to check, and whole with a tick at its top left corner once it is
+ * checked, so progress is seen without the colour. The problem mark is at
+ * the top right.
+ */
+function drawRequestedMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  palette: Palette,
+  requested: RequestedMarks,
+  scale: number,
+  visible: Rect,
+) {
+  context.save();
+  context.strokeStyle = palette.requested;
+  context.lineCap = 'round';
+  const gap = REQUESTED_GAP / scale;
+  const radius = REQUESTED_RADIUS / scale;
+  const tick = REQUESTED_TICK / scale;
+  for (const node of diagram.nodes) {
+    if (!requested.nodes.has(node.id) || !overlaps(node.bounds, visible)) continue;
+    const checked = requested.checked.has(node.id);
+    const { rect } = node.shape;
+    const x = rect.x - gap;
+    const y = rect.y - gap;
+    context.lineWidth = 2 / scale;
+    context.setLineDash(checked ? [] : [0.5 / scale, 4.5 / scale]);
+    context.beginPath();
+    context.roundRect(x, y, rect.width + gap * 2, rect.height + gap * 2, radius);
+    context.stroke();
+    if (!checked) continue;
+    context.setLineDash([]);
+    context.fillStyle = palette.requested;
+    context.beginPath();
+    context.arc(x, y, tick, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = palette.fill;
+    context.lineWidth = 1.75 / scale;
+    context.beginPath();
+    context.moveTo(x - tick * 0.45, y + tick * 0.05);
+    context.lineTo(x - tick * 0.1, y + tick * 0.4);
+    context.lineTo(x + tick * 0.5, y - tick * 0.35);
+    context.stroke();
+    context.strokeStyle = palette.requested;
   }
   context.restore();
 }
