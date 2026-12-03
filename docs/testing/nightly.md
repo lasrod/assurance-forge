@@ -35,7 +35,8 @@ that fails does not stop the steps that do not need it.
 | web-build, zap | The WebAssembly core and the production web build (`pnpm --dir ui wasm`, `pnpm --dir ui build`), served on `127.0.0.1` and scanned by the OWASP ZAP baseline in Docker (below) | 20, 40 min |
 
 The whole run stops starting steps after 220 minutes, and no step runs past
-that; the scheduled task stops it at 4 hours.
+that; a step not run for want of time fails, as the night did not check it.
+The scheduled task stops the run at 4 hours.
 
 So that the machine stays usable if the maintainer is up, the run is at
 **BelowNormal** priority (its children inherit it), with
@@ -103,7 +104,10 @@ findings: the web build has no CSP or security headers yet (see the
 run, does.
 
 If Docker Desktop is not running, the run starts it (`docker desktop start`)
-and stops it after. Without Docker the step says "not run: no Docker". To
+and stops it after; if its engine does not start, the step fails. The scan's
+container is named `af-nightly-zap` and removed after, even when it is
+stopped at its time limit. Without Docker the step says "not run: no
+Docker". To
 install it: Docker Desktop for Windows (WSL 2 backend). The first run pulls
 the ZAP image, about 1.5 GB. A local ZAP install is not used.
 

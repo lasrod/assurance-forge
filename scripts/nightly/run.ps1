@@ -61,6 +61,7 @@ $E2ePort = 4194
 $CapturePort = 4195
 $ZapPort = 4196
 $ZapImage = 'ghcr.io/zaproxy/zaproxy:stable'
+$ZapContainer = 'af-nightly-zap'
 $MinFreeGb = 20
 $TotalMinutes = 220
 # A relaunched run keeps the first one's start, so the time limit is the whole run's.
@@ -257,7 +258,7 @@ function Invoke-Zap {
     New-Item -ItemType Directory -Force $zapDir | Out-Null
     Write-Utf8 $log ''
     $left = { [int]($Deadline - (Get-Date)).TotalMinutes }
-    if ((& $left) -lt 20) { return @{ Result = 'skipped'; Detail = 'not run: under 20 minutes of the run left' } }
+    if ((& $left) -lt 20) { return @{ Result = 'failed'; Detail = 'not run: under 20 minutes of the run left' } }
     $startedDocker = $false
     if ((Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) {
         Write-Log 'zap: Docker is not running; starting Docker Desktop'
@@ -265,7 +266,8 @@ function Invoke-Zap {
         $dockerWait = (Get-Date).AddMinutes(4)
         while ((Get-Date) -lt $dockerWait -and (Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) { Start-Sleep -Seconds 5 }
         if ((Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) {
-            return @{ Result = 'skipped'; Detail = "not run: Docker is not running and did not start (docker desktop start exited $code)" }
+            # Docker is installed, so a scan was due: an engine that does not start fails the step.
+            return @{ Result = 'failed'; Detail = "not run: Docker is installed but its engine did not start (docker desktop start exited $code)" }
         }
         $startedDocker = $true
     }
@@ -280,12 +282,15 @@ function Invoke-Zap {
             try { $up = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$ZapPort/").StatusCode -eq 200 } catch { $up = $false }
         }
         if (-not $up) { return @{ Result = 'failed'; Detail = 'the production build was not served (zap/preview.log)' } }
-        if ((& $left) -lt 5) { return @{ Result = 'skipped'; Detail = 'not run: the run ran out of time' } }
+        if ((& $left) -lt 5) { return @{ Result = 'failed'; Detail = 'not run: the run ran out of time' } }
         $null = Invoke-Logged "docker pull $ZapImage" (Join-Path $LogDir 'zap-pull.log') ([math]::Min(20, (& $left) - 3)) $Checkout
-        if ((& $left) -lt 3) { return @{ Result = 'skipped'; Detail = 'not run: the run ran out of time' } }
+        if ((& $left) -lt 3) { return @{ Result = 'failed'; Detail = 'not run: the run ran out of time' } }
         # The container reaches the preview on the host by a name under
         # .localhost, which Vite's preview lets in (it refuses other hosts).
-        $command = 'docker run --rm --add-host af-nightly.localhost:host-gateway -v "' + $zapDir + ':/zap/wrk:rw" ' + $ZapImage +
+        # Named, so a scan stopped at its limit is removed with its container,
+        # which killing the Docker client alone would leave running.
+        $null = Get-Native 'docker' @('rm', '-f', $ZapContainer)
+        $command = 'docker run --rm --name ' + $ZapContainer + ' --add-host af-nightly.localhost:host-gateway -v "' + $zapDir + ':/zap/wrk:rw" ' + $ZapImage +
             ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -J zap.json -w zap.md -r zap.html'
         $minutes = [math]::Max(1, [math]::Min(30, (& $left)))
         $code = Invoke-Logged $command $log $minutes $Checkout
@@ -307,6 +312,7 @@ function Invoke-Zap {
         if ($code -eq 1) { return @{ Result = 'failed'; Detail = "ZAP failures; $detail" } }
         return @{ Result = 'failed'; Detail = "ZAP exited $code (it could not scan); $detail" }
     } finally {
+        $null = Get-Native 'docker' @('rm', '-f', $ZapContainer)
         if ($preview) { $null = Get-Native 'taskkill' @('/PID', "$($preview.Id)", '/T', '/F') }
         if ($startedDocker) { $null = Invoke-Logged 'docker desktop stop' (Join-Path $LogDir 'zap-docker-stop.log') 3 $Checkout }
     }
@@ -502,7 +508,8 @@ foreach ($step in (Get-Steps)) {
     elseif ($Skip -contains $step.Name) { $outcome = @{ Result = 'skipped'; Detail = 'not run: -Skip' } }
     elseif ($blocked.Count -gt 0) { $outcome = @{ Result = 'skipped'; Detail = "not run: $($blocked -join ', ') did not pass" } }
     elseif ($reason) { $outcome = @{ Result = 'skipped'; Detail = $reason } }
-    elseif ((Get-Date) -ge $Deadline) { $outcome = @{ Result = 'skipped'; Detail = 'not run: the run is out of time' } }
+    # A check not run for want of time is a failure: the night did not check it.
+    elseif ((Get-Date) -ge $Deadline) { $outcome = @{ Result = 'failed'; Detail = 'not run: the run is out of time' } }
     if (-not $outcome) {
         Write-Log "$($step.Name): $($step.Title)"
         try {

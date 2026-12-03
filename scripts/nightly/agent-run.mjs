@@ -135,6 +135,13 @@ function resolveCommand(name) {
   return name;
 }
 const claudePath = resolveCommand(claudeCommand);
+
+// One argument as Windows programs read their command line: a backslash
+// doubled before a quote and at the end, a quote escaped, all in quotes.
+function quoteForWindows(argument) {
+  const escaped = argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+  return `"${escaped}"`;
+}
 const throughShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(claudePath);
 
 const started = Date.now();
@@ -157,7 +164,7 @@ const exitCode = await new Promise((resolveExit) => {
     // prompt goes on stdin there (claude -p reads it from there), and the
     // other arguments are quoted as cmd.exe needs.
     const spawnArgs = throughShell
-      ? claudeArgs.filter((argument) => argument !== prompt).map((argument) => `"${argument.replace(/"/g, '\\"')}"`)
+      ? claudeArgs.filter((argument) => argument !== prompt).map(quoteForWindows)
       : claudeArgs;
     // Through the shell, one command line already quoted (Node no longer
     // takes arguments with shell: true).

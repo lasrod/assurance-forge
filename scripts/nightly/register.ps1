@@ -56,7 +56,7 @@ if (-not (Test-Path $script)) {
 }
 
 $user = "$env:USERDOMAIN\$env:USERNAME"
-$arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`" $RunArguments".Trim()
+$arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`" -Checkout `"$Checkout`" -Repository $Repository $RunArguments".Trim()
 $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument $arguments -WorkingDirectory $Checkout
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
