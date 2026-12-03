@@ -1,0 +1,165 @@
+# GSN v3 coverage
+
+**Authority: inventory.** This page lists every construct of GSN Community
+Standard v3 (SCSC-141C, May 2021) and says how far the Rust tool supports it,
+what carries it in SACM 2.3, what the C++ application did, and which plan
+covers it. It decides nothing: a mapping is decided in the
+[mapping record](../standards/sacm-gsn-mapping.md) and a step in its plan.
+Read on 3 December 2026 against main at 2f3848a, with each status checked in
+`crates/` and `ui/src`, not only in the documents.
+
+## How to read it
+
+| Status | Means |
+|---|---|
+| **Built** | Read, drawn and edited, with tests |
+| **Read** | Read from the file and drawn, or kept with a view code; the editor does not make it |
+| **Kept** | Kept in the file, drawn neutral or not at all, with a code saying so |
+| **Not built** | Nothing reads or makes it as GSN |
+| **Blocked** | SACM 2.3 cannot carry it; the row of the [gap report](../standards/sacm-gsn-metamodel-gaps.md) is named |
+
+The SACM column cites the mapping record: its mapping table (`[M]`, `[N]`,
+`[G]`), its attribute table, and its reading (R, E, T, V) and writing (W)
+rules. "None recorded" means the record has no row. The C++ column cites the
+[capability matrix](../reference/cpp-capability-matrix.md) (AF-*) and the
+[conformance matrix](../reference/cpp-gsn-v3-conformance-matrix.md)
+(GSN3-*). The plans are this site's roadmap pages; "no plan yet" means none.
+
+Tests named below are in `crates/af-gsn/tests/` unless a path is given.
+
+## Core GSN (Part 1, §1:2)
+
+| Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
+|---|---|---|---|---|---|
+| Goal | Built | R2, W1, W8; `view.rs` `r2_to_r5_and_r7_a_claim_is_drawn_by_its_declaration`, `commands.rs` | `Claim` [M] | Supported (GSN3-CORE-001) | Milestone 2, done |
+| Strategy | Built: added alone and its Goals under it, a Strategy at an end of a relationship repaired | R8, E1, W2, W3, W39; `commands.rs` `w2_…`, `w3_…`, `fold.rs` | `ArgumentReasoning`, an inference's `reasoning` [M] | Supported (GSN3-CORE-002) | Done |
+| Solution | Built | R9, W4 | `ArtifactReference` with `AssertedEvidence` [M] | Supported (GSN3-CORE-003) | Done |
+| Context | Partly: built as an `ArtifactReference`; a Context written as a Claim cannot be told from a Goal and is drawn as one | R10, W5, R6; `view.rs` `r9_to_r11_…`, `r5_and_r6_…` | `ArtifactReference` with `AssertedContext`; as a Claim, none [N] ("Context, undecidable by design") | Partial (GSN3-CORE-004) | Nothing to build: R6 waits for a file that needs it |
+| Assumption | Built | R4, W6 | `Claim`, `assumed` [M] | Supported (GSN3-CORE-005) | Done |
+| Justification | Built | R5, W7 | `Claim`, `axiomatic` [M] | Supported with a tag of its own (GSN3-CORE-006) | Done |
+| SupportedBy | Built: added with each node, removed alone, repaired | E1 to E3, W1 to W4, W37; `remove_line.rs` | `AssertedInference`, `AssertedEvidence`, ends swapped [M] | Supported (GSN3-CORE-007) | Done |
+| InContextOf | Built | E4, W5 to W7, W27 | `AssertedContext`, ends swapped [M] | Supported (GSN3-CORE-008) | Done |
+| Undeveloped decorator, on a Goal | Built | R3, W26, W11, AF-GSN-010; `repair.rs` | `needsSupport` (attribute table) | Supported (GSN3-CORE-009) | Done |
+| Undeveloped decorator, on a Strategy (Table 1:2-1) | Blocked: AF-EDIT-021 refuses it | W26 | None: gap row 15 | Offered on goals and strategies (GSN3-CORE-009) | Waits for SACM (gap row 15) |
+| Element identifier, unique (§1:2.1.2) | Built: read, given, changed, renumbered, checked | T1, W10, W15, W38, AF-GSN-009; `view.rs` `t1_the_gsn_identifier_tag_wins_over_the_sacm_id`, `wellformed.rs` `nodes_sharing_an_identifier_are_reported_once` | `assuranceForge.gsn.identifier` tagged value (T1) | Partial (GSN3-CORE-010) | Done; per module, an open question of the [modular plan](modular-extension.md) |
+| More than one top goal | Built | W8; trees side by side in `af-layout` | A `Claim` nothing reaches | Supported (GSN3-CORE-013) | Done |
+| A directed acyclic graph; several parents (§1:2.2.2) | Built: cycles reported and repaired; a second parent given | AF-GSN-001, W47 to W50; `connect.rs`, `wellformed.rs` `nodes_that_support_each_other_are_one_cycle_…` | Relationships as above | Cycles partial (GSN3-CORE-014) | Done (milestone 2, step 9) |
+| Only the connections GSN permits | Built: the menus offer them, the file is checked, each problem has its repairs | W1 to W14, AF-GSN-002 to 008, W27, W37, W39; `wellformed.rs`, `repairs.rs` | n/a | Supported (GSN3-CORE-015) | Done |
+| Statements written as GSN asks (§1:2.3: a goal a proposition) | Not built as a check; SCCG's guidelines and review ask it of a person | `af-sccg`, `af-review` | n/a | Absent (GSN3-CORE-011) | No plan yet |
+| Context in scope below its node (§1:2.2.10, §1:2.2.11) | Read for review packets | V24 (`INHERITED_CONTEXT`) | n/a | n/a | Done for review |
+| Off-diagram decorator (§1:2.2.20) | Not built: an SVG export split (#454), and the application has no SVG export | `af-layout/examples` writes SVG for the gallery only | None: export only (decided 2026-09-19); gap row 14 | Absent (GSN3-CORE-012) | No plan yet; SVG export is a planned addition (ARCHITECTURE) |
+
+## Pattern Extension (§1:3)
+
+| Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
+|---|---|---|---|---|---|
+| Uninstantiated decorator (Table 1:3-2) | Kept: read, the node drawn as its kind without the triangle, AF-VIEW-005 | R13; `view.rs` `r12_and_r13_citations_are_neutral_and_abstract_elements_say_so` | `isAbstract` (attribute table) | Drawn, not edited (AF-PAT-001, AF-PAT-009) | [Pattern plan](pattern-multiplicity.md) G1 |
+| Undeveloped and uninstantiated together | Not built | — | `needsSupport` and `isAbstract` | Drawn (AF-PAT-002) | Pattern plan G1 |
+| Multiplicity (Table 1:3-1) | Not built | — | None in SACM 2.3 (gap row 16); decided: `isAbstract`, an `ImplementationConstraint` and a tag (PT3) | None (AF-PAT-003) | Pattern plan G2, G3 |
+| Optionality | Not built | — | As multiplicity (PT3, PT4) | None (AF-PAT-004) | Pattern plan G2, G3 |
+| Choice, with its "m of n" | Not built: a recorded `Choice` type is not used (AF-VIEW-001) | R1 | None [N], gap row 9; decided: an `ArgumentReasoning` with tags named as SACM 2.4's `Join` (PT10) | Kept as foreign XML; its cardinality absent (GSN3-PAT-005, 006) | Pattern plan G5 |
+| Pattern definition and catalogue (§1:3.4) | Not built | — | None: gap row 13 | Absent (AF-PAT-007) | No plan yet (out of the pattern plan's scope) |
+| Template argument and instantiation data reference (§1:3.5) | Not built | — | None: gap row 17 | Absent (AF-PAT-005, 006) | No plan yet (PT13) |
+| Instantiating a pattern | Not built | — | `abstractForm` (§8.2), named as the way (PT13) | Absent (AF-PAT-010) | No plan yet (PT13) |
+
+## Modular Extension (§1:4)
+
+| Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
+|---|---|---|---|---|---|
+| Module, and its argument view | Partly: each argument package is a diagram of its own, opened from the Case Explorer; no module symbol; a package is made only for a confidence argument or a new case | A5, A6 of the [ACP plan](milestone-2-acps.md); `of_package`, `package_view.rs`; W34, W51 | `ArgumentPackage` [M] | Packages edited, no module notation (AF-STD-016, AF-MOD-001) | [Modular plan](modular-extension.md) M2 |
+| A module holding modules (§1:4.1.3) | Read: a nested package is drawn as its elements | `view.rs` `a_nested_package_is_drawn_as_its_elements` | A nested `ArgumentPackage` (§11.4) | Packages only | Modular plan |
+| Away goal | Kept: a citation is drawn neutral, AF-VIEW-004 | R12; `view.rs` `r12_and_r13_…` | `Claim` with `isCitation` and `citedElement` [M] | Supported (AF-MOD-003) | Modular plan M1, M3 |
+| Away assumption, away justification | Kept, as an away goal | R12 | `Claim` [M] | Supported (AF-MOD-006) | Modular plan M1, M3 |
+| Away solution | Kept, as an away goal | R12 | `ArtifactReference` [M] | Not built (AF-MOD-004) | Modular plan M4 |
+| Away context | Kept, as an away goal | R12 | Contested in the GSN ecores, left preserved [G]; the plan proposes an `ArtifactReference` citation (MX7) | Not built (AF-MOD-005) | Modular plan M4 |
+| A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Drawn | Modular plan MX12: kept as it is |
+| Module reference | Not built: an `ArtifactReference` naming a package would be drawn as a Solution or a Context (R9, R10); no sample has one | — | `ArtifactReference` [M] | Not built (AF-MOD-007) | Modular plan M8 |
+| Contract reference | Not built, as a module reference | — | `ArtifactReference` [M] | Not built (AF-MOD-008) | Modular plan M8 |
+| Contract module (§1:4.7) | Kept: a binding and what it holds are not drawn, AF-VIEW-006 | R15; `view.rs` `r14_and_r15_…` | `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | A plan of its own (modular plan MX1) |
+| Module interface (§1:4.6) | Kept, as a contract module | R15 | `ArgumentPackageInterface` (§11.6); GSN Metamodel v2.2 disables it, gap row 10 | Not built (AF-MOD-009) | Modular plan M7, for the public decorator |
+| Public decorator; private is its absence (§1:4.7.4) | Not built | — | A TaggedValue (attribute table); the plan proposes a citation in an interface (MX16) | Not built (AF-MOD-011) | Modular plan M7 |
+| To be supported by contract | Not built | — | `needsSupport` and a TaggedValue (attribute table) | Not built (AF-MOD-012) | Modular plan M9 |
+| Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010) | A plan of its own (modular plan MX1) |
+| Away goals not developed in their module, and the cross-module checks (§1:4.3.2, §2:9.4.2) | Not built | — | n/a | Partial: an unresolved citation, an away goal argued here (GSN3-MOD-014 absent) | Modular plan M5 |
+| Identifiers unique per module (§1:4.2.2) | Stricter: unique in the whole file | W10, AF-GSN-009 | n/a | Whole file | Modular plan, open question |
+| Modules in separate files (§2:9.7.1) | Not built | — | A `citedElement` `href` (libSACM ADR 0040) | Not built (#454: one file) | Out of the modular plan's scope (MX10) |
+
+## Confidence Argument Extension (§1:5)
+
+| Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
+|---|---|---|---|---|---|
+| ACP on SupportedBy and InContextOf (Table 1:5-1) | Built: added with a description or a confidence argument, linked to a goal, removed | E11, W33 to W36, R17; `acps.rs` | `Assertion.metaClaim` (gap row 5) | Supported with tags of its own (AF-ACP-001, 002) | [ACP plan](milestone-2-acps.md), done |
+| ACP on a Solution or a Context (§1:5.2.2, Table 1:5-2) | Blocked: the menu says it comes with SACM 2.4 (AF-EDIT-030) | W33 | None: gap row 7 (SACM24-83) | Supported with tags of its own (AF-ACP-005) | Waits for SACM 2.4 |
+| ACP identifier (§1:5.2.3) | Built: the confidence Claim's identifier, `ACP1` | W34, A4 | The Claim's identifier (T1) | Supported (AF-ACP-003) | Done |
+| `ACP1[Module]` when the argument is elsewhere | Built | E11's label; `af-layout` | The Claim's package | Not drawn (AF-ACP-009) | Done |
+| Confidence argument as text, a local goal or a goal in another module (§1:5.2.3) | Built | R17, W34, W36 | A description `Claim`; a `Claim`; a `Claim` in another `ArgumentPackage` | Supported (AF-ACP-008) | Done |
+| Risk and confidence arguments told apart | Not built: a confidence argument is the package an ACP names | — | None recorded | A tag of its own (AF-ACP-010) | No plan yet |
+
+## Dialectic Extension (§1:6)
+
+| Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
+|---|---|---|---|---|---|
+| Counter goal, counter evidence (§1:6.2.2) | Built | W30, W31, R9; `challenge.rs` | `isCounter` on `AssertedInference`, `AssertedEvidence` (gap row 4) | Supported (AF-DIA-001, 002) | [Challenges plan](milestone-2-challenges.md), done |
+| Challenges, of an element, a relationship or a challenge (Table 1:6-2) | Built, and moved | E5, W29, W32; `challenge.rs`, `view.rs` `e5_…` | As above | Supported (AF-DIA-003, 004) | Done |
+| Defeated, on a Goal, Assumption or Justification | Kept: drawn neutral, AF-VIEW-002; not set | R7 | `defeated` (gap row 1; SACM24-12 would remove it) | Not built (AF-DIA-005) | No plan yet |
+| Defeated, on SupportedBy or InContextOf | Kept: drawn neutral in its direction, AF-VIEW-011, no cross | E5a | `defeated` on the relationship (gap row 2) | Not built (AF-DIA-005) | No plan yet |
+| Defeated, on a Strategy, Solution or Context | Blocked | — | None: gap row 3 | Not built (AF-DIA-006) | Waits for SACM |
+| In doubt | Nothing to build: GSN v3 defines Defeated as its one status (§1:6.2.4); "in doubt" is what an unresolved challenge means (§1:6.3.8) | — | n/a | Not built (AF-DIA-007) | None needed |
+
+## Deprecated extensions (Annex 2:A)
+
+Strategy choice, criterion, constraint, stakeholder, problem and model are
+"considered by the standard as deprecated … their use is discouraged"
+(2:A.1, 2:A.2). None is built, none has a SACM carrier, and a recorded type of
+one would not be used (AF-VIEW-001). Not planned: the standard replaces each
+with a context, or a strategy choice with the pattern's choice.
+
+## Across the notation
+
+| Construct | Rust tool | Evidence | Plan |
+|---|---|---|---|
+| SVG export (one geometry with the canvas) | Not built in the application; the gallery writes SVG from the render model | `crates/af-layout/examples/common/svg.rs` | A planned addition to `af-layout` (ARCHITECTURE, "The planned shape"); no plan page |
+| GSN Metamodel files (`gsn_:` types) | Not read: libSACM keeps a foreign class only when the application declares it (its ADR 0044), and Assurance Forge declares none; a type recorded in a tag is read (R1) | R1 | No plan yet |
+
+## What is missing
+
+| Missing | Kind | Plan |
+|---|---|---|
+| Uninstantiated decorator drawn and set | Not built (kept) | Pattern G1 |
+| Multiplicity, optionality | Not built | Pattern G2 to G4 |
+| Choice | Not built | Pattern G5 |
+| Away goal, assumption, justification | Kept (C++ had them) | Modular M1, M3 |
+| Away solution, away context | Kept | Modular M4 |
+| A second module made in the editor | Not built | Modular M2 |
+| Cross-module checks | Not built | Modular M5 |
+| Public decorator, interfaces | Not built | Modular M7 |
+| Module and contract references | Not built | Modular M8 |
+| To be supported by contract | Not built | Modular M9 |
+| Contract modules, architecture view | Not built | No plan yet |
+| Defeated decorator on claims and relationships | Kept, not drawn as GSN | No plan yet |
+| Off-diagram decorator, SVG export | Not built | No plan yet |
+| Pattern definitions, templates, instantiation | Not built | No plan yet |
+| Statement form checked | Not built | No plan yet |
+| Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | SACM 2.4 or the gap report |
+
+## Recommended order of work
+
+1. **Pattern G1 to G4.** Decided by the user on 3 December 2026, with a
+   need in hand (issue #670, the security case's 99 commands). G1 is small
+   and retires AF-VIEW-005 for nodes.
+2. **Modular M1 to M3, once the plan is decided.** The largest gap against
+   the C++ application, which drew and added away goals; other tools write
+   citations today. M1 only reads and draws, so it can come first while the
+   writing decisions are settled.
+3. **Modular M4 to M6.** Away solutions and contexts, the checks, and what
+   an agent sees.
+4. **SVG export, with the off-diagram decorator.** Milestone 1 named the
+   export, and the decorator is decided (#454) and waits only for it.
+5. **A plan for the defeated decorator.** The challenges are built and
+   defeat is half of what they are for; SACM24-12 may remove `defeated`, so
+   the carrier is a decision for the gap report as much as for the code.
+6. **Pattern G5 (choice), then modular M7 to M9.** Each has its decisions
+   already proposed or made.
+7. **Plans of their own** for contract modules and the architecture view,
+   then for pattern definitions, templates and instantiation, which need
+   carriers neither metamodel has (gap rows 13 and 17).
