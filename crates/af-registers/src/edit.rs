@@ -8,6 +8,9 @@
 //! cleared in the `Resource` named, which every piece of evidence citing it
 //! shares (EV8); a first one is given to a new `Resource` the reference
 //! cites (EV7). Clearing removes a value, never the `Resource` (EV9).
+//!
+//! A `Resource` nothing refers to (AF-REG-003) is removed, with what it
+//! holds, as its own edit (W52).
 
 use std::fmt;
 
@@ -15,7 +18,7 @@ use af_gsn::view::{NodeKind, View};
 use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArtifactPackage, CreateResource,
-    EditError, SetLocation,
+    DeleteElement, EditError, PackageDeletePolicy, SetLocation,
 };
 use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
@@ -39,6 +42,11 @@ pub enum Refusal {
     /// that a clear would remove (libSACM's `PartReference`,
     /// `MetadataReference`).
     Referred,
+    /// The id is of no `Resource` (W52).
+    NotResource,
+    /// Something in the file refers to the `Resource`, or to something it
+    /// holds, so removing it would change what that says (W52).
+    ResourceCited,
 }
 
 impl Refusal {
@@ -50,11 +58,14 @@ impl Refusal {
             Refusal::IsExpression => "AF-EVID-003",
             Refusal::ChooseResource => "AF-EVID-004",
             Refusal::Referred => "AF-EVID-005",
+            Refusal::NotResource => "AF-EVID-006",
+            Refusal::ResourceCited => "AF-EVID-007",
         }
     }
 }
 
-/// Why a location was not given. The document is unchanged.
+/// Why a location was not given, or a `Resource` not removed. The
+/// document is unchanged.
 #[derive(Debug)]
 pub enum LocationError {
     Refused(Refusal),
@@ -333,4 +344,52 @@ fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, Batch
         None => CreateArtifactPackage::root(name),
     })?;
     Ok(created.created_ids()[0].clone())
+}
+
+/// Why the `Resource` `resource` cannot be removed (W52), or `None` when it
+/// can: AF-EVID-006 when it is no `Resource`, AF-EVID-007 when anything
+/// outside it refers to it or to what it holds, by any reference libSACM
+/// indexes (`af_terms::edit::uses`, as W43 asks of a term).
+pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> {
+    let is_resource = document
+        .get(resource)
+        .is_some_and(|element| element.kind() == SacmKind::Resource);
+    if !is_resource {
+        return Some(Refusal::NotResource);
+    }
+    if !af_terms::edit::uses(document, resource).is_empty() {
+        return Some(Refusal::ResourceCited);
+    }
+    None
+}
+
+/// W52: removes the `Resource` `resource`, which nothing cites, with what
+/// it holds: its name, location, descriptions, notes, constraints, tagged
+/// values and properties. The package it is in stays, empty or not, and
+/// nothing else changes.
+///
+/// # Errors
+///
+/// As [`resource_removal`] says; and AF-EVID-007 when XMI metadata outside
+/// it names an id it holds (libSACM's `Referenced`, `PartReference`,
+/// `MetadataReference`).
+pub fn remove_resource(
+    document: &mut Document,
+    resource: &str,
+) -> Result<BatchMutation, LocationError> {
+    if let Some(refusal) = resource_removal(document, resource) {
+        return Err(refusal.into());
+    }
+    let operation =
+        DeleteElement::new(resource).with_package_policy(PackageDeletePolicy::DeleteRecursively);
+    edit::batch(document, |tx| -> Result<(), BatchError> {
+        tx.apply(operation)?;
+        Ok(())
+    })
+    .map_err(|error| match error.error() {
+        EditError::Referenced { .. }
+        | EditError::PartReference { .. }
+        | EditError::MetadataReference { .. } => LocationError::Refused(Refusal::ResourceCited),
+        _ => LocationError::Edit(error),
+    })
 }

@@ -214,5 +214,12 @@
     "newPackageName": "Artifacts",
     "resource": null,
     "text": "r.pdf"
+  },
+  {
+    "command": "removeResource",
+    "created": [
+      "new24"
+    ],
+    "resource": "RES_old"
   }
 ]

@@ -70,6 +70,12 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('addTermContext', [node('G3'), node('t1', null)]), en, terms)).toBe('Adds the term braking as context of G3');
   });
 
+  it('names a resource removed by its id, which nothing draws (W52)', () => {
+    const removed = change('removeResource', [node('RES_old', null)]);
+    expect(changeWords(removed, en, noTerms)).toBe('Removes a resource nothing cites (RES_old)');
+    expect(changeWords(removed, ja, noTerms)).toBe('どこからも引用されていないリソース（RES_old）を削除');
+  });
+
   it('says a command it does not know as a change of the case', () => {
     expect(changeWords(change('somethingNew', []), en, noTerms)).toBe('Changes the case');
   });

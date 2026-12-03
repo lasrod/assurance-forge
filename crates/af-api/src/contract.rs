@@ -1093,6 +1093,13 @@ pub enum ProblemRepair {
         goal_identifier: Option<String>,
         refusal: Option<String>,
     },
+    /// Remove the `Resource` `resource`, which nothing cites, with what it
+    /// holds: `Core::remove_resource` (W52).
+    #[serde(rename_all = "camelCase")]
+    RemoveResource {
+        resource: String,
+        refusal: Option<String>,
+    },
 }
 
 /// The case's glossary at `revision` (L1, L2 of the terminology plan):

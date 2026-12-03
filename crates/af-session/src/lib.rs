@@ -199,6 +199,9 @@ pub enum Command {
         /// changed (W17).
         language: String,
     },
+    /// Remove the `Resource` `resource`, which nothing cites, with what it
+    /// holds (W52).
+    RemoveResource { resource: String },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
@@ -254,7 +257,8 @@ impl Command {
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
             | Command::SetCategoryName { element, .. }
-            | Command::RemoveCategory { element } => vec![element],
+            | Command::RemoveCategory { element }
+            | Command::RemoveResource { resource: element } => vec![element],
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::Connect { element, to } => vec![element, to],
             Command::MoveToLine {
@@ -485,6 +489,12 @@ impl Session {
                 AddError::Edit(error) => RunError::Edit(error.to_string()),
             })
         }
+        fn location(error: LocationError) -> RunError {
+            match error {
+                LocationError::Refused(refusal) => RunError::Refused(refusal.code()),
+                LocationError::Edit(error) => RunError::Edit(error.to_string()),
+            }
+        }
         fn term<T>(result: Result<T, TermError>) -> Result<T, RunError> {
             result.map_err(|error| match error {
                 TermError::Refused(refusal) => RunError::Refused(refusal.code()),
@@ -642,10 +652,10 @@ impl Session {
                     new_package_name,
                 };
                 self.set_evidence_location(&view, evidence, place, text, language)
-                    .map_err(|error| match error {
-                        LocationError::Refused(refusal) => RunError::Refused(refusal.code()),
-                        LocationError::Edit(error) => RunError::Edit(error.to_string()),
-                    })?
+                    .map_err(location)?
+            }
+            Command::RemoveResource { resource } => {
+                Some(self.remove_resource(resource).map_err(location)?)
             }
             Command::Restore
             | Command::Accept { .. }
@@ -1421,6 +1431,22 @@ impl Session {
             language: language.to_owned(),
         };
         Ok(set.map(|located| self.made(before, command, &located.mutation)))
+    }
+
+    /// Removes the `Resource` `resource`, which nothing cites, with what it
+    /// holds (W52).
+    ///
+    /// # Errors
+    ///
+    /// What [`registers::remove_resource`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_resource(&mut self, resource: &str) -> Result<ChangeRecord, LocationError> {
+        let before = self.document.clone();
+        let mutation = registers::remove_resource(&mut self.document, resource)?;
+        let command = Command::RemoveResource {
+            resource: resource.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation))
     }
 
     /// Replaces the document by `document`, the one a recovery copy kept, as

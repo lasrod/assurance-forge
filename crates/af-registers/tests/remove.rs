@@ -1,0 +1,185 @@
+//! Removing a `Resource` nothing cites (W52 of
+//! `docs/standards/sacm-gsn-mapping.md`; issue #674): it goes with what it
+//! holds, the package stays, and one that anything still refers to is
+//! refused. Each change is checked to write strictly, read back as made and
+//! leave the file valid.
+
+use af_gsn::view::view;
+use af_registers::edit::{LocationError, Refusal, remove_resource, resource_removal};
+use af_registers::problems::{Rule, evidence as evidence_problems};
+use sacm::edit::{self, AddReference, CreateDescription, CreateProperty};
+use sacm::model::{Document, LangString, ReferenceEnd};
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+
+const CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R_cited"><name content="Tests"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="a"><name content="A"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R_cited"><name content="Run"/><location xmi:id="l_cited"><value lang="en" content="runs/en.log"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R_lone"><name content="Old report"/><location xmi:id="l_lone"><value xmi:id="v_lone" lang="en" content="reports/old.pdf"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1"><name content="Report"/></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#;
+
+fn read(bytes: &[u8]) -> Document {
+    match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => {
+            assert!(
+                output.diagnostics().is_empty(),
+                "{:?}",
+                output.diagnostics()
+            );
+            output.into_document()
+        }
+        Err(error) => panic!("a strict read refused it: {error:?}"),
+    }
+}
+
+/// The document written strictly and read back, checked valid and the same.
+fn strict(document: &Document) -> Document {
+    let written = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"));
+    let back = read(written.as_bytes());
+    assert_eq!(sacm::validation::validate(&back), []);
+    assert!(back == *document, "it did not read back as made");
+    back
+}
+
+/// The case, with a description and a property written for `R_lone`.
+fn case() -> Document {
+    let mut document = read(CASE.as_bytes());
+    let en = |text: &str| LangString::new(text).with_lang("en");
+    let applied = edit::apply(
+        &mut document,
+        CreateDescription::new("R_lone", en("The report before the rig changed")).with_id("d_lone"),
+    )
+    .and_then(|_| {
+        edit::apply(
+            &mut document,
+            CreateProperty::new("R_lone", en("Signed")).with_id("q_lone"),
+        )
+    });
+    assert!(applied.is_ok(), "setup: {applied:?}");
+    strict(&document)
+}
+
+fn uncited(document: &Document) -> Vec<String> {
+    let drawn = view(document, "en");
+    evidence_problems(document, &drawn)
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::ResourceUncited)
+        .map(|finding| finding.element)
+        .collect()
+}
+
+fn refused(result: Result<sacm::edit::BatchMutation, LocationError>) -> Refusal {
+    match result {
+        Err(LocationError::Refused(refusal)) => refusal,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn w52_a_resource_nothing_cites_is_removed_with_what_it_holds() {
+    let mut document = case();
+    assert_eq!(uncited(&document), ["R_lone"]);
+    assert_eq!(resource_removal(&document, "R_lone"), None);
+    let mutation = remove_resource(&mut document, "R_lone")
+        .unwrap_or_else(|error| panic!("refused: {error:?}"));
+    // The Resource, its description and its property; nothing else.
+    let deleted: Vec<&str> = mutation
+        .deleted_ids()
+        .iter()
+        .map(|id| id.as_str())
+        .collect();
+    assert_eq!(deleted, ["R_lone", "d_lone", "q_lone"]);
+    assert!(mutation.created_ids().is_empty());
+    for gone in ["R_lone", "d_lone", "q_lone"] {
+        assert!(!document.contains(gone), "{gone} is still there");
+    }
+    // The package stays, with the rest of what it holds.
+    for kept in ["a", "R_cited", "A1", "Sn1"] {
+        assert!(document.contains(kept), "{kept} went too");
+    }
+    assert!(uncited(&document).is_empty());
+    strict(&document);
+}
+
+#[test]
+fn w52_the_last_resource_of_a_package_is_removed_and_the_package_stays() {
+    // A package holding only a Resource nothing cites: it stays, empty.
+    let text = CASE
+        .replace(
+            r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="A1"><name content="Report"/></artifactElement>"#,
+            "",
+        )
+        .replace(r#" referencedArtifactElement="R_cited""#, "")
+        .replace(
+            r#"<artifactElement xmi:type="sacm:Resource" xmi:id="R_lone"><name content="Old report"/><location xmi:id="l_lone"><value xmi:id="v_lone" lang="en" content="reports/old.pdf"/></location></artifactElement>"#,
+            "",
+        );
+    let mut only = read(text.as_bytes());
+    assert!(remove_resource(&mut only, "R_cited").is_ok());
+    assert!(only.contains("a"), "the package went");
+    assert_eq!(
+        only.get("a").map(|package| package.children().count()),
+        Some(0)
+    );
+    strict(&only);
+}
+
+#[test]
+fn af_evid_007_a_resource_something_cites_is_not_removed() {
+    let mut document = case();
+    let before = document.clone();
+    assert_eq!(
+        resource_removal(&document, "R_cited"),
+        Some(Refusal::ResourceCited)
+    );
+    assert_eq!(
+        refused(remove_resource(&mut document, "R_cited")),
+        Refusal::ResourceCited
+    );
+    assert_eq!(Refusal::ResourceCited.code(), "AF-EVID-007");
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn af_evid_007_a_resource_whose_property_something_cites_is_not_removed() {
+    // Nothing cites the Resource itself, so AF-REG-003 lists it; but a
+    // reference cites its property, which would go with it.
+    let mut document = case();
+    let cited = edit::apply(
+        &mut document,
+        AddReference::new("Sn1", ReferenceEnd::ReferencedArtifactElement, "q_lone"),
+    );
+    assert!(cited.is_ok(), "setup: {cited:?}");
+    let before = document.clone();
+    assert_eq!(uncited(&document), ["R_lone"]);
+    assert_eq!(
+        refused(remove_resource(&mut document, "R_lone")),
+        Refusal::ResourceCited
+    );
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn af_evid_006_only_a_resource_is_removed_as_one() {
+    let mut document = case();
+    let before = document.clone();
+    for id in ["A1", "Sn1", "a", "nothing"] {
+        assert_eq!(resource_removal(&document, id), Some(Refusal::NotResource));
+        assert_eq!(
+            refused(remove_resource(&mut document, id)),
+            Refusal::NotResource,
+            "{id}"
+        );
+    }
+    assert_eq!(Refusal::NotResource.code(), "AF-EVID-006");
+    assert!(document == before, "the document changed");
+}

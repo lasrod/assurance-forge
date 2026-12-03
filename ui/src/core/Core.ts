@@ -188,6 +188,11 @@ export interface Core {
    * none. An empty text clears it.
    */
   setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string): Promise<EditResult>;
+  /**
+   * Removes the Resource `resource`, which nothing cites, with what it holds
+   * (W52), as asked at `revision`: the repair of its AF-REG-003 problem.
+   */
+  removeResource(resource: string, revision: number): Promise<EditResult>;
   /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */

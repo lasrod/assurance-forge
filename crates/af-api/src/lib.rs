@@ -1677,6 +1677,23 @@ impl Core {
         }
     }
 
+    /// Removes the `Resource` `resource`, which nothing cites, with what it
+    /// holds (W52), as asked at `revision`: asked at another, it is refused
+    /// (AF-EDIT-009). The repair of its AF-REG-003 problem.
+    pub fn remove_resource(&mut self, resource: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_resource(resource) {
+            Ok(record) => self.changed(&record, None),
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// The CSE register (V5 to V8): each pairing of a piece of evidence with
     /// a claim it supports or challenges, in document order; texts in the
     /// interface language. `None` when nothing is open.
@@ -2978,12 +2995,23 @@ fn derive_problems(
                     nodes: problem.elements.clone(),
                     relationship: problem.relationship.clone(),
                 });
+            // W52: a Resource nothing cites is removed.
+            let uncited = (problem.source == af_problems::Source::Evidence
+                && problem.code == af_registers::problems::Rule::ResourceUncited.code())
+            .then(|| problem.elements.first().cloned())
+            .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
                 problem.repairs = commands::repairs(document, view, &finding)
                     .into_iter()
                     .map(|repair| convert::repair(repair, view))
                     .collect();
+            }
+            if let Some(resource) = uncited {
+                let refusal = af_registers::edit::resource_removal(document, &resource)
+                    .map(|refusal| refusal.code().to_owned());
+                problem.repairs =
+                    vec![contract::ProblemRepair::RemoveResource { resource, refusal }];
             }
             problem
         })

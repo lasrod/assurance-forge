@@ -103,6 +103,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return named('proposalChangeRemoveCategory', 'proposalChangeCategoryGeneric', a);
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
+    case 'removeResource':
+      // Nothing draws a resource: it is named by its id.
+      return t('proposalChangeRemoveResource', { resource: a?.id ?? '' });
     default:
       return t('proposalChangeOther');
   }

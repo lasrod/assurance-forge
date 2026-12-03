@@ -477,3 +477,52 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
     assert!(matches!(same, Ok(None)), "{same:?}");
     assert_eq!(session.records().len(), records);
 }
+
+fn registers_sample() -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/problems-registers.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn a_resource_removed_is_one_command_that_undo_restores_exactly() {
+    let original = registers_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let record = session
+        .remove_resource("RES_old")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::RemoveResource {
+            resource: "RES_old".to_owned()
+        }
+    );
+    assert_eq!(record.deleted, ["RES_old"]);
+    assert!(record.created.is_empty());
+    assert!(!session.document().contains("RES_old"));
+    // Undo gives back the very document, ids and all; redo takes it again.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    assert!(session.redo().is_some());
+    assert!(!session.document().contains("RES_old"));
+    // Run again from its record, as a proposal is: the same change.
+    let mut again = Session::new(original.clone(), 1);
+    let ran = again.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*again.document() == *session.document());
+
+    // A refusal records nothing: the Resource is gone now, and Sn1 is no
+    // Resource.
+    let records = session.records().len();
+    let gone = session.run(&record.command, "en");
+    assert_eq!(gone, Err(af_session::RunError::Refused("AF-EVID-006")));
+    assert!(session.remove_resource("Sn1").is_err());
+    assert_eq!(session.records().len(), records);
+}

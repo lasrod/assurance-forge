@@ -1011,8 +1011,9 @@ recorded here with the other writing rules. The fixtures are
 
 How the editor gives a piece of evidence a location, changes it and clears
 it (milestone 3, step 2, G3; EV7 to EV9 of
-[the evidence plan](../roadmap/milestone-3-evidence.md)). `af-registers`
-(`edit::set_location`) applies each as one `sacm::edit::batch`, one undo
+[the evidence plan](../roadmap/milestone-3-evidence.md)), and removes a
+`Resource` nothing cites (W52). `af-registers` (`edit::set_location`,
+`edit::remove_resource`) applies each as one `sacm::edit::batch`, one undo
 step; V4 reads it back. The fixtures are `testdata/sacm/evidence.sacm.xmi`
 and those of `crates/af-registers/tests/edit.rs`.
 
@@ -1020,6 +1021,7 @@ and those of `crates/af-registers/tests/edit.rs`.
 |---|---|---|---|---|
 | W45 | A location, given or changed, on a node drawn as a Solution | In a `Resource` the reference cites directly, named by the caller, or, with none named, the only one it cites: `SetLocation`, the text without the space around it written as W17 writes a text, into the value T3 reads in the interface language, the other values, their languages and ids kept. With none named and none cited: `CreateResource` with no name (W12) and the text as its one value, tagged as W16 tags a text first written, in the `ArtifactPackage` holding the first `Artifact` the reference cites, else the file's first `ArtifactPackage`, else a new one (`CreateArtifactPackage`) in the first `AssuranceCasePackage` (a root when there is none), named as the interface says; then `AddReference(referencedArtifactElement)` on the reference, after what it cites already. Refused for a node that is no Solution (AF-EVID-001), a `Resource` it does not cite (AF-EVID-002), a value that is an `ExpressionLangString` (AF-EVID-003), and none named when it cites several (AF-EVID-004) | Decided (EV7) | §12.10: "location: Base::MultiLangString (composition) - the path or URL specifying the location of the Resource"; only a `Resource` has one, and §11.9 lets a reference cite it directly, so V4 reads it back with no convention. A `Resource` several references cite is one thing in the world, changed for all of them (EV8). A copied name would go stale (W12); a package is named by the frontend, as W40 names a glossary |
 | W46 | A location cleared | The value T3 reads in the interface language: with no other value that reads as a text, `SetLocation::remove`; else `SetLocation` without it when no value id would move (it is the last, or it and those after it have none); else `SetLocation` with it emptied where it is, as W17 clears a text. The `Resource` stays, cited, with its name, description and properties. Refused as W45 refuses, and when something refers to the location or a value it removes (AF-EVID-005) | Decided (EV9) | §12.10 makes the location optional (`[0..1]` in the text, absent from the machine-readable model). The `Resource` may hold what was written for it, so clearing never deletes it. A location of values that read as nothing names nothing, so it goes with the last one that does. libSACM 0.5.0 keeps a location's value ids by position and has no operation that removes one value, so removing one before another that has an id would give its id to that value, and anything naming it would silently name another path |
+| W52 | A `Resource` nothing cites removed (AF-REG-003; issue #674) | `DeleteElement` of the `Resource`, with everything it holds: its name and `location` with their values, and its descriptions, notes, implementation constraints, tagged values and `Property` elements (`PackageDeletePolicy::DeleteRecursively`; libSACM's default `RejectIfReferenced` for references). Nothing else changes: the `ArtifactPackage` holding it stays, even left empty, as do the other `Resource`s and `Artifact`s beside it, and no reference is scrubbed. One undo step. Refused for an id that is no `Resource` (AF-EVID-006), and while anything outside it refers to it or to anything it holds, by any reference libSACM indexes (`Document::referrers`, as W43 asks of a term: an evidence's `referencedArtifactElement`, an `ArtifactAssetRelationship`'s end, a group's member, a citation), or XMI metadata names an id it holds (AF-EVID-007). Offered as the repair of its AF-REG-003 problem, and an editor command (`removeResource`) a proposal may hold | Decided (W52; the user's issue #674) | §12.10: a `Resource` is an `ArtifactAsset` (§12.6) whose own content is its `location` and, as a `ModelElement` (§8.6), its descriptions, notes, constraints and tagged values, and `property:Property[0..*]` (§12.6, composition); composition means they have no being apart from it. §12.2: an `ArtifactPackage` may hold no element at all, so emptying one is valid and removing it would be a second change nobody asked for. EV9 keeps the `Resource` when a location is cleared because it may hold what was written for it; here the user, seeing that nothing cites it, removes it on purpose, and the repair says what goes with it. A `Resource` something still cites is evidence the argument relies on; removing it would change what that says, so it is refused rather than scrubbed ("Never silently change an argument") |
 
 ### Codes
 
@@ -1096,7 +1098,8 @@ was refused. Nothing changes.
 | AF-TERM-011 | A category's name is empty (W42) |
 
 `af-registers` sends its own codes for a location that was not given,
-changed or cleared (W45, W46). Nothing changes.
+changed or cleared (W45, W46), and for a `Resource` not removed (W52).
+Nothing changes.
 
 | Code | Meaning |
 |---|---|
@@ -1105,3 +1108,5 @@ changed or cleared (W45, W46). Nothing changes.
 | AF-EVID-003 | The value is an `ExpressionLangString`, whose text is its term's (L8) |
 | AF-EVID-004 | No `Resource` was named, and the evidence cites several |
 | AF-EVID-005 | Something refers to the location, or to a value a clear removes (libSACM's `PartReference`, `MetadataReference`) |
+| AF-EVID-006 | The id is of no `Resource` (W52) |
+| AF-EVID-007 | Something refers to the `Resource`, or to something it holds (W52) |

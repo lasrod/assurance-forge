@@ -538,6 +538,13 @@ impl WasmCore {
         ))
     }
 
+    /// Removes the `Resource` `resource`, which nothing cites, as asked at
+    /// `revision` (W52). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeResource)]
+    pub fn remove_resource(&mut self, resource: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.remove_resource(resource, revision))
+    }
+
     /// Adds a term written `text`, named `name`, to the package `package`
     /// or the file's one; a package made for it is named `new_package_name`.
     /// `EditResult` as JSON.

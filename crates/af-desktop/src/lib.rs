@@ -1787,6 +1787,15 @@ fn set_evidence_location(
 }
 
 #[tauri::command]
+fn remove_resource(
+    resource: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_resource(&resource, revision))
+}
+
+#[tauri::command]
 fn add_term(
     package: Option<String>,
     new_package_name: String,
@@ -2088,6 +2097,7 @@ pub fn run(args: Args) -> i32 {
             glossary,
             evidence,
             set_evidence_location,
+            remove_resource,
             cse,
             glossary_uses,
             add_term,

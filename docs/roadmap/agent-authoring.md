@@ -38,7 +38,8 @@ how many:
 - mark a Goal undeveloped, repair a join, fold a Strategy, renumber;
 - challenge a node or a line with a counter goal or counter evidence;
 - terms, categories and a term as context;
-- a Solution's location (`setEvidenceLocation`, W45).
+- a Solution's location (`setEvidenceLocation`, W45);
+- a `Resource` nothing cites removed (`removeResource`, W52).
 
 **Assurance claim points are covered**: `addAcp` of either kind, a
 description or a confidence argument in a new argument package

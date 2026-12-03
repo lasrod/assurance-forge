@@ -916,7 +916,7 @@ export type ProblemRepair = { "kind": "makeContext", element: string, relationsh
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.
  */
-goalIdentifier: string | null, refusal: string | null, };
+goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, };
 
 export type EditResult = { "result": "applied", revision: number, 
 /**

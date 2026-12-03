@@ -106,6 +106,8 @@ export type DocumentState =
   /** A term's text or categories, or a category's name, changed. */
   | { kind: 'glossaryChanged' }
   | { kind: 'locationChanged' }
+  /** A Resource nothing cited removed: its name, or null when it has none. */
+  | { kind: 'resourceRemoved'; name: string | null }
   | { kind: 'undone' }
   | { kind: 'redone' }
   | { kind: 'editRefused'; code: string; about: NodeKind | null }
@@ -1103,6 +1105,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text), 'location', evidence, 'solution', onShown),
     [edit],
   );
+  /**
+   * Removes the Resource `resource`, which nothing cites, with what it holds
+   * (W52), as its problem of `revision` offered; `name` is its name, if it
+   * has one, for the status. The canvas keeps its view and selection.
+   */
+  const removeResource = useCallback(
+    (resource: string, revision: number, name: string | null, onShown: EditShown) =>
+      // At the revision offered, as a renumbering: an edit made meanwhile refuses it (AF-EDIT-009).
+      edit((on) => on.removeResource(resource, revision), 'mark', null, null, onShown, { kind: 'resourceRemoved', name }),
+    [edit],
+  );
   /** Adds a term written `text`, named `name`, to `packageId` or the file's one (W40). */
   const addTerm = useCallback(
     (packageId: string | null, newPackageName: string, name: string, text: string, onShown: EditShown) =>
@@ -1516,6 +1529,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     foldStrategy,
     setText,
     setLocation,
+    removeResource,
     addTerm,
     setTermText,
     setTermCategories,
