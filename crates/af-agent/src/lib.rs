@@ -328,7 +328,7 @@ impl JsonSchema for ProposedCommand {
                     serde_json::json!({
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here."
+                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here; an add gives the node it adds first."
                     }),
                 );
                 variant["required"] = Value::Array(required);
@@ -741,9 +741,12 @@ pub struct Proposed {
     pub added: Vec<String>,
     pub changed: Vec<String>,
     pub removed: Vec<String>,
-    /// The SACM ids each command created, in order. To name a new element
-    /// in a later command, copy a command's list here into its `created`
-    /// and use the id: it then stands for what that command makes.
+    /// The SACM ids each command created, in order, an add's node first.
+    /// To name a new element in a later command, copy a command's list here
+    /// into its `created` and use the id: it then stands for what that
+    /// command makes. The place a Strategy holds for its first Goal is not
+    /// drawn and is not given by its add: the Goal added next under the
+    /// Strategy takes it, and gives it.
     pub created: Vec<Vec<String>>,
 }
 
@@ -966,7 +969,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 

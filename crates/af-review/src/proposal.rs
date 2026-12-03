@@ -465,25 +465,30 @@ impl Review {
             if record.is_some() {
                 kept.push(index);
             }
-            let made = record.map(|record| record.created).unwrap_or_default();
             given.extend(step.created.iter().map(String::as_str));
             if !step.created.is_empty() {
-                if made.len() != step.created.len() {
-                    let named = steps[index + 1..]
-                        .iter()
-                        .any(|later| step.created.iter().any(|id| later.command.names(id)));
-                    if named {
-                        return Err(refused(index, None));
+                match record
+                    .as_ref()
+                    .and_then(|record| record.pairing(&step.created))
+                {
+                    Some(made) => {
+                        for (was, is) in step.created.iter().zip(made) {
+                            if was != is {
+                                ids.insert(was.clone(), is.clone());
+                            }
+                        }
                     }
-                } else {
-                    for (was, is) in step.created.iter().zip(&made) {
-                        if was != is {
-                            ids.insert(was.clone(), is.clone());
+                    None => {
+                        let named = steps[index + 1..]
+                            .iter()
+                            .any(|later| step.created.iter().any(|id| later.command.names(id)));
+                        if named {
+                            return Err(refused(index, None));
                         }
                     }
                 }
             }
-            created.push(made);
+            created.push(record.map(|record| record.given).unwrap_or_default());
         }
         if session.document() == case {
             return Err(Refusal::new(PROPOSAL_EMPTY, Vec::new()));
@@ -1512,11 +1517,11 @@ impl Review {
             let (session, records) =
                 Session::replayed_given(document, 0, steps, language, &ids).ok()?;
             for (step, record) in steps.iter().zip(&records) {
-                let made = record
-                    .as_ref()
-                    .map(|record| record.created.as_slice())
-                    .unwrap_or_default();
-                if made.len() == step.created.len() {
+                let made = match record {
+                    Some(record) => record.pairing(&step.created),
+                    None => step.created.is_empty().then_some(&[][..]),
+                };
+                if let Some(made) = made {
                     for (now, there) in step.created.iter().zip(made) {
                         if now != there {
                             ids.insert(now.clone(), there.clone());
@@ -1688,8 +1693,11 @@ fn made_again(
         .enumerate()
     {
         let place = (index + 1).to_string();
-        let made = now_record.as_ref().map_or(0, |record| record.created.len());
-        if made != step.created.len() || (then.is_some() && now_record.is_none()) {
+        let paired = match now_record {
+            Some(record) => record.pairing(&step.created).is_some(),
+            None => step.created.is_empty(),
+        };
+        if !paired || (then.is_some() && now_record.is_none()) {
             return Err(held(PROPOSAL_REACHES, vec![place]));
         }
         let reached_then = then
@@ -1939,9 +1947,13 @@ fn renames(
         .flat_map(|(step, record)| {
             let made = record
                 .as_ref()
-                .map(|record| record.created.clone())
+                .and_then(|record| record.pairing(&step.created))
                 .unwrap_or_default();
-            step.created.iter().cloned().zip(made).collect::<Vec<_>>()
+            step.created
+                .iter()
+                .cloned()
+                .zip(made.iter().cloned())
+                .collect::<Vec<_>>()
         })
         .map(|(was, is)| Renamed {
             was_identifier: then.and_then(|view| identifier(view, &was)),
