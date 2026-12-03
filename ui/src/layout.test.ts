@@ -11,7 +11,15 @@ describe('readLayout', () => {
       hidden: ['caseExplorer'],
       viewSize: { argumentNavigator: 12 },
     };
-    expect(readLayout(layout)).toEqual(layout);
+    // No size is the default's: the bottom dock's height.
+    expect(readLayout(layout)).toEqual({ ...layout, size: { start: 20, bottom: 18 } });
+  });
+
+  it('gives the bottom dock its default height until the user sets one', () => {
+    expect(DEFAULT_LAYOUT.size).toEqual({ bottom: 18 });
+    expect(readLayout({ open: { bottom: true }, size: {} }).size).toEqual({ bottom: 18 });
+    expect(readLayout({ open: { bottom: true }, size: { bottom: null } }).size).toEqual({ bottom: 18 });
+    expect(readLayout({ open: { bottom: true }, size: { bottom: 12 } }).size).toEqual({ bottom: 12 });
   });
 
   it('drops what is not a size, and is the default for what is not a layout', () => {
