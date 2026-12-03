@@ -63,6 +63,7 @@ nav:
     - "Milestone 5, step 6: a case built by an agent": roadmap/agent-authoring.md
     - "Patterns: multiplicity, optionality and choice (plan)": roadmap/pattern-multiplicity.md
     - "Modules: away elements first (plan, proposed)": roadmap/modular-extension.md
+    - "Responsiveness on large cases (plan, proposed)": roadmap/responsiveness.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
