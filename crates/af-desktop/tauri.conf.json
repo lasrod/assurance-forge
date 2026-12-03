@@ -25,6 +25,19 @@
   },
   "bundle": {
     "active": false,
-    "icon": ["../../assets/icon.ico", "../../assets/icon.png"]
+    "icon": ["../../assets/icon.ico", "../../assets/icon.png"],
+    "fileAssociations": [
+      {
+        "ext": ["sacm"],
+        "name": "SACM assurance case",
+        "description": "SACM assurance case",
+        "role": "Editor",
+        "mimeType": "application/vnd.assurance-forge.sacm+xml",
+        "exportedType": {
+          "identifier": "com.assuranceforge.sacm",
+          "conformsTo": ["public.xml"]
+        }
+      }
+    ]
   }
 }

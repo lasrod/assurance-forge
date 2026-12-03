@@ -14,6 +14,8 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
   window that loads a remote URL;
 - the built interface is anything but ui/dist, or the development URL
   anything but the local development server;
+- the application claims a file extension other than its own, `.sacm`:
+  `.xmi` and `.xml` are other tools' files too (UML models and the rest);
 - another Tauri configuration (a platform's, JSON5 or TOML) or a capability
   in a form this check does not read is there, since Tauri would merge or
   load it unchecked.
@@ -63,6 +65,8 @@ WINDOWS = {"main"}
 DEV_URL = "http://localhost:5183"
 FRONTEND_DIST = "../../ui/dist"
 CONFIG = "tauri.conf.json"
+# The extensions the application is associated with (ARCHITECTURE.md, NC2).
+ASSOCIATED = {"sacm"}
 
 
 def table(value: object) -> dict:
@@ -132,6 +136,17 @@ def check_config(config: dict, problems: list[str]) -> None:
     dev_url = build.get("devUrl")
     if dev_url is not None and dev_url != DEV_URL:
         problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {DEV_URL}")
+    for association in table(config.get("bundle")).get("fileAssociations") or []:
+        extensions = table(association).get("ext")
+        if isinstance(extensions, str):
+            extensions = [extensions]
+        if not isinstance(extensions, list) or not extensions:
+            problems.append("bundle.fileAssociations has an association with no extension list")
+            continue
+        for extension in extensions:
+            named = str(extension).lower().lstrip(".")
+            if named not in ASSOCIATED:
+                problems.append(f"bundle.fileAssociations claims .{named}; the application claims {sorted(ASSOCIATED)} alone")
     if config.get("plugins"):
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
 

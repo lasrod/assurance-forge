@@ -161,16 +161,16 @@ describe('the browser recovery copies', () => {
     const { copies, store } = memory();
     const state = { revision: 3, modified: true };
     // Another tab's new case, or one a crash left, under the same name.
-    copies.set('New case.sacm.xmi', 'ok copy of another new case');
+    copies.set('New case.sacm', 'ok copy of another new case');
     const recovery = createWebRecovery(fakeCore(state).core, store, () => 7);
     await recovery.giveUp();
     recovery.unplaced();
-    expect(await recovery.found('New case.sacm.xmi')).toBeNull();
-    expect(await recovery.keep('New case.sacm.xmi', 3)).toEqual({ result: 'skipped' });
+    expect(await recovery.found('New case.sacm')).toBeNull();
+    expect(await recovery.keep('New case.sacm', 3)).toEqual({ result: 'skipped' });
     await recovery.discard();
-    await recovery.saved('New case.sacm.xmi');
+    await recovery.saved('New case.sacm');
     await recovery.giveUp();
-    expect(copies.get('New case.sacm.xmi')).toBe('ok copy of another new case');
+    expect(copies.get('New case.sacm')).toBe('ok copy of another new case');
     // A file opened after it is looked for and kept again.
     expect(await recovery.found('a.sacm')).toBeNull();
     expect(await recovery.keep('a.sacm', 3)).toEqual({ result: 'kept' });

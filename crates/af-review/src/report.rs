@@ -275,8 +275,8 @@ impl<'a> Digests<'a> {
 
 /// The name of a case's review report, or its Markdown, by the case's file
 /// name `case`: without its SACM extension, then `.review.` and `extension`
-/// (`brake.sacm.xmi` gives `brake.review.json`, RR7). The desktop and
-/// af-mcp look for the report beside the case by this name.
+/// (`brake.sacm` and `brake.sacm.xmi` give `brake.review.json`, RR7). The
+/// desktop and af-mcp look for the report beside the case by this name.
 pub fn name_beside(case: &str, extension: &str) -> String {
     let lower = case.to_ascii_lowercase();
     let stem = [".sacm.xmi", ".sacm.xml", ".xmi", ".sacm", ".xml"]

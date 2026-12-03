@@ -821,6 +821,11 @@ pub fn percent_decoded(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// The extensions the open and save dialogs offer for a case. `sacm` is
+/// first: a name typed without one is saved as `.sacm`, the name a new case
+/// has (NC2). `xmi` and `xml` stay, for the files named so before.
+pub const CASE_EXTENSIONS: [&str; 3] = ["sacm", "xmi", "xml"];
+
 /// Shows the system's open dialog and opens the file chosen, or answers
 /// `None` when the dialog is cancelled. Not on the main thread: the dialog
 /// blocks.
@@ -836,7 +841,7 @@ async fn open_dialog(
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("SACM", &["xmi", "sacm", "xml"])
+        .add_filter("SACM", &CASE_EXTENSIONS)
         .blocking_pick_file()
     else {
         return Ok(None);
@@ -915,7 +920,7 @@ fn choose_save_path(
     start: Option<PathBuf>,
     name: &str,
 ) -> Option<PathBuf> {
-    choose_path(app, window, start, name, ("SACM", &["xmi", "sacm", "xml"]))
+    choose_path(app, window, start, name, ("SACM", &CASE_EXTENSIONS))
 }
 
 /// The save dialog, for a file of the kind `filter` names, starting at
@@ -2280,6 +2285,56 @@ mod tests {
         if let Some(directory) = store.parent() {
             let _ = std::fs::remove_dir_all(directory);
         }
+    }
+
+    #[test]
+    fn the_dialogs_offer_sacm_first_and_still_open_the_older_names() {
+        // The save dialog's default extension is the first one (NC2).
+        assert_eq!(CASE_EXTENSIONS[0], "sacm");
+        for older in ["xmi", "xml"] {
+            assert!(CASE_EXTENSIONS.contains(&older), "{older}");
+        }
+    }
+
+    #[test]
+    fn a_sacm_file_named_at_start_opens_saves_under_its_name_and_has_its_review_beside() {
+        // As the system starts the application for a file associated with it.
+        let directory =
+            std::env::temp_dir().join(format!("af-desktop-sacm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(std::fs::create_dir_all(&directory).is_ok());
+        let case = directory.join("brake.sacm");
+        assert!(std::fs::copy(testdata("sacm/sacm_example_core_argument.sacm.xmi"), &case).is_ok());
+        let args = Args::parse([case.to_string_lossy().into_owned()]);
+        assert_eq!(args.file.as_deref(), Some(case.as_path()));
+        let (mut desktop, line) = Desktop::start(&args);
+        assert!(desktop.initial_opened(), "{line:?}");
+        let initial = desktop.initial.take();
+        assert_eq!(
+            initial.map(|opened| opened.name),
+            Some("brake.sacm".to_owned())
+        );
+        assert_eq!(desktop.save_path(), Some(case.as_path()));
+        assert_eq!(
+            desktop.beside("json"),
+            Some(directory.join("brake.review.json"))
+        );
+        assert_eq!(
+            desktop.beside("md"),
+            Some(directory.join("brake.review.md"))
+        );
+        change(&mut desktop);
+        let saved = save(&mut desktop, &case);
+        assert!(
+            matches!(saved, SaveResult::Saved { ref name, .. } if name == "brake.sacm"),
+            "{saved:?}"
+        );
+        assert!(strict(&std::fs::read(&case).unwrap_or_default()).is_some());
+        let left: Vec<_> = std::fs::read_dir(&directory)
+            .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
+            .unwrap_or_default();
+        assert_eq!(left, ["brake.sacm"]);
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

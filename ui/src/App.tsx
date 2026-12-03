@@ -2171,7 +2171,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       <input
         ref={input}
         type="file"
-        accept=".xmi,.sacm,.xml"
+        accept=".sacm,.xmi,.xml"
         hidden
         data-testid="open-file"
         onChange={(event) => {

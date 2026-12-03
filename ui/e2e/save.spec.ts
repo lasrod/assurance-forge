@@ -88,6 +88,22 @@ test('what was saved opens again as the case it was', async ({ page }) => {
   await expect(modified(page)).toBeHidden();
 });
 
+test('a case named .sacm opens and saves under its own name, as one named .sacm.xmi does', async ({ page }) => {
+  await opened(page);
+  // The browser's open dialog offers .sacm first, and the older names still.
+  await expect(page.getByTestId('open-file')).toHaveAttribute('accept', '.sacm,.xmi,.xml');
+  await change(page);
+  const file = await downloaded(page, () => page.keyboard.press('Control+s'));
+  expect(file.name).toBe(SAMPLE);
+  await page.getByTestId('open-file').setInputFiles({ name: 'brake.sacm', mimeType: 'application/xml', buffer: Buffer.from(file.text) });
+  await expect(page).toHaveTitle('brake.sacm – Assurance Forge');
+  await expect(status(page)).toHaveText(/^9 nodes, 8 edges/);
+  const again = await downloaded(page, () => page.keyboard.press('Control+s'));
+  expect(again.name).toBe('brake.sacm');
+  expect(again.text).toContain('<sacm:AssuranceCasePackage');
+  await expect(status(page)).toHaveText('Downloaded brake.sacm. The browser keeps it with your downloads.');
+});
+
 test('Ctrl+S in a field saves what the field holds', async ({ page }) => {
   await opened(page);
   const name = page.getByTestId('element-name');
