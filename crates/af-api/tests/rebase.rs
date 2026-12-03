@@ -296,3 +296,97 @@ fn au3_an_agent_reads_a_proposals_ids_now_and_why_another_is_stale() {
     assert_eq!(reason.code, "AF-REVIEW-030");
     assert_eq!(reason.arguments, [edit, "G3".to_owned(), "G3".to_owned()]);
 }
+
+/// Accepts `id`.
+fn accept(core: &mut Core, id: &str) {
+    let accepted = core.accept_proposal(id, None, None, AT);
+    assert!(
+        !matches!(accepted, EditResult::Refused { .. }),
+        "{accepted:?}"
+    );
+}
+
+/// The nodes `proposal` renamed, by their identifiers then and now.
+fn renumbered(proposal: &ReviewProposal) -> Vec<(String, String)> {
+    proposal
+        .renamed
+        .iter()
+        .filter_map(|pair| Some((pair.was_identifier.clone()?, pair.is_identifier.clone()?)))
+        .collect()
+}
+
+#[test]
+fn au3_two_goals_renumbered_at_once_are_each_said() {
+    let mut core = opened();
+    let first = proposal(&mut core, |core| {
+        added(core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    });
+    let both = proposal(&mut core, |core| {
+        added(core.add(Some("S1"), ElementKind::Goal, core.revision()));
+        added(core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    });
+    accept(&mut core, &first);
+    let now = of(&core, &both);
+    assert_eq!(now.state, ProposalState::Current, "{now:?}");
+    // Each of its Goals moved up one: two pairs, not one Goal renamed twice.
+    assert_eq!(
+        renumbered(&now),
+        [
+            ("G6".to_owned(), "G7".to_owned()),
+            ("G7".to_owned(), "G8".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn au3_an_identifier_the_user_changes_in_the_proposal_is_the_one_said() {
+    let mut core = opened();
+    let goal = |core: &mut Core| {
+        added(core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    };
+    let first = proposal(&mut core, goal);
+    let second = proposal(&mut core, goal);
+    accept(&mut core, &first);
+    let renamed = of(&core, &second).renamed;
+    let is = renamed
+        .iter()
+        .find(|pair| pair.is_identifier.is_some())
+        .map(|pair| pair.is.clone())
+        .unwrap_or_else(|| panic!("{renamed:?}"));
+    assert!(matches!(
+        core.open_proposal(&second),
+        EditResult::Shown { .. }
+    ));
+    applied(&core.set_text(&is, TextField::Identifier, "G99"));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert_eq!(
+        renumbered(&of(&core, &second)),
+        [("G6".to_owned(), "G99".to_owned())]
+    );
+}
+
+#[test]
+fn au2_a_second_parent_the_proposal_gives_stays_current_when_its_line_gets_another_id() {
+    let mut core = opened();
+    // Sn1 given G3 as a second parent: a relationship the proposal makes.
+    let id = proposal(&mut core, |core| {
+        applied(&core.connect_node("Sn1", "G3", core.revision()));
+    });
+    // A Solution added elsewhere takes the relationship's id.
+    added(core.add(Some("G5"), ElementKind::Solution, core.revision()));
+    let now = of(&core, &id);
+    assert_eq!((now.state, now.held), (ProposalState::Current, None));
+}
+
+#[test]
+fn au2_a_proposal_that_moves_a_goal_away_and_back_stays_current_when_a_goal_is_added_beside_it() {
+    let mut core = opened();
+    let id = proposal(&mut core, |core| {
+        applied(&core.move_node("G3", Some("G4"), core.revision()));
+        applied(&core.move_node("G3", Some("S1"), core.revision()));
+        applied(&core.set_text("G3", TextField::Statement, "Detected within 50 ms."));
+    });
+    added(core.add(Some("S1"), ElementKind::Goal, core.revision()));
+    let now = of(&core, &id);
+    assert_eq!((now.state, now.held), (ProposalState::Current, None));
+}

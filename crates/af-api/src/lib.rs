@@ -2454,6 +2454,13 @@ impl Core {
             }
         }
         self.derive();
+        // An identifier the user changed in the proposal is the one its
+        // renamed element has now (AU3).
+        if let Some(open) = self.open.as_mut()
+            && open.proposed.is_some()
+        {
+            open.review.identified(&open.view);
+        }
         EditResult::Applied {
             revision: record.revision,
             element,

@@ -789,6 +789,35 @@ impl Review {
         }
         rebased
     }
+
+    /// The open proposal's elements renamed, with the identifiers `view`,
+    /// the proposal as shown, gives them now: the user may change one in it
+    /// after the rebase renumbered it (AU3). One given back the identifier
+    /// it was filed with, under the same id, is renamed no more.
+    pub fn identified(&mut self, view: &af_gsn::view::View) {
+        let Some(open) = self.open.clone() else {
+            return;
+        };
+        let Some(proposal) = self
+            .proposals
+            .iter_mut()
+            .find(|proposal| proposal.id == open)
+        else {
+            return;
+        };
+        let before = proposal.renamed.clone();
+        for pair in &mut proposal.renamed {
+            if let Some(node) = view.nodes.iter().find(|node| node.id == pair.is) {
+                pair.is_identifier = Some(node.identifier.clone());
+            }
+        }
+        proposal
+            .renamed
+            .retain(|pair| pair.was != pair.is || pair.was_identifier != pair.is_identifier);
+        if proposal.renamed != before {
+            self.revision += 1;
+        }
+    }
 }
 
 /// A proposal made again on the case: its commands as they now run, and
@@ -953,6 +982,16 @@ fn reach(
         [_, from, to] => case.get(from).is_some() && case.get(to).is_some(),
         _ => case.get(key.as_str()).is_some(),
     });
+    // A line of a relationship the proposal made, between nodes the case
+    // has (a second parent): its id is made anew at each run, so the line
+    // is said by its ends alone.
+    for key in &mut reached {
+        if let [relationship, from, to] = key.split(' ').collect::<Vec<_>>()[..]
+            && case.get(relationship).is_none()
+        {
+            *key = format!("+ {from} {to}");
+        }
+    }
     reached.sort();
     reached.dedup();
     reached
@@ -966,8 +1005,8 @@ fn line(edge: &af_gsn::view::Edge) -> String {
 /// What the element `id` of `document` touches, as nodes, lines and
 /// elements, as PP4 maps an element (AU2): the node it is or is a part of;
 /// for a relationship, the lines it draws in `view` that `other` does not
-/// draw, and those `other` draws that `view` does not, or every one it
-/// draws when the two draw the same; an element no node or line holds
+/// draw, and those `other` draws that `view` does not, or the relationship
+/// itself when the two draw the same; an element no node or line holds
 /// stands for itself (a term, a category, a location of evidence), and a
 /// package for nothing. A relationship is one SACM element for all the
 /// lines of an inference: a Goal added under a Strategy changes it, and
@@ -1003,7 +1042,14 @@ fn touches(
                 .chain(there.iter().filter(|line| !drawn.contains(line)))
                 .cloned()
                 .collect();
-            return if differ.is_empty() { drawn } else { differ };
+            // The same lines on both sides: the relationship itself
+            // changed (its order, a text), not a line of it. Said as all its
+            // lines, it would take in lines the other side added.
+            return if differ.is_empty() {
+                vec![id.to_owned()]
+            } else {
+                differ
+            };
         }
         at = element.parent();
     }
@@ -1047,15 +1093,21 @@ fn ends(view: &af_gsn::view::View, id: &str) -> Vec<String> {
 /// by `now`, those renamed by the latest making again: an element renamed
 /// twice keeps its first id and identifier and takes its latest.
 fn compose(renamed: &mut Vec<Renamed>, now: Vec<Renamed>) {
+    // Only what was kept before follows a pair of this making again: two
+    // pairs of one making again, `claim_1` to `claim_2` and `claim_2` to
+    // `claim_3`, are two elements, not one renamed twice.
+    let kept = renamed.len();
+    let mut new = Vec::new();
     for pair in now {
-        match renamed.iter_mut().find(|kept| kept.is == pair.was) {
+        match renamed[..kept].iter_mut().find(|kept| kept.is == pair.was) {
             Some(kept) => {
                 kept.is = pair.is;
                 kept.is_identifier = pair.is_identifier;
             }
-            None => renamed.push(pair),
+            None => new.push(pair),
         }
     }
+    renamed.extend(new);
     renamed.retain(|pair| pair.was != pair.is || pair.was_identifier != pair.is_identifier);
 }
 
