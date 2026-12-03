@@ -53,7 +53,7 @@ import {
 } from './design';
 import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
-import { loadDevelopment, loadLayout, loadOptional, loadProblemFilters, saveDevelopment, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
+import { keptLayout, loadDevelopment, loadLayout, loadOptional, loadProblemFilters, saveDevelopment, saveLayout, saveOptional, saveProblemFilters, shownLayout, type Optional, type ProblemFilters } from './layout';
 import { nodesUnder, requestId, requestNodes, requestSentence, wholeCase } from './reviewRequest';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
@@ -2135,8 +2135,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             centreLabel={t('diagram')}
             onCentreSize={onCentreSize}
             onMeasure={setMeasure}
-            layout={layout}
-            onLayoutChange={setLayout}
+            layout={shownLayout(layout, measure?.tier ?? null)}
+            onLayoutChange={(next) => setLayout((kept) => keptLayout(next, kept))}
             copy={copy}
             centreHeader={
               // Beside the zoom controls, not over the diagram: a prompt on

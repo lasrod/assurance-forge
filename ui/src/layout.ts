@@ -2,7 +2,9 @@
 // viewer's own convenience, kept in this browser only. The page works the
 // same without it. DATUM's Workspace changes it; the page only keeps it.
 
-import type { WorkspaceDockId, WorkspaceLayout } from './design';
+import type { WorkspaceDockId, WorkspaceLayout, WorkspaceMeasure } from './design';
+
+type WorkspaceTier = WorkspaceMeasure['tier'];
 
 const KEY = 'assurance-forge.workspace.v3';
 /** Earlier versions: the layout alone (v1), and the layout with a tab (v2). */
@@ -13,11 +15,39 @@ const DOCKS: readonly WorkspaceDockId[] = ['start', 'end', 'bottom'];
 /**
  * The Problems panel starts closed, its rail showing: until the problem list
  * exists it holds one sentence, and the canvas needs the height more. Once
- * the user opens it, it stays open (the layout is kept). Opened, the bottom
- * dock is tall enough for the Review tab's list beside its detail, with the
- * bar above them; the user's own height, once dragged, is kept instead.
+ * the user opens it, it stays open (the layout is kept).
  */
-export const DEFAULT_LAYOUT: WorkspaceLayout = { open: { start: true, end: true, bottom: false }, size: { bottom: 18 } };
+export const DEFAULT_LAYOUT: WorkspaceLayout = { open: { start: true, end: true, bottom: false }, size: {} };
+
+/**
+ * The bottom dock's height, in rem, until the user drags it: tall enough for
+ * the Review tab's list beside its detail, with the bar above them. Not kept:
+ * the layout keeps only the user's own height, so a later default reaches
+ * those who never set one, and a reset is this height again.
+ */
+export const BOTTOM_HEIGHT = 18;
+
+/**
+ * The layout as the Workspace is given it: the bottom dock at
+ * {@link BOTTOM_HEIGHT} where the user set no height. Not at the narrow tier,
+ * where every view is in the bottom dock and DATUM sizes it.
+ */
+export function shownLayout(layout: WorkspaceLayout, tier: WorkspaceTier | null): WorkspaceLayout {
+  if (tier === 'narrow' || typeof layout.size.bottom === 'number') return layout;
+  return { ...layout, size: { ...layout.size, bottom: BOTTOM_HEIGHT } };
+}
+
+/**
+ * The layout to keep from a change the Workspace makes to the one it was
+ * shown: the default height it was given is not the user's, so it is kept
+ * as none until they drag the dock.
+ */
+export function keptLayout(next: WorkspaceLayout, kept: WorkspaceLayout): WorkspaceLayout {
+  if (typeof kept.size.bottom === 'number' || next.size.bottom !== BOTTOM_HEIGHT) return next;
+  const size = { ...next.size };
+  delete size.bottom;
+  return { ...next, size };
+}
 
 /** A size as DATUM takes it: rem above 0, or null for the default. Anything else is dropped. */
 function sizes(value: unknown): Record<string, number | null> {
@@ -25,12 +55,6 @@ function sizes(value: unknown): Record<string, number | null> {
   return Object.fromEntries(
     Object.entries(value).filter(([, size]) => size === null || (typeof size === 'number' && Number.isFinite(size) && size > 0)),
   ) as Record<string, number | null>;
-}
-
-/** A dock's size: the user's, where they set one, else the page's default (no size is DATUM's). */
-function dockSizes(value: unknown): WorkspaceLayout['size'] {
-  const set = Object.entries(sizes(value)).filter(([, size]) => size !== null);
-  return { ...DEFAULT_LAYOUT.size, ...Object.fromEntries(set) } as WorkspaceLayout['size'];
 }
 
 /** A stored layout, checked: what is not a layout is the default. */
@@ -43,7 +67,7 @@ export function readLayout(value: unknown): WorkspaceLayout {
   const hidden = Array.isArray(stored.hidden) ? stored.hidden.filter((id): id is string => typeof id === 'string') : undefined;
   return {
     open,
-    size: dockSizes(stored.size),
+    size: sizes(stored.size) as WorkspaceLayout['size'],
     ...(hidden ? { hidden } : {}),
     ...(stored.viewSize ? { viewSize: sizes(stored.viewSize) } : {}),
   };

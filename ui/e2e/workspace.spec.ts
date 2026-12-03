@@ -135,3 +135,21 @@ test('the panels carry the C++ application\'s names, in Japanese too', async ({ 
   await expect(page.getByTestId('status')).toContainText('8 nodes, 7 edges');
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en');
 });
+
+test('the bottom dock opens tall enough for the Review tab, and a reset is that height again', async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: {} })),
+  );
+  await page.goto('/?sample=prechecks.sacm.xmi&lang=en');
+  await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(1);
+  const dock = page.locator('.datum-workspace-dock[data-dock="bottom"]');
+  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  await expect.poll(async () => (await dock.boundingBox())?.height).toBeCloseTo(18 * rem, 0);
+  // The default is shown, not kept as the user's height.
+  const kept = async () => JSON.parse((await page.evaluate(() => localStorage.getItem('assurance-forge.workspace.v3'))) ?? '{}').size?.bottom ?? null;
+  expect(await kept()).toBeNull();
+  // Reset by the splitter: the default height again, at once.
+  await page.getByRole('separator', { name: /^Resize problems/ }).dblclick();
+  await expect.poll(async () => (await dock.boundingBox())?.height).toBeCloseTo(18 * rem, 0);
+  expect(await kept()).toBeNull();
+});
