@@ -1,0 +1,7 @@
+# gitleaks: findings that are not secrets. Each line is one finding's
+# fingerprint (commit:file:rule:line), so the same text anywhere else still
+# fails. Checked by .github/workflows/security.yml over the whole history.
+#
+# The C++ version's test of its instance registry (on the cpp branch): the
+# project key "0123456789abcdef" is a made-up fixture, not a key.
+e0b8e26fc94a84aa87b28036a085258201f17507:tests/test_instance_registry.cpp:generic-api-key:192

@@ -1,0 +1,101 @@
+# osv-scanner: the known vulnerabilities in Cargo.lock and ui/pnpm-lock.yaml,
+# from osv.dev. Run in CI by .github/workflows/security.yml with
+# `--config osv-scanner.toml`. See docs/security/owasp.md (ASVS V15).
+#
+# An exception names the advisory, why it does not reach what Assurance Forge
+# ships, and the issue that removes it. Each lapses on its date, when the
+# check fails again and the exception is looked at anew.
+
+# DATUM is private: its packages are local tarballs (file:vendor/datum/...),
+# never on npm and never in this repository or CI. OSV has nothing on them,
+# and leaving them out means their names are not sent to osv.dev either.
+[[PackageOverrides]]
+name = "@datum-ui/charts"
+ecosystem = "npm"
+ignore = true
+reason = "DATUM: a private local package, not published"
+
+[[PackageOverrides]]
+name = "@datum-ui/css"
+ecosystem = "npm"
+ignore = true
+reason = "DATUM: a private local package, not published"
+
+[[PackageOverrides]]
+name = "@datum-ui/fonts"
+ecosystem = "npm"
+ignore = true
+reason = "DATUM: a private local package, not published"
+
+[[PackageOverrides]]
+name = "@datum-ui/quantity"
+ecosystem = "npm"
+ignore = true
+reason = "DATUM: a private local package, not published"
+
+[[PackageOverrides]]
+name = "@datum-ui/react"
+ecosystem = "npm"
+ignore = true
+reason = "DATUM: a private local package, not published"
+
+[[PackageOverrides]]
+name = "@datum-ui/tokens"
+ecosystem = "npm"
+ignore = true
+reason = "DATUM: a private local package, not published"
+
+# Rust.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0206"
+ignoreUntil = 2027-03-31
+reason = "rustybuzz unmaintained, no known vulnerability; af-layout shapes text with fonts the application ships. Replacement: #687"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0192"
+ignoreUntil = 2027-03-31
+reason = "ttf-parser unmaintained, no known vulnerability; rustybuzz's font parser, fonts the application ships. Replacement: #687"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-03-31
+reason = "chrono unmaintained: in Cargo.lock as an optional dependency no crate enables (cargo tree -i chrono --target all -e all prints nothing); af-mcp leaves rmcp's chrono out on purpose"
+
+# Also RUSTSEC-2024-0429: osv-scanner matches an advisory's aliases.
+[[IgnoredVulns]]
+id = "GHSA-wrw7-89jp-8q8g"
+ignoreUntil = 2027-03-31
+reason = "glib 0.18 unsound (RUSTSEC-2024-0429): Linux desktop only, through Tauri's GTK 3; Assurance Forge calls no glib API. Upstream: #690"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+ignoreUntil = 2027-03-31
+reason = "proc-macro-error unmaintained: a build-time macro of gtk-rs 0.18, Linux desktop only. Upstream: #690"
+
+# The interface's development tools: none is in the built interface (ui/dist).
+
+[[IgnoredVulns]]
+id = "GHSA-82fw-gwwq-j7x9"
+ignoreUntil = 2027-03-31
+reason = "vitest/@vitest/mocker 3: the unit-test runner, a development dependency only. Upgrade to vitest 4: #688"
+
+[[IgnoredVulns]]
+id = "GHSA-qxg6-89mg-rqv8"
+ignoreUntil = 2027-03-31
+reason = "@vitest/mocker 3: the unit-test runner, a development dependency only. Upgrade to vitest 4: #688"
+
+[[IgnoredVulns]]
+id = "GHSA-5gmw-xhrv-c9v3"
+ignoreUntil = 2027-03-31
+reason = "tinypool 1, through vitest 3: a development dependency only. Upgrade to vitest 4: #688"
+
+[[IgnoredVulns]]
+id = "GHSA-85c8-ppgw-ccpr"
+ignoreUntil = 2027-03-31
+reason = "tinypool 1, through vitest 3: a development dependency only. Upgrade to vitest 4: #688"
+
+[[IgnoredVulns]]
+id = "GHSA-ghv9-86vm-4v8m"
+ignoreUntil = 2027-03-31
+reason = "cross-spawn 7.0.6, through eslint 9: a development dependency only. Update: #689"
