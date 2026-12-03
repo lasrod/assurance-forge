@@ -49,11 +49,11 @@ export function ReviewRequestStrip({
           <span data-testid="review-request-progress">{t('reviewRequestProgress', { checked: request.checked, total: request.total })}</span>
         </p>
         {request.done ? (
-          <Button data-testid="review-request-dismiss" disabled={!request.canEnd} onClick={onWithdraw}>
+          <Button data-testid="review-request-dismiss" disabled={!request.canEnd} title={request.canEnd ? undefined : t('reviewRequestPaused')} onClick={onWithdraw}>
             {t('reviewRequestDismiss')}
           </Button>
         ) : (
-          <Button data-testid="review-request-withdraw" disabled={!request.canEnd} title={t('reviewRequestWithdrawTip')} onClick={onWithdraw}>
+          <Button data-testid="review-request-withdraw" disabled={!request.canEnd} title={t(request.canEnd ? 'reviewRequestWithdrawTip' : 'reviewRequestPaused')} onClick={onWithdraw}>
             {t('reviewRequestWithdraw')}
           </Button>
         )}

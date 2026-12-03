@@ -102,11 +102,16 @@ fn dl16_a_request_is_a_change_to_the_review_the_next_replacing_it() {
         done(core.ask_review(ReviewScope::Case, Vec::new(), None, AT)),
         Err("AF-REVIEW-037".to_owned())
     );
-    // Withdrawn, then not again; R1 ended before.
+    // Saved, then withdrawn: a change not saved again, as filing is (RR8).
+    let revision = core.review().map_or(0, |review| review.revision);
+    assert!(core.mark_review_saved(revision));
+    assert!(!core.history().review_modified);
     assert_eq!(
         done(core.withdraw_review_request("R2", AT + 2.0)),
         Ok(Some("R2".to_owned()))
     );
+    assert!(core.history().review_modified);
+    // Ended: not again; R1 ended before.
     assert_eq!(
         done(core.dismiss_review_request("R2", AT + 3.0)),
         Err("AF-REVIEW-036".to_owned())
