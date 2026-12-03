@@ -589,8 +589,9 @@ impl Review {
         self.started = false;
         self.opened_steps = proposal.steps.clone();
         // Nothing else in the review changes while it is open: a change of
-        // what the interface may offer.
+        // what the interface may offer, and of nothing a report holds.
         self.revision += 1;
+        self.shown += 1;
         Ok(session)
     }
 
@@ -640,17 +641,25 @@ impl Review {
             .ok_or_else(|| Refusal::new(PROPOSAL_OPEN, Vec::new()))?;
         let kept = !std::mem::take(&mut self.started) || result != case;
         let opened = std::mem::take(&mut self.opened_steps);
+        let mut changed = true;
         if !kept {
             self.proposals.retain(|proposal| proposal.id != id);
         } else if let Some(proposal) = self.proposals.iter_mut().find(|proposal| proposal.id == id)
-            && proposal.steps != opened
         {
-            proposal.edited_at = Some(at);
-            // Those built on it were made on what it left: stale until made
-            // again on it as it is now (AU4), never run on what it became.
-            self.held_built_on(&id, PROPOSAL_AFTER_EDITED, true);
+            changed = proposal.steps != opened;
+            if changed {
+                proposal.edited_at = Some(at);
+                // Those built on it were made on what it left: stale until
+                // made again on it as it is now (AU4), never run on what it
+                // became.
+                self.held_built_on(&id, PROPOSAL_AFTER_EDITED, true);
+            }
         }
         self.revision += 1;
+        // Closed as it was opened: only which one is open changed.
+        if !changed {
+            self.shown += 1;
+        }
         Ok(kept)
     }
 

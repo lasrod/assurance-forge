@@ -46,9 +46,12 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await choose(page, 'P2');
   await expect(page.getByTestId('review-proposal-after')).toContainText('Built on P1');
   // Not on its own: with P1, or after it.
-  await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-accept')).toBeDisabled();
+  await expect(page.getByTestId('review-proposal-accept')).toHaveAttribute('title', 'Accepted with P1, or once P1 is accepted.');
   await expect(page.getByTestId('review-proposal-accept-chain')).toHaveCount(0);
+  // The first, previewed as it is chosen, accepts the chain from the bar.
   await choose(page, 'P1');
+  await expect(banner(page)).toContainText('Previewing P1');
   const chain = page.getByTestId('review-proposal-accept-chain');
   await expect(chain).toHaveText('Accept P1 and the 2 after it');
   await chain.click();
@@ -56,6 +59,8 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await expect(dialog.getByTestId('proposal-accept-chain').getByRole('listitem')).toHaveText(['P1', 'P2', 'P3']);
   await dialog.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toContainText('P1, P2, P3');
+  // Accepted while previewed: it was closed first, and the case is shown.
+  await expect(banner(page)).toHaveCount(0);
   for (const id of ['P1', 'P2', 'P3']) await expect(row(page, id)).toHaveCount(0);
   // One step: Undo takes the whole chain back.
   const before = (await hook(page)).revision;
@@ -87,10 +92,9 @@ test('rejected alone, those built on it are stale and say why', async ({ page })
 test('previewed, one built on another shows that one changes as its, and is not accepted alone', async ({ page }) => {
   await opened(page);
   await choose(page, 'P2');
-  await page.getByTestId('review-proposal-open').click();
   await expect(banner(page)).toContainText('Previewing P2');
   await expect(page.getByTestId('proposal-legend-theirs')).toContainText('changed by P1, which it is built on');
-  await expect(page.getByTestId('proposal-accept')).toBeDisabled();
+  await expect(page.getByTestId('review-proposal-accept')).toBeDisabled();
   // The Goal P1 adds is marked as P1's, the Solution as P2's own.
   const drawn = await hook(page);
   expect(drawn.proposed?.theirs?.length ?? 0).toBeGreaterThan(0);

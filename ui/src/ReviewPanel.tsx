@@ -2,16 +2,20 @@
 // what waits on the user, proposals to decide and open findings, a proposal
 // that answers a finding under it, and what is done behind Show done. Kind is
 // a filter, not a place; Checked lists what was looked at and found nothing.
-// The one chosen is shown whole beside the list, with what can be done to it.
-// As the Glossary and Guidelines tabs, one pane at a time in a narrow dock.
+// The one chosen is shown whole beside the list; what can be done to it is in
+// the tab's bar, beside its id, so that it stays in sight while the detail
+// scrolls (RT9). Choosing a proposal that waits previews it on the diagram;
+// choosing anything else goes back to the case. As the Glossary and
+// Guidelines tabs, one pane at a time in a narrow dock.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
 import { Button, ChevronDown, ChevronLeft, Field, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
 import { firstLine } from './ElementProperties';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
 import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, type TermName } from './proposalWords';
+import { RecordedAs } from './ReviewerDialog';
 import { coverage, doneCount, findingWaits, marksByNode, proposalWaits, queue, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -33,11 +37,16 @@ export interface ReviewReveal {
 }
 
 /**
- * What the tab can do to a proposal that is not open (PP6, PP7). Accept…
- * and Reject… ask in a dialog; the others answer why not, in words, or null.
+ * What the tab can do to a proposal (PP6, PP7). Accept… and Reject… ask in
+ * a dialog; the others answer why not, in words, or null.
  */
 export interface ProposalActions {
-  open: (id: string) => void;
+  /**
+   * Shows the proposal `id` on the diagram, closing the one shown first,
+   * and selects `node` once it is shown; with null, goes back to the case
+   * (RT9). Answered once what was asked last is shown.
+   */
+  preview: (id: string | null, node: string | null) => Promise<void>;
   accept: (id: string) => void;
   reject: (id: string) => void;
   /** Asks to accept the chain from `id`, it and those built on it in a line (AU4). */
@@ -136,6 +145,49 @@ function findingTag(finding: ReviewFinding, t: T): string | null {
   return shown.length > 0 ? shown.join(' · ') : null;
 }
 
+/** A proposal that can be shown on the diagram: one that waits and applies to the case as it is (PP3). */
+export const previewable = (proposal: ReviewProposal) => proposal.status.status === 'open' && proposal.state === 'current';
+
+/**
+ * What choosing the item `key` does to the diagram (RT9): a proposal that
+ * can be previewed is, the one shown closed first; anything else, while a
+ * proposal is shown, goes back to the case. Null: the diagram stays. While
+ * an earlier choice is on its way (`asking`), the review read may not say
+ * yet what it shows: what is wanted is asked for whatever it says.
+ */
+export function diagramFor(key: string, review: Review | null, asking = false): { preview: string } | 'case' | null {
+  const open = review?.open ?? null;
+  const proposal = key.startsWith('proposal:') ? review?.proposals.find((each) => itemKey('proposal', each.id) === key) : undefined;
+  if (proposal && (proposal.id === open || previewable(proposal))) return proposal.id === open && !asking ? null : { preview: proposal.id };
+  return open === null && !asking ? null : 'case';
+}
+
+/** What the bar offers for a proposal (RT9). */
+export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 'remove';
+
+/**
+ * What the bar offers for the proposal chosen, the one previewed or, while
+ * none is, any (PP8): Accept… (off for one built on another, or one that
+ * changes nothing) and, for the first of a chain, the chain; for a stale
+ * one, Check against the case now; Reject… while it waits; Remove unless
+ * it is accepted.
+ */
+export function proposalOffers(proposal: ReviewProposal, open: string | null): ProposalOffer[] {
+  if (open !== null && proposal.id !== open) return [];
+  const waiting = proposal.status.status === 'open';
+  const current = waiting && (proposal.id === open || proposal.state === 'current');
+  const offers: ProposalOffer[] = [];
+  if (current) offers.push('accept');
+  if (current && proposal.chain.length > 1) offers.push('acceptChain');
+  if (waiting && !current) offers.push('remake');
+  if (waiting) offers.push('reject');
+  if (proposal.status.status !== 'accepted') offers.push('remove');
+  return offers;
+}
+
+/** What is asked of the item chosen in place: a finding's note to resolve it, or whether to remove it. */
+type Asking = 'resolve' | 'remove' | null;
+
 export function ReviewPanel({
   review,
   language,
@@ -144,7 +196,7 @@ export function ReviewPanel({
   selected,
   onShow,
   reviewer,
-  onReviewer,
+  onName,
   actions,
   words,
   unseen = new Set(),
@@ -160,8 +212,10 @@ export function ReviewPanel({
   /** The node selected on the diagram. */
   selected: string | null;
   onShow: (node: string) => void;
-  reviewer: string;
-  onReviewer: (name: string) => void;
+  /** The user's name for reviews, recorded with what they resolve; null for none. */
+  reviewer: string | null;
+  /** Asks to change it (RT10). */
+  onName: () => void;
   actions: ReviewActions;
   words: ReviewWords;
   /** What an agent filed that the user has not chosen yet, by {@link itemKey}: marked new. */
@@ -171,22 +225,87 @@ export function ReviewPanel({
   reveal?: ReviewReveal | null;
   onRevealed?: () => void;
 }) {
+  const findings = review?.findings ?? [];
+  const proposals = review?.proposals ?? [];
+  const open = review?.open ?? null;
   const [filter, setFilter] = useState<ReviewFilter>('all');
   const [order, setOrder] = useState<ReviewOrder>('node');
   const [showDone, setShowDone] = useState(false);
   const [selectedOnly, setSelectedOnly] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(null);
+  // The proposal shown when the tab is made is the one chosen.
+  const [chosen, setChosen] = useState<string | null>(open ? itemKey('proposal', open) : null);
   const [pane, setPane] = useState<'list' | 'detail'>('list');
-  const [editingName, setEditingName] = useState(false);
-  const findings = review?.findings ?? [];
-  const proposals = review?.proposals ?? [];
-  const open = review?.open ?? null;
+  // What is asked of the item chosen, and why what was done to it was
+  // refused: of that item only, so forgotten as another is chosen.
+  const [asked, setAsked] = useState<{ key: string | null; asking: Asking; refusal: string | null }>({ key: null, asking: null, refusal: null });
+  const [note, setNote] = useState('');
+  const asking = asked.key === chosen ? asked.asking : null;
+  const refusal = asked.key === chosen ? asked.refusal : null;
+  const ask = (what: Asking) => {
+    setAsked({ key: chosen, asking: what, refusal: null });
+    if (what === 'resolve') setNote('');
+  };
+  /** Runs an action on the item chosen; a refusal is said beside it, and what was asked is done when it is not refused. */
+  const chosenNow = useRef(chosen);
+  chosenNow.current = chosen;
+  const run = (action: () => Promise<string | null>) => {
+    const key = chosen;
+    void action().then((why) => {
+      // Said of the item it was done to, if that is still the one chosen.
+      if (chosenNow.current !== key) return;
+      setAsked((before) => ({ key, asking: before.key === key && why !== null ? before.asking : null, refusal: why }));
+    });
+  };
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
 
-  const choose = (key: string) => {
+  // What the tab asked to show, and how many of its asks are not answered
+  // yet: a proposal opened that the tab did not ask for was opened
+  // elsewhere.
+  const previewing = useRef(0);
+  const askedFor = useRef<string | null>(null);
+  const toDiagram = (id: string | null, node: string | null) => {
+    previewing.current += 1;
+    askedFor.current = id;
+    void actions.proposals.preview(id, node).finally(() => {
+      previewing.current -= 1;
+    });
+  };
+  // A proposal opened elsewhere (started from a finding, a node or the bar):
+  // chosen, so that what can be done to it is in the bar.
+  const lastOpen = useRef(open);
+  useEffect(() => {
+    const before = lastOpen.current;
+    lastOpen.current = open;
+    if (open === null || open === before || previewing.current > 0 || open === askedFor.current) return;
+    askedFor.current = open;
+    setChosen(itemKey('proposal', open));
+  }, [open]);
+
+  /** The node an item is about, the one selected as it is chosen. */
+  const nodeOf = (key: string): string | null => {
+    if (key.startsWith('node:')) return key.slice('node:'.length);
+    const finding = findings.find((each) => itemKey('finding', each.id) === key);
+    if (finding) return finding.state.state === 'orphaned' ? null : finding.node.id;
+    const proposal = proposals.find((each) => itemKey('proposal', each.id) === key);
+    return proposal ? firstDrawn(proposal) : null;
+  };
+  /**
+   * Chooses the item `key`: a proposal that waits is previewed, anything
+   * else goes back to the case (RT9). With `select`, its node is selected,
+   * once the proposal is shown when it is previewed.
+   */
+  const choose = (key: string, select: boolean) => {
     setChosen(key);
     if (unseen.has(key)) onSeen?.(key);
+    const node = select ? nodeOf(key) : null;
+    const shown = diagramFor(key, review, previewing.current > 0);
+    if (shown === null) {
+      if (node && node !== selected) onShow(node);
+      return;
+    }
+    // Its node is selected once what it is on is shown.
+    toDiagram(shown === 'case' ? null : shown.preview, node);
   };
   // A finding or proposal asked for is chosen, and shown whatever the
   // filters; its node is selected when the reveal asks.
@@ -198,10 +317,8 @@ export function ReviewPanel({
       setFilter(reveal.filter ?? 'all');
       setSelectedOnly(false);
       if ((finding && !findingWaits(finding)) || (proposal && !proposalWaits(proposal))) setShowDone(true);
-      choose(itemKey(reveal.kind, reveal.id));
+      choose(itemKey(reveal.kind, reveal.id), reveal.select === true);
       setPane('detail');
-      const node = finding ? (finding.state.state === 'orphaned' ? null : finding.node.id) : proposal ? firstDrawn(proposal) : null;
-      if (reveal.select && node && node !== selected) onShow(node);
     }
     onRevealed?.();
     // Only a new reveal asks.
@@ -222,7 +339,7 @@ export function ReviewPanel({
     if (!findingWaits(picked)) setShowDone(true);
     setSelectedOnly(false);
     if (filter === 'proposals' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
-    choose(itemKey('finding', id));
+    choose(itemKey('finding', id), false);
     setPane('detail');
   };
   const showProposal = (id: string) => {
@@ -231,7 +348,7 @@ export function ReviewPanel({
     if (!proposalWaits(picked)) setShowDone(true);
     setSelectedOnly(false);
     if (filter === 'findings' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
-    choose(itemKey('proposal', id));
+    choose(itemKey('proposal', id), false);
     setPane('detail');
   };
   const nodeName = (each: ReviewFinding) => elementName(each.node, language);
@@ -276,6 +393,137 @@ export function ReviewPanel({
   const value = items.some((item) => item.value === chosen) ? chosen : null;
   const empty = findings.length === 0 && proposals.length === 0 && (review?.marks.length ?? 0) === 0;
 
+  // Checked against the case as it is, and previewed when it still applies (RT4).
+  const check = (id: string) =>
+    run(async () => {
+      const why = await actions.proposals.remake(id);
+      if (why === null) toDiagram(id, null);
+      return why;
+    });
+  const more = (testId: string) => (
+    <Button variant="ghost" icon={<ChevronDown />} data-testid={testId}>
+      {t('reviewMore')}
+    </Button>
+  );
+  /** What can be done to the finding chosen, the commonest first (RT6). */
+  const findingBar = (chosenFinding: ReviewFinding) => {
+    // While a proposal is shown nothing else in the review changes (PP8):
+    // choosing the finding goes back to the case first.
+    if (!actions.propose) return null;
+    const gone = chosenFinding.state.state === 'orphaned';
+    return (
+      <>
+        {chosenFinding.status.status === 'open' ? (
+          <>
+            <Button variant="primary" data-testid="review-resolve-start" onClick={() => ask('resolve')}>
+              {t('reviewResolveStart')}
+            </Button>
+            {!gone && (
+              <Button data-testid="review-propose" onClick={() => actions.propose?.(chosenFinding)}>
+                {t('reviewProposeFix')}
+              </Button>
+            )}
+          </>
+        ) : (
+          <Button data-testid="review-reopen" onClick={() => run(() => actions.reopen(chosenFinding.id))}>
+            {t('reviewReopen')}
+          </Button>
+        )}
+        {chosenFinding.state.state === 'stale' && (
+          <Button data-testid="review-confirm" title={t('reviewStillAppliesTip')} onClick={() => run(() => actions.confirm(chosenFinding.id))}>
+            {t('reviewStillApplies')}
+          </Button>
+        )}
+        <Menu
+          label={t('reviewMore')}
+          trigger={more('review-more')}
+          onAction={(id) => {
+            if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
+            if (id === 'remove') ask('remove');
+          }}
+        >
+          <MenuItem id="edit">{t('reviewEdit')}</MenuItem>
+          <MenuItem id="remove" danger>
+            {t('reviewRemoveMenu')}
+          </MenuItem>
+        </Menu>
+      </>
+    );
+  };
+  /** What can be done to the proposal chosen (PP6, PP7, AU4). */
+  const proposalBar = (chosenProposal: ReviewProposal) => {
+    const offers = proposalOffers(chosenProposal, open);
+    if (offers.length === 0) return null;
+    const { id, after } = chosenProposal;
+    const nothing = chosenProposal.changes.length === 0;
+    return (
+      <>
+        {offers.includes('accept') && (
+          <Button
+            variant="primary"
+            data-testid="review-proposal-accept"
+            disabled={after !== null || nothing}
+            title={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : undefined}
+            onClick={() => actions.proposals.accept(id)}
+          >
+            {t('proposalAccept')}
+          </Button>
+        )}
+        {offers.includes('acceptChain') && (
+          <Button data-testid="review-proposal-accept-chain" onClick={() => actions.proposals.acceptChain(id)}>
+            {t('proposalAcceptChain', { id, count: chosenProposal.chain.length - 1 })}
+          </Button>
+        )}
+        {offers.includes('remake') && (
+          <Button variant="primary" data-testid="review-proposal-remake" onClick={() => check(id)}>
+            {t('proposalRemake')}
+          </Button>
+        )}
+        {offers.includes('reject') && (
+          <Button data-testid="review-proposal-reject" onClick={() => actions.proposals.reject(id)}>
+            {t('proposalReject')}
+          </Button>
+        )}
+        {offers.includes('remove') && (
+          <Menu
+            label={t('reviewMore')}
+            trigger={more('review-proposal-more')}
+            onAction={(action) => {
+              if (action === 'remove') ask('remove');
+            }}
+          >
+            <MenuItem id="remove" danger>
+              {t('proposalRemoveMenu')}
+            </MenuItem>
+          </Menu>
+        )}
+      </>
+    );
+  };
+  const barFor = finding ? findingBar(finding) : proposal ? proposalBar(proposal) : null;
+  const barId = finding?.id ?? proposal?.id ?? null;
+
+  /** What is asked of the item chosen, and a refusal, at the top of its detail, where the bar's actions put them. */
+  const asks = (
+    <ItemAsks
+      asking={asking}
+      refusal={refusal}
+      id={barId ?? ''}
+      kind={finding ? 'finding' : 'proposal'}
+      note={note}
+      onNote={setNote}
+      t={t}
+      reviewer={reviewer}
+      onName={onName}
+      onCancel={() => ask(null)}
+      onResolve={() => finding && run(() => actions.resolve(finding.id, note))}
+      onRemove={() => {
+        if (finding) run(() => actions.remove(finding.id));
+        else if (proposal) run(() => actions.proposals.remove(proposal.id));
+      }}
+    />
+  );
+
   return (
     <div className="af-review af-glossary" data-pane={pane} data-testid="review-panel">
       <div className="af-glossary-bar">
@@ -296,53 +544,42 @@ export function ReviewPanel({
           }}
           data-testid="review-filter"
         />
-        <Menu
-          label={t('reviewView')}
-          trigger={
-            <Button variant="ghost" icon={<ChevronDown />} data-testid="review-view">
-              {showDone || selectedOnly ? t('reviewViewOn', { count: Number(showDone) + Number(selectedOnly) }) : t('reviewView')}
-            </Button>
-          }
-        >
-          <MenuSection
+        <div className="af-review-tools">
+          <Menu
             label={t('reviewView')}
-            selection="multiple"
-            selected={[...(showDone ? ['done'] : []), ...(selectedOnly ? ['selected'] : [])]}
-            onSelectionChange={(next) => {
-              setShowDone(next.includes('done'));
-              setSelectedOnly(next.includes('selected'));
-            }}
+            trigger={
+              <Button variant="ghost" icon={<ChevronDown />} data-testid="review-view">
+                {showDone || selectedOnly ? t('reviewViewOn', { count: Number(showDone) + Number(selectedOnly) }) : t('reviewView')}
+              </Button>
+            }
           >
-            <MenuItem id="done">{t('reviewShowDone', { count: done })}</MenuItem>
-            <MenuItem id="selected">{t('reviewSelectedOnly')}</MenuItem>
-          </MenuSection>
-          <MenuSection title={t('reviewOrder')} label={t('reviewOrder')} selection="single" selected={[order]} onSelectionChange={(next) => next[0] && setOrder(next[0] as ReviewOrder)}>
-            <MenuItem id="node">{t('reviewByNode')}</MenuItem>
-            <MenuItem id="guideline">{t('reviewByGuideline')}</MenuItem>
-          </MenuSection>
-        </Menu>
-        <Button data-testid="review-propose-new" disabled={!actions.propose} title={t('proposalNewTip')} onClick={() => actions.propose?.(null)}>
-          {t('proposalNew')}
-        </Button>
-        <div className="af-review-reviewer">
-          {editingName ? (
-            <Field
-              label={t('reviewReviewer')}
-              value={reviewer}
-              placeholder={t('reviewReviewerNone')}
-              autoComplete="off"
-              autoFocus
-              onChange={(event) => onReviewer(event.target.value)}
-              onBlur={() => setEditingName(false)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === 'Escape') setEditingName(false);
+            <MenuSection
+              label={t('reviewView')}
+              selection="multiple"
+              selected={[...(showDone ? ['done'] : []), ...(selectedOnly ? ['selected'] : [])]}
+              onSelectionChange={(next) => {
+                setShowDone(next.includes('done'));
+                setSelectedOnly(next.includes('selected'));
               }}
-              data-testid="review-reviewer"
-            />
-          ) : (
-            <Button variant="ghost" data-testid="review-reviewer-shown" title={t('reviewReviewerTip')} onClick={() => setEditingName(true)}>
-              {t('reviewReviewingAs', { name: reviewer.trim() === '' ? t('reviewReviewerNone') : reviewer })}
-            </Button>
+            >
+              <MenuItem id="done">{t('reviewShowDone', { count: done })}</MenuItem>
+              <MenuItem id="selected">{t('reviewSelectedOnly')}</MenuItem>
+            </MenuSection>
+            <MenuSection title={t('reviewOrder')} label={t('reviewOrder')} selection="single" selected={[order]} onSelectionChange={(next) => next[0] && setOrder(next[0] as ReviewOrder)}>
+              <MenuItem id="node">{t('reviewByNode')}</MenuItem>
+              <MenuItem id="guideline">{t('reviewByGuideline')}</MenuItem>
+            </MenuSection>
+          </Menu>
+          <Button data-testid="review-propose-new" disabled={!actions.propose} title={t('proposalNewTip')} onClick={() => actions.propose?.(null)}>
+            {t('proposalNew')}
+          </Button>
+          {barFor && barId && (
+            <div className="af-review-item-actions" role="group" aria-label={t('reviewActionsFor', { id: barId })} data-testid="review-actions">
+              <span className="af-review-item-id datum-mono" aria-hidden="true">
+                {t('reviewActionsId', { id: barId })}
+              </span>
+              {barFor}
+            </div>
           )}
         </div>
       </div>
@@ -381,24 +618,9 @@ export function ReviewPanel({
                 label={t('review')}
                 items={items}
                 value={value}
-                onChange={(key) => {
-                  choose(key);
-                  // Choosing a row selects its node, as before.
-                  const node = key.startsWith('node:')
-                    ? key.slice('node:'.length)
-                    : key.startsWith('finding:')
-                      ? (() => {
-                          const picked = findings.find((each) => itemKey('finding', each.id) === key);
-                          return picked && picked.state.state !== 'orphaned' ? picked.node.id : null;
-                        })()
-                      : (() => {
-                          const picked = proposals.find((each) => itemKey('proposal', each.id) === key);
-                          return picked ? firstDrawn(picked) : null;
-                        })();
-                  // Not while the list follows the selection: it would
-                  // change under the row chosen.
-                  if (node && node !== selected && !selectedOnly) onShow(node);
-                }}
+                // Choosing a row selects its node, as before; not while the
+                // list follows the selection: it would change under the row.
+                onChange={(key) => choose(key, !selectedOnly)}
               />
             )}
           </div>
@@ -422,6 +644,7 @@ export function ReviewPanel({
                 t={t}
                 words={words}
                 actions={actions}
+                asks={asks}
                 onShow={onShow}
                 onProposal={showProposal}
               />
@@ -433,8 +656,7 @@ export function ReviewPanel({
                 language={language}
                 t={t}
                 words={words}
-                actions={actions.proposals}
-                canAct={actions.propose !== null}
+                asks={asks}
                 onShow={onShow}
                 onFinding={showFinding}
                 findingKnown={(id) => findings.some((each) => each.id === id)}
@@ -451,7 +673,83 @@ export function ReviewPanel({
   );
 }
 
-/** A finding whole, with what can be done to it, the commonest first. */
+/**
+ * What the bar's actions ask of the item chosen, at the top of its detail:
+ * the note a finding is resolved with, with who it is recorded as (RT10),
+ * or whether to remove it; and why what was done was refused.
+ */
+function ItemAsks({
+  asking,
+  refusal,
+  id,
+  kind,
+  note,
+  onNote,
+  t,
+  reviewer,
+  onName,
+  onCancel,
+  onResolve,
+  onRemove,
+}: {
+  asking: Asking;
+  refusal: string | null;
+  id: string;
+  kind: 'finding' | 'proposal';
+  note: string;
+  onNote: (note: string) => void;
+  t: T;
+  reviewer: string | null;
+  onName: () => void;
+  onCancel: () => void;
+  onResolve: () => void;
+  onRemove: () => void;
+}) {
+  const noteField = useRef<HTMLInputElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asking === 'resolve') noteField.current?.focus();
+    // Asked at the top of a detail scrolled down: brought into sight.
+    if (asking !== null || refusal !== null) top.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking, refusal]);
+  if (asking === null && refusal === null) return null;
+  return (
+    <div ref={top} className="af-review-asks">
+      {asking === 'resolve' && (
+        <form
+          className="af-finding-resolve"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onResolve();
+          }}
+        >
+          <Field ref={noteField} label={t('reviewResolveNote')} value={note} autoComplete="off" onChange={(event) => onNote(event.target.value)} data-testid="review-resolve-note" />
+          <Button onClick={onCancel}>{t('cancel')}</Button>
+          <Button type="submit" variant="primary" data-testid="review-resolve">
+            {t('reviewResolve')}
+          </Button>
+          <RecordedAs name={reviewer} t={t} onChange={onName} />
+        </form>
+      )}
+      {asking === 'remove' && (
+        <div className="af-finding-actions">
+          <span>{t(kind === 'finding' ? 'reviewRemoveAsk' : 'proposalRemoveAsk', { id })}</span>
+          <Button onClick={onCancel}>{t('cancel')}</Button>
+          <Button variant="danger" data-testid={kind === 'finding' ? 'review-remove-confirm' : 'review-proposal-remove-confirm'} onClick={onRemove}>
+            {t(kind === 'finding' ? 'reviewRemove' : 'proposalRemove')}
+          </Button>
+        </div>
+      )}
+      {refusal && (
+        <p className="af-finding-refusal" role="alert">
+          {refusal}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A finding whole; what can be done to it is in the bar (RT9), and what that asks at the top. */
 function FindingDetail({
   finding,
   review,
@@ -459,6 +757,7 @@ function FindingDetail({
   t,
   words,
   actions,
+  asks,
   onShow,
   onProposal,
 }: {
@@ -468,20 +767,10 @@ function FindingDetail({
   t: T;
   words: ReviewWords;
   actions: ReviewActions;
+  asks: ReactNode;
   onShow: (node: string) => void;
   onProposal: (id: string) => void;
 }) {
-  const [resolving, setResolving] = useState(false);
-  const [note, setNote] = useState('');
-  const [asking, setAsking] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const noteField = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (resolving) noteField.current?.focus();
-  }, [resolving]);
-  const run = (action: () => Promise<string | null>) => {
-    void action().then(setRefusal);
-  };
   const gone = finding.state.state === 'orphaned';
   const statement = gone ? null : words.statement(finding.node.id);
   const answering = (review?.proposals ?? []).filter((each) => each.answers === finding.id);
@@ -502,6 +791,13 @@ function FindingDetail({
         )}{' '}
         {tag && <span className="af-finding-tag">{tag}</span>}
       </h3>
+      {asks}
+      {!actions.propose && (
+        // While a proposal is open, nothing else in the review changes (PP8).
+        <p className="datum-meta" data-testid="review-proposing">
+          {t('proposalFindingsWait')}
+        </p>
+      )}
       {statement && (
         <p className="datum-meta af-review-statement" data-testid="review-finding-statement">
           {statement}
@@ -549,11 +845,6 @@ function FindingDetail({
               {text.text}
             </blockquote>
           ))}
-          {actions.propose && (
-            <Button data-testid="review-confirm" onClick={() => run(() => actions.confirm(finding.id))}>
-              {t('reviewStillApplies')}
-            </Button>
-          )}
         </div>
       )}
       {gone && <p data-testid="review-finding-orphaned">{t('reviewOrphanedText')}</p>}
@@ -584,101 +875,18 @@ function FindingDetail({
           ))}
         </p>
       )}
-      {!actions.propose ? (
-        // While a proposal is open, nothing else in the review changes (PP8).
-        <p className="datum-meta" data-testid="review-proposing">
-          {t('proposalFindingsWait')}
-        </p>
-      ) : resolving ? (
-        <form
-          className="af-finding-resolve"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void actions.resolve(finding.id, note).then((why) => {
-              setRefusal(why);
-              if (why === null) {
-                setNote('');
-                setResolving(false);
-              }
-            });
-          }}
-        >
-          <Field
-            ref={noteField}
-            label={t('reviewResolveNote')}
-            value={note}
-            autoComplete="off"
-            onChange={(event) => setNote(event.target.value)}
-            data-testid="review-resolve-note"
-          />
-          <Button onClick={() => setResolving(false)}>{t('cancel')}</Button>
-          <Button type="submit" variant="primary" data-testid="review-resolve">
-            {t('reviewResolve')}
-          </Button>
-        </form>
-      ) : asking ? (
-        <div className="af-finding-actions">
-          <span>{t('reviewRemoveAsk', { id: finding.id })}</span>
-          <Button onClick={() => setAsking(false)}>{t('cancel')}</Button>
-          <Button variant="danger" data-testid="review-remove-confirm" onClick={() => run(() => actions.remove(finding.id))}>
-            {t('reviewRemove')}
-          </Button>
-        </div>
-      ) : (
-        <div className="af-finding-actions">
-          {finding.status.status === 'open' ? (
-            <>
-              <Button variant="primary" data-testid="review-resolve-start" onClick={() => setResolving(true)}>
-                {t('reviewResolveStart')}
-              </Button>
-              {!gone && (
-                <Button data-testid="review-propose" onClick={() => actions.propose?.(finding)}>
-                  {t('reviewProposeFix')}
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button data-testid="review-reopen" onClick={() => run(() => actions.reopen(finding.id))}>
-              {t('reviewReopen')}
-            </Button>
-          )}
-          <Menu
-            label={t('reviewMore')}
-            trigger={
-              <Button variant="ghost" icon={<ChevronDown />} data-testid="review-more">
-                {t('reviewMore')}
-              </Button>
-            }
-            onAction={(id) => {
-              if (id === 'edit') setRefusal(actions.edit(finding));
-              if (id === 'remove') setAsking(true);
-            }}
-          >
-            <MenuItem id="edit">{t('reviewEdit')}</MenuItem>
-            <MenuItem id="remove" danger>
-              {t('reviewRemoveMenu')}
-            </MenuItem>
-          </Menu>
-        </div>
-      )}
-      {refusal && (
-        <p className="af-finding-refusal" role="alert">
-          {refusal}
-        </p>
-      )}
     </article>
   );
 }
 
-/** A proposal whole: who made it, what it answers, its changes in words with what they write, and what can be done to it. */
+/** A proposal whole: who made it, what it answers, its changes in words with what they write; what can be done to it is in the bar (RT9). */
 function ProposalDetail({
   proposal,
   open,
   language,
   t,
   words,
-  actions,
-  canAct,
+  asks,
   onShow,
   onFinding,
   findingKnown,
@@ -689,32 +897,21 @@ function ProposalDetail({
   language: Language;
   t: T;
   words: ReviewWords;
-  actions: ProposalActions;
-  /** False while a proposal is previewed: nothing else in the review changes (PP8). */
-  canAct: boolean;
+  asks: ReactNode;
   onShow: (node: string) => void;
   onFinding: (id: string) => void;
   findingKnown: (id: string) => boolean;
 }) {
-  const [asking, setAsking] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
   const when = (at: number) => new Date(at).toLocaleString(language);
   const status = proposal.status.status;
   const previewing = proposal.id === open;
   const stale = status === 'open' && proposal.state === 'stale' && !previewing;
-  const removable = status !== 'accepted';
-  // Checked against the case as it is, and previewed when it still applies.
-  const check = () => {
-    void actions.remake(proposal.id).then((why) => {
-      setRefusal(why);
-      if (why === null) actions.open(proposal.id);
-    });
-  };
   return (
     <article className="af-finding" data-testid="review-proposal">
       <h3>
         {t('proposalShown', { id: proposal.id })} <span className="af-finding-tag">{proposalTag(proposal, open, t)}</span>
       </h3>
+      {asks}
       {proposal.answers && (
         <p data-testid="review-proposal-answers">
           {t('proposalAnswers')}{' '}
@@ -731,9 +928,7 @@ function ProposalDetail({
         {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: proposal.client ?? '', time: when(proposal.madeAt) })}
         {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}
       </p>
-      {status === 'open' && proposal.after && (
-        <p data-testid="review-proposal-after">{t('proposalBuiltOn', { id: proposal.after })}</p>
-      )}
+      {status === 'open' && proposal.after && <p data-testid="review-proposal-after">{t('proposalBuiltOn', { id: proposal.after })}</p>}
       {status === 'accepted' && proposal.status.status === 'accepted' && (
         <p data-testid="review-proposal-accepted">
           {t(proposal.status.by ? 'proposalAcceptedBy' : 'proposalAcceptedAnonymous', { reviewer: proposal.status.by ?? '', time: when(proposal.status.at) })}
@@ -791,85 +986,6 @@ function ProposalDetail({
             </li>
           ))}
         </ol>
-      )}
-      {previewing ? (
-        <p className="datum-meta" data-testid="review-proposal-shown">
-          {t('proposalIsShown')}
-        </p>
-      ) : open !== null && status !== 'accepted' ? (
-        <p className="datum-meta" data-testid="review-proposal-waits">
-          {t('proposalAnotherShown', { id: open })}
-        </p>
-      ) : null}
-      {asking ? (
-        <div className="af-finding-actions">
-          <span>{t('proposalRemoveAsk', { id: proposal.id })}</span>
-          <Button onClick={() => setAsking(false)}>{t('cancel')}</Button>
-          <Button
-            variant="danger"
-            data-testid="review-proposal-remove-confirm"
-            onClick={() => {
-              void actions.remove(proposal.id).then(setRefusal);
-            }}
-          >
-            {t('proposalRemove')}
-          </Button>
-        </div>
-      ) : (
-        (canAct || previewing) &&
-        (status === 'open' || removable) && (
-          <div className="af-finding-actions">
-            {canAct && status === 'open' && proposal.state === 'current' && (
-              <>
-                <Button variant="primary" data-testid="review-proposal-open" onClick={() => actions.open(proposal.id)}>
-                  {t('proposalOpen')}
-                </Button>
-                {proposal.changes.length > 0 && !proposal.after && (
-                  <Button data-testid="review-proposal-accept" onClick={() => actions.accept(proposal.id)}>
-                    {t('proposalAccept')}
-                  </Button>
-                )}
-                {proposal.chain.length > 1 && (
-                  <Button data-testid="review-proposal-accept-chain" onClick={() => actions.acceptChain(proposal.id)}>
-                    {t('proposalAcceptChain', { id: proposal.id, count: proposal.chain.length - 1 })}
-                  </Button>
-                )}
-              </>
-            )}
-            {canAct && stale && (
-              <Button variant="primary" data-testid="review-proposal-remake" onClick={check}>
-                {t('proposalRemake')}
-              </Button>
-            )}
-            {canAct && status === 'open' && (
-              <Button data-testid="review-proposal-reject" onClick={() => actions.reject(proposal.id)}>
-                {t('proposalReject')}
-              </Button>
-            )}
-            {removable && (
-              <Menu
-                label={t('reviewMore')}
-                trigger={
-                  <Button variant="ghost" icon={<ChevronDown />} data-testid="review-proposal-more">
-                    {t('reviewMore')}
-                  </Button>
-                }
-                onAction={(id) => {
-                  if (id === 'remove') setAsking(true);
-                }}
-              >
-                <MenuItem id="remove" danger>
-                  {t('proposalRemoveMenu')}
-                </MenuItem>
-              </Menu>
-            )}
-          </div>
-        )
-      )}
-      {refusal && (
-        <p className="af-finding-refusal" role="alert">
-          {refusal}
-        </p>
       )}
     </article>
   );

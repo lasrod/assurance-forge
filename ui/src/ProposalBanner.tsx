@@ -1,9 +1,11 @@
 // The proposal open (milestone 4, step 2, PP8): the banner beside the zoom
 // controls that says the case shown is the proposal's, and the dialogs that
-// accept or reject it.
+// accept or reject it. Accept… and Reject… are the Review tab's, beside the
+// proposal chosen there (RT9); the banner goes back to the case.
 
 import { useState } from 'react';
 import type { Proposing } from './core/Core';
+import type { ReactNode } from 'react';
 import { Button, Checkbox, ChevronDown, ChevronUp, Dialog, Field } from './design';
 import { elementName } from './i18n/problems';
 import type { Language, MessageKey } from './i18n/messages';
@@ -14,8 +16,8 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * Says that the diagram shows a proposal previewed, whose it is, how many
  * changes it makes (a button that shows them in the Review tab), what it
  * removes, and that edits go into it; steps through the nodes it marks; and
- * offers Accept…, Reject… and Back to the case. A legend says what the marks
- * on the diagram mean.
+ * offers Back to the case. A legend says what the marks on the diagram mean.
+ * It is accepted or rejected in the Review tab, where it is chosen (RT9).
  */
 export function ProposalBanner({
   id,
@@ -24,9 +26,6 @@ export function ProposalBanner({
   marked,
   language,
   t,
-  after = null,
-  onAccept,
-  onReject,
   onClose,
   onShowChanges,
   onStep,
@@ -41,10 +40,6 @@ export function ProposalBanner({
   marked: readonly string[];
   language: Language;
   t: T;
-  /** Accepted only with the one it is built on, or after it: Accept is off. */
-  after?: string | null;
-  onAccept: () => void;
-  onReject: () => void;
   onClose: () => void;
   onShowChanges: () => void;
   /** Selects and shows a marked node. */
@@ -94,18 +89,6 @@ export function ProposalBanner({
       <span className="datum-meta" data-testid="proposal-edits-note">
         {t('proposalEditsGoIn')}
       </span>
-      <Button
-        variant="primary"
-        data-testid="proposal-accept"
-        onClick={onAccept}
-        disabled={after !== null}
-        title={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : undefined}
-      >
-        {t('proposalAccept')}
-      </Button>
-      <Button data-testid="proposal-reject" onClick={onReject}>
-        {t('proposalReject')}
-      </Button>
       <Button data-testid="proposal-close" onClick={onClose}>
         {t('proposalClose')}
       </Button>
@@ -125,6 +108,7 @@ export function AcceptProposalDialog({
   chain = [],
   open,
   t,
+  recorded = null,
   onAccept,
   onCancel,
 }: {
@@ -137,6 +121,8 @@ export function AcceptProposalDialog({
   finding: string | null;
   open: boolean;
   t: T;
+  /** Who the accept is recorded as, and a way to change it (RT10). */
+  recorded?: ReactNode;
   onAccept: (resolve: boolean) => void;
   onCancel: () => void;
 }) {
@@ -179,6 +165,7 @@ export function AcceptProposalDialog({
           onChange={(event) => setResolve(event.target.checked)}
         />
       )}
+      {recorded}
     </Dialog>
   );
 }
@@ -189,6 +176,7 @@ export function RejectProposalDialog({
   builtOnIt = [],
   open,
   t,
+  recorded = null,
   onReject,
   onCancel,
 }: {
@@ -197,6 +185,8 @@ export function RejectProposalDialog({
   builtOnIt?: readonly string[];
   open: boolean;
   t: T;
+  /** Who the rejection is recorded as, and a way to change it (RT10). */
+  recorded?: ReactNode;
   /** With `those`, the proposals built on it are rejected too, with the same note. */
   onReject: (note: string, those: readonly string[]) => void;
   onCancel: () => void;
@@ -231,6 +221,7 @@ export function RejectProposalDialog({
           />
         </>
       )}
+      {recorded}
     </Dialog>
   );
 }

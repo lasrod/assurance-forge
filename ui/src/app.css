@@ -595,12 +595,56 @@
     min-block-size: 0;
   }
 
-  .af-review-reviewer {
-    margin-inline-start: auto;
+  /* After the filters: the View menu, Propose changes…, and what can be
+     done to the item chosen, grouped under its id (RT9). */
+  .af-review-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
+    margin-inline-end: auto;
   }
 
-  .af-review-reviewer .datum-field {
-    min-inline-size: 10rem;
+  .af-review-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4);
+    padding-inline-start: var(--datum-space-8);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-review-item-id {
+    color: var(--datum-text-secondary);
+    margin-inline-end: var(--datum-space-4);
+  }
+
+  /* What the bar asked of the item chosen, at the top of its detail. */
+  .af-review-asks .af-finding-resolve,
+  .af-review-asks .af-finding-actions {
+    margin-block: var(--datum-space-8);
+  }
+
+  /* The user's name for reviews (RT10): the field, then where it is used. */
+  .af-reviewer-dialog {
+    inline-size: min(32rem, 100%);
+  }
+
+  .af-reviewer-dialog p {
+    margin-block: var(--datum-space-12) 0;
+  }
+
+  /* Who what is filed or decided is recorded as (RT10), in a form or dialog. */
+  .af-recorded-as {
+    flex-basis: 100%;
+    margin: var(--datum-space-4) 0 0;
+  }
+
+  /* One pane at a time: the chosen item's actions with its detail. */
+  @container (max-width: 34rem) {
+    .af-review[data-pane='list'] .af-review-item-actions {
+      display: none;
+    }
   }
 
   /* How far the review got, under the bar; and, while a proposal is

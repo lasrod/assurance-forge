@@ -296,6 +296,10 @@ pub struct Review {
     /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,
+    /// How many of those went up for which proposal is open alone: one
+    /// opened, or closed with nothing in it changed (RT9). Not kept.
+    #[serde(skip)]
+    shown: u32,
 }
 
 fn is_zero(number: &u32) -> bool {
@@ -475,6 +479,15 @@ impl Review {
     /// which proposal is open, and only then.
     pub fn revision(&self) -> u32 {
         self.revision
+    }
+
+    /// Goes up with every change to the findings or the proposals, and not
+    /// with which proposal is open: a proposal opened and closed with
+    /// nothing in it changed leaves it as it was, so that choosing one in
+    /// the Review tab, which previews it (RT9), is not a change to save
+    /// (RR8).
+    pub fn kept_revision(&self) -> u32 {
+        self.revision - self.shown
     }
 
     /// Takes the findings and proposals of `kept`, a review read back (the
