@@ -129,7 +129,8 @@ the user's train of thought, and past that the user needs to see progress
 and, past a few seconds, a way out.
 
 Proposed (RS1), on the development machine, in Chromium, and in the desktop
-application once P8 can drive it:
+application once it is driven over WebView2's debugging port, as P4 is
+checked:
 
 | Measure | Budget | Sizes |
 |---|---|---|
@@ -183,8 +184,8 @@ thread (`PerformanceObserver`, `longtask`, which Chromium reports).
 `pnpm --dir ui verify` writes them into its report beside the budgets, each
 row passed or over.
 
-**Every night.** The nightly run (#699, `scripts/nightly/run.ps1`) already
-runs `verify`. It gets a row for the budgets, failed when a median is over
+**Every night.** The nightly run proposed in #699 (`scripts/nightly/run.ps1`,
+not merged on 4 December) runs `verify`. Once it is merged, it gets a row for the budgets, failed when a median is over
 its budget, and the native bench's table in its report folder. A budget is
 a median of three, so one slow run on a machine in use does not fail it.
 
@@ -288,7 +289,7 @@ Proposed, each as its row recommends, for the user to decide.
 | RS4 | **Where the desktop's commands run** | (a) as now, 98 of 105 on the main thread; (b) every command `async`, its core call on a blocking thread, the same lock | (b) | The window's frame stays live during a long call. The lock still orders the page's commands and an agent's |
 | RS5 | **The order of work** | (a) one queue, in the order asked, as now; (b) two lanes: the user's commands and their answers first, derived answers after, dropped when a newer revision has come | (b), the order of commands kept within the first lane | An edit never waits behind a check, and no check runs for a revision no longer shown |
 | RS6 | **The rebase of open proposals (AU2)** | (a) inside every change of the case, as now; (b) after the change's answer, in the background, one proposal a slice; Accept, Make again and an agent's answer about a proposal make that one again first; (c) only at Accept and when a proposal is shown, as AU2's fallback says | (b) | AU2's rule is kept: every open proposal is made again after every change, only not before the edit's answer. (c) would show a proposal as current that is not |
-| RS7 | **What an open waits for** | (a) as now: the problem list before the first paint; (b) the diagram first, the problem list after as a background answer, the status bar's counts arriving with it | (b) | P8's one count is kept, the list's; it only arrives after the diagram. A user sees the case sooner |
+| RS7 | **What an open waits for** | (a) as now: the problem list before the first paint; (b) the diagram first, the problem list after as a background answer, the status bar's counts arriving with it | (b) | P8 of [the problem list](milestone-1-problems.md) is kept: one count, the list's; it only arrives after the diagram. A user sees the case sooner |
 | RS8 | **What can be cancelled** | Open, an edit, Save, a check | Open alone. In the browser, by stopping the worker and starting a new core: safe, as the case open before was given up first (the page asks about its changes, and its recovery copy goes, R3). On the desktop, by an interruption the shell sets, which the core reads between an open's phases | An edit is all or none and has Undo; a save is whole or nothing; a check is superseded by itself. A worker cannot be interrupted while it runs, but can be stopped |
 | RS9 | **Progress** | (a) an indeterminate bar alone; (b) an open's phases as codes through a trait the shell implements, the bar counting them | (b) | A phase says what is slow, in the user's words and in a report. libSACM's read is one call, so its phase is indeterminate |
 | RS10 | **An answer being checked** | (a) emptied until the new one comes; (b) the last one kept, marked as being checked, its actions unavailable | (b) | The panel does not jump after every edit, and nothing from an older revision can be acted on |
@@ -312,7 +313,7 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 |---|---|
 | The generated cases and the native bench | `crates/af-api/examples/bench.rs` |
 | The browser's timings and budgets | `ui/e2e/capture/capture.spec.ts`, `ui/scripts/verify.mjs` |
-| The nightly budget check | `scripts/nightly/run.ps1` (#699) |
+| The nightly budget check | `scripts/nightly/run.ps1`, once #699 is merged |
 | The fixes of RS11 | `af-gsn` (`commands`), `af-sccg` (`prechecks`), `af-terms` (`Matcher`), `af-api` (caches, `convert`), `af-problems`, `ui/src/useDocument.ts` |
 | The worker and the lanes | `ui/src/core/` (a worker core beside `wasmCore.ts`), `crates/af-wasm` |
 | The desktop's threads | `crates/af-desktop` |
@@ -329,8 +330,9 @@ In order; each is small and checked on its own.
       variant, the undo history's memory with it. Its first table is
       recorded on this page, with the hot spots ranked again.
 - [ ] **P2.** The browser's timings at size in `verify` and the budgets
-      beside them (RS1), and the nightly run's budget row (#699). Checked by
-      a budget made too small on purpose failing the row, then restored.
+      beside them (RS1); and the nightly run's budget row, once #699 is
+      merged. Checked by a budget made too small on purpose failing the
+      row, then restored.
 - [ ] **P3.** The fixes of RS11, each a commit with a test that its answer
       equals the old one, and P1's numbers before and after.
 - [ ] **P4.** The desktop's commands off the main thread (RS4). Checked in
