@@ -4,11 +4,13 @@
 // Agents (MCP) is on, records a review request with the nodes it covers,
 // hands it and the selection to the shell for `review_request`, and shows
 // it in the Review tab, with how far it has come, and on the diagram, until
-// it is withdrawn. Nothing is copied to the clipboard: the user asks their
+// it is withdrawn. The review keeps it: a report saved and opened again
+// brings it back. Nothing is copied to the clipboard: the user asks their
 // agent in their own words. The browser has no link yet (step 3): a build
 // for the tests stands one in with `?agents=fake`.
 
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -280,6 +282,8 @@ test('the marks are not drawn while a proposal is open, nor the legend shown', a
   await expect.poll(() => requested(page)).toBeNull();
   await expect(strip(page)).toBeVisible();
   await expect(strip(page).getByTestId('review-request-legend')).toHaveCount(0);
+  // The review changes nothing while a proposal is open (PP8).
+  await expect(strip(page).getByTestId('review-request-withdraw')).toBeDisabled();
 });
 
 test('not offered while a proposal is open, whose elements an agent does not read', async ({ page }) => {
@@ -302,10 +306,53 @@ test('closing the case drops the request, and the shell is told none', async ({ 
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
+  // The request is a change to the review: closing asks first.
+  await expect(page.getByTestId('losing-text')).toHaveText(
+    'This review has changes not saved to a review report. They are lost when it closes, unless the review is saved.',
+  );
+  await page.getByTestId('losing-close').click();
   await expect.poll(async () => (await hook(page))?.revision ?? null).toBeNull();
   // Held for a moment: an effect that sends the old request again would land by now.
   await page.waitForTimeout(300);
   expect(await told(page)).toEqual({ asked: null, selected: null });
+});
+
+test('the review report keeps the request: opened again, it is shown, marked and told again', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG2$/, 'G2');
+  await page.getByTestId('element-review-ask').click();
+  await page.getByRole('dialog').getByRole('radio', { name: /^It and everything under it/ }).check();
+  await page.getByTestId('ask-review-ask').click();
+  await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
+  await askForSelected(page);
+  await expect.poll(async () => (await told(page)).asked?.id).toBe('R2');
+  // File ▸ Save Review: the browser downloads the report.
+  const download = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
+  const report = readFileSync((await (await download).path())!, 'utf-8');
+  const saved = JSON.parse(report) as { version: number; requests: { id: string; status: { state: string } }[] };
+  expect(saved.version).toBe(4);
+  expect(saved.requests.map((each) => [each.id, each.status.state])).toEqual([
+    ['R1', 'replaced'],
+    ['R2', 'active'],
+  ]);
+
+  // The case opened again, with nothing asked, then its report.
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect(strip(page)).toHaveCount(0);
+  await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report) });
+  await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
+  await expect(strip(page)).toContainText('Review request R2');
+  await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G2');
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2'], checked: [] });
+  // The shell is told it again, so an agent's review_request reads it.
+  await expect.poll(async () => (await told(page)).asked?.id).toBe('R2');
+  // Numbering goes on from the report's.
+  await select(page, /\bG3$/, 'G3');
+  await askForSelected(page);
+  await expect(strip(page)).toContainText('Review request R3');
 });
 
 test('in Japanese', async ({ page }) => {

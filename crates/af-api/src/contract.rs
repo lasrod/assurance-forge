@@ -1667,6 +1667,43 @@ pub struct Review {
     /// The passes marked as having found nothing (PK7), each with its state
     /// against the case as shown.
     pub marks: Vec<ReviewMark>,
+    /// The user's review requests, in the order asked; one active at most
+    /// (DL16).
+    pub requests: Vec<ReviewRequestKept>,
+    /// The id the next request will be given: `R1`, `R2`, ….
+    pub next_request: String,
+}
+
+/// A review request as the review keeps it (DL16): its nodes by SACM id,
+/// who asked and whether it is active.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewRequestKept {
+    pub id: String,
+    pub scope: ReviewScope,
+    pub nodes: Vec<String>,
+    pub by: Option<String>,
+    pub at: f64,
+    pub status: ReviewRequestStatus,
+}
+
+/// Whether a review request is active, and how it ended (DL16).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ReviewRequestStatus {
+    Active,
+    Withdrawn {
+        at: f64,
+    },
+    Dismissed {
+        at: f64,
+    },
+    /// The user asked again: the next request replaced it.
+    Replaced {
+        at: f64,
+    },
 }
 
 /// A pass of a node marked as having found nothing (PK7).
@@ -2168,8 +2205,9 @@ pub struct AgentFiled {
 }
 
 /// What the user asked agents to review (milestone 5, step 2, DL16): the
-/// page records it and hands it to the shell, which an agent reads with
-/// `review_request`. Never in a file.
+/// active request of the review, which the page hands to the shell and an
+/// agent reads with `review_request`. The review keeps it, and its report
+/// and recovery copy hold it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -2182,6 +2220,26 @@ pub struct ReviewAsk {
     pub nodes: Vec<String>,
     /// When the user asked, by the page's clock, in milliseconds since 1970.
     pub at: f64,
+}
+
+impl From<af_review::RequestScope> for ReviewScope {
+    fn from(scope: af_review::RequestScope) -> Self {
+        match scope {
+            af_review::RequestScope::Element => Self::Element,
+            af_review::RequestScope::Branch => Self::Branch,
+            af_review::RequestScope::Case => Self::Case,
+        }
+    }
+}
+
+impl From<ReviewScope> for af_review::RequestScope {
+    fn from(scope: ReviewScope) -> Self {
+        match scope {
+            ReviewScope::Element => Self::Element,
+            ReviewScope::Branch => Self::Branch,
+            ReviewScope::Case => Self::Case,
+        }
+    }
 }
 
 /// What a review request covers (DL16).
@@ -2354,6 +2412,8 @@ pub fn typescript() -> String {
         AgentFiled::decl(&cfg),
         ReviewAsk::decl(&cfg),
         ReviewScope::decl(&cfg),
+        ReviewRequestKept::decl(&cfg),
+        ReviewRequestStatus::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

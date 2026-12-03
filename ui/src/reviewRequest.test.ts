@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from './i18n/messages';
 import type { Review } from './core/Core';
-import { nodesUnder, requestId, requestNodes, requestProgress, requestWhat, wholeCase } from './reviewRequest';
+import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } from './reviewRequest';
 
 const row = (id: string, level: number, reference = false) => ({ id, level, reference });
 
@@ -49,7 +49,6 @@ describe('which nodes a review request covers (DL16)', () => {
 
 describe('what a request covers, and how far it has come (DL16)', () => {
   it('names the request and what it covers', () => {
-    expect(requestId(1)).toBe('R1');
     expect(requestWhat({ scope: 'element', nodes: ['G2'] }, 'Goal G2', t)).toBe('Goal G2');
     expect(requestWhat({ scope: 'branch', nodes: ['G2', 'Sn1', 'C1'] }, 'Goal G2', t)).toBe('Goal G2 and the 2 under it');
     expect(requestWhat({ scope: 'branch', nodes: ['G2', 'Sn1'] }, 'Goal G2', t)).toBe('Goal G2 and the one under it');

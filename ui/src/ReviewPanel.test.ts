@@ -31,7 +31,7 @@ describe('the Review tab’s order (FI9)', () => {
   ];
   const nodes = ['G1', 'G2', 'G3'];
 
-  const review = { revision: 1, sccgVersion: '0.11.0', findings: all, proposals: [], open: null, marks: [] } as Review;
+  const review = { revision: 1, sccgVersion: '0.11.0', findings: all, proposals: [], open: null, marks: [], requests: [], nextRequest: 'R1' } as Review;
   const ids = (showDone: boolean, order: 'node' | 'guideline') =>
     queue(review, { filter: 'findings', showDone, order, nodeOrder: nodes, only: null }).map((row) => (row.kind === 'finding' ? row.finding : null));
 

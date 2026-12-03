@@ -1059,7 +1059,16 @@ open: string | null,
  * The passes marked as having found nothing (PK7), each with its state
  * against the case as shown.
  */
-marks: Array<ReviewMark>, };
+marks: Array<ReviewMark>, 
+/**
+ * The user's review requests, in the order asked; one active at most
+ * (DL16).
+ */
+requests: Array<ReviewRequestKept>, 
+/**
+ * The id the next request will be given: `R1`, `R2`, ….
+ */
+nextRequest: string, };
 
 export type ReviewFinding = { 
 /**
@@ -1424,3 +1433,7 @@ nodes: Array<string>,
 at: number, };
 
 export type ReviewScope = "element" | "branch" | "case";
+
+export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, };
+
+export type ReviewRequestStatus = { "status": "active" } | { "status": "withdrawn", at: number, } | { "status": "dismissed", at: number, } | { "status": "replaced", at: number, };

@@ -1,4 +1,5 @@
-// The user's active review request (DL16), at the top of the Review tab:
+// The user's active review request (DL16), kept in the review and its
+// report, at the top of the Review tab:
 // what it covers, how much of it is checked, and how to start it, which is
 // to ask one's own agent in its chat; Assurance Forge calls no AI itself
 // (RA1). Withdraw ends it; once every node is checked it says so and offers
@@ -20,6 +21,8 @@ export interface ReviewRequestShown {
   reach: boolean;
   /** Its nodes are marked on the diagram now: no proposal is previewed. */
   marked: boolean;
+  /** It can be withdrawn or dismissed now: not while a proposal is open (PP8). */
+  canEnd: boolean;
 }
 
 export function ReviewRequestStrip({
@@ -46,11 +49,11 @@ export function ReviewRequestStrip({
           <span data-testid="review-request-progress">{t('reviewRequestProgress', { checked: request.checked, total: request.total })}</span>
         </p>
         {request.done ? (
-          <Button data-testid="review-request-dismiss" onClick={onWithdraw}>
+          <Button data-testid="review-request-dismiss" disabled={!request.canEnd} onClick={onWithdraw}>
             {t('reviewRequestDismiss')}
           </Button>
         ) : (
-          <Button data-testid="review-request-withdraw" title={t('reviewRequestWithdrawTip')} onClick={onWithdraw}>
+          <Button data-testid="review-request-withdraw" disabled={!request.canEnd} title={t('reviewRequestWithdrawTip')} onClick={onWithdraw}>
             {t('reviewRequestWithdraw')}
           </Button>
         )}

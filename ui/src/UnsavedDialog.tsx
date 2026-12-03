@@ -57,11 +57,14 @@ export function LosingDialog({
       )}
     >
       <p data-testid="losing-text">
-        {findings === 0 && proposals === 0
-          ? t('losingTextMarks', { count: marks })
-          : proposals === 0
-            ? t('losingText', { count: findings })
-            : t('losingTextProposals', { findings, proposals })}
+        {findings === 0 && proposals === 0 && marks === 0
+          ? // Only review requests (DL16).
+            t('losingTextChanges')
+          : findings === 0 && proposals === 0
+            ? t('losingTextMarks', { count: marks })
+            : proposals === 0
+              ? t('losingText', { count: findings })
+              : t('losingTextProposals', { findings, proposals })}
         {(findings > 0 || proposals > 0) && marks > 0 && ` ${t('losingAlsoMarks', { count: marks })}`}
       </p>
     </Dialog>

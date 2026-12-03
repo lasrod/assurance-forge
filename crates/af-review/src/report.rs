@@ -26,13 +26,15 @@ use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
 use crate::proposal::ProposalStatus;
+use crate::request::{Request, RequestStatus, Scope};
 use crate::{Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status, Text};
 
 /// What a report's `format` is.
 pub const FORMAT: &str = "assurance-forge-review";
-/// The version this build writes. Version 1, which has no `client`, and
-/// version 2, which has no proposal's `after` (AU4), are still read.
-pub const VERSION: u32 = 3;
+/// The version this build writes. Version 1, which has no `client`,
+/// version 2, which has no proposal's `after` (AU4), and version 3, which
+/// has no review requests (DL16), are still read.
+pub const VERSION: u32 = 4;
 
 /// Not a review report: no `format`, or another one.
 pub const NOT_A_REPORT: &str = "AF-REPORT-001";
@@ -64,6 +66,9 @@ struct File {
     findings: Vec<FindingOut>,
     marks: Vec<MarkOut>,
     proposals: Vec<ProposalOut>,
+    /// Version 4: the user's review requests (DL16); absent before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requests: Option<Vec<RequestOut>>,
     next: Next,
 }
 
@@ -82,6 +87,29 @@ struct CaseOut {
 struct Next {
     finding: u32,
     proposal: u32,
+    /// Version 4: the number the next review request takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    request: Option<u32>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
+enum RequestStatusOut {
+    Active {},
+    Withdrawn { at: f64 },
+    Dismissed { at: f64 },
+    Replaced { at: f64 },
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RequestOut {
+    id: String,
+    scope: Scope,
+    nodes: Vec<String>,
+    by: Option<String>,
+    at: f64,
+    status: RequestStatusOut,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -296,6 +324,9 @@ pub fn write(
             ProposalStatus::Open => {}
         }
     }
+    for request in &kept.requests {
+        name(&request.by);
+    }
     let file = File {
         format: FORMAT.to_owned(),
         version: VERSION,
@@ -313,9 +344,11 @@ pub fn write(
             .iter()
             .map(|proposal| proposal_out(proposal, &mut digests))
             .collect(),
+        requests: Some(kept.requests.iter().map(request_out).collect()),
         next: Next {
             finding: kept.last.saturating_add(1),
             proposal: kept.last_proposal.saturating_add(1),
+            request: Some(kept.last_request.saturating_add(1)),
         },
     };
     serde_json::to_vec_pretty(&file).unwrap_or_default()
@@ -338,8 +371,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     }
     let version = value.get("version").and_then(Value::as_u64);
     match value.get("version") {
-        Some(_)
-            if version == Some(1) || version == Some(2) || version == Some(u64::from(VERSION)) => {}
+        Some(_) if version.is_some_and(|version| (1..=u64::from(VERSION)).contains(&version)) => {}
         Some(version) => return Err(Refusal::new(VERSION_UNKNOWN, vec![version.to_string()])),
         None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
     }
@@ -386,6 +418,31 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["after".to_owned(), String::new()],
         ));
     }
+    // Versions 1 to 3 have no review requests: `requests`, or the next
+    // request's number, there is a field they do not have.
+    let has_requests = value.get("requests").is_some()
+        || value
+            .get("next")
+            .is_some_and(|next| next.get("request").is_some());
+    if version.is_some_and(|version| version < 4) && has_requests {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["requests".to_owned(), String::new()],
+        ));
+    }
+    // From version 4 they are written, empty or not: left out, they are not
+    // read as none.
+    if version.is_some_and(|version| version >= 4) {
+        if value.get("requests").is_none() {
+            return Err(Refusal::new(MALFORMED, vec!["/requests".to_owned()]));
+        }
+        if value
+            .get("next")
+            .is_some_and(|next| next.get("request").is_none())
+        {
+            return Err(Refusal::new(MALFORMED, vec!["/next/request".to_owned()]));
+        }
+    }
     // Every field is written, null where it holds nothing: one left out is
     // not read as empty (a proposal's commands are checked one by one).
     let again = serde_json::to_value(&file).map_err(|_| Refusal::new(MALFORMED, Vec::new()))?;
@@ -394,11 +451,13 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     }
 
     let mut ids = HashSet::new();
+    let requests = file.requests.unwrap_or_default();
     for id in file
         .findings
         .iter()
         .map(|finding| &finding.id)
         .chain(file.proposals.iter().map(|proposal| &proposal.id))
+        .chain(requests.iter().map(|request| &request.id))
     {
         if !ids.insert(id.as_str()) {
             return Err(Refusal::new(ID_TWICE, vec![id.clone()]));
@@ -476,6 +535,11 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.proposals = proposals;
+    review.requests = requests.into_iter().map(request_in).collect();
+    // One request active at most (DL16): asking again replaces it.
+    if !review.one_request_active() {
+        return Err(Refusal::new(MALFORMED, vec!["requests.status".to_owned()]));
+    }
     // Each built on one made before it (AU4): never on itself or a later
     // one, which would be built on in a loop.
     if !review.after_in_order() {
@@ -483,6 +547,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     }
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
+    review.last_request = file.next.request.unwrap_or(1).saturating_sub(1);
     Ok(review)
 }
 
@@ -777,6 +842,38 @@ fn mark_in(mark: MarkOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+    }
+}
+
+fn request_out(request: &Request) -> RequestOut {
+    RequestOut {
+        id: request.id.clone(),
+        scope: request.scope,
+        nodes: request.nodes.clone(),
+        by: request.by.clone(),
+        at: request.at,
+        status: match request.status {
+            RequestStatus::Active => RequestStatusOut::Active {},
+            RequestStatus::Withdrawn { at } => RequestStatusOut::Withdrawn { at },
+            RequestStatus::Dismissed { at } => RequestStatusOut::Dismissed { at },
+            RequestStatus::Replaced { at } => RequestStatusOut::Replaced { at },
+        },
+    }
+}
+
+fn request_in(request: RequestOut) -> Request {
+    Request {
+        id: request.id,
+        scope: request.scope,
+        nodes: request.nodes,
+        by: request.by,
+        at: request.at,
+        status: match request.status {
+            RequestStatusOut::Active {} => RequestStatus::Active,
+            RequestStatusOut::Withdrawn { at } => RequestStatus::Withdrawn { at },
+            RequestStatusOut::Dismissed { at } => RequestStatus::Dismissed { at },
+            RequestStatusOut::Replaced { at } => RequestStatus::Replaced { at },
+        },
     }
 }
 

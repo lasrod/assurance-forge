@@ -28,6 +28,7 @@ use std::collections::BTreeSet;
 pub mod packet;
 pub mod proposal;
 pub mod report;
+pub mod request;
 pub use packet::{
     ANOTHER_VERSION, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS, NOT_THE_PACKETS_NODE,
     Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult, SEVERAL, Sources,
@@ -37,6 +38,9 @@ pub use proposal::{
     COMMAND_REFUSED, ELEMENT_UNKNOWN, Held, NotSince, PROPOSAL_CONFLICT, PROPOSAL_DECIDED,
     PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_REACHES, PROPOSAL_STALE,
     PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState, ProposalStatus, Rebased, Renamed, Since,
+};
+pub use request::{
+    REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestStatus, Scope as RequestScope,
 };
 
 use af_gsn::view::{Node, View};
@@ -282,6 +286,13 @@ pub struct Review {
     /// marked. Not written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     marks: Vec<Mark>,
+    /// The user's review requests (DL16), in the order asked. Not written
+    /// when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    requests: Vec<Request>,
+    /// The number of the last request id given, as `last` is of findings.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    last_request: u32,
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
@@ -321,11 +332,14 @@ impl Review {
         self.findings.iter().find(|finding| finding.id == id)
     }
 
-    /// Whether it holds no finding and no proposal.
+    /// Whether it holds no finding, mark, request or proposal.
     /// A proposal started and not yet changed is not counted: closed, it
     /// is dropped, so nothing would be lost (PP8).
     pub fn is_empty(&self) -> bool {
-        self.findings.is_empty() && self.marks.is_empty() && self.held().next().is_none()
+        self.findings.is_empty()
+            && self.marks.is_empty()
+            && self.requests.is_empty()
+            && self.held().next().is_none()
     }
 
     /// The passes marked as having found nothing (PK7).
@@ -499,6 +513,7 @@ impl Review {
     /// stale until made again. Nothing is open after it.
     pub fn restore(&mut self, mut kept: Review, case: &Document) {
         self.restore_proposals(&mut kept, case);
+        self.restore_requests(&mut kept);
         let highest = kept
             .findings
             .iter()
@@ -517,6 +532,7 @@ impl Review {
     pub fn replace(&mut self, kept: Review, case: &Document) {
         self.last = 0;
         self.last_proposal = 0;
+        self.last_request = 0;
         self.restore(kept, case);
     }
 

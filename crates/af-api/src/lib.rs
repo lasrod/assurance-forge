@@ -1832,6 +1832,31 @@ impl Core {
                 .iter()
                 .map(|mark| convert::mark(mark, open.review.mark_state(case, mark), &open.view))
                 .collect(),
+            requests: open
+                .review
+                .requests()
+                .iter()
+                .map(|request| contract::ReviewRequestKept {
+                    id: request.id.clone(),
+                    scope: request.scope.into(),
+                    nodes: request.nodes.clone(),
+                    by: request.by.clone(),
+                    at: request.at,
+                    status: match request.status {
+                        af_review::RequestStatus::Active => contract::ReviewRequestStatus::Active,
+                        af_review::RequestStatus::Withdrawn { at } => {
+                            contract::ReviewRequestStatus::Withdrawn { at }
+                        }
+                        af_review::RequestStatus::Dismissed { at } => {
+                            contract::ReviewRequestStatus::Dismissed { at }
+                        }
+                        af_review::RequestStatus::Replaced { at } => {
+                            contract::ReviewRequestStatus::Replaced { at }
+                        }
+                    },
+                })
+                .collect(),
+            next_request: open.review.next_request(),
             findings: open
                 .review
                 .findings()
@@ -1978,6 +2003,42 @@ impl Core {
     /// Removes the mark of the pass `pass` of the node `node` (PK7).
     pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> contract::ReviewResult {
         self.reviewed(|review, _| review.remove_mark(node, pass).map(|_| None))
+    }
+
+    /// Asks the user's own agent to review `nodes`, by `by`, at `at`
+    /// (DL16): a review request, replacing the one active. Its id is the
+    /// result's `finding`.
+    pub fn ask_review(
+        &mut self,
+        scope: contract::ReviewScope,
+        nodes: Vec<String>,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, case| {
+            review
+                .ask(case, scope.into(), nodes, by, at)
+                .map(|request| Some(request.id.clone()))
+        })
+    }
+
+    /// Withdraws the active review request `id` at `at` (DL16).
+    pub fn withdraw_review_request(&mut self, id: &str, at: f64) -> contract::ReviewResult {
+        self.reviewed(|review, _| {
+            review
+                .withdraw_request(id, at)
+                .map(|request| Some(request.id.clone()))
+        })
+    }
+
+    /// Dismisses the active review request `id` at `at`, every node checked
+    /// (DL16).
+    pub fn dismiss_review_request(&mut self, id: &str, at: f64) -> contract::ReviewResult {
+        self.reviewed(|review, _| {
+            review
+                .dismiss_request(id, at)
+                .map(|request| Some(request.id.clone()))
+        })
     }
 
     /// Starts a proposal on the case, answering the finding `answers` if

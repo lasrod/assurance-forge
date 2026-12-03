@@ -57,10 +57,6 @@ export function requestNodes(rows: readonly Row[], id: string, scope: ReviewScop
   }
 }
 
-/** The request's id: `R1`, `R2`, …, one more each time the page asks. */
-export function requestId(number: number): string {
-  return `R${number}`;
-}
 
 
 /**

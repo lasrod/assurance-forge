@@ -208,6 +208,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again.",
     ),
     (
+        "AF-REVIEW-035",
+        "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-036",
+        "The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-037",
+        "A review request must name at least one node. Only the user asks for reviews, in Assurance Forge.",
+    ),
+    (
         "AF-REVIEW-101",
         "An open finding on the element; the finding's id, its problem and, if an agent filed it, the agent are the arguments.",
     ),
