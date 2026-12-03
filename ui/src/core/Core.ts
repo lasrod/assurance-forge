@@ -5,6 +5,7 @@
 
 import type {
   AgentFiled,
+  ArtifactField,
   Agents,
   ReviewAsk,
   ReviewScope,
@@ -188,6 +189,18 @@ export interface Core {
    * none. An empty text clears it.
    */
   setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string): Promise<EditResult>;
+  /**
+   * Sets `field`, the version or the date, of the Artifact `artifact` the
+   * evidence `evidence` cites, or with none of the only one, or of a new one
+   * in an artifact package named `newPackageName` when the file has none
+   * (W53). An empty text clears it; a date is held as typed.
+   */
+  setEvidenceArtifact(evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string): Promise<EditResult>;
+  /**
+   * Removes the Resource `resource`, which nothing cites, with what it holds
+   * (W52), as asked at `revision`: the repair of its AF-REG-003 problem.
+   */
+  removeResource(resource: string, revision: number): Promise<EditResult>;
   /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */

@@ -8,9 +8,12 @@ use af_agent::{Refusal, explain, explain_with, meaning, refusal_meaning};
 use serde_json::{Value, json};
 
 /// The families of codes an agent meets: af-mcp's own, the review's and its
-/// report's, and the problems. Edits, glossary edits and recovery are the
+/// report's, the problems, and the evidence commands' refusals, which
+/// `propose` names. Other edits, glossary edits and recovery are the
 /// interface's alone. AF-VIEW-007 is no longer sent (af-gsn's `Code`).
-const FAMILIES: [&str; 7] = ["MCP", "REVIEW", "REPORT", "GSN", "REG", "GLOS", "VIEW"];
+const FAMILIES: [&str; 8] = [
+    "MCP", "REVIEW", "REPORT", "GSN", "REG", "GLOS", "VIEW", "EVID",
+];
 const RETIRED: [&str; 1] = ["AF-VIEW-007"];
 
 /// Every `AF-<family>-<number>` written in the crates' sources, with the
@@ -76,6 +79,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         ("AF-GSN-004", "af-gsn"),
         ("AF-REG-002", "af-registers"),
         ("AF-GLOS-001", "af-terms"),
+        ("AF-EVID-007", "af-registers"),
+        ("AF-EVID-009", "af-registers"),
     ] {
         assert!(
             codes

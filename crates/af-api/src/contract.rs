@@ -1093,6 +1093,13 @@ pub enum ProblemRepair {
         goal_identifier: Option<String>,
         refusal: Option<String>,
     },
+    /// Remove the `Resource` `resource`, which nothing cites, with what it
+    /// holds: `Core::remove_resource` (W52).
+    #[serde(rename_all = "camelCase")]
+    RemoveResource {
+        resource: String,
+        refusal: Option<String>,
+    },
 }
 
 /// The case's glossary at `revision` (L1, L2 of the terminology plan):
@@ -1147,6 +1154,9 @@ pub struct EvidenceRow {
     pub hrefs: Vec<String>,
     /// The location of each `Resource` it cites directly (V4).
     pub locations: Vec<EvidenceLocation>,
+    /// Each `Artifact` it cites directly, once, in the order first cited,
+    /// with its version and date (§12.7, W53).
+    pub artifacts: Vec<EvidenceArtifact>,
 }
 
 /// A node of the diagram: its SACM id and GSN identifier.
@@ -1204,6 +1214,28 @@ pub struct EvidenceLocation {
     /// The GSN identifiers of the other evidence citing the same `Resource`
     /// (EV8).
     pub shared_with: Vec<String>,
+}
+
+/// An `Artifact` a piece of evidence cites, with its version and date as
+/// written (§12.7, W53): SACM gives a date no form.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceArtifact {
+    /// The SACM id of the `Artifact`.
+    pub artifact: String,
+    pub version: Option<String>,
+    pub date: Option<String>,
+}
+
+/// An attribute of the `Artifact` a piece of evidence cites that Element
+/// Properties sets (W53).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ArtifactField {
+    Version,
+    Date,
 }
 
 /// The CSE register: each pairing of a piece of evidence with a claim it
@@ -1902,6 +1934,8 @@ pub struct ProposalChange {
     pub kind: Option<ElementKind>,
     /// The text a `setText` sets.
     pub field: Option<TextField>,
+    /// What a `setEvidenceArtifact` sets: the version or the date (W53).
+    pub artifact_field: Option<ArtifactField>,
     /// The words it writes, for the change in words to quote, in the order
     /// of the command's fields: a node's or a term's text set, a term's name
     /// and text, a category's name, a location of evidence, the name of the
@@ -2350,6 +2384,8 @@ pub fn typescript() -> String {
         EvidenceTarget::decl(&cfg),
         EvidenceCited::decl(&cfg),
         EvidenceLocation::decl(&cfg),
+        EvidenceArtifact::decl(&cfg),
+        ArtifactField::decl(&cfg),
         CseRegister::decl(&cfg),
         CsePairing::decl(&cfg),
         CseLine::decl(&cfg),

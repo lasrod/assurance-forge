@@ -1638,6 +1638,15 @@ impl Core {
                             shared_with: location.shared_with,
                         })
                         .collect(),
+                    artifacts: row
+                        .artifacts
+                        .into_iter()
+                        .map(|artifact| contract::EvidenceArtifact {
+                            artifact: artifact.artifact,
+                            version: artifact.version,
+                            date: artifact.date,
+                        })
+                        .collect(),
                 })
                 .collect();
         Some(contract::EvidenceRegister {
@@ -1672,6 +1681,58 @@ impl Core {
         {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Sets `field`, the version or the date, of the `Artifact` `artifact`
+    /// the evidence `evidence` cites, or with none named of the only one it
+    /// cites, or of a new one, placed in an artifact package named
+    /// `new_package_name` when the file has none (W53). An empty text clears
+    /// it. `Unchanged` when it was that already.
+    pub fn set_evidence_artifact(
+        &mut self,
+        evidence: &str,
+        artifact: Option<&str>,
+        new_package_name: &str,
+        field: contract::ArtifactField,
+        text: &str,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let place = af_registers::edit::ArtifactPlace {
+            artifact,
+            new_package_name,
+        };
+        let field = match field {
+            contract::ArtifactField::Version => af_registers::edit::ArtifactField::Version,
+            contract::ArtifactField::Date => af_registers::edit::ArtifactField::Date,
+        };
+        match open
+            .session
+            .set_evidence_artifact(&open.view, evidence, place, field, text)
+        {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the `Resource` `resource`, which nothing cites, with what it
+    /// holds (W52), as asked at `revision`: asked at another, it is refused
+    /// (AF-EDIT-009). The repair of its AF-REG-003 problem.
+    pub fn remove_resource(&mut self, resource: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_resource(resource) {
+            Ok(record) => self.changed(&record, None),
             Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
             Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
         }
@@ -2978,12 +3039,23 @@ fn derive_problems(
                     nodes: problem.elements.clone(),
                     relationship: problem.relationship.clone(),
                 });
+            // W52: a Resource nothing cites is removed.
+            let uncited = (problem.source == af_problems::Source::Evidence
+                && problem.code == af_registers::problems::Rule::ResourceUncited.code())
+            .then(|| problem.elements.first().cloned())
+            .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
                 problem.repairs = commands::repairs(document, view, &finding)
                     .into_iter()
                     .map(|repair| convert::repair(repair, view))
                     .collect();
+            }
+            if let Some(resource) = uncited {
+                let refusal = af_registers::edit::resource_removal(document, &resource)
+                    .map(|refusal| refusal.code().to_owned());
+                problem.repairs =
+                    vec![contract::ProblemRepair::RemoveResource { resource, refusal }];
             }
             problem
         })

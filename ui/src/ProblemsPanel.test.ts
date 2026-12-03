@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from './core/Core';
-import { shown, sourceFilter, toggled } from './ProblemsPanel';
+import { translate } from './i18n/messages';
+import { problemName, repairText, shown, sourceFilter, toggled } from './ProblemsPanel';
 
 const problem = (fields: Partial<Problem>): Problem => ({
   source: 'gsn',
@@ -41,5 +42,32 @@ describe('the Problems panel filters (PL8)', () => {
     expect(off).toEqual({ severities: ['info'], sources: [] });
     expect(toggled(off, { severity: 'info' })).toEqual({ severities: [], sources: [] });
     expect(toggled(off, { source: 'evidence' })).toEqual({ severities: ['info'], sources: ['evidence'] });
+  });
+});
+
+describe('the repair of a resource nothing cites (W52)', () => {
+  const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+  const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+  const named = (id: string) => id;
+
+  it('is worded in both languages, saying what goes with it', () => {
+    const repair = { kind: 'removeResource', resource: 'RES_old', refusal: null } as const;
+    expect(repairText(repair, named, en)).toBe('Remove the resource, with its location and what is written for it.');
+    expect(repairText(repair, named, ja)).toBe('リソースを、その場所と記載内容ごと削除します。');
+  });
+
+  it('names the resource for the status as its problem does, or not at all', () => {
+    const uncited = (name: string | null) =>
+      problem({
+        source: 'evidence',
+        severity: 'info',
+        code: 'AF-REG-003',
+        arguments: name === null ? [] : [{ name: 'name', value: { type: 'text', value: name } }],
+        elements: [{ id: 'RES_old', identifier: null, kind: null }],
+      });
+    expect(problemName(uncited('Old report'))).toBe('Old report');
+    expect(problemName(uncited(null))).toBeNull();
+    expect(problemName(uncited(''))).toBeNull();
+    expect(en('resourceRemoved', { name: 'Old report' })).toBe('Resource “Old report” removed.');
   });
 });

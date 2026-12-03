@@ -39,6 +39,19 @@ pub struct Evidence {
     /// The location of each `Resource` it cites directly, each `Resource`
     /// once, in the order first cited (V4).
     pub locations: Vec<Location>,
+    /// Each `Artifact` it cites directly, once, in the order first cited,
+    /// with its version and date as written (§12.7, W53).
+    pub artifacts: Vec<ArtifactDates>,
+}
+
+/// An `Artifact` a piece of evidence cites, with its version and date
+/// (§12.7), as written: SACM gives a date no form (D-DATE).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtifactDates {
+    /// The SACM id of the `Artifact`.
+    pub artifact: String,
+    pub version: Option<String>,
+    pub date: Option<String>,
 }
 
 /// A node of the view: its SACM id and GSN identifier.
@@ -230,7 +243,27 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                         })
                     })
                     .collect(),
+                artifacts: artifacts(document, element),
             }
+        })
+        .collect()
+}
+
+/// Each `Artifact` `reference` cites directly, once, in the order first
+/// cited, with its version and date (W53).
+fn artifacts(document: &Document, reference: Option<SacmElement<'_>>) -> Vec<ArtifactDates> {
+    let mut seen = HashSet::new();
+    reference
+        .map(|reference| reference.references(ReferenceEnd::ReferencedArtifactElement))
+        .unwrap_or_default()
+        .iter()
+        .filter(|id| seen.insert(id.as_str()))
+        .filter_map(|id| document.get(id.as_str()))
+        .filter(|cited| cited.kind() == SacmKind::Artifact)
+        .map(|artifact| ArtifactDates {
+            artifact: artifact.id().as_str().to_owned(),
+            version: artifact.version().map(str::to_owned),
+            date: artifact.date().map(str::to_owned),
         })
         .collect()
 }

@@ -103,6 +103,13 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return named('proposalChangeRemoveCategory', 'proposalChangeCategoryGeneric', a);
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
+    case 'setEvidenceArtifact':
+      // A first one makes the Artifact the evidence then cites (W53): said, as nothing draws it.
+      if (change.created.length > 0) return t(change.artifactField === 'date' ? 'proposalChangeNewDate' : 'proposalChangeNewVersion', { node: node(a) });
+      return t(change.artifactField === 'date' ? 'proposalChangeDate' : 'proposalChangeVersion', { node: node(a) });
+    case 'removeResource':
+      // Nothing draws a resource: it is named by its id.
+      return t('proposalChangeRemoveResource', { resource: a?.id ?? '' });
     default:
       return t('proposalChangeOther');
   }

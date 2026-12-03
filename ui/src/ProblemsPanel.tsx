@@ -307,8 +307,14 @@ function refusalOf(repair: ProblemRepair): string | null {
   return repair.kind === 'makeContext' ? null : repair.refusal;
 }
 
+/** The name an AF-REG-003 problem gives its resource, or null when it has none. */
+export function problemName(problem: Problem): string | null {
+  const named = problem.arguments.find((argument) => argument.name === 'name')?.value;
+  return named?.type === 'text' && named.value !== '' ? named.value : null;
+}
+
 /** What a repair does, naming nodes by their identifiers. */
-function repairText(repair: ProblemRepair, named: (id: string) => string, t: T): string {
+export function repairText(repair: ProblemRepair, named: (id: string) => string, t: T): string {
   switch (repair.kind) {
     case 'makeContext':
       return t('repairJoin', { identifier: named(repair.element) });
@@ -318,6 +324,9 @@ function repairText(repair: ProblemRepair, named: (id: string) => string, t: T):
       return t('repairClearUndeveloped', { identifier: named(repair.element) });
     case 'foldStrategy':
       return t('repairFoldStrategy', { strategy: named(repair.strategy), goal: repair.goalIdentifier ?? named(repair.goal ?? '') });
+    case 'removeResource':
+      // Nothing draws a resource: it is named as its problem names it.
+      return t('repairRemoveResource');
     case 'renumber':
       return t('repairRenumber', {
         identifier: named(repair.nodes[0] ?? ''),

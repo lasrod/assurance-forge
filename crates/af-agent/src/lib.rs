@@ -636,6 +636,37 @@ pub struct Element {
     pub problems: Vec<Problem>,
     pub findings: Vec<Finding>,
     pub marks: Vec<Mark>,
+    /// For a node drawn as a Solution, what it cites directly, by SACM id:
+    /// the ids `setEvidenceLocation` and `setEvidenceArtifact` name when it
+    /// cites several (AF-EVID-004, AF-EVID-009). Absent for any other node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Cites>,
+}
+
+/// What a piece of evidence cites directly (V3, V4; §12.7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Cites {
+    /// Each `Resource`, in the order cited, with its location (W45).
+    pub resources: Vec<CitedResource>,
+    /// Each `Artifact`, once, in the order first cited, with its version
+    /// and date (W53).
+    pub artifacts: Vec<CitedArtifact>,
+}
+
+/// A `Resource` a piece of evidence cites, and its location; empty when it
+/// has none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CitedResource {
+    pub id: String,
+    pub location: String,
+}
+
+/// An `Artifact` a piece of evidence cites, with its version and date.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CitedArtifact {
+    pub id: String,
+    pub version: Option<String>,
+    pub date: Option<String>,
 }
 
 /// An assurance claim point on a line: the confidence Claim it shows.
@@ -893,7 +924,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites."
     ),
     tool!(
         "argument_tree",

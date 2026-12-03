@@ -19,6 +19,7 @@ function row(id: string, fields: Partial<EvidenceRow> = {}): EvidenceRow {
     cites: [],
     hrefs: [],
     locations: [],
+    artifacts: [],
     ...fields,
   };
 }
@@ -128,5 +129,21 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     const sn5 = row('Sn5', { cites: [resource('shared')] });
     expect(locationFields(sn4, [sn4, sn5])[0].sharedWith).toEqual(['Sn5']);
     expect(locationFields(row('Sn7'), [])).toEqual([{ resource: null, text: '', sharedWith: [] }]);
+  });
+
+  it('has a version and a date for each Artifact cited, in order, and one pair for a new one where none is (W53)', async () => {
+    const { artifactFields } = await import('./ElementProperties');
+    const sn1 = row('Sn1', {
+      artifacts: [
+        { artifact: 'a1', version: 'abc1234', date: null },
+        { artifact: 'a2', version: null, date: 'spring 2026' },
+      ],
+    });
+    const x1 = row('X1', { artifacts: [{ artifact: 'a2', version: null, date: 'spring 2026' }] });
+    expect(artifactFields(sn1, [sn1, x1])).toEqual([
+      { artifact: 'a1', version: 'abc1234', date: '', sharedWith: [] },
+      { artifact: 'a2', version: '', date: 'spring 2026', sharedWith: ['X1'] },
+    ]);
+    expect(artifactFields(row('Sn7'), [])).toEqual([{ artifact: null, version: '', date: '', sharedWith: [] }]);
   });
 });

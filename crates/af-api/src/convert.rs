@@ -558,7 +558,8 @@ pub(crate) fn proposal(
             let texts = match &step.command {
                 Command::SetText { text, .. }
                 | Command::SetTermText { text, .. }
-                | Command::SetEvidenceLocation { text, .. } => vec![text.clone()],
+                | Command::SetEvidenceLocation { text, .. }
+                | Command::SetEvidenceArtifact { text, .. } => vec![text.clone()],
                 Command::AddTerm { name, text, .. } => vec![name.clone(), text.clone()],
                 Command::AddCategory { name, .. } | Command::SetCategoryName { name, .. } => {
                     vec![name.clone()]
@@ -572,10 +573,18 @@ pub(crate) fn proposal(
                 } => vec![package_name.clone()],
                 _ => Vec::new(),
             };
+            let artifact_field = match &step.command {
+                Command::SetEvidenceArtifact { field, .. } => Some(match field {
+                    af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
+                    af_session::ArtifactField::Date => crate::contract::ArtifactField::Date,
+                }),
+                _ => None,
+            };
             ProposalChange {
                 command,
                 kind,
                 field,
+                artifact_field,
                 texts,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.

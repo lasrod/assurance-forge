@@ -348,6 +348,44 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REG-004",
         "The Goal has no evidence and no argument under it, and is not marked undeveloped.",
     ),
+    // A command of the evidence refused (W45, W46, W52, W53), as propose's
+    // refusal names it.
+    (
+        "AF-EVID-001",
+        "The element is not a node drawn as a Solution, so it has no location, version or date.",
+    ),
+    (
+        "AF-EVID-002",
+        "The resource named is not one the Solution cites directly.",
+    ),
+    (
+        "AF-EVID-003",
+        "The location's value is a term's expression, so it is not changed as text.",
+    ),
+    (
+        "AF-EVID-004",
+        "The Solution cites several resources: name the one whose location is set.",
+    ),
+    (
+        "AF-EVID-005",
+        "Something in the case refers to the location, or to a value a clear would remove, so it is not cleared.",
+    ),
+    (
+        "AF-EVID-006",
+        "The element is not a resource (a SACM Resource), so it is not removed as one.",
+    ),
+    (
+        "AF-EVID-007",
+        "Something in the case refers to the resource, or to something it holds, so it is not removed. Remove what refers to it first.",
+    ),
+    (
+        "AF-EVID-008",
+        "The artifact named is not one the Solution cites directly, so its version and date are not changed here.",
+    ),
+    (
+        "AF-EVID-009",
+        "The Solution cites several artifacts: name the one whose version or date is set.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",

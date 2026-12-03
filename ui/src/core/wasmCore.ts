@@ -165,6 +165,9 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
       JSON.parse(core.removeLine(relationship, line.from, line.to, revision)) as EditResult,
     renumber: async (elements, revision) => JSON.parse(core.renumber(elements, revision)) as EditResult,
     foldStrategy: async (id, revision) => JSON.parse(core.foldStrategy(id, revision)) as EditResult,
+    setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text) =>
+      JSON.parse(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text)) as EditResult,
+    removeResource: async (resource, revision) => JSON.parse(core.removeResource(resource, revision)) as EditResult,
     moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),
     moveNode: async (id, to, revision) => JSON.parse(core.moveNode(id, to ?? undefined, revision)) as EditResult,
     connectTargets: async (id) => parse<ConnectTargets>(core.connectTargets(id)),

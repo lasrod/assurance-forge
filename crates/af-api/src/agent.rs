@@ -692,6 +692,37 @@ impl Core {
                 label: acp.label.clone(),
             })
             .collect();
+        // What a Solution cites, as the evidence register reads it.
+        let evidence = (node.kind == af_gsn::view::NodeKind::Solution)
+            .then(|| {
+                af_registers::evidence::evidence(
+                    open.session.document(),
+                    &open.view,
+                    &self.language,
+                )
+                .into_iter()
+                .find(|row| row.id == id)
+            })
+            .flatten()
+            .map(|row| af_agent::Cites {
+                resources: row
+                    .locations
+                    .into_iter()
+                    .map(|location| af_agent::CitedResource {
+                        id: location.resource,
+                        location: location.text,
+                    })
+                    .collect(),
+                artifacts: row
+                    .artifacts
+                    .into_iter()
+                    .map(|artifact| af_agent::CitedArtifact {
+                        id: artifact.artifact,
+                        version: artifact.version,
+                        date: artifact.date,
+                    })
+                    .collect(),
+            });
         Ok(Answer::Element(Box::new(Element {
             of,
             node: self.node_ref(id),
@@ -704,6 +735,7 @@ impl Core {
             problems,
             findings,
             marks,
+            evidence,
         })))
     }
 

@@ -8,7 +8,7 @@
 // (EV10 of the evidence plan; W45, W46).
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
+import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
@@ -208,6 +208,34 @@ export interface EvidenceShown {
   rows: readonly EvidenceRow[];
   /** Sets the location in the Resource `resource`, or in a new one; answers what the core made of it. */
   onLocation: (evidence: string, resource: string | null, text: string) => Promise<TextOutcome>;
+  /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53); answers what the core made of it. */
+  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string) => Promise<TextOutcome>;
+}
+
+/** The version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
+export interface ArtifactFields {
+  artifact: string | null;
+  version: string;
+  date: string;
+  sharedWith: string[];
+}
+
+/**
+ * The version and date of each `Artifact` a row cites, in the order cited,
+ * each set in its own `Artifact` (W53); with none cited, one empty pair,
+ * which gives a new one. Under each, the identifiers of the other rows
+ * citing that `Artifact` (EV8).
+ */
+export function artifactFields(row: EvidenceRow, rows: readonly EvidenceRow[]): ArtifactFields[] {
+  if (row.artifacts.length === 0) return [{ artifact: null, version: '', date: '', sharedWith: [] }];
+  return row.artifacts.map((artifact) => ({
+    artifact: artifact.artifact,
+    version: artifact.version ?? '',
+    date: artifact.date ?? '',
+    sharedWith: rows
+      .filter((other) => other.id !== row.id && other.artifacts.some((cited) => cited.artifact === artifact.artifact))
+      .map((other) => other.identifier),
+  }));
 }
 
 /** A location field: the Resource it is of (null for a first one, in a new Resource), its text, and the others citing it. */
@@ -240,8 +268,35 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
  * cites, typed in full and never opened (EV12), with the others whose
  * location it is too (EV8); and what it cites.
  */
-function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows: readonly EvidenceRow[]; onLocation: EvidenceShown['onLocation']; t: T }) {
+function EvidenceSection({
+  row,
+  rows,
+  onLocation,
+  onArtifact,
+  t,
+}: {
+  row: EvidenceRow;
+  rows: readonly EvidenceRow[];
+  onLocation: EvidenceShown['onLocation'];
+  onArtifact: EvidenceShown['onArtifact'];
+  t: T;
+}) {
   const fields = locationFields(row, rows);
+  const dated = artifactFields(row, rows);
+  // As a location's: the pair of evidence that cites no Artifact is keyed
+  // "new", and so is the Artifact its first set makes, so the date field
+  // keeps what is typed in it while the version makes the Artifact.
+  // Only the first Artifact to appear after it is keyed so: another cited
+  // later keeps its own key.
+  const madeArtifact = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  if (madeArtifact.current && madeArtifact.current.row !== row.id) madeArtifact.current = null;
+  const making = madeArtifact.current;
+  if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
+  const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
+  const setArtifact = (pair: ArtifactFields, field: ArtifactField) => (text: string) => {
+    if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
+    return onArtifact(row.id, pair.artifact, field, text);
+  };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
   // cites none is keyed "new", and so is the Resource it then makes, which
@@ -271,6 +326,32 @@ function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows:
             {field.sharedWith.length > 0 && (
               <p className="datum-meta af-location-shared" data-testid="location-shared">
                 {t('locationShared', { identifiers: field.sharedWith.join(', ') })}
+              </p>
+            )}
+          </Fragment>
+        ))}
+        {dated.map((pair, index) => (
+          <Fragment key={`artifact-${artifactKey(pair)}`}>
+            <TextProperty
+              label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
+              value={pair.version}
+              onCommit={setArtifact(pair, 'version')}
+              hint={`${t('fieldHint')} ${t('versionHint')}`}
+              mono
+              data-testid="element-version"
+            />
+            <TextProperty
+              label={dated.length > 1 ? t('dateNumbered', { n: index + 1 }) : t('propertyDate')}
+              value={pair.date}
+              onCommit={setArtifact(pair, 'date')}
+              hint={`${t('fieldHint')} ${t('dateHint')}`}
+              placeholder={t('datePlaceholder')}
+              mono
+              data-testid="element-date"
+            />
+            {pair.sharedWith.length > 0 && (
+              <p className="datum-meta af-location-shared" data-testid="artifact-shared">
+                {t('artifactShared', { identifiers: pair.sharedWith.join(', ') })}
               </p>
             )}
           </Fragment>
@@ -601,7 +682,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} t={t} />}
+      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} t={t} />}
       {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
       <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>

@@ -10,6 +10,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   command,
   kind: null,
   field: null,
+  artifactField: null,
   texts: [],
   elements,
   created: [],
@@ -68,6 +69,24 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('removeTerm', [node('t1', null)]), en, terms)).toBe('Removes the term braking');
     expect(changeWords(change('removeTerm', [node('t2', null)]), en, terms)).toBe('Changes a term');
     expect(changeWords(change('addTermContext', [node('G3'), node('t1', null)]), en, terms)).toBe('Adds the term braking as context of G3');
+  });
+
+  it('names a resource removed by its id, which nothing draws (W52)', () => {
+    const removed = change('removeResource', [node('RES_old', null)]);
+    expect(changeWords(removed, en, noTerms)).toBe('Removes a resource nothing cites (RES_old)');
+    expect(changeWords(removed, ja, noTerms)).toBe('どこからも引用されていないリソース（RES_old）を削除');
+  });
+
+  it('says which of the version and the date of what the evidence cites is set (W53)', () => {
+    const version = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'version', texts: ['rev C'] });
+    const date = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'date', texts: ['2026-12-03'] });
+    expect(changeWords(version, en, noTerms)).toBe('Sets the version of what the evidence Sn2 cites');
+    expect(changeWords(date, en, noTerms)).toBe('Sets the date of what the evidence Sn2 cites');
+    expect(changeWords(date, ja, noTerms)).toBe('エビデンス Sn2 が引用するものの日付を設定');
+    // A first one makes the Artifact, which nothing draws: said.
+    const made = change('setEvidenceArtifact', [node('Sn7')], { artifactField: 'version', texts: ['rev C'], created: ['ART_new'] });
+    expect(changeWords(made, en, noTerms)).toBe('Gives the evidence Sn7 a new artifact, with a version');
+    expect(changeWords({ ...made, artifactField: 'date' }, ja, noTerms)).toBe('エビデンス Sn7 に新しいアーティファクトを日付付きで追加');
   });
 
   it('says a command it does not know as a change of the case', () => {

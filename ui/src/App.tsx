@@ -15,7 +15,7 @@ import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMar
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
-import { ProblemsPanel, shown } from './ProblemsPanel';
+import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
@@ -218,6 +218,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('glossaryChanged') };
     case 'locationChanged':
       return { text: t('locationChanged') };
+    case 'artifactChanged':
+      return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
+    case 'resourceRemoved':
+      return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired':
@@ -954,6 +958,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
+    onArtifact: (id, artifact, field, text) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit),
   };
   // The Claims and evidence tab, off until the user turns it on (CS11): the
   // choice is the user's, kept as the layout is and never in a file. While it
@@ -990,7 +995,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, repair: repairWith, renumber: renumberWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
-  const { foldStrategy: foldStrategyWith } = doc;
+  const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
@@ -2333,6 +2338,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           return foldStrategyWith(repair.strategy, revision, { strategy: name(repair.strategy), goal: repair.goalIdentifier ?? name(repair.goal ?? '') }, followEdit);
                         }
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
+                        if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);
                         const identifier = element?.identifier ?? repair.element;
                         if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
