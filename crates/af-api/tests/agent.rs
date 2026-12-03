@@ -988,52 +988,126 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
 }
 
 #[test]
-fn nothing_is_filed_while_the_user_has_a_proposal_open() {
+fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
     let mut core = opened();
-    let state = state(&mut core);
-    let packet = packet_ref(&mut core, "G3");
+    let before = statement(&mut core, "G3");
     let (pass, ids) = claim_pass();
+    // The user opens a proposal and changes G3 in it (PP3).
     assert!(!matches!(
         core.start_proposal(None, None, AT),
         EditResult::Refused { .. }
     ));
-    let open = |result: Result<Answer, Refusal>| result.err().map(|refusal| refusal.code);
-    assert_eq!(
-        open(propose(
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            af_api::contract::TextField::Statement,
+            "Changed in the proposal."
+        ),
+        EditResult::Applied { .. }
+    ));
+    let shown_before = core.proposing();
+    let problems_before = core.problems().map(|problems| problems.review_revision);
+    // An agent reads the case and files against it (DL11, AU5): a
+    // finding on G3, a mark on G1, and a proposal.
+    let state = state(&mut core);
+    let packet = packet_ref(&mut core, "G3");
+    let Answer::Filed(filed) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet,
+            pass: Some(pass.clone()),
+            guidelines: ids[..1].to_vec(),
+            problem: "Vague.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("not filed");
+    };
+    assert_eq!(filed.finding.as_deref(), Some("F1"));
+    let packet = packet_ref(&mut core, "G1");
+    let g2 = packet_ref(&mut core, "G2");
+    assert!(matches!(
+        answer(
             &mut core,
-            serde_json::json!([{ "command": "remove", "element": "G3" }]),
-            true,
-            &state
-        )),
-        Some("AF-MCP-015".to_owned())
-    );
-    assert_eq!(
-        open(core.answer(
-            Request::FileFinding(FileFinding {
-                packet: packet.clone(),
-                pass: Some(pass.clone()),
-                guidelines: ids[..1].to_vec(),
-                problem: "Vague.".to_owned(),
-                repair: None,
-                reviewer: None,
-            }),
-            context()
-        )),
-        Some("AF-MCP-015".to_owned())
-    );
-    assert_eq!(
-        open(core.answer(
             Request::MarkNothingFound(MarkRequest {
                 packet,
-                pass: Some(pass),
+                pass: Some(pass.clone()),
                 reviewer: None,
             }),
-            context()
-        )),
-        Some("AF-MCP-015".to_owned())
+        ),
+        Answer::Filed(_)
+    ));
+    let proposing = propose(
+        &mut core,
+        serde_json::json!([{ "command": "setText", "element": "G1", "field": "Statement",
+            "text": "Proposed by the agent.", "language": "en" }]),
+        false,
+        &state,
     );
-    // Reading goes on.
-    assert!(core.answer(Request::CaseOverview, context()).is_ok());
+    let Ok(Answer::Proposed(proposed)) = proposing else {
+        panic!("not proposed: {proposing:?}");
+    };
+    assert_eq!(proposed.proposal.as_deref(), Some("P2"));
+    // The open proposal is not touched: still open, still showing its
+    // change, and the case is as it was.
+    assert_eq!(core.proposing(), shown_before);
+    assert_eq!(statement(&mut core, "G3"), before);
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(review.open.as_deref(), Some("P1"));
+    assert_eq!(review.findings.len(), 1);
+    assert_eq!(review.marks.len(), 1);
+    // The problem list the application shows has the agent's finding.
+    let problems = core.problems().unwrap_or_else(|| panic!("problems"));
+    assert_ne!(Some(problems.review_revision), problems_before);
+    assert_eq!(problems.review_revision, review.revision);
+    // The user's own filing waits until the proposal is closed (PP8).
+    assert!(matches!(
+        core.file_finding("G2", &ids[..1], "Mine.", None, None, AT),
+        af_api::contract::ReviewResult::Refused { code, .. } if code == "AF-REVIEW-018"
+    ));
+    assert!(matches!(
+        core.mark_nothing_found("G2", Some(&pass), None, AT),
+        af_api::contract::ReviewResult::Refused { code, .. } if code == "AF-REVIEW-018"
+    ));
+    // Closed, P1 keeps its change, and P2 was made against the case: both
+    // current, and P2 holds only the agent's change.
+    assert!(!matches!(
+        core.close_proposal(AT),
+        EditResult::Refused { .. }
+    ));
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    let states: Vec<(&str, af_api::contract::ProposalState)> = review
+        .proposals
+        .iter()
+        .map(|proposal| (proposal.id.as_str(), proposal.state))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("P1", af_api::contract::ProposalState::Current),
+            ("P2", af_api::contract::ProposalState::Current)
+        ]
+    );
+    let p2 = &review.proposals[1];
+    assert_eq!(p2.changes.len(), 1, "{:?}", p2.changes);
+    assert_eq!(p2.client.as_deref(), Some("Claude Code"));
+    // A packet read during the preview still files once it is closed: the
+    // case did not change, so neither did its state.
+    let Answer::Filed(after) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet: g2,
+            pass: Some(pass),
+            guidelines: ids[..1].to_vec(),
+            problem: "Read while the user looked.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("not filed after the close");
+    };
+    assert_eq!(after.finding.as_deref(), Some("F2"));
 }
 
 #[test]

@@ -241,6 +241,12 @@ pub struct Desktop {
 }
 
 impl Desktop {
+    /// The core, as the page's commands reach it: for tests, which act as
+    /// the user does in the window while an agent calls over the link.
+    pub fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+
     /// A core with no fonts yet, with `args.file` opened if there is one.
     /// Returns the log line for that file.
     pub fn start(args: &Args) -> (Self, Option<String>) {

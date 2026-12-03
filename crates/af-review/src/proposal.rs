@@ -9,9 +9,11 @@
 //! ([`Review::proposal_state`], PP2): worked out, never stored, so undoing
 //! the case back makes it current again.
 //!
-//! One proposal is open at a time. While it is, nothing else in the review
-//! changes (PP8): the findings are checked against the case, which the
-//! interface is not showing.
+//! One proposal is open at a time. While it is, the user changes nothing
+//! else in the review (PP8): the findings are checked against the case,
+//! which the interface is not showing. An agent, which reads the case
+//! (DL11), still files findings, marks and proposals against it (AU5); the
+//! open proposal is not touched.
 
 use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
@@ -274,12 +276,12 @@ impl Review {
     /// [`Review::made`] gave for its commands on `case` (DL9): answering the
     /// finding `answers` if given, by `by` and stamped with `client`, the MCP
     /// client that filed it (MF8). It is not opened: the user opens, accepts
-    /// or rejects it. While a proposal is open nothing is filed (PP8).
+    /// or rejects it. Taken while another is open (AU5): `case` is the case,
+    /// not the open proposal, which is not touched.
     ///
     /// # Errors
     ///
-    /// [`PROPOSAL_OPEN`] while one is open; [`FINDING_UNKNOWN`] for a finding
-    /// the review has not.
+    /// [`FINDING_UNKNOWN`] for a finding the review has not.
     pub fn propose(
         &mut self,
         case: &Document,
@@ -289,7 +291,6 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Proposal, Refusal> {
-        self.not_proposing(PROPOSAL_OPEN)?;
         self.answerable(answers)?;
         self.last_proposal = self.last_proposal.saturating_add(1);
         self.proposals.push(Proposal {

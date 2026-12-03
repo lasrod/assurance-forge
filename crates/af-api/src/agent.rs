@@ -94,9 +94,17 @@ fn argument_value(value: &contract::ArgumentValue) -> String {
 
 impl Core {
     /// The `state` of the open case for `answerer` (MF13): it changes when
-    /// the case changes or another is opened, not with the review.
+    /// the case changes or another is opened, not with the review. It is
+    /// the case's own state, the revision of the command that made its
+    /// document (`Session::state`), read with the case in view (DL11):
+    /// opening, editing or closing a proposal does not move it, so an
+    /// agent's packets and state stay good while the user looks (AU5).
     fn agent_state(&self, answerer: &str) -> String {
-        format!("{answerer}.{}", self.revision)
+        let revision = self
+            .open
+            .as_ref()
+            .map_or(self.revision, |open| open.session.state());
+        format!("{answerer}.{revision}")
     }
 
     /// Answers an agent's request on the open case (MF1, MF5).
@@ -109,15 +117,23 @@ impl Core {
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
         // While the user has a proposal open, the application shows the
         // case as it leaves it; an agent reads the case (DL11), and files
-        // nothing until it is closed (DL8). The catalogue needs no case.
+        // against it (AU5). The catalogue needs no case.
         let shown = if matches!(request, Request::Guidelines(_)) {
             None
         } else {
             self.case_in_view()
         };
+        let before = self.open.as_ref().map(|open| open.review.revision());
         let answer = self.answer_on(request, context);
         if let Some(shown) = shown {
             self.proposal_in_view(shown);
+            // The proposal's problem list holds the review's open findings
+            // (FI9): kept aside, it is made again once the review changed.
+            if let Some(open) = self.open.as_mut()
+                && Some(open.review.revision()) != before
+            {
+                open.problems = None;
+            }
         }
         answer
     }
@@ -185,17 +201,14 @@ impl Core {
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
-                self.not_proposing()?;
                 self.agent_file(of, asked, context)
             }
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
-                self.not_proposing()?;
                 self.agent_mark(of, asked, context)
             }
             Request::Propose(asked) => {
                 let of = self.of(&context)?;
-                self.not_proposing()?;
                 self.agent_propose(of, asked, context)
             }
             Request::ReviewRequest(held, which) => {
@@ -245,19 +258,6 @@ impl Core {
             of,
             request,
             selected: held.selected.map(|id| self.node_ref(&id)),
-        }
-    }
-
-    /// Refused while the user has a proposal open: nothing is filed, by
-    /// the user or an agent, until it is closed (PP8, DL8).
-    fn not_proposing(&self) -> Result<(), Refusal> {
-        match self
-            .open
-            .as_ref()
-            .and_then(|open| open.review.open_proposal())
-        {
-            Some(open) => Err(refused(codes::PROPOSAL_IN_APP, vec![open.to_owned()])),
-            None => Ok(()),
         }
     }
 
