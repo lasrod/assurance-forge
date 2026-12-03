@@ -348,11 +348,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REG-004",
         "The Goal has no evidence and no argument under it, and is not marked undeveloped.",
     ),
-    // A command of the evidence refused (W45, W46, W52), as propose's
+    // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (
         "AF-EVID-001",
-        "The element is not a node drawn as a Solution, so it has no location.",
+        "The element is not a node drawn as a Solution, so it has no location, version or date.",
     ),
     (
         "AF-EVID-002",
@@ -377,6 +377,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EVID-007",
         "Something in the case refers to the resource, or to something it holds, so it is not removed. Remove what refers to it first.",
+    ),
+    (
+        "AF-EVID-008",
+        "The artifact named is not one the Solution cites directly, so its version and date are not changed here.",
+    ),
+    (
+        "AF-EVID-009",
+        "The Solution cites several artifacts: name the one whose version or date is set.",
     ),
     // The glossary.
     (

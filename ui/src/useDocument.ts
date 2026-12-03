@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { findEdge } from './canvas/draw';
 import type {
   AcpChoices,
+  ArtifactField,
   ReviewOpened,
   SaveResult,
   AcpRemoval,
@@ -106,6 +107,8 @@ export type DocumentState =
   /** A term's text or categories, or a category's name, changed. */
   | { kind: 'glossaryChanged' }
   | { kind: 'locationChanged' }
+  /** An evidence's version or date changed (W53). */
+  | { kind: 'artifactChanged'; field: ArtifactField }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null }
   | { kind: 'undone' }
@@ -1106,6 +1109,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Sets the version or the date of the Artifact `artifact` the evidence
+   * `evidence` cites, or with none of the only one, or of a new one, in an
+   * artifact package named `newPackageName` when the file has none (W53).
+   * The canvas keeps its view and selection.
+   */
+  const setArtifact = useCallback(
+    (evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string, onShown: EditShown) =>
+      edit((on) => on.setEvidenceArtifact(evidence, artifact, newPackageName, field, text), 'location', evidence, 'solution', onShown, {
+        kind: 'artifactChanged',
+        field,
+      }),
+    [edit],
+  );
+  /**
    * Removes the Resource `resource`, which nothing cites, with what it holds
    * (W52), as its problem of `revision` offered; `name` is its name, if it
    * has one, for the status. The canvas keeps its view and selection.
@@ -1529,6 +1546,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     foldStrategy,
     setText,
     setLocation,
+    setArtifact,
     removeResource,
     addTerm,
     setTermText,

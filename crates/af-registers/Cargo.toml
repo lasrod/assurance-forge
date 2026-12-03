@@ -12,6 +12,9 @@ publish = false
 af-gsn = { path = "../af-gsn" }
 af-terms = { path = "../af-terms" }
 sacm = "0.5.0"
+# The commands' schema, which an agent proposes in (milestone 5, DL9).
+schemars = "1.2.3"
+serde = { version = "1.0.229", features = ["derive"] }
 
 [lints]
 workspace = true

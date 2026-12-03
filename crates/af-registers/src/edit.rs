@@ -11,14 +11,19 @@
 //!
 //! A `Resource` nothing refers to (AF-REG-003) is removed, with what it
 //! holds, as its own edit (W52).
+//!
+//! A version and a date are an `Artifact`'s (§12.7): set, changed or
+//! cleared in the one the evidence cites, or given to a new one it cites,
+//! and never removed with it (W53).
 
 use std::fmt;
 
 use af_gsn::view::{NodeKind, View};
 use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
-    self, AddReference, BatchError, BatchMutation, CreateArtifactPackage, CreateResource,
-    DeleteElement, EditError, PackageDeletePolicy, SetLocation,
+    self, AddReference, BatchError, BatchMutation, CreateArtifact, CreateArtifactPackage,
+    CreateResource, DeleteElement, EditError, Operation, PackageDeletePolicy, SetDate, SetLocation,
+    SetVersion,
 };
 use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
@@ -47,6 +52,11 @@ pub enum Refusal {
     /// Something in the file refers to the `Resource`, or to something it
     /// holds, so removing it would change what that says (W52).
     ResourceCited,
+    /// The `Artifact` named is not one the evidence cites directly (W53).
+    ArtifactNotCited,
+    /// No `Artifact` was named, and the evidence cites several: which one
+    /// is changed is the caller's to say (W53).
+    ChooseArtifact,
 }
 
 impl Refusal {
@@ -60,6 +70,8 @@ impl Refusal {
             Refusal::Referred => "AF-EVID-005",
             Refusal::NotResource => "AF-EVID-006",
             Refusal::ResourceCited => "AF-EVID-007",
+            Refusal::ArtifactNotCited => "AF-EVID-008",
+            Refusal::ChooseArtifact => "AF-EVID-009",
         }
     }
 }
@@ -276,7 +288,7 @@ fn first_location(
     text: &str,
     new_package_name: &str,
 ) -> Result<Located, LocationError> {
-    let package = artifact_package_for(document, evidence);
+    let package = package_beside(document, evidence, SacmKind::Artifact);
     let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
@@ -301,17 +313,18 @@ fn first_location(
     Ok(Located { resource, mutation })
 }
 
-/// Where a new `Resource` of the reference `evidence` goes: the
-/// `ArtifactPackage` holding the first `Artifact` it cites, else the file's
-/// first `ArtifactPackage`; `None` when the file has none. An interface or
-/// a binding is never one (§12.2).
-fn artifact_package_for(document: &Document, evidence: &str) -> Option<ElementId> {
+/// Where a new element cited by the reference `evidence` goes: the
+/// `ArtifactPackage` holding the first element of `kind` it cites (an
+/// `Artifact` for a new `Resource`, W45; a `Resource` for a new
+/// `Artifact`, W53), else the file's first `ArtifactPackage`; `None` when
+/// the file has none. An interface or a binding is never one (§12.2).
+fn package_beside(document: &Document, evidence: &str, kind: SacmKind) -> Option<ElementId> {
     let held = document.get(evidence).and_then(|reference| {
         reference
             .references(ReferenceEnd::ReferencedArtifactElement)
             .iter()
             .filter_map(|id| document.get(id.as_str()))
-            .find(|element| element.kind() == SacmKind::Artifact)
+            .find(|element| element.kind() == kind)
             .and_then(|artifact| artifact.parent())
             .filter(|parent| parent.kind() == SacmKind::ArtifactPackage)
             .map(|parent| parent.id().clone())
@@ -452,4 +465,188 @@ fn cites(error: &EditError) -> bool {
             | EditError::PartReference { .. }
             | EditError::MetadataReference { .. }
     )
+}
+
+/// An attribute of an `Artifact` that a piece of evidence gives it (W53,
+/// SACM 2.3 §12.7).
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+pub enum ArtifactField {
+    /// `version: String[0..1]`, "the version of the artifact".
+    Version,
+    /// `date: date[0..1]`, "the date on which the artifact was created".
+    Date,
+}
+
+/// Which `Artifact` is set, and where a new one goes.
+#[derive(Clone, Copy, Debug)]
+pub struct ArtifactPlace<'a> {
+    /// The `Artifact`, cited by the evidence, that is set; `None` for the
+    /// only one it cites, or a new one when it cites none.
+    pub artifact: Option<&'a str>,
+    /// The name of the `ArtifactPackage` made when the file has none, in the
+    /// interface language, as a location's (EV7).
+    pub new_package_name: &'a str,
+}
+
+/// What a version or a date set changed.
+#[derive(Clone, Debug)]
+pub struct Dated {
+    /// The SACM id of the `Artifact` set: the one named or cited, or the one
+    /// made.
+    pub artifact: String,
+    pub mutation: BatchMutation,
+}
+
+/// W53: sets `field` of the `Artifact` the evidence `evidence` cites to
+/// `text`, without the space around it and otherwise as typed: SACM 2.3
+/// gives `date` no lexical form, and libSACM holds any string (D-DATE).
+///
+/// - **An `Artifact` named** (`place.artifact`), or none named and the
+///   evidence cites exactly one: `SetVersion` or `SetDate`; an empty text
+///   removes the attribute. The `Artifact` stays, cited, whatever is
+///   cleared (EV9), and one several pieces of evidence cite is changed for
+///   all of them (EV8).
+/// - **None named**, and the evidence cites none: a new `Artifact` with no
+///   name (W12) and that one attribute, in the `ArtifactPackage` holding the
+///   first `Resource` the reference cites, else the file's first
+///   `ArtifactPackage`, else a new one named `place.new_package_name`, as
+///   W45 makes one; the reference cites it after what it cites already.
+///
+/// `None` when the attribute was that already, or an empty text clears
+/// nothing.
+///
+/// # Errors
+///
+/// AF-EVID-001 when `evidence` is no Solution of `view`; AF-EVID-008 for
+/// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
+/// several; and libSACM's refusal of a character a file cannot hold.
+pub fn set_artifact(
+    document: &mut Document,
+    view: &View,
+    evidence: &str,
+    place: ArtifactPlace<'_>,
+    field: ArtifactField,
+    text: &str,
+) -> Result<Option<Dated>, LocationError> {
+    let text = text.trim();
+    let reference = solution(document, view, evidence)?;
+    let cited = cited_of_kind(document, reference, SacmKind::Artifact);
+    let artifact = match (place.artifact, cited.as_slice()) {
+        (Some(artifact), _) if cited.iter().any(|id| id.as_str() == artifact) => artifact,
+        (Some(_), _) => return Err(Refusal::ArtifactNotCited.into()),
+        (None, [only]) => only.as_str(),
+        (None, []) if text.is_empty() => return Ok(None),
+        (None, []) => {
+            return first_artifact(document, evidence, field, text, place.new_package_name)
+                .map(Some);
+        }
+        (None, _) => return Err(Refusal::ChooseArtifact.into()),
+    };
+    let Some(element) = document.get(artifact) else {
+        return Err(Refusal::ArtifactNotCited.into());
+    };
+    let now = match field {
+        ArtifactField::Version => element.version(),
+        ArtifactField::Date => element.date(),
+    };
+    let wanted = (!text.is_empty()).then_some(text);
+    if now == wanted {
+        return Ok(None);
+    }
+    let id = element.id().clone();
+    let operation: Operation = match (field, wanted) {
+        (ArtifactField::Version, Some(text)) => SetVersion::new(id.clone(), text).into(),
+        (ArtifactField::Version, None) => SetVersion::remove(id.clone()).into(),
+        (ArtifactField::Date, Some(text)) => SetDate::new(id.clone(), text).into(),
+        (ArtifactField::Date, None) => SetDate::remove(id.clone()).into(),
+    };
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        tx.apply(operation)?;
+        Ok(())
+    })?;
+    Ok(Some(Dated {
+        artifact: id.as_str().to_owned(),
+        mutation,
+    }))
+}
+
+/// The reference `evidence`, when the view draws it as a Solution (EV1).
+fn solution<'d>(
+    document: &'d Document,
+    view: &View,
+    evidence: &str,
+) -> Result<SacmElement<'d>, Refusal> {
+    let is_solution = view
+        .nodes
+        .iter()
+        .any(|node| node.id == evidence && node.kind == NodeKind::Solution);
+    document
+        .get(evidence)
+        .filter(|element| is_solution && element.kind() == SacmKind::ArtifactReference)
+        .ok_or(Refusal::NotEvidence)
+}
+
+/// The elements of `kind` the reference cites directly, each once, in the
+/// order first cited.
+fn cited_of_kind(
+    document: &Document,
+    reference: SacmElement<'_>,
+    kind: SacmKind,
+) -> Vec<ElementId> {
+    let mut found: Vec<ElementId> = Vec::new();
+    for id in reference.references(ReferenceEnd::ReferencedArtifactElement) {
+        let of_kind = document
+            .get(id.as_str())
+            .is_some_and(|element| element.kind() == kind);
+        if of_kind && !found.contains(id) {
+            found.push(id.clone());
+        }
+    }
+    found
+}
+
+/// W53 with no `Artifact`: a new one, cited by the reference `evidence`.
+fn first_artifact(
+    document: &mut Document,
+    evidence: &str,
+    field: ArtifactField,
+    text: &str,
+    new_package_name: &str,
+) -> Result<Dated, LocationError> {
+    let package = package_beside(document, evidence, SacmKind::Resource);
+    let mut made = None;
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        let package = match &package {
+            Some(package) => package.clone(),
+            None => make_package(tx, new_package_name)?,
+        };
+        let create = CreateArtifact::new(package, LangString::default());
+        let create = match field {
+            ArtifactField::Version => create.with_version(text),
+            ArtifactField::Date => create.with_date(text),
+        };
+        let created = tx.apply(create)?;
+        let artifact = created.created_ids()[0].clone();
+        tx.apply(AddReference::new(
+            evidence,
+            ReferenceEnd::ReferencedArtifactElement,
+            artifact.clone(),
+        ))?;
+        made = Some(artifact.as_str().to_owned());
+        Ok(())
+    })?;
+    let Some(artifact) = made else {
+        unreachable!("a batch that succeeded made the Artifact");
+    };
+    Ok(Dated { artifact, mutation })
 }

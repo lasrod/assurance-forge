@@ -10,6 +10,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   command,
   kind: null,
   field: null,
+  artifactField: null,
   texts: [],
   elements,
   created: [],
@@ -74,6 +75,14 @@ describe('a proposal’s changes in words (PP10)', () => {
     const removed = change('removeResource', [node('RES_old', null)]);
     expect(changeWords(removed, en, noTerms)).toBe('Removes a resource nothing cites (RES_old)');
     expect(changeWords(removed, ja, noTerms)).toBe('どこからも引用されていないリソース（RES_old）を削除');
+  });
+
+  it('says which of the version and the date of what the evidence cites is set (W53)', () => {
+    const version = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'version', texts: ['rev C'] });
+    const date = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'date', texts: ['2026-12-03'] });
+    expect(changeWords(version, en, noTerms)).toBe('Sets the version of what the evidence Sn2 cites');
+    expect(changeWords(date, en, noTerms)).toBe('Sets the date of what the evidence Sn2 cites');
+    expect(changeWords(date, ja, noTerms)).toBe('エビデンス Sn2 が引用するものの日付を設定');
   });
 
   it('says a command it does not know as a change of the case', () => {

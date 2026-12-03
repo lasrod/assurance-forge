@@ -526,3 +526,51 @@ fn a_resource_removed_is_one_command_that_undo_restores_exactly() {
     assert!(session.remove_resource("Sn1").is_err());
     assert_eq!(session.records().len(), records);
 }
+
+#[test]
+fn a_version_given_is_one_command_that_undo_restores_exactly() {
+    use af_registers::edit::ArtifactPlace;
+    use af_session::ArtifactField;
+    let original = evidence_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let place = ArtifactPlace {
+        artifact: None,
+        new_package_name: "Evidence",
+    };
+    // Sn7 cites nothing: a new Artifact, and the reference citing it.
+    let record =
+        match session.set_evidence_artifact(&now, "Sn7", place, ArtifactField::Version, "v1") {
+            Ok(Some(record)) => record,
+            other => panic!("{other:?}"),
+        };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(record.created.len(), 1);
+    assert!(record.changed.iter().any(|id| id == "Sn7"));
+    assert_eq!(
+        record.command,
+        Command::SetEvidenceArtifact {
+            evidence: "Sn7".to_owned(),
+            artifact: None,
+            new_package_name: "Evidence".to_owned(),
+            field: ArtifactField::Version,
+            text: "v1".to_owned(),
+        }
+    );
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // A refusal records nothing.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(
+        session
+            .set_evidence_artifact(&now, "G1", place, ArtifactField::Date, "x")
+            .is_err()
+    );
+    assert_eq!(session.records().len(), records);
+}

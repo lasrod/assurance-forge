@@ -218,6 +218,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('glossaryChanged') };
     case 'locationChanged':
       return { text: t('locationChanged') };
+    case 'artifactChanged':
+      return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
     case 'resourceRemoved':
       return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
     case 'renumbered':
@@ -956,6 +958,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
+    onArtifact: (id, artifact, field, text) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit),
   };
   // The Claims and evidence tab, off until the user turns it on (CS11): the
   // choice is the user's, kept as the layout is and never in a file. While it

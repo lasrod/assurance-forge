@@ -221,5 +221,16 @@
       "new24"
     ],
     "resource": "RES_old"
+  },
+  {
+    "artifact": null,
+    "command": "setEvidenceArtifact",
+    "created": [
+      "new25"
+    ],
+    "evidence": "Sn1",
+    "field": "Version",
+    "newPackageName": "Artifacts",
+    "text": "abc1234"
   }
 ]

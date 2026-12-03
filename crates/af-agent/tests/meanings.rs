@@ -80,6 +80,7 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         ("AF-REG-002", "af-registers"),
         ("AF-GLOS-001", "af-terms"),
         ("AF-EVID-007", "af-registers"),
+        ("AF-EVID-009", "af-registers"),
     ] {
         assert!(
             codes

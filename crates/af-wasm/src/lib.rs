@@ -538,6 +538,31 @@ impl WasmCore {
         ))
     }
 
+    /// Sets the version or the date (`field`) of the `Artifact` `artifact`
+    /// the evidence `evidence` cites, or of the only one, or of a new one; an
+    /// artifact package made for it is named `new_package_name` (W53).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setEvidenceArtifact)]
+    pub fn set_evidence_artifact(
+        &mut self,
+        evidence: &str,
+        artifact: Option<String>,
+        new_package_name: &str,
+        field: &str,
+        text: &str,
+    ) -> Result<String, JsError> {
+        let field: af_api::contract::ArtifactField =
+            serde_json::from_value(serde_json::Value::String(field.to_owned()))
+                .map_err(|_| JsError::new("core-field"))?;
+        json(&self.core.set_evidence_artifact(
+            evidence,
+            artifact.as_deref(),
+            new_package_name,
+            field,
+            text,
+        ))
+    }
+
     /// Removes the `Resource` `resource`, which nothing cites, as asked at
     /// `revision` (W52). `EditResult` as JSON.
     #[wasm_bindgen(js_name = removeResource)]

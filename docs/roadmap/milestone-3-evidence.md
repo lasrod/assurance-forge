@@ -41,7 +41,7 @@ diagram, given a location".
 
 | Left out | Why |
 |---|---|
-| Owner, type, maturity, controlled environment, version, date and notes | SACM 2.3 has a field for few of them; the C++ application wrote `assuranceForge.evidence.*` tagged values. Decided with the assessments of step 3 (M3) |
+| Owner, type, maturity, controlled environment and notes | SACM 2.3 has a field for few of them; the C++ application wrote `assuranceForge.evidence.*` tagged values. Decided with the assessments of step 3 (M3). The version and the date, which SACM 2.3 gives an `Artifact` (§12.7), are given in Element Properties since issue #671 (W53) |
 | Adding, linking, unlinking and removing evidence from the register | The diagram does these (W4, W18, W37), and DATUM's table has no control in a cell |
 | Opening a location, the canvas's link badge, the link in the SVG export | EV12: its own step, with a spike |
 | Browsing for a file | The web application gets no path from a file input; a root for relative paths is decided with opening |

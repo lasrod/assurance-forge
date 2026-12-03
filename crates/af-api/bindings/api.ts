@@ -717,7 +717,12 @@ hrefs: Array<string>,
 /**
  * The location of each `Resource` it cites directly (V4).
  */
-locations: Array<EvidenceLocation>, };
+locations: Array<EvidenceLocation>, 
+/**
+ * Each `Artifact` it cites directly, once, in the order first cited,
+ * with its version and date (§12.7, W53).
+ */
+artifacts: Array<EvidenceArtifact>, };
 
 export type EvidenceNode = { id: string, identifier: string, };
 
@@ -752,6 +757,14 @@ text: string,
  * (EV8).
  */
 sharedWith: Array<string>, };
+
+export type EvidenceArtifact = { 
+/**
+ * The SACM id of the `Artifact`.
+ */
+artifact: string, version: string | null, date: string | null, };
+
+export type ArtifactField = "version" | "date";
 
 export type CseRegister = { revision: number, 
 /**
@@ -1276,6 +1289,10 @@ kind: ElementKind | null,
  * The text a `setText` sets.
  */
 field: TextField | null, 
+/**
+ * What a `setEvidenceArtifact` sets: the version or the date (W53).
+ */
+artifactField: ArtifactField | null, 
 /**
  * The words it writes, for the change in words to quote, in the order
  * of the command's fields: a node's or a term's text set, a term's name

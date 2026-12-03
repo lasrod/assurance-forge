@@ -33,11 +33,11 @@ describe('the add menu', () => {
   });
 
   it('words every code in both languages, and leaves an unknown one as it is', () => {
-    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-011 (W42), AF-EVID-007 (W52).
+    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-011 (W42), AF-EVID-009 (W53).
     const codes = [
       ...Array.from({ length: 47 }, (_, n) => `AF-EDIT-${String(n + 1).padStart(3, '0')}`),
       ...Array.from({ length: 11 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
-      ...Array.from({ length: 7 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
+      ...Array.from({ length: 9 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
     ];
     for (const code of codes) {
       expect(refusalText(code, 'goal', en)).not.toBe(code);
@@ -45,7 +45,7 @@ describe('the add menu', () => {
     }
     expect(refusalText('AF-EDIT-099', null, en)).toBe('AF-EDIT-099');
     expect(refusalText('AF-TERM-012', null, en)).toBe('AF-TERM-012');
-    expect(refusalText('AF-EVID-008', null, en)).toBe('AF-EVID-008');
+    expect(refusalText('AF-EVID-010', null, en)).toBe('AF-EVID-010');
     expect(addItems(choices(() => null), ja)[0].label).toBe('ゴールを追加');
   });
 });
