@@ -55,6 +55,11 @@ test('the user is asked before an agent reads the case, and Escape is Not now', 
   await expect(question.getByTestId('agent-ask-text')).toHaveText(
     'Claude Code will send what it reads to the model its user set up. Nothing else leaves this computer.',
   );
+  // A case may carry text aimed at the agent (MF10): said where the user
+  // decides whether its text reaches a model.
+  await expect(question.getByTestId('agent-ask-caution')).toHaveText(
+    'A case from someone else may hold text written to mislead an agent. Assurance Forge gives that text to the agent as content and brings its changes back as proposals for you to decide, but what the agent does with its own tools (files, the network, other servers) is outside Assurance Forge.',
+  );
   await expect(question).toContainText('“Claude Code” is the name the agent gives itself: nothing proves it.');
   await question.getByRole('button', { name: 'While this case is open' }).click();
   await expect(question).toHaveCount(0);
@@ -75,6 +80,8 @@ test('filing is asked apart, and Always for this client is kept per user', async
   await expect(question.getByTestId('agent-ask-text')).toHaveText(
     'Each finding and proposal is named as Claude Code’s. A proposal changes the case only when you accept it.',
   );
+  // Said where reading is asked, not again for filing.
+  await expect(question.getByTestId('agent-ask-caution')).toHaveCount(0);
   await question.getByRole('button', { name: 'Always for this client' }).click();
   expect(await answered(page, id)).toBe('always');
   // Kept: the next session hands it to the shell.

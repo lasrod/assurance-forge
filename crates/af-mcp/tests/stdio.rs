@@ -1780,9 +1780,10 @@ fn read_case(client: &mut Client, case: &str, seen: &mut Seen) -> Probe {
     }
 }
 
-/// What af-mcp says before any tool, and besides them: its instructions,
-/// the tools' descriptions and schemas, the prompts, given with a node,
-/// and the resources. None of it is of a case (MF10, MF11).
+/// What af-mcp says besides the tools' answers: its instructions (on the
+/// revision with a handshake), the tools' descriptions and schemas, the
+/// prompts, given with a node, and the resources. None of it is of a case
+/// (MF10, MF11), before one is open or after.
 fn probe_the_rest(client: &mut Client, node: &str, seen: &mut Seen) {
     let mut said = vec![
         ("initialize", client.initialized.clone()),
@@ -1844,11 +1845,6 @@ fn probe_the_rest(client: &mut Client, node: &str, seen: &mut Seen) {
         );
         seen.check(what, what, value, NONE);
     }
-    assert!(
-        client.initialized["instructions"].is_string(),
-        "{}",
-        client.initialized
-    );
 }
 
 #[test]
@@ -1882,6 +1878,11 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
             );
         }
         let mut client = Client::start(&[&folder], LEGACY);
+        assert!(
+            client.initialized["instructions"].is_string(),
+            "{}",
+            client.initialized
+        );
         probe_the_rest(&mut client, &goal, &mut seen);
         let opened = client.answered("open_case", json!({ "path": sample }));
         assert_eq!(
@@ -1916,6 +1917,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
             "{refusals:?}"
         );
         probe_tools(&mut client, sample, "file", &mut seen);
+        probe_the_rest(&mut client, &goal, &mut seen);
         drop(client);
 
         // In the application, over the link: the same case and review, the
@@ -1934,6 +1936,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
         assert_eq!(client.answered("status", json!({}))["mode"], "application");
         probe_tools(&mut client, sample, "application", &mut seen);
+        probe_the_rest(&mut client, &goal, &mut seen);
         drop(app);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&folder);

@@ -52,6 +52,9 @@ export function AgentAskDialog({
       )}
     >
       <p data-testid="agent-ask-text">{reading ? t('agentsAskReadText', { client }) : t('agentsAskFileText', { client })}</p>
+      {/* The one moment the user decides whether this case's text reaches a
+          model: a case may carry text aimed at their agent (MF10, DL6). */}
+      {reading && <p data-testid="agent-ask-caution">{t('agentsAskReadCaution')}</p>}
       {/* A client that gives no name has none to doubt. */}
       {ask && given.trim() !== '' && <p className="datum-meta">{t('agentsClientName', { client })}</p>}
     </Dialog>
