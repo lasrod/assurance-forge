@@ -1,0 +1,382 @@
+# Responsiveness on large cases
+
+**Authority: plan, proposed, for the user to decide.** This page says what
+is known about how Assurance Forge behaves as a case grows, what to measure
+first, and how the interface should stay responsive while the core works:
+which work runs in the foreground, which in the background, and what the
+user sees while either runs. Each decision below gives the options, the
+recommended answer and the reasons. Nothing is decided and nothing is built.
+What is decided is folded into
+[`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
+when the goals are done.
+
+Tracked in issue #701. Written on 4 December 2026 against `main` at
+`524d9b3b`, from the code, the local verification reports and the plans and
+pull requests named below. No benchmark was run to write it: every number
+here comes from an earlier measurement, named with its source.
+
+## The need
+
+The question raised: certain activities take a long time when the case is
+large. Can the user's experience improve, by running them in the background,
+or, where the user must wait, by showing that they are waiting? The tool goes
+live soon.
+
+Earlier pages raised the same concern for single operations, each left open:
+
+- **Routing cost** ([milestone 1](milestone-1-diagram.md), "Wide trees" and
+  "Routing cost"): each routed line searches every node's keep-off zones; a
+  case with many second parents "would cost much more".
+- **What a rebase costs** ([a case built by an agent](agent-authoring.md),
+  open questions): every open proposal is made again at each change of the
+  case, about 8 ms a proposal, 0.4 s for fifty.
+- **Sending the whole view after every change**
+  ([desktop shell spike](../spikes/desktop-shell.md) and
+  [canvas spike](../spikes/canvas.md)): "fine below thousands of nodes", to
+  become "what changed" for large cases.
+
+No issue reports a slow operation in the Rust tool by name. This page treats
+the concern as a requirement for the release: name what is slow, measure it,
+set budgets, and give the interface a way never to freeze.
+
+## What is known
+
+### The samples
+
+The largest sample is **the large case**,
+`testdata/sacm/safety-case-sanitized-strict.sacm.xmi`: 160 KB, 1,090 SACM
+elements, drawn as 271 nodes and 231 edges, 64 pieces of evidence, and 162
+SACM-MULT-001 warnings in its problem list (#589). The next is `oasc-ja`
+(128 KB, 581 elements, 87 nodes, Japanese). No sample is larger, so nothing
+above 271 nodes has ever been opened in the application.
+
+### Measured
+
+| Measure | Value | Source |
+|---|--:|---|
+| Open to first paint, the large case, Chromium, median of 3 | 140 to 390 ms over 29 runs, 217 ms in the latest | `ui/verification/<commit>/report.md`, 24 to 30 November 2026 (local, not committed); budget 1.5 s ([milestone 1](milestone-1-diagram.md#budgets)) |
+| Open to first paint, `oasc-ja` | 248 ms in the latest | the same |
+| Panning the large case: paint interval, mean (worst) | 16.7 ms (16.8 ms) at a 16.7 ms display interval; worst 33 ms in 3 of 29 runs | the same |
+| First layout, native release, DATUM's faces | 46 ms the large case, 40 ms `oasc-ja` | the layout gallery in the same reports |
+| SACM validation and the GSN view, native release, the large case | 0.6 ms and 0.3 ms | #529 |
+| A change of the case with fifty open proposals, native release, the large case | about 0.4 s, against 2 ms with none: 8 ms a proposal | #665; [agent authoring](agent-authoring.md), G1 |
+| The recovery copy (the checked write), native release, the large case | about 8 ms | [recovery plan](milestone-2-recovery.md), R8 |
+| Canvas 2D at 1,496 and 7,496 nodes: frame interval while panning | at the display rate | [canvas spike](../spikes/canvas.md) |
+| A first layout at 7,496 nodes, WebAssembly (the spike's plain layout, not today's) | 0.8 to 1.5 s; after editing one node, 32 to 93 ms, most of it JSON | [canvas spike](../spikes/canvas.md) |
+
+`pnpm --dir ui verify` measures two things: opening three samples, and
+panning the large case, in Chromium (`ui/e2e/capture/capture.spec.ts`,
+`timing`). It does not time an edit, a menu, a save, the problem list, the
+registers, the review, the desktop application, Firefox or WebKit, or any
+case larger than 271 nodes.
+
+### Where each operation runs, read from the code
+
+In the browser every core call is a synchronous WebAssembly call on the
+page's main thread, wrapped in a promise (`ui/src/core/wasmCore.ts`): while
+it runs, nothing is drawn and no input is handled. In the desktop
+application the page calls Tauri commands (`ui/src/core/tauriCore.ts`). 98 of
+`af-desktop`'s 105 commands are not `async`, and Tauri runs such a command on
+the application's main thread; its page waits on a promise and keeps
+drawing. Every command and every call from an agent over `af-link` takes the
+one `Mutex<Desktop>`, so an agent's call and the page's wait for each other
+(`crates/af-desktop/src/link.rs`, `af-link`'s thread per connection).
+
+| Operation | When it runs | What it costs, from the code |
+|---|---|---|
+| **Open** | A file is chosen | `xmi::read` (strict) and validation, the GSN view, the whole problem list, then, on the page's first `diagram()`, the layout and the whole render model as JSON. The first paint also waits for the problem list, the outline, the packages and the recovery copy's lookup (`useDocument.ts`, `show`) |
+| **An edit** (any command, undo and redo included) | Each command | The command clones the whole document for its undo step (`af-session`, `step`); every open proposal is made again on the case (`Core::changed`, AU2) before the answer; then the view is derived again and the diagram, the problem list and the review's states are dropped (`Core::derive`) |
+| **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the evidence register, the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); only the CSE register waits for its tab (CS11). None of these answers is cached in the core; each is derived again when asked |
+| **Layout** | First `diagram()` of a revision, a language, a text size, the package shown | Sizing is cached per text (cleared by a text size change); placement is linear; each routed line searches a grid of up to 200,000 points around every node (`af-layout/src/route.rs`) |
+| **The problem list** | Each revision, and each change of the review | Validation, ten GSN checks, the view's codes, the evidence register's, the glossary's and (when on) the CSE register's problems, SCCG's five pre-checks, the review's open findings with their states, and each GSN problem's repairs. All of it again when only the review changed |
+| **Term matching** | Three times a revision: the diagram's term marks, `term_uses`, the glossary's problems; and in packets | `Matcher::find` tries every term at every character: characters × terms |
+| **The registers** (evidence, CSE, glossary) | Each read | Linear, with the indexes libSACM keeps (`referrers` is indexed) |
+| **Menus that ask the core** | The add menu, Remove, Move…, Connect…, the start of a drag, a line's menu | Move and connect targets test every node and look each up again in the view's list (`onto`): nodes × nodes. Removal previews of a problem's repairs use the plan only (`line_removable`), cheap by design |
+| **Save** | File ▸ Save | The checked write: XMI written, read back strictly and compared (`checked_xmi`). Desktop: an `async` command; browser: on the main thread |
+| **The recovery copy** | About a second after each change not saved (`RECOVERY_DELAY`) | The same checked write, and the review as JSON; browser: on the main thread, then IndexedDB |
+| **Undo and redo** | Each | A swap of whole-document snapshots: cheap. The history keeps 100 of them (`HISTORY`) |
+| **Drawing, pan, zoom, hit testing** | Each frame, each pointer move | Only what is in view is drawn; hit testing walks every node. In the page alone, never the core |
+| **The panels** | Each answer | The Argument Navigator and the Glossary (DATUM's `Tree`), Evidence and CSE (DATUM's `Table`), the Problems list. Whether they render only the rows in view is not known |
+| **An agent's call** | Each MCP tool | On a file: `af-mcp`'s own core in its own process, timed in its log (MF12). Over the link: the desktop's core, under the page's lock; with a proposal shown, each answer derives the case's view again (`Core::answer`) |
+| **Search** | Not built | |
+
+### The hot spots, ranked by evidence
+
+| | Hot spot | Evidence | Measured or inferred |
+|---|---|---|---|
+| H1 | **Opening a large case** freezes the browser's page and shows nothing while it runs; the first paint waits for everything the open derives | 140 to 390 ms at 1,090 elements, on a budget of 1.5 s; the spike's first layout took 0.8 to 1.5 s at 7,496 nodes in WebAssembly | Measured at today's size; at 5,000 nodes and more, inferred |
+| H2 | **The rebase of open proposals inside every edit**: the edit's answer waits for every proposal to be made again | 0.4 s an edit at fifty proposals, native; WebAssembly is slower | Measured, native only |
+| H3 | **Every edit derives and reads everything again**: view, whole layout, whole diagram as JSON, outline, problem list, and five reads of registers and the review whose tabs may be closed, none cached | The code above; the spike found JSON most of an edit's cost at 7,496 nodes | Inferred: no edit has ever been timed |
+| H4 | **Lookups that grow with the square of the case**: Move…, Connect… and a drag's start (`onto`), SCCG's AR.2 pre-check (`supported_by_claim`: goals × edges), each problem's elements looked up in the view's list (`convert::problem`), renumbering per duplicate identifier | About 10<sup>4</sup> comparisons at 271 nodes, about 10<sup>8</sup> at 10,000 | Inferred from the code |
+| H5 | **Term matching**, three times a revision, characters × terms | No sample has more than a handful of terms | Inferred |
+| H6 | **Routing**, up to 200,000 grid points a routed line | The large case has one routed line; a case with many second parents has not been tried | Inferred (milestone 1's open item) |
+| H7 | **The recovery copy and Save**: the checked write on the browser's main thread, a second after each pause | 8 ms native at 1,090 elements | Measured native; WebAssembly and larger inferred |
+| H8 | **The desktop's main thread and lock**: commands on the main thread, an agent's call and the page's waiting for each other | The code | Inferred; never measured |
+| H9 | **Memory**: 100 whole-document snapshots, and a copy of the case per proposal made again | The code | Inferred |
+| H10 | **Panels with thousands of rows** | Not known whether DATUM's `Tree` and `Table` render only what is in view | Unknown |
+
+Not hot spots, on the evidence: validation and the view (under 1 ms at
+1,090 elements); libSACM's lookups of what refers to an element (indexed);
+the problem list's repairs (checked by plan, not by a trial removal);
+drawing and panning (at the display rate to 7,496 nodes in the spike); a
+text edit (committed once, not at each keystroke).
+
+## Budgets
+
+Budgets are what the measurements are checked against. They follow the
+usual limits of response time: about 0.1 s feels immediate, about 1 s keeps
+the user's train of thought, and past that the user needs to see progress
+and, past a few seconds, a way out.
+
+Proposed (RS1), on the development machine, in Chromium, and in the desktop
+application once P8 can drive it:
+
+| Measure | Budget | Sizes |
+|---|---|---|
+| Panning and zooming | Mean at the display interval; worst frame 50 ms | Every size |
+| Hover, selection and anything else the page answers alone | The next frame | Every size |
+| The page's main thread busy at once (a long task) | 50 ms, during the scripted edits | Every size, once the core is off it (P5) |
+| An edit: from the command to its diagram on screen | Median 100 ms, worst 300 ms | To 2,000 nodes; a median of 300 ms at 10,000 |
+| A menu that asks the core (add, Remove, Move…, Connect…, a line's menu) | 100 ms | To 10,000 nodes |
+| The problem list, the registers and the review current after an edit | 1 s after the last edit | 2,000 nodes; 3 s at 10,000 |
+| Open to first paint | 1.5 s (milestone 1's budget) | The large case and 2,000 nodes; 3 s at 5,000; 6 s at 10,000 |
+| Save, and the recovery copy | 1 s; the recovery copy never on the main thread | To 10,000 nodes |
+| Progress shown | From 300 ms after the user acted | Anything the user waits for |
+| Cancel offered | From 2 s, where cancelling is safe (RS8) | Open |
+
+## Step one: measure
+
+Nothing is changed for speed before it is measured. Two harnesses, one
+native and one in the browser, run on the same cases.
+
+**The cases.** The large case and `oasc-ja`, as now, and synthetic cases of
+2,000, 5,000 and 10,000 nodes, generated by the core's own commands (a new
+case, then adds), so that each is a file the editor would write. Each size
+has stress variants, one condition at a time:
+
+| Variant | What it stresses |
+|---|---|
+| Plain | A tree of Goals, Strategies and Solutions, with context, about the large case's shape |
+| A glossary of 500 terms, used throughout | Term matching (H5) |
+| 200 second parents across the diagram | Routing (H6) |
+| 50 open proposals | The rebase (H2) |
+| 100 open findings and 50 duplicate identifiers | The problem list's review states and repairs (H3, H4) |
+| Japanese text | Text shaping (`oasc-ja` opens slower than the larger English case) |
+
+**Native.** An example of `af-api`, as the layout gallery is one of
+`af-layout`:
+`cargo run --release -p af-api --example bench -- <out-dir>`. It writes the
+synthetic cases to `<out-dir>`, and times each public operation of `Core`
+on each case: open, the first diagram, the problem list, each register, the
+review, an add, a text set, an undo, a redo, Move… and Connect… targets, a
+removal preview, the checked write and the recovery copy. It reports the
+median of five, and the memory the undo history holds after 100 edits. It
+writes a Markdown table and a JSON file. It checks no budget: native numbers
+tell where the time goes, the browser's are what the user feels.
+
+**In the browser.** The capture spec's `timing` test grows to open each
+synthetic case and run one scripted sequence: an add under a Goal, a text
+set, undo, redo, Move… targets, a removal, Save. For each step it records
+the time from the command to its diagram on screen, the time until the
+problem list is of the revision on screen, and the long tasks on the main
+thread (`PerformanceObserver`, `longtask`, which Chromium reports).
+`pnpm --dir ui verify` writes them into its report beside the budgets, each
+row passed or over.
+
+**Every night.** The nightly run (#699, `scripts/nightly/run.ps1`) already
+runs `verify`. It gets a row for the budgets, failed when a median is over
+its budget, and the native bench's table in its report folder. A budget is
+a median of three, so one slow run on a machine in use does not fail it.
+
+## Not blocking the interface
+
+### The options
+
+| | Option | What it gives | What it costs |
+|---|---|---|---|
+| A | **Make the work cheaper** where it runs now: indexes for the lookups of H4, one term matcher a revision (H5), the core caching each answer for its revision, reading a register only while its tab is shown, the problem list's sources kept apart so a change of the review does not validate the document again | The same results sooner, in both shells, with nothing new to learn | No ceiling: a case large enough still freezes the browser's page; open shows nothing while it runs |
+| B | **The core in a Web Worker** in the browser, and the desktop's commands `async`, run off the main thread | The page never freezes: it pans, animates progress and takes input while the core works. `ui/src/core/Core.ts` is already asynchronous in every method, so the interface does not change | A worker to start with the fonts and the WebAssembly; answers copied as strings (they are JSON already); the test hooks and the browser's recovery copy move with the core; one core still does one thing at a time |
+| C | **Two lanes in front of the core**: the user's commands and the answers they wait for first; the problem list, the registers, the review and the rebase after, each tagged with its revision and skipped when a newer revision has come | An edit never waits behind a check; stale work is never started | Needs B to matter in the browser; a background call already running still delays the next edit by its own length |
+| D | **Work in slices**: long background work (the rebase, a large problem list) done a bounded number of items a call, the shell asking for the next slice when nothing else waits | A check gives way to an edit within one slice; progress can be counted | A resumable state in the core for each sliced job; only worth it where a single call is over about 50 ms at the target sizes |
+| E | **Incremental derivation**: from a command's change record, derive only what it touched (placement of untouched branches, problems of untouched nodes, register rows) | The largest gain at 10,000 nodes | The hardest to get right: an incremental result that differs from a whole one is a silent error in an assurance tool. Each needs a test that compares it with the whole result |
+| F | **A second core for checks**, in its own worker, kept in step by replaying each command | Checks in parallel with editing, cancelled by stopping the worker | Two copies of the case in memory, and two that can drift apart; against the spirit of one model |
+
+**Recommended: A, then B with C, then D where the measurements show a
+background call over 50 ms.** E is deferred until a measurement shows a
+budget A to D cannot meet, layout first. F is not recommended.
+
+A comes first because it is cheap and helps both shells at once, and
+because the code already shows quadratic work and answers read for nothing.
+B and C are what make the interface never freeze, whatever the size; B
+alone would only move the freeze from the page to the queue. D is the
+smallest change that keeps C honest for the two jobs already known to be
+long: the rebase and, at 10,000 nodes, possibly the problem list.
+
+### Within the rules
+
+- **The core stays pure.** The worker belongs to the web shell, as the
+  WebAssembly host does now; the desktop's threads belong to `af-desktop`.
+  No crate down to `af-api` gets a thread or a clock. Slices are counted in
+  items, never in time. Progress and an interruption, where needed, come in
+  through traits the shells implement, as the rules allow.
+- **One model.** The worker holds the only document; the page holds answers,
+  as it does now. Nothing is copied back to the page as a model.
+- **Desktop and web.** Both shells get the same lanes behind `Core.ts`; they
+  differ only in where the core runs, a worker or a thread.
+
+### What stays synchronous
+
+A command and its undo step are made in one call to the core: applied all
+or none, a new revision, the step recorded (`af-session`, `step`). Commands
+run in the order the user gave them (`ui/src/core/inOrder.ts`), Undo
+included: an Undo asked for while an edit is on its way runs after it, and
+takes it back. The edit's own answers (its diagram, the element it added)
+are in the foreground lane: the user waits for them, within the edit's
+budget.
+
+Everything derived from the revision is in the background lane. Every
+answer already carries the revision it is of (`Outline`, `History`,
+`Problems`, `Glossary`, `EvidenceRegister`, `CseRegister`, `TermUses`,
+`Review`, `Proposing`), and the page shows an answer only if it is of the
+revision on screen (`ui/src/freshness.ts`). The background lane adds one
+rule: a read whose revision is already behind is dropped before it runs.
+An action taken from an older answer (a repair, Accept) carries its revision,
+and the core refuses it as out of date (AF-EDIT-009), as it does now.
+
+### The recommended shape
+
+```mermaid
+flowchart LR
+    subgraph page["the page (main thread)"]
+        ui[React, the canvas] --> lanes[Core.ts<br/>two lanes, by revision]
+    end
+    lanes -->|browser: postMessage| worker[Web Worker<br/>af-wasm: the one core]
+    lanes -->|desktop: invoke, async| thread[af-desktop<br/>a blocking thread, the one core]
+    agent([the user's agent]) -->|MCP| mcp[af-mcp] -->|af-link| thread
+```
+
+## What the user sees
+
+All text is the frontend's, in English and Japanese; the core sends codes
+(for an open's phase, for instance), never sentences. DATUM's `ProgressBar`,
+inline in the status bar, and its `Button` with `loading` are the pieces.
+
+| Situation | What the user sees |
+|---|---|
+| An edit within its budget | Nothing new: the diagram changes and the status bar says what was done ("Goal G12 added"), as now |
+| An edit still running after 300 ms | The status bar: "Applying…", with an indeterminate bar. The canvas still pans and zooms; commands given meanwhile wait their turn, in order |
+| Checks after an edit (background) | After 300 ms only, so a fast check never flickers: the status bar's problem counts read "Checking…". The Problems panel keeps the last list, dimmed, headed "Checking…", its repairs unavailable until the list is current. The Evidence, Claims and evidence and Glossary tabs do the same. The diagram's problem marks stay until the new list replaces them |
+| Proposals being made again (background) | Each open proposal in the Review tab reads "Checking against the case…"; its Accept is unavailable until it is current or stale |
+| Opening a file | After 300 ms: "Opening safety-case.sacm…" in the status bar, and in the middle of the canvas while nothing is shown, with the phase: "Reading the file", "Checking the case", "Laying out the diagram" ("Step 2 of 3"). From 2 s, Cancel. A cancelled open leaves nothing open, and the status bar says "Opening safety-case.sacm was cancelled" |
+| Saving | After 300 ms: "Saving safety-case.sacm…", indeterminate; Save unavailable meanwhile; no Cancel, as a save is whole or nothing |
+| An agent's call over the link | As now. The user's commands go first |
+
+For assistive technology, the progress bar has its role and value; the
+status bar's change to "Opening…" and its end are announced politely.
+"Checking…" is not announced: it comes after every edit, and saying it each
+time would be noise.
+
+## Decisions
+
+Proposed, each as its row recommends, for the user to decide.
+
+| | Question | Options | Recommended | Why |
+|---|---|---|---|---|
+| RS1 | **The budgets** | The table in [Budgets](#budgets); or milestone 1's budgets alone (open and pan) | The table | An edit, a menu and the checks after an edit have no budget today, and they are what a user meets most |
+| RS2 | **The cases measured** | (a) the samples only; (b) and synthetic cases of 2,000, 5,000 and 10,000 nodes generated by the core's commands, with the stress variants; (c) and real large cases from users | (b) now, (c) when one is offered | No sample is over 271 nodes. Generated cases are files the editor writes, need no large file in the repository, and stress one thing at a time |
+| RS3 | **Where the browser's core runs** | (a) the main thread, as now; (b) a dedicated Web Worker | (b) | The only way a long call cannot freeze the page. `Core.ts` is asynchronous already |
+| RS4 | **Where the desktop's commands run** | (a) as now, 98 of 105 on the main thread; (b) every command `async`, its core call on a blocking thread, the same lock | (b) | The window's frame stays live during a long call. The lock still orders the page's commands and an agent's |
+| RS5 | **The order of work** | (a) one queue, in the order asked, as now; (b) two lanes: the user's commands and their answers first, derived answers after, dropped when a newer revision has come | (b), the order of commands kept within the first lane | An edit never waits behind a check, and no check runs for a revision no longer shown |
+| RS6 | **The rebase of open proposals (AU2)** | (a) inside every change of the case, as now; (b) after the change's answer, in the background, one proposal a slice; Accept, Make again and an agent's answer about a proposal make that one again first; (c) only at Accept and when a proposal is shown, as AU2's fallback says | (b) | AU2's rule is kept: every open proposal is made again after every change, only not before the edit's answer. (c) would show a proposal as current that is not |
+| RS7 | **What an open waits for** | (a) as now: the problem list before the first paint; (b) the diagram first, the problem list after as a background answer, the status bar's counts arriving with it | (b) | P8's one count is kept, the list's; it only arrives after the diagram. A user sees the case sooner |
+| RS8 | **What can be cancelled** | Open, an edit, Save, a check | Open alone. In the browser, by stopping the worker and starting a new core: safe, as the case open before was given up first (the page asks about its changes, and its recovery copy goes, R3). On the desktop, by an interruption the shell sets, which the core reads between an open's phases | An edit is all or none and has Undo; a save is whole or nothing; a check is superseded by itself. A worker cannot be interrupted while it runs, but can be stopped |
+| RS9 | **Progress** | (a) an indeterminate bar alone; (b) an open's phases as codes through a trait the shell implements, the bar counting them | (b) | A phase says what is slow, in the user's words and in a report. libSACM's read is one call, so its phase is indeterminate |
+| RS10 | **An answer being checked** | (a) emptied until the new one comes; (b) the last one kept, marked as being checked, its actions unavailable | (b) | The panel does not jump after every edit, and nothing from an older revision can be acted on |
+| RS11 | **The fixes of option A** | Each found by the code: indexes for H4; one term matcher a revision, shared, and a faster match (H5); answers cached per revision in the core; registers read only while their tab is shown; the problem list kept by source | Each, with a test that its answer equals the old one, and the bench before and after | Cheap, safe, and in both shells |
+| RS12 | **Incremental layout and problems (E)** | Now, or when a budget is missed at 5,000 nodes after A to D | When missed | The riskiest change, for a gain not yet shown to be needed |
+| RS13 | **The undo history's memory** | (a) 100 whole snapshots, as now; (b) fewer for a large case; (c) snapshots that share what did not change, in libSACM | Measured first (P1); (c) if it is too much, since it keeps every step | Whether it is too much is not known |
+
+## The codes
+
+Numbered when built; none reaches an agent, so none needs a meaning in
+`af_agent::meanings` unless an agent can meet it.
+
+| Code | When |
+|---|---|
+| An open's phase | Reading the file, checking the case, laying out the diagram (RS9) |
+| A refusal | An open the user cancelled, on the desktop, where the core answers it (RS8). In the browser the worker is stopped and the page knows it cancelled |
+
+## The pieces
+
+| Piece | Where |
+|---|---|
+| The generated cases and the native bench | `crates/af-api/examples/bench.rs` |
+| The browser's timings and budgets | `ui/e2e/capture/capture.spec.ts`, `ui/scripts/verify.mjs` |
+| The nightly budget check | `scripts/nightly/run.ps1` (#699) |
+| The fixes of RS11 | `af-gsn` (`commands`), `af-sccg` (`prechecks`), `af-terms` (`Matcher`), `af-api` (caches, `convert`), `af-problems`, `ui/src/useDocument.ts` |
+| The worker and the lanes | `ui/src/core/` (a worker core beside `wasmCore.ts`), `crates/af-wasm` |
+| The desktop's threads | `crates/af-desktop` |
+| The rebase in slices | `af-review` (`proposal`), `af-api` |
+| An open's phases and its interruption | `af-api` (traits), `af-wasm`, `af-desktop` |
+| What the user sees | `ui/src/App.tsx`, the status bar, the Problems, register and Review panels, both languages |
+
+## The goals
+
+In order; each is small and checked on its own.
+
+- [ ] **P1.** The native bench (RS2): the generated cases and every
+      operation of [Step one](#step-one-measure) timed at each size and
+      variant, the undo history's memory with it. Its first table is
+      recorded on this page, with the hot spots ranked again.
+- [ ] **P2.** The browser's timings at size in `verify` and the budgets
+      beside them (RS1), and the nightly run's budget row (#699). Checked by
+      a budget made too small on purpose failing the row, then restored.
+- [ ] **P3.** The fixes of RS11, each a commit with a test that its answer
+      equals the old one, and P1's numbers before and after.
+- [ ] **P4.** The desktop's commands off the main thread (RS4). Checked in
+      the desktop application, driven over WebView2's debugging port: the
+      window moves and the page pans during an agent's long call.
+- [ ] **P5.** The browser's core in a Web Worker (RS3), `Core.ts`
+      unchanged, the recovery copy with it. Checked by no long task over
+      50 ms on the main thread during P2's sequence at 5,000 nodes, and the
+      browser tests in Chromium, Firefox and WebKit.
+- [ ] **P6.** The two lanes (RS5) and the answers being checked (RS10):
+      "Checking…" in the status bar and the panels, actions unavailable
+      while it shows. Browser tests with a build that slows the background
+      answers, as `slowTexts` slows a text's.
+- [ ] **P7.** An open's phases, its progress and its Cancel (RS7 to RS9),
+      in both shells and both languages. Browser tests with a slowed open;
+      the desktop checked as P4 is.
+- [ ] **P8.** The rebase in the background, one proposal a slice (RS6).
+      Checked by an edit with fifty open proposals within the edit's budget
+      at the large case, and the rebase tests unchanged.
+- [ ] **P9.** Slices for any other background call P1 or P2 finds over
+      50 ms at 10,000 nodes, and incremental work (RS12) where a budget is
+      still missed. Only if needed; planned then.
+- [ ] **P10.** What is built folded into `ARCHITECTURE.md`: the state
+      table's lanes and the worker, the rules unchanged.
+
+## Out of scope
+
+| Left out | Why |
+|---|---|
+| Starting the application (WebAssembly, fonts) | Not a function of the case's size |
+| A core with threads of its own | Against the rule that the core is pure; the shells give the parallelism |
+| Progress for an agent's call over MCP | MCP's progress notifications are optional; the agent's own client shows its waiting |
+| Search | Not built; it gets its budget when planned |
+| SVG export | Not built |
+
+## Open questions
+
+- **How large real cases are.** 10,000 nodes is an assumption. A user's
+  largest real case would set the top size better.
+- **Japanese text.** `oasc-ja`, with a third of the large case's nodes,
+  opened slower in the latest report. Whether shaping is the cause is for P1.
+- **DATUM's `Tree` and `Table` at thousands of rows.** If they render every
+  row, that is a gap for DATUM, raised there, not worked around here.
+- **WebKit.** Tauri uses it on macOS and Linux; no measurement exists.
+- **Cancel in the browser without stopping the worker** would need shared
+  memory, which needs the page served with cross-origin isolation. Not
+  proposed; noted in case another reason brings it.
+- **The diagram as JSON at 10,000 nodes.** The spike found it most of an
+  edit's cost; sending only what changed is option E's, if P1 shows it.

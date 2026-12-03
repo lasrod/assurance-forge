@@ -644,6 +644,12 @@ covers each and an order of work. Two plans cover the notation still to come:
 [modules, away elements first](docs/roadmap/modular-extension.md) (decided,
 issue #691).
 
+How the interface stays responsive as a case grows is planned in
+[responsiveness on large cases](docs/roadmap/responsiveness.md) (proposed,
+issue #701): what is measured and what is only read from the code, a
+benchmark and budgets first, then the core off the page's main thread, with
+the user's commands ahead of the checks that follow them.
+
 Requirements editing places on the parts already built:
 
 - A small edit keeps the order of unrelated branches, does not move context to
