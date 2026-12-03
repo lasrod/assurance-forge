@@ -49,6 +49,8 @@ test('choosing a problem selects its element, and the keyboard moves through the
 test('the list follows an edit and its undo', async ({ page }) => {
   await opened(page);
   await counts(page).getByRole('button').click();
+  // The dock opened takes height from the canvas: the whole diagram shown again.
+  await page.getByRole('button', { name: 'Fit to view' }).click();
   // A Strategy added alone supports nothing yet: a third problem.
   const box = (await page.locator('canvas.af-canvas').boundingBox())!;
   const state = await hook(page);
