@@ -251,16 +251,48 @@ fn a_strategys_placeholder_is_unknown_before_a_goal_takes_it() {
         None,
     )
     .remove(0);
-    let (_, goal) = strategy_and_goal(&mut core, "G3");
+    // The placeholder: the node a Goal added under the Strategy is drawn as.
+    let both = serde_json::json!([
+        add("G3", "Strategy", &strategy),
+        add(&strategy[0], "Goal", &[])
+    ]);
+    let now = state(&mut core);
+    let placeholder = match core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: both
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|command| {
+                    af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default())
+                })
+                .collect(),
+            answers: None,
+            state: now,
+            preview: Some(true),
+            reviewer: None,
+            after: None,
+        }),
+        context(),
+    ) {
+        Ok(Answer::Proposed(proposed)) => proposed
+            .added
+            .into_iter()
+            .find(|id| id != "G3" && *id != strategy[0] && core.element(id).is_none())
+            .unwrap_or_else(|| panic!("setup: no Goal added")),
+        other => panic!("{other:?}"),
+    };
+    assert!(!strategy.contains(&placeholder), "{strategy:?}");
     let commands = serde_json::json!([
         add("G3", "Strategy", &strategy),
-        statement_of(&goal[0], "Too early."),
+        statement_of(&placeholder, "Too early."),
     ]);
     assert_eq!(
         propose(&mut core, &commands, None, true),
         Err((
             "AF-REVIEW-029".to_owned(),
-            vec!["2".to_owned(), goal[0].clone()]
+            vec!["2".to_owned(), placeholder]
         ))
     );
 }

@@ -741,9 +741,12 @@ pub struct Proposed {
     pub added: Vec<String>,
     pub changed: Vec<String>,
     pub removed: Vec<String>,
-    /// The SACM ids each command created, in order. To name a new element
-    /// in a later command, copy a command's list here into its `created`
-    /// and use the id: it then stands for what that command makes.
+    /// The SACM ids each command created, in order, an add's node first.
+    /// To name a new element in a later command, copy a command's list here
+    /// into its `created` and use the id: it then stands for what that
+    /// command makes. The place a Strategy holds for its first Goal is not
+    /// drawn and is not given by its add: the Goal added next under the
+    /// Strategy takes it, and gives it.
     pub created: Vec<Vec<String>>,
 }
 
