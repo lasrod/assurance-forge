@@ -294,7 +294,8 @@ fn au3_an_agent_reads_a_proposals_ids_now_and_why_another_is_stale() {
     assert_eq!(stale.state, "stale");
     let reason = stale.stale_reason.unwrap_or_else(|| panic!("no reason"));
     assert_eq!(reason.code, "AF-REVIEW-030");
-    assert_eq!(reason.arguments, [edit, "G3".to_owned(), "G3".to_owned()]);
+    // By its id alone: an identifier is the case's text (MF10).
+    assert_eq!(reason.arguments, [edit, "G3".to_owned()]);
 }
 
 /// Accepts `id`.

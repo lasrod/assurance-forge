@@ -191,8 +191,8 @@ the dependent groups and the rationale, not the shared draft.
 | AF-MCP-006 | As MF13, and for `propose` (AU6): another opening or answerer, revisions the history no longer holds, or a conflict, with the element. Built: the third argument is a word of `af_agent::since` |
 | AF-MCP-015 | `after` names the proposal the user has open (AU4); no longer for filing while one is open (AU5) |
 | AF-REVIEW-032 | A proposal accepted before the one it is after, or a list accepted as a chain that is not one: the proposal and the one it is after (AU4) |
-| AF-REVIEW-030 | A proposal held stale by a conflict: the node, line or element the change of the case and the proposal both touch, by its id and identifier; not the revision, which a comparison of the two cases does not give (AU2) |
-| AF-REVIEW-031 | A proposal held stale because a command does what it did not: its place, and the element it now changes or deletes; none when it now creates another number of elements or changes nothing (AU2) |
+| AF-REVIEW-030 | A proposal held stale by a conflict: the node, line or element the change of the case and the proposal both touch, by its id and identifier; not the revision, which a comparison of the two cases does not give (AU2). An agent is given the id alone, an identifier being the case's text (MF10) |
+| AF-REVIEW-031 | A proposal held stale because a command does what it did not: its place, and the element it now changes or deletes; none when it now creates another number of elements or changes nothing (AU2). An agent is given the element's id, never its identifier (MF10) |
 | AF-REVIEW-033 | A proposal held stale because the one it is after is rejected, removed or stale, that one held so when an element of it cannot be told apart: the proposal and the one it is after (AU4) |
 | AF-REVIEW-034 | A proposal held stale because the user edited the one it is after since it was made: the proposal and the one it is after (AU4) |
 

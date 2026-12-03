@@ -30,7 +30,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-003",
-        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it.",
+        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it. Nothing the file says is given.",
     ),
     (
         "AF-MCP-004",
@@ -42,7 +42,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-006",
-        "The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows, with its identifier when it is a node), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.",
+        "The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.",
     ),
     (
         "AF-MCP-007",
@@ -189,11 +189,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-030",
-        "The case changed since the proposal (the first argument) was made, and the change touched a node, line or element the proposal names or changes: that element's id is the second argument, with its identifier third when it is a node. The proposal is stale and is not made again by itself; the user may make it again, or file another proposal on the case as it is now.",
+        "The case changed since the proposal (the first argument) was made, and the change touched a node, line or element the proposal names or changes: that element's id is the second argument (read it with element). The proposal is stale and is not made again by itself; the user may make it again, or file another proposal on the case as it is now.",
     ),
     (
         "AF-REVIEW-031",
-        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows, with its identifier when it is a node, or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
+        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
     ),
     (
         "AF-REVIEW-032",
@@ -234,19 +234,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REPORT-002",
-        "The review report is of a version this server does not read; the version is the argument.",
+        "The review report is of a version this server does not read.",
     ),
     (
         "AF-REPORT-003",
-        "The review report is not valid JSON, or a field of it has the wrong type; the place is the argument.",
+        "The review report is not valid JSON, or a field of it has the wrong type or is left out.",
     ),
     (
         "AF-REPORT-004",
-        "The review report has a field this version does not know; its name and place are the arguments.",
+        "The review report has a field this version does not know.",
     ),
     (
         "AF-REPORT-005",
-        "The review report gives an id twice; the id is the argument.",
+        "The review report gives an id, or a mark of one pass, twice.",
     ),
     (
         "AF-REPORT-006",

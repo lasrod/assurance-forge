@@ -219,6 +219,8 @@ const en = {
   agentsClose: 'Close',
   agentsAskReadTitle: 'Allow {client} to read {case}?',
   agentsAskReadText: '{client} will send what it reads to the model its user set up. Nothing else leaves this computer.',
+  agentsAskReadCaution:
+    'A case from someone else may hold text written to mislead an agent. Assurance Forge gives that text to the agent as content and brings its changes back as proposals for you to decide, but what the agent does with its own tools (files, the network, other servers) is outside Assurance Forge.',
   agentsAskFileTitle: 'Allow {client} to file findings and proposals in this review?',
   agentsAskFileText: 'Each finding and proposal is named as {client}’s. A proposal changes the case only when you accept it.',
   agentsClientName: '“{client}” is the name the agent gives itself: nothing proves it.',
@@ -1133,6 +1135,8 @@ const ja: Record<MessageKey, string> = {
   agentsClose: '閉じる',
   agentsAskReadTitle: '{client} に {case} の読み取りを許可しますか？',
   agentsAskReadText: '{client} は読んだ内容を、その利用者が設定したモデルに送ります。それ以外は、このコンピューターから出ません。',
+  agentsAskReadCaution:
+    '他の人から受け取ったケースには、エージェントを惑わすために書かれた文章が含まれていることがあります。Assurance Forge はその文章を内容としてエージェントに渡し、エージェントの変更は提案としてあなたの判断に戻しますが、エージェントが自身のツール（ファイル、ネットワーク、他のサーバー）で行うことは Assurance Forge の外です。',
   agentsAskFileTitle: '{client} にこのレビューへの指摘と提案の記録を許可しますか？',
   agentsAskFileText: '各指摘と提案には {client} の名前が付きます。提案は、あなたが承認したときだけケースを変更します。',
   agentsClientName: '「{client}」はエージェント自身が名乗る名前で、それを証明するものはありません。',

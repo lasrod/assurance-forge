@@ -806,7 +806,7 @@ fn an_agent_proposes_from_a_state_before_the_users_change_over_the_link() {
     assert_eq!(code, "AF-MCP-006");
     assert_eq!(
         arguments[2..],
-        ["conflict".to_owned(), "G3".to_owned(), "G3".to_owned()],
+        ["conflict".to_owned(), "G3".to_owned()],
         "{arguments:?}"
     );
 }
