@@ -125,12 +125,13 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
   });
 
   it('quotes a Goal added under a new Strategy under the Goal, not the Strategy', () => {
-    // Add Strategy makes the Strategy and a placeholder Goal; the Goal added
-    // next takes the placeholder and creates nothing of its own.
+    // Add Strategy makes the Strategy and a placeholder for its first Goal,
+    // which it does not give; the Goal added next takes the placeholder and
+    // gives it first (issue #669).
     const lines = proposalLines(
       proposal('P1', [
-        change('add', [node('G1')], { kind: 'strategy', created: ['s_new', 'g_placeholder'] }),
-        change('add', [node('s_new', null)], { kind: 'goal', created: [] }),
+        change('add', [node('G1')], { kind: 'strategy', created: ['s_new', 's_tag', 's_line'] }),
+        change('add', [node('s_new', null)], { kind: 'goal', created: ['g_placeholder', 'g_tag'] }),
         change('setText', [node('s_new', null)], { field: 'statement', texts: ['Argument over each hazard.'] }),
         change('setText', [node('g_placeholder', null)], { field: 'statement', texts: ['H1 is mitigated.'] }),
       ]),
@@ -139,8 +140,7 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
     );
     expect(said(lines)).toEqual([
       { words: 'Adds a new Strategy under [G1]', quotes: ['Argument over each hazard.'] },
-      { words: 'Adds a new Goal under a node this proposal adds', quotes: [] },
-      { words: 'Sets the statement of a node this proposal adds', quotes: ['H1 is mitigated.'] },
+      { words: 'Adds a new Goal under a node this proposal adds', quotes: ['H1 is mitigated.'] },
     ]);
   });
 

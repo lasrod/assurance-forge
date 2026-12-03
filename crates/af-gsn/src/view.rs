@@ -1113,6 +1113,28 @@ pub(crate) fn tagged<'a>(element: SacmElement<'a>, key: &str) -> Option<SacmElem
         .find(|tag| first_content(tag.key()) == Some(key))
 }
 
+/// R16: whether `id` is the Claim a Strategy holds for its first Goal (W2),
+/// which the view does not draw (AF-VIEW-014).
+pub fn holds_place(document: &Document, id: &str) -> bool {
+    document
+        .get(id)
+        .is_some_and(|element| !is_hidden(element) && is_placeholder(document, element))
+}
+
+/// R16: the Claims of `document` that hold a Strategy's place for its first
+/// Goal (W2), which the view does not draw, in document order.
+pub fn places_held(document: &Document) -> Vec<&str> {
+    document
+        .elements()
+        .filter(|element| {
+            element.kind() == SacmKind::Claim
+                && !is_hidden(*element)
+                && is_placeholder(document, *element)
+        })
+        .map(|element| element.id().as_str())
+        .collect()
+}
+
 /// R16: whether `element` is the Claim a Strategy holds for its first Goal
 /// (W2), which is not drawn. It is only while nothing about it says more than
 /// that: a Claim with the placeholder tag and no other child, no text, and no

@@ -128,10 +128,10 @@ const MARK = String.fromCharCode(1);
  */
 export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
   // The node each add or challenge made, its first id created: the change
-  // that shows the texts later changes set on it. What else it created (an
-  // Add Strategy's placeholder Goal, which the Goal added next takes) is not
-  // its node, and a text set on it is a line of its own, as is one set on
-  // what an ACP or a term made.
+  // that shows the texts later changes set on it. The Goal added first under
+  // a new Strategy is given by its own add, which takes the Strategy's
+  // placeholder (W3), not by the Strategy's. A text set on what else a
+  // change created, as what an ACP or a term made, is a line of its own.
   const madeBy = new Map<string, ProposalChange>();
   for (const change of proposal.changes) {
     const [made] = change.created;

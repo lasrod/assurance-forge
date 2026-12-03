@@ -58,6 +58,39 @@ fn an_add_makes_a_revision_and_one_record_of_it() {
 }
 
 #[test]
+fn a_strategys_placeholder_is_given_by_the_goal_add_that_takes_it() {
+    let mut session = Session::new(sample(), 0);
+    let now = view(session.document(), "en");
+    let (strategy, record) = match session.add(&now, Target::Node("cl_top"), ElementKind::Strategy)
+    {
+        Ok((added, record)) => (added.element, record),
+        Err(error) => panic!("{error}"),
+    };
+    // The placeholder for its first Goal is created (W2) but not drawn
+    // (R16): the record has it, and gives it no later command to name.
+    let now = view(session.document(), "en");
+    let placeholder = now
+        .unplaced
+        .iter()
+        .find(|item| item.code == af_gsn::view::Code::Placeholder)
+        .map(|item| item.id.clone())
+        .unwrap_or_else(|| panic!("setup: no placeholder"));
+    assert!(record.created.contains(&placeholder), "{record:?}");
+    assert!(!record.given.contains(&placeholder), "{record:?}");
+    assert_eq!(record.given[0], strategy);
+    assert_eq!(session.steps()[0].created, record.given);
+    // The Goal added next takes it (W3), and gives it first.
+    let (goal, record) = match session.add(&now, Target::Node(&strategy), ElementKind::Goal) {
+        Ok((added, record)) => (added.element, record),
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(goal, placeholder);
+    assert!(!record.created.contains(&goal), "{record:?}");
+    assert_eq!(record.given[0], goal, "{record:?}");
+    assert_eq!(session.steps()[1].created, record.given);
+}
+
+#[test]
 fn a_refused_add_makes_no_revision_and_no_record() {
     let mut session = Session::new(sample(), 1);
     let before = session.document().clone();

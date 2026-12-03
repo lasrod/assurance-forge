@@ -465,7 +465,7 @@ impl Review {
             if record.is_some() {
                 kept.push(index);
             }
-            let made = record.map(|record| record.created).unwrap_or_default();
+            let made = record.map(|record| record.given).unwrap_or_default();
             given.extend(step.created.iter().map(String::as_str));
             if !step.created.is_empty() {
                 if made.len() != step.created.len() {
@@ -1505,7 +1505,7 @@ impl Review {
             for (step, record) in steps.iter().zip(&records) {
                 let made = record
                     .as_ref()
-                    .map(|record| record.created.as_slice())
+                    .map(|record| record.given.as_slice())
                     .unwrap_or_default();
                 if made.len() == step.created.len() {
                     for (now, there) in step.created.iter().zip(made) {
@@ -1679,7 +1679,7 @@ fn made_again(
         .enumerate()
     {
         let place = (index + 1).to_string();
-        let made = now_record.as_ref().map_or(0, |record| record.created.len());
+        let made = now_record.as_ref().map_or(0, |record| record.given.len());
         if made != step.created.len() || (then.is_some() && now_record.is_none()) {
             return Err(held(PROPOSAL_REACHES, vec![place]));
         }
@@ -1930,7 +1930,7 @@ fn renames(
         .flat_map(|(step, record)| {
             let made = record
                 .as_ref()
-                .map(|record| record.created.clone())
+                .map(|record| record.given.clone())
                 .unwrap_or_default();
             step.created.iter().cloned().zip(made).collect::<Vec<_>>()
         })

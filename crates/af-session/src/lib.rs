@@ -327,8 +327,8 @@ impl Command {
     }
 }
 
-/// One command of a list made again: the command, and the SACM ids it
-/// created, in the order libSACM gave them.
+/// One command of a list made again: the command, and the ids it created
+/// that a later command may name, its record's [`ChangeRecord::given`].
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
@@ -367,6 +367,13 @@ pub struct ChangeRecord {
     pub created: Vec<String>,
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
+    /// What it gives a later command of a list to name, a [`Step`]'s
+    /// `created`: the ids it created, in libSACM's order, but a placeholder
+    /// that holds a Strategy's place for its first Goal (W2), which the view
+    /// does not draw (R16); and first, a placeholder that became a node (W3).
+    /// So an Add Strategy gives its placeholder to the Add Goal that takes
+    /// it, and a Goal added under a Strategy gives its Claim either way.
+    pub given: Vec<String>,
     pub origin: Origin,
 }
 
@@ -436,7 +443,7 @@ impl Session {
             .iter()
             .map(|step| Step {
                 command: step.record.command.clone(),
-                created: step.record.created.clone(),
+                created: step.record.given.clone(),
             })
             .collect()
     }
@@ -699,7 +706,7 @@ impl Session {
             })?;
             let created = record
                 .as_ref()
-                .map(|record| record.created.clone())
+                .map(|record| record.given.clone())
                 .unwrap_or_default();
             records.push(record);
             if created.len() != step.created.len() {
@@ -1439,11 +1446,28 @@ impl Session {
                 .map(|id| id.as_str().to_owned())
                 .collect::<Vec<_>>()
         };
-        let record = self.record(
+        let created = ids(mutation.created_ids());
+        // R16: a placeholder is not drawn, so no command can name it until
+        // a Goal takes it (W3), whose Claim it then is.
+        let given = gsn_view::places_held(&before)
+            .into_iter()
+            .filter(|id| {
+                self.document.get(id).is_some() && !gsn_view::holds_place(&self.document, id)
+            })
+            .map(str::to_owned)
+            .chain(
+                created
+                    .iter()
+                    .filter(|id| !gsn_view::holds_place(&self.document, id))
+                    .cloned(),
+            )
+            .collect();
+        let record = self.record_given(
             command,
-            ids(mutation.created_ids()),
+            created,
             ids(mutation.changed_ids()),
             ids(mutation.deleted_ids()),
+            given,
         );
         self.step(before, record)
     }
@@ -1524,10 +1548,24 @@ impl Session {
         changed: Vec<String>,
         deleted: Vec<String>,
     ) -> ChangeRecord {
+        let given = created.clone();
+        self.record_given(command, created, changed, deleted, given)
+    }
+
+    /// [`Session::record`], giving a later command `given` to name.
+    fn record_given(
+        &mut self,
+        command: Command,
+        created: Vec<String>,
+        changed: Vec<String>,
+        deleted: Vec<String>,
+        given: Vec<String>,
+    ) -> ChangeRecord {
         self.revision += 1;
         let record = ChangeRecord {
             revision: self.revision,
             command,
+            given,
             created,
             changed,
             deleted,
