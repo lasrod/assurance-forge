@@ -9,6 +9,8 @@
 # DATUM is private: its packages are local tarballs (file:vendor/datum/...),
 # never on npm and never in this repository or CI. OSV has nothing on them,
 # and leaving them out means their names are not sent to osv.dev either.
+# They are left out by name: a new @datum-ui package needs its entry here,
+# and the workflow refuses to scan until it has one.
 [[PackageOverrides]]
 name = "@datum-ui/charts"
 ecosystem = "npm"

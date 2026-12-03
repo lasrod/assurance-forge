@@ -26,6 +26,10 @@ finding, why, and an issue:
 cargo deny check   # advisories, licences, sources (deny.toml)
 ```
 
+`cargo update` resolves for the workspace's Rust 1.85 and takes back fixed
+versions that need a newer one (time, plist, serde_with); the Security workflow
+names them, and `cargo update -p <crate> --precise <version>` restores each.
+
 The interface (`ui/`) needs DATUM, which is private and never enters this
 repository: pack it from a local DATUM checkout first. CI cannot, so these run
 locally:

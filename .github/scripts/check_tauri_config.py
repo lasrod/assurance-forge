@@ -2,8 +2,8 @@
 
 Run by .github/workflows/security.yml, and locally with
 `python .github/scripts/check_tauri_config.py`. It reads
-crates/af-desktop/tauri.conf.json and crates/af-desktop/capabilities/*.json
-and fails, naming each problem, when:
+crates/af-desktop/tauri.conf.json and every file under
+crates/af-desktop/capabilities, and fails, naming each problem, when:
 
 - the Content Security Policy is missing, allows eval or a remote source, or
   allows any source the shell does not use today (each directive's sources
@@ -12,7 +12,11 @@ and fails, naming each problem, when:
   permission beyond `core:default`;
 - the page is given the global Tauri object, the asset protocol, or a
   window that loads a remote URL;
-- the development URL is anything but the local development server.
+- the built interface is anything but ui/dist, or the development URL
+  anything but the local development server;
+- another Tauri configuration (a platform's, JSON5 or TOML) or a capability
+  in a form this check does not read is there, since Tauri would merge or
+  load it unchecked.
 
 See docs/security/owasp.md (ASVS V3, V13 and V15).
 """
@@ -26,8 +30,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "crates" / "af-desktop"
 
-# Each directive the CSP has, with every source it may name. A directive not
-# listed falls back to default-src, which is 'self' alone.
+# Each directive the CSP has, with every source it may name. A fetch
+# directive not listed falls back to default-src, which is 'self' alone.
+# form-action, base-uri and frame-ancestors do not fall back, and are not
+# set yet (issue #694); one set later is a deliberate change made here.
 CSP = {
     "default-src": {"'self'"},
     # Element styles set by React and DATUM; no script runs from them.
@@ -55,6 +61,13 @@ FORBIDDEN = {
 PERMISSIONS = {"core:default"}
 WINDOWS = {"main"}
 DEV_URL = "http://localhost:5183"
+FRONTEND_DIST = "../../ui/dist"
+CONFIG = "tauri.conf.json"
+
+
+def table(value: object) -> dict:
+    """A JSON object, or an empty one for a value that is missing or null."""
+    return value if isinstance(value, dict) else {}
 
 
 def parse_csp(csp: str) -> dict[str, list[str]]:
@@ -92,65 +105,96 @@ def check_csp(csp: object, problems: list[str]) -> None:
 
 
 def check_config(config: dict, problems: list[str]) -> None:
-    app = config.get("app", {})
-    security = app.get("security", {})
+    app = table(config.get("app"))
+    security = table(app.get("security"))
     check_csp(security.get("csp"), problems)
     if security.get("dangerousDisableAssetCspModification"):
         problems.append("app.security.dangerousDisableAssetCspModification must stay off: Tauri adds the hashes and nonces")
     if security.get("devCsp") is not None:
         problems.append("app.security.devCsp must not be set: the development build keeps the same policy")
-    if security.get("assetProtocol", {}).get("enable"):
+    if table(security.get("assetProtocol")).get("enable"):
         problems.append("app.security.assetProtocol must stay off: the page reaches no file but through the core")
     if security.get("capabilities"):
         problems.append("capabilities must be files under crates/af-desktop/capabilities, not inline in app.security")
     if app.get("withGlobalTauri"):
         problems.append("app.withGlobalTauri must stay off: it hands window.__TAURI__ to any script in the page")
-    for window in app.get("windows", []):
+    windows = [table(window) for window in app.get("windows") or []]
+    for window in windows:
         url = window.get("url")
-        if url is not None and (":" in url or url.startswith("//")):
+        if url is not None and (not isinstance(url, str) or ":" in url or url.startswith("//")):
             problems.append(f"window {window.get('label')} loads {url}; a window loads only the application's own page")
-    labels = {window.get("label", "main") for window in app.get("windows", [])}
+    labels = {window.get("label", "main") for window in windows}
     if labels - WINDOWS:
-        problems.append(f"windows {sorted(labels - WINDOWS)} are not the main window: give each its capability first")
-    dev_url = config.get("build", {}).get("devUrl")
+        problems.append(f"windows {sorted(map(str, labels - WINDOWS))} are not the main window: give each its capability first")
+    build = table(config.get("build"))
+    if build.get("frontendDist") != FRONTEND_DIST:
+        problems.append(f"build.frontendDist is {build.get('frontendDist')}; a release loads the built interface, {FRONTEND_DIST}, and nothing remote")
+    dev_url = build.get("devUrl")
     if dev_url is not None and dev_url != DEV_URL:
         problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {DEV_URL}")
     if config.get("plugins"):
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
 
 
+def capabilities_in(path: Path, problems: list[str]) -> list[dict]:
+    """The capabilities a file holds: one, a list, or a list under "capabilities"."""
+    held = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(held, dict) and "capabilities" in held:
+        held = held["capabilities"]
+    if isinstance(held, dict):
+        return [held]
+    if isinstance(held, list) and all(isinstance(each, dict) for each in held):
+        return held
+    problems.append(f"{path.name} is not a capability or a list of them")
+    return []
+
+
 def check_capability(path: Path, capability: dict, problems: list[str]) -> None:
-    name = path.name
+    name = f"{path.relative_to(DESKTOP).as_posix()} ({capability.get('identifier')})"
     if "remote" in capability:
         problems.append(f"{name} grants remote URLs; no remote page may call the shell's commands")
-    windows = set(capability.get("windows", []))
+    windows = set(map(str, capability.get("windows") or []))
     if not windows or windows - WINDOWS or any("*" in w for w in windows):
         problems.append(f"{name} must name the main window alone, not {sorted(windows)}")
     if capability.get("webviews"):
         problems.append(f"{name} names webviews; only the main window's page is granted anything")
-    for permission in capability.get("permissions", []):
-        identifier = permission if isinstance(permission, str) else permission.get("identifier")
+    for permission in capability.get("permissions") or []:
+        identifier = permission if isinstance(permission, str) else table(permission).get("identifier")
         if identifier not in PERMISSIONS:
             problems.append(f"{name} grants {identifier}; the shell uses {sorted(PERMISSIONS)} alone")
-        if not isinstance(permission, str) and (permission.get("allow") or permission.get("deny")):
+        if not isinstance(permission, str) and (table(permission).get("allow") or table(permission).get("deny")):
             problems.append(f"{name} gives {identifier} a scope")
 
 
 def main() -> int:
     problems: list[str] = []
-    config = json.loads((DESKTOP / "tauri.conf.json").read_text(encoding="utf-8"))
-    check_config(config, problems)
-    capabilities = sorted((DESKTOP / "capabilities").glob("*.json"))
-    if not capabilities:
+    # Tauri merges a platform's configuration over this one, and reads
+    # JSON5 and TOML too: only the one file checked here may exist.
+    for path in sorted(DESKTOP.iterdir()):
+        lowered = path.name.lower()
+        if path.is_file() and lowered != CONFIG and (lowered.startswith("tauri.") or lowered == "tauri.toml"):
+            problems.append(f"{path.name}: Tauri would read it beside {CONFIG}, unchecked; put the setting in {CONFIG}")
+    config = json.loads((DESKTOP / CONFIG).read_text(encoding="utf-8"))
+    check_config(table(config), problems)
+    # Tauri loads every file under capabilities/, in any folder, as JSON,
+    # JSON5 or TOML: each must be JSON, read here.
+    files = sorted(path for path in (DESKTOP / "capabilities").rglob("*") if path.is_file())
+    capabilities = 0
+    for path in files:
+        if path.suffix != ".json":
+            problems.append(f"{path.relative_to(DESKTOP).as_posix()}: a capability must be JSON, which this check reads")
+            continue
+        for capability in capabilities_in(path, problems):
+            capabilities += 1
+            check_capability(path, capability, problems)
+    if capabilities == 0:
         problems.append("crates/af-desktop/capabilities holds no capability")
-    for path in capabilities:
-        check_capability(path, json.loads(path.read_text(encoding="utf-8")), problems)
     for problem in problems:
         print(f"::error title=Tauri configuration::{problem}")
     if problems:
         print(f"{len(problems)} problem(s) in the Tauri configuration")
         return 1
-    print(f"Tauri configuration: CSP and {len(capabilities)} capability file(s) as locked down as expected")
+    print(f"Tauri configuration: the CSP and {capabilities} capability(ies) as locked down as expected")
     return 0
 
 

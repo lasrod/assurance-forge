@@ -61,9 +61,20 @@ jobs:
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: osv-scanner@2.7.1
-      # The lockfiles only: nothing is installed or fetched, DATUM's local
-      # packages are left out by osv-scanner.toml, and only package names
-      # and versions go to osv.dev.
+      # DATUM's packages are left out by name; one with no entry would be
+      # sent to osv.dev.
+      - name: Every DATUM package is left out
+        run: |
+          missing=0
+          for name in $(grep -oE "'@datum-ui/[a-z0-9._-]+" ui/pnpm-lock.yaml | tr -d "'" | sort -u); do
+            if ! grep -qxF "name = \"$name\"" osv-scanner.toml; then
+              echo "::error file=osv-scanner.toml::$name has no PackageOverrides entry"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      # The lockfiles only: nothing is installed or fetched, and only package
+      # names and versions go to osv.dev.
       - name: Scan the lockfiles
         run: |
           code=0

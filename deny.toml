@@ -6,12 +6,15 @@
 all-features = true
 
 [advisories]
-# Every RustSec advisory fails the check: a vulnerability, an unmaintained
-# crate, an unsound one or a yanked version. An exception names its advisory,
-# why it does not reach Assurance Forge, and the issue that tracks it.
+# A RustSec vulnerability or a yanked version anywhere in the tree fails the
+# check. An unmaintained or unsound crate fails it when a crate of the
+# workspace depends on it directly ("workspace"); deeper in the tree,
+# osv-scanner reports them (osv-scanner.toml). An exception names its
+# advisory, why it does not reach Assurance Forge, and the issue that tracks it.
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
+unsound = "workspace"
 ignore = [
     # rustybuzz is unmaintained; no vulnerability is known. af-layout shapes
     # the case's text with fonts the application ships, so it reads no font

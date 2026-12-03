@@ -3,9 +3,11 @@ name = "af-desktop"
 description = "The desktop application: the interface in a Tauri window, on af-api, with the file system and native dialogs."
 version.workspace = true
 edition.workspace = true
-# Tauri 2.12's; the other crates keep the workspace's. Said here so that
-# `cargo update` may take the fixed versions of the desktop's dependencies
-# (time, plist) that need a Rust newer than the workspace's.
+# Tauri 2.12's; the other crates keep the workspace's. Cargo resolves for
+# the lowest rust-version of the workspace, 1.85, so a plain `cargo update`
+# takes back the fixed versions of time, plist and serde_with, which need
+# 1.88: the Security workflow names them, and `cargo update -p <crate> --precise
+# <version>` puts each back.
 rust-version = "1.90"
 license.workspace = true
 repository.workspace = true
