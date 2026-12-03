@@ -593,7 +593,7 @@ fn a_cases_report_is_beside_the_name_it_was_opened_by() {
 
 #[test]
 fn a_case_named_sacm_is_listed_and_its_report_is_beside_it() {
-    // A new case's name (NC2), beside one named as cases were before.
+    // A new case's extension (NC6), beside one named as cases were before.
     let folder = scratch("sacm-extension", &["prechecks.sacm.xmi"]);
     assert!(std::fs::copy(folder.join("prechecks.sacm.xmi"), folder.join("brake.sacm")).is_ok());
     let mut client = Client::start(&[&folder], STATELESS);

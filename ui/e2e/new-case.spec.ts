@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
-// Not `.sacm.xmi`: a system associates a file by its last extension (NC2).
+// Not `.sacm.xmi`: a system associates a file by its last extension (NC6).
 const NAME = 'New case.sacm';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);

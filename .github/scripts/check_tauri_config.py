@@ -14,8 +14,9 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
   window that loads a remote URL;
 - the built interface is anything but ui/dist, or the development URL
   anything but the local development server;
-- the application claims a file extension other than its own, `.sacm`:
-  `.xmi` and `.xml` are other tools' files too (UML models and the rest);
+- the application claims files other than its own, by extension (`.sacm`
+  alone) or by type (a MIME type or a macOS type of its own alone): `.xmi`
+  and `.xml` are other tools' files too (UML models and the rest);
 - another Tauri configuration (a platform's, JSON5 or TOML) or a capability
   in a form this check does not read is there, since Tauri would merge or
   load it unchecked.
@@ -65,8 +66,12 @@ WINDOWS = {"main"}
 DEV_URL = "http://localhost:5183"
 FRONTEND_DIST = "../../ui/dist"
 CONFIG = "tauri.conf.json"
-# The extensions the application is associated with (ARCHITECTURE.md, NC2).
+# The files the application is associated with (ARCHITECTURE.md, NC6): by
+# extension, by MIME type (Linux) and by macOS type. Its type may conform to
+# XML (`exportedType.conformsTo`): that claims no other file.
 ASSOCIATED = {"sacm"}
+ASSOCIATED_MIME = {"application/vnd.assurance-forge.sacm+xml"}
+ASSOCIATED_TYPES = {"com.assuranceforge.sacm"}
 
 
 def table(value: object) -> dict:
@@ -137,18 +142,41 @@ def check_config(config: dict, problems: list[str]) -> None:
     if dev_url is not None and dev_url != DEV_URL:
         problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {DEV_URL}")
     for association in table(config.get("bundle")).get("fileAssociations") or []:
-        extensions = table(association).get("ext")
-        if isinstance(extensions, str):
-            extensions = [extensions]
-        if not isinstance(extensions, list) or not extensions:
-            problems.append("bundle.fileAssociations has an association with no extension list")
-            continue
-        for extension in extensions:
-            named = str(extension).lower().lstrip(".")
-            if named not in ASSOCIATED:
-                problems.append(f"bundle.fileAssociations claims .{named}; the application claims {sorted(ASSOCIATED)} alone")
+        check_association(table(association), problems)
     if config.get("plugins"):
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
+
+
+def names(value: object) -> list[str]:
+    """A string or a list of them, as a list; anything else as itself, in one."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [str(each) for each in value]
+    return [str(value)]
+
+
+def check_association(association: dict, problems: list[str]) -> None:
+    """One file association claims the application's own files alone."""
+    where = "bundle.fileAssociations"
+    extensions = association.get("ext")
+    if not extensions:
+        problems.append(f"{where} has an association with no extension")
+    for extension in names(extensions or []):
+        named = extension.lower().lstrip(".")
+        if named not in ASSOCIATED:
+            problems.append(f"{where} claims .{named}; the application claims {sorted(ASSOCIATED)} alone")
+    for key in ("mimeType", "mime-type"):
+        mime = association.get(key)
+        if mime is not None and str(mime).lower() not in ASSOCIATED_MIME:
+            problems.append(f"{where} claims the MIME type {mime}; the application claims {sorted(ASSOCIATED_MIME)} alone")
+    for key in ("contentTypes", "content-types"):
+        for content_type in names(association.get(key) or []):
+            if content_type not in ASSOCIATED_TYPES:
+                problems.append(f"{where} claims the type {content_type}; the application claims {sorted(ASSOCIATED_TYPES)} alone")
+    exported = association.get("exportedType")
+    if exported is not None and table(exported).get("identifier") not in ASSOCIATED_TYPES:
+        problems.append(f"{where} exports the type {table(exported).get('identifier')}; the application's own is {sorted(ASSOCIATED_TYPES)}")
 
 
 def capabilities_in(path: Path, problems: list[str]) -> list[dict]:

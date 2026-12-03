@@ -821,9 +821,10 @@ pub fn percent_decoded(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// The extensions the open and save dialogs offer for a case. `sacm` is
-/// first: a name typed without one is saved as `.sacm`, the name a new case
-/// has (NC2). `xmi` and `xml` stay, for the files named so before.
+/// The extensions the open and save dialogs offer for a case (NC6). `sacm`
+/// is first: the Windows save dialog adds it to a name typed without one,
+/// and it is a new case's. `xmi` and `xml` stay, for the files named so
+/// before.
 pub const CASE_EXTENSIONS: [&str; 3] = ["sacm", "xmi", "xml"];
 
 /// Shows the system's open dialog and opens the file chosen, or answers
@@ -2289,7 +2290,7 @@ mod tests {
 
     #[test]
     fn the_dialogs_offer_sacm_first_and_still_open_the_older_names() {
-        // The save dialog's default extension is the first one (NC2).
+        // The save dialog's default extension is the first one (NC6).
         assert_eq!(CASE_EXTENSIONS[0], "sacm");
         for older in ["xmi", "xml"] {
             assert!(CASE_EXTENSIONS.contains(&older), "{older}");
