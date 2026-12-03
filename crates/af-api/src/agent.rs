@@ -99,6 +99,22 @@ fn since_word(code: &str) -> String {
     word.to_owned()
 }
 
+/// The arguments of why a proposal is stale as an agent is given them: ids,
+/// places and codes, never a node's identifier, which is the case's text
+/// (MF10). AF-REVIEW-030 names the element both touch, and AF-REVIEW-031
+/// the place of a command and the element it now reaches, each by its id
+/// and then, for a node, its identifier, which is left out. `first` is
+/// where they start: after the proposal's id, when it leads.
+fn ids_only(code: &str, mut arguments: Vec<String>, first: usize) -> Vec<String> {
+    let kept = match code {
+        af_review::PROPOSAL_CONFLICT => first + 1,
+        af_review::PROPOSAL_REACHES => first + 2,
+        _ => arguments.len(),
+    };
+    arguments.truncate(kept);
+    arguments
+}
+
 /// An argument's value as text: a text as it is, a count in digits.
 fn argument_value(value: &contract::ArgumentValue) -> String {
     match value {
@@ -358,7 +374,7 @@ impl Core {
                                     of.state.clone(),
                                     since_word(&held.code),
                                 ];
-                                arguments.extend(held.arguments);
+                                arguments.extend(ids_only(&held.code, held.arguments, 0));
                                 refused(codes::STATE_CHANGED, arguments)
                             }
                         })?;
@@ -852,8 +868,8 @@ impl Core {
                 // Only while it holds: undone back, it is current (PP2).
                 stale_reason: open.review.stale_reason(proposal, case).map(|held| {
                     af_agent::Reason {
+                        arguments: ids_only(&held.code, held.arguments, 1),
                         code: held.code,
-                        arguments: held.arguments,
                         meaning: None,
                     }
                 }),

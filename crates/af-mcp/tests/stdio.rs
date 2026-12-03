@@ -714,6 +714,8 @@ struct Application {
     calls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     /// Each call's client and title, as af-mcp sent them.
     clients: std::sync::Arc<std::sync::Mutex<Vec<Named>>>,
+    /// Its core, which the user edits.
+    core: std::sync::Arc<std::sync::Mutex<af_api::Core>>,
 }
 
 /// A call's client and title.
@@ -780,6 +782,7 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
     }
     let selected = nodes.first().cloned();
     let core = Arc::new(Mutex::new(core));
+    let edited = Arc::clone(&core);
     let calls = Arc::new(Mutex::new(Vec::new()));
     let clients = Arc::new(Mutex::new(Vec::new()));
     let failed_review = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -886,6 +889,7 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
         server,
         calls,
         clients,
+        core: edited,
     }
 }
 
@@ -1780,6 +1784,72 @@ fn read_case(client: &mut Client, case: &str, seen: &mut Seen) -> Probe {
     }
 }
 
+/// A proposal held stale, and one refused from a state before the change:
+/// the user edits the node whose identifier is a marker, after the agent
+/// read the case and filed a proposal changing it. Why each is stale names
+/// the node by its id, never its identifier (MF10).
+fn probe_a_stale_proposal(client: &mut Client, app: &Application, case: &str, seen: &mut Seen) {
+    let review_text = ENTRIES
+        .iter()
+        .find(|entry| entry.tool == "review")
+        .map_or(NONE, |entry| entry.case_text);
+    let tree = client.answered("argument_tree", json!({ "depth": 6, "limit": 200 }));
+    let node = tree["rows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| {
+            row["node"]["identifier"]
+                .as_str()
+                .is_some_and(|identifier| identifier.contains(MARKER))
+        })
+        .map(|row| row["node"]["id"].clone())
+        .unwrap_or_else(|| panic!("{case}: no node with a marked identifier: {tree}"));
+    let then = tree["of"]["state"].clone();
+    let change = |text: &str| {
+        json!({ "commands": [{ "command": "setText", "element": node, "field": "Statement",
+                               "text": text, "language": "en" }], "state": then })
+    };
+    let (refused, filed) = client.tool("propose", change("Proposed."));
+    assert!(!refused, "{case}: {filed}");
+    seen.check("propose", &format!("{case} propose"), &filed, NONE);
+    let edited = app
+        .core
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .set_text(
+            node.as_str().unwrap_or_default(),
+            af_api::contract::TextField::Statement,
+            "Edited by the user.",
+        );
+    assert!(
+        !matches!(edited, af_api::contract::EditResult::Refused { .. }),
+        "{case}: {edited:?}"
+    );
+    let review = client.answered("review", json!({ "limit": 200 }));
+    let stale = review["proposals"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|proposal| proposal["stale_reason"]["code"] == "AF-REVIEW-030");
+    assert!(stale.is_some(), "{case}: none held stale: {review}");
+    seen.check(
+        "review",
+        &format!("{case} review, stale"),
+        &review,
+        review_text,
+    );
+    let (refused, said) = client.tool("propose", change("Proposed again."));
+    assert!(refused, "{case}: {said}");
+    assert_eq!(said["arguments"][2], "conflict", "{case}: {said}");
+    seen.check(
+        "propose",
+        &format!("{case} propose, stale (refused)"),
+        &said,
+        NONE,
+    );
+}
+
 /// What af-mcp says besides the tools' answers: its instructions (on the
 /// revision with a handshake), the tools' descriptions and schemas, the
 /// prompts, given with a node, and the resources. None of it is of a case
@@ -1850,7 +1920,7 @@ fn probe_the_rest(client: &mut Client, node: &str, seen: &mut Seen) {
 #[test]
 fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
     let mut seen = Seen::default();
-    for sample in MARKED_SAMPLES {
+    for (n, sample) in MARKED_SAMPLES.into_iter().enumerate() {
         let source = std::fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testdata/sacm/{sample}")),
         )
@@ -1922,7 +1992,8 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
 
         // In the application, over the link: the same case and review, the
         // user's request naming every node.
-        let dir = instances(&format!("text-as-data-{sample}"));
+        // Short: the socket goes in it, and its path has a limit (DL13).
+        let dir = instances(&format!("mf10-{n}"));
         let app = application_with(
             &dir,
             Held {
@@ -1936,6 +2007,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
         assert_eq!(client.answered("status", json!({}))["mode"], "application");
         probe_tools(&mut client, sample, "application", &mut seen);
+        probe_a_stale_proposal(&mut client, &app, sample, &mut seen);
         probe_the_rest(&mut client, &goal, &mut seen);
         drop(app);
         let _ = std::fs::remove_dir_all(&dir);

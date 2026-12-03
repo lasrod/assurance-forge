@@ -247,7 +247,7 @@ fn au6_from_a_state_before_a_change_to_what_it_names_it_is_refused_with_the_elem
                 then.clone(),
                 now.clone(),
                 "conflict".to_owned(),
-                "G3".to_owned(),
+                // By its id: its identifier is the case's text (MF10).
                 "G3".to_owned()
             ]
         ))

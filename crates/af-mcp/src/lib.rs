@@ -459,10 +459,15 @@ impl Server {
                 let (_, beside) = self.resolve(&report, &shown(&report))?;
                 let bytes = std::fs::read(&beside)
                     .map_err(|_| Refusal::new(codes::NOT_A_CASE, vec![shown(&report)]))?;
-                // As the case's: the report's name and the reader's code,
-                // never what it quotes of the report (MF10).
+                // A report that does not read is refused as the case's: by
+                // its name and the reader's code, never what the reader
+                // quotes of it (MF10). Another reason is the core's own.
                 if let ReviewOpened::Refused { code, .. } = core.open_review(&bytes, at) {
-                    return Err(Refusal::new(codes::NOT_A_CASE, vec![shown(&report), code]));
+                    return Err(if code.starts_with("AF-REPORT-") {
+                        Refusal::new(codes::NOT_A_CASE, vec![shown(&report), code])
+                    } else {
+                        Refusal::new(&code, Vec::new())
+                    });
                 }
                 Some(bytes)
             }
