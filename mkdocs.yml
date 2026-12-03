@@ -62,6 +62,8 @@ nav:
     - "Milestone 5, step 2: the desktop link": roadmap/milestone-5-desktop-link.md
     - "Milestone 5, step 6: a case built by an agent": roadmap/agent-authoring.md
     - "Patterns: multiplicity, optionality and choice (plan)": roadmap/pattern-multiplicity.md
+    - "Modules: away elements first (plan, proposed)": roadmap/modular-extension.md
+    - "GSN v3 coverage": roadmap/gsn-coverage.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
     - Moving by dragging spike findings: spikes/drag-move.md
