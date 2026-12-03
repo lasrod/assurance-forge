@@ -438,19 +438,10 @@ impl Server {
         let mut core = Core::without_fonts(Style::default(), "en");
         let nodes = match core.open(&bytes) {
             OpenResult::Opened { nodes, .. } => nodes,
-            OpenResult::Refused(refusal) => {
-                let mut more = vec![refusal.code];
-                more.extend(
-                    refusal
-                        .arguments
-                        .iter()
-                        .map(|argument| match &argument.value {
-                            af_api::contract::ArgumentValue::Text(text) => text.clone(),
-                            af_api::contract::ArgumentValue::Count(count) => count.to_string(),
-                        }),
-                );
-                return Err(not_a_case(more));
-            }
+            // The reader's code alone: its arguments quote the file, such as
+            // a value it does not know, and a refusal carries ids and codes,
+            // never a case's text (MF10).
+            OpenResult::Refused(refusal) => return Err(not_a_case(vec![refusal.code])),
         };
         // Named and placed by the path given, as the desktop names and
         // places it: a link's report is beside the link (RR7).
@@ -468,8 +459,10 @@ impl Server {
                 let (_, beside) = self.resolve(&report, &shown(&report))?;
                 let bytes = std::fs::read(&beside)
                     .map_err(|_| Refusal::new(codes::NOT_A_CASE, vec![shown(&report)]))?;
-                if let ReviewOpened::Refused { code, arguments } = core.open_review(&bytes, at) {
-                    return Err(Refusal::new(&code, arguments));
+                // As the case's: the report's name and the reader's code,
+                // never what it quotes of the report (MF10).
+                if let ReviewOpened::Refused { code, .. } = core.open_review(&bytes, at) {
+                    return Err(Refusal::new(codes::NOT_A_CASE, vec![shown(&report), code]));
                 }
                 Some(bytes)
             }

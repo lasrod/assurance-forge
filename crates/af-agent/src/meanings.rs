@@ -30,7 +30,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-003",
-        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it.",
+        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it. Nothing the file says is given.",
     ),
     (
         "AF-MCP-004",
@@ -222,19 +222,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REPORT-002",
-        "The review report is of a version this server does not read; the version is the argument.",
+        "The review report is of a version this server does not read.",
     ),
     (
         "AF-REPORT-003",
-        "The review report is not valid JSON, or a field of it has the wrong type; the place is the argument.",
+        "The review report is not valid JSON, or a field of it has the wrong type or is left out.",
     ),
     (
         "AF-REPORT-004",
-        "The review report has a field this version does not know; its name and place are the arguments.",
+        "The review report has a field this version does not know.",
     ),
     (
         "AF-REPORT-005",
-        "The review report gives an id twice; the id is the argument.",
+        "The review report gives an id, or a mark of one pass, twice.",
     ),
     (
         "AF-REPORT-006",
