@@ -184,7 +184,7 @@ fn w52_a_proposal_removing_a_cited_resource_is_refused_with_the_rules_code() {
     );
     let said = af_agent::refusal_meaning(&refused).unwrap_or_default();
     assert!(
-        said.contains("AF-EVID-007: Something in the case still cites the resource"),
+        said.contains("AF-EVID-007: Something in the case refers to the resource"),
         "{said}"
     );
 }

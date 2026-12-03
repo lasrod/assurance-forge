@@ -347,9 +347,11 @@ fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, Batch
 }
 
 /// Why the `Resource` `resource` cannot be removed (W52), or `None` when it
-/// can: AF-EVID-006 when it is no `Resource`, AF-EVID-007 when anything
+/// can: AF-EVID-006 when it is no `Resource`; AF-EVID-007 when anything
 /// outside it refers to it or to what it holds, by any reference libSACM
-/// indexes (`af_terms::edit::uses`, as W43 asks of a term).
+/// indexes (`Document::referrers`, as W43 asks of a term), to its name's or
+/// its location's ids, or by XMI metadata. The delete is previewed, so what
+/// is offered is what a removal does.
 pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> {
     let is_resource = document
         .get(resource)
@@ -357,10 +359,11 @@ pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> 
     if !is_resource {
         return Some(Refusal::NotResource);
     }
-    if !af_terms::edit::uses(document, resource).is_empty() {
-        return Some(Refusal::ResourceCited);
+    match edit::preview(document, &deletion(resource).into()) {
+        Err(error) if cites(&error) => Some(Refusal::ResourceCited),
+        // Any other refusal is libSACM's, said when the removal is made.
+        _ => None,
     }
-    None
 }
 
 /// W52: removes the `Resource` `resource`, which nothing cites, with what
@@ -370,9 +373,7 @@ pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> 
 ///
 /// # Errors
 ///
-/// As [`resource_removal`] says; and AF-EVID-007 when XMI metadata outside
-/// it names an id it holds (libSACM's `Referenced`, `PartReference`,
-/// `MetadataReference`).
+/// As [`resource_removal`] says.
 pub fn remove_resource(
     document: &mut Document,
     resource: &str,
@@ -380,16 +381,34 @@ pub fn remove_resource(
     if let Some(refusal) = resource_removal(document, resource) {
         return Err(refusal.into());
     }
-    let operation =
-        DeleteElement::new(resource).with_package_policy(PackageDeletePolicy::DeleteRecursively);
     edit::batch(document, |tx| -> Result<(), BatchError> {
-        tx.apply(operation)?;
+        tx.apply(deletion(resource))?;
         Ok(())
     })
-    .map_err(|error| match error.error() {
-        EditError::Referenced { .. }
-        | EditError::PartReference { .. }
-        | EditError::MetadataReference { .. } => LocationError::Refused(Refusal::ResourceCited),
-        _ => LocationError::Edit(error),
+    .map_err(|error| {
+        if cites(error.error()) {
+            LocationError::Refused(Refusal::ResourceCited)
+        } else {
+            LocationError::Edit(error)
+        }
     })
+}
+
+/// The delete of W52: the element with all it holds, refused while
+/// anything outside refers to it (libSACM's default reference policy).
+fn deletion(resource: &str) -> DeleteElement {
+    DeleteElement::new(resource).with_package_policy(PackageDeletePolicy::DeleteRecursively)
+}
+
+/// Whether libSACM refused a delete because something outside refers to
+/// what it removes: in the same package or another, by an element's id, a
+/// name's or a location's, or in XMI metadata.
+fn cites(error: &EditError) -> bool {
+    matches!(
+        error,
+        EditError::Referenced { .. }
+            | EditError::CrossPackageReference { .. }
+            | EditError::PartReference { .. }
+            | EditError::MetadataReference { .. }
+    )
 }

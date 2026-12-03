@@ -183,3 +183,31 @@ fn af_evid_006_only_a_resource_is_removed_as_one() {
     assert_eq!(Refusal::NotResource.code(), "AF-EVID-006");
     assert!(document == before, "the document changed");
 }
+
+#[test]
+fn af_evid_007_a_resource_whose_location_value_something_names_is_not_offered() {
+    // Nothing refers to the Resource, so AF-REG-003 lists it; but a
+    // reference names its location's value by id, which would go with it.
+    // The check says so before the removal is asked for (libSACM's
+    // `PartReference`).
+    let text = CASE.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence""#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Other" referencedArtifactElement="v_lone"><name content="Other"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence""#,
+    );
+    let mut document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let before = document.clone();
+    assert_eq!(uncited(&document), ["R_lone"]);
+    assert_eq!(
+        resource_removal(&document, "R_lone"),
+        Some(Refusal::ResourceCited)
+    );
+    assert_eq!(
+        refused(remove_resource(&mut document, "R_lone")),
+        Refusal::ResourceCited
+    );
+    assert!(document == before, "the document changed");
+}

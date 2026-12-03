@@ -368,7 +368,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-005",
-        "Something in the case refers to the location, or to a value a clear would remove, so it is not removed.",
+        "Something in the case refers to the location, or to a value a clear would remove, so it is not cleared.",
     ),
     (
         "AF-EVID-006",
@@ -376,7 +376,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-007",
-        "Something in the case still cites the resource, or refers to something it holds, so it is not removed. Remove what cites it first.",
+        "Something in the case refers to the resource, or to something it holds, so it is not removed. Remove what refers to it first.",
     ),
     // The glossary.
     (
