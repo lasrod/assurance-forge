@@ -30,7 +30,8 @@ pub mod codes {
     pub const NOT_ALLOWED: &str = "AF-MCP-002";
     /// The file cannot be read, or is not a SACM file the core opens.
     pub const NOT_A_CASE: &str = "AF-MCP-003";
-    /// The case has changed, or is another, since the `state` given.
+    /// The case has changed, or is another, since the `state` given; for
+    /// `propose`, why it is not made against the case now ([`super::since`]).
     pub const STATE_CHANGED: &str = "AF-MCP-006";
     /// Proposals need the application: refused on a file.
     pub const NEEDS_APPLICATION: &str = "AF-MCP-008";
@@ -138,6 +139,35 @@ pub mod modes {
     pub const FILE: &str = "file";
     /// The Assurance Forge application open, over the link (step 2).
     pub const APPLICATION: &str = "application";
+}
+
+/// Why a `propose` from an earlier `state` is not made against the case
+/// now (AU6): the third argument of AF-MCP-006, after the state given and
+/// the state now, followed by what it names.
+pub mod since {
+    /// Another answerer: another application, or this one started again.
+    pub const ANSWERER: &str = "answerer";
+    /// An earlier opening of the case, or another case.
+    pub const OPENING: &str = "opening";
+    /// A state the history no longer holds: more changes since than undo
+    /// keeps, or undone and replaced by another change.
+    pub const HISTORY: &str = "history";
+    /// A change since touched what the commands name or change: the
+    /// element's id follows, and its identifier when it is a node.
+    pub const CONFLICT: &str = "conflict";
+    /// A command would now do what it did not: its place from 1 follows,
+    /// then the element it would now change or delete, if one, with its
+    /// identifier when it is a node.
+    pub const COMMAND: &str = "command";
+    /// A command is refused on the case now: its place from 1 follows, and
+    /// the code of the rule that refused it, if one.
+    pub const REFUSED: &str = "refused";
+    /// On the case now, the commands change nothing.
+    pub const EMPTY: &str = "empty";
+    /// The proposal it is built on does not run on the case as it was
+    /// then, as when one it was built on has been accepted since: its id
+    /// follows.
+    pub const AFTER: &str = "after";
 }
 
 // ===== Requests =====
@@ -318,8 +348,11 @@ pub struct ProposeRequest {
     pub commands: Vec<ProposedCommand>,
     /// The finding it answers, if any.
     pub answers: Option<String>,
-    /// The `state` of the answer the commands were made from (MF13): a
-    /// proposal against a case changed since is refused.
+    /// The `state` of the answer the commands were made from (MF13). From
+    /// an earlier state of the same opening, they are made against the case
+    /// now unless a change since touched what they name or change (AU6);
+    /// they name elements as that state had them, and `created` in the
+    /// answer gives the ids they make now.
     pub state: String,
     /// Only say what it would add, change and remove; file nothing.
     pub preview: Option<bool>,
@@ -933,7 +966,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 
@@ -950,6 +983,8 @@ node) that has a profile, call \
 review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. \
 To build part of an argument on a proposal not yet accepted, as evidence under a goal you proposed, \
 call propose with after naming it. \
+Propose from the state of your last answer, even when the user has accepted or edited since: it is \
+made against the case now unless a change touched what it names, and AF-MCP-006 then says what. \
 Nothing you file changes the case: a person reviews it.";
 
 /// A resource af-mcp serves (MF11), readable before anything is open.

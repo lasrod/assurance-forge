@@ -734,3 +734,57 @@ fn an_agent_builds_a_proposal_on_another_over_the_link() {
         ("AF-MCP-015", vec!["P1".to_owned()])
     );
 }
+
+#[test]
+fn an_agent_proposes_from_a_state_before_the_users_change_over_the_link() {
+    let open = open("older-state");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Always);
+    let then = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    let rename = json!({ "command": "setText", "element": "G1", "field": "Name",
+        "text": "Top", "language": "en" });
+    let (code, asked) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": then, "commands": [rename] }),
+    ));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    // The user changes G3 in the window after the agent read the case.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(matches!(
+            desktop
+                .core_mut()
+                .set_text("G3", af_api::contract::TextField::Name, "Braking"),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    let now = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    assert_ne!(now, then);
+    // From the earlier state: G1 is taken against the case now (AU6), a
+    // Solution under G3 refused with why.
+    let proposed = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": then, "commands": [rename] }),
+    ));
+    assert_eq!(proposed["proposal"], "P1", "{proposed}");
+    assert_eq!(proposed["of"]["state"], now, "{proposed}");
+    let solution = json!({ "command": "add", "parent": "G3", "kind": "Solution", "package": null });
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": then, "commands": [solution] }),
+    ));
+    assert_eq!(code, "AF-MCP-006");
+    assert_eq!(
+        arguments[2..],
+        ["conflict".to_owned(), "G3".to_owned(), "G3".to_owned()],
+        "{arguments:?}"
+    );
+}

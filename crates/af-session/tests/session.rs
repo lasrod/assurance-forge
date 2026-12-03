@@ -185,6 +185,31 @@ fn a_new_command_after_an_undo_clears_redo() {
 }
 
 #[test]
+fn the_document_of_each_state_the_history_holds_is_given_back() {
+    let original = sample();
+    let mut session = Session::new(original.clone(), 4);
+    assert_eq!(session.opened(), 4);
+    add_solution(&mut session);
+    let first = session.document().clone();
+    let one = session.state();
+    add_solution(&mut session);
+    let second = session.document().clone();
+    let two = session.state();
+    assert_eq!(session.document_at(4), Some(&original));
+    assert_eq!(session.document_at(one), Some(&first));
+    assert_eq!(session.document_at(two), Some(&second));
+    // Undone, a state is held for redo; undo's own revision is no state.
+    assert!(session.undo().is_some());
+    assert_eq!(session.document_at(two), Some(&second));
+    assert_eq!(session.document_at(session.revision()), None);
+    // Replaced by a new command, it is held no more.
+    add_solution(&mut session);
+    assert_eq!(session.document_at(two), None);
+    assert_eq!(session.document_at(one), Some(&first));
+    assert_eq!(session.opened(), 4);
+}
+
+#[test]
 fn undo_takes_back_the_last_hundred_commands() {
     let original = sample();
     let mut session = Session::new(original.clone(), 0);

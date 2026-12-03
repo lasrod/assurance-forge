@@ -425,6 +425,12 @@ impl Review {
         steps: &[Step],
         language: &str,
     ) -> Result<(Session, Vec<Vec<String>>), Refusal> {
+        Self::made_kept(case, steps, language).map(|(session, created, _)| (session, created))
+    }
+
+    /// [`Review::made`], with the place in `steps`, from 0, of each step
+    /// the session kept: a command that changes nothing is not kept.
+    fn made_kept(case: &Document, steps: &[Step], language: &str) -> Result<Kept, Refusal> {
         let refused = |index: usize, error: Option<RunError>| {
             let mut arguments = vec![(index + 1).to_string()];
             if let Some(RunError::Refused(code)) = error {
@@ -436,6 +442,7 @@ impl Review {
         let mut ids = std::collections::HashMap::new();
         let mut given: std::collections::HashSet<&str> = std::collections::HashSet::new();
         let mut created = Vec::with_capacity(steps.len());
+        let mut kept = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             if !step.command.runnable() {
                 return Err(refused(index, None));
@@ -452,11 +459,13 @@ impl Review {
                 ));
             }
             let command = step.command.with_ids(&ids);
-            let made = session
+            let record = session
                 .run(&command, language)
-                .map_err(|error| refused(index, Some(error)))?
-                .map(|record| record.created)
-                .unwrap_or_default();
+                .map_err(|error| refused(index, Some(error)))?;
+            if record.is_some() {
+                kept.push(index);
+            }
+            let made = record.map(|record| record.created).unwrap_or_default();
             given.extend(step.created.iter().map(String::as_str));
             if !step.created.is_empty() {
                 if made.len() != step.created.len() {
@@ -479,7 +488,7 @@ impl Review {
         if session.document() == case {
             return Err(Refusal::new(PROPOSAL_EMPTY, Vec::new()));
         }
-        Ok((session, created))
+        Ok((session, created, kept))
     }
 
     /// Files a proposal whole against `case`, from `made`, the session
@@ -1293,7 +1302,8 @@ impl Review {
             });
             let (_, was_view, touched) = &changes[at];
             let again = made_again(
-                proposal,
+                &proposal.id,
+                &proposal.steps,
                 &was,
                 was_view,
                 touched,
@@ -1326,7 +1336,7 @@ impl Review {
                         proposal.id.clone(),
                         Left {
                             then: Arc::new(then),
-                            now: Arc::new(now),
+                            now: Arc::new(now.document().clone()),
                             given,
                         },
                     );
@@ -1351,6 +1361,163 @@ impl Review {
             self.revision += 1;
         }
         rebased
+    }
+
+    /// Commands an agent made on `then`, an earlier state of the case, made
+    /// against `case`, the case now, by AU2's rule (AU6): run on `then` as
+    /// [`Review::made`] runs them, then made again on `case` as a proposal
+    /// made against `then` would be at the rebase, and judged by what the
+    /// change from `then` to `case` touched. The commands name what the case
+    /// held then, and, built on the proposal `after`, what it left of the
+    /// case then, by the ids they had then; the proposal filed names each
+    /// by the id it has now. A command that changes nothing then is not
+    /// kept, as [`Review::made`] keeps none; a reason's place is still
+    /// that of the command as given.
+    ///
+    /// # Errors
+    ///
+    /// [`NotSince::Refused`]: what [`Review::made`] refuses of the commands
+    /// on the case then, or [`Review::leaves`] of `after` on the case now.
+    /// [`NotSince::Held`]: why a proposal made then would be stale now, as
+    /// the rebase holds one, without a proposal's id; built on a proposal
+    /// whose commands do not run on the case then, [`PROPOSAL_AFTER_GONE`]
+    /// naming it.
+    pub fn made_since(
+        &self,
+        steps: &[Step],
+        after: Option<&str>,
+        then: &Document,
+        case: &Document,
+        language: &str,
+    ) -> Result<Since, NotSince> {
+        // Built on another: on what it leaves now, as filing would be, and
+        // on what it left of the case then, with its ids there.
+        let (on, given) = match after {
+            Some(after) => {
+                let now = self
+                    .leaves(after, case, language)
+                    .map_err(NotSince::Refused)?
+                    .pop()
+                    .map(|(_, document)| document)
+                    .ok_or_else(|| {
+                        NotSince::Refused(Refusal::new(PROPOSAL_UNKNOWN, vec![after.to_owned()]))
+                    })?;
+                let (left, there) = self.left_then(after, then, language).ok_or_else(|| {
+                    NotSince::Held(Held {
+                        code: PROPOSAL_AFTER_GONE.to_owned(),
+                        arguments: vec![after.to_owned()],
+                    })
+                })?;
+                // Named then by the ids they had there, given now's.
+                let given: HashMap<String, String> =
+                    there.into_iter().map(|(now, then)| (then, now)).collect();
+                (Some((left, now)), given)
+            }
+            None => (None, HashMap::new()),
+        };
+        let base_then = on.as_ref().map_or(then, |(left, _)| left);
+        let (made_then, created_then, kept) =
+            Review::made_kept(base_then, steps, language).map_err(NotSince::Refused)?;
+        let was_view = af_gsn::view::view(then, language);
+        let case_view = af_gsn::view::view(case, language);
+        let touched = case_touched(then, &was_view, case, &case_view);
+        let left = on.clone().map(|(left, now)| Left {
+            then: Arc::new(left),
+            now: Arc::new(now),
+            given,
+        });
+        let again = made_again(
+            "",
+            &made_then.steps(),
+            then,
+            &was_view,
+            &touched,
+            case,
+            &case_view,
+            language,
+            left.as_ref(),
+        )
+        .map_err(|mut held| {
+            held.arguments.remove(0);
+            // A place is of the steps kept: said as the command's given.
+            if held.code == PROPOSAL_REACHES || held.code == PROPOSAL_NOT_MADE {
+                let given = held
+                    .arguments
+                    .first()
+                    .and_then(|place| place.parse::<usize>().ok())
+                    .and_then(|place| kept.get(place.checked_sub(1)?));
+                if let (Some(given), Some(place)) = (given, held.arguments.first_mut()) {
+                    *place = (given + 1).to_string();
+                }
+            }
+            NotSince::Held(held)
+        })?;
+        let ids: HashMap<&str, &str> = again
+            .renamed
+            .iter()
+            .filter(|pair| pair.was != pair.is)
+            .map(|pair| (pair.was.as_str(), pair.is.as_str()))
+            .collect();
+        let created = created_then
+            .into_iter()
+            .map(|made| {
+                made.into_iter()
+                    .map(|id| {
+                        ids.get(id.as_str())
+                            .map_or(id.clone(), |is| (*is).to_owned())
+                    })
+                    .collect()
+            })
+            .collect();
+        Ok(Since {
+            made: again.now,
+            on: on.map(|(_, now)| now),
+            created,
+        })
+    }
+
+    /// What the proposal `id` and every one it is built on leave of `then`,
+    /// an earlier state of the case, each run on what the one before left,
+    /// the first on `then`; with each id their commands give now that stands
+    /// for another there (AU6). `None` when one does not run there.
+    fn left_then(
+        &self,
+        id: &str,
+        then: &Document,
+        language: &str,
+    ) -> Option<(Document, HashMap<String, String>)> {
+        let mut chain = Vec::new();
+        let mut at = Some(id.to_owned());
+        while let Some(this) = at {
+            if chain.contains(&this) {
+                break;
+            }
+            at = self.proposal(&this)?.after.clone();
+            chain.push(this);
+        }
+        chain.reverse();
+        let mut document = then.clone();
+        let mut ids: HashMap<String, String> = HashMap::new();
+        for this in &chain {
+            let steps = &self.proposal(this)?.steps;
+            let (session, records) =
+                Session::replayed_given(document, 0, steps, language, &ids).ok()?;
+            for (step, record) in steps.iter().zip(&records) {
+                let made = record
+                    .as_ref()
+                    .map(|record| record.created.as_slice())
+                    .unwrap_or_default();
+                if made.len() == step.created.len() {
+                    for (now, there) in step.created.iter().zip(made) {
+                        if now != there {
+                            ids.insert(now.clone(), there.clone());
+                        }
+                    }
+                }
+            }
+            document = session.document().clone();
+        }
+        Some((document, ids))
     }
 
     /// Whether the proposal `id` is built on `on`, or on one built on it.
@@ -1400,6 +1567,33 @@ impl Review {
     }
 }
 
+/// What [`Review::made`] gives, with the place, from 0, of each command
+/// the session kept a step of.
+type Kept = (Session, Vec<Vec<String>>, Vec<usize>);
+
+/// Commands made on an earlier state of the case, made against it now
+/// ([`Review::made_since`], AU6).
+pub struct Since {
+    /// The commands run on the case now, or on what the proposal they are
+    /// built on leaves of it: what [`Review::propose`] files.
+    pub made: Session,
+    /// What the proposal they are built on leaves of the case now, if one.
+    pub on: Option<Document>,
+    /// The ids each command created, in their order, as they are now.
+    pub created: Vec<Vec<String>>,
+}
+
+/// Why commands made on an earlier state of the case are not made against
+/// it now ([`Review::made_since`], AU6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotSince {
+    /// Refused as they would be on the state they were made on.
+    Refused(Refusal),
+    /// Stale now, as the rebase holds a proposal (AU2): the code and its
+    /// arguments, without a proposal's id.
+    Held(Held),
+}
+
 /// A proposal made again on the case: its commands as they now run, each
 /// element they created that has another id or identifier now, and what it
 /// left in its last run and leaves now, for those built on it (AU4).
@@ -1407,7 +1601,7 @@ struct Again {
     steps: Vec<Step>,
     renamed: Vec<Renamed>,
     then: Document,
-    now: Document,
+    now: Session,
 }
 
 /// What a proposal made again in a rebase left in its last run and leaves
@@ -1420,14 +1614,16 @@ struct Left {
     given: HashMap<String, String>,
 }
 
-/// `proposal`, last made against `was`, made again on `case` (AU2): its
-/// commands as they now run, or why it is stale. Built on another (AU4),
-/// `on` is what that one left then and leaves now: its commands ran on the
-/// one and run on the other, given that one's new ids. It is judged by the
-/// change of the case alone, never by what that one changes.
+/// The proposal `id` of `steps`, last made against `was`, made again on
+/// `case` (AU2): its commands as they now run, or why it is stale. Built on
+/// another (AU4), `on` is what that one left then and leaves now: its
+/// commands ran on the one and run on the other, given that one's new ids.
+/// It is judged by the change of the case alone, never by what that one
+/// changes.
 #[allow(clippy::too_many_arguments)]
 fn made_again(
-    proposal: &Proposal,
+    id: &str,
+    steps: &[Step],
     was: &Document,
     was_view: &af_gsn::view::View,
     touched: &[String],
@@ -1436,22 +1632,20 @@ fn made_again(
     language: &str,
     on: Option<&Left>,
 ) -> Result<Again, Held> {
-    let id = proposal.id.clone();
     let held = |code: &str, mut arguments: Vec<String>| {
-        arguments.insert(0, id.clone());
+        arguments.insert(0, id.to_owned());
         Held {
             code: code.to_owned(),
             arguments,
         }
     };
     let unmade = |replayed: &Replayed| {
-        let refusal = not_made(&id, replayed);
+        let refusal = not_made(id, replayed);
         Held {
             code: refusal.code.to_owned(),
             arguments: refusal.arguments,
         }
     };
-    let steps = &proposal.steps;
     let (base_then, base_now, given) = match on {
         Some(on) => (&*on.then, &*on.now, on.given.clone()),
         None => (was, case, HashMap::new()),
@@ -1531,7 +1725,7 @@ fn made_again(
         steps: now.steps(),
         renamed,
         then: last.document().clone(),
-        now: now.document().clone(),
+        now,
     })
 }
 
