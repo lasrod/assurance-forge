@@ -86,6 +86,12 @@ fn a_strategys_placeholder_is_given_by_the_goal_add_that_takes_it() {
     };
     assert_eq!(goal, placeholder);
     assert!(!record.created.contains(&goal), "{record:?}");
+    // Nothing the Strategy's add gave goes: not the placeholder's tag.
+    let given = &session.steps()[0].created;
+    assert!(
+        given.iter().all(|id| !record.deleted.contains(id)),
+        "{given:?} {record:?}"
+    );
     assert_eq!(record.given[0], goal, "{record:?}");
     assert_eq!(session.steps()[1].created, record.given);
 }

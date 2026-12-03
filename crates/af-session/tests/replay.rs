@@ -149,6 +149,62 @@ fn made_again_after_the_case_used_its_id_a_later_command_reaches_the_new_element
     );
 }
 
+/// A Strategy under `cl_top`, a Goal under it and the Goal's statement,
+/// made on `session`: the Goal's id.
+fn strategy_and_goal(session: &mut Session, text: &str) -> String {
+    let strategy = add(session, "cl_top", ElementKind::Strategy);
+    let goal = add(session, &strategy, ElementKind::Goal);
+    set_statement(session, &goal, text);
+    goal
+}
+
+#[test]
+fn a_strategys_placeholder_is_paired_through_the_goal_that_takes_it() {
+    let original = sample();
+    let mut proposal = Session::unbounded(original.clone(), 0);
+    let proposed = strategy_and_goal(&mut proposal, "Proposed.");
+    let steps = proposal.steps();
+    // Given by the Goal's add, first (issue #669), not by the Strategy's.
+    assert!(!steps[0].created.contains(&proposed), "{steps:#?}");
+    assert_eq!(steps[1].created[0], proposed, "{steps:#?}");
+    // The case makes its own since, with the same ids.
+    let mut case = Session::new(original, 0);
+    let its_own = strategy_and_goal(&mut case, "The case's.");
+    assert_eq!(its_own, proposed, "setup: the case took the proposal's id");
+    // Steps recorded before #669 gave what libSACM created: the Strategy's
+    // add the placeholder, the Goal's add not. They pair alike.
+    let recorded: Vec<Step> = proposal
+        .records()
+        .iter()
+        .map(|record| Step {
+            command: record.command.clone(),
+            created: record.created.clone(),
+        })
+        .collect();
+    assert!(
+        recorded[0].created.contains(&proposed),
+        "setup: {recorded:#?}"
+    );
+    assert!(
+        !recorded[1].created.contains(&proposed),
+        "setup: {recorded:#?}"
+    );
+    for steps in [steps, recorded] {
+        let again = Session::replayed(case.document().clone(), 0, &steps, "en")
+            .unwrap_or_else(|replayed| panic!("{replayed:?}"));
+        let made = again.steps()[1].created[0].clone();
+        assert_ne!(made, its_own);
+        assert_eq!(
+            statement(again.document(), &made),
+            Some("Proposed.".to_owned())
+        );
+        assert_eq!(
+            statement(again.document(), &its_own),
+            Some("The case's.".to_owned())
+        );
+    }
+}
+
 #[test]
 fn a_refused_command_is_named_by_its_place() {
     let original = sample();

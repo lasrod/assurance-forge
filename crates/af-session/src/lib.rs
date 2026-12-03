@@ -370,11 +370,28 @@ pub struct ChangeRecord {
     /// What it gives a later command of a list to name, a [`Step`]'s
     /// `created`: the ids it created, in libSACM's order, but a placeholder
     /// that holds a Strategy's place for its first Goal (W2), which the view
-    /// does not draw (R16); and first, a placeholder that became a node (W3).
-    /// So an Add Strategy gives its placeholder to the Add Goal that takes
-    /// it, and a Goal added under a Strategy gives its Claim either way.
+    /// does not draw (R16), and its tag; and first, a placeholder that became
+    /// a node (W3). So an Add Strategy gives its placeholder to the Add Goal
+    /// that takes it, and a Goal added under a Strategy gives its Claim
+    /// either way (issue #669).
     pub given: Vec<String>,
     pub origin: Origin,
+}
+
+impl ChangeRecord {
+    /// The ids of this record that the ids `step` gives stand for, in
+    /// order: [`ChangeRecord::given`], or for a step recorded before a
+    /// placeholder was given by the Goal that takes it, the ids it created,
+    /// which it then gave. `None` when neither is as many.
+    pub fn pairing(&self, step: &[String]) -> Option<&[String]> {
+        if self.given.len() == step.len() {
+            Some(&self.given)
+        } else if self.created.len() == step.len() {
+            Some(&self.created)
+        } else {
+            None
+        }
+    }
 }
 
 /// A command that can be undone: the document before it, and its record.
@@ -704,12 +721,12 @@ impl Session {
                 index,
                 error: Some(error),
             })?;
-            let created = record
-                .as_ref()
-                .map(|record| record.given.clone())
-                .unwrap_or_default();
+            let created = match &record {
+                Some(record) => record.pairing(&step.created).map(<[String]>::to_vec),
+                None => step.created.is_empty().then(Vec::new),
+            };
             records.push(record);
-            if created.len() != step.created.len() {
+            let Some(created) = created else {
                 let named = steps[index + 1..]
                     .iter()
                     .any(|later| step.created.iter().any(|id| later.command.names(id)));
@@ -717,7 +734,7 @@ impl Session {
                     return Err(Replayed { index, error: None });
                 }
                 continue;
-            }
+            };
             for (was, is) in step.created.iter().zip(created) {
                 if *was != is {
                     ids.insert(was.clone(), is);
@@ -1447,20 +1464,21 @@ impl Session {
                 .collect::<Vec<_>>()
         };
         let created = ids(mutation.created_ids());
-        // R16: a placeholder is not drawn, so no command can name it until
-        // a Goal takes it (W3), whose Claim it then is.
+        // R16: a placeholder is not drawn, so no command can name it, or its
+        // tag, until a Goal takes it (W3), whose Claim it then is.
+        let after = &self.document;
+        let held = |id: &str| {
+            after.get(id).is_some_and(|element| {
+                std::iter::once(element)
+                    .chain(element.parent())
+                    .any(|element| gsn_view::holds_place(after, element.id().as_str()))
+            })
+        };
         let given = gsn_view::places_held(&before)
             .into_iter()
-            .filter(|id| {
-                self.document.get(id).is_some() && !gsn_view::holds_place(&self.document, id)
-            })
+            .filter(|id| after.get(id).is_some() && !held(id))
             .map(str::to_owned)
-            .chain(
-                created
-                    .iter()
-                    .filter(|id| !gsn_view::holds_place(&self.document, id))
-                    .cloned(),
-            )
+            .chain(created.iter().filter(|id| !held(id)).cloned())
             .collect();
         let record = self.record_given(
             command,
