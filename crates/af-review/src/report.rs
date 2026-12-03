@@ -30,9 +30,9 @@ use crate::{Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status
 
 /// What a report's `format` is.
 pub const FORMAT: &str = "assurance-forge-review";
-/// The version this build writes. Version 1, which has no `client`, is
-/// still read.
-pub const VERSION: u32 = 2;
+/// The version this build writes. Version 1, which has no `client`, and
+/// version 2, which has no proposal's `after` (AU4), are still read.
+pub const VERSION: u32 = 3;
 
 /// Not a review report: no `format`, or another one.
 pub const NOT_A_REPORT: &str = "AF-REPORT-001";
@@ -179,6 +179,9 @@ struct ProposalOut {
     /// Version 2: the MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// Version 3: the proposal it is built on, absent for none (AU4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<String>,
 }
 
 /// The digest of `document`: SHA-256 of its strict XMI, so two equal
@@ -335,7 +338,8 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     }
     let version = value.get("version").and_then(Value::as_u64);
     match value.get("version") {
-        Some(_) if version == Some(1) || version == Some(u64::from(VERSION)) => {}
+        Some(_)
+            if version == Some(1) || version == Some(2) || version == Some(u64::from(VERSION)) => {}
         Some(version) => return Err(Refusal::new(VERSION_UNKNOWN, vec![version.to_string()])),
         None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
     }
@@ -368,6 +372,18 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         return Err(Refusal::new(
             FIELD_UNKNOWN,
             vec!["client".to_owned(), String::new()],
+        ));
+    }
+    // Versions 1 and 2 have no `after`: one there, even null, is a field
+    // they do not have.
+    let has_after = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| item.get("after").is_some()));
+    if version.is_some_and(|version| version < 3) && has_after {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["after".to_owned(), String::new()],
         ));
     }
     // Every field is written, null where it holds nothing: one left out is
@@ -449,6 +465,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             },
         );
         made.client = proposal.client;
+        made.after = proposal.after;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;
@@ -459,6 +476,11 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.proposals = proposals;
+    // Each built on one made before it (AU4): never on itself or a later
+    // one, which would be built on in a loop.
+    if !review.after_in_order() {
+        return Err(Refusal::new(MALFORMED, vec!["proposals.after".to_owned()]));
+    }
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
     Ok(review)
@@ -783,6 +805,7 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         },
         against,
         client: proposal.client.clone(),
+        after: proposal.after.clone(),
         commands: proposal
             .steps
             .iter()

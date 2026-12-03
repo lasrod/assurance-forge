@@ -421,6 +421,21 @@ impl WasmCore {
         )
     }
 
+    /// Accepts the chain `ids` as one undo step (AU4), each finding answered
+    /// resolved with its note in `resolve` (a JSON array of strings or
+    /// nulls, in the same order). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = acceptChain)]
+    pub fn accept_chain(
+        &mut self,
+        ids: Vec<String>,
+        resolve: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let resolve: Vec<Option<String>> = serde_json::from_str(resolve)?;
+        json(&self.core.accept_chain(&ids, &resolve, by.as_deref(), at))
+    }
+
     /// Rejects the proposal `id`. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = rejectProposal)]
     pub fn reject_proposal(

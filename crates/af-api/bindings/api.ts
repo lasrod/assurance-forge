@@ -1231,7 +1231,23 @@ held: ProposalHeld | null,
  * The elements it created that have another id or identifier now than
  * when it was filed (AU3).
  */
-renamed: Array<ProposalRenamed>, };
+renamed: Array<ProposalRenamed>, 
+/**
+ * The proposal it is built on (AU4): it runs on the case as that one
+ * leaves it, and is accepted with it or after it.
+ */
+after: string | null, 
+/**
+ * Undecided and built on none, with others built on it in a line: it
+ * and those, in order, as **Accept P3 and the n after it** accepts
+ * them (AU4). Empty otherwise.
+ */
+chain: Array<string>, 
+/**
+ * The undecided proposals built on it, and on them, in the order they
+ * were made: what rejecting it leaves stale (AU4).
+ */
+builtOnIt: Array<string>, };
 
 export type ProposalChange = { 
 /**
@@ -1289,7 +1305,18 @@ added: Array<string>, changed: Array<string>,
 /**
  * The nodes it removes, as the case draws them.
  */
-removed: Array<ProblemElement>, };
+removed: Array<ProblemElement>, 
+/**
+ * Built on others (AU4): what they change, shown as theirs. Its own
+ * changes above are against what they leave.
+ */
+after: ProposingAfter | null, };
+
+export type ProposingAfter = { 
+/**
+ * The proposals, from the one built on none to the one it is built on.
+ */
+ids: Array<string>, added: Array<string>, changed: Array<string>, removed: Array<ProblemElement>, };
 
 export type Agents = { 
 /**

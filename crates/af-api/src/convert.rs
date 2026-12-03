@@ -635,5 +635,8 @@ pub(crate) fn proposal(
                 is_identifier: pair.is_identifier.clone(),
             })
             .collect(),
+        after: proposal.after.clone(),
+        chain: Vec::new(),
+        built_on_it: Vec::new(),
     }
 }

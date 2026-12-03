@@ -310,11 +310,47 @@ impl Core {
                 .answerable(asked.answers.as_deref())
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
-            let (made, created) = af_review::Review::made(case, &steps, &language)
+            // Built on another (AU4): on the case as that one leaves it. Not
+            // on the one the user has open, which may change as they look.
+            // The one named, or one it is built on, open in the application.
+            let open_in_chain = asked.after.as_deref().and_then(|after| {
+                let shown = open.review.open_proposal()?;
+                let mut at = Some(after.to_owned());
+                for _ in 0..=open.review.proposals().len() {
+                    let this = at?;
+                    if this == shown {
+                        return Some(this);
+                    }
+                    at = open.review.proposal(&this).and_then(|p| p.after.clone());
+                }
+                None
+            });
+            let base = match asked.after.as_deref() {
+                Some(_) if open_in_chain.is_some() => {
+                    return Err(refused(
+                        codes::PROPOSAL_IN_APP,
+                        open_in_chain.into_iter().collect(),
+                    ));
+                }
+                Some(after) => open
+                    .review
+                    .leaves(after, case, &language)
+                    .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?
+                    .pop()
+                    .map(|(_, document)| document),
+                None => None,
+            };
+            let on = base.as_ref().unwrap_or(case);
+            let on_view = base.as_ref().map(|base| crate::view::view(base, &language));
+            let (made, created) = af_review::Review::made(on, &steps, &language)
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let shown_view = crate::view::view(made.document(), &language);
-            let (added, changed, removed) =
-                crate::proposal_changes(case, made.document(), &shown_view, &open.view);
+            let (added, changed, removed) = crate::proposal_changes(
+                on,
+                made.document(),
+                &shown_view,
+                on_view.as_ref().unwrap_or(&open.view),
+            );
             (made, added, changed, removed, created)
         };
         let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
@@ -330,6 +366,7 @@ impl Core {
         }
         let answers = asked.answers;
         let reviewer = asked.reviewer;
+        let after = asked.after;
         let result = self.reviewed(|review, case| {
             review
                 .propose(
@@ -338,6 +375,7 @@ impl Core {
                     answers.as_deref(),
                     reviewer.as_deref(),
                     context.client,
+                    after.as_deref(),
                     context.at,
                 )
                 .map(|proposal| Some(proposal.id.clone()))
@@ -726,19 +764,14 @@ impl Core {
                     })
                     .collect(),
                 // Only while it holds: undone back, it is current (PP2).
-                stale_reason: proposal
-                    .held
-                    .as_ref()
-                    .filter(|_| {
-                        proposal.status == af_review::ProposalStatus::Open
-                            && open.review.proposal_state(proposal, case)
-                                == af_review::ProposalState::Stale
-                    })
-                    .map(|held| af_agent::Reason {
-                        code: held.code.clone(),
-                        arguments: held.arguments.clone(),
+                stale_reason: open.review.stale_reason(proposal, case).map(|held| {
+                    af_agent::Reason {
+                        code: held.code,
+                        arguments: held.arguments,
                         meaning: None,
-                    }),
+                    }
+                }),
+                after: proposal.after.clone(),
             })
             .collect();
         // One sequence, findings then marks then proposals, paged together.

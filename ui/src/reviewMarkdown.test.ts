@@ -65,9 +65,9 @@ describe('reviewMarkdown', () => {
         findings: [finding('F1', 'g1', { client: 'claude-code' }), finding('F2', 'g2', { reviewer: null, client: 'codex' }), finding('F3', 'g2', { reviewer: 'Bo' })],
         marks: [{ node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'structure', by: null, client: 'claude-code', at: 0, sccgVersion: '0.11.0', state: { state: 'current' }, profile: 'claim_review' }],
         proposals: [
-          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', held: null, renamed: [] },
+          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
           // Started and unchanged: dropped, so its agent is not counted.
-          { id: 'P2', answers: null, changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', held: null, renamed: [] },
+          { id: 'P2', answers: null, changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
         ],
         open: 'P2',
       },
@@ -96,7 +96,7 @@ describe('reviewMarkdown', () => {
         findings: [],
         open: 'P1',
         proposals: [
-          { id: 'P1', answers: null, changes: [], by: null, client: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', held: null, renamed: [] },
+          { id: 'P1', answers: null, changes: [], by: null, client: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
         ],
         marks: [
           { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'wording', by: 'Bo', client: null, at: 0, sccgVersion: '0.11.0', state: { state: 'stale', changes: [] }, profile: 'claim_review' },

@@ -246,7 +246,7 @@ fn au5_an_agent_files_against_the_case_while_a_proposal_is_open() {
     let mut draft = Session::unbounded(doc.clone(), case.revision());
     set_statement(&mut draft, "G2", "Proposed while the user looks.");
     let proposed = review
-        .propose(doc, &draft, None, None, Some("Claude Code"), 3.0)
+        .propose(doc, &draft, None, None, Some("Claude Code"), None, 3.0)
         .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     // The open proposal is not touched, and the agent's is of the case.

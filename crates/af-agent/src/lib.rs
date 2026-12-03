@@ -325,6 +325,11 @@ pub struct ProposeRequest {
     pub preview: Option<bool>,
     /// The reviewer's name, if the agent's user gave one.
     pub reviewer: Option<String>,
+    /// An open proposal this one is built on (AU4): its commands run on the
+    /// case as that one leaves it, and may name what that one created by
+    /// the ids `review` gives it now. It is accepted with that one, as a
+    /// chain, or after it; if that one is rejected, this one is stale.
+    pub after: Option<String>,
 }
 
 /// `outcome`: how an ask of the application ended (DL6, DL7).
@@ -552,8 +557,11 @@ pub struct Proposal {
     /// when it was filed (AU3): name it by `is` in a later proposal.
     pub renamed: Vec<Renamed>,
     /// Why the case's last change left it stale (AU2), when it did:
-    /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030 or AF-REVIEW-031.
+    /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030, AF-REVIEW-031 or
+    /// AF-REVIEW-033.
     pub stale_reason: Option<Reason>,
+    /// The proposal it is built on, if one (AU4).
+    pub after: Option<String>,
 }
 
 /// An element a proposal created, by its id and, for a node, identifier
@@ -925,7 +933,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 
@@ -940,6 +948,8 @@ selected there; give it the request id their sentence names (R1, R2, ...), and i
 not the latest, ask the user which to review. Then, for each node of the request (or the selected \
 node) that has a profile, call \
 review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. \
+To build part of an argument on a proposal not yet accepted, as evidence under a goal you proposed, \
+call propose with after naming it. \
 Nothing you file changes the case: a person reviews it.";
 
 /// A resource af-mcp serves (MF11), readable before anything is open.

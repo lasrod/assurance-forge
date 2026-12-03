@@ -669,3 +669,68 @@ fn an_agent_files_while_the_user_looks_at_a_proposal() {
         Some(1)
     );
 }
+
+#[test]
+fn an_agent_builds_a_proposal_on_another_over_the_link() {
+    let open = open("chain");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Always);
+    let state = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    let add = json!({ "command": "add", "parent": "G3", "kind": "Goal", "package": null });
+    let preview = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [add], "preview": true }),
+    ));
+    let goal = preview["created"][0][0].clone();
+    let (code, asked) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [add] }),
+    ));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    let first = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [add] }),
+    ));
+    assert_eq!(first["proposal"], "P1", "{first}");
+    // A Solution under the Goal P1 proposes, built on P1 (AU4).
+    let solution = json!({ "command": "add", "parent": goal, "kind": "Solution", "package": null });
+    let second = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [solution], "after": "P1" }),
+    ));
+    assert_eq!(second["proposal"], "P2", "{second}");
+    let review = answer(call(&mut link, "s1", "review", json!({})));
+    let after: Vec<Value> = review["proposals"]
+        .as_array()
+        .map(|all| all.iter().map(|each| each["after"].clone()).collect())
+        .unwrap_or_default();
+    assert_eq!(after, [Value::Null, json!("P1")], "{review}");
+    // Not on the proposal the user has open, which may change as they look.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(matches!(
+            desktop.core_mut().open_proposal("P1"),
+            af_api::contract::EditResult::Shown { .. }
+        ));
+    }
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [solution], "after": "P1" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-015", vec!["P1".to_owned()])
+    );
+}

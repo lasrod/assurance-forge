@@ -254,10 +254,10 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
 fn rr1_the_format_is_held_by_a_fixture() {
     let (review, case) = reviewed();
     let bytes = written(&review, case.document());
-    fixture("report-v2.json", &bytes);
+    fixture("report-v3.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(value["format"], "assurance-forge-review");
-    assert_eq!(value["version"], 2);
+    assert_eq!(value["version"], 3);
     assert_eq!(value["reviewers"], serde_json::json!(["Ana", "Bo"]));
     assert_eq!(
         value["case"]["digest"].as_str().map(str::to_owned),
@@ -478,8 +478,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 3.into())),
-        (VERSION_UNKNOWN, vec!["3".to_owned()])
+        refusal(&changed(|value| value["version"] = 4.into())),
+        (VERSION_UNKNOWN, vec!["4".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -746,6 +746,30 @@ fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
     with_client["findings"][0]["client"] = Value::Null;
     let bytes = serde_json::to_vec(&with_client).unwrap_or_default();
     assert_eq!(refusal(&bytes).0, FIELD_UNKNOWN);
+}
+
+#[test]
+fn a_version_2_report_still_reads_and_has_no_after() {
+    // As the build before AU4 wrote it.
+    let path = format!(
+        "{}/tests/fixtures/report-v2.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let v2 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let base = parse();
+    assert!(with_case(&base, |at| report::read(&v2, at)).is_ok());
+    // ...but not with a proposal built on another, which it does not have,
+    // not even a null one.
+    let mut with_after: Value =
+        serde_json::from_slice(&v2).unwrap_or_else(|error| panic!("{error}"));
+    for after in [Value::from("P1"), Value::Null] {
+        with_after["proposals"][0]["after"] = after;
+        let bytes = serde_json::to_vec(&with_after).unwrap_or_default();
+        assert_eq!(
+            refusal(&bytes),
+            (FIELD_UNKNOWN, vec!["after".to_owned(), String::new()])
+        );
+    }
 }
 
 #[test]

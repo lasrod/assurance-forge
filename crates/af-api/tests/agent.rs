@@ -699,6 +699,7 @@ fn propose(
             state: state.to_owned(),
             preview: Some(preview),
             reviewer: None,
+            after: None,
         }),
         context(),
     )
@@ -967,6 +968,7 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
         state: state.clone(),
         preview: None,
         reviewer: None,
+        after: None,
     };
     assert_eq!(
         refusal(&mut core, Request::Propose(asked.clone())).code,

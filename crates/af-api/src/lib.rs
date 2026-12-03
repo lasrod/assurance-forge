@@ -1740,10 +1740,47 @@ impl Core {
             .proposed
             .as_ref()
             .map(|proposed| view::view(proposed.case.document(), &self.language));
-        let views: Vec<&View> = std::iter::once(&open.view)
-            .chain(case_view.as_ref())
-            .collect();
         let against = open.case().document();
+        // What the proposals others are built on leave, so an element one
+        // of those created is named in the changes of one built on it (AU4).
+        let mut bases: Vec<String> = open
+            .review
+            .proposals()
+            .iter()
+            .filter(|proposal| proposal.status == af_review::ProposalStatus::Open)
+            .filter_map(|proposal| proposal.after.clone())
+            .collect();
+        bases.sort();
+        bases.dedup();
+        let base_views: std::collections::HashMap<String, View> = bases
+            .iter()
+            .filter_map(|after| {
+                let left = open.review.leaves(after, against, &self.language).ok()?;
+                left.last()
+                    .map(|(_, document)| (after.clone(), view::view(document, &self.language)))
+            })
+            .collect();
+        // The case as it is, and the proposal shown, if one is.
+        let (shown, case_now) = match (&open.proposed, case_view.as_ref()) {
+            (Some(proposed), Some(case_now)) => (Some((&proposed.id, &open.view)), case_now),
+            _ => (None, &open.view),
+        };
+        // A proposal is named from its own preview, what the ones it is
+        // built on leave, then the case: never from another's.
+        let views_of = |proposal: &af_review::Proposal| -> Vec<&View> {
+            shown
+                .filter(|(id, _)| **id == proposal.id)
+                .map(|(_, view)| view)
+                .into_iter()
+                .chain(
+                    proposal
+                        .after
+                        .as_ref()
+                        .and_then(|after| base_views.get(after)),
+                )
+                .chain(std::iter::once(case_now))
+                .collect()
+        };
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
@@ -1752,11 +1789,39 @@ impl Core {
                 .proposals()
                 .iter()
                 .map(|proposal| {
-                    convert::proposal(
+                    let mut made = convert::proposal(
                         proposal,
                         open.review.proposal_state(proposal, against),
-                        &views,
-                    )
+                        &views_of(proposal),
+                    );
+                    made.held = open.review.stale_reason(proposal, against).map(|held| {
+                        contract::ProposalHeld {
+                            code: held.code,
+                            arguments: held.arguments,
+                        }
+                    });
+                    if proposal.status == af_review::ProposalStatus::Open {
+                        if proposal.after.is_none() {
+                            // Offered only as far as each is current: a
+                            // stale one would refuse the accept.
+                            let chain: Vec<String> = open
+                                .review
+                                .chain(&proposal.id)
+                                .into_iter()
+                                .take_while(|id| {
+                                    open.review.proposal(id).is_some_and(|each| {
+                                        open.review.proposal_state(each, against)
+                                            == af_review::ProposalState::Current
+                                    })
+                                })
+                                .collect();
+                            if chain.len() > 1 {
+                                made.chain = chain;
+                            }
+                        }
+                        made.built_on_it = open.review.built_on(&proposal.id);
+                    }
+                    made
                 })
                 .collect(),
             open: open.review.open_proposal().map(str::to_owned),
@@ -2011,6 +2076,45 @@ impl Core {
         }
     }
 
+    /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
+    /// each built on the one before, as the user confirmed them, as one
+    /// change Undo takes back; each recorded accepted, and the finding each
+    /// answers resolved by `by` with its note in `resolve`, in the same
+    /// order. The proposal open is closed first.
+    pub fn accept_chain(
+        &mut self,
+        ids: &[String],
+        resolve: &[Option<String>],
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        let Some(open) = self.open.as_ref() else {
+            return refused(NOTHING_OPEN);
+        };
+        // What the accept would refuse, refused before the proposal open is
+        // closed, so a refusal leaves it shown.
+        if let Err(refusal) = open.review.chain_acceptable(ids, open.case().document()) {
+            return refused(refusal.code);
+        }
+        let open_one = open
+            .proposed
+            .as_ref()
+            .is_some_and(|proposed| ids.contains(&proposed.id));
+        if open_one && self.closed(at) {
+            self.show(None);
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open
+            .review
+            .accept_chain(ids, &mut open.session, &self.language, resolve, by, at)
+        {
+            Ok(record) => self.changed(&record, None),
+            Err(refusal) => refused(refusal.code),
+        }
+    }
+
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
     /// proposal open is refused (`AF-REVIEW-016`): the interface closes it
     /// first.
@@ -2065,9 +2169,43 @@ impl Core {
         let proposed = open.proposed.as_ref()?;
         let case = proposed.case.document();
         let shown = open.session.document();
-        let (added, changed, removed) =
-            proposal_changes(case, shown, &open.view, &view::view(case, &self.language));
         let proposal = open.review.proposal(&proposed.id);
+        // Built on others (AU4): their changes are theirs, against the case,
+        // and its own are against what they leave.
+        let built_on = proposal
+            .and_then(|proposal| proposal.after.as_deref())
+            .and_then(|after| open.review.leaves(after, case, &self.language).ok());
+        let case_view = view::view(case, &self.language);
+        let (added, changed, removed, after) = match built_on
+            .as_ref()
+            .and_then(|left| left.last().map(|(_, base)| (left, base)))
+        {
+            Some((left, base)) => {
+                let base_view = view::view(base, &self.language);
+                let (added, changed, removed) =
+                    proposal_changes(base, shown, &open.view, &base_view);
+                let (their_added, their_changed, their_removed) =
+                    proposal_changes(case, base, &base_view, &case_view);
+                // What it changes of theirs is its own change, drawn once.
+                let theirs = |list: Vec<String>| {
+                    list.into_iter()
+                        .filter(|id| !added.contains(id) && !changed.contains(id))
+                        .collect::<Vec<_>>()
+                };
+                let after = contract::ProposingAfter {
+                    ids: left.iter().map(|(id, _)| id.clone()).collect(),
+                    added: theirs(their_added),
+                    changed: theirs(their_changed),
+                    removed: their_removed,
+                };
+                (added, changed, removed, Some(after))
+            }
+            None => {
+                let (added, changed, removed) =
+                    proposal_changes(case, shown, &open.view, &case_view);
+                (added, changed, removed, None)
+            }
+        };
         Some(contract::Proposing {
             revision: self.revision,
             id: proposed.id.clone(),
@@ -2076,6 +2214,7 @@ impl Core {
             added,
             changed,
             removed,
+            after,
         })
     }
 

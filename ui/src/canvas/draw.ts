@@ -69,6 +69,8 @@ export interface Marks {
 export interface ProposedMarks {
   added: ReadonlySet<string>;
   changed: ReadonlySet<string>;
+  /** What the proposals it is built on add and change (AU4): theirs, dotted and fainter. */
+  theirs?: ReadonlySet<string>;
 }
 
 /** How far outside its shape a proposed node's outline is, in CSS px, whatever the zoom. */
@@ -497,6 +499,17 @@ function drawProposedMarks(
     const { rect } = node.shape;
     context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
     context.strokeRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2);
+  }
+  // Those it is built on: their changes as theirs, dotted and fainter.
+  if (proposed.theirs && proposed.theirs.size > 0) {
+    context.globalAlpha = 0.6;
+    context.setLineDash([2 / scale, 3 / scale]);
+    for (const node of diagram.nodes) {
+      if (!proposed.theirs.has(node.id) || proposed.added.has(node.id) || proposed.changed.has(node.id)) continue;
+      if (!overlaps(node.bounds, visible)) continue;
+      const { rect } = node.shape;
+      context.strokeRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2);
+    }
   }
   context.restore();
 }
