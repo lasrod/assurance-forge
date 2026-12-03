@@ -386,6 +386,9 @@ pub struct Session {
     /// The state of the document before the oldest command undo can take
     /// back: the revision of the command that made it.
     base: u32,
+    /// The revision it was opened at: every state of this opening is at or
+    /// after it.
+    opened: u32,
     /// The state last saved, or `None` when none is known to be on disk.
     saved: Option<u32>,
     /// How many commands undo can take back: [`HISTORY`], or every one for
@@ -404,6 +407,7 @@ impl Session {
             redo: Vec::new(),
             records: Vec::new(),
             base: revision,
+            opened: revision,
             saved: Some(revision),
             limit: Some(HISTORY),
         }
@@ -754,6 +758,40 @@ impl Session {
         self.undo
             .last()
             .map_or(self.base, |step| step.record.revision)
+    }
+
+    /// The revision the session was opened at: a state before it is of
+    /// another opening.
+    pub fn opened(&self) -> u32 {
+        self.opened
+    }
+
+    /// The document as it was in `state`, while the history holds it: the
+    /// state now, one undo returns to, or one redo returns to. `None` for a
+    /// state the history no longer holds, as one more than [`HISTORY`]
+    /// commands back or one undone and then replaced by a new command, and
+    /// for a revision that was never a state of the document. An agent's
+    /// proposal from an earlier state is made against the case now from it
+    /// (AU6).
+    pub fn document_at(&self, state: u32) -> Option<&Document> {
+        if state == self.state() {
+            return Some(&self.document);
+        }
+        // The state before each step undo can take back is that step's
+        // `before`: the base before the first, then the state each step
+        // made before the next.
+        let mut before = self.base;
+        for step in &self.undo {
+            if before == state {
+                return Some(&step.before);
+            }
+            before = step.record.revision;
+        }
+        // A step undone keeps the document it made, for redo.
+        self.redo
+            .iter()
+            .find(|step| step.record.revision == state)
+            .map(|step| &step.before)
     }
 
     /// The document as it is now has been saved.

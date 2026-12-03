@@ -84,6 +84,21 @@ fn page<T: Clone>(
     Ok((shown, next))
 }
 
+/// The word of [`af_agent::since`] for why a proposal made on an earlier
+/// state is stale now, from the code the rebase holds one with (AU2, AU6).
+fn since_word(code: &str) -> String {
+    use af_agent::since;
+    let word = match code {
+        af_review::PROPOSAL_CONFLICT => since::CONFLICT,
+        af_review::PROPOSAL_REACHES => since::COMMAND,
+        af_review::PROPOSAL_NOT_MADE => since::REFUSED,
+        af_review::PROPOSAL_EMPTY => since::EMPTY,
+        af_review::proposal::PROPOSAL_AFTER_GONE => since::AFTER,
+        other => other,
+    };
+    word.to_owned()
+}
+
 /// An argument's value as text: a text as it is, a count in digits.
 fn argument_value(value: &contract::ArgumentValue) -> String {
     match value {
@@ -271,12 +286,9 @@ impl Core {
         asked: af_agent::ProposeRequest,
         context: Context<'_>,
     ) -> Result<Answer, Refusal> {
-        if asked.state != of.state {
-            return Err(refused(
-                codes::STATE_CHANGED,
-                vec![asked.state, of.state.clone()],
-            ));
-        }
+        // From an earlier state of this opening, made against the case now
+        // by AU2's rule (AU6).
+        let then = self.state_then(&asked.state, &of.state, context.answerer)?;
         let mut steps = Vec::with_capacity(asked.commands.len());
         for (index, af_agent::ProposedCommand(mut command)) in
             asked.commands.into_iter().enumerate()
@@ -325,25 +337,51 @@ impl Core {
                 }
                 None
             });
-            let base = match asked.after.as_deref() {
-                Some(_) if open_in_chain.is_some() => {
-                    return Err(refused(
-                        codes::PROPOSAL_IN_APP,
-                        open_in_chain.into_iter().collect(),
-                    ));
+            if open_in_chain.is_some() {
+                return Err(refused(
+                    codes::PROPOSAL_IN_APP,
+                    open_in_chain.into_iter().collect(),
+                ));
+            }
+            let review_refusal =
+                |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
+            let (made, base, created) = match then {
+                Some(then) => {
+                    let since = open
+                        .review
+                        .made_since(&steps, asked.after.as_deref(), &then, case, &language)
+                        .map_err(|not| match not {
+                            af_review::NotSince::Refused(refusal) => review_refusal(refusal),
+                            af_review::NotSince::Held(held) => {
+                                let mut arguments = vec![
+                                    asked.state.clone(),
+                                    of.state.clone(),
+                                    since_word(&held.code),
+                                ];
+                                arguments.extend(held.arguments);
+                                refused(codes::STATE_CHANGED, arguments)
+                            }
+                        })?;
+                    (since.made, since.on, since.created)
                 }
-                Some(after) => open
-                    .review
-                    .leaves(after, case, &language)
-                    .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?
-                    .pop()
-                    .map(|(_, document)| document),
-                None => None,
+                None => {
+                    let base = match asked.after.as_deref() {
+                        Some(after) => open
+                            .review
+                            .leaves(after, case, &language)
+                            .map_err(review_refusal)?
+                            .pop()
+                            .map(|(_, document)| document),
+                        None => None,
+                    };
+                    let (made, created) =
+                        af_review::Review::made(base.as_ref().unwrap_or(case), &steps, &language)
+                            .map_err(review_refusal)?;
+                    (made, base, created)
+                }
             };
             let on = base.as_ref().unwrap_or(case);
             let on_view = base.as_ref().map(|base| crate::view::view(base, &language));
-            let (made, created) = af_review::Review::made(on, &steps, &language)
-                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let shown_view = crate::view::view(made.document(), &language);
             let (added, changed, removed) = crate::proposal_changes(
                 on,
@@ -391,6 +429,54 @@ impl Core {
             })),
             contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
+    }
+
+    /// The case as it was in `given`, the `state` a `propose` was made
+    /// from, when that is an earlier state of this opening than `now`
+    /// (AU6); `None` when it is the case now, or a state with the same
+    /// document.
+    ///
+    /// # Errors
+    ///
+    /// `AF-MCP-006` with the state given, the state now and why
+    /// ([`af_agent::since`]): another answerer, another opening, or a state
+    /// the history no longer holds.
+    fn state_then(
+        &self,
+        given: &str,
+        now: &str,
+        answerer: &str,
+    ) -> Result<Option<sacm::model::Document>, Refusal> {
+        if given == now {
+            return Ok(None);
+        }
+        let refuse = |why: &str| {
+            refused(
+                codes::STATE_CHANGED,
+                vec![given.to_owned(), now.to_owned(), why.to_owned()],
+            )
+        };
+        let session = &self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?
+            .session;
+        let revision = given
+            .strip_prefix(answerer)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .ok_or_else(|| refuse(af_agent::since::ANSWERER))?;
+        let revision: u32 = revision
+            .parse()
+            .map_err(|_| refuse(af_agent::since::HISTORY))?;
+        // One revision counter runs over every opening of this core: a
+        // state before this one's was made of another.
+        if revision < session.opened() {
+            return Err(refuse(af_agent::since::OPENING));
+        }
+        let then = session
+            .document_at(revision)
+            .ok_or_else(|| refuse(af_agent::since::HISTORY))?;
+        Ok((then != session.document()).then(|| then.clone()))
     }
 
     /// Which case an answer is of (MF13).
