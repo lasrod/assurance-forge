@@ -38,7 +38,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Goal | Built | R2, W1, W8; `view.rs` `r2_to_r5_and_r7_a_claim_is_drawn_by_its_declaration`, `commands.rs` | `Claim` [M] | Supported (GSN3-CORE-001) | Milestone 2, done |
 | Strategy | Built: added alone and its Goals under it, a Strategy at an end of a relationship repaired | R8, E1, W2, W3, W39; `commands.rs` `w2_…`, `w3_…`, `fold.rs` | `ArgumentReasoning`, an inference's `reasoning` [M] | Supported (GSN3-CORE-002) | Done |
 | Solution | Built | R9, W4 | `ArtifactReference` with `AssertedEvidence` [M] | Supported (GSN3-CORE-003) | Done |
-| Context | Partly: built as an `ArtifactReference`; a Context written as a Claim cannot be told from a Goal and is drawn as one | R10, W5, R6; `view.rs` `r9_to_r11_…`, `r5_and_r6_…` | `ArtifactReference` with `AssertedContext`; as a Claim, none [N] ("Context, undecidable by design") | Partial (GSN3-CORE-004) | Nothing to build: R6 waits for a file that needs it |
+| Context | Partly: built as an `ArtifactReference`; a Claim reached as context is drawn by its declaration, an `asserted` one as a Goal (R6), an `axiomatic` one as a Justification (R5), so a Context written as a Claim cannot be told from either | R10, W5, R6; `view.rs` `r9_to_r11_…`, `r5_and_r6_…` | `ArtifactReference` with `AssertedContext`; as a Claim, none [N] ("Context, undecidable by design") | Partial (GSN3-CORE-004) | Nothing to build: R6 waits for a file that needs it |
 | Assumption | Built | R4, W6 | `Claim`, `assumed` [M] | Supported (GSN3-CORE-005) | Done |
 | Justification | Built | R5, W7 | `Claim`, `axiomatic` [M] | Supported with a tag of its own (GSN3-CORE-006) | Done |
 | SupportedBy | Built: added with each node, removed alone, repaired | E1 to E3, W1 to W4, W37; `remove_line.rs` | `AssertedInference`, `AssertedEvidence`, ends swapped [M] | Supported (GSN3-CORE-007) | Done |
@@ -96,7 +96,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | ACP on a Solution or a Context (§1:5.2.2, Table 1:5-2) | Blocked: the menu says it comes with SACM 2.4 (AF-EDIT-030) | W33 | None: gap row 7 (SACM24-83) | Supported with tags of its own (AF-ACP-005) | Waits for SACM 2.4 |
 | ACP identifier (§1:5.2.3) | Built: the confidence Claim's identifier, `ACP1` | W34, A4 | The Claim's identifier (T1) | Supported (AF-ACP-003) | Done |
 | `ACP1[Module]` when the argument is elsewhere | Built | E11's label; `af-layout` | The Claim's package | Not drawn (AF-ACP-009) | Done |
-| Confidence argument as text, a local goal or a goal in another module (§1:5.2.3) | Built | R17, W34, W36 | A description `Claim`; a `Claim`; a `Claim` in another `ArgumentPackage` | Supported (AF-ACP-008) | Done |
+| Confidence argument as text, or a goal in another module (§1:5.2.3) | Built | R17, W34, W36 | A description `Claim`; a `Claim` in another `ArgumentPackage` | Supported (AF-ACP-008) | Done |
+| Confidence argument as a goal in the local argument (§1:5.2.3) | Read: E11 draws an ACP naming any Claim; the editor makes neither kind (`AcpKind` is a description or a new package) and links only a goal of another package (W36, AF-EDIT-035; `acps.rs` `w36_only_a_goal_offered_is_linked`) | E11, W36 | A `Claim` in the line's `ArgumentPackage` | Supported (AF-ACP-008) | No plan yet |
 | Risk and confidence arguments told apart | Not built: a confidence argument is the package an ACP names | — | None recorded | A tag of its own (AF-ACP-010) | No plan yet |
 
 ## Dialectic Extension (§1:6)
@@ -148,6 +149,7 @@ which the modular plan keeps as they are (MX12).
 | Identifiers unique per module | Stricter | Modular plan, open question |
 | Modules in separate files | Not built | No plan yet (modular plan MX10) |
 | Contract modules, architecture view | Kept; not built | No plan yet (modular plan MX1) |
+| A goal of the local argument made or linked as an ACP's confidence argument | Read | No plan yet |
 | Risk and confidence arguments told apart (AF-ACP-010) | Not built | No plan yet |
 | Defeated decorator on claims and relationships | Kept | No plan yet |
 | Off-diagram decorator, SVG export | Not built | No plan yet |
