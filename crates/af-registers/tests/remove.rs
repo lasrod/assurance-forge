@@ -211,3 +211,70 @@ fn af_evid_007_a_resource_whose_location_value_something_names_is_not_offered() 
     );
     assert!(document == before, "the document changed");
 }
+
+#[test]
+fn af_evid_007_xmi_metadata_naming_what_it_holds_refuses_the_removal() {
+    // XMI metadata names the location of a Resource nothing refers to. The
+    // check the problems list asks reads only the reference index, so it
+    // offers the removal; the removal itself is refused, with the same code.
+    let text = CASE.replace(
+        r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="A1"><name content="Report"/>"#,
+        r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="A1"><name content="Report"/><xmi:Extension extender="x" xmi:idref="l_lone"/>"#,
+    );
+    let mut document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let before = document.clone();
+    assert_eq!(uncited(&document), ["R_lone"]);
+    assert_eq!(resource_removal(&document, "R_lone"), None);
+    assert_eq!(
+        refused(remove_resource(&mut document, "R_lone")),
+        Refusal::ResourceCited
+    );
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn w52_the_check_agrees_with_the_delete_for_every_resource_in_testdata() {
+    // The check reads only the reference index, so it is cheap enough to
+    // ask of every Resource whenever the problems are rebuilt; it must
+    // still say what the delete does, for each Resource of every case here.
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm");
+    let mut checked = 0;
+    let mut cited = 0;
+    let entries = std::fs::read_dir(&folder).unwrap_or_else(|error| panic!("{error}"));
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.to_string_lossy().ends_with(".sacm.xmi") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{error}"));
+        let Ok(output) = xmi::read(&bytes, &ReadOptions::default()) else {
+            continue;
+        };
+        let document = output.into_document();
+        let resources: Vec<String> = document
+            .elements()
+            .filter(|element| element.kind() == sacm::model::ElementKind::Resource)
+            .map(|element| element.id().as_str().to_owned())
+            .collect();
+        for resource in resources {
+            let said = resource_removal(&document, &resource);
+            let mut removed = document.clone();
+            let done = match remove_resource(&mut removed, &resource) {
+                Ok(_) => None,
+                Err(LocationError::Refused(refusal)) => Some(refusal),
+                Err(other) => panic!("{}: {resource}: {other:?}", path.display()),
+            };
+            assert_eq!(said, done, "{}: {resource}", path.display());
+            checked += 1;
+            cited += usize::from(said.is_some());
+        }
+    }
+    // Both outcomes are met, so the agreement says something.
+    assert!(
+        checked > 10 && cited > 0 && cited < checked,
+        "{checked} {cited}"
+    );
+}

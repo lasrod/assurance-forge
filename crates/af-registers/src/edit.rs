@@ -348,22 +348,62 @@ fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, Batch
 
 /// Why the `Resource` `resource` cannot be removed (W52), or `None` when it
 /// can: AF-EVID-006 when it is no `Resource`; AF-EVID-007 when anything
-/// outside it refers to it or to what it holds, by any reference libSACM
-/// indexes (`Document::referrers`, as W43 asks of a term), to its name's or
-/// its location's ids, or by XMI metadata. The delete is previewed, so what
-/// is offered is what a removal does.
+/// outside it refers to it or to what it holds, by its id or by the id of a
+/// name, content, key or location or of one of their values.
+///
+/// It reads only libSACM's index of references (`Document::referrers`, as
+/// W43 asks of a term), for the `Resource` and what it holds, so it costs
+/// what the `Resource` holds, not what the file does: the problems list asks
+/// it of every `Resource` nothing cites, each time it is rebuilt. XMI
+/// metadata naming one of those ids is not read here; the removal itself
+/// refuses it, with the same code ([`remove_resource`]).
 pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> {
-    let is_resource = document
+    let Some(element) = document
         .get(resource)
-        .is_some_and(|element| element.kind() == SacmKind::Resource);
-    if !is_resource {
+        .filter(|element| element.kind() == SacmKind::Resource)
+    else {
         return Some(Refusal::NotResource);
-    }
-    match edit::preview(document, &deletion(resource).into()) {
-        Err(error) if cites(&error) => Some(Refusal::ResourceCited),
-        // Any other refusal is libSACM's, said when the removal is made.
-        _ => None,
-    }
+    };
+    let inside = |holder: SacmElement<'_>| {
+        holder.id().as_str() == resource
+            || holder
+                .ancestors()
+                .any(|above| above.id().as_str() == resource)
+    };
+    let cited = std::iter::once(element)
+        .chain(element.descendants().map(|(below, _)| below))
+        .flat_map(held_ids)
+        .any(|id| {
+            document
+                .referrers(id.as_str())
+                .iter()
+                .any(|referrer| !inside(referrer.holder()))
+        });
+    cited.then_some(Refusal::ResourceCited)
+}
+
+/// The ids an element holds that a reference can name: its own, and its
+/// name's, content's, key's and location's, with their values'.
+fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
+    [
+        Some(element.id()),
+        element.name_id(),
+        element.content_id(),
+        element.key_id(),
+        element.location_id(),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(
+        [
+            element.content_value_ids(),
+            element.key_value_ids(),
+            element.location_value_ids(),
+        ]
+        .into_iter()
+        .flatten()
+        .flatten(),
+    )
 }
 
 /// W52: removes the `Resource` `resource`, which nothing cites, with what
@@ -373,7 +413,8 @@ pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> 
 ///
 /// # Errors
 ///
-/// As [`resource_removal`] says.
+/// As [`resource_removal`] says; and AF-EVID-007 too when libSACM refuses
+/// the delete because XMI metadata outside it names an id it holds.
 pub fn remove_resource(
     document: &mut Document,
     resource: &str,
