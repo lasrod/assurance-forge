@@ -1752,18 +1752,35 @@ impl Core {
             .collect();
         bases.sort();
         bases.dedup();
-        let base_views: Vec<View> = bases
+        let base_views: std::collections::HashMap<String, View> = bases
             .iter()
             .filter_map(|after| {
                 let left = open.review.leaves(after, against, &self.language).ok()?;
                 left.last()
-                    .map(|(_, document)| view::view(document, &self.language))
+                    .map(|(_, document)| (after.clone(), view::view(document, &self.language)))
             })
             .collect();
-        let views: Vec<&View> = std::iter::once(&open.view)
-            .chain(case_view.as_ref())
-            .chain(base_views.iter())
-            .collect();
+        // The case as it is, and the proposal shown, if one is.
+        let (shown, case_now) = match (&open.proposed, case_view.as_ref()) {
+            (Some(proposed), Some(case_now)) => (Some((&proposed.id, &open.view)), case_now),
+            _ => (None, &open.view),
+        };
+        // A proposal is named from its own preview, what the ones it is
+        // built on leave, then the case: never from another's.
+        let views_of = |proposal: &af_review::Proposal| -> Vec<&View> {
+            shown
+                .filter(|(id, _)| **id == proposal.id)
+                .map(|(_, view)| view)
+                .into_iter()
+                .chain(
+                    proposal
+                        .after
+                        .as_ref()
+                        .and_then(|after| base_views.get(after)),
+                )
+                .chain(std::iter::once(case_now))
+                .collect()
+        };
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
@@ -1775,7 +1792,7 @@ impl Core {
                     let mut made = convert::proposal(
                         proposal,
                         open.review.proposal_state(proposal, against),
-                        &views,
+                        &views_of(proposal),
                     );
                     made.held = open.review.stale_reason(proposal, against).map(|held| {
                         contract::ProposalHeld {

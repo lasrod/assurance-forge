@@ -632,3 +632,64 @@ fn au4_a_report_or_a_copy_built_on_itself_or_a_later_one_is_not_read() {
         af_api::FoundRecovery::Unreadable { .. }
     ));
 }
+
+#[test]
+fn au4_one_stale_on_its_own_keeps_why_when_the_one_it_is_built_on_is_accepted() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    // P2, built on P1, also rewords G1, which the user then rewords: P1
+    // is current, P2 meets the change.
+    let (p2, _) = propose(
+        &mut core,
+        &serde_json::json!([
+            { "command": "add", "parent": goal, "kind": "Solution", "package": null },
+            { "command": "setText", "element": "G1", "field": "Statement",
+              "text": "Reworded by the agent.", "language": "en" }
+        ]),
+        Some(&p1),
+    )
+    .unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(
+        core.set_text("G1", TextField::Statement, "Reworded by the user."),
+        EditResult::Applied { .. }
+    ));
+    assert!(!matches!(
+        core.accept_proposal(&p1, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    // Still stale, with its own reason: not made current over the user's
+    // wording.
+    assert_eq!(held(&core, &p2).0, "AF-REVIEW-030");
+    assert_eq!(
+        statement(&core, "G1").as_deref(),
+        Some("Reworded by the user.")
+    );
+    // Made again by the user, it runs on the case P1 left, built on none.
+    assert!(matches!(
+        core.remake_proposal(&p2, AT),
+        ReviewResult::Done { .. }
+    ));
+    let made = of(&core, &p2);
+    assert_eq!((made.state, made.after), (ProposalState::Current, None));
+}
+
+#[test]
+fn au4_made_again_those_built_on_it_are_made_again_with_it() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let (pair, _) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+    let after: Vec<&str> = pair.split(' ').collect();
+    assert!(matches!(core.open_proposal(&p1), EditResult::Shown { .. }));
+    assert!(matches!(
+        core.set_text(&goal, TextField::Statement, "Reworded in P1."),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert_eq!(held(&core, after[1]).0, "AF-REVIEW-034");
+    // P2 made again: P3, built on it, with it.
+    assert!(matches!(
+        core.remake_proposal(after[0], AT),
+        ReviewResult::Done { .. }
+    ));
+    assert_eq!(of(&core, after[1]).state, ProposalState::Current);
+}
