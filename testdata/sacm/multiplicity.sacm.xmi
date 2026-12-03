@@ -54,10 +54,14 @@
       <name content="HazardLogEntry" />
       <taggedValue xmi:id="tv_Context"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
     </argumentElement>
-    <!-- AF-VIEW-016: a value that is neither many nor optional. -->
+    <!-- AF-VIEW-016: a value that is neither many nor optional; and AF-VIEW-018: its label, with no ball to go beside. -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="Unknown" isAbstract="true">
       <name content="Unknown" />
+      <implementationConstraint xmi:id="ic_Unknown">
+        <content><value lang="en" content="several per hazard" /></content>
+      </implementationConstraint>
       <taggedValue xmi:id="tv_Unknown"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="several" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Unknown_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Unknown" /></content></taggedValue>
     </argumentElement>
     <!-- AF-VIEW-016: two values that disagree. -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="Disagree" isAbstract="true">
@@ -119,13 +123,29 @@
       </implementationConstraint>
       <taggedValue xmi:id="tv_NoBall_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_NoBall" /></content></taggedValue>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="Many Unlabelled Optional Twice Concrete Unknown Disagree Shared TwoLabels OptionalLabelled Elsewhere NoBall" target="G1">
+    <!-- AF-VIEW-018: a label that names a constraint with no text; the ball is drawn without it. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Blank" isAbstract="true">
+      <name content="Blank" />
+      <implementationConstraint xmi:id="ic_Blank">
+        <content><value lang="en" content="  " /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Blank"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Blank_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Blank" /></content></taggedValue>
+    </argumentElement>
+    <!-- No multiplicity code: the confidence Claim an assurance claim point on X1 shows (R17), which is not drawn as a node and has its own code. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Confidence">
+      <name content="HazardLogTrusted" />
+      <description xmi:id="d_Confidence"><content><value lang="en" content="The hazard log is complete." /></content></description>
+      <taggedValue xmi:id="tv_Confidence_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Confidence"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="Many Unlabelled Optional Twice Concrete Unknown Disagree Shared TwoLabels OptionalLabelled Elsewhere NoBall Blank" target="G1">
       <name content="I1" />
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="Shared" target="G9">
       <name content="I9" />
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="Context" target="G1">
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="Context" target="G1" metaClaim="Confidence">
       <name content="X1" />
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="Q1" source="Cited" target="G9" isCitation="true">

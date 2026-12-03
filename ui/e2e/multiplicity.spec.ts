@@ -27,7 +27,10 @@ async function balls(page: Page) {
     .sort((a, b) => `${a[0]} ${a[1]}`.localeCompare(`${b[0]} ${b[1]}`));
 }
 
-/** The colour the canvas painted at a diagram point, as r + g + b. */
+/**
+ * The colour the canvas painted at a diagram point, as r + g + b; null when
+ * the point is not on the canvas, where nothing is read.
+ */
 async function painted(page: Page, point: { x: number; y: number }) {
   return canvas(page).evaluate((element: HTMLCanvasElement, at) => {
     const state = window.__assuranceForge!;
@@ -35,6 +38,7 @@ async function painted(page: Page, point: { x: number; y: number }) {
     const ratio = element.width / element.getBoundingClientRect().width;
     const x = Math.round((at.x * view.scale + view.offsetX) * ratio);
     const y = Math.round((at.y * view.scale + view.offsetY) * ratio);
+    if (x < 0 || y < 0 || x >= element.width || y >= element.height) return null;
     const pixel = element.getContext('2d')!.getImageData(x, y, 1, 1).data;
     return pixel[0] + pixel[1] + pixel[2];
   }, point);
@@ -62,15 +66,17 @@ test('the 99-command pattern draws a solid ball with its label, and a hollow bal
   expect(widths).toHaveLength(2);
   for (const error of widths) expect(error).toBeLessThanOrEqual(1.5);
 
-  // Fit the diagram so every ball is in view, then read the canvas: the
+  // The diagram opens fitted, every ball in view: read the canvas. The
   // solid ball is painted in the line's colour at its centre, the hollow
   // one in the ground's.
   const { diagram } = await hook(page);
   const ground = await painted(page, { x: diagram!.diagram.bounds.x + 2, y: diagram!.diagram.bounds.y + 2 });
   const solid = diagram!.diagram.edges.find((edge) => edge.from === 'S1' && edge.to === 'G2')!.multiplicity!;
   const hollow = diagram!.diagram.edges.find((edge) => edge.from === 'G2' && edge.to === 'G4')!.multiplicity!;
-  expect(await painted(page, solid.centre)).toBeLessThan(ground - 300);
-  expect(await painted(page, hollow.centre)).toBeGreaterThan(ground - 60);
+  const [atGround, atSolid, atHollow] = [ground, await painted(page, solid.centre), await painted(page, hollow.centre)];
+  expect([atGround, atSolid, atHollow]).not.toContain(null);
+  expect(atSolid!).toBeLessThan(atGround! - 300);
+  expect(atHollow!).toBeGreaterThan(atGround! - 60);
 });
 
 for (const theme of ['light', 'dark']) {

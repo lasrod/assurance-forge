@@ -233,6 +233,19 @@ pub struct TextLine {
     pub weight: Weight,
 }
 
+impl TextLine {
+    /// The line's box: from a little above the cap height to below the
+    /// baseline, as the geometry check measures it.
+    pub(crate) fn rough_box(&self) -> Rect {
+        Rect {
+            x: self.x,
+            y: self.baseline - self.size,
+            width: self.width,
+            height: self.size * 1.25,
+        }
+    }
+}
+
 /// A stretch of a node's statement that uses a term, on one of its lines
 /// (L5): where its underline is drawn, and where the pointer finds it. A use
 /// that wraps is one mark on each line, with the same `occurrence`.

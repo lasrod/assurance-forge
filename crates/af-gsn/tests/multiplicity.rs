@@ -142,6 +142,7 @@ fn r18_another_tools_file_draws_only_what_is_recorded() {
         ("G1", "TwoLabels", many(None).unwrap()),
         ("G1", "OptionalLabelled", optional().unwrap()),
         ("G1", "Elsewhere", many(None).unwrap()),
+        ("G1", "Blank", many(None).unwrap()),
     ];
     expected.sort_by_key(|(from, to, _)| (*from, *to));
     assert_eq!(found, expected);
@@ -159,6 +160,8 @@ fn r18_another_tools_file_draws_only_what_is_recorded() {
         codes,
         [
             ("Unknown", Code::MultiplicityNotDrawn),
+            // No ball, so its label is not drawn either.
+            ("Unknown", Code::MultiplicityLabelNotDrawn),
             ("Disagree", Code::MultiplicityNotDrawn),
             ("Alone", Code::MultiplicityNotDrawn),
             ("Cited", Code::MultiplicityNotDrawn),
@@ -167,8 +170,20 @@ fn r18_another_tools_file_draws_only_what_is_recorded() {
             ("OptionalLabelled", Code::MultiplicityLabelNotDrawn),
             ("Elsewhere", Code::MultiplicityLabelNotDrawn),
             ("NoBall", Code::MultiplicityLabelNotDrawn),
+            // A constraint with no text is no label.
+            ("Blank", Code::MultiplicityLabelNotDrawn),
+            // Not "Confidence": an assurance claim point's description
+            // (R17) has its own code, and no line to decorate.
             ("I8", Code::MultiplicityNotDrawn),
         ]
+    );
+    assert!(
+        drawn
+            .unplaced
+            .iter()
+            .any(|unplaced| unplaced.id == "Confidence" && unplaced.code == Code::AcpDescription),
+        "setup: Confidence is an assurance claim point's description: {:?}",
+        drawn.unplaced
     );
     // The codes name no end.
     assert!(

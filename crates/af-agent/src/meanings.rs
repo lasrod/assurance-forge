@@ -476,7 +476,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-018",
-        "The element's multiplicity label is not drawn: there is no solid ball on the line into it, or the label tag names no one implementation constraint of the element.",
+        "The element's multiplicity label is not drawn: there is no solid ball on the line into it, or the label tag names no one implementation constraint of the element with text to show.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

@@ -154,7 +154,7 @@ pub(crate) fn layout(view: &View, shaper: &Shaper<'_>, style: Style, cache: &mut
         .collect();
 
     place_acps(view, &nodes, &mut diagram_edges, shaper, style);
-    place_balls(view, &links, &mut diagram_edges, shaper, style);
+    place_balls(view, &links, &nodes, &mut diagram_edges, shaper, style);
 
     // Everything drawn: the nodes, and the edges, which a loop takes outside
     // its node.
@@ -1017,9 +1017,9 @@ struct Placed {
     band_top: Vec<f32>,
 }
 
-/// `room[n]` is how far a node in a lane must stand from the node it is
-/// beside, for the label of a ball on the line into it (E13); 0 for most.
-fn place(tree: &Tree, sized: &[Sized], room: &[f32]) -> Placed {
+/// `room` is what the labels of the balls on the lines into the nodes need
+/// (E13); nothing for most.
+fn place(tree: &Tree, sized: &[Sized], room: &BallRoom) -> Placed {
     let count = sized.len();
     // What a node itself reaches, decorators included.
     let own = |n: usize| {
@@ -1065,7 +1065,7 @@ fn place(tree: &Tree, sized: &[Sized], room: &[f32]) -> Placed {
             } else {
                 SIDE_GAP
             };
-            let gap = lane.iter().fold(gap, |gap, &item| gap.max(room[item]));
+            let gap = lane.iter().fold(gap, |gap, &item| gap.max(room.lane[item]));
             let edge = match side {
                 Side::Left => me.left,
                 Side::Right => me.right,
@@ -1129,22 +1129,27 @@ fn place(tree: &Tree, sized: &[Sized], room: &[f32]) -> Placed {
             }
         }
 
-        // Below them, the row of children, centred under the node.
+        // Below them, the row of children, centred under the node. A ball's
+        // label beside the line into a child lies on one side or the other
+        // of it, by where the line comes from: the row keeps room for it on
+        // both, so it reaches no neighbour.
         let row = &tree.below[node];
         if let (Some(&first), Some(&last)) = (row.first(), row.last()) {
+            let left = |child: usize| reach[child].left.max(room.row[child]);
+            let right = |child: usize| reach[child].right.max(room.row[child]);
             let mut xs = Vec::with_capacity(row.len());
             let mut x = 0.0;
             for (k, &child) in row.iter().enumerate() {
                 if k > 0 {
-                    x += reach[row[k - 1]].right + H_GAP + reach[child].left;
+                    x += right(row[k - 1]) + H_GAP + left(child);
                 }
                 xs.push(x);
             }
             let mut shift = -x / 2.0;
             // Under a node that is beside another, the row stays off the
             // space between the two.
-            let row_left = shift - reach[first].left;
-            let row_right = x + shift + reach[last].right;
+            let row_left = shift - left(first);
+            let row_right = x + shift + right(last);
             match tree.parent[node].map(|(_, _, slot)| slot) {
                 Some(Slot::Lane(Side::Right) | Slot::Neck(Side::Right)) if row_left < -me.left => {
                     shift += -me.left - row_left;
@@ -1160,8 +1165,8 @@ fn place(tree: &Tree, sized: &[Sized], room: &[f32]) -> Placed {
             for (&child, x) in row.iter().zip(&xs) {
                 offset[child] = Point { x: x + shift, y };
             }
-            all.left = all.left.max(reach[first].left - shift);
-            all.right = all.right.max(x + shift + reach[last].right);
+            all.left = all.left.max(left(first) - shift);
+            all.right = all.right.max(x + shift + right(last));
             all.down = all.down.max(y + row_down);
         }
         reach[node] = all;
@@ -1396,7 +1401,13 @@ fn vertical_path(top: &DiagramNode, bottom: &DiagramNode, band_top: f32, run: f3
 /// The line from `host` out to `item` in its lane: level when the two are,
 /// and otherwise leaving the host's side as near the item's height as the
 /// side reaches.
-fn lane_path(host: &DiagramNode, item: &DiagramNode, side: Side, tip_at_host: bool) -> Vec<Point> {
+fn lane_path(
+    host: &DiagramNode,
+    item: &DiagramNode,
+    side: Side,
+    tip_at_host: bool,
+    run: f32,
+) -> Vec<Point> {
     let rect = host.shape.rect;
     let pad = LANE_PAD.min(rect.height / 2.0);
     let y = item
@@ -1415,13 +1426,13 @@ fn lane_path(host: &DiagramNode, item: &DiagramNode, side: Side, tip_at_host: bo
     // The arrowhead's end runs level.
     let (a, b) = if tip_at_host {
         let a = Point {
-            x: on_host.x + side.sign() * ARROW_RUN,
+            x: on_host.x + side.sign() * run,
             y: on_host.y,
         };
         (a, on_item)
     } else {
         let b = Point {
-            x: on_item.x - side.sign() * ARROW_RUN,
+            x: on_item.x - side.sign() * run,
             y: on_item.y,
         };
         (on_host, b)
@@ -1760,7 +1771,7 @@ fn paths(
                         // A ball sits on the straight run into the lower
                         // node (E13).
                         let run = if !tip_at_top && view.edges[link.edge].multiplicity.is_some() {
-                            ARROW_RUN + BALL_GAP + 2.0 * BALL_RADIUS + BALL_GAP
+                            BALL_RUN
                         } else {
                             ARROW_RUN
                         };
@@ -1781,7 +1792,13 @@ fn paths(
                         _,
                         _,
                     ) => {
-                        let mut path = lane_path(&nodes[host], &nodes[item], side, tip_at_host);
+                        let run = if view.edges[link.edge].multiplicity.is_some() {
+                            BALL_RUN
+                        } else {
+                            ARROW_RUN
+                        };
+                        let mut path =
+                            lane_path(&nodes[host], &nodes[item], side, tip_at_host, run);
                         if tip_at_host {
                             path.reverse();
                         }
@@ -2077,6 +2094,10 @@ fn place_acps(
 const BALL_RADIUS: f32 = 4.0;
 /// Between a ball and the base of the arrowhead after it.
 const BALL_GAP: f32 = 3.0;
+/// The straight run at the end of a line that carries a ball: the
+/// arrowhead's, then the ball with a gap on each side, so the ball is never
+/// on a bend.
+const BALL_RUN: f32 = ARROW_RUN + BALL_GAP + 2.0 * BALL_RADIUS + BALL_GAP;
 /// Between a ball and its label.
 const BALL_LABEL_GAP: f32 = 4.0;
 /// Between a ball's label and the node a line across leaves.
@@ -2090,26 +2111,48 @@ fn ball_label(view: &View, edge: usize) -> Option<String> {
         .then(|| text.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-/// For each node, the room a node in a lane needs beside the node it is
-/// beside for the label of the ball on the line into it: the arrowhead, the
-/// ball, the label and a margin (E13). A line into a lane runs across, and
-/// its label lies along it, between the two.
+/// What the label of the ball on the line into each node needs (E13).
+struct BallRoom {
+    /// How far a node in a lane stands from the node it is beside: room
+    /// for the ball beside an assurance claim point at the line's middle,
+    /// and for a label the arrowhead, the ball, the label and a margin. A
+    /// line into a lane runs across, and its label lies along it, between
+    /// the two.
+    lane: Vec<f32>,
+    /// How far a node in a row reaches to each side of its centre, where
+    /// the line into it ends: the ball and the label beside it.
+    row: Vec<f32>,
+}
+
 fn ball_room(
     view: &View,
     links: &[Link],
     count: usize,
     shaper: &Shaper<'_>,
     style: Style,
-) -> Vec<f32> {
+) -> BallRoom {
     let (size, _, font) = role_style(TextRole::Multiplicity, style);
-    let mut room = vec![0.0f32; count];
+    let mut room = BallRoom {
+        lane: vec![0.0; count],
+        row: vec![0.0; count],
+    };
     for link in links {
-        let (Target::Node(to), Some(text)) = (link.to, ball_label(view, link.edge)) else {
+        let Target::Node(to) = link.to else {
+            continue;
+        };
+        if view.edges[link.edge].multiplicity.is_none() {
+            continue;
+        }
+        // Any ball: the lane's usual gap and the ball's own run, so an
+        // assurance claim point at the line's midpoint stays clear of it.
+        room.lane[to] = room.lane[to].max(SIDE_GAP + BALL_GAP + 2.0 * BALL_RADIUS);
+        let Some(text) = ball_label(view, link.edge) else {
             continue;
         };
         let width = shaper.width(&text, size, font);
-        room[to] =
-            room[to].max(ARROW_LENGTH + BALL_GAP + 2.0 * BALL_RADIUS + width + BALL_LABEL_MARGIN);
+        room.lane[to] = room.lane[to]
+            .max(ARROW_LENGTH + BALL_GAP + 2.0 * BALL_RADIUS + width + BALL_LABEL_MARGIN);
+        room.row[to] = room.row[to].max(BALL_RADIUS + BALL_LABEL_GAP + width);
     }
     room
 }
@@ -2121,6 +2164,7 @@ fn ball_room(
 fn place_balls(
     view: &View,
     links: &[Link],
+    nodes: &[DiagramNode],
     edges: &mut [DiagramEdge],
     shaper: &Shaper<'_>,
     style: Style,
@@ -2145,40 +2189,68 @@ fn place_balls(
         let label = ball_label(view, link.edge).map(|text| {
             let width = shaper.width(&text, size, font);
             let height = (ascent + descent) * size;
-            let (x, top) = if dy.abs() >= dx.abs() {
+            // Where the label goes, and where it would go on the other side.
+            let [preferred, other] = if dy.abs() >= dx.abs() {
                 // Down or up: to the side the line does not come from.
-                let x = if start.x > centre.x + BALL_RADIUS {
-                    centre.x - BALL_RADIUS - BALL_LABEL_GAP - width
-                } else {
-                    centre.x + BALL_RADIUS + BALL_LABEL_GAP
+                let top = centre.y - height / 2.0;
+                let left = Rect {
+                    x: centre.x - BALL_RADIUS - BALL_LABEL_GAP - width,
+                    y: top,
+                    width,
+                    height,
                 };
-                (x, centre.y - height / 2.0)
+                let right = Rect {
+                    x: centre.x + BALL_RADIUS + BALL_LABEL_GAP,
+                    ..left
+                };
+                if start.x > centre.x + BALL_RADIUS {
+                    [left, right]
+                } else {
+                    [right, left]
+                }
             } else {
                 // Across: above, or below a line that comes from above,
                 // reaching back from the ball.
-                let top = if start.y < centre.y - BALL_RADIUS {
-                    centre.y + BALL_RADIUS + BALL_LABEL_GAP
-                } else {
-                    centre.y - BALL_RADIUS - BALL_LABEL_GAP - height
-                };
                 let x = if dx > 0.0 {
                     centre.x + BALL_RADIUS - width
                 } else {
                     centre.x - BALL_RADIUS
                 };
-                (x, top)
+                let below = Rect {
+                    x,
+                    y: centre.y + BALL_RADIUS + BALL_LABEL_GAP,
+                    width,
+                    height,
+                };
+                let above = Rect {
+                    y: centre.y - BALL_RADIUS - BALL_LABEL_GAP - height,
+                    ..below
+                };
+                if start.y < centre.y - BALL_RADIUS {
+                    [below, above]
+                } else {
+                    [above, below]
+                }
             };
-            edge.bounds = edge.bounds.union(&Rect {
-                x,
-                y: top,
-                width,
-                height,
-            });
+            // The other side when the first would cover a node or an
+            // assurance claim point on the line (placed before the balls).
+            let clear = |rect: &Rect| {
+                !nodes.iter().any(|node| rect.overlaps(&node.bounds))
+                    && !edge.acps.iter().any(|acp| {
+                        rect.overlaps(&acp.square) || rect.overlaps(&acp.label.rough_box())
+                    })
+            };
+            let rect = if clear(&preferred) || !clear(&other) {
+                preferred
+            } else {
+                other
+            };
+            edge.bounds = edge.bounds.union(&rect);
             TextLine {
                 text,
                 role: TextRole::Multiplicity,
-                x,
-                baseline: top + ascent * size,
+                x: rect.x,
+                baseline: rect.y + ascent * size,
                 width,
                 size,
                 weight: font.weight(),

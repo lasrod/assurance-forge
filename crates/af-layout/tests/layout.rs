@@ -3,12 +3,13 @@
 //! on their nodes' outlines, children below their parent and context beside
 //! it.
 
-use af_gsn::view::{EdgeKind, MultiplicityKind, NodeKind, View, view};
+use af_gsn::view::{EdgeKind, Multiplicity, MultiplicityKind, NodeKind, View, view};
 use af_layout::{
     Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, Engine, Font, Fonts, LineStyle,
     Placement, Point, Style, TextRole, Weight, check,
 };
 use sacm::xmi::{self, Mode, ReadOptions};
+use std::collections::HashMap;
 
 const SAMPLES: [&str; 14] = [
     "challenges.sacm.xmi",
@@ -2036,6 +2037,117 @@ fn e13_no_ball_or_label_is_drawn_over_a_node_its_marks_or_its_own_line() {
             assert!(seen >= 4, "{name}: {seen} balls");
         }
     }
+}
+
+/// Every sample with a labelled ball on each line of support and context
+/// into a node that no other such line reaches, as the view draws one: the
+/// label of a line into a row clear of the node beside it, one into a lane
+/// clear of an assurance claim point on the line, and every ball on its
+/// line's straight end (E13).
+#[test]
+fn e13_a_label_on_every_line_of_every_sample_covers_no_node_or_claim_point() {
+    let mut labelled = 0;
+    for name in SAMPLES.into_iter().chain(["acps.sacm.xmi"]) {
+        let mut view = sample_view(name, "en");
+        // As the view draws a ball: only on the one line that reaches an
+        // element (R18).
+        let line = |edge: &af_gsn::view::Edge| {
+            !edge.to_relationship
+                && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+        };
+        let mut reached: HashMap<String, usize> = HashMap::new();
+        for edge in view.edges.iter().filter(|edge| line(edge)) {
+            *reached.entry(edge.to.clone()).or_default() += 1;
+        }
+        for edge in &mut view.edges {
+            if line(edge) && reached[&edge.to] == 1 {
+                edge.multiplicity = Some(Multiplicity {
+                    kind: MultiplicityKind::Many,
+                    label: Some("one per hazard of the system (99)".to_owned()),
+                });
+            }
+        }
+        let diagram = engine().layout(&view);
+        let report = check(&diagram);
+        assert!(
+            report.ball_overlaps.is_empty(),
+            "{name}: {:?}",
+            report.ball_overlaps
+        );
+        assert!(
+            report.node_overlaps.is_empty(),
+            "{name}: {:?}",
+            report.node_overlaps
+        );
+        for edge in &diagram.edges {
+            let Some(ball) = &edge.multiplicity else {
+                continue;
+            };
+            labelled += 1;
+            let n = edge.points.len();
+            let (a, base) = (edge.points[n - 2], edge.points[n - 1]);
+            let last = (base.x - a.x).hypot(base.y - a.y);
+            let back = (ball.centre.x - base.x).hypot(ball.centre.y - base.y);
+            assert!(
+                last >= back + ball.radius - 0.01,
+                "{name} {} {}->{}: the ball is on a bend ({last} < {back} + {})",
+                edge.relationship,
+                edge.from,
+                edge.to,
+                ball.radius
+            );
+        }
+    }
+    assert!(labelled > 300, "{labelled}");
+}
+
+/// A line of context with a labelled ball and an assurance claim point: the
+/// label clear of the point's square and label (E13, R17), and the geometry
+/// check says when one is not.
+#[test]
+fn e13_a_label_is_clear_of_an_assurance_claim_point_on_its_line() {
+    let mut view = sample_view("pattern.sacm.xmi", "en");
+    view.acps.push(af_gsn::view::Acp {
+        relationship: "X2".to_owned(),
+        from: "G2".to_owned(),
+        to: "C2".to_owned(),
+        claim: "G1".to_owned(),
+        label: "G1".to_owned(),
+        package: None,
+    });
+    let diagram = engine().layout(&view);
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let edge = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G2" && edge.to == "C2")
+        .unwrap_or_else(|| panic!("setup: no edge"));
+    assert_eq!(edge.acps.len(), 1, "setup: the point is on the line");
+    let ball = edge
+        .multiplicity
+        .as_ref()
+        .unwrap_or_else(|| panic!("no ball"));
+    let label = ball.label.as_ref().unwrap_or_else(|| panic!("no label"));
+    let text = label_box(label);
+    let acp = &edge.acps[0];
+    assert!(!text.overlaps(&acp.square), "{text:?}");
+    assert!(!text.overlaps(&label_box(&acp.label)), "{text:?}");
+
+    // The point's label moved onto the ball's.
+    let mut moved = diagram.clone();
+    let acp = moved
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "G2" && edge.to == "C2")
+        .and_then(|edge| edge.acps.first_mut())
+        .unwrap_or_else(|| panic!("setup: no point"));
+    acp.label.x = label.x;
+    acp.label.baseline = label.baseline;
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert_eq!(report.ball_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.ball_overlaps[0].node, "G1");
 }
 
 #[test]

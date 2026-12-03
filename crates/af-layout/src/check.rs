@@ -29,12 +29,13 @@ pub struct TextEscape {
 }
 
 /// A ball of multiplicity or optionality, or its label, drawn over a node
-/// (E13).
+/// or over an assurance claim point's square or label (E13).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BallOverlap {
     /// The SACM id of the relationship whose line carries the ball.
     pub relationship: String,
-    /// The SACM id of the node it is drawn over.
+    /// The SACM id of the node it is drawn over, or of the confidence
+    /// `Claim` of the assurance claim point.
     pub node: String,
 }
 
@@ -50,7 +51,8 @@ pub struct Report {
     /// Pairs of edges whose lines cross, each pair once. Not a defect by itself.
     pub edge_crossings: usize,
     pub text_escapes: Vec<TextEscape>,
-    /// Balls and their labels drawn over a node, its marks included.
+    /// Balls and their labels drawn over a node, its marks included, or
+    /// over an assurance claim point.
     pub ball_overlaps: Vec<BallOverlap>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
@@ -62,7 +64,7 @@ pub struct Report {
 
 impl Report {
     /// No overlap, no line through a node, no text outside its shape, no
-    /// ball or label over a node.
+    /// ball or label over a node or an assurance claim point.
     pub fn is_valid(&self) -> bool {
         self.node_overlaps.is_empty()
             && self.edge_node_intersections.is_empty()
@@ -133,19 +135,25 @@ pub fn check(diagram: &Diagram) -> Report {
             height: 2.0 * ball.radius,
         }];
         if let Some(label) = &ball.label {
-            // As `text_inside` measures a line.
-            drawn.push(Rect {
-                x: label.x,
-                y: label.baseline - label.size,
-                width: label.width,
-                height: label.size * 1.25,
-            });
+            drawn.push(label.rough_box());
         }
         for node in &diagram.nodes {
             if drawn.iter().any(|rect| rect.overlaps(&node.bounds)) {
                 report.ball_overlaps.push(BallOverlap {
                     relationship: edge.relationship.clone(),
                     node: node.id.clone(),
+                });
+            }
+        }
+        for acp in diagram.edges.iter().flat_map(|other| &other.acps) {
+            let marks = [acp.square, acp.label.rough_box()];
+            if drawn
+                .iter()
+                .any(|rect| marks.iter().any(|mark| rect.overlaps(mark)))
+            {
+                report.ball_overlaps.push(BallOverlap {
+                    relationship: edge.relationship.clone(),
+                    node: acp.claim.clone(),
                 });
             }
         }

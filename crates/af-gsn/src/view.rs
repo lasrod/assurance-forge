@@ -470,7 +470,18 @@ pub fn view(document: &Document, language: &str) -> View {
         }
     }
     acps(document, &mut builder);
-    multiplicities(document, &elements, &hidden, language, &mut builder);
+    // What the view places as something else, a placeholder (R16) or an
+    // assurance claim point's description (R17), already has its code: no
+    // line is drawn into it to decorate.
+    let elsewhere: HashSet<&str> = placeholders.union(&descriptions).copied().collect();
+    multiplicities(
+        document,
+        &elements,
+        &hidden,
+        &elsewhere,
+        language,
+        &mut builder,
+    );
 
     builder.finish(&order)
 }
@@ -478,17 +489,18 @@ pub fn view(document: &Document, language: &str) -> View {
 /// R18 and E13: the ball each element tagged with a multiplicity puts on
 /// the one `SupportedBy` or `InContextOf` line that reaches it, with its
 /// label. What cannot be drawn as the file records it is a code, and the
-/// file is kept as it is.
+/// file is kept as it is. `hidden` and `elsewhere` are not drawn as nodes.
 fn multiplicities(
     document: &Document,
     elements: &[SacmElement<'_>],
     hidden: &HashSet<&str>,
+    elsewhere: &HashSet<&str>,
     language: &str,
     builder: &mut Builder,
 ) {
     for element in elements {
         let id = element.id().as_str();
-        if hidden.contains(id) {
+        if hidden.contains(id) || elsewhere.contains(id) {
             continue;
         }
         let values: Vec<Option<&str>> = element
@@ -533,6 +545,10 @@ fn multiplicities(
                 Code::MultiplicityNotDrawn
             };
             builder.finding(code, id, None);
+            // No ball, so no label either.
+            if !labels.is_empty() {
+                builder.finding(Code::MultiplicityLabelNotDrawn, id, None);
+            }
             continue;
         };
         // The one constraint of its own the label tags name, said once or the
@@ -547,15 +563,14 @@ fn multiplicities(
                     .implementation_constraints()
                     .find(|constraint| constraint.id().as_str() == named)
             });
-        let label = match (kind, named) {
+        // A constraint with no text to show is no label either.
+        let text = named
+            .and_then(|constraint| constraint.content())
+            .and_then(|content| af_terms::text::in_language(document, content.values(), language))
+            .filter(|text| !text.trim().is_empty());
+        let label = match (kind, text) {
             _ if labels.is_empty() => None,
-            (MultiplicityKind::Many, Some(constraint)) => constraint
-                .content()
-                .and_then(|content| {
-                    af_terms::text::in_language(document, content.values(), language)
-                })
-                .filter(|text| !text.trim().is_empty())
-                .map(str::to_owned),
+            (MultiplicityKind::Many, Some(text)) => Some(text.to_owned()),
             _ => {
                 builder.finding(Code::MultiplicityLabelNotDrawn, id, None);
                 None

@@ -144,7 +144,7 @@ fn run() -> Result<(), String> {
     let mut table = String::new();
     let _ = writeln!(
         table,
-        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
         if faces.is_some() {
             "DATUM's measured faces"
         } else {
@@ -220,12 +220,13 @@ fn run() -> Result<(), String> {
         );
         let _ = writeln!(
             table,
-            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} |",
+            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} |",
             report.nodes,
             report.edges,
             report.node_overlaps.len(),
             report.edge_node_intersections.len(),
             report.text_escapes.len(),
+            report.ball_overlaps.len(),
             report.edge_crossings,
             report.unplaced_edges,
             report.width,

@@ -2679,16 +2679,18 @@ fn an_elements_details_say_a_multiplicity_not_drawn() {
     let OpenResult::Opened { view_codes, .. } = opened else {
         panic!("refused: {opened:?}");
     };
-    // One for each element R18 does not draw as the file says, and the
-    // cited relationship's own (AF-VIEW-004).
-    assert_eq!(view_codes, 11);
-    for (id, code) in [
-        ("Unknown", "AF-VIEW-016"),
-        ("Alone", "AF-VIEW-016"),
-        ("I8", "AF-VIEW-016"),
-        ("Shared", "AF-VIEW-017"),
-        ("TwoLabels", "AF-VIEW-018"),
-        ("NoBall", "AF-VIEW-018"),
+    // One for each element R18 does not draw as the file says, two for the
+    // one with neither its ball nor its label drawn, and the cited
+    // relationship's own (AF-VIEW-004).
+    assert_eq!(view_codes, 13);
+    for (id, expected) in [
+        ("Unknown", &["AF-VIEW-016", "AF-VIEW-018"][..]),
+        ("Alone", &["AF-VIEW-016"]),
+        ("I8", &["AF-VIEW-016"]),
+        ("Shared", &["AF-VIEW-017"]),
+        ("TwoLabels", &["AF-VIEW-018"]),
+        ("NoBall", &["AF-VIEW-018"]),
+        ("Blank", &["AF-VIEW-018"]),
     ] {
         let codes: Vec<String> = match core.element(id) {
             Some(details) => details.codes.iter().map(|c| c.code.clone()).collect(),
@@ -2700,6 +2702,6 @@ fn an_elements_details_say_a_multiplicity_not_drawn() {
                 .map(|c| c.code.clone())
                 .collect(),
         };
-        assert_eq!(codes, [code], "{id}");
+        assert_eq!(codes, expected, "{id}");
     }
 }

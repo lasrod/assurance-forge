@@ -9,6 +9,7 @@ use af_agent::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 
 use crate::{Core, contract, convert};
 
@@ -38,7 +39,6 @@ struct PacketRef {
     state: String,
 }
 
-/// A value of the contract in its one word, as its JSON says it.
 /// The ball on a line as an agent reads it (R18, E13).
 fn multiplicity(ball: &af_gsn::view::Multiplicity) -> af_agent::Multiplicity {
     af_agent::Multiplicity {
@@ -51,6 +51,7 @@ fn multiplicity(ball: &af_gsn::view::Multiplicity) -> af_agent::Multiplicity {
     }
 }
 
+/// A value of the contract in its one word, as its JSON says it.
 fn word<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(word)) => word,
@@ -791,6 +792,21 @@ impl Core {
                 (at, rows[at].level.saturating_sub(1))
             }
         };
+        // The marks the diagram draws on a node and on the line into it,
+        // looked up once for every row.
+        let view = self.open.as_ref().map(|open| &open.view);
+        let uninstantiated: HashSet<&str> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter(|node| node.uninstantiated)
+            .map(|node| node.id.as_str())
+            .collect();
+        let mut balls: HashMap<&str, &af_gsn::view::Multiplicity> = HashMap::new();
+        for edge in view.into_iter().flat_map(|view| &view.edges) {
+            if let (false, Some(ball)) = (edge.to_relationship, &edge.multiplicity) {
+                balls.entry(edge.to.as_str()).or_insert(ball);
+            }
+        }
         let mut chosen: Vec<TreeRow> = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(start) {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
@@ -808,25 +824,14 @@ impl Core {
                 }
                 _ => (row.statement.clone(), None),
             };
-            // The marks the diagram draws on the node and the line into it.
-            let view = self.open.as_ref().map(|open| &open.view);
-            let uninstantiated = view
-                .and_then(|view| view.nodes.iter().find(|node| node.id == row.id))
-                .is_some_and(|node| node.uninstantiated);
-            let ball = view.and_then(|view| {
-                view.edges
-                    .iter()
-                    .filter(|edge| edge.to == row.id && !edge.to_relationship)
-                    .find_map(|edge| edge.multiplicity.as_ref())
-            });
             chosen.push(TreeRow {
                 node: self.node_ref(&row.id),
                 level: row.level - base,
                 text: said,
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
-                uninstantiated,
-                multiplicity: ball.map(multiplicity),
+                uninstantiated: uninstantiated.contains(row.id.as_str()),
+                multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
             });
         }
         let (rows, next) = page(
