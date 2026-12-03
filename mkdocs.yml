@@ -61,6 +61,7 @@ nav:
     - "Milestones 4 and 5: review, and agents over MCP": roadmap/review-and-agents.md
     - "Milestone 5, step 2: the desktop link": roadmap/milestone-5-desktop-link.md
     - "Milestone 5, step 6: a case built by an agent": roadmap/agent-authoring.md
+    - "Patterns: multiplicity, optionality and choice (plan)": roadmap/pattern-multiplicity.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
     - Moving by dragging spike findings: spikes/drag-move.md
