@@ -476,6 +476,11 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.proposals = proposals;
+    // Each built on one made before it (AU4): never on itself or a later
+    // one, which would be built on in a loop.
+    if !review.after_in_order() {
+        return Err(Refusal::new(MALFORMED, vec!["proposals.after".to_owned()]));
+    }
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
     Ok(review)

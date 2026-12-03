@@ -240,6 +240,8 @@ export function proposalHeldWords(proposal: ReviewProposal, t: T, termName: Term
       return t('proposalHeldEmpty');
     case 'AF-REVIEW-033':
       return first ? t('proposalHeldAfter', { id: first }) : null;
+    case 'AF-REVIEW-034':
+      return first ? t('proposalHeldAfterEdited', { id: first }) : null;
     default:
       return null;
   }

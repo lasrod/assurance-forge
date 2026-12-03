@@ -732,11 +732,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       doc.say({ kind: 'editRefused', code: result.code, about: null });
       return;
     }
-    // Those built on it, when the user chose to reject them too (AU4).
+    // Those built on it, when the user chose to reject them too (AU4):
+    // only those the core rejected are said so.
+    const rejected = [id];
     for (const each of those) {
-      await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
+      const also = await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
+      if (also.result === 'done') rejected.push(each);
     }
-    doc.say({ kind: 'proposalRejected', id: [id, ...those].join(', ') });
+    doc.say({ kind: 'proposalRejected', id: rejected.join(', ') });
   };
   /** The open finding a proposal answers, which accepting it may resolve. */
   const answeredOpen = (id: string): string | null => {

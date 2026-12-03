@@ -1785,7 +1785,19 @@ impl Core {
                     });
                     if proposal.status == af_review::ProposalStatus::Open {
                         if proposal.after.is_none() {
-                            let chain = open.review.chain(&proposal.id);
+                            // Offered only as far as each is current: a
+                            // stale one would refuse the accept.
+                            let chain: Vec<String> = open
+                                .review
+                                .chain(&proposal.id)
+                                .into_iter()
+                                .take_while(|id| {
+                                    open.review.proposal(id).is_some_and(|each| {
+                                        open.review.proposal_state(each, against)
+                                            == af_review::ProposalState::Current
+                                    })
+                                })
+                                .collect();
                             if chain.len() > 1 {
                                 made.chain = chain;
                             }
@@ -2059,13 +2071,17 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
-        if self.open.is_none() {
+        let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
+        };
+        // What the accept would refuse, refused before the proposal open is
+        // closed, so a refusal leaves it shown.
+        if let Err(refusal) = open.review.chain_acceptable(ids, open.case().document()) {
+            return refused(refusal.code);
         }
-        let open_one = self
-            .open
+        let open_one = open
+            .proposed
             .as_ref()
-            .and_then(|open| open.proposed.as_ref())
             .is_some_and(|proposed| ids.contains(&proposed.id));
         if open_one && self.closed(at) {
             self.show(None);

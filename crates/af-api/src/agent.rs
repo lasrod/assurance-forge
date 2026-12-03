@@ -312,9 +312,25 @@ impl Core {
             let case = open.session.document();
             // Built on another (AU4): on the case as that one leaves it. Not
             // on the one the user has open, which may change as they look.
+            // The one named, or one it is built on, open in the application.
+            let open_in_chain = asked.after.as_deref().and_then(|after| {
+                let shown = open.review.open_proposal()?;
+                let mut at = Some(after.to_owned());
+                for _ in 0..=open.review.proposals().len() {
+                    let this = at?;
+                    if this == shown {
+                        return Some(this);
+                    }
+                    at = open.review.proposal(&this).and_then(|p| p.after.clone());
+                }
+                None
+            });
             let base = match asked.after.as_deref() {
-                Some(after) if open.review.open_proposal() == Some(after) => {
-                    return Err(refused(codes::PROPOSAL_IN_APP, vec![after.to_owned()]));
+                Some(_) if open_in_chain.is_some() => {
+                    return Err(refused(
+                        codes::PROPOSAL_IN_APP,
+                        open_in_chain.into_iter().collect(),
+                    ));
                 }
                 Some(after) => open
                     .review

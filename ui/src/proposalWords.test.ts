@@ -190,6 +190,7 @@ describe('why a proposal is stale, and its ids now (AU2, AU3)', () => {
     expect(proposalHeldWords(held('AF-REVIEW-014', '3', 'AF-EDIT-001'), en, noTerms)).toBe('Change 3 can no longer be made on the case.');
     expect(proposalHeldWords(held('AF-REVIEW-017'), ja, noTerms)).toBe('この提案は、現在のケースでは何も変更しません。');
     expect(proposalHeldWords(held('AF-REVIEW-033', 'P1'), en, noTerms)).toBe('It is built on P1, which is rejected, removed or stale.');
+    expect(proposalHeldWords(held('AF-REVIEW-034', 'P1'), en, noTerms)).toBe('It is built on P1, which was edited since: check it against P1 as it is now.');
   });
   it('says nothing without a reason, or for one it does not know', () => {
     expect(proposalHeldWords(proposal('P1', []), en, noTerms)).toBeNull();

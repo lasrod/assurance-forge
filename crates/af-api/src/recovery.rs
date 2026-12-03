@@ -120,7 +120,11 @@ impl Envelope {
             (VERSION_CHAINED, Some(review)) => chained(review),
             _ => false,
         };
-        (envelope.format == FORMAT && known).then_some(envelope)
+        let in_order = envelope
+            .review
+            .as_ref()
+            .is_none_or(af_review::Review::after_in_order);
+        (envelope.format == FORMAT && known && in_order).then_some(envelope)
     }
 }
 

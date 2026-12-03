@@ -204,6 +204,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal.",
     ),
     (
+        "AF-REVIEW-034",
+        "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again.",
+    ),
+    (
         "AF-REVIEW-101",
         "An open finding on the element; the finding's id, its problem and, if an agent filed it, the agent are the arguments.",
     ),
