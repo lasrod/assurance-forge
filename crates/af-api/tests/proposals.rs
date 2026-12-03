@@ -456,3 +456,87 @@ fn closing_with_nothing_open_says_nothing_is_open() {
     let mut core = Core::without_fonts(Style::default(), "en");
     assert_eq!(code(core.close_proposal(AT)), "AF-EDIT-007");
 }
+
+/// The statuses of the review's proposals, with who made and who decided
+/// each, as `id status maker decider`.
+fn decided(core: &Core) -> Vec<String> {
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    review
+        .proposals
+        .iter()
+        .map(|proposal| {
+            let (status, decider) = match &proposal.status {
+                ProposalStatus::Open => ("open", None),
+                ProposalStatus::Accepted { by, .. } => ("accepted", by.as_deref()),
+                ProposalStatus::Rejected { by, .. } => ("rejected", by.as_deref()),
+            };
+            format!(
+                "{} {status} {} {}",
+                proposal.id,
+                proposal.by.as_deref().unwrap_or("-"),
+                decider.unwrap_or("-")
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn pp11_a_copy_with_proposals_decided_reads_back_with_who_made_and_who_decided_each() {
+    // P1 made by Ana and accepted by Bo; P2 made by Ana and rejected by Cy.
+    let mut core = proposing();
+    applied(&core.accept_proposal("P1", None, Some("Bo"), AT));
+    shown(core.start_proposal(None, Some("Ana"), AT));
+    applied(&core.set_text("G1", TextField::Statement, "Changed in P2."));
+    shown(core.close_proposal(AT));
+    assert!(matches!(
+        core.reject_proposal("P2", Some("Cy"), Some("Not now."), AT),
+        ReviewResult::Done { .. }
+    ));
+    let expected = [
+        "P1 accepted Ana Bo".to_owned(),
+        "P2 rejected Ana Cy".to_owned(),
+    ];
+    assert_eq!(decided(&core), expected);
+    let copy = match core.recovery_copy("case.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    // Version 5: who decided is `decidedBy`, beside the maker's `by`.
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 5);
+    assert_eq!(envelope["review"]["proposals"][0]["by"], "Ana");
+    assert_eq!(envelope["review"]["proposals"][0]["decidedBy"], "Bo");
+    let restored = |copy: &str| {
+        let mut again = opened(&sample());
+        assert!(
+            matches!(
+                again.read_recovery(copy.as_bytes()),
+                FoundRecovery::Found { proposals: 2, .. }
+            ),
+            "{:?}",
+            again.read_recovery(copy.as_bytes())
+        );
+        let result = again.restore(copy.as_bytes());
+        assert!(!matches!(result, EditResult::Refused { .. }), "{result:?}");
+        decided(&again)
+    };
+    assert_eq!(restored(&copy), expected);
+    // As a build before version 5 wrote it: version 3, `by` twice in each
+    // decided proposal, the maker's first. Read with nothing lost.
+    let before = copy
+        .replace("\"decidedBy\"", "\"by\"")
+        .replace("\"version\":5", "\"version\":3");
+    assert_ne!(before, copy, "setup: written as before");
+    assert_eq!(restored(&before), expected);
+    // Any other key twice is not guessed at; nor is version 3 holding a
+    // decided proposal without the key twice.
+    let twice = copy.replacen("\"name\":", "\"name\":\"other\",\"name\":", 1);
+    for unread in [twice, copy.replace("\"version\":5", "\"version\":3")] {
+        let again = opened(&sample());
+        assert!(matches!(
+            again.read_recovery(unread.as_bytes()),
+            FoundRecovery::Unreadable { code } if code == "AF-RECOVER-002"
+        ));
+    }
+}

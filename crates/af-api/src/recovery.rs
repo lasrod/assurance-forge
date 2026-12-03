@@ -14,13 +14,15 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// (FI12 of "Review findings" in `ARCHITECTURE.md`), version 3 a review
 /// with proposals (PP11 of `ARCHITECTURE.md`), version 4 a review with
 /// marks of passes that found nothing (PK8 of
-/// "Review packets" in `ARCHITECTURE.md`); a copy is written
+/// "Review packets" in `ARCHITECTURE.md`), version 5 a proposal accepted
+/// or rejected, with who decided as `decidedBy` (PP11); a copy is written
 /// as the earliest version that holds it, so a build before what it holds
 /// reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
 const VERSION_REVIEW: u32 = 2;
 const VERSION_PROPOSALS: u32 = 3;
 const VERSION_MARKS: u32 = 4;
+const VERSION_DECIDED: u32 = 5;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,6 +54,7 @@ impl Envelope {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                Some(review) if decided(review) => VERSION_DECIDED,
                 Some(review) if !review.marks().is_empty() => VERSION_MARKS,
                 Some(review) if !review.proposals().is_empty() => VERSION_PROPOSALS,
                 Some(_) => VERSION_REVIEW,
@@ -72,19 +75,204 @@ impl Envelope {
 
     /// The envelope in `bytes`, if they are one of this version.
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
-        let envelope: Self = serde_json::from_slice(bytes).ok()?;
+        let (envelope, repaired) = match serde_json::from_slice::<Self>(bytes) {
+            Ok(envelope) => (envelope, false),
+            Err(_) => (written_twice(bytes)?, true),
+        };
         // A version 1 copy has no review, a version 2 one no proposals,
-        // a version 3 one no marks, whatever they hold.
+        // a version 3 one no marks, a version 4 one no proposal decided,
+        // whatever they hold; but a version 3 or 4 copy made before
+        // version 5 holds a decided one with `by` twice, read by
+        // `written_twice`.
         let proposals = |review: &af_review::Review| !review.proposals().is_empty();
         let marks = |review: &af_review::Review| !review.marks().is_empty();
         let known = match (envelope.version, &envelope.review) {
             (VERSION, None) => true,
             (VERSION_REVIEW, Some(review)) => !proposals(review) && !marks(review),
-            (VERSION_PROPOSALS, Some(review)) => proposals(review) && !marks(review),
-            (VERSION_MARKS, Some(review)) => marks(review),
+            (VERSION_PROPOSALS, Some(review)) => {
+                proposals(review) && !marks(review) && (repaired || !decided(review))
+            }
+            (VERSION_MARKS, Some(review)) => marks(review) && (repaired || !decided(review)),
+            (VERSION_DECIDED, Some(review)) => decided(review),
             _ => false,
         };
         (envelope.format == FORMAT && known).then_some(envelope)
+    }
+}
+
+/// Whether `review` holds a proposal accepted or rejected: version 5.
+fn decided(review: &af_review::Review) -> bool {
+    review
+        .proposals()
+        .iter()
+        .any(|proposal| proposal.status != af_review::ProposalStatus::Open)
+}
+
+/// A version 3 or 4 copy written before version 5: each proposal decided
+/// has `by` twice, who made it and then who decided, as the proposal's
+/// fields were written in order. The second is read as `decidedBy`, so
+/// nothing is lost. Any other key given twice, or another version, is not
+/// read: which to keep would be a guess.
+fn written_twice(bytes: &[u8]) -> Option<Envelope> {
+    let Raw::Object(fields) = serde_json::from_slice::<Raw>(bytes).ok()? else {
+        return None;
+    };
+    let mut root = serde_json::Map::new();
+    for (key, value) in fields {
+        let value = if key == "review" {
+            review_twice(value)?
+        } else {
+            value.into_value()?
+        };
+        if root.insert(key, value).is_some() {
+            return None;
+        }
+    }
+    let version = root.get("version").and_then(serde_json::Value::as_u64);
+    if version != Some(u64::from(VERSION_PROPOSALS)) && version != Some(u64::from(VERSION_MARKS)) {
+        return None;
+    }
+    serde_json::from_value(serde_json::Value::Object(root)).ok()
+}
+
+/// The review of a copy `written_twice`: its proposals' second `by` read
+/// as `decidedBy`.
+fn review_twice(review: Raw) -> Option<serde_json::Value> {
+    let Raw::Object(fields) = review else {
+        return review.into_value();
+    };
+    let mut out = serde_json::Map::new();
+    for (key, value) in fields {
+        let value = match (key.as_str(), value) {
+            ("proposals", Raw::Array(proposals)) => serde_json::Value::Array(
+                proposals
+                    .into_iter()
+                    .map(|proposal| match proposal {
+                        Raw::Object(fields) => {
+                            let mut seen = false;
+                            Raw::Object(
+                                fields
+                                    .into_iter()
+                                    .map(|(key, value)| {
+                                        if key == "by" && std::mem::replace(&mut seen, true) {
+                                            ("decidedBy".to_owned(), value)
+                                        } else {
+                                            (key, value)
+                                        }
+                                    })
+                                    .collect(),
+                            )
+                            .into_value()
+                        }
+                        other => other.into_value(),
+                    })
+                    .collect::<Option<_>>()?,
+            ),
+            (_, value) => value.into_value()?,
+        };
+        if out.insert(key, value).is_some() {
+            return None;
+        }
+    }
+    Some(serde_json::Value::Object(out))
+}
+
+/// JSON read with every key of an object kept, a key given twice too.
+enum Raw {
+    Value(serde_json::Value),
+    Array(Vec<Raw>),
+    Object(Vec<(String, Raw)>),
+}
+
+impl Raw {
+    /// As JSON, or `None` when an object gives a key twice.
+    fn into_value(self) -> Option<serde_json::Value> {
+        Some(match self {
+            Self::Value(value) => value,
+            Self::Array(items) => serde_json::Value::Array(
+                items
+                    .into_iter()
+                    .map(Self::into_value)
+                    .collect::<Option<_>>()?,
+            ),
+            Self::Object(fields) => {
+                let mut out = serde_json::Map::new();
+                for (key, value) in fields {
+                    if out.insert(key, value.into_value()?).is_some() {
+                        return None;
+                    }
+                }
+                serde_json::Value::Object(out)
+            }
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for Raw {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(RawVisitor)
+    }
+}
+
+struct RawVisitor;
+
+impl<'de> serde::de::Visitor<'de> for RawVisitor {
+    type Value = Raw;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("JSON")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Raw, E> {
+        Ok(Raw::Value(value.into()))
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Raw, E> {
+        Ok(Raw::Value(value.into()))
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Raw, E> {
+        Ok(Raw::Value(value.into()))
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Raw, E> {
+        Ok(Raw::Value(value.into()))
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Raw, E> {
+        Ok(Raw::Value(value.into()))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Raw, E> {
+        Ok(Raw::Value(value.into()))
+    }
+
+    fn visit_unit<E>(self) -> Result<Raw, E> {
+        Ok(Raw::Value(serde_json::Value::Null))
+    }
+
+    fn visit_none<E>(self) -> Result<Raw, E> {
+        Ok(Raw::Value(serde_json::Value::Null))
+    }
+
+    fn visit_some<D: serde::Deserializer<'de>>(self, deserializer: D) -> Result<Raw, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Raw, A::Error> {
+        let mut items = Vec::new();
+        while let Some(item) = seq.next_element()? {
+            items.push(item);
+        }
+        Ok(Raw::Array(items))
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Raw, A::Error> {
+        let mut fields = Vec::new();
+        while let Some((key, value)) = map.next_entry::<String, Raw>()? {
+            fields.push((key, value));
+        }
+        Ok(Raw::Object(fields))
     }
 }
 
