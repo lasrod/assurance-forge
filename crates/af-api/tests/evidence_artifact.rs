@@ -210,3 +210,46 @@ fn w53_an_agent_proposes_a_version_and_a_date_and_the_user_accepts_them() {
     applied(core.undo());
     assert_eq!(written(&mut core), before);
 }
+
+#[test]
+fn an_agent_reads_the_ids_a_solution_cites_to_name_one() {
+    // AF-EVID-004 and AF-EVID-009 ask the agent to name a Resource or an
+    // Artifact: `element` gives it their ids, with what each holds.
+    let path = format!(
+        "{}/../../testdata/sacm/evidence.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let mut element = |id: &str| match core.answer(
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+        context(),
+    ) {
+        Ok(Answer::Element(element)) => element.evidence,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        element("Sn1"),
+        Some(af_agent::Cites {
+            resources: vec![af_agent::CitedResource {
+                id: "RES_report".to_owned(),
+                location: "https://example.org/reports/brake-0412.pdf".to_owned(),
+            }],
+            artifacts: vec![af_agent::CitedArtifact {
+                id: "ART_report".to_owned(),
+                version: None,
+                date: None,
+            }],
+        })
+    );
+    assert_eq!(
+        element("Sn7"),
+        Some(af_agent::Cites {
+            resources: Vec::new(),
+            artifacts: Vec::new(),
+        })
+    );
+    // No other node has it.
+    assert_eq!(element("G1"), None);
+}

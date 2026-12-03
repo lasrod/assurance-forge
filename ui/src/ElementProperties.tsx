@@ -286,12 +286,15 @@ function EvidenceSection({
   // As a location's: the pair of evidence that cites no Artifact is keyed
   // "new", and so is the Artifact its first set makes, so the date field
   // keeps what is typed in it while the version makes the Artifact.
-  const madeArtifact = useRef<{ row: string; before: Set<string> } | null>(null);
+  // Only the first Artifact to appear after it is keyed so: another cited
+  // later keeps its own key.
+  const madeArtifact = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
   if (madeArtifact.current && madeArtifact.current.row !== row.id) madeArtifact.current = null;
-  const artifactKey = (pair: ArtifactFields) =>
-    pair.artifact === null || (madeArtifact.current !== null && !madeArtifact.current.before.has(pair.artifact)) ? 'new' : pair.artifact;
+  const making = madeArtifact.current;
+  if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
+  const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
   const setArtifact = (pair: ArtifactFields, field: ArtifactField) => (text: string) => {
-    if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))) };
+    if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
     return onArtifact(row.id, pair.artifact, field, text);
   };
   // Each field is keyed by its Resource, so a draft never moves to another

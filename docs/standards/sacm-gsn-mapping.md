@@ -1015,8 +1015,9 @@ it (milestone 3, step 2, G3; EV7 to EV9 of
 `Resource` nothing cites (W52); and gives the `Artifact` it cites a version
 and a date (W53). `af-registers` (`edit::set_location`,
 `edit::remove_resource`, `edit::set_artifact`) applies each as one
-`sacm::edit::batch`, one undo step; V4, V18 and V26 read it back. The fixtures are `testdata/sacm/evidence.sacm.xmi`
-and those of `crates/af-registers/tests/edit.rs`.
+`sacm::edit::batch`, one undo step; V4, V18, V19 and V26 read it back.
+The fixtures are `testdata/sacm/evidence.sacm.xmi` and those of
+`crates/af-registers/tests/edit.rs`, `remove.rs` and `artifact.rs`.
 
 | Rule | Where, and with what | SACM operations | Status | Evidence |
 |---|---|---|---|---|

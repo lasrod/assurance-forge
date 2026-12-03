@@ -83,6 +83,10 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(version, en, noTerms)).toBe('Sets the version of what the evidence Sn2 cites');
     expect(changeWords(date, en, noTerms)).toBe('Sets the date of what the evidence Sn2 cites');
     expect(changeWords(date, ja, noTerms)).toBe('エビデンス Sn2 が引用するものの日付を設定');
+    // A first one makes the Artifact, which nothing draws: said.
+    const made = change('setEvidenceArtifact', [node('Sn7')], { artifactField: 'version', texts: ['rev C'], created: ['ART_new'] });
+    expect(changeWords(made, en, noTerms)).toBe('Gives the evidence Sn7 a new artifact, with a version');
+    expect(changeWords({ ...made, artifactField: 'date' }, ja, noTerms)).toBe('エビデンス Sn7 に新しいアーティファクトを日付付きで追加');
   });
 
   it('says a command it does not know as a change of the case', () => {
