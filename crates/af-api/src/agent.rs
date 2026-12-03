@@ -745,6 +745,7 @@ impl Core {
             name: node.name.clone(),
             statement: node.statement.clone(),
             undeveloped: node.undeveloped,
+            uninstantiated: node.uninstantiated,
             above,
             below,
             acps,

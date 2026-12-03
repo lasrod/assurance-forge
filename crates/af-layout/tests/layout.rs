@@ -356,6 +356,24 @@ fn no_two_nodes_overlap() {
     }
 }
 
+/// Whether `point` is on the node's outline, or, for a line leaving or
+/// entering the bottom centre where a mark is, on the mark's lower edge: the
+/// diamond's lower edges, or the triangle's base.
+fn on_outline_or_mark(node: &DiagramNode, point: Point) -> bool {
+    let below = |(centre, half): (Point, f32), diamond: bool| {
+        let across = (point.x - centre.x).abs();
+        let lowest = if diamond {
+            centre.y + half - across
+        } else {
+            centre.y
+        };
+        across <= half && (point.y - lowest).abs() < 0.05
+    };
+    node.shape.outline_distance(point) < 0.05
+        || mark(node, true).is_some_and(|m| below(m, true))
+        || mark(node, false).is_some_and(|m| below(m, false))
+}
+
 #[test]
 fn edges_start_and_end_on_their_nodes_outlines() {
     for name in SAMPLES {
@@ -365,7 +383,7 @@ fn edges_start_and_end_on_their_nodes_outlines() {
             let start = edge.points[0];
             let tip = edge.head[0];
             assert!(
-                from.shape.outline_distance(start) < 0.05,
+                on_outline_or_mark(from, start),
                 "{name}: {} starts off {}",
                 edge.relationship,
                 from.id
@@ -383,7 +401,7 @@ fn edges_start_and_end_on_their_nodes_outlines() {
             }
             let to = node(&diagram, &edge.to);
             assert!(
-                to.shape.outline_distance(tip) < 0.05,
+                on_outline_or_mark(to, tip),
                 "{name}: {} ends off {}",
                 edge.relationship,
                 to.id
@@ -1749,4 +1767,96 @@ fn sp10_a_routed_context_line_does_not_land_on_the_line_that_placed_the_context(
         (placed.x - routed.x).hypot(placed.y - routed.y) > 12.0,
         "{placed:?} {routed:?}"
     );
+}
+
+// ===== The uninstantiated mark =====
+
+/// The centre and half-width of the node's mark of `which` kind.
+fn mark(node: &DiagramNode, undeveloped: bool) -> Option<(Point, f32)> {
+    node.decorators
+        .iter()
+        .find_map(|decorator| match *decorator {
+            Decorator::Undeveloped { centre, half } if undeveloped => Some((centre, half)),
+            Decorator::Uninstantiated { centre, half } if !undeveloped => Some((centre, half)),
+            _ => None,
+        })
+}
+
+/// Whether `point` is inside the triangle about `centre`, apex up, by more
+/// than half a pixel.
+fn in_triangle(centre: Point, half: f32, point: Point) -> bool {
+    point.y < centre.y - 0.5 && point.y > centre.y - half + (point.x - centre.x).abs() + 0.5
+}
+
+#[test]
+fn an_uninstantiated_node_has_the_triangle_and_an_undeveloped_one_the_combined_mark() {
+    // GSN v3 Table 1:3-2: a hollow triangle at the bottom centre, overlaid
+    // on the undeveloped diamond where both apply. `top` is a pattern Goal
+    // supported through the abstract Strategy `s` by `sub`, which is
+    // undeveloped too, and by the abstract evidence `e`.
+    let diagram = engine().layout(&case_view(
+        &[
+            element("Claim", "top", r#" isAbstract="true""#),
+            element("ArgumentReasoning", "s", r#" isAbstract="true""#),
+            element(
+                "Claim",
+                "sub",
+                r#" isAbstract="true" assertionDeclaration="needsSupport""#,
+            ),
+            element("Claim", "other", ""),
+            element("ArtifactReference", "e", r#" isAbstract="true""#),
+            element(
+                "AssertedInference",
+                "i",
+                r#" source="sub other" target="top" reasoning="s""#,
+            ),
+            element("AssertedEvidence", "ie", r#" source="e" target="other""#),
+        ]
+        .concat(),
+    ));
+    for id in ["top", "s", "sub", "e"] {
+        let drawn = node(&diagram, id);
+        let rect = drawn.shape.rect;
+        let (centre, half) = mark(drawn, false).unwrap_or_else(|| panic!("{id}: no triangle"));
+        // At the bottom centre, its apex on the shape's bottom, inside the
+        // node's bounds.
+        assert!((centre.x - rect.centre().x).abs() < 0.01, "{id}");
+        assert!((centre.y - half - rect.bottom()).abs() < 0.01, "{id}");
+        assert!(drawn.bounds.bottom() >= centre.y - 0.01, "{id}");
+        assert!(drawn.bounds.x <= centre.x - half + 0.01, "{id}");
+        assert!(drawn.bounds.right() >= centre.x + half - 0.01, "{id}");
+    }
+    // Undeveloped and uninstantiated: the diamond and the triangle about one
+    // centre, the triangle its upper half.
+    let sub = node(&diagram, "sub");
+    assert_eq!(mark(sub, true), mark(sub, false));
+    assert!(mark(node(&diagram, "top"), true).is_none());
+    assert!(mark(node(&diagram, "other"), false).is_none());
+    // A line leaving the bottom centre starts at the triangle's base and
+    // does not cross it.
+    for (id, relationship) in [("top", "i"), ("s", "i")] {
+        let (centre, half) = mark(node(&diagram, id), false).unwrap_or_else(|| panic!("{id}"));
+        let leaving = diagram
+            .edges
+            .iter()
+            .find(|edge| edge.relationship == relationship && edge.from == id)
+            .unwrap_or_else(|| panic!("no line of {relationship} from {id}"));
+        let start = leaving.points[0];
+        assert!(
+            (start.y - centre.y).abs() < 0.05,
+            "{id}: starts at {start:?}"
+        );
+        assert!(
+            (start.x - centre.x).abs() <= half,
+            "{id}: starts at {start:?}"
+        );
+        assert!(
+            !along(leaving)
+                .iter()
+                .any(|point| in_triangle(centre, half, *point)),
+            "{id}: the line crosses the triangle"
+        );
+    }
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
 }

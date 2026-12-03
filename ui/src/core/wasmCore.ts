@@ -175,6 +175,7 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     showPackage: async (id) => core.showPackage(id ?? undefined),
     moveToLine: async (id, line, revision) => JSON.parse(core.moveToLine(id, line.relationship, line.from, line.to, revision)) as EditResult,
     setUndeveloped: async (id, undeveloped, revision) => JSON.parse(core.setUndeveloped(id, undeveloped, revision)) as EditResult,
+    setUninstantiated: async (id, uninstantiated, revision) => JSON.parse(core.setUninstantiated(id, uninstantiated, revision)) as EditResult,
     addTermContext: async (node, term, revision) => JSON.parse(core.addTermContext(node, term, revision)) as EditResult,
     repairJoin: async (id, relationship, revision) => JSON.parse(core.repairJoin(id, relationship, revision)) as EditResult,
     setText: async (id, field, text) => {

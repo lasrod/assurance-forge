@@ -114,6 +114,10 @@ fn decorator(decorator: &layout::Decorator) -> Decorator {
             centre: point(centre),
             half,
         },
+        layout::Decorator::Uninstantiated { centre, half } => Decorator::Uninstantiated {
+            centre: point(centre),
+            half,
+        },
         layout::Decorator::Letter {
             text,
             x,

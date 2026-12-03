@@ -1415,6 +1415,18 @@ fn set_undeveloped(
 }
 
 #[tauri::command]
+fn set_uninstantiated(
+    id: String,
+    uninstantiated: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_uninstantiated(&id, uninstantiated, revision))
+}
+
+#[tauri::command]
 fn add_term_context(
     node: String,
     term: String,
@@ -2096,6 +2108,7 @@ pub fn run(args: Args) -> i32 {
             connect_targets,
             connect_node,
             set_undeveloped,
+            set_uninstantiated,
             add_term_context,
             repair_join,
             challenge_choices,

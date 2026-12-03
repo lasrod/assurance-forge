@@ -425,11 +425,15 @@ fn every_command() -> Vec<Command> {
             field: af_session::ArtifactField::Version,
             text: s("abc1234"),
         },
+        Command::SetUninstantiated {
+            element: s("G2"),
+            uninstantiated: true,
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 26;
+const RUNNABLE: usize = 27;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -461,6 +465,7 @@ fn listed(command: &Command) -> usize {
         Command::SetEvidenceLocation { .. } => 23,
         Command::RemoveResource { .. } => 24,
         Command::SetEvidenceArtifact { .. } => 25,
+        Command::SetUninstantiated { .. } => 26,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

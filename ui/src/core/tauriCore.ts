@@ -160,6 +160,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     moveToLine: (id, line, revision) =>
       invoke<EditResult>('move_to_line', { id, relationship: line.relationship, from: line.from, to: line.to, revision }),
     setUndeveloped: (id, undeveloped, revision) => invoke<EditResult>('set_undeveloped', { id, undeveloped, revision }),
+    setUninstantiated: (id, uninstantiated, revision) => invoke<EditResult>('set_uninstantiated', { id, uninstantiated, revision }),
     addTermContext: (node, term, revision) => invoke<EditResult>('add_term_context', { node, term, revision }),
     repairJoin: (id, relationship, revision) => invoke<EditResult>('repair_join', { id, relationship, revision }),
     setText: (id, field, text) => invoke<EditResult>('set_text', { id, field, text }),

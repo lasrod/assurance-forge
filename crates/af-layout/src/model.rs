@@ -253,6 +253,10 @@ pub struct TermMark {
 pub enum Decorator {
     /// A hollow diamond, centred below the node.
     Undeveloped { centre: Point, half: f32 },
+    /// A hollow triangle below the node, apex up: the upper half of the
+    /// undeveloped diamond about the same `centre`, its base through
+    /// `centre`. With [`Decorator::Undeveloped`] it is the combined mark.
+    Uninstantiated { centre: Point, half: f32 },
     /// The `A` or `J` beside an Assumption or Justification.
     Letter {
         text: char,

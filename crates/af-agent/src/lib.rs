@@ -626,6 +626,10 @@ pub struct Element {
     pub name: Option<String>,
     pub statement: Option<String>,
     pub undeveloped: bool,
+    /// The uninstantiated mark: the element is abstract, part of a pattern
+    /// (R13, W54).
+    #[serde(default)]
+    pub uninstantiated: bool,
     /// The lines that reach it: its parents.
     pub above: Vec<Line>,
     /// The lines that leave it: what it is supported by, its context, what

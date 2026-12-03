@@ -1251,3 +1251,36 @@ fn a_review_request_named_is_answered_only_while_it_is_active() {
         );
     }
 }
+
+#[test]
+fn an_element_says_whether_it_is_uninstantiated() {
+    // The view no longer codes an abstract node (AF-VIEW-005 is a
+    // relationship's): the element answer carries the mark (R13, W54).
+    let mut core = opened();
+    let element = |core: &mut Core| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G3".to_owned(),
+        }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    let before = element(&mut core);
+    assert!(!before.uninstantiated);
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_uninstantiated(&before.node.id, true, revision),
+        EditResult::Applied { .. }
+    ));
+    let after = element(&mut core);
+    assert!(after.uninstantiated);
+    assert!(
+        !after
+            .problems
+            .iter()
+            .any(|problem| problem.code == "AF-VIEW-005"),
+        "{:?}",
+        after.problems
+    );
+}

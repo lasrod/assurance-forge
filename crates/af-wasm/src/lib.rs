@@ -769,6 +769,18 @@ impl WasmCore {
         json(&self.core.set_undeveloped(id, undeveloped, revision))
     }
 
+    /// Marks the node `id` uninstantiated, or clears the mark (W54), as
+    /// asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setUninstantiated)]
+    pub fn set_uninstantiated(
+        &mut self,
+        id: &str,
+        uninstantiated: bool,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_uninstantiated(id, uninstantiated, revision))
+    }
+
     /// Adds the term `term` as context of the node `node` (W44), as asked
     /// at `revision`. `EditResult` as JSON.
     #[wasm_bindgen(js_name = addTermContext)]
