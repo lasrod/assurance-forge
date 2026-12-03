@@ -22,6 +22,10 @@ struct Client {
     revision: &'static str,
     /// What the handshake answered, on the revision that has one.
     initialized: Value,
+    /// Each tool's response as it came, but for the one text block and the
+    /// structured content `tool` checked and gave back: by the tool's name,
+    /// for a test to check what else reached the agent (MF10).
+    rest: Vec<(String, Value)>,
 }
 
 impl Client {
@@ -54,6 +58,7 @@ impl Client {
             next: 0,
             revision,
             initialized: Value::Null,
+            rest: Vec::new(),
         };
         if revision == LEGACY {
             let answer = client.send(
@@ -114,6 +119,8 @@ impl Client {
     /// A tool's result: its structured content, after checking that its
     /// text holds the same (done when 2); or a refusal, whose code and
     /// arguments are its text alone, as no output schema describes them.
+    /// Either way the content is that one text block and nothing more; the
+    /// rest of the response is kept in `rest`.
     fn tool(&mut self, name: &str, arguments: Value) -> (bool, Value) {
         let answer = self.send(
             "tools/call",
@@ -121,7 +128,15 @@ impl Client {
         );
         let result = &answer["result"];
         assert!(result.is_object(), "{name}: {answer}");
-        let text = result["content"][0]["text"].as_str().unwrap_or_default();
+        assert_eq!(
+            result["content"].as_array().map(Vec::len),
+            Some(1),
+            "{name}: one block of content: {answer}"
+        );
+        assert_eq!(result["content"][0]["type"], "text", "{name}: {answer}");
+        let text = result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{name}: no text: {answer}"));
         let said: Value = serde_json::from_str(text).unwrap_or(Value::Null);
         let refused = result["isError"] == true;
         if refused {
@@ -136,6 +151,15 @@ impl Client {
         } else {
             assert_eq!(said, result["structuredContent"], "{name}");
         }
+        // Past the text, and the structured content that is the same.
+        let mut rest = answer.clone();
+        if let Some(result) = rest["result"].as_object_mut() {
+            result.remove("structuredContent");
+            if let Some(block) = result["content"][0].as_object_mut() {
+                block.remove("text");
+            }
+        }
+        self.rest.push((name.to_owned(), rest));
         (refused, said)
     }
 
@@ -1677,6 +1701,20 @@ impl Seen {
             *self.in_fields.entry((tool, pattern)).or_default() += 1;
         }
     }
+
+    /// Checks what else came in each tool's response `client` had since the
+    /// last check, past the text `Client::tool` gave back: none of it may
+    /// hold a case's text, as none of it is a field that carries one.
+    fn check_rest(&mut self, client: &mut Client, what: &str) {
+        for (tool, rest) in std::mem::take(&mut client.rest) {
+            let (leaked, _) = leaks(&rest, NONE);
+            self.leaks.extend(
+                leaked
+                    .into_iter()
+                    .map(|leak| format!("{what} {tool} (past its text): {leak}")),
+            );
+        }
+    }
 }
 
 /// Calls every tool af-mcp lists, as its entry says, and checks each answer
@@ -1784,9 +1822,11 @@ fn read_case(client: &mut Client, case: &str, seen: &mut Seen) -> Probe {
     }
 }
 
-/// A proposal held stale, and one refused from a state before the change:
+/// Proposals held stale, and ones refused from a state before the change:
 /// the user edits the node whose identifier is a marker, after the agent
-/// read the case and filed a proposal changing it. Why each is stale names
+/// read the case and filed a proposal changing it (AF-REVIEW-030); and adds
+/// a node with a marked identifier under one the agent proposed to remove,
+/// which the removal now reaches (AF-REVIEW-031). Why each is stale names
 /// the node by its id, never its identifier (MF10).
 fn probe_a_stale_proposal(client: &mut Client, app: &Application, case: &str, seen: &mut Seen) {
     let review_text = ENTRIES
@@ -1845,6 +1885,69 @@ fn probe_a_stale_proposal(client: &mut Client, app: &Application, case: &str, se
     seen.check(
         "propose",
         &format!("{case} propose, stale (refused)"),
+        &said,
+        NONE,
+    );
+
+    // The node's removal, proposed on the case now; then the user adds a
+    // Solution under it and gives it a marked identifier.
+    let now = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let removal = json!({ "commands": [{ "command": "remove", "element": node }], "state": now });
+    let (refused, filed) = client.tool("propose", removal.clone());
+    assert!(!refused, "{case}: {filed}");
+    seen.check("propose", &format!("{case} propose removal"), &filed, NONE);
+    let child = {
+        use af_api::contract::{EditResult, ElementKind, TextField};
+        let mut core = app
+            .core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let revision = core.revision();
+        let child = match core.add(node.as_str(), ElementKind::Solution, revision) {
+            EditResult::Applied {
+                element: Some(child),
+                ..
+            } => child,
+            other => panic!("{case}: not added: {other:?}"),
+        };
+        let named = core.set_text(&child, TextField::Identifier, &format!("{MARKER}-child"));
+        assert!(
+            matches!(named, EditResult::Applied { .. }),
+            "{case}: {named:?}"
+        );
+        child
+    };
+    // The command's place and the node it now reaches, by its id alone.
+    let reaches = json!(["1", child]);
+    let review = client.answered("review", json!({ "limit": 200 }));
+    let stale = review["proposals"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|proposal| proposal["stale_reason"]["code"] == "AF-REVIEW-031")
+        .unwrap_or_else(|| panic!("{case}: no removal held stale: {review}"));
+    assert_eq!(
+        stale["stale_reason"]["arguments"],
+        json!([stale["id"], reaches[0], reaches[1]]),
+        "{case}: {stale}"
+    );
+    seen.check(
+        "review",
+        &format!("{case} review, stale removal"),
+        &review,
+        review_text,
+    );
+    let (refused, said) = client.tool("propose", removal);
+    assert!(refused, "{case}: {said}");
+    assert_eq!(said["code"], "AF-MCP-006", "{case}: {said}");
+    assert_eq!(
+        said["arguments"],
+        json!([now, said["arguments"][1], "command", reaches[0], reaches[1]]),
+        "{case}: {said}"
+    );
+    seen.check(
+        "propose",
+        &format!("{case} propose removal, stale (refused)"),
         &said,
         NONE,
     );
@@ -1988,6 +2091,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         );
         probe_tools(&mut client, sample, "file", &mut seen);
         probe_the_rest(&mut client, &goal, &mut seen);
+        seen.check_rest(&mut client, &format!("file {sample}"));
         drop(client);
 
         // In the application, over the link: the same case and review, the
@@ -2009,6 +2113,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         probe_tools(&mut client, sample, "application", &mut seen);
         probe_a_stale_proposal(&mut client, &app, sample, &mut seen);
         probe_the_rest(&mut client, &goal, &mut seen);
+        seen.check_rest(&mut client, &format!("application {sample}"));
         drop(app);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&folder);
