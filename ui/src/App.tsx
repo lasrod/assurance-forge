@@ -65,6 +65,7 @@ import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
+import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { changeWords, proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
@@ -506,13 +507,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       problem,
     });
   };
-  // The reviewer's name (FI5): set in the Review tab, kept per user.
+  // The user's name for reviews (FI5, RT10): set in Edit ▸ Your name for
+  // reviews…, kept per user, and shown where it is recorded.
   const [reviewer, setReviewerName] = useState(loadReviewer);
+  const [naming, setNaming] = useState(false);
   const setReviewer = (name: string) => {
     setReviewerName(name);
     saveReviewer(name);
   };
   const named = reviewer.trim() === '' ? null : reviewer.trim();
+  const recordedAs = <RecordedAs name={named} t={t} onChange={() => setNaming(true)} />;
   // A pass of a profile in words: its name, or the whole profile (PK7).
   const passName = (profile: string | null | undefined, pass: string | null) => {
     if (pass === null) return t('packetOnePass');
@@ -664,7 +668,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // Set below, with the proposal open.
     propose: null,
     proposals: {
-      open: () => undefined,
+      preview: () => Promise.resolve(),
       accept: () => undefined,
       acceptChain: () => undefined,
       reject: () => undefined,
@@ -684,6 +688,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const theirs = proposing.after ? [...proposing.after.added, ...proposing.after.changed] : [];
     return { added: new Set(proposing.added), changed: new Set(proposing.changed), theirs: new Set(theirs) };
   }, [proposing, diagram]);
+  // The node the Review tab asked to select once the proposal it chose is
+  // shown (RT9): on the diagram of that proposal, which may add it.
+  const wantedNode = useRef<{ node: string; proposal: string } | null>(null);
+  useEffect(() => {
+    const wanted = wantedNode.current;
+    if (!wanted || !diagram || proposalOpen !== wanted.proposal) return;
+    wantedNode.current = null;
+    showNode(wanted.node);
+    // Only once the proposal asked for is the one shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diagram, proposalOpen]);
   // Accept… or Reject… asked of a proposal.
   const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' } | null>(null);
   useEffect(() => {
@@ -758,9 +773,48 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     return null;
   };
-  // A proposal not open, from the Review tab's detail (PP6, PP7, PP9).
+  // What the Review tab asks to show (RT9): the proposal chosen, the one
+  // shown closed first, as the core opens none while one is open; or the
+  // case. Asked again before it is shown, only what was asked last is.
+  const previewWanted = useRef<{ id: string | null; node: string | null } | null>(null);
+  const previewRun = useRef<Promise<void> | null>(null);
+  const preview = (id: string | null, node: string | null): Promise<void> => {
+    previewWanted.current = { id, node };
+    if (previewRun.current) return previewRun.current;
+    const running = (async () => {
+      try {
+        for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
+          previewWanted.current = null;
+          const on = core;
+          if (!on) return;
+          let shown: string | null;
+          try {
+            shown = (await on.history()).proposal ?? null;
+          } catch {
+            return;
+          }
+          if (shown !== null && shown !== next.id) {
+            const closed = await proposal((each) => each.closeProposal(Date.now()), { kind: 'proposalClosed', id: shown }, followEdit);
+            if (closed !== 'applied') return;
+          }
+          // Asked for something else meanwhile: that, not this.
+          if (next.id === null || shown === next.id || previewWanted.current !== null) continue;
+          const wanted = next.node ? { node: next.node, proposal: next.id } : null;
+          // Its node, selected once the proposal is shown.
+          if (wanted) wantedNode.current = wanted;
+          const opened = await proposal((each) => each.openProposal(next.id ?? ''), undefined, followEdit);
+          if (opened !== 'applied' && wantedNode.current === wanted) wantedNode.current = null;
+        }
+      } finally {
+        previewRun.current = null;
+      }
+    })();
+    previewRun.current = running;
+    return running;
+  };
+  // A proposal from the Review tab (PP6, PP7, PP9, RT9).
   reviewActions.proposals = {
-    open: (id) => void proposal((on) => on.openProposal(id), undefined, followEdit),
+    preview,
     accept: (id) => setDeciding({ id, how: 'accept' }),
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
@@ -813,9 +867,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
   // What waits on the user in the review: open findings and undecided proposals.
   const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
-  // The notice's View: what it names, chosen and shown in the Review tab. It
-  // is not opened on the diagram: while a proposal is open the user files
-  // nothing (PP8), though an agent goes on filing against the case (AU5).
+  // The notice's View: what it names, chosen and shown in the Review tab. A
+  // proposal chosen there is previewed on the diagram, as any chosen in the
+  // tab (RT9); a finding goes back to the case, where the user files and
+  // resolves (PP8). An agent goes on filing against the case (AU5).
   const shownNews = waitingNews(agentNews, review);
   // What the Review tab says in words: checks by their published names,
   // guidelines with their titles, a node's statement as it is now.
@@ -2003,6 +2058,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         history={hasFile ? history : null}
         onUndo={undo}
         onRedo={redo}
+        onReviewerName={() => setNaming(true)}
         panels={hasFile ? { all: panelNames, showing, onChange: setPanels } : null}
         optional={hasFile ? { all: optionalNames, on: optional.cse ? ['cse'] : [], onChange: setOptionalPanels } : null}
         theme={theme}
@@ -2084,9 +2140,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     }
                     language={language}
                     t={t}
-                    after={review?.proposals.find((each) => each.id === proposalOpen)?.after ?? null}
-                    onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
-                    onReject={() => setDeciding({ id: proposalOpen, how: 'reject' })}
                     onClose={() => closeProposal(proposalOpen)}
                     onShowChanges={() => openProposalDetail(proposalOpen)}
                     onStep={showNode}
@@ -2315,8 +2368,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
                       selected={selected}
                       onShow={showNode}
-                      reviewer={reviewer}
-                      onReviewer={setReviewer}
+                      reviewer={named}
+                      onName={() => setNaming(true)}
                       actions={reviewActions}
                       words={reviewWords}
                       unseen={agentUnseen}
@@ -2518,6 +2571,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             changes={review?.proposals.find((each) => each.id === deciding.id)?.changes.length ?? 0}
             open
             t={t}
+            recorded={recordedAs}
             onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
             onCancel={() => setDeciding(null)}
           />
@@ -2535,6 +2589,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 changes={0}
                 open
                 t={t}
+                recorded={recordedAs}
                 onAccept={(resolve) => acceptChain(deciding.id, resolve)}
                 onCancel={() => setDeciding(null)}
               />
@@ -2547,6 +2602,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             builtOnIt={review?.proposals.find((each) => each.id === deciding.id)?.builtOnIt ?? []}
             open
             t={t}
+            recorded={recordedAs}
             onReject={(note, those) => void rejectProposal(deciding.id, note, those)}
             onCancel={() => setDeciding(null)}
           />
@@ -2664,6 +2720,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onClose={() => setAskingReview(null)}
           />
         )}
+        {naming && (
+          // Over the dialog its Change link was in, if one was: opened last.
+          <ReviewerNameDialog
+            name={reviewer}
+            t={t}
+            onSave={(name) => {
+              setReviewer(name);
+              setNaming(false);
+            }}
+            onCancel={() => setNaming(false)}
+          />
+        )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (
           <FindingDialog
             // A new filing is a new form: its first frame holds none of the last one's choices.
@@ -2671,6 +2739,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             filing={filing}
             catalogue={guidelines}
             t={t}
+            recorded={recordedAs}
             onCancel={() => setFiling(null)}
             onFile={fileFinding}
           />

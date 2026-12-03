@@ -1,7 +1,7 @@
 // The menu bar, arranged as the C++ application's (plan decision D9): File,
 // Edit and View. File starts a new case, opens a file, a recent one, saves what is open (Save As…
 // where the shell has a save dialog), and closes it.
-// Edit undoes and redoes; adding is on the canvas's context menu. View holds the panels, which are DATUM Workspace's
+// Edit undoes and redoes, and sets the user's name for reviews (RT10); adding is on the canvas's context menu. View holds the panels, which are DATUM Workspace's
 // views, the panels a user turns on (Claims and evidence, CS11), Development mode (DL18), and Appearance ▸ Theme and
 // Language, as in the C++ application.
 
@@ -43,6 +43,8 @@ interface MenuBarProps {
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
   onRedo: () => void;
+  /** Edit ▸ Your name for reviews… (RT10): the name what the user files and decides is recorded under. */
+  onReviewerName: () => void;
   /** The workspace's views, and the ones showing now; null while there is no workspace. */
   panels: { all: readonly PanelChoice[]; showing: readonly string[]; onChange: (showing: string[]) => void } | null;
   /** The panels a user turns on, off until then (CS11), and the ones on; null while there is no workspace. */
@@ -78,6 +80,7 @@ export function MenuBar({
   history,
   onUndo,
   onRedo,
+  onReviewerName,
   panels,
   optional,
   theme,
@@ -173,6 +176,10 @@ export function MenuBar({
           onAction={onRedo}
         >
           {t('redo')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem id="reviewerName" onAction={onReviewerName}>
+          {t('reviewerNameMenu')}
         </MenuItem>
       </MenuBarMenu>
       <MenuBarMenu id="view" label={t('view')}>

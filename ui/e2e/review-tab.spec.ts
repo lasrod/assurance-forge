@@ -166,9 +166,11 @@ test('a finding shows its element as a link, its statement as it is now, and its
 test('while a proposal is previewed the review says it is paused, and the banner steps through what it marks', async ({ page }) => {
   await opened(page);
   await filled(page);
+  // Choosing it previews it (RT9).
   await rows(page).filter({ hasText: 'P1 ·' }).click();
-  await page.getByTestId('review-proposal-open').click();
   await expect(banner(page)).toContainText('Previewing P1 · for finding F1');
+  // Accept and Reject are the tab's, beside the proposal, not the banner's.
+  await expect(banner(page).getByRole('button', { name: /^(Accept|Reject)/ })).toHaveCount(0);
   await expect(page.getByTestId('proposal-edits-note')).toHaveText('Edits you make now go into the proposal.');
   await expect(page.getByTestId('proposal-legend')).toHaveText(/added\s+changed/);
   await expect(page.getByTestId('review-paused')).toHaveText(
@@ -194,7 +196,9 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('review-view').click();
   await expect(page.getByRole('menuitemcheckbox', { name: '完了も表示 (0)' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('review-reviewer-shown')).toHaveText('レビュー担当: 名前なし');
+  await page.getByRole('menuitem', { name: '編集', exact: true }).click();
+  await expect(page.getByRole('menu', { name: '編集' }).getByRole('menuitem', { name: 'レビューでの名前…' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await rows(page).first().click();
   await expect(page.getByTestId('review-resolve-start')).toHaveText('解決…');
   await expect(page.getByTestId('review-propose')).toHaveText('修正を提案…');

@@ -82,22 +82,26 @@ test('the Review tab lists a kept proposal with its changes in words, and opens 
   await keptProposal(page);
   await proposalsShown(page);
   await expect(panel(page).getByTestId('review-list').getByRole('option')).toHaveText([/^P1 · Sets the statement of G3/]);
+  // Chosen, it is previewed on the diagram at once (RT9).
   await choose(page, 'P1');
+  await expect(banner(page)).toContainText('Previewing P1');
+  await expect(page.getByTestId('status')).toHaveText('Previewing proposal P1: your edits go into it, not the case.');
   // The change in words, its node a link, and the words it writes quoted.
   await expect(page.getByTestId('review-proposal-changes').getByRole('listitem')).toHaveText([/^Sets the statement of G3/]);
   await expect(page.getByTestId('review-proposal-quote')).toHaveText([PROPOSED]);
-  await expect(detail(page)).toContainText('waiting');
-
-  await page.getByTestId('review-proposal-open').click();
-  await expect(banner(page)).toContainText('Previewing P1');
-  await expect(page.getByTestId('status')).toHaveText('Previewing proposal P1: your edits go into it, not the case.');
-  await select(page, /\bG3$/, 'G3');
+  await expect(detail(page)).toContainText('previewing');
+  // Its node is selected, as the proposal leaves it.
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await expect(statement(page)).toHaveValue(PROPOSED);
-  // Shown, its own actions are the banner's.
-  await expect(page.getByTestId('review-proposal-shown')).toBeVisible();
-  await expect(page.getByTestId('review-proposal-open')).toHaveCount(0);
+  // What can be done to it is in the tab's bar, under its id.
+  await expect(page.getByTestId('review-actions')).toContainText('P1:');
+  await expect(page.getByTestId('review-actions').getByRole('button')).toHaveText(['Accept…', 'Reject…', 'More']);
   await page.getByTestId('proposal-close').click();
   await expect(statement(page)).toHaveValue(CASE_TEXT);
+  await expect(detail(page)).toContainText('waiting');
+  // Chosen again, previewed again.
+  await choose(page, 'P1');
+  await expect(banner(page)).toContainText('Previewing P1');
 });
 
 test('an edit elsewhere keeps a proposal current; one to its node holds it stale with why, and it is made again on the case as it is', async ({ page }) => {
@@ -111,7 +115,8 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   await proposalsShown(page);
   await choose(page, 'P1');
   await expect(page.getByTestId('review-proposal-stale')).toHaveCount(0);
-  await expect(page.getByTestId('review-proposal-open')).toBeVisible();
+  await expect(banner(page)).toContainText('Previewing P1');
+  await page.getByTestId('proposal-close').click();
 
   // The case changes G3's statement too: stale, saying why.
   await select(page, /\bG3$/, 'G3');
@@ -121,7 +126,8 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   await choose(page, 'P1');
   await expect(page.getByTestId('review-proposal-stale')).toBeVisible();
   await expect(page.getByTestId('review-proposal-held')).toHaveText('G3 changed in the case after this was proposed, and this proposal changes it too.');
-  await expect(page.getByTestId('review-proposal-open')).toHaveCount(0);
+  // Stale, it is not previewed, and is not accepted.
+  await expect(banner(page)).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
 
   // Checked against the case as it is, it is previewed at once.
@@ -173,7 +179,7 @@ test('a rejected proposal is removed after asking; an accepted one cannot be', a
   await viewOption(page, /^(Show done|完了も表示)/);
   await choose(page, 'P1');
   await expect(page.getByTestId('review-proposal-rejected')).toContainText('Not now.');
-  await expect(page.getByTestId('review-proposal-open')).toHaveCount(0);
+  await expect(banner(page)).toHaveCount(0);
   await page.getByTestId('review-proposal-more').click();
   await page.getByRole('menuitem', { name: 'Remove…' }).click();
   await page.getByTestId('review-proposal-remove-confirm').click();
@@ -217,6 +223,9 @@ test('a finding names the proposals answering it, and Element Properties those t
   await page.getByTestId('review-finding-proposals').getByRole('button', { name: 'P1' }).click();
   await expect(detail(page)).toContainText('Proposal P1');
   await expect(page.getByTestId('review-proposal-answers')).toContainText('F1');
+  // Chosen from the link, it is previewed too.
+  await expect(banner(page)).toContainText('Previewing P1');
+  await page.getByTestId('proposal-close').click();
 
   // In Element Properties, G3's proposals; the link shows it in the Review tab.
   await select(page, /\bG3$/, 'G3');
@@ -245,9 +254,8 @@ test('a recovery copy is restored with its proposals', async ({ page, context })
   await again.getByTestId('recovery-restore').click();
   await proposalsShown(again);
   await choose(again, 'P1');
-  // Current: the case is the one it was made against.
-  await expect(again.getByTestId('review-proposal-open')).toBeVisible();
-  await again.getByTestId('review-proposal-open').click();
+  // Current: the case is the one it was made against, and it is previewed.
+  await expect(again.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await select(again, /\bG3$/, 'G3');
   await expect(statement(again)).toHaveValue(PROPOSED);
 });
@@ -265,5 +273,6 @@ test('in Japanese', async ({ page }) => {
   await expect(panel(page).getByTestId('review-list').getByRole('option')).toHaveText([/^P1 · G3 の記述を設定/]);
   await choose(page, 'P1');
   await expect(page.getByTestId('review-proposal-changes')).toContainText('G3 の記述を設定');
-  await expect(page.getByTestId('review-proposal-open')).toHaveText('図でプレビュー');
+  await expect(banner(page)).toContainText('P1 をプレビュー中');
+  await expect(page.getByTestId('review-proposal-accept')).toHaveText('承認…');
 });

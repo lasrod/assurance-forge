@@ -41,6 +41,16 @@ async function reviewTab(page: Page) {
   await expect(panel(page)).toBeVisible();
 }
 
+/** Sets the user's name for reviews in Edit ▸ Your name for reviews… (RT10). */
+async function setName(page: Page, name: string) {
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
+  await dialog.getByTestId('reviewer-name').fill(name);
+  await dialog.getByTestId('reviewer-name-save').click();
+  await expect(dialog).toHaveCount(0);
+}
+
 /** Turns an option of the Review tab's View menu on or off. */
 async function viewOption(page: Page, name: RegExp) {
   await page.getByTestId('review-view').click();
@@ -53,10 +63,7 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await opened(page);
   await reviewTab(page);
   await expect(panel(page)).toContainText('Nothing to review yet.');
-  await page.getByTestId('review-reviewer-shown').click();
-  await page.getByTestId('review-reviewer').fill('Ana');
-  await page.getByTestId('review-reviewer').press('Enter');
-  await expect(page.getByTestId('review-reviewer-shown')).toHaveText('Reviewing as: Ana');
+  await setName(page, 'Ana');
   await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.\nAnd unbounded.');
   await select(page, /\bG2$/, 'G2');
@@ -81,8 +88,9 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await page.getByTestId('recovery-restore').click();
-  await reviewTab(page);
-  await expect(page.getByTestId('review-reviewer-shown')).toHaveText('Reviewing as: Ana');
+  await select(page, /\bG3$/, 'G3');
+  await page.getByTestId('element-review-file').click();
+  await expect(page.getByRole('dialog').getByTestId('recorded-as')).toHaveText('Recorded as Ana. Change');
 });
 
 test('resolved with a note, hidden until asked for, and reopened; edited through the dialog', async ({ page }) => {
@@ -109,6 +117,47 @@ test('resolved with a note, hidden until asked for, and reopened; edited through
   await page.getByTestId('finding-problem').fill('Vague: mitigated by how much?');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('review-finding-problem')).toHaveText('Vague: mitigated by how much?');
+});
+
+test('your name for reviews says where it is used, and each place it is recorded says it and changes it (RT10)', async ({ page }) => {
+  await opened(page);
+  await reviewTab(page);
+  // No longer in the tab's bar.
+  await expect(panel(page)).not.toContainText('Reviewing as');
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
+  await expect(dialog.getByTestId('reviewer-name-where')).toHaveText(
+    'Findings you file, checks you mark as having found nothing, proposals you make, accept or reject, and findings you resolve are recorded under this name in the review. Leave it empty to record no name.',
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // Filing says no name is recorded, and Change sets one over the dialog.
+  await select(page, /\bG3$/, 'G3');
+  await page.getByTestId('element-review-file').click();
+  const filing = page.getByRole('dialog', { name: /^File a finding/ });
+  await expect(filing.getByTestId('recorded-as')).toHaveText('Recorded with no name. Change');
+  await filing.getByTestId('recorded-as-change').click();
+  await dialog.getByTestId('reviewer-name').fill('Ana');
+  await dialog.getByTestId('reviewer-name').press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(filing.getByTestId('recorded-as')).toHaveText('Recorded as Ana. Change');
+  await filing.getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('Vague.');
+  await page.getByTestId('finding-file').click();
+  await expect(filing).toHaveCount(0);
+
+  // Resolving says it too, at the top of the finding's detail.
+  await reviewTab(page);
+  await rows(page).first().click();
+  await expect(detail(page)).toContainText('Filed by Ana');
+  await page.getByTestId('review-resolve-start').click();
+  await expect(detail(page).getByTestId('recorded-as')).toHaveText('Recorded as Ana. Change');
+  await page.getByTestId('review-resolve').click();
+  await viewOption(page, /^Show done/);
+  await rows(page).first().click();
+  await expect(page.getByTestId('review-finding-resolved')).toContainText('Resolved by Ana');
 });
 
 test('a finding whose node changed is stale until it still applies; one filed by mistake is removed', async ({ page }) => {

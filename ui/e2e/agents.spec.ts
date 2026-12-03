@@ -117,7 +117,7 @@ async function keptProposal(page: Page) {
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
 }
 
-test('a proposal an agent files is announced, and View shows it in the Review tab without opening it', async ({ page }) => {
+test('a proposal an agent files is announced, and View chooses it in the Review tab, previewing it', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
   await keptProposal(page);
@@ -134,9 +134,10 @@ test('a proposal an agent files is announced, and View shows it in the Review ta
   const panel = page.getByTestId('review-panel');
   await expect(panel).toBeVisible();
   await expect(panel.getByTestId('review-proposal')).toContainText('P1');
-  // Its node is selected; the proposal is not opened, so an agent may go on filing (PP8).
+  // Chosen, it is previewed, as any proposal chosen in the tab (RT9), and its
+  // node selected; an agent goes on filing against the case meanwhile (AU5).
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
-  await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
 });
 
 /** Files F1 on G3 by hand, citing CL.1: a finding in the review for an agent's filing to name. */
@@ -151,7 +152,7 @@ async function keptFinding(page: Page) {
   await expect(page.getByTestId('finding-dialog')).toHaveCount(0);
 }
 
-test('what an agent files while the user previews a proposal is announced, and View leaves the preview open', async ({ page }) => {
+test('what an agent files while the user previews a proposal is announced, and View goes back to the case to show it', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
   await keptFinding(page);
@@ -165,7 +166,10 @@ test('what an agent files while the user previews a proposal is announced, and V
   await notice.getByTestId('agent-notice-view').click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByTestId('review-finding')).toContainText('F1');
-  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
+  // A finding chosen is of the case: the preview is closed, and the
+  // finding's actions are in the bar (RT9).
+  await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
+  await expect(page.getByTestId('review-resolve-start')).toBeVisible();
 });
 
 test('several filings make one notice, and Not now dismisses it', async ({ page }) => {
