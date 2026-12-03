@@ -343,7 +343,7 @@ export type Rect = { x: number, y: number, width: number, height: number, };
 
 export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "neutral", rect: Rect, };
 
-export type TextRole = "identifier" | "name" | "statement" | "package" | "acp";
+export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity";
 
 export type AcpMark = { 
 /**
@@ -359,6 +359,18 @@ package: string | null,
  * The square, centred on the line.
  */
 square: Rect, label: TextLine, };
+
+export type MultiplicityKind = "many" | "optional";
+
+export type MultiplicityMark = { kind: MultiplicityKind, 
+/**
+ * The circle's centre, on the line.
+ */
+centre: Point, radius: number, 
+/**
+ * Beside a solid ball, when it has one; null on a hollow ball.
+ */
+label: TextLine | null, };
 
 export type AcpKind = "description" | "argument";
 
@@ -470,6 +482,11 @@ head: Array<Point>,
  * label beside it; on a relationship's first edge only.
  */
 acps: Array<AcpMark>, 
+/**
+ * GSN's ball of multiplicity or optionality on the line, just before
+ * the arrowhead, or null (E13).
+ */
+multiplicity: MultiplicityMark | null, 
 /**
  * Everything drawn for the edge, for culling.
  */

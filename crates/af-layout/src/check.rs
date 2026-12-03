@@ -28,6 +28,16 @@ pub struct TextEscape {
     pub line: usize,
 }
 
+/// A ball of multiplicity or optionality, or its label, drawn over a node
+/// (E13).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BallOverlap {
+    /// The SACM id of the relationship whose line carries the ball.
+    pub relationship: String,
+    /// The SACM id of the node it is drawn over.
+    pub node: String,
+}
+
 /// What [`check`] found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
@@ -40,6 +50,8 @@ pub struct Report {
     /// Pairs of edges whose lines cross, each pair once. Not a defect by itself.
     pub edge_crossings: usize,
     pub text_escapes: Vec<TextEscape>,
+    /// Balls and their labels drawn over a node, its marks included.
+    pub ball_overlaps: Vec<BallOverlap>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
     /// The total length of every edge's line, in CSS px.
@@ -49,11 +61,13 @@ pub struct Report {
 }
 
 impl Report {
-    /// No overlap, no line through a node, no text outside its shape.
+    /// No overlap, no line through a node, no text outside its shape, no
+    /// ball or label over a node.
     pub fn is_valid(&self) -> bool {
         self.node_overlaps.is_empty()
             && self.edge_node_intersections.is_empty()
             && self.text_escapes.is_empty()
+            && self.ball_overlaps.is_empty()
     }
 }
 
@@ -101,6 +115,35 @@ pub fn check(diagram: &Diagram) -> Report {
             }
             if passes_through(points, &edge.bounds, node) {
                 report.edge_node_intersections.push(Intersection {
+                    relationship: edge.relationship.clone(),
+                    node: node.id.clone(),
+                });
+            }
+        }
+    }
+
+    for edge in &diagram.edges {
+        let Some(ball) = &edge.multiplicity else {
+            continue;
+        };
+        let mut drawn = vec![Rect {
+            x: ball.centre.x - ball.radius,
+            y: ball.centre.y - ball.radius,
+            width: 2.0 * ball.radius,
+            height: 2.0 * ball.radius,
+        }];
+        if let Some(label) = &ball.label {
+            // As `text_inside` measures a line.
+            drawn.push(Rect {
+                x: label.x,
+                y: label.baseline - label.size,
+                width: label.width,
+                height: label.size * 1.25,
+            });
+        }
+        for node in &diagram.nodes {
+            if drawn.iter().any(|rect| rect.overlaps(&node.bounds)) {
+                report.ball_overlaps.push(BallOverlap {
                     relationship: edge.relationship.clone(),
                     node: node.id.clone(),
                 });

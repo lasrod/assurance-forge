@@ -466,6 +466,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-VIEW-015",
         "The element is the confidence Claim an assurance claim point shows; it is not drawn as a node.",
     ),
+    (
+        "AF-VIEW-016",
+        "The element's multiplicity tag is not drawn as a ball: its value is not many or optional, or no SupportedBy or InContextOf line reaches the element.",
+    ),
+    (
+        "AF-VIEW-017",
+        "The element's multiplicity tag is not drawn as a ball: several SupportedBy or InContextOf lines reach the element, and the tag cannot say which one it decorates.",
+    ),
+    (
+        "AF-VIEW-018",
+        "The element's multiplicity label is not drawn: there is no solid ball on the line into it, or the label tag names no one implementation constraint of the element.",
+    ),
     // libSACM's, as the interface words them; the template says which form.
     (
         "SACM-ABS-001",

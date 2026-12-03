@@ -39,6 +39,18 @@ struct PacketRef {
 }
 
 /// A value of the contract in its one word, as its JSON says it.
+/// The ball on a line as an agent reads it (R18, E13).
+fn multiplicity(ball: &af_gsn::view::Multiplicity) -> af_agent::Multiplicity {
+    af_agent::Multiplicity {
+        kind: match ball.kind {
+            af_gsn::view::MultiplicityKind::Many => "many",
+            af_gsn::view::MultiplicityKind::Optional => "optional",
+        }
+        .to_owned(),
+        label: ball.label.clone(),
+    }
+}
+
 fn word<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(word)) => word,
@@ -680,6 +692,7 @@ impl Core {
             kind: word(&convert::edge_kind(edge.kind)),
             node: self.node_ref(other),
             relationship: edge.relationship.clone(),
+            multiplicity: edge.multiplicity.as_ref().map(multiplicity),
         };
         let above = open
             .view
@@ -795,12 +808,25 @@ impl Core {
                 }
                 _ => (row.statement.clone(), None),
             };
+            // The marks the diagram draws on the node and the line into it.
+            let view = self.open.as_ref().map(|open| &open.view);
+            let uninstantiated = view
+                .and_then(|view| view.nodes.iter().find(|node| node.id == row.id))
+                .is_some_and(|node| node.uninstantiated);
+            let ball = view.and_then(|view| {
+                view.edges
+                    .iter()
+                    .filter(|edge| edge.to == row.id && !edge.to_relationship)
+                    .find_map(|edge| edge.multiplicity.as_ref())
+            });
             chosen.push(TreeRow {
                 node: self.node_ref(&row.id),
                 level: row.level - base,
                 text: said,
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
+                uninstantiated,
+                multiplicity: ball.map(multiplicity),
             });
         }
         let (rows, next) = page(

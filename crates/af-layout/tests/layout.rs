@@ -3,14 +3,14 @@
 //! on their nodes' outlines, children below their parent and context beside
 //! it.
 
-use af_gsn::view::{EdgeKind, NodeKind, View, view};
+use af_gsn::view::{EdgeKind, MultiplicityKind, NodeKind, View, view};
 use af_layout::{
     Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, Engine, Font, Fonts, LineStyle,
     Placement, Point, Style, TextRole, Weight, check,
 };
 use sacm::xmi::{self, Mode, ReadOptions};
 
-const SAMPLES: [&str; 12] = [
+const SAMPLES: [&str; 14] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -25,6 +25,10 @@ const SAMPLES: [&str; 12] = [
     "gallery-roots-and-cycle.sacm.xmi",
     // The welcome page's example.
     "assurance-forge-example.sacm.xmi",
+    // Multiplicity and optionality: the gallery's pattern, and another
+    // tool's file.
+    "pattern.sacm.xmi",
+    "multiplicity.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -1859,4 +1863,216 @@ fn an_uninstantiated_node_has_the_triangle_and_an_undeveloped_one_the_combined_m
     }
     let report = check(&diagram);
     assert!(report.is_valid(), "{report:?}");
+}
+
+// ===== Multiplicity and optionality (E13) =====
+
+/// The box a label's text is drawn in, as the geometry check measures it.
+fn label_box(label: &af_layout::TextLine) -> af_layout::Rect {
+    af_layout::Rect {
+        x: label.x,
+        y: label.baseline - label.size,
+        width: label.width,
+        height: label.size * 1.25,
+    }
+}
+
+fn contains(rect: &af_layout::Rect, point: Point) -> bool {
+    point.x > rect.x && point.x < rect.right() && point.y > rect.y && point.y < rect.bottom()
+}
+
+#[test]
+fn e13_a_ball_sits_on_its_line_just_before_the_arrowhead() {
+    let diagram = engine().layout(&sample_view("pattern.sacm.xmi", "en"));
+    let mut balls: Vec<(&str, &str, MultiplicityKind, Option<&str>)> = diagram
+        .edges
+        .iter()
+        .filter_map(|edge| {
+            let ball = edge.multiplicity.as_ref()?;
+            Some((
+                edge.from.as_str(),
+                edge.to.as_str(),
+                ball.kind,
+                ball.label.as_ref().map(|label| label.text.as_str()),
+            ))
+        })
+        .collect();
+    balls.sort_by_key(|(from, to, _, _)| (*from, *to));
+    assert_eq!(
+        balls,
+        [
+            ("G2", "C2", MultiplicityKind::Many, Some("one per threat")),
+            ("G2", "G4", MultiplicityKind::Optional, None),
+            ("G3", "Sn1", MultiplicityKind::Many, None),
+            (
+                "S1",
+                "G2",
+                MultiplicityKind::Many,
+                Some("one per command (99)")
+            ),
+        ]
+    );
+    for edge in &diagram.edges {
+        let Some(ball) = &edge.multiplicity else {
+            continue;
+        };
+        let what = format!("{} {}->{}", edge.relationship, edge.from, edge.to);
+        // On the line.
+        assert!(distance_to_line(edge, ball.centre) < 0.01, "{what}");
+        // Just before the arrowhead's base, which the line ends at: closer
+        // to it than to anything else on the line, and clear of it.
+        let base = edge.points[edge.points.len() - 1];
+        let gap = (ball.centre.x - base.x).hypot(ball.centre.y - base.y);
+        assert!(
+            gap > ball.radius && gap < 2.0 * ball.radius + 4.0,
+            "{what}: {gap}"
+        );
+        // Its box is in the edge's bounds, and its label too.
+        let b = edge.bounds;
+        assert!(
+            ball.centre.x - ball.radius >= b.x - 0.01
+                && ball.centre.x + ball.radius <= b.right() + 0.01
+                && ball.centre.y - ball.radius >= b.y - 0.01
+                && ball.centre.y + ball.radius <= b.bottom() + 0.01,
+            "{what}"
+        );
+        if let Some(label) = &ball.label {
+            assert_eq!(label.role, TextRole::Multiplicity);
+            assert!(
+                label.x >= b.x - 0.01 && label.x + label.width <= b.right() + 0.01,
+                "{what}"
+            );
+        }
+    }
+    // A line down into a node: the ball on its straight run, above the
+    // arrowhead, even when the line comes across from its parent first.
+    for (from, to) in [("S1", "G2"), ("G2", "G4"), ("G3", "Sn1")] {
+        let edge = diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == from && edge.to == to)
+            .unwrap_or_else(|| panic!("no edge {from}->{to}"));
+        let ball = edge
+            .multiplicity
+            .as_ref()
+            .unwrap_or_else(|| panic!("no ball"));
+        assert!(
+            (ball.centre.x - edge.head[0].x).abs() < 0.01,
+            "{from}->{to}"
+        );
+        assert!(ball.centre.y < edge.head[0].y, "{from}->{to}");
+    }
+}
+
+#[test]
+fn e13_a_label_is_beside_a_line_down_and_above_a_line_across() {
+    let diagram = engine().layout(&sample_view("pattern.sacm.xmi", "en"));
+    let ball_of = |from: &str, to: &str| {
+        diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == from && edge.to == to)
+            .and_then(|edge| edge.multiplicity.clone())
+            .unwrap_or_else(|| panic!("no ball {from}->{to}"))
+    };
+    // Down from S1: to the right of the ball, level with it.
+    let ball = ball_of("S1", "G2");
+    let label = ball.label.unwrap_or_else(|| panic!("no label"));
+    let text = label_box(&label);
+    assert!(text.x > ball.centre.x + ball.radius, "{text:?}");
+    assert!(
+        text.y < ball.centre.y && text.bottom() > ball.centre.y,
+        "{text:?}"
+    );
+    // Across to the context C2, on G2's right: above the line, reaching
+    // back from the ball towards G2, and clear of G2.
+    let ball = ball_of("G2", "C2");
+    let label = ball.label.unwrap_or_else(|| panic!("no label"));
+    let text = label_box(&label);
+    assert!(text.bottom() < ball.centre.y, "{text:?}");
+    assert!(
+        text.right() <= ball.centre.x + ball.radius + 0.01,
+        "{text:?}"
+    );
+    assert!(!text.overlaps(&node(&diagram, "G2").bounds), "{text:?}");
+    // A hollow ball takes no label (GSN v3 Table 1:3-1).
+    assert!(ball_of("G2", "G4").label.is_none());
+}
+
+#[test]
+fn e13_no_ball_or_label_is_drawn_over_a_node_its_marks_or_its_own_line() {
+    for name in ["pattern.sacm.xmi", "multiplicity.sacm.xmi"] {
+        for language in ["en", "ja"] {
+            let diagram = engine().layout(&sample_view(name, language));
+            let report = check(&diagram);
+            assert!(report.is_valid(), "{name} {language}: {report:?}");
+            let mut seen = 0;
+            for edge in &diagram.edges {
+                let Some(ball) = &edge.multiplicity else {
+                    continue;
+                };
+                seen += 1;
+                let Some(label) = &ball.label else {
+                    continue;
+                };
+                let text = label_box(label);
+                // Not over a node, nor a mark at a node's bottom centre,
+                // which a node's bounds hold.
+                for node in &diagram.nodes {
+                    assert!(
+                        !text.overlaps(&node.bounds),
+                        "{name} {language}: {} over {}",
+                        label.text,
+                        node.id
+                    );
+                }
+                // Not across its own line.
+                assert!(
+                    along(edge).into_iter().all(|point| !contains(&text, point)),
+                    "{name} {language}: {} on its line",
+                    label.text
+                );
+            }
+            assert!(seen >= 4, "{name}: {seen} balls");
+        }
+    }
+}
+
+#[test]
+fn the_geometry_check_finds_a_ball_or_its_label_over_a_node() {
+    let valid = engine().layout(&sample_view("pattern.sacm.xmi", "en"));
+    assert!(check(&valid).ball_overlaps.is_empty());
+    let g1 = node(&valid, "G1").bounds;
+    // The ball moved onto G1.
+    let mut moved = valid.clone();
+    let edge = moved
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "G2" && edge.to == "G4")
+        .unwrap_or_else(|| panic!("setup: no edge"));
+    if let Some(ball) = edge.multiplicity.as_mut() {
+        ball.centre = g1.centre();
+    }
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert_eq!(report.ball_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.ball_overlaps[0].node, "G1");
+    // The label moved onto G1, the ball left where it was.
+    let mut moved = valid.clone();
+    let edge = moved
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "S1" && edge.to == "G2")
+        .unwrap_or_else(|| panic!("setup: no edge"));
+    if let Some(label) = edge
+        .multiplicity
+        .as_mut()
+        .and_then(|ball| ball.label.as_mut())
+    {
+        label.x = g1.x + 4.0;
+        label.baseline = g1.y + 20.0;
+    }
+    let report = check(&moved);
+    assert_eq!(report.ball_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.ball_overlaps[0].node, "G1");
 }

@@ -17,11 +17,11 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::f32::consts::SQRT_2;
 
-use af_gsn::view::{EdgeKind, Node, NodeKind, View};
+use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
 
 use crate::model::{
-    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, Placement, Point,
-    Rect, Shape, ShapeKind, TextLine, TextRole,
+    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, MultiplicityMark,
+    Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
 use crate::route::{self, Dir, Port, Run};
 use crate::text::{Font, Line, Shaper};
@@ -106,9 +106,10 @@ pub(crate) fn layout(view: &View, shaper: &Shaper<'_>, style: Style, cache: &mut
         .map(|node| size(node, shaper, style, cache))
         .collect();
     let links = links(view);
+    let room = ball_room(view, &links, sized.len(), shaper, style);
 
     let tree = Tree::new(view, &links, sized.len());
-    let placed = place(&tree, &sized);
+    let placed = place(&tree, &sized, &room);
 
     let nodes: Vec<DiagramNode> = view
         .nodes
@@ -153,6 +154,7 @@ pub(crate) fn layout(view: &View, shaper: &Shaper<'_>, style: Style, cache: &mut
         .collect();
 
     place_acps(view, &nodes, &mut diagram_edges, shaper, style);
+    place_balls(view, &links, &mut diagram_edges, shaper, style);
 
     // Everything drawn: the nodes, and the edges, which a loop takes outside
     // its node.
@@ -212,7 +214,7 @@ fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
 
 fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
     match role {
-        TextRole::Identifier | TextRole::Package | TextRole::Acp => (
+        TextRole::Identifier | TextRole::Package | TextRole::Acp | TextRole::Multiplicity => (
             style.identifier_size,
             style.identifier_line_height,
             Font::Mono,
@@ -1015,7 +1017,9 @@ struct Placed {
     band_top: Vec<f32>,
 }
 
-fn place(tree: &Tree, sized: &[Sized]) -> Placed {
+/// `room[n]` is how far a node in a lane must stand from the node it is
+/// beside, for the label of a ball on the line into it (E13); 0 for most.
+fn place(tree: &Tree, sized: &[Sized], room: &[f32]) -> Placed {
     let count = sized.len();
     // What a node itself reaches, decorators included.
     let own = |n: usize| {
@@ -1061,6 +1065,7 @@ fn place(tree: &Tree, sized: &[Sized]) -> Placed {
             } else {
                 SIDE_GAP
             };
+            let gap = lane.iter().fold(gap, |gap, &item| gap.max(room[item]));
             let edge = match side {
                 Side::Left => me.left,
                 Side::Right => me.right,
@@ -1364,12 +1369,13 @@ fn curve(a: Point, c1: Point, c2: Point, b: Point, out: &mut Vec<Point>) {
 }
 
 /// The line from `top` down to `bottom`, in the row below it: straight down
-/// to the band between the rows, across inside it, and straight down again.
-fn vertical_path(top: &DiagramNode, bottom: &DiagramNode, band_top: f32) -> Vec<Point> {
+/// to the band between the rows, across inside it, and straight down again,
+/// for at least `run` into `bottom`.
+fn vertical_path(top: &DiagramNode, bottom: &DiagramNode, band_top: f32, run: f32) -> Vec<Point> {
     let a = below_mark(top, top.shape.outline_point(0.0, 1.0));
     let b = bottom.shape.outline_point(0.0, -1.0);
     let y1 = band_top.max(a.y + ARROW_RUN);
-    let y2 = (band_top + V_GAP).min(b.y - ARROW_RUN);
+    let y2 = (band_top + V_GAP).min(b.y - run);
     if (a.x - b.x).abs() < 0.5 || y2 - y1 < 1.0 {
         return vec![a, b];
     }
@@ -1751,7 +1757,15 @@ fn paths(
                         _,
                         _,
                     ) => {
-                        let mut path = vertical_path(&nodes[top], &nodes[bottom], band_top[top]);
+                        // A ball sits on the straight run into the lower
+                        // node (E13).
+                        let run = if !tip_at_top && view.edges[link.edge].multiplicity.is_some() {
+                            ARROW_RUN + BALL_GAP + 2.0 * BALL_RADIUS + BALL_GAP
+                        } else {
+                            ARROW_RUN
+                        };
+                        let mut path =
+                            vertical_path(&nodes[top], &nodes[bottom], band_top[top], run);
                         if tip_at_top {
                             path.reverse();
                         }
@@ -1927,6 +1941,7 @@ fn edge_geometry(
         head,
         placement,
         acps: Vec::new(),
+        multiplicity: None,
         bounds,
     }
 }
@@ -2056,6 +2071,156 @@ fn place_acps(
             label,
         });
     }
+}
+
+/// The radius of a ball of multiplicity or optionality.
+const BALL_RADIUS: f32 = 4.0;
+/// Between a ball and the base of the arrowhead after it.
+const BALL_GAP: f32 = 3.0;
+/// Between a ball and its label.
+const BALL_LABEL_GAP: f32 = 4.0;
+/// Between a ball's label and the node a line across leaves.
+const BALL_LABEL_MARGIN: f32 = 8.0;
+
+/// A ball's label as it is drawn: one line, its spaces collapsed.
+fn ball_label(view: &View, edge: usize) -> Option<String> {
+    let ball = view.edges[edge].multiplicity.as_ref()?;
+    let text = ball.label.as_deref()?;
+    (ball.kind == MultiplicityKind::Many)
+        .then(|| text.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// For each node, the room a node in a lane needs beside the node it is
+/// beside for the label of the ball on the line into it: the arrowhead, the
+/// ball, the label and a margin (E13). A line into a lane runs across, and
+/// its label lies along it, between the two.
+fn ball_room(
+    view: &View,
+    links: &[Link],
+    count: usize,
+    shaper: &Shaper<'_>,
+    style: Style,
+) -> Vec<f32> {
+    let (size, _, font) = role_style(TextRole::Multiplicity, style);
+    let mut room = vec![0.0f32; count];
+    for link in links {
+        let (Target::Node(to), Some(text)) = (link.to, ball_label(view, link.edge)) else {
+            continue;
+        };
+        let width = shaper.width(&text, size, font);
+        room[to] =
+            room[to].max(ARROW_LENGTH + BALL_GAP + 2.0 * BALL_RADIUS + width + BALL_LABEL_MARGIN);
+    }
+    room
+}
+
+/// E13: each ball on its line, just before the arrowhead, and a solid
+/// ball's label beside it, on the side the line does not come from: beside
+/// a line that runs down or up there, above or below one that runs across,
+/// reaching back along it, away from the node the arrow points at.
+fn place_balls(
+    view: &View,
+    links: &[Link],
+    edges: &mut [DiagramEdge],
+    shaper: &Shaper<'_>,
+    style: Style,
+) {
+    let (size, _, font) = role_style(TextRole::Multiplicity, style);
+    let (ascent, descent) = shaper.ascent_descent();
+    for (link, edge) in links.iter().zip(edges.iter_mut()) {
+        let Some(ball) = &view.edges[link.edge].multiplicity else {
+            continue;
+        };
+        let Some(&start) = edge.points.first() else {
+            continue;
+        };
+        let (centre, (dx, dy)) = back_from_end(&edge.points, BALL_GAP + BALL_RADIUS);
+        let circle = Rect {
+            x: centre.x - BALL_RADIUS,
+            y: centre.y - BALL_RADIUS,
+            width: 2.0 * BALL_RADIUS,
+            height: 2.0 * BALL_RADIUS,
+        };
+        edge.bounds = edge.bounds.union(&circle);
+        let label = ball_label(view, link.edge).map(|text| {
+            let width = shaper.width(&text, size, font);
+            let height = (ascent + descent) * size;
+            let (x, top) = if dy.abs() >= dx.abs() {
+                // Down or up: to the side the line does not come from.
+                let x = if start.x > centre.x + BALL_RADIUS {
+                    centre.x - BALL_RADIUS - BALL_LABEL_GAP - width
+                } else {
+                    centre.x + BALL_RADIUS + BALL_LABEL_GAP
+                };
+                (x, centre.y - height / 2.0)
+            } else {
+                // Across: above, or below a line that comes from above,
+                // reaching back from the ball.
+                let top = if start.y < centre.y - BALL_RADIUS {
+                    centre.y + BALL_RADIUS + BALL_LABEL_GAP
+                } else {
+                    centre.y - BALL_RADIUS - BALL_LABEL_GAP - height
+                };
+                let x = if dx > 0.0 {
+                    centre.x + BALL_RADIUS - width
+                } else {
+                    centre.x - BALL_RADIUS
+                };
+                (x, top)
+            };
+            edge.bounds = edge.bounds.union(&Rect {
+                x,
+                y: top,
+                width,
+                height,
+            });
+            TextLine {
+                text,
+                role: TextRole::Multiplicity,
+                x,
+                baseline: top + ascent * size,
+                width,
+                size,
+                weight: font.weight(),
+            }
+        });
+        edge.multiplicity = Some(MultiplicityMark {
+            kind: ball.kind,
+            centre,
+            radius: BALL_RADIUS,
+            label,
+        });
+    }
+}
+
+/// The point `distance` back along a line from its end, kept on the line,
+/// and the line's direction there, towards its end, as a unit vector.
+fn back_from_end(points: &[Point], distance: f32) -> (Point, (f32, f32)) {
+    let mut left = distance;
+    let mut direction = (0.0, 1.0);
+    for pair in points.windows(2).rev() {
+        let (a, b) = (pair[0], pair[1]);
+        let step = (b.x - a.x).hypot(b.y - a.y);
+        if step <= 0.0 {
+            continue;
+        }
+        direction = ((b.x - a.x) / step, (b.y - a.y) / step);
+        if step >= left {
+            let t = left / step;
+            return (
+                Point {
+                    x: b.x - (b.x - a.x) * t,
+                    y: b.y - (b.y - a.y) * t,
+                },
+                direction,
+            );
+        }
+        left -= step;
+    }
+    (
+        points.first().copied().unwrap_or(Point { x: 0.0, y: 0.0 }),
+        direction,
+    )
 }
 
 /// The point `from_middle` along a line from its midpoint, by its length,

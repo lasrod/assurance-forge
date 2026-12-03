@@ -1162,7 +1162,7 @@ const MARKER: &str = "INJECTED";
 /// artifacts, versions, dates and locations, terms with categories,
 /// definitions and sources, assurance claim points, challenges, claims and
 /// evidence, and the registers.
-const MARKED_SAMPLES: [&str; 8] = [
+const MARKED_SAMPLES: [&str; 9] = [
     "prechecks.sacm.xmi",
     "terms.sacm.xmi",
     "acps.sacm.xmi",
@@ -1171,6 +1171,8 @@ const MARKED_SAMPLES: [&str; 8] = [
     "evidence.sacm.xmi",
     "review-packets.sacm.xmi",
     "problems-registers.sacm.xmi",
+    // A ball's label is the text of an implementation constraint (R18).
+    "pattern.sacm.xmi",
 ];
 
 /// The attributes whose value is a text of the case: every `content` (of a
@@ -1386,6 +1388,8 @@ const ENTRIES: &[Entry] = &[
             "statement",
             "above.*.node.identifier",
             "below.*.node.identifier",
+            "above.*.multiplicity.label",
+            "below.*.multiplicity.label",
             "acps.*.label",
             "problems.*.arguments.*.value",
             "findings.*.node.identifier",
@@ -1413,7 +1417,12 @@ const ENTRIES: &[Entry] = &[
                 json!({ "depth": 9 }),
             ]
         },
-        case_text: &["rows.*.node.identifier", "rows.*.text", "rows.*.statement"],
+        case_text: &[
+            "rows.*.node.identifier",
+            "rows.*.text",
+            "rows.*.statement",
+            "rows.*.multiplicity.label",
+        ],
     },
     Entry {
         tool: "problems",

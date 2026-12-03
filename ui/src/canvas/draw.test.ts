@@ -418,6 +418,7 @@ function edge(relationship: string, points: { x: number; y: number }[], tip: { x
     arrowhead: line === 'solid' ? 'filled' : 'open',
     head: [tip, { x: tip.x - 5, y: tip.y - 10 }, { x: tip.x + 5, y: tip.y - 10 }],
     acps: [],
+    multiplicity: null,
     bounds: { x: Math.min(...xs) - 5, y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + 10, height: Math.max(...ys) - Math.min(...ys) },
   };
 }
@@ -502,6 +503,31 @@ describe('relationships', () => {
     draw(drawn.context, { ...withEdges, nodes: [], edges: [bent, other, dotted] }, unit, palette, families, { width: 800, height: 600, dpr: 1 });
     // Each edge sets its pattern, then clears it for the arrowhead.
     expect(drawn.dashes).toEqual([[], [], [6, 4], [], [1.5, 3.5], []]);
+  });
+
+  it('draws a solid ball with its label and a hollow ball without, each in the line colour and weight (E13)', () => {
+    const label = { text: 'one per command (99)', role: 'multiplicity' as const, x: 109, baseline: 186, width: 80, size: 11, weight: 400 };
+    const many: DiagramEdge = { ...edge('m1', [{ x: 100, y: 80 }, { x: 100, y: 190 }], { x: 100, y: 200 }), multiplicity: { kind: 'many', centre: { x: 100, y: 183 }, radius: 4, label } };
+    const optional: DiagramEdge = { ...edge('o1', [{ x: 300, y: 80 }, { x: 300, y: 190 }], { x: 300, y: 200 }), multiplicity: { kind: 'optional', centre: { x: 300, y: 183 }, radius: 4, label: null } };
+    const drawn = recorder();
+    draw(drawn.context, { ...withEdges, nodes: [], edges: [many, optional] }, unit, palette, families, { width: 800, height: 600, dpr: 1 }, {
+      selected: 'm1 G1 G2',
+      hovered: null,
+    });
+    // The optional line first, the selected one last: each line, its
+    // arrowhead, then its ball, stroked in the line's colour and weight.
+    expect(drawn.strokes).toEqual(['#000', '#000', '#000', '#00f', '#00f', '#00f']);
+    expect(drawn.widths).toEqual([1, 1, 1, 2.5, 2.5, 2.5]);
+    // Filled: the hollow ball with the ground, the solid one with the line.
+    expect(drawn.fills).toEqual(['#000', '#fff', '#00f', '#00f']);
+    // Only the solid ball's label, in the identifier family.
+    expect(drawn.texts).toEqual(['one per command (99)']);
+    expect(drawn.fonts[0]).toContain(families.identifier);
+
+    // Far out, the balls alone.
+    const far = recorder();
+    draw(far.context, { ...withEdges, nodes: [], edges: [many] }, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
+    expect(far.texts).toEqual([]);
   });
 
   it('marks the selected line by colour and weight, and the hovered one by weight', () => {
