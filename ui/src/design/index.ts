@@ -59,6 +59,7 @@ export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 // Until DATUM has a notice at the window's corner: its stand-in.
 export { Notice, type NoticeAction } from './Notice';
 export {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronUp,

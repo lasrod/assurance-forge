@@ -2,9 +2,11 @@
 // (milestone 5, step 2; DL16 to DL18): the review packet is offered only in
 // Development mode, kept per user; Ask an agent to review… is offered while
 // Agents (MCP) is on, records a review request with the nodes it covers,
-// hands it and the selection to the shell for `review_request`, and copies a
-// sentence for the agent's chat. The browser has no link yet (step 3): a
-// build for the tests stands one in with `?agents=fake`.
+// hands it and the selection to the shell for `review_request`, and shows
+// it in the Review tab, with how far it has come, and on the diagram, until
+// it is withdrawn. Nothing is copied to the clipboard: the user asks their
+// agent in their own words. The browser has no link yet (step 3): a build
+// for the tests stands one in with `?agents=fake`.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -13,6 +15,8 @@ const SAMPLE = 'prechecks.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const told = (page: Page) => page.evaluate(() => window.__assuranceForgeAgents!.told());
+const strip = (page: Page) => page.getByTestId('review-request');
+const requested = async (page: Page) => (await hook(page)).requested ?? null;
 
 declare global {
   interface Window {
@@ -28,10 +32,11 @@ async function opened(page: Page, query = '&lang=en') {
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
 
-/** Agents (MCP) kept on, the fake link in, and a clipboard that records what is written to it. */
-async function withAgents(page: Page, language = 'en') {
-  await page.addInitScript(() => {
+/** Agents (MCP) kept on, the fake link in, and a clipboard that records anything written to it. */
+async function withAgents(page: Page, language = 'en', development = false) {
+  await page.addInitScript((development) => {
     localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] }));
+    if (development) localStorage.setItem('assurance-forge.development.v1', 'true');
     window.__copied = [];
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -41,7 +46,7 @@ async function withAgents(page: Page, language = 'en') {
         },
       },
     });
-  });
+  }, development);
   await opened(page, `&lang=${language}&agents=fake`);
 }
 
@@ -54,6 +59,33 @@ async function toggleDevelopment(page: Page) {
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Development mode', exact: true }).click();
   await page.keyboard.press('Escape');
+}
+
+/** Asks for the node selected, as the dialog's Ask does with its first choice: the element alone. */
+async function askForSelected(page: Page) {
+  await page.getByTestId('element-review-ask').click();
+  await page.getByTestId('ask-review-ask').click();
+  await expect(page.getByTestId('ask-review-ask')).toHaveCount(0);
+}
+
+/** Files a finding on the node selected, as the user does. */
+async function fileFinding(page: Page) {
+  await page.getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('Acceptably safe by whose measure?');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByTestId('finding-file')).toHaveCount(0);
+}
+
+async function rightClickNode(page: Page, id: string) {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+  const box = (await canvas(page).boundingBox())!;
+  const view = (await hook(page)).viewport!;
+  await page.mouse.click(
+    box.x + (node.bounds.x + node.bounds.width / 2) * view.scale + view.offsetX,
+    box.y + (node.bounds.y + node.bounds.height / 2) * view.scale + view.offsetY,
+    { button: 'right' },
+  );
 }
 
 test('the review packet is offered only in Development mode, which is kept per user', async ({ page }) => {
@@ -97,78 +129,160 @@ test('Ask an agent to review… is not offered while Agents (MCP) is off', async
   expect(await told(page)).toEqual({ asked: null, selected: null });
 });
 
-test('asking records the request with what is under the node, and copies the sentence', async ({ page }) => {
+test('asking records the request, shows it in the Review tab and on the diagram, and copies nothing', async ({ page }) => {
   await withAgents(page);
   await select(page, /\bG2$/, 'G2');
   // The selection is handed to the shell for review_request.
   await expect.poll(async () => (await told(page)).selected).toBe('G2');
+  await expect(strip(page)).toHaveCount(0);
+  expect(await requested(page)).toBeNull();
   await page.getByTestId('element-review-ask').click();
   const dialog = page.getByRole('dialog', { name: 'Ask an agent to review Goal G2' });
   await expect(dialog.getByTestId('ask-review-intro')).toHaveText(
     'Assurance Forge calls no AI itself: your own agent does the review when you ask it in its chat.',
   );
-  await expect(dialog.getByTestId('ask-review-next')).toContainText('recorded as R1');
+  await expect(dialog.getByTestId('ask-review-next')).toHaveText(
+    'The request is recorded as R1 and shown in the Review tab. To start the review, ask your agent to review your request in Assurance Forge.',
+  );
+  // None is active yet: nothing is replaced.
+  await expect(dialog.getByTestId('ask-review-replaces')).toHaveCount(0);
   // G2 has G4 under it, and G4 its six Solutions.
   await dialog.getByRole('radio', { name: 'It and everything under it (7 more)' }).check();
   await dialog.getByTestId('ask-review-ask').click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId('status')).toHaveText(
-    'Review request R1 recorded. Paste the sentence copied to the clipboard into your agent’s chat.',
-  );
-  expect(await page.evaluate(() => window.__copied)).toEqual([
-    'Review the elements I asked for in Assurance Forge (request R1: Goal G2 and the 7 elements under it).',
-  ]);
+  await expect(page.getByTestId('status')).toHaveText('Review request R1 recorded. Ask your agent to review it.');
   await expect.poll(async () => (await told(page)).asked?.nodes).toEqual(['G2', 'G4', 'Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6']);
   const asked = (await told(page)).asked!;
   expect(asked.id).toBe('R1');
   expect(asked.scope).toBe('branch');
   expect(asked.at).toBeGreaterThan(0);
 
-  // The next request replaces it: from the node's menu, the whole case.
-  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === 'G3')!;
-  const box = (await canvas(page).boundingBox())!;
-  const view = (await hook(page)).viewport!;
-  await page.mouse.click(
-    box.x + (node.bounds.x + node.bounds.width / 2) * view.scale + view.offsetX,
-    box.y + (node.bounds.y + node.bounds.height / 2) * view.scale + view.offsetY,
-    { button: 'right' },
-  );
+  // Kept where the user can see it: the Review tab, shown, says what and how.
+  await expect(strip(page)).toBeVisible();
+  await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G2 and the 7 under it');
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 8 checked');
+  await expect(strip(page)).toContainText('Review request R1');
+  await expect(strip(page).getByTestId('review-request-how')).toHaveText('Ask your agent to review your request in Assurance Forge.');
+  await expect(strip(page).getByTestId('review-request-legend')).toContainText('To check');
+  await expect(strip(page).getByTestId('review-request-unreachable')).toHaveCount(0);
+  // The tab's name counts what waits on the user: the request is not that.
+  await expect(page.getByRole('tab', { name: 'Review', exact: true }).or(page.getByRole('button', { name: 'Review', exact: true })).first()).toBeAttached();
+  // Its nodes marked on the diagram, none checked yet.
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2', 'G4', 'Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6'], checked: [] });
+  // Nothing written to the clipboard.
+  expect(await page.evaluate(() => window.__copied)).toEqual([]);
+
+  // The next request replaces it, and the dialog says so: from the node's menu, the whole case.
+  await rightClickNode(page, 'G3');
   await page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' }).click();
   const second = page.getByRole('dialog', { name: 'Ask an agent to review Goal G3' });
+  await expect(second.getByTestId('ask-review-replaces')).toHaveText('It replaces review request R1, which is active now.');
   // Nothing is under G3: that choice says why it cannot be made.
   await expect(second.getByRole('radio', { name: /It and everything under it/ })).toBeDisabled();
   await second.getByRole('radio', { name: /^The whole case/ }).check();
   await second.getByTestId('ask-review-ask').click();
-  await expect(page.getByTestId('status')).toHaveText(/^Review request R2 recorded\./);
+  await expect(page.getByTestId('status')).toHaveText('Review request R2 recorded. Ask your agent to review it.');
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R2');
   const whole = (await told(page)).asked!;
   expect(whole.scope).toBe('case');
   expect(whole.nodes[0]).toBe('G1');
   expect(whole.nodes).toHaveLength(new Set(whole.nodes).size);
-  expect(await page.evaluate(() => window.__copied!.at(-1))).toBe(
-    `Review the elements I asked for in Assurance Forge (request R2: the whole case, ${whole.nodes.length} elements).`,
-  );
   expect((await told(page)).selected).toBe('G3');
+  await expect(strip(page)).toContainText('Review request R2');
+  await expect(strip(page).getByTestId('review-request-what')).toHaveText('the whole case');
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText(`0 of ${whole.nodes.length} checked`);
+  await expect.poll(async () => (await requested(page))?.nodes).toEqual(whole.nodes);
+  expect(await page.evaluate(() => window.__copied)).toEqual([]);
 });
 
-test('a clipboard that refuses leaves the sentence in the status bar', async ({ page }) => {
-  await withAgents(page);
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: () => Promise.reject(new Error('denied')) },
-    });
-  });
+test('a node is checked by a finding or a mark made since the request; once all are, Dismiss ends it', async ({ page }) => {
+  await withAgents(page, 'en', true);
   await select(page, /\bG3$/, 'G3');
-  await page.getByTestId('element-review-ask').click();
-  await page.getByTestId('ask-review-ask').click();
-  await expect(page.getByTestId('status')).toHaveText(
-    'Review request R1 recorded. Tell your agent: “Review the elements I asked for in Assurance Forge (request R1: Goal G3).”',
-  );
-  await expect.poll(async () => (await told(page)).asked?.nodes).toEqual(['G3']);
+  // A finding filed before the request is not its progress.
+  await fileFinding(page);
+  await askForSelected(page);
+  await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G3');
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [] });
+  // A finding filed since, by anyone: checked, and the request done.
+  await fileFinding(page);
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('1 of 1 checked');
+  await expect(strip(page)).toHaveAttribute('data-done', 'true');
+  await expect(strip(page).getByTestId('review-request-how')).toHaveText('Every element of it is checked.');
+  await expect(strip(page).getByTestId('review-request-withdraw')).toHaveCount(0);
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: ['G3'] });
+  await expect(strip(page).getByTestId('review-request-legend')).toContainText('Checked');
+  await strip(page).getByTestId('review-request-dismiss').click();
+  await expect(strip(page)).toHaveCount(0);
+  await expect.poll(() => told(page)).toEqual({ asked: null, selected: 'G3' });
+  expect(await requested(page)).toBeNull();
+
+  // A pass marked as having found nothing checks a node too.
+  await select(page, /\bSn1$/, 'Sn1');
+  await askForSelected(page);
+  await expect(strip(page)).toContainText('Review request R2');
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
+  await page.getByTestId('element-review-packet').click();
+  await page.getByTestId('packet-dialog').getByTestId('packet-mark').first().click();
+  await expect(page.getByTestId('packet-dialog').getByTestId('packet-pass-standing').first()).toHaveText('Nothing found');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('1 of 1 checked');
+  await expect.poll(async () => (await requested(page))?.checked).toEqual(['Sn1']);
 });
 
-test('not offered while a proposal is open, when an agent files nothing', async ({ page }) => {
+test('Withdraw ends the request: the shell is told none, and the marks go', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG2$/, 'G2');
+  await page.getByTestId('element-review-ask').click();
+  await page.getByRole('dialog').getByRole('radio', { name: /^It and everything under it/ }).check();
+  await page.getByTestId('ask-review-ask').click();
+  await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
+  await expect.poll(async () => (await requested(page))?.nodes.length).toBe(8);
+  await strip(page).getByTestId('review-request-withdraw').click();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Review request R1 withdrawn.');
+  await expect.poll(() => told(page)).toEqual({ asked: null, selected: 'G2' });
+  await expect.poll(() => requested(page)).toBeNull();
+  // The next is R2: an id is never given twice while the case is open.
+  await askForSelected(page);
+  await expect(strip(page)).toContainText('Review request R2');
+});
+
+test('with Agents (MCP) turned off, the strip says agents cannot reach the case, and opens the dialog', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG3$/, 'G3');
+  await askForSelected(page);
+  await expect(strip(page).getByTestId('review-request-unreachable')).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  const agents = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await agents.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).uncheck();
+  await agents.getByTestId('agents-close').click();
+  await expect(agents).toHaveCount(0);
+  // The request stays, and says why no agent can read it.
+  const unreachable = strip(page).getByTestId('review-request-unreachable');
+  await expect(unreachable).toContainText('Agents cannot reach this case: Agents (MCP) is off.');
+  await unreachable.getByTestId('review-request-agents').click();
+  await expect(agents).toBeVisible();
+  await agents.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).check();
+  await agents.getByTestId('agents-close').click();
+  await expect(strip(page).getByTestId('review-request-unreachable')).toHaveCount(0);
+  await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
+});
+
+test('the marks are not drawn while a proposal is open, nor the legend shown', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG3$/, 'G3');
+  await askForSelected(page);
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [] });
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('element-review-proposing')).toBeVisible();
+  await expect.poll(() => requested(page)).toBeNull();
+  await expect(strip(page)).toBeVisible();
+  await expect(strip(page).getByTestId('review-request-legend')).toHaveCount(0);
+});
+
+test('not offered while a proposal is open, whose elements an agent does not read', async ({ page }) => {
   await withAgents(page);
   await select(page, /\bG3$/, 'G3');
   await expect(page.getByTestId('element-review-ask')).toBeVisible();
@@ -176,14 +290,7 @@ test('not offered while a proposal is open, when an agent files nothing', async 
   await expect(page.getByTestId('element-review-proposing')).toBeVisible();
   await expect(page.getByTestId('element-review-ask')).toHaveCount(0);
   // Nor from the node's menu.
-  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === 'G3')!;
-  const box = (await canvas(page).boundingBox())!;
-  const view = (await hook(page)).viewport!;
-  await page.mouse.click(
-    box.x + (node.bounds.x + node.bounds.width / 2) * view.scale + view.offsetX,
-    box.y + (node.bounds.y + node.bounds.height / 2) * view.scale + view.offsetY,
-    { button: 'right' },
-  );
+  await rightClickNode(page, 'G3');
   await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Move…' })).toBeVisible();
   await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' })).toHaveCount(0);
 });
@@ -191,8 +298,7 @@ test('not offered while a proposal is open, when an agent files nothing', async 
 test('closing the case drops the request, and the shell is told none', async ({ page }) => {
   await withAgents(page);
   await select(page, /\bG3$/, 'G3');
-  await page.getByTestId('element-review-ask').click();
-  await page.getByTestId('ask-review-ask').click();
+  await askForSelected(page);
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
@@ -204,12 +310,18 @@ test('closing the case drops the request, and the shell is told none', async ({ 
 
 test('in Japanese', async ({ page }) => {
   await withAgents(page, 'ja');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG2$/, 'G2');
   await page.getByTestId('element-review-ask').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByTestId('ask-review-intro')).toHaveText(
     'Assurance Forge 自体は AI を呼び出しません。レビューは、あなたがチャットで依頼したときに、あなた自身のエージェントが行います。',
   );
+  await dialog.getByRole('radio', { name: /^この要素とその下のすべて/ }).check();
   await dialog.getByTestId('ask-review-ask').click();
-  expect(await page.evaluate(() => window.__copied)).toEqual(['Assurance Forge で依頼した要素をレビューしてください（依頼 R1：ゴール G3）。']);
+  await expect(page.getByTestId('status')).toHaveText('レビュー依頼 R1 を記録しました。エージェントにレビューを頼んでください。');
+  await expect(strip(page)).toContainText('レビュー依頼 R1');
+  await expect(strip(page).getByTestId('review-request-what')).toHaveText('ゴール G2 とその下の 7 件');
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('8 件中 0 件を確認済み');
+  await expect(strip(page).getByTestId('review-request-how')).toHaveText('Assurance Forge の依頼をレビューするよう、エージェントに頼んでください。');
+  expect(await page.evaluate(() => window.__copied)).toEqual([]);
 });

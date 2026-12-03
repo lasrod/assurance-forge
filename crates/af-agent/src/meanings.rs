@@ -90,7 +90,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-018",
-        "The review request named (the first argument) is not the user's latest in Assurance Forge: they asked again since, and the latest is the second argument, or, with none, they opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
+        "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
     ),
     // The review (milestone 4).
     (

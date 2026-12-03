@@ -2174,7 +2174,7 @@ pub struct AgentFiled {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewAsk {
-    /// Its short id, `R1`, `R2`, …, as the sentence the user pastes names it.
+    /// Its short id, `R1`, `R2`, …, as the Review tab shows it.
     pub id: String,
     pub scope: ReviewScope,
     /// The SACM ids of the nodes to review, in the argument's order: for

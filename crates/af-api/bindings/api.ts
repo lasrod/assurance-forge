@@ -1410,7 +1410,7 @@ node: string | null, };
 
 export type ReviewAsk = { 
 /**
- * Its short id, `R1`, `R2`, …, as the sentence the user pastes names it.
+ * Its short id, `R1`, `R2`, …, as the Review tab shows it.
  */
 id: string, scope: ReviewScope, 
 /**

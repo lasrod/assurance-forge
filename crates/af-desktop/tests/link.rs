@@ -520,8 +520,8 @@ fn review_request_reads_what_the_user_asked_and_the_selection_once_granted() {
     assert_eq!(read["selected"]["id"], "G3", "{read}");
     assert_eq!(read["selected"]["identifier"], "G3", "{read}");
     assert_eq!(read["selected"]["kind"], "goal", "{read}");
-    // Named as the user's sentence names it: the latest is answered, and
-    // one the user has asked again since is refused (DL17).
+    // Named, as the user may name it: the active one is answered, and one
+    // the user has asked again since is refused (DL17).
     let named = answer(call(
         &mut link,
         "s1",
@@ -548,6 +548,28 @@ fn review_request_reads_what_the_user_asked_and_the_selection_once_granted() {
     assert_eq!(
         (code.as_str(), arguments),
         ("AF-MCP-018", vec!["R1".to_owned(), "R2".to_owned()])
+    );
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), Some("G3".to_owned()));
+    // Withdrawn in the Review tab: the page tells none, and none is given.
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(None, Some("G3".to_owned()));
+    let withdrawn = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(withdrawn["request"], Value::Null, "{withdrawn}");
+    assert_eq!(withdrawn["selected"]["id"], "G3", "{withdrawn}");
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-018", vec!["R1".to_owned()])
     );
     open.desktop
         .lock()

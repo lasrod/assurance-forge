@@ -51,9 +51,9 @@ fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
 
-/// Refused when the request the agent names is not the latest the
-/// application holds (DL17): a sentence pasted from before the user asked
-/// again would have the agent review what they did not ask for.
+/// Refused when the request the agent names is not the active one the
+/// application holds (DL17): an id the user remembers from before they
+/// asked again would have the agent review what they did not ask for.
 fn the_latest(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> {
     let Some(named) = which.request else {
         return Ok(());

@@ -20,6 +20,8 @@ export interface TestState {
   dragging?: string | null;
   /** What the proposal open adds and changes, as marked (PP4); null when none is. */
   proposed?: { added: string[]; changed: string[]; theirs?: string[] } | null;
+  /** The nodes of the user's review request and those checked, as marked (DL16); null when none is. */
+  requested?: { nodes: string[]; checked: string[] } | null;
   /** How many times the canvas was painted. */
   paints: number;
 }

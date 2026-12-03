@@ -1,10 +1,11 @@
 // Asking the user's own agent to review (milestone 5, step 2, DL16 of
 // docs/roadmap/milestone-5-desktop-link.md): which nodes a request covers,
-// and the sentence the user pastes into the agent's chat. The page records
-// the request and hands it to the shell; an agent reads it with
-// `review_request`. Assurance Forge calls no AI itself (RA1).
+// what it covers in words, and how far it has come. The page records the
+// request, shows it in the Review tab and on the diagram, and hands it to
+// the shell; an agent reads it with `review_request` when the user asks it
+// to in its chat. Assurance Forge calls no AI itself (RA1).
 
-import type { OutlineRow, ReviewAsk, ReviewScope } from './core/Core';
+import type { OutlineRow, Review, ReviewAsk, ReviewScope } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -61,21 +62,50 @@ export function requestId(number: number): string {
   return `R${number}`;
 }
 
+
 /**
- * The sentence the user pastes into the agent's chat, naming the request
- * and what it covers: "Review the elements I asked for in Assurance Forge
- * (request R1: Goal G2 and the 5 elements under it)." `node` is the element
+ * What a request covers, in words, as the Review tab names it: "Goal G2",
+ * "Goal G2 and the 5 under it", or "the whole case". `node` is the element
  * chosen, as the interface names it.
  */
-export function requestSentence(ask: Pick<ReviewAsk, 'id' | 'scope' | 'nodes'>, node: string, t: T): string {
+export function requestWhat(ask: Pick<ReviewAsk, 'scope' | 'nodes'>, node: string, t: T): string {
   switch (ask.scope) {
     case 'element':
-      return t('askReviewSentenceElement', { id: ask.id, node });
+      return node;
     case 'branch': {
       const count = ask.nodes.length - 1;
-      return t(count === 1 ? 'askReviewSentenceBranchOne' : 'askReviewSentenceBranch', { id: ask.id, node, count });
+      return t(count === 1 ? 'reviewRequestBranchOne' : 'reviewRequestBranch', { node, count });
     }
     case 'case':
-      return t('askReviewSentenceCase', { id: ask.id, count: ask.nodes.length });
+      return t('reviewRequestCase');
   }
+}
+
+/** How far a request has come: its nodes checked, of those that can be. */
+export interface RequestProgress {
+  /** The nodes of the request that can be reviewed, in its order. */
+  nodes: string[];
+  /** Those of them checked since the request was made. */
+  checked: Set<string>;
+  /** Every node that can be is checked. */
+  done: boolean;
+}
+
+/**
+ * Which nodes of `ask` are checked: a node with a pass marked as having
+ * found nothing, or a finding filed on it, at or after the request was
+ * made, by anyone. A node in `unreviewable` (one with no review profile,
+ * as a neutral node) is left out, since no packet is of it.
+ */
+export function requestProgress(
+  ask: Pick<ReviewAsk, 'nodes' | 'at'>,
+  review: Pick<Review, 'findings' | 'marks'> | null,
+  unreviewable: ReadonlySet<string> = new Set(),
+): RequestProgress {
+  const since = new Set<string>();
+  for (const mark of review?.marks ?? []) if (mark.at >= ask.at) since.add(mark.node.id);
+  for (const finding of review?.findings ?? []) if (finding.filedAt >= ask.at) since.add(finding.node.id);
+  const nodes = ask.nodes.filter((node) => !unreviewable.has(node));
+  const checked = new Set(nodes.filter((node) => since.has(node)));
+  return { nodes, checked, done: nodes.length > 0 && checked.size === nodes.length };
 }

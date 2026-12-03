@@ -1508,7 +1508,7 @@ fn set_agents(
     Ok(agents)
 }
 
-/// The user's latest review request and the node selected now (DL16), as
+/// The user's active review request and the node selected now (DL16), as
 /// the page holds them: what an agent's `review_request` reads.
 #[tauri::command]
 fn tell_agents(
