@@ -32,10 +32,10 @@ that fails does not stop the steps that do not need it.
 | deny | `cargo deny check`, when cargo-deny is installed | 15 min |
 | verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the captures and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
 | af-mcp, agent | af-mcp built, then a real agent's review (below) | 15, 25 min |
-| web-build, zap | The production web build (`pnpm --dir ui build`), served on `127.0.0.1` and scanned by the OWASP ZAP baseline in Docker (below) | 15, 40 min |
+| web-build, zap | The WebAssembly core and the production web build (`pnpm --dir ui wasm`, `pnpm --dir ui build`), served on `127.0.0.1` and scanned by the OWASP ZAP baseline in Docker (below) | 20, 40 min |
 
-The whole run stops starting steps after 230 minutes; the scheduled task
-stops it at 4 hours.
+The whole run stops starting steps after 220 minutes, and no step runs past
+that; the scheduled task stops it at 4 hours.
 
 So that the machine stays usable if the maintainer is up, the run is at
 **BelowNormal** priority (its children inherit it), with
@@ -48,8 +48,8 @@ own ports (4194, 4195; ZAP's preview 4196), set by `AF_E2E_PORT`,
 checkout cannot stop the run. It needs more than 20 GB free: a full disk once
 truncated the WebAssembly build without an error.
 
-Each night runs the steps of the commit it tests: after the reset, the
-checkout's own copy of `run.ps1` runs the rest.
+Each night runs the steps of the commit it tests: when the reset changed
+`run.ps1`, the checkout's new copy runs the rest.
 
 ### The real-agent run
 
@@ -80,9 +80,9 @@ what the agent says:
 - each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
   finding or a nothing-found mark in it;
 - the case file is unchanged;
-- no af-mcp refusal came back but `AF-MCP-006` (a state read again). The
-  review's own refusals (`AF-REVIEW-*`), which tell the agent what to
-  correct, are listed, not failed.
+- no refusal came back but `AF-MCP-006` (a state read again) and the
+  review's own (`AF-REVIEW-*`), which tell the agent what to correct: those
+  are listed, not failed.
 
 The transcript (`agent/transcript.jsonl`), the MCP configuration, the prompt,
 the review saved and `result.json` (turns, time, cost, tools called,
@@ -129,7 +129,7 @@ The run opens an issue labelled `nightly` (the label is made if absent),
 titled "Nightly run failed on <date> (<sha>)", or comments on the `nightly`
 issue already open. The text is the summary table and the last 40 lines of
 each failing step's log, with the paths under the user's profile shortened
-and any line that names DATUM left out. After a failure, the first green run
+and any line that names DATUM left out, as is the datum step's detail. After a failure, the first green run
 comments that it passed. The run never closes an issue: close it once the
 cause is understood.
 

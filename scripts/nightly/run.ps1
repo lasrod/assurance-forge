@@ -62,10 +62,13 @@ $CapturePort = 4195
 $ZapPort = 4196
 $ZapImage = 'ghcr.io/zaproxy/zaproxy:stable'
 $MinFreeGb = 20
-$TotalMinutes = 230
+$TotalMinutes = 220
 # A relaunched run keeps the first one's start, so the time limit is the whole run's.
 $Started = if ($StartedAt) { [datetime]::Parse($StartedAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind) } else { Get-Date }
 $Deadline = $Started.AddMinutes($TotalMinutes)
+# Taken before the reset: the task runs the checkout's own copy, which the
+# reset may replace under this run.
+$ScriptHash = (Get-FileHash $PSCommandPath).Hash
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
 # ===== Small helpers =====
@@ -193,7 +196,7 @@ function Get-Steps {
             ('node scripts/nightly/agent-run.mjs --af-mcp "' + $AfMcp + '" --out "' + (Join-Path $RunDir 'agent') + '" --model ' + $AgentModel + ' --budget-usd ' + $AgentBudgetUsd) `
             { param($log) Get-AgentSummary } $null `
             { if (-not (Test-Tool 'claude')) { 'not run: Claude Code (claude) is not installed' } }),
-        (New-Step 'web-build' 'Production web build' 15 @('ui-install') 'pnpm --dir ui build' $null $null $null),
+        (New-Step 'web-build' 'Production web build' 20 @('ui-install') 'pnpm --dir ui wasm && pnpm --dir ui build' $null $null $null),
         (New-Step 'zap' 'OWASP ZAP baseline of the web build' 40 @('web-build') $null $null { Invoke-Zap } `
             { if (-not (Test-Tool 'docker')) { 'not run: no Docker, so no ZAP (docs/testing/nightly.md says how to install it)' } })
     )
@@ -253,12 +256,14 @@ function Invoke-Zap {
     $zapDir = Join-Path $RunDir 'zap'
     New-Item -ItemType Directory -Force $zapDir | Out-Null
     Write-Utf8 $log ''
+    $left = { [int]($Deadline - (Get-Date)).TotalMinutes }
+    if ((& $left) -lt 20) { return @{ Result = 'skipped'; Detail = 'not run: under 20 minutes of the run left' } }
     $startedDocker = $false
     if ((Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) {
         Write-Log 'zap: Docker is not running; starting Docker Desktop'
         $code = Invoke-Logged 'docker desktop start' (Join-Path $LogDir 'zap-docker-start.log') 6 $Checkout
-        $deadline = (Get-Date).AddMinutes(4)
-        while ((Get-Date) -lt $deadline -and (Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) { Start-Sleep -Seconds 5 }
+        $dockerWait = (Get-Date).AddMinutes(4)
+        while ((Get-Date) -lt $dockerWait -and (Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) { Start-Sleep -Seconds 5 }
         if ((Get-Native 'docker' @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) {
             return @{ Result = 'skipped'; Detail = "not run: Docker is not running and did not start (docker desktop start exited $code)" }
         }
@@ -275,12 +280,14 @@ function Invoke-Zap {
             try { $up = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$ZapPort/").StatusCode -eq 200 } catch { $up = $false }
         }
         if (-not $up) { return @{ Result = 'failed'; Detail = 'the production build was not served (zap/preview.log)' } }
-        $null = Invoke-Logged "docker pull $ZapImage" (Join-Path $LogDir 'zap-pull.log') 20 $Checkout
+        if ((& $left) -lt 5) { return @{ Result = 'skipped'; Detail = 'not run: the run ran out of time' } }
+        $null = Invoke-Logged "docker pull $ZapImage" (Join-Path $LogDir 'zap-pull.log') ([math]::Min(20, (& $left) - 3)) $Checkout
+        if ((& $left) -lt 3) { return @{ Result = 'skipped'; Detail = 'not run: the run ran out of time' } }
         # The container reaches the preview on the host by a name under
         # .localhost, which Vite's preview lets in (it refuses other hosts).
         $command = 'docker run --rm --add-host af-nightly.localhost:host-gateway -v "' + $zapDir + ':/zap/wrk:rw" ' + $ZapImage +
             ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -J zap.json -w zap.md -r zap.html'
-        $minutes = [math]::Max(1, [math]::Min(30, [int]($Deadline - (Get-Date)).TotalMinutes))
+        $minutes = [math]::Max(1, [math]::Min(30, (& $left)))
         $code = Invoke-Logged $command $log $minutes $Checkout
         $alerts = @()
         $jsonPath = Join-Path $zapDir 'zap.json'
@@ -431,7 +438,7 @@ if (-not $Relaunched) {
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $checkoutLog = Join-Path $LogDir 'checkout.log'
     if ($free -le $MinFreeGb) {
-        $checkout = @{ Result = 'failed'; Detail = "only $free GB free; the run needs more than $MinFreeGb" }
+        $checkoutOutcome = @{ Result = 'failed'; Detail = "only $free GB free; the run needs more than $MinFreeGb" }
     } else {
         $code = 0
         if (-not (Test-Path (Join-Path $Checkout '.git'))) {
@@ -441,11 +448,11 @@ if (-not $Relaunched) {
             $code = Invoke-Logged ("git fetch --prune origin && git checkout --force --detach origin/$Ref && git clean -ffdx -e ui/node_modules && " +
                 'git submodule update --init --force external/safety-case-core-guidelines') $checkoutLog 15 $Checkout
         }
-        $checkout = if ($code -eq 0) { @{ Result = 'passed'; Detail = (Get-Native 'git' @('-C', $Checkout, 'log', '-1', '--format=%h %s')).Out } } else { @{ Result = 'failed'; Detail = "git exited $code" } }
+        $checkoutOutcome = if ($code -eq 0) { @{ Result = 'passed'; Detail = (Get-Native 'git' @('-C', $Checkout, 'log', '-1', '--format=%h %s')).Out } } else { @{ Result = 'failed'; Detail = "git exited $code" } }
     }
-    $null = $Results.Add([pscustomobject]@{ Name = 'checkout'; Title = "Reset to origin/$Ref"; Result = $checkout.Result; Seconds = [int]$watch.Elapsed.TotalSeconds; Detail = $checkout.Detail; Log = 'logs/checkout.log' })
+    $null = $Results.Add([pscustomobject]@{ Name = 'checkout'; Title = "Reset to origin/$Ref"; Result = $checkoutOutcome.Result; Seconds = [int]$watch.Elapsed.TotalSeconds; Detail = $checkoutOutcome.Detail; Log = 'logs/checkout.log' })
 
-    $sha = if ($checkout.Result -eq 'passed') { (Get-Native 'git' @('-C', $Checkout, 'rev-parse', 'HEAD')).Out } else { 'unknown' }
+    $sha = if ($checkoutOutcome.Result -eq 'passed') { (Get-Native 'git' @('-C', $Checkout, 'rev-parse', 'HEAD')).Out } else { 'unknown' }
     $named = Join-Path $Reports ((Split-Path $RunDir -Leaf) -replace '-pending$', ('-' + $sha.Substring(0, [math]::Min(8, $sha.Length))))
     if (-not (Test-Path $named)) {
         Rename-Item $RunDir $named
@@ -454,9 +461,10 @@ if (-not $Relaunched) {
     }
 
     # The checkout's own copy of this script runs the rest, so each night
-    # runs the steps of the commit it tests.
+    # runs the steps of the commit it tests. PowerShell has read this file
+    # whole, so the reset does not change the run already going.
     $fresh = Join-Path $Checkout 'scripts\nightly\run.ps1'
-    if ($checkout.Result -eq 'passed' -and (Test-Path $fresh) -and ((Get-FileHash $fresh).Hash -ne (Get-FileHash $PSCommandPath).Hash)) {
+    if ($checkoutOutcome.Result -eq 'passed' -and (Test-Path $fresh) -and ((Get-FileHash $fresh).Hash -ne $ScriptHash)) {
         Write-Utf8 (Join-Path $RunDir 'checkout.json') ($Results | ConvertTo-Json -Depth 4)
         Write-Log 'running the checkout''s own copy of this script'
         $passOn = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $fresh, '-Relaunched', '-RunDir', $RunDir, '-StartedAt', $Started.ToString('o'))
@@ -546,7 +554,10 @@ function Get-Table([bool]$Public) {
     foreach ($row in $Results) {
         $result = if ($row.Result -eq 'failed') { '**failed**' } else { $row.Result }
         $detail = ([string]$row.Detail) -replace '\|', '/' -replace "`r?`n", ' '
-        if ($Public) { $detail = Protect-Text $detail }
+        if ($Public) {
+            # The datum row would give DATUM's version; any detail naming it is left out too.
+            if ($row.Name -eq 'datum' -or $detail -match '(?i)datum') { $detail = '' } else { $detail = Protect-Text $detail }
+        }
         elseif ($row.Log) { $detail = "$detail [log]($($row.Log))".Trim() }
         $rows += "| $($row.Name) | $result | $([math]::Round($row.Seconds / 60.0, 1)) min | $detail |"
     }

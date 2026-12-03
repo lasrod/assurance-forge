@@ -16,8 +16,9 @@
 // Passed when: claude exits 0 within the time and its turns; the review
 // report beside the scratch case exists and reads; each pass of the node's
 // packet has a finding or a nothing-found mark; the case file is unchanged;
-// and no af-mcp refusal came back but those tolerated. Refusals of the review
-// (AF-REVIEW-*), which tell the agent what to correct, are listed, not failed.
+// and no refusal came back but those tolerated (AF-MCP-006 by default) and
+// the review's own (AF-REVIEW-*), which tell the agent what to correct: those
+// are listed, not failed.
 //
 // Writes into --out: transcript.jsonl (stream-json), claude-stderr.log,
 // mcp.json, prompt.txt, the scratch case and its report under case/, and
@@ -25,8 +26,9 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { finished } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -119,16 +121,55 @@ const claudeArgs = [
   '--verbose',
 ];
 
+// Found as Windows finds it: claude.exe from the native installer, or an
+// npm shim (claude.cmd), which only a shell runs.
+function resolveCommand(name) {
+  if (process.platform !== 'win32' || isAbsolute(name)) return name;
+  const extensions = ['.exe', '.cmd', '.bat', '.com'];
+  for (const folder of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    for (const extension of extname(name) ? [''] : extensions) {
+      const candidate = join(folder, `${name}${extension}`);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return name;
+}
+const claudePath = resolveCommand(claudeCommand);
+const throughShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(claudePath);
+
 const started = Date.now();
 const transcriptPath = join(out, 'transcript.jsonl');
 const transcript = createWriteStream(transcriptPath);
 const stderrLog = createWriteStream(join(out, 'claude-stderr.log'));
 let timedOut = false;
 let spawnError = null;
-const exitCode = await new Promise((done) => {
+const exitCode = await new Promise((resolveExit) => {
+  let settled = false;
+  const done = (code) => {
+    if (!settled) {
+      settled = true;
+      resolveExit(code);
+    }
+  };
   let child;
   try {
-    child = spawn(claudeCommand, claudeArgs, { cwd: work, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    // A shim runs in cmd.exe, which ends an argument at a line break: the
+    // prompt goes on stdin there (claude -p reads it from there), and the
+    // other arguments are quoted as cmd.exe needs.
+    const spawnArgs = throughShell
+      ? claudeArgs.filter((argument) => argument !== prompt).map((argument) => `"${argument.replace(/"/g, '\\"')}"`)
+      : claudeArgs;
+    // Through the shell, one command line already quoted (Node no longer
+    // takes arguments with shell: true).
+    const [command, commandArgs] = throughShell ? [[`"${claudePath}"`, ...spawnArgs].join(' '), []] : [claudePath, spawnArgs];
+    child = spawn(command, commandArgs, {
+      cwd: work,
+      env: process.env,
+      stdio: [throughShell ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: throughShell,
+    });
+    if (throughShell) child.stdin.end(prompt);
   } catch (error) {
     spawnError = String(error);
     done(null);
@@ -148,13 +189,16 @@ const exitCode = await new Promise((done) => {
     },
     timeoutMinutes * 60 * 1000,
   );
-  child.on('exit', (code) => {
+  // 'close', not 'exit': it comes once claude's output has all been read.
+  child.on('close', (code) => {
     clearTimeout(timer);
     done(code);
   });
 });
-await new Promise((done) => transcript.end(done));
-await new Promise((done) => stderrLog.end(done));
+for (const stream of [transcript, stderrLog]) {
+  if (!stream.writableEnded) stream.end();
+  await finished(stream).catch(() => undefined);
+}
 const seconds = Math.round((Date.now() - started) / 1000);
 
 // ===== What the transcript says =====
@@ -296,7 +340,9 @@ else {
   if (typeof final.num_turns === 'number' && final.num_turns > maxTurns) failures.push(`${final.num_turns} turns, over the budget of ${maxTurns}`);
 }
 
-const unexpected = refusals.filter((refusal) => (refusal.code ? refusal.code.startsWith('AF-MCP-') && !tolerated.includes(refusal.code) : true));
+// Every refusal fails but the review's own, which tell the agent what to
+// correct, and those tolerated.
+const unexpected = refusals.filter((refusal) => !refusal.code || (!refusal.code.startsWith('AF-REVIEW-') && !tolerated.includes(refusal.code)));
 for (const refusal of unexpected) failures.push(refusal.code ? `refused ${refusal.code}` : 'a tool call failed with no code (a permission denied, or an error of MCP itself)');
 
 const result = {

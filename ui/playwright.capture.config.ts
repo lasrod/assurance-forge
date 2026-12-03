@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Its own port, which the nightly run sets (docs/testing/nightly.md).
-const port = Number(process.env.AF_CAPTURE_PORT ?? 4175);
+const port = Number(process.env.AF_CAPTURE_PORT) || 4175;
 
 // Screenshots for review (e2e/capture), run by `pnpm verify`: one browser,
 // one worker, the pixel ratio fixed at 1, so two runs compare image to image.
