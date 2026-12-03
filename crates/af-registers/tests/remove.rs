@@ -162,6 +162,10 @@ fn af_evid_007_a_resource_whose_property_something_cites_is_not_removed() {
     let before = document.clone();
     assert_eq!(uncited(&document), ["R_lone"]);
     assert_eq!(
+        resource_removal(&document, "R_lone"),
+        Some(Refusal::ResourceCited)
+    );
+    assert_eq!(
         refused(remove_resource(&mut document, "R_lone")),
         Refusal::ResourceCited
     );
