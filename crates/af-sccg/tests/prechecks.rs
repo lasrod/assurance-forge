@@ -239,3 +239,45 @@ fn a_location_with_a_fragment_is_precise_for_ev4() {
         )]
     );
 }
+
+#[test]
+fn an_href_fragment_or_one_precise_location_of_two_is_not_precise_for_ev4() {
+    // V17: Sn1 cites an element of another file, whose fragment names the
+    // element, not a part of it. Sn2 cites a line of one file and the whole
+    // of another. Sn3 cites an Artifact and its Resource at a line: the
+    // Artifact has no location to be precise or not.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1">
+      <name content="Sn1"/>
+      <description xmi:id="d1"><content><value lang="en" content="Supplier report, rev B."/></content></description>
+      <referencedArtifactElement href="supplier.sacm.xmi#report"/>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R1 R2">
+      <name content="Sn2"/>
+      <description xmi:id="d2"><content><value lang="en" content="Nested files are refused, rev B."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="A1 R1">
+      <name content="Sn3"/>
+      <description xmi:id="d3"><content><value lang="en" content="Nested files are refused."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version="B"><name content="Core tests"/></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Test"/><location xmi:id="l1"><value lang="en" content="crates/af-api/tests/core.rs#L217"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Report"/><location xmi:id="l2"><value lang="en" content="reports/vr-04.pdf"/></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found: Vec<String> = candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == "check-evidence-citation-precision")
+        .map(|(_, element)| element)
+        .collect();
+    assert_eq!(found, ["Sn1", "Sn2"]);
+}
