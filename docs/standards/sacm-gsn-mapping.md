@@ -639,7 +639,8 @@ its id: `assuranceForge.gsn.multiplicity.label` = the constraint's `xmi:id`.
 What the plan decided holds: the label is the constraint (PT5 a), drawn only
 where a tag says there is a solid ball, never guessed from a constraint
 another tool wrote, and the element's other constraints are kept and never
-drawn as the label. Found when G2 was built; for the user to confirm.
+drawn as the label. Found when G2 was built; accepted by the user on 4
+December 2026.
 
 ### Codes
 
