@@ -75,13 +75,13 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Away goal | Kept: a citation is drawn neutral, AF-VIEW-004 | R12; `view.rs` `r12_and_r13_…` | `Claim` with `isCitation` and `citedElement` [M] | Supported (AF-MOD-003) | Modular plan M1, M3 |
 | Away assumption, away justification | Kept, as an away goal | R12 | `Claim` [M] | Supported (AF-MOD-006) | Modular plan M1, M3 |
 | Away solution | Kept, as an away goal | R12 | `ArtifactReference` [M] | Not built (AF-MOD-004) | Modular plan M4 |
-| Away context | Kept, as an away goal | R12 | Contested in the GSN ecores, left preserved [G]; the plan proposes an `ArtifactReference` citation (MX7) | Not built (AF-MOD-005) | Modular plan M4 |
+| Away context | Kept, as an away goal | R12 | Contested in the GSN ecores, left preserved [G]; the plan decides an `ArtifactReference` citation (MX7) | Not built (AF-MOD-005) | Modular plan M4 |
 | A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Not built (AF-MOD-002) | Modular plan MX12: kept as it is |
 | Module reference | Not built: an `ArtifactReference` naming a package would be drawn as a Solution or a Context (R9, R10); no sample has one | — | `ArtifactReference` [M] | Not built (AF-MOD-007) | Modular plan M8 |
 | Contract reference | Not built, as a module reference | — | `ArtifactReference` [M] | Not built (AF-MOD-008) | Modular plan M8 |
 | Contract module (§1:4.7) | Kept: a binding and what it holds are not drawn, AF-VIEW-006 | R15; `view.rs` `r14_and_r15_…` | `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | A plan of its own (modular plan MX1) |
 | Module interface (§1:4.6) | Kept, as a contract module | R15 | `ArgumentPackageInterface` (§11.6); GSN Metamodel v2.2 disables it, gap row 10 | Not built (AF-MOD-009) | Modular plan M7, for the public decorator |
-| Public decorator; private is its absence (§1:4.7.4) | Not built | — | A TaggedValue (attribute table); the plan proposes a citation in an interface (MX16) | Not built (AF-MOD-011) | Modular plan M7 |
+| Public decorator; private is its absence (§1:4.7.4) | Not built | — | A TaggedValue (attribute table); the plan decides a citation in an interface (MX16) | Not built (AF-MOD-011) | Modular plan M7 |
 | To be supported by contract | Not built | — | `needsSupport` and a TaggedValue (attribute table) | Not built (AF-MOD-012) | Modular plan M9 |
 | Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010; module relationships AF-MOD-002) | A plan of its own (modular plan MX1) |
 | Away goals not developed in their module, and the cross-module checks (§1:4.3.2, §2:9.4.2) | Not built | — | n/a | Partial: an unresolved citation, an away goal argued here (GSN3-MOD-014 absent) | Modular plan M5 |
@@ -163,7 +163,7 @@ which the modular plan keeps as they are (MX12).
 1. **Pattern G1 to G4.** Decided by the user on 3 December 2026, with a
    need in hand (issue #670, the security case's 99 commands). G1 is small
    and retires AF-VIEW-005 for nodes.
-2. **Modular M1 to M3, once the plan is decided.** The largest gap against
+2. **Modular M1 to M3.** Decided by the user on 3 December 2026. The largest gap against
    the C++ application, which drew and added away goals; other tools write
    citations today. M1 only reads and draws, so it can come first while the
    writing decisions are settled.
@@ -175,7 +175,7 @@ which the modular plan keeps as they are (MX12).
    defeat is half of what they are for; SACM24-12 may remove `defeated`, so
    the carrier is a decision for the gap report as much as for the code.
 6. **Pattern G5 (choice), then modular M7 to M9.** Each has its decisions
-   already proposed or made.
+   already decided.
 7. **Plans of their own** for contract modules and the architecture view,
    then for pattern definitions, templates and instantiation, which need
    carriers neither metamodel has (gap rows 13 and 17).

@@ -639,7 +639,7 @@ What of GSN v3 is built, and what is not, is listed construct by construct in
 the [coverage inventory](docs/roadmap/gsn-coverage.md), with the plan that
 covers each and an order of work. Two plans cover the notation still to come:
 [patterns](docs/roadmap/pattern-multiplicity.md) (decided) and
-[modules, away elements first](docs/roadmap/modular-extension.md) (proposed,
+[modules, away elements first](docs/roadmap/modular-extension.md) (decided,
 issue #691).
 
 Requirements editing places on the parts already built:
