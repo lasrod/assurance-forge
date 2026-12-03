@@ -710,6 +710,35 @@ impl Core {
                     })
                     .collect(),
                 client: proposal.client.clone(),
+                created: proposal
+                    .steps
+                    .iter()
+                    .flat_map(|step| step.created.iter().cloned())
+                    .collect(),
+                renamed: proposal
+                    .renamed
+                    .iter()
+                    .map(|pair| af_agent::Renamed {
+                        was: pair.was.clone(),
+                        is: pair.is.clone(),
+                        was_identifier: pair.was_identifier.clone(),
+                        is_identifier: pair.is_identifier.clone(),
+                    })
+                    .collect(),
+                // Only while it holds: undone back, it is current (PP2).
+                stale_reason: proposal
+                    .held
+                    .as_ref()
+                    .filter(|_| {
+                        proposal.status == af_review::ProposalStatus::Open
+                            && open.review.proposal_state(proposal, case)
+                                == af_review::ProposalState::Stale
+                    })
+                    .map(|held| af_agent::Reason {
+                        code: held.code.clone(),
+                        arguments: held.arguments.clone(),
+                        meaning: None,
+                    }),
             })
             .collect();
         // One sequence, findings then marks then proposals, paged together.

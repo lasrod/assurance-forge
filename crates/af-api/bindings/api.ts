@@ -1221,7 +1221,17 @@ madeAt: number, editedAt: number | null, status: ProposalStatus,
 /**
  * Against the case as it is (PP2), whatever its status.
  */
-state: ProposalState, };
+state: ProposalState, 
+/**
+ * Why the case's last change left it stale, when it did (AU2): a code
+ * and its arguments, which the interface says in words.
+ */
+held: ProposalHeld | null, 
+/**
+ * The elements it created that have another id or identifier now than
+ * when it was filed (AU3).
+ */
+renamed: Array<ProposalRenamed>, };
 
 export type ProposalChange = { 
 /**
@@ -1261,6 +1271,10 @@ created: Array<string>, };
 export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number | null, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
 
 export type ProposalState = "current" | "stale";
+
+export type ProposalHeld = { code: string, arguments: Array<string>, };
+
+export type ProposalRenamed = { was: string, is: string, wasIdentifier: string | null, isIdentifier: string | null, };
 
 export type Proposing = { revision: number, id: string, answers: string | null, 
 /**

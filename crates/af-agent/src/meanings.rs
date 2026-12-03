@@ -188,6 +188,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, copy the creating command's created from a preview.",
     ),
     (
+        "AF-REVIEW-030",
+        "The case changed since the proposal (the first argument) was made, and the change touched a node, line or element the proposal names or changes: that element's id is the second argument, with its identifier third when it is a node. The proposal is stale and is not made again by itself; the user may make it again, or file another proposal on the case as it is now.",
+    ),
+    (
+        "AF-REVIEW-031",
+        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows, with its identifier when it is a node, or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
+    ),
+    (
         "AF-REVIEW-101",
         "An open finding on the element; the finding's id, its problem and, if an agent filed it, the agent are the arguments.",
     ),

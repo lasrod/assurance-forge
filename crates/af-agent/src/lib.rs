@@ -544,6 +544,36 @@ pub struct Proposal {
     /// Each change by its command's name.
     pub commands: Vec<String>,
     pub client: Option<String>,
+    /// The ids its commands created, in order, as they are now: made again
+    /// after the case changed, they may differ from those `propose` gave
+    /// (AU3).
+    pub created: Vec<String>,
+    /// Each element it created that has another id or identifier now than
+    /// when it was filed (AU3): name it by `is` in a later proposal.
+    pub renamed: Vec<Renamed>,
+    /// Why the case's last change left it stale (AU2), when it did:
+    /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030 or AF-REVIEW-031.
+    pub stale_reason: Option<Reason>,
+}
+
+/// An element a proposal created, by its id and, for a node, identifier
+/// when the proposal was filed and now (AU3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Renamed {
+    pub was: String,
+    pub is: String,
+    pub was_identifier: Option<String>,
+    pub is_identifier: Option<String>,
+}
+
+/// A code and its arguments, with what the code means in English, added by
+/// af-mcp (MF15).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Reason {
+    pub code: String,
+    pub arguments: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<String>,
 }
 
 /// `element`.

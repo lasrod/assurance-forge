@@ -215,3 +215,39 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
       (proposal.changes.some((change) => change.elements.some((element) => element.id === node)) || (proposal.answers !== null && onNode.has(proposal.answers))),
   );
 }
+
+/**
+ * Why the case's last change left a proposal stale (AU2), in words, or null
+ * while it holds no reason (current, decided, or stale from a recovery copy).
+ * A node is named by its identifier, else by its id.
+ */
+export function proposalHeldWords(proposal: ReviewProposal, t: T): string | null {
+  const held = proposal.held;
+  if (!held) return null;
+  // The proposal's id comes first.
+  const [, first, second, third] = held.arguments;
+  switch (held.code) {
+    case 'AF-REVIEW-030':
+      return first ? t('proposalHeldConflict', { node: second ?? first }) : null;
+    case 'AF-REVIEW-031':
+      if (!first) return null;
+      return second ? t('proposalHeldReaches', { place: first, node: third ?? second }) : t('proposalHeldDiffers', { place: first });
+    case 'AF-REVIEW-014':
+      return first ? t('proposalHeldNotMade', { place: first }) : null;
+    case 'AF-REVIEW-017':
+      return t('proposalHeldEmpty');
+    default:
+      return null;
+  }
+}
+
+/**
+ * The nodes a proposal added that have another identifier now than when it
+ * was proposed (AU3), each as "G6 is now G7"; the parts of a node, which have
+ * no identifier, are not said.
+ */
+export function proposalRenamedWords(proposal: ReviewProposal, t: T): string[] {
+  return proposal.renamed
+    .filter((pair) => pair.wasIdentifier && pair.isIdentifier && pair.wasIdentifier !== pair.isIdentifier)
+    .map((pair) => t('proposalRenamed', { was: pair.wasIdentifier ?? '', is: pair.isIdentifier ?? '' }));
+}

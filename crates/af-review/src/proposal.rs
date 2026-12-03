@@ -15,6 +15,8 @@
 //! (DL11), still files findings, marks and proposals against it (AU5); the
 //! open proposal is not touched.
 
+use std::sync::Arc;
+
 use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
@@ -43,6 +45,17 @@ pub const COMMAND_REFUSED: &str = "AF-REVIEW-028";
 /// case nor given by an earlier command's `created`: its place from 1, and
 /// the id (DL9).
 pub const ELEMENT_UNKNOWN: &str = "AF-REVIEW-029";
+/// Made again after the case changed, the proposal meets the change: the
+/// case created, changed or deleted a node, line or element that one of its
+/// commands names or now changes or deletes (AU2). The proposal, and that
+/// element's id, with its identifier when it is a node.
+pub const PROPOSAL_CONFLICT: &str = "AF-REVIEW-030";
+/// Made again after the case changed, a command of the proposal does what
+/// it did not in its last run (AU2): the proposal, the command's place from
+/// 1, and the id of a node, line or element it now changes or deletes, with
+/// its identifier when it is a node; none when it now creates a different
+/// number of elements or changes nothing.
+pub const PROPOSAL_REACHES: &str = "AF-REVIEW-031";
 
 /// Whether a proposal is open, accepted or rejected (PP1).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,6 +75,37 @@ pub enum ProposalStatus {
         by: Option<String>,
         note: Option<String>,
     },
+}
+
+/// Why the case's last change left an open proposal stale (AU2): a code
+/// and its arguments, as a refusal gives them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    pub code: String,
+    pub arguments: Vec<String>,
+}
+
+/// An element a proposal created that has another id or identifier now
+/// than when the proposal was filed, made again after the case changed
+/// (AU3). Identifiers are a node's, when it is one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Renamed {
+    pub was: String,
+    pub is: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was_identifier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_identifier: Option<String>,
+}
+
+/// A proposal made again on the case by [`Review::rebase`]: its id, and the
+/// ids its commands created before and now, each pair once and only where
+/// they differ. A proposal built on it is given them (AU4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rebased {
+    pub id: String,
+    pub ids: Vec<(String, String)>,
 }
 
 /// A proposal (PP1).
@@ -88,10 +132,20 @@ pub struct Proposal {
     /// (PP11). Not used otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) current: bool,
+    /// The elements it created that have another id or identifier now than
+    /// when it was filed (AU3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renamed: Vec<Renamed>,
+    /// Why the case's last change left it stale (AU2); `None` while it is
+    /// current, and for one stale for another reason (PP11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
     /// The case it was made against: `None` for one restored from a copy
     /// that was stale then, which stays stale until made again (PP2).
+    /// Shared with every proposal made against the same case: the rebase
+    /// makes them all against one copy (AU2).
     #[serde(skip)]
-    pub(crate) against: Option<Document>,
+    pub(crate) against: Option<Arc<Document>>,
 }
 
 impl Proposal {
@@ -116,6 +170,8 @@ impl Proposal {
             status,
             client: None,
             current: false,
+            renamed: Vec::new(),
+            held: None,
             against: None,
         }
     }
@@ -148,7 +204,7 @@ impl Review {
     /// (PP2). A decided proposal is not current or stale; it is reported
     /// against the case all the same.
     pub fn proposal_state(&self, proposal: &Proposal, case: &Document) -> ProposalState {
-        if proposal.against.as_ref() == Some(case) {
+        if proposal.against.as_deref() == Some(case) {
             ProposalState::Current
         } else {
             ProposalState::Stale
@@ -182,7 +238,9 @@ impl Review {
             status: ProposalStatus::Open,
             client: None,
             current: false,
-            against: Some(case.clone()),
+            renamed: Vec::new(),
+            held: None,
+            against: Some(Arc::new(case.clone())),
         });
         self.open = Some(id);
         self.started = true;
@@ -303,7 +361,9 @@ impl Review {
             status: ProposalStatus::Open,
             client: text(client),
             current: false,
-            against: Some(case.clone()),
+            renamed: Vec::new(),
+            held: None,
+            against: Some(Arc::new(case.clone())),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -369,6 +429,14 @@ impl Review {
         let proposal = &mut self.proposals[index];
         if proposal.steps != steps {
             proposal.steps = steps;
+            // An element renamed that the proposal no longer creates is
+            // not said renamed (AU3).
+            let created: Vec<&String> = proposal
+                .steps
+                .iter()
+                .flat_map(|step| &step.created)
+                .collect();
+            proposal.renamed.retain(|pair| created.contains(&&pair.is));
             self.revision += 1;
         }
         Ok(&self.proposals[index])
@@ -511,11 +579,26 @@ impl Review {
         if self.proposal_state(proposal, case) == ProposalState::Current {
             return Ok(&self.proposals[index]);
         }
-        let made = Session::replayed(case.clone(), 0, &proposal.steps, language)
+        let (made, records) = Session::replayed_each(case.clone(), 0, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
+        // The identifiers its elements had, from the case it was last made
+        // against, when it has one (AU3).
+        let then = proposal
+            .against
+            .as_ref()
+            .and_then(|was| Session::replayed((**was).clone(), 0, &proposal.steps, language).ok())
+            .map(|last| af_gsn::view::view(last.document(), language));
+        let renamed = renames(
+            &proposal.steps,
+            &records,
+            then.as_ref(),
+            &af_gsn::view::view(made.document(), language),
+        );
         let proposal = &mut self.proposals[index];
         proposal.steps = made.steps();
-        proposal.against = Some(case.clone());
+        compose(&mut proposal.renamed, renamed);
+        proposal.held = None;
+        proposal.against = Some(Arc::new(case.clone()));
         proposal.edited_at = Some(at);
         self.revision += 1;
         Ok(&self.proposals[index])
@@ -531,7 +614,7 @@ impl Review {
         let mut kept = self.clone();
         kept.proposals.retain(|proposal| self.holds(proposal));
         for proposal in &mut kept.proposals {
-            proposal.current = proposal.against.as_ref() == Some(case);
+            proposal.current = proposal.against.as_deref() == Some(case);
             if self.open.as_deref() == Some(proposal.id.as_str())
                 && proposal.steps != self.opened_steps
             {
@@ -574,8 +657,9 @@ impl Review {
             .unwrap_or(0);
         self.last_proposal = kept.last_proposal.max(highest).max(self.last_proposal);
         self.proposals = std::mem::take(&mut kept.proposals);
+        let shared = Arc::new(case.clone());
         for proposal in &mut self.proposals {
-            proposal.against = proposal.current.then(|| case.clone());
+            proposal.against = proposal.current.then(|| Arc::clone(&shared));
             proposal.current = false;
         }
         self.open = None;
@@ -606,4 +690,396 @@ fn not_made(id: &str, replayed: &Replayed) -> Refusal {
         arguments.push((*code).to_owned());
     }
     Refusal::new(PROPOSAL_NOT_MADE, arguments)
+}
+
+// ===== The rebase (AU2, AU3) =====
+
+impl Review {
+    /// Makes every open proposal again on `case`, the case's document after
+    /// a change of it outside a proposal: an accept, an edit, Undo, Redo or
+    /// Restore (AU2). A proposal made against `case` already, the one open,
+    /// and one stale with no case to compare (PP11) are left as they are.
+    ///
+    /// Each is made again as Make again makes it (PP7) and judged by what
+    /// the change of the case touched against what its commands touch: it
+    /// becomes current against `case`, with its commands naming the ids they
+    /// now give (AU3), or it stays stale with why ([`Proposal::held`]).
+    /// Proposals are made again in the order they were made; a proposal
+    /// built on another would be made after it, given its ids (AU4).
+    ///
+    /// The review's revision moves only when a proposal's commands, its ids
+    /// or its reason change: whether it is current is worked out at each
+    /// revision of the case (PP2), as before.
+    pub fn rebase(&mut self, case: &Document, language: &str) -> Vec<Rebased> {
+        let case_view = af_gsn::view::view(case, language);
+        let shared = Arc::new(case.clone());
+        // The case each was made against, its view and what the change of
+        // the case touched: the same for every proposal made against it.
+        let mut changes: Vec<(Arc<Document>, af_gsn::view::View, Vec<String>)> = Vec::new();
+        let mut rebased = Vec::new();
+        let mut moved = false;
+        for index in 0..self.proposals.len() {
+            let proposal = &self.proposals[index];
+            if proposal.status != ProposalStatus::Open
+                || self.open.as_deref() == Some(proposal.id.as_str())
+            {
+                continue;
+            }
+            let Some(was) = proposal.against.clone() else {
+                continue;
+            };
+            if *was == *case {
+                continue;
+            }
+            let known = changes
+                .iter()
+                .position(|(known, _, _)| Arc::ptr_eq(known, &was) || **known == *was);
+            let at = known.unwrap_or_else(|| {
+                let was_view = af_gsn::view::view(&was, language);
+                let touched = case_touched(&was, &was_view, case, &case_view);
+                changes.push((Arc::clone(&was), was_view, touched));
+                changes.len() - 1
+            });
+            let (_, was_view, touched) = &changes[at];
+            let again = made_again(
+                proposal, &was, was_view, touched, case, &case_view, language,
+            );
+            let proposal = &mut self.proposals[index];
+            match again {
+                Ok(Again { steps, renamed }) => {
+                    let ids: Vec<(String, String)> = renamed
+                        .iter()
+                        .filter(|pair| pair.was != pair.is)
+                        .map(|pair| (pair.was.clone(), pair.is.clone()))
+                        .collect();
+                    if proposal.steps != steps || !renamed.is_empty() || proposal.held.is_some() {
+                        moved = true;
+                    }
+                    proposal.steps = steps;
+                    compose(&mut proposal.renamed, renamed);
+                    proposal.held = None;
+                    proposal.against = Some(Arc::clone(&shared));
+                    rebased.push(Rebased {
+                        id: proposal.id.clone(),
+                        ids,
+                    });
+                }
+                Err(held) => {
+                    if proposal.held.as_ref() != Some(&held) {
+                        proposal.held = Some(held);
+                        moved = true;
+                    }
+                }
+            }
+        }
+        if moved {
+            self.revision += 1;
+        }
+        rebased
+    }
+}
+
+/// A proposal made again on the case: its commands as they now run, and
+/// each element they created that has another id or identifier now.
+struct Again {
+    steps: Vec<Step>,
+    renamed: Vec<Renamed>,
+}
+
+/// `proposal`, last made against `was`, made again on `case` (AU2): its
+/// commands as they now run, or why it is stale.
+fn made_again(
+    proposal: &Proposal,
+    was: &Document,
+    was_view: &af_gsn::view::View,
+    touched: &[String],
+    case: &Document,
+    case_view: &af_gsn::view::View,
+    language: &str,
+) -> Result<Again, Held> {
+    let id = proposal.id.clone();
+    let held = |code: &str, mut arguments: Vec<String>| {
+        arguments.insert(0, id.clone());
+        Held {
+            code: code.to_owned(),
+            arguments,
+        }
+    };
+    let unmade = |replayed: &Replayed| {
+        let refusal = not_made(&id, replayed);
+        Held {
+            code: refusal.code.to_owned(),
+            arguments: refusal.arguments,
+        }
+    };
+    let steps = &proposal.steps;
+    let (last, last_records) =
+        Session::replayed_each(was.clone(), 0, steps, language).map_err(|r| unmade(&r))?;
+    let (now, now_records) =
+        Session::replayed_each(case.clone(), 0, steps, language).map_err(|r| unmade(&r))?;
+    if now.document() == case {
+        return Err(held(PROPOSAL_EMPTY, Vec::new()));
+    }
+    let last_view = af_gsn::view::view(last.document(), language);
+    let now_view = af_gsn::view::view(now.document(), language);
+    let named = |element: &str, view: &af_gsn::view::View| {
+        let identifier = view
+            .nodes
+            .iter()
+            .find(|node| node.id == element)
+            .map(|node| node.identifier.clone());
+        let mut arguments = vec![element.to_owned()];
+        arguments.extend(identifier);
+        arguments
+    };
+    // A command that does what it did not in its last run: it now creates
+    // another number of elements, changes nothing, or reaches an element of
+    // the case it did not reach then, as a removal that now takes a node
+    // the user added under the one it removes.
+    for (index, (step, (then, now_record))) in steps
+        .iter()
+        .zip(last_records.iter().zip(&now_records))
+        .enumerate()
+    {
+        let place = (index + 1).to_string();
+        let made = now_record.as_ref().map_or(0, |record| record.created.len());
+        if made != step.created.len() || (then.is_some() && now_record.is_none()) {
+            return Err(held(PROPOSAL_REACHES, vec![place]));
+        }
+        let reached_then = then
+            .as_ref()
+            .map(|record| reach(record, was, was_view, last.document(), &last_view))
+            .unwrap_or_default();
+        let reached_now = now_record
+            .as_ref()
+            .map(|record| reach(record, case, case_view, now.document(), &now_view))
+            .unwrap_or_default();
+        if let Some(grown) = reached_now
+            .iter()
+            .find(|element| !reached_then.contains(*element))
+        {
+            let grown = grown.split(' ').nth(1).unwrap_or(grown);
+            let mut arguments = vec![place];
+            arguments.extend(named(grown, case_view));
+            return Err(held(PROPOSAL_REACHES, arguments));
+        }
+    }
+    // What the change of the case touched, against what the commands name
+    // and what their run on the case now changes and deletes.
+    let mut theirs: Vec<String> = Vec::new();
+    for (step, record) in now.steps().iter().zip(now_records.iter().flatten()) {
+        for named in step.command.ids() {
+            theirs.extend(named_by(case, case_view, &named));
+        }
+        theirs.extend(reach(record, case, case_view, now.document(), &now_view));
+    }
+    if let Some(met) = theirs.iter().find(|element| touched.contains(*element)) {
+        // A line is said by the node it leaves, the one it was drawn for.
+        let met = met.split(' ').nth(1).unwrap_or(met);
+        let view = if case.get(met).is_some() {
+            case_view
+        } else {
+            was_view
+        };
+        return Err(held(PROPOSAL_CONFLICT, named(met, view)));
+    }
+    let renamed = renames(steps, &now_records, Some(&last_view), &now_view);
+    Ok(Again {
+        steps: now.steps(),
+        renamed,
+    })
+}
+
+/// What a change of the case created, changed or deleted, from `was` to
+/// `case`, as the nodes, lines and elements it touched: a line removed
+/// touches its two ends too, as PP4 has them changed.
+fn case_touched(
+    was: &Document,
+    was_view: &af_gsn::view::View,
+    case: &Document,
+    case_view: &af_gsn::view::View,
+) -> Vec<String> {
+    let changes = sacm::compare::changes(was, case);
+    let mut touched: Vec<String> = Vec::new();
+    for id in changes.created_ids().iter().chain(changes.changed_ids()) {
+        touched.extend(touches(case, case_view, was_view, id.as_str()));
+    }
+    for id in changes.deleted_ids() {
+        touched.extend(touches(was, was_view, case_view, id.as_str()));
+        touched.extend(ends(was_view, id.as_str()));
+    }
+    touched
+}
+
+/// What of `case` a command's run changed or deleted, by `record`, as
+/// nodes, lines and elements: a part it created of a node the case has (a
+/// first statement) is that node changed; what it created whole is the
+/// proposal's, not the case's, and so is a line to it. `made` is the
+/// document the run left.
+fn reach(
+    record: &ChangeRecord,
+    case: &Document,
+    case_view: &af_gsn::view::View,
+    made: &Document,
+    made_view: &af_gsn::view::View,
+) -> Vec<String> {
+    let mut reached: Vec<String> = Vec::new();
+    for id in record.changed.iter().chain(&record.deleted) {
+        if case.get(id.as_str()).is_some() {
+            reached.extend(touches(case, case_view, made_view, id));
+            if record.deleted.contains(id) {
+                reached.extend(ends(case_view, id));
+            }
+        } else {
+            reached.extend(touches(made, made_view, case_view, id));
+        }
+    }
+    for id in &record.created {
+        reached.extend(touches(made, made_view, case_view, id));
+    }
+    reached.retain(|key| match key.split(' ').collect::<Vec<_>>()[..] {
+        [_, from, to] => case.get(from).is_some() && case.get(to).is_some(),
+        _ => case.get(key.as_str()).is_some(),
+    });
+    reached.sort();
+    reached.dedup();
+    reached
+}
+
+/// A line as touches are compared: its relationship and its two ends.
+fn line(edge: &af_gsn::view::Edge) -> String {
+    format!("{} {} {}", edge.relationship, edge.from, edge.to)
+}
+
+/// What the element `id` of `document` touches, as nodes, lines and
+/// elements, as PP4 maps an element (AU2): the node it is or is a part of;
+/// for a relationship, the lines it draws in `view` that `other` does not
+/// draw, and those `other` draws that `view` does not, or every one it
+/// draws when the two draw the same; an element no node or line holds
+/// stands for itself (a term, a category, a location of evidence), and a
+/// package for nothing. A relationship is one SACM element for all the
+/// lines of an inference: a Goal added under a Strategy changes it, and
+/// touches only the line added.
+fn touches(
+    document: &Document,
+    view: &af_gsn::view::View,
+    other: &af_gsn::view::View,
+    id: &str,
+) -> Vec<String> {
+    let Some(first) = document.get(id) else {
+        return Vec::new();
+    };
+    let mut at = Some(first);
+    while let Some(element) = at {
+        let id = element.id().as_str();
+        if view.nodes.iter().any(|node| node.id == id) {
+            return vec![id.to_owned()];
+        }
+        let lines = |view: &af_gsn::view::View| -> Vec<String> {
+            view.edges
+                .iter()
+                .filter(|edge| edge.relationship == id)
+                .map(line)
+                .collect()
+        };
+        let drawn = lines(view);
+        if !drawn.is_empty() {
+            let there = lines(other);
+            let differ: Vec<String> = drawn
+                .iter()
+                .filter(|line| !there.contains(line))
+                .chain(there.iter().filter(|line| !drawn.contains(line)))
+                .cloned()
+                .collect();
+            return if differ.is_empty() { drawn } else { differ };
+        }
+        at = element.parent();
+    }
+    if first.kind().is_package() {
+        Vec::new()
+    } else {
+        vec![first.id().as_str().to_owned()]
+    }
+}
+
+/// What a command names, as touches are compared: the node it is or is a
+/// part of, or the element itself where no node holds it, and nothing for a
+/// relationship or a package. A line a command names is by its two nodes,
+/// which it names too, and by what its run changes ([`reach`]).
+fn named_by(document: &Document, view: &af_gsn::view::View, id: &str) -> Option<String> {
+    let first = document.get(id)?;
+    let mut at = Some(first);
+    while let Some(element) = at {
+        let id = element.id().as_str();
+        if view.nodes.iter().any(|node| node.id == id) {
+            return Some(id.to_owned());
+        }
+        if view.edges.iter().any(|edge| edge.relationship == id) {
+            return None;
+        }
+        at = element.parent();
+    }
+    (!first.kind().is_package()).then(|| first.id().as_str().to_owned())
+}
+
+/// The two ends of the lines the relationship `id` draws in `view`.
+fn ends(view: &af_gsn::view::View, id: &str) -> Vec<String> {
+    view.edges
+        .iter()
+        .filter(|edge| edge.relationship == id)
+        .flat_map(|edge| [edge.from.clone(), edge.to.clone()])
+        .collect()
+}
+
+/// `renamed`, the elements renamed since the proposal was filed, followed
+/// by `now`, those renamed by the latest making again: an element renamed
+/// twice keeps its first id and identifier and takes its latest.
+fn compose(renamed: &mut Vec<Renamed>, now: Vec<Renamed>) {
+    for pair in now {
+        match renamed.iter_mut().find(|kept| kept.is == pair.was) {
+            Some(kept) => {
+                kept.is = pair.is;
+                kept.is_identifier = pair.is_identifier;
+            }
+            None => renamed.push(pair),
+        }
+    }
+    renamed.retain(|pair| pair.was != pair.is || pair.was_identifier != pair.is_identifier);
+}
+
+/// Each element `steps` created that `records`, their run this time, gave
+/// another id or identifier: identifiers from `then`, the view of their last
+/// run when there is one, and `now`, the view of this one.
+fn renames(
+    steps: &[Step],
+    records: &[Option<ChangeRecord>],
+    then: Option<&af_gsn::view::View>,
+    now: &af_gsn::view::View,
+) -> Vec<Renamed> {
+    let identifier = |view: &af_gsn::view::View, id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(|node| node.identifier.clone())
+    };
+    steps
+        .iter()
+        .zip(records)
+        .flat_map(|(step, record)| {
+            let made = record
+                .as_ref()
+                .map(|record| record.created.clone())
+                .unwrap_or_default();
+            step.created.iter().cloned().zip(made).collect::<Vec<_>>()
+        })
+        .map(|(was, is)| Renamed {
+            was_identifier: then.and_then(|view| identifier(view, &was)),
+            is_identifier: identifier(now, &is),
+            was,
+            is,
+        })
+        .filter(|pair| {
+            pair.was != pair.is || (then.is_some() && pair.was_identifier != pair.is_identifier)
+        })
+        .collect()
 }

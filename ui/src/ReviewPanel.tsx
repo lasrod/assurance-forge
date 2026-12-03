@@ -11,7 +11,7 @@ import { Button, ChevronDown, ChevronLeft, Field, ListBox, Menu, MenuItem, MenuS
 import { firstLine } from './ElementProperties';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
-import { proposalLines, proposalSummary, type TermName } from './proposalWords';
+import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, type TermName } from './proposalWords';
 import { coverage, doneCount, findingWaits, marksByNode, proposalWaits, queue, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -747,8 +747,20 @@ function ProposalDetail({
       {stale && (
         <p className="af-finding-stale" data-testid="review-proposal-stale">
           {t('proposalStaleText')}
+          {proposalHeldWords(proposal, t) && (
+            <>
+              {' '}
+              <span data-testid="review-proposal-held">{proposalHeldWords(proposal, t)}</span>
+            </>
+          )}
         </p>
       )}
+      {status === 'open' &&
+        proposalRenamedWords(proposal, t).map((line, index) => (
+          <p key={index} className="datum-meta" data-testid="review-proposal-renamed">
+            {line}
+          </p>
+        ))}
       <h4>{t('proposalChangesHeading', { count: proposal.changes.length })}</h4>
       {proposal.changes.length === 0 ? (
         <p className="datum-meta">{t('proposalNoChanges')}</p>

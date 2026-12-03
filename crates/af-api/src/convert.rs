@@ -612,5 +612,28 @@ pub(crate) fn proposal(
             af_review::ProposalState::Current => ProposalState::Current,
             af_review::ProposalState::Stale => ProposalState::Stale,
         },
+        // A reason only while it holds: undone back to the case it was
+        // made against, the proposal is current again (PP2).
+        held: proposal
+            .held
+            .as_ref()
+            .filter(|_| {
+                state == af_review::ProposalState::Stale
+                    && proposal.status == af_review::ProposalStatus::Open
+            })
+            .map(|held| crate::contract::ProposalHeld {
+                code: held.code.clone(),
+                arguments: held.arguments.clone(),
+            }),
+        renamed: proposal
+            .renamed
+            .iter()
+            .map(|pair| crate::contract::ProposalRenamed {
+                was: pair.was.clone(),
+                is: pair.is.clone(),
+                was_identifier: pair.was_identifier.clone(),
+                is_identifier: pair.is_identifier.clone(),
+            })
+            .collect(),
     }
 }

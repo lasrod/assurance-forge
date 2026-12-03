@@ -33,6 +33,8 @@ const proposal = (id: string, more: Partial<ReviewProposal> = {}): ReviewProposa
     editedAt: null,
     status: { status: 'open' },
     state: 'current',
+    held: null,
+    renamed: [],
     ...more,
   }) as ReviewProposal;
 

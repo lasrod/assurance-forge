@@ -124,8 +124,9 @@ fn pp3_an_open_proposal_is_what_every_query_shows_and_the_case_waits() {
         kept.changes[0].elements[0].identifier.as_deref(),
         Some("G3")
     );
-    // The case changed since: stale.
-    assert_eq!(kept.state, ProposalState::Stale);
+    // The case changed since, elsewhere: made again on it, current (AU2).
+    assert_eq!(kept.state, ProposalState::Current);
+    assert_eq!(kept.held, None);
 }
 
 #[test]
@@ -237,7 +238,8 @@ fn pp6_the_open_proposal_removed_is_closed_and_gone() {
 fn pp7_a_stale_proposal_is_made_again_and_then_opens() {
     let mut core = proposing();
     shown(core.close_proposal(AT));
-    applied(&core.set_text("G1", TextField::Name, "Top"));
+    // G3, which P1 changes, changed in the case: stale (AU2).
+    applied(&core.set_text("G3", TextField::Name, "Top"));
     assert_eq!(code(core.open_proposal("P1")), "AF-REVIEW-013");
     assert!(matches!(
         core.remake_proposal("P1", AT),
@@ -246,7 +248,7 @@ fn pp7_a_stale_proposal_is_made_again_and_then_opens() {
     shown(core.open_proposal("P1"));
     assert_eq!(statement(&core, "G3").as_deref(), Some(PROPOSED));
     assert_eq!(
-        core.element("G1")
+        core.element("G3")
             .and_then(|element| element.name)
             .as_deref(),
         Some("Top"),

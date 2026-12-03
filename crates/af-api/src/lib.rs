@@ -2442,12 +2442,16 @@ impl Core {
     fn changed(&mut self, record: &ChangeRecord, element: Option<String>) -> EditResult {
         self.revision = record.revision;
         self.layout += 1;
-        if let Some(open) = self.open.as_mut()
-            && open.proposed.is_some()
-        {
-            // The proposal is its commands: an edit, an undo or a redo in it
-            // changes them (PP3). Its session holds only those it may.
-            let _ = open.review.record(open.session.steps());
+        if let Some(open) = self.open.as_mut() {
+            if open.proposed.is_some() {
+                // The proposal is its commands: an edit, an undo or a redo in
+                // it changes them (PP3). Its session holds only those it may.
+                let _ = open.review.record(open.session.steps());
+            } else {
+                // The case changed: every open proposal is made again on it,
+                // current with its ids now or stale with why (AU2, AU3).
+                let _ = open.review.rebase(open.session.document(), &self.language);
+            }
         }
         self.derive();
         EditResult::Applied {

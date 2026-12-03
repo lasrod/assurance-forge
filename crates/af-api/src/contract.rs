@@ -1807,6 +1807,38 @@ pub struct ReviewProposal {
     pub status: ProposalStatus,
     /// Against the case as it is (PP2), whatever its status.
     pub state: ProposalState,
+    /// Why the case's last change left it stale, when it did (AU2): a code
+    /// and its arguments, which the interface says in words.
+    pub held: Option<ProposalHeld>,
+    /// The elements it created that have another id or identifier now than
+    /// when it was filed (AU3).
+    pub renamed: Vec<ProposalRenamed>,
+}
+
+/// Why a proposal is stale (AU2): `AF-REVIEW-014` (a command refused, by
+/// its place, and the rules' code), `AF-REVIEW-017` (it changes nothing on
+/// the case now), `AF-REVIEW-030` (the case touched an element it touches:
+/// the element's id and, for a node, its identifier) or `AF-REVIEW-031` (a
+/// command does what it did not: its place, and the element it now reaches
+/// with its identifier, if one). The proposal's id comes first.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalHeld {
+    pub code: String,
+    pub arguments: Vec<String>,
+}
+
+/// An element a proposal created, by its id and, for a node, identifier
+/// when filed and now (AU3).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalRenamed {
+    pub was: String,
+    pub is: String,
+    pub was_identifier: Option<String>,
+    pub is_identifier: Option<String>,
 }
 
 /// One command of a proposal (PP10).
@@ -2284,6 +2316,8 @@ pub fn typescript() -> String {
         ProposalChange::decl(&cfg),
         ProposalStatus::decl(&cfg),
         ProposalState::decl(&cfg),
+        ProposalHeld::decl(&cfg),
+        ProposalRenamed::decl(&cfg),
         Proposing::decl(&cfg),
         Agents::decl(&cfg),
         AgentAsk::decl(&cfg),
