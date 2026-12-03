@@ -1461,9 +1461,34 @@ fn midpoint(path: &[Point]) -> Point {
 fn straight_path(from: &DiagramNode, aim: Point) -> Vec<Point> {
     let centre = from.shape.rect.centre();
     vec![
-        from.shape.outline_point(aim.x - centre.x, aim.y - centre.y),
+        off_mark(
+            from,
+            from.shape.outline_point(aim.x - centre.x, aim.y - centre.y),
+        ),
         aim,
     ]
+}
+
+/// The straight line from `from` to `to`, for a line the router found no
+/// way for: from outline to outline, each end on the lower half below a
+/// mark moved to its lower edge.
+fn fallback_path(from: &DiagramNode, to: &DiagramNode) -> Vec<Point> {
+    let (a, b) = (from.shape.rect.centre(), to.shape.rect.centre());
+    vec![
+        off_mark(from, from.shape.outline_point(b.x - a.x, b.y - a.y)),
+        off_mark(to, to.shape.outline_point(a.x - b.x, a.y - b.y)),
+    ]
+}
+
+/// `at`, on `node`'s outline, moved to the lower edge of a mark at the
+/// bottom centre when it is on the lower half of the shape and the mark
+/// covers it: what [`below_mark`] does for a port that leaves downwards.
+fn off_mark(node: &DiagramNode, at: Point) -> Point {
+    if at.y > node.shape.rect.centre().y {
+        below_mark(node, at)
+    } else {
+        at
+    }
 }
 
 /// The ports a routed line may leave `from` by and enter `to` by, for an
@@ -1802,13 +1827,7 @@ fn paths(
                             area,
                             &mut runs,
                         )
-                        .unwrap_or_else(|| {
-                            let (a, b) = (from.shape.rect.centre(), nodes[to].shape.rect.centre());
-                            vec![
-                                from.shape.outline_point(b.x - a.x, b.y - a.y),
-                                nodes[to].shape.outline_point(a.x - b.x, a.y - b.y),
-                            ]
-                        });
+                        .unwrap_or_else(|| fallback_path(from, &nodes[to]));
                         // The side it entered is taken: the next context
                         // line into it goes beside this one.
                         if let (EdgeKind::InContextOf, Some(side)) = (kind, side_entered(&path)) {
@@ -2068,4 +2087,85 @@ fn along(points: &[Point], from_middle: f32) -> (Point, bool) {
         points.last().copied().unwrap_or(Point { x: 0.0, y: 0.0 }),
         false,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Shape, ShapeKind};
+
+    /// A Goal at `(x, y)`, 100 by 50, with the marks given.
+    fn goal(id: &str, x: f32, y: f32, undeveloped: bool, uninstantiated: bool) -> DiagramNode {
+        let rect = Rect {
+            x,
+            y,
+            width: 100.0,
+            height: 50.0,
+        };
+        let mark = Point {
+            x: x + 50.0,
+            y: rect.bottom() + DIAMOND,
+        };
+        let mut decorators = Vec::new();
+        if undeveloped {
+            decorators.push(Decorator::Undeveloped {
+                centre: mark,
+                half: DIAMOND,
+            });
+        }
+        if uninstantiated {
+            decorators.push(Decorator::Uninstantiated {
+                centre: mark,
+                half: DIAMOND,
+            });
+        }
+        DiagramNode {
+            id: id.to_owned(),
+            package: None,
+            kind: NodeKind::Goal,
+            shape: Shape {
+                kind: ShapeKind::Rectangle,
+                rect,
+            },
+            text: Vec::new(),
+            terms: Vec::new(),
+            decorators,
+            bounds: rect,
+        }
+    }
+
+    #[test]
+    fn a_line_the_router_found_no_way_for_meets_the_mark_and_does_not_cross_it() {
+        // Straight below: the fallback leaves from the triangle's base and
+        // enters the lower node's top, which has no mark.
+        let top = goal("top", 0.0, 0.0, false, true);
+        let below = goal("below", 0.0, 300.0, false, true);
+        let path = fallback_path(&top, &below);
+        assert_eq!(path[0], Point { x: 50.0, y: 66.0 });
+        assert_eq!(path[1], Point { x: 50.0, y: 300.0 });
+        // Back up: the line enters at the triangle's base.
+        let path = fallback_path(&below, &top);
+        assert_eq!(path[1], Point { x: 50.0, y: 66.0 });
+        // The combined mark: the diamond's lower vertex.
+        let both = goal("both", 0.0, 0.0, true, true);
+        assert_eq!(
+            straight_path(&both, Point { x: 50.0, y: 400.0 })[0],
+            Point { x: 50.0, y: 82.0 }
+        );
+        // A line that leaves by the top or a side is not moved.
+        assert_eq!(
+            straight_path(&top, Point { x: 50.0, y: -200.0 })[0],
+            Point { x: 50.0, y: 0.0 }
+        );
+        assert_eq!(
+            straight_path(&top, Point { x: 400.0, y: 25.0 })[0],
+            Point { x: 100.0, y: 25.0 }
+        );
+        // With no mark, the outline.
+        let plain = goal("plain", 0.0, 0.0, false, false);
+        assert_eq!(
+            straight_path(&plain, Point { x: 50.0, y: 400.0 })[0],
+            Point { x: 50.0, y: 50.0 }
+        );
+    }
 }

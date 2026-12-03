@@ -1036,11 +1036,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     /** For a Goal whose undeveloped mark can be changed: what it is now, and its identifier. */
     undeveloped?: { marked: boolean; identifier: string } | null;
     /**
-     * For a node of a known kind: its uninstantiated mark now, its
-     * identifier, and why the mark cannot be changed, which choosing the
-     * item says (W54).
+     * For a node of a known kind: its uninstantiated mark now, and its
+     * identifier (W54). Choosing the item asks the core, which says why
+     * when the mark cannot be changed.
      */
-    uninstantiated?: { marked: boolean; identifier: string; refusal: string | null } | null;
+    uninstantiated?: { marked: boolean; identifier: string } | null;
     /** A line's menu: the relationship its line is drawn for, and its ends. `parent` is then null. */
     line?: ({ relationship: string } & LineEnds) | null;
     /** The challengers that may challenge the node or the line. */
@@ -1316,7 +1316,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 details && about === 'goal' && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
               uninstantiated:
                 details && details.uninstantiatedRefusal !== 'AF-EDIT-002' && details.uninstantiatedRefusal !== 'AF-EDIT-011'
-                  ? { marked: details.uninstantiated, identifier: details.identifier, refusal: details.uninstantiatedRefusal }
+                  ? { marked: details.uninstantiated, identifier: details.identifier }
                   : null,
             }),
           () => {
@@ -1565,10 +1565,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return;
     }
     if (id === UNINSTANTIATED) {
+      // Sent at the menu's revision, whatever the details read after it
+      // said: the core refuses a change of another revision (AF-EDIT-009)
+      // and says why it cannot make one (AF-EDIT-050 to 052).
       const mark = menu.uninstantiated;
-      if (!menu.parent || !mark) return;
-      if (mark.refusal) moveRefused(mark.refusal, menu.about);
-      else setUninstantiated(menu.parent, !mark.marked, menu.revision, mark.identifier, menu.about);
+      if (menu.parent && mark) setUninstantiated(menu.parent, !mark.marked, menu.revision, mark.identifier, menu.about);
       return;
     }
     add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded());
