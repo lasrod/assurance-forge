@@ -78,7 +78,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-015",
-        "The proposal named is the one the user has open in Assurance Forge, whose id is the argument: what needs it waits until they close it. Filing findings, marks and other proposals goes on while it is open, against the case.",
+        "The proposal named in after is the one the user has open in Assurance Forge, whose id is the argument, and may change as they look: a proposal is built on it once they close it. Filing findings, marks and other proposals goes on while it is open, against the case.",
     ),
     (
         "AF-MCP-016",
@@ -194,6 +194,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-031",
         "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows, with its identifier when it is a node, or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
+    ),
+    (
+        "AF-REVIEW-032",
+        "The proposal (the first argument) is built on another not yet accepted (the second argument): it is accepted with that one, as a chain, or once that one is accepted.",
+    ),
+    (
+        "AF-REVIEW-033",
+        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal.",
     ),
     (
         "AF-REVIEW-101",

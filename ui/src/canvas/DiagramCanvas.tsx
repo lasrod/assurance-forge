@@ -282,7 +282,7 @@ export function DiagramCanvas({
       selected,
       hovered: shownHover,
       dragging: drag?.id ?? null,
-      proposed: proposed ? { added: [...proposed.added], changed: [...proposed.changed] } : null,
+      proposed: proposed ? { added: [...proposed.added], changed: [...proposed.changed], theirs: [...(proposed.theirs ?? [])] } : null,
     });
   }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems, proposed]);
 

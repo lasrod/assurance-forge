@@ -235,6 +235,11 @@
     border-style: dashed;
   }
 
+  .af-proposal-key-theirs {
+    border-style: dotted;
+    opacity: 0.6;
+  }
+
   .af-move-prompt {
     min-inline-size: 0;
     overflow: hidden;

@@ -239,6 +239,8 @@ export interface Core {
    * is open; with `resolve`, the finding it answers is resolved with that note.
    */
   acceptProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<EditResult>;
+  /** Accepts the chain `ids` as one undo step (AU4), each answered finding resolved with its note in `resolve`, in order. */
+  acceptChain(ids: string[], resolve: (string | null)[], by: string | null, at: number): Promise<EditResult>;
   /** Rejects the proposal `id`, which is not open, with an optional note (PP6). */
   rejectProposal(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Makes the stale proposal `id` again on the case as it is (PP7). */

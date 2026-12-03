@@ -1813,6 +1813,16 @@ pub struct ReviewProposal {
     /// The elements it created that have another id or identifier now than
     /// when it was filed (AU3).
     pub renamed: Vec<ProposalRenamed>,
+    /// The proposal it is built on (AU4): it runs on the case as that one
+    /// leaves it, and is accepted with it or after it.
+    pub after: Option<String>,
+    /// Undecided and built on none, with others built on it in a line: it
+    /// and those, in order, as **Accept P3 and the n after it** accepts
+    /// them (AU4). Empty otherwise.
+    pub chain: Vec<String>,
+    /// The undecided proposals built on it, and on them, in the order they
+    /// were made: what rejecting it leaves stale (AU4).
+    pub built_on_it: Vec<String>,
 }
 
 /// Why a proposal is stale (AU2): `AF-REVIEW-014` (a command refused, by
@@ -1915,6 +1925,22 @@ pub struct Proposing {
     pub added: Vec<String>,
     pub changed: Vec<String>,
     /// The nodes it removes, as the case draws them.
+    pub removed: Vec<ProblemElement>,
+    /// Built on others (AU4): what they change, shown as theirs. Its own
+    /// changes above are against what they leave.
+    pub after: Option<ProposingAfter>,
+}
+
+/// What the proposals a proposal open is built on change (AU4), shown as
+/// theirs.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposingAfter {
+    /// The proposals, from the one built on none to the one it is built on.
+    pub ids: Vec<String>,
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
     pub removed: Vec<ProblemElement>,
 }
 
@@ -2319,6 +2345,7 @@ pub fn typescript() -> String {
         ProposalHeld::decl(&cfg),
         ProposalRenamed::decl(&cfg),
         Proposing::decl(&cfg),
+        ProposingAfter::decl(&cfg),
         Agents::decl(&cfg),
         AgentAsk::decl(&cfg),
         AgentNeed::decl(&cfg),

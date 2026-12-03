@@ -125,6 +125,7 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     openProposal: async (id) => JSON.parse(core.openProposal(id)) as EditResult,
     closeProposal: async (at) => JSON.parse(core.closeProposal(at)) as EditResult,
     acceptProposal: async (id, resolve, by, at) => JSON.parse(core.acceptProposal(id, resolve ?? undefined, by ?? undefined, at)) as EditResult,
+    acceptChain: async (ids, resolve, by, at) => JSON.parse(core.acceptChain(ids, JSON.stringify(resolve), by ?? undefined, at)) as EditResult,
     rejectProposal: async (id, by, note, at) => JSON.parse(core.rejectProposal(id, by ?? undefined, note ?? undefined, at)) as ReviewResult,
     remakeProposal: async (id, at) => JSON.parse(core.remakeProposal(id, at)) as ReviewResult,
     removeProposal: async (id, at) => JSON.parse(core.removeProposal(id, at)) as EditResult,

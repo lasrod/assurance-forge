@@ -24,6 +24,7 @@ export function ProposalBanner({
   marked,
   language,
   t,
+  after = null,
   onAccept,
   onReject,
   onClose,
@@ -40,6 +41,8 @@ export function ProposalBanner({
   marked: readonly string[];
   language: Language;
   t: T;
+  /** Accepted only with the one it is built on, or after it: Accept is off. */
+  after?: string | null;
   onAccept: () => void;
   onReject: () => void;
   onClose: () => void;
@@ -81,11 +84,23 @@ export function ProposalBanner({
       <span className="datum-meta af-proposal-legend" data-testid="proposal-legend">
         <span className="af-proposal-key af-proposal-key-added" aria-hidden="true" /> {t('proposalLegendAdded')}{' '}
         <span className="af-proposal-key af-proposal-key-changed" aria-hidden="true" /> {t('proposalLegendChanged')}
+        {proposing?.after && (
+          <span data-testid="proposal-legend-theirs">
+            {' '}
+            <span className="af-proposal-key af-proposal-key-theirs" aria-hidden="true" /> {t('proposalLegendTheirs', { ids: proposing.after.ids.join(', ') })}
+          </span>
+        )}
       </span>
       <span className="datum-meta" data-testid="proposal-edits-note">
         {t('proposalEditsGoIn')}
       </span>
-      <Button variant="primary" data-testid="proposal-accept" onClick={onAccept}>
+      <Button
+        variant="primary"
+        data-testid="proposal-accept"
+        onClick={onAccept}
+        disabled={after !== null}
+        title={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : undefined}
+      >
         {t('proposalAccept')}
       </Button>
       <Button data-testid="proposal-reject" onClick={onReject}>
@@ -107,12 +122,15 @@ export function AcceptProposalDialog({
   id,
   finding,
   changes,
+  chain = [],
   open,
   t,
   onAccept,
   onCancel,
 }: {
   id: string;
+  /** Accepted as a chain (AU4): it and those built on it, in order, each with its changes in a line. */
+  chain?: readonly string[];
   /** How many changes it makes. */
   changes: number;
   /** The open finding it answers, if any. */
@@ -125,7 +143,7 @@ export function AcceptProposalDialog({
   const [resolve, setResolve] = useState(true);
   return (
     <Dialog
-      title={t('proposalAcceptTitle', { id })}
+      title={chain.length > 1 ? t('proposalAcceptChain', { id, count: chain.length - 1 }) : t('proposalAcceptTitle', { id })}
       open={open}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -139,11 +157,24 @@ export function AcceptProposalDialog({
         </>
       )}
     >
-      <p>{t('proposalAcceptText', { count: changes })}</p>
+      {chain.length > 1 ? (
+        <>
+          <p>{t('proposalAcceptChainText')}</p>
+          <ul data-testid="proposal-accept-chain">
+            {chain.map((each) => (
+              <li key={each} className="datum-mono">
+                {each}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>{t('proposalAcceptText', { count: changes })}</p>
+      )}
       {finding && (
         <Checkbox
           data-testid="proposal-accept-resolve"
-          label={t('proposalAcceptResolve', { finding })}
+          label={chain.length > 1 ? t('proposalAcceptChainResolve') : t('proposalAcceptResolve', { finding })}
           checked={resolve}
           onChange={(event) => setResolve(event.target.checked)}
         />
@@ -155,18 +186,23 @@ export function AcceptProposalDialog({
 /** Rejects a proposal, with an optional note of why (PP6). */
 export function RejectProposalDialog({
   id,
+  builtOnIt = [],
   open,
   t,
   onReject,
   onCancel,
 }: {
   id: string;
+  /** The undecided proposals built on it, which its rejection leaves stale (AU4). */
+  builtOnIt?: readonly string[];
   open: boolean;
   t: T;
-  onReject: (note: string) => void;
+  /** With `those`, the proposals built on it are rejected too, with the same note. */
+  onReject: (note: string, those: readonly string[]) => void;
   onCancel: () => void;
 }) {
   const [note, setNote] = useState('');
+  const [those, setThose] = useState(false);
   return (
     <Dialog
       title={t('proposalRejectTitle', { id })}
@@ -177,13 +213,24 @@ export function RejectProposalDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="danger" data-testid="proposal-reject-confirm" onClick={() => onReject(note)}>
+          <Button variant="danger" data-testid="proposal-reject-confirm" onClick={() => onReject(note, those ? builtOnIt : [])}>
             {t('proposalRejectConfirm')}
           </Button>
         </>
       )}
     >
       <Field label={t('proposalRejectNote')} value={note} onChange={(event) => setNote(event.target.value)} data-testid="proposal-reject-note" />
+      {builtOnIt.length > 0 && (
+        <>
+          <p data-testid="proposal-reject-built-on">{t('proposalRejectBuiltOn', { ids: builtOnIt.join(', ') })}</p>
+          <Checkbox
+            data-testid="proposal-reject-those"
+            label={t('proposalRejectThoseToo')}
+            checked={those}
+            onChange={(event) => setThose(event.target.checked)}
+          />
+        </>
+      )}
     </Dialog>
   );
 }

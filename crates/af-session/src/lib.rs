@@ -664,8 +664,28 @@ impl Session {
         steps: &[Step],
         language: &str,
     ) -> Result<(Self, Vec<Option<ChangeRecord>>), Replayed> {
+        Self::replayed_given(document, revision, steps, language, &HashMap::new())
+    }
+
+    /// [`Session::replayed_each`] with `given`, ids an earlier list created
+    /// that now stand for others: a review proposal built on another names
+    /// what that one created, by the ids it had when this one was made
+    /// (AU4). Each id of `steps`, as written, is looked up once: an id of
+    /// the earlier list and one these steps create are never taken for one
+    /// another.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::replayed`].
+    pub fn replayed_given(
+        document: Document,
+        revision: u32,
+        steps: &[Step],
+        language: &str,
+        given: &HashMap<String, String>,
+    ) -> Result<(Self, Vec<Option<ChangeRecord>>), Replayed> {
         let mut session = Self::unbounded(document, revision);
-        let mut ids = HashMap::new();
+        let mut ids = given.clone();
         let mut records = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             let command = step.command.with_ids(&ids);

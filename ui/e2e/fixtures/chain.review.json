@@ -1,0 +1,105 @@
+{
+  "format": "assurance-forge-review",
+  "version": 3,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "prechecks.sacm.xmi",
+    "digest": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0"
+  },
+  "savedAt": 1764000000000.0,
+  "reviewers": [],
+  "findings": [],
+  "marks": [],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": null,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_1",
+            "tagged_value_1",
+            "asserted_inference_1"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "G3"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_1"
+          ],
+          "element": "claim_1",
+          "field": "Statement",
+          "language": "en",
+          "text": "Braking is commanded only by the driver."
+        }
+      ],
+      "client": "Claude Code"
+    },
+    {
+      "id": "P2",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": null,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_1",
+            "tagged_value_2",
+            "asserted_evidence_1"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_1"
+        }
+      ],
+      "client": "Claude Code",
+      "after": "P1"
+    },
+    {
+      "id": "P3",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": null,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [
+            "description_2"
+          ],
+          "element": "artifact_reference_1",
+          "field": "Statement",
+          "language": "en",
+          "text": "Brake pedal test report."
+        }
+      ],
+      "client": "Claude Code",
+      "after": "P2"
+    }
+  ],
+  "next": {
+    "finding": 1,
+    "proposal": 4
+  }
+}

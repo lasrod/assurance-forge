@@ -666,6 +666,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     proposals: {
       open: () => undefined,
       accept: () => undefined,
+      acceptChain: () => undefined,
       reject: () => undefined,
       remake: () => Promise.resolve(null),
       remove: () => Promise.resolve(null),
@@ -680,10 +681,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const proposingShown = proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null;
   const proposedMarks = useMemo<ProposedMarks | null>(() => {
     if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
-    return { added: new Set(proposing.added), changed: new Set(proposing.changed) };
+    const theirs = proposing.after ? [...proposing.after.added, ...proposing.after.changed] : [];
+    return { added: new Set(proposing.added), changed: new Set(proposing.changed), theirs: new Set(theirs) };
   }, [proposing, diagram]);
   // Accept… or Reject… asked of a proposal.
-  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' } | null>(null);
+  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' } | null>(null);
   useEffect(() => {
     setDeciding(null);
   }, [opened]);
@@ -707,7 +709,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const note = resolve ? t('proposalResolvedNote', { id }) : null;
     void proposal((on) => on.acceptProposal(id, note, named, Date.now()), { kind: 'proposalAccepted', id }, followEdit);
   };
-  const rejectProposal = async (id: string, note: string) => {
+  /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
+  const acceptChain = (id: string, resolve: boolean) => {
+    setDeciding(null);
+    const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
+    if (chain.length === 0) return;
+    const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
+    void proposal((on) => on.acceptChain(chain, notes, named, Date.now()), { kind: 'proposalAccepted', id: chain.join(', ') }, followEdit);
+  };
+  const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
     setDeciding(null);
     if (proposalOpen === id) {
       // One that changes nothing is dropped as it closes: nothing to reject.
@@ -716,8 +726,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
       if (closed !== 'applied' || empty) return;
     }
-    const result = await doc.changeReview((on) => on.rejectProposal(id, named, note.trim() === '' ? null : note, Date.now()));
-    doc.say(result.result === 'done' ? { kind: 'proposalRejected', id } : { kind: 'editRefused', code: result.code, about: null });
+    const why = note.trim() === '' ? null : note;
+    const result = await doc.changeReview((on) => on.rejectProposal(id, named, why, Date.now()));
+    if (result.result !== 'done') {
+      doc.say({ kind: 'editRefused', code: result.code, about: null });
+      return;
+    }
+    // Those built on it, when the user chose to reject them too (AU4).
+    for (const each of those) {
+      await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
+    }
+    doc.say({ kind: 'proposalRejected', id: [id, ...those].join(', ') });
   };
   /** The open finding a proposal answers, which accepting it may resolve. */
   const answeredOpen = (id: string): string | null => {
@@ -740,6 +759,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   reviewActions.proposals = {
     open: (id) => void proposal((on) => on.openProposal(id), undefined, followEdit),
     accept: (id) => setDeciding({ id, how: 'accept' }),
+    acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
     remake: async (id) => {
       const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
@@ -2061,6 +2081,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     }
                     language={language}
                     t={t}
+                    after={review?.proposals.find((each) => each.id === proposalOpen)?.after ?? null}
                     onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
                     onReject={() => setDeciding({ id: proposalOpen, how: 'reject' })}
                     onClose={() => closeProposal(proposalOpen)}
@@ -2498,13 +2519,32 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onCancel={() => setDeciding(null)}
           />
         )}
+        {hasFile &&
+          deciding?.how === 'acceptChain' &&
+          (() => {
+            const chain = review?.proposals.find((each) => each.id === deciding.id)?.chain ?? [];
+            return (
+              <AcceptProposalDialog
+                key={`chain-${deciding.id}`}
+                id={deciding.id}
+                chain={chain}
+                finding={chain.map(answeredOpen).find((each) => each !== null) ?? null}
+                changes={0}
+                open
+                t={t}
+                onAccept={(resolve) => acceptChain(deciding.id, resolve)}
+                onCancel={() => setDeciding(null)}
+              />
+            );
+          })()}
         {hasFile && deciding?.how === 'reject' && (
           <RejectProposalDialog
             key={deciding.id}
             id={deciding.id}
+            builtOnIt={review?.proposals.find((each) => each.id === deciding.id)?.builtOnIt ?? []}
             open
             t={t}
-            onReject={(note) => void rejectProposal(deciding.id, note)}
+            onReject={(note, those) => void rejectProposal(deciding.id, note, those)}
             onCancel={() => setDeciding(null)}
           />
         )}

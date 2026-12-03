@@ -1677,6 +1677,19 @@ fn accept_proposal(
 }
 
 #[tauri::command]
+fn accept_chain(
+    ids: Vec<String>,
+    resolve: Vec<Option<String>>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .accept_chain(&ids, &resolve, by.as_deref(), at))
+}
+
+#[tauri::command]
 fn reject_proposal(
     id: String,
     by: Option<String>,
@@ -1987,6 +2000,7 @@ pub fn run(args: Args) -> i32 {
             open_proposal,
             close_proposal,
             accept_proposal,
+            accept_chain,
             reject_proposal,
             remake_proposal,
             remove_proposal,

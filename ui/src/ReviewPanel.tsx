@@ -40,6 +40,8 @@ export interface ProposalActions {
   open: (id: string) => void;
   accept: (id: string) => void;
   reject: (id: string) => void;
+  /** Asks to accept the chain from `id`, it and those built on it in a line (AU4). */
+  acceptChain: (id: string) => void;
   remake: (id: string) => Promise<string | null>;
   /** The open one too: it is closed first (PP8). */
   remove: (id: string) => Promise<string | null>;
@@ -122,7 +124,8 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T)
   const status = proposal.status.status;
   const word =
     proposal.id === open ? t('proposalPreviewingTag') : t(status === 'open' ? 'proposalWaitingTag' : status === 'accepted' ? 'proposalAcceptedTag' : 'proposalRejectedTag');
-  return status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t('proposalStaleTag')}` : word;
+  const after = status === 'open' && proposal.after ? ` · ${t('proposalAfterTag', { id: proposal.after })}` : '';
+  return (status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t('proposalStaleTag')}` : word) + after;
 }
 
 /** A finding's status in a word, when it is not simply open. */
@@ -728,6 +731,9 @@ function ProposalDetail({
         {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: proposal.client ?? '', time: when(proposal.madeAt) })}
         {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}
       </p>
+      {status === 'open' && proposal.after && (
+        <p data-testid="review-proposal-after">{t('proposalBuiltOn', { id: proposal.after })}</p>
+      )}
       {status === 'accepted' && proposal.status.status === 'accepted' && (
         <p data-testid="review-proposal-accepted">
           {t(proposal.status.by ? 'proposalAcceptedBy' : 'proposalAcceptedAnonymous', { reviewer: proposal.status.by ?? '', time: when(proposal.status.at) })}
@@ -818,9 +824,14 @@ function ProposalDetail({
                 <Button variant="primary" data-testid="review-proposal-open" onClick={() => actions.open(proposal.id)}>
                   {t('proposalOpen')}
                 </Button>
-                {proposal.changes.length > 0 && (
+                {proposal.changes.length > 0 && !proposal.after && (
                   <Button data-testid="review-proposal-accept" onClick={() => actions.accept(proposal.id)}>
                     {t('proposalAccept')}
+                  </Button>
+                )}
+                {proposal.chain.length > 1 && (
+                  <Button data-testid="review-proposal-accept-chain" onClick={() => actions.acceptChain(proposal.id)}>
+                    {t('proposalAcceptChain', { id: proposal.id, count: proposal.chain.length - 1 })}
                   </Button>
                 )}
               </>

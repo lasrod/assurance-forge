@@ -29,6 +29,9 @@ const proposal = (id: string, changes: ProposalChange[], extra: Partial<ReviewPr
   state: 'current',
   held: null,
   renamed: [],
+  after: null,
+  chain: [],
+  builtOnIt: [],
   ...extra,
 });
 
@@ -186,6 +189,7 @@ describe('why a proposal is stale, and its ids now (AU2, AU3)', () => {
     expect(proposalHeldWords(held('AF-REVIEW-031', '2'), en, noTerms)).toBe('Change 2 would now do something other than when it was proposed.');
     expect(proposalHeldWords(held('AF-REVIEW-014', '3', 'AF-EDIT-001'), en, noTerms)).toBe('Change 3 can no longer be made on the case.');
     expect(proposalHeldWords(held('AF-REVIEW-017'), ja, noTerms)).toBe('この提案は、現在のケースでは何も変更しません。');
+    expect(proposalHeldWords(held('AF-REVIEW-033', 'P1'), en, noTerms)).toBe('It is built on P1, which is rejected, removed or stale.');
   });
   it('says nothing without a reason, or for one it does not know', () => {
     expect(proposalHeldWords(proposal('P1', []), en, noTerms)).toBeNull();
