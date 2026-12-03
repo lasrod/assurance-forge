@@ -12,10 +12,14 @@ Read on 3 December 2026 against main at 2f3848a, with each status checked in
 
 | Status | Means |
 |---|---|
-| **Built** | Read, drawn and edited, with tests |
-| **Read** | Read from the file and drawn, or kept with a view code; the editor does not make it |
-| **Kept** | Kept in the file, drawn neutral or not at all, with a code saying so |
+| **Built** | Read, drawn as GSN and made by the editor, with tests |
+| **Partly** | Part of it is built; the row says which part and what is missing |
+| **Stricter** | Built, but checked more strictly than GSN asks; the row says how |
+| **Read** | Read from the file and drawn with no view code, but not as the GSN construct names it or not made by the editor; the row says which |
+| **Read for review** | Not drawn; read only into what a review packet holds |
+| **Kept** | Kept in the file, but drawn without what the construct adds (neutral, without its decorator, or not at all), with a view code saying so |
 | **Not built** | Nothing reads or makes it as GSN |
+| **Nothing to build** | GSN asks nothing more of the tool; the row says why |
 | **Blocked** | SACM 2.3 cannot carry it; the row of the [gap report](../standards/sacm-gsn-metamodel-gaps.md) is named |
 
 The SACM column cites the mapping record: its mapping table (`[M]`, `[N]`,
@@ -46,7 +50,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | A directed acyclic graph; several parents (§1:2.2.2) | Built: cycles reported and repaired; a second parent given | AF-GSN-001, W47 to W50; `connect.rs`, `wellformed.rs` `nodes_that_support_each_other_are_one_cycle_…` | Relationships as above | Cycles partial (GSN3-CORE-014) | Done (milestone 2, step 9) |
 | Only the connections GSN permits | Built: the menus offer them, the file is checked, each problem has its repairs | W1 to W14, AF-GSN-002 to 008, W27, W37, W39; `wellformed.rs`, `repairs.rs` | n/a | Supported (GSN3-CORE-015) | Done |
 | Statements written as GSN asks (§1:2.3: a goal a proposition) | Not built as a check; SCCG's guidelines and review ask it of a person | `af-sccg`, `af-review` | n/a | Absent (GSN3-CORE-011) | No plan yet |
-| Context in scope below its node (§1:2.2.10, §1:2.2.11) | Read for review packets | V24 (`INHERITED_CONTEXT`) | n/a | n/a | Done for review |
+| Context in scope below its node (§1:2.2.10, §1:2.2.11) | Read for review | V24 (`INHERITED_CONTEXT`) | n/a | n/a | Done for review |
 | Off-diagram decorator (§1:2.2.20) | Not built: an SVG export split (#454), and the application has no SVG export | `af-layout/examples` writes SVG for the gallery only | None: export only (decided 2026-09-19); gap row 14 | Absent (GSN3-CORE-012) | No plan yet; SVG export is a planned addition (ARCHITECTURE) |
 
 ## Pattern Extension (§1:3)
@@ -66,20 +70,20 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 
 | Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
 |---|---|---|---|---|---|
-| Module, and its argument view | Partly: each argument package is a diagram of its own, opened from the Case Explorer; no module symbol; a package is made only for a confidence argument or a new case | A5, A6 of the [ACP plan](milestone-2-acps.md); `of_package`, `package_view.rs`; W34, W51 | `ArgumentPackage` [M] | Packages edited, no module notation (AF-STD-016, AF-MOD-001) | [Modular plan](modular-extension.md) M2 |
-| A module holding modules (§1:4.1.3) | Read: a nested package is drawn as its elements | `view.rs` `a_nested_package_is_drawn_as_its_elements` | A nested `ArgumentPackage` (§11.4) | Packages only | Modular plan |
+| Module, and its argument view | Partly: each argument package is a diagram of its own, opened from the Case Explorer; no module symbol; a package is made only for a confidence argument or a new case | A5, A6 of the [ACP plan](milestone-2-acps.md); `of_package` in `crates/af-gsn/src/view.rs`, tested by `package_view.rs` `a_package_draws_its_nodes_and_marks_the_ones_its_lines_reach_elsewhere`; W34, W51 | `ArgumentPackage` [M] | Packages edited, no module notation (AF-STD-016, AF-MOD-001) | [Modular plan](modular-extension.md) M2 for a second module; the symbol in an away element (M1, MX14) and as a module reference (M8) |
+| A module holding modules (§1:4.1.3) | Read: a nested package is drawn as its elements, not as a module | `view.rs` `a_nested_package_is_drawn_as_its_elements` | A nested `ArgumentPackage` (§11.4) | Packages only | Modular plan, no step yet |
 | Away goal | Kept: a citation is drawn neutral, AF-VIEW-004 | R12; `view.rs` `r12_and_r13_…` | `Claim` with `isCitation` and `citedElement` [M] | Supported (AF-MOD-003) | Modular plan M1, M3 |
 | Away assumption, away justification | Kept, as an away goal | R12 | `Claim` [M] | Supported (AF-MOD-006) | Modular plan M1, M3 |
 | Away solution | Kept, as an away goal | R12 | `ArtifactReference` [M] | Not built (AF-MOD-004) | Modular plan M4 |
 | Away context | Kept, as an away goal | R12 | Contested in the GSN ecores, left preserved [G]; the plan proposes an `ArtifactReference` citation (MX7) | Not built (AF-MOD-005) | Modular plan M4 |
-| A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Drawn | Modular plan MX12: kept as it is |
+| A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Not built (AF-MOD-002) | Modular plan MX12: kept as it is |
 | Module reference | Not built: an `ArtifactReference` naming a package would be drawn as a Solution or a Context (R9, R10); no sample has one | — | `ArtifactReference` [M] | Not built (AF-MOD-007) | Modular plan M8 |
 | Contract reference | Not built, as a module reference | — | `ArtifactReference` [M] | Not built (AF-MOD-008) | Modular plan M8 |
 | Contract module (§1:4.7) | Kept: a binding and what it holds are not drawn, AF-VIEW-006 | R15; `view.rs` `r14_and_r15_…` | `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | A plan of its own (modular plan MX1) |
 | Module interface (§1:4.6) | Kept, as a contract module | R15 | `ArgumentPackageInterface` (§11.6); GSN Metamodel v2.2 disables it, gap row 10 | Not built (AF-MOD-009) | Modular plan M7, for the public decorator |
 | Public decorator; private is its absence (§1:4.7.4) | Not built | — | A TaggedValue (attribute table); the plan proposes a citation in an interface (MX16) | Not built (AF-MOD-011) | Modular plan M7 |
 | To be supported by contract | Not built | — | `needsSupport` and a TaggedValue (attribute table) | Not built (AF-MOD-012) | Modular plan M9 |
-| Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010) | A plan of its own (modular plan MX1) |
+| Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010; module relationships AF-MOD-002) | A plan of its own (modular plan MX1) |
 | Away goals not developed in their module, and the cross-module checks (§1:4.3.2, §2:9.4.2) | Not built | — | n/a | Partial: an unresolved citation, an away goal argued here (GSN3-MOD-014 absent) | Modular plan M5 |
 | Identifiers unique per module (§1:4.2.2) | Stricter: unique in the whole file | W10, AF-GSN-009 | n/a | Whole file | Modular plan, open question |
 | Modules in separate files (§2:9.7.1) | Not built | — | A `citedElement` `href` (libSACM ADR 0040) | Not built (#454: one file) | Out of the modular plan's scope (MX10) |
@@ -119,27 +123,37 @@ with a context, or a strategy choice with the pattern's choice.
 | Construct | Rust tool | Evidence | Plan |
 |---|---|---|---|
 | SVG export (one geometry with the canvas) | Not built in the application; the gallery writes SVG from the render model | `crates/af-layout/examples/common/svg.rs` | A planned addition to `af-layout` (ARCHITECTURE, "The planned shape"); no plan page |
-| GSN Metamodel files (`gsn_:` types) | Not read: libSACM keeps a foreign class only when the application declares it (its ADR 0044), and Assurance Forge declares none; a type recorded in a tag is read (R1) | R1 | No plan yet |
+| GSN Metamodel files (`gsn_:` types) | Not built: libSACM keeps a foreign class only when the application declares it (its ADR 0044), and Assurance Forge declares none; a type recorded in a tag is read (R1) | R1 | No plan yet |
 
 ## What is missing
 
+Every row above that is not Built, except four that need nothing more: a
+Context written as a Claim and "in doubt" (Nothing to build), the context in
+scope below a node (Read for review), and the relationships between packages,
+which the modular plan keeps as they are (MX12).
+
 | Missing | Kind | Plan |
 |---|---|---|
-| Uninstantiated decorator drawn and set | Not built (kept) | Pattern G1 |
+| Uninstantiated decorator drawn and set, alone and with undeveloped | Kept | Pattern G1 |
 | Multiplicity, optionality | Not built | Pattern G2 to G4 |
 | Choice | Not built | Pattern G5 |
 | Away goal, assumption, justification | Kept (C++ had them) | Modular M1, M3 |
 | Away solution, away context | Kept | Modular M4 |
-| A second module made in the editor | Not built | Modular M2 |
+| A second module made in the editor; the module symbol (AF-MOD-001) | Partly | Modular M2; the symbol M1 and M8 |
+| A module holding modules drawn as one | Read | Modular plan, no step yet |
 | Cross-module checks | Not built | Modular M5 |
-| Public decorator, interfaces | Not built | Modular M7 |
+| Public decorator, interfaces | Not built; interfaces kept | Modular M7 |
 | Module and contract references | Not built | Modular M8 |
 | To be supported by contract | Not built | Modular M9 |
-| Contract modules, architecture view | Not built | No plan yet |
-| Defeated decorator on claims and relationships | Kept, not drawn as GSN | No plan yet |
+| Identifiers unique per module | Stricter | Modular plan, open question |
+| Modules in separate files | Not built | No plan yet (modular plan MX10) |
+| Contract modules, architecture view | Kept; not built | No plan yet (modular plan MX1) |
+| Risk and confidence arguments told apart (AF-ACP-010) | Not built | No plan yet |
+| Defeated decorator on claims and relationships | Kept | No plan yet |
 | Off-diagram decorator, SVG export | Not built | No plan yet |
 | Pattern definitions, templates, instantiation | Not built | No plan yet |
 | Statement form checked | Not built | No plan yet |
+| GSN Metamodel files read | Not built | No plan yet |
 | Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | SACM 2.4 or the gap report |
 
 ## Recommended order of work
