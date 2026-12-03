@@ -1,11 +1,13 @@
 # Responsiveness on large cases
 
-**Authority: plan, proposed, for the user to decide.** This page says what
+**Authority: plan, decided.** This page says what
 is known about how Assurance Forge behaves as a case grows, what to measure
 first, and how the interface should stay responsive while the core works:
 which work runs in the foreground, which in the background, and what the
 user sees while either runs. Each decision below gives the options, the
-recommended answer and the reasons. Nothing is decided and nothing is built.
+recommended answer and the reasons; the user decided all of them as
+recommended on 4 December 2026 ("go with the recommendations for the
+performance plan"). Nothing is built yet.
 What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -128,7 +130,7 @@ usual limits of response time: about 0.1 s feels immediate, about 1 s keeps
 the user's train of thought, and past that the user needs to see progress
 and, past a few seconds, a way out.
 
-Proposed (RS1), on the development machine, in Chromium, and in the desktop
+Decided (RS1), on the development machine, in Chromium, and in the desktop
 application once it is driven over WebView2's debugging port, as P4 is
 checked:
 
@@ -184,8 +186,8 @@ thread (`PerformanceObserver`, `longtask`, which Chromium reports).
 `pnpm --dir ui verify` writes them into its report beside the budgets, each
 row passed or over.
 
-**Every night.** The nightly run proposed in #699 (`scripts/nightly/run.ps1`,
-not merged on 4 December) runs `verify`. Once it is merged, it gets a row for the budgets, failed when a median is over
+**Every night.** The nightly run (`scripts/nightly/run.ps1`, merged in #699)
+runs `verify`. It gets a row for the budgets, failed when a median is over
 its budget, and the native bench's table in its report folder. A budget is
 a median of three, so one slow run on a machine in use does not fail it.
 
@@ -292,7 +294,7 @@ time would be noise.
 
 ## Decisions
 
-Proposed, each as its row recommends, for the user to decide.
+Decided by the user on 4 December 2026, each as its row recommends.
 
 | | Question | Options | Recommended | Why |
 |---|---|---|---|---|
