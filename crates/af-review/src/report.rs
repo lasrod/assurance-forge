@@ -430,15 +430,16 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["requests".to_owned(), String::new()],
         ));
     }
-    // From version 4 they are written, empty or not: left out, they are not
-    // read as none.
+    // From version 4 they are written, empty or not: left out, or null,
+    // they are not read as none.
     if version.is_some_and(|version| version >= 4) {
-        if value.get("requests").is_none() {
+        let absent = |field: Option<&Value>| field.is_none_or(Value::is_null);
+        if absent(value.get("requests")) {
             return Err(Refusal::new(MALFORMED, vec!["/requests".to_owned()]));
         }
         if value
             .get("next")
-            .is_some_and(|next| next.get("request").is_none())
+            .is_some_and(|next| absent(next.get("request")))
         {
             return Err(Refusal::new(MALFORMED, vec!["/next/request".to_owned()]));
         }

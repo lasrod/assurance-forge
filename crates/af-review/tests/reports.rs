@@ -861,6 +861,14 @@ fn requests_are_read_strictly() {
         (code, arguments),
         (MALFORMED, vec!["/next/request".to_owned()])
     );
+    // Null is not none either.
+    let (code, arguments) = refusal(&changed(|value| value["requests"] = Value::Null));
+    assert_eq!((code, arguments), (MALFORMED, vec!["/requests".to_owned()]));
+    let (code, arguments) = refusal(&changed(|value| value["next"]["request"] = Value::Null));
+    assert_eq!(
+        (code, arguments),
+        (MALFORMED, vec!["/next/request".to_owned()])
+    );
     // Two active, an id twice, a scope or state it does not know.
     let (code, arguments) = refusal(&changed(|value| {
         value["requests"][0]["status"] = serde_json::json!({ "state": "active" });
