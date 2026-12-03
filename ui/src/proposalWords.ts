@@ -219,19 +219,21 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
 /**
  * Why the case's last change left a proposal stale (AU2), in words, or null
  * while it holds no reason (current, decided, or stale from a recovery copy).
- * A node is named by its identifier, else by its id.
+ * A node is named by its identifier, a term or category by its name in the
+ * glossary shown, and any other element as "an element".
  */
-export function proposalHeldWords(proposal: ReviewProposal, t: T): string | null {
+export function proposalHeldWords(proposal: ReviewProposal, t: T, termName: TermName): string | null {
   const held = proposal.held;
   if (!held) return null;
+  const said = (id: string, identifier: string | undefined) => identifier ?? termName(id) ?? t('proposalHeldElement');
   // The proposal's id comes first.
   const [, first, second, third] = held.arguments;
   switch (held.code) {
     case 'AF-REVIEW-030':
-      return first ? t('proposalHeldConflict', { node: second ?? first }) : null;
+      return first ? t('proposalHeldConflict', { node: said(first, second) }) : null;
     case 'AF-REVIEW-031':
       if (!first) return null;
-      return second ? t('proposalHeldReaches', { place: first, node: third ?? second }) : t('proposalHeldDiffers', { place: first });
+      return second ? t('proposalHeldReaches', { place: first, node: said(second, third) }) : t('proposalHeldDiffers', { place: first });
     case 'AF-REVIEW-014':
       return first ? t('proposalHeldNotMade', { place: first }) : null;
     case 'AF-REVIEW-017':

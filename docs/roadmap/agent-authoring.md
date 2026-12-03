@@ -249,8 +249,10 @@ G1 to G5. The Modular Extension (AU11) is planned after G6.
   (`safety-case-sanitized-strict`), 0.4 s for fifty, at each change of
   the case (a text is changed when it is committed, not per keystroke).
   Each proposal's commands run twice, on the case it was made against and
-  on the case now, and each command copies the case for its undo. The
-  trial says whether that is felt.
+  on the case now, and each command copies the case for its undo. A
+  proposal held stale is worked out again at each change too, so that
+  undoing the change that held it, or one that undoes its effect, makes
+  it current again. The trial says whether that is felt.
 - **A proposal's sources.** Whether `why` is enough, or a proposal should
   also list the files the agent read for it, which the location (W45) of
   its Solutions partly says already.

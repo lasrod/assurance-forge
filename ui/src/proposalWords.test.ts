@@ -172,20 +172,24 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
 describe('why a proposal is stale, and its ids now (AU2, AU3)', () => {
   const held = (code: string, ...args: string[]) => proposal('P2', [], { state: 'stale', held: { code, arguments: ['P2', ...args] } });
   it('names the node the case touched, by its identifier, else its id', () => {
-    expect(proposalHeldWords(held('AF-REVIEW-030', 'claim_3', 'G3'), en)).toBe('G3 changed in the case after this was proposed, and this proposal changes it too.');
-    expect(proposalHeldWords(held('AF-REVIEW-030', 'term_1'), en)).toContain('term_1 changed');
+    expect(proposalHeldWords(held('AF-REVIEW-030', 'claim_3', 'G3'), en, noTerms)).toBe('G3 changed in the case after this was proposed, and this proposal changes it too.');
+    // A term by its name in the glossary; an element neither is, in words.
+    expect(proposalHeldWords(held('AF-REVIEW-030', 'term_1'), en, (id) => (id === 'term_1' ? 'Hazard' : null))).toContain('Hazard changed');
+    expect(proposalHeldWords(held('AF-REVIEW-030', 'resource_1'), en, noTerms)).toBe(
+      'An element changed in the case after this was proposed, and this proposal changes it too.',
+    );
   });
   it('says a command whose reach grew, or that now does something else', () => {
-    expect(proposalHeldWords(held('AF-REVIEW-031', '1', 'artifact_reference_2', 'Sn7'), en)).toBe(
+    expect(proposalHeldWords(held('AF-REVIEW-031', '1', 'artifact_reference_2', 'Sn7'), en, noTerms)).toBe(
       'Change 1 would now also change or remove Sn7, which it did not when it was proposed.',
     );
-    expect(proposalHeldWords(held('AF-REVIEW-031', '2'), en)).toBe('Change 2 would now do something other than when it was proposed.');
-    expect(proposalHeldWords(held('AF-REVIEW-014', '3', 'AF-EDIT-001'), en)).toBe('Change 3 can no longer be made on the case.');
-    expect(proposalHeldWords(held('AF-REVIEW-017'), ja)).toBe('この提案は、現在のケースでは何も変更しません。');
+    expect(proposalHeldWords(held('AF-REVIEW-031', '2'), en, noTerms)).toBe('Change 2 would now do something other than when it was proposed.');
+    expect(proposalHeldWords(held('AF-REVIEW-014', '3', 'AF-EDIT-001'), en, noTerms)).toBe('Change 3 can no longer be made on the case.');
+    expect(proposalHeldWords(held('AF-REVIEW-017'), ja, noTerms)).toBe('この提案は、現在のケースでは何も変更しません。');
   });
   it('says nothing without a reason, or for one it does not know', () => {
-    expect(proposalHeldWords(proposal('P1', []), en)).toBeNull();
-    expect(proposalHeldWords(held('AF-REVIEW-999', 'x'), en)).toBeNull();
+    expect(proposalHeldWords(proposal('P1', []), en, noTerms)).toBeNull();
+    expect(proposalHeldWords(held('AF-REVIEW-999', 'x'), en, noTerms)).toBeNull();
   });
   it('says each node renumbered, and not the parts of one', () => {
     const renamed = proposal('P2', [], {

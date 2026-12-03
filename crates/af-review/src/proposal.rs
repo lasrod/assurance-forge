@@ -136,8 +136,10 @@ pub struct Proposal {
     /// when it was filed (AU3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub renamed: Vec<Renamed>,
-    /// Why the case's last change left it stale (AU2); `None` while it is
-    /// current, and for one stale for another reason (PP11).
+    /// Why the case's last change left it stale (AU2), kept while it stays
+    /// stale; `None` for one never held so. A recovery copy keeps it: the
+    /// copy restores the case it was worked out against (PP11). Shown only
+    /// while the proposal is stale: undone back, it is current.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub held: Option<Held>,
     /// The case it was made against: `None` for one restored from a copy
@@ -711,6 +713,16 @@ impl Review {
     /// or its reason change: whether it is current is worked out at each
     /// revision of the case (PP2), as before.
     pub fn rebase(&mut self, case: &Document, language: &str) -> Vec<Rebased> {
+        // Most changes of the case find no proposal to make again: the copy
+        // and the view are made only when one is.
+        let waiting = self.proposals.iter().any(|proposal| {
+            proposal.status == ProposalStatus::Open
+                && self.open.as_deref() != Some(proposal.id.as_str())
+                && proposal.against.as_deref().is_some_and(|was| was != case)
+        });
+        if !waiting {
+            return Vec::new();
+        }
         let case_view = af_gsn::view::view(case, language);
         let shared = Arc::new(case.clone());
         // The case each was made against, its view and what the change of

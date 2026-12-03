@@ -747,10 +747,10 @@ function ProposalDetail({
       {stale && (
         <p className="af-finding-stale" data-testid="review-proposal-stale">
           {t('proposalStaleText')}
-          {proposalHeldWords(proposal, t) && (
+          {proposalHeldWords(proposal, t, words.termName) && (
             <>
               {' '}
-              <span data-testid="review-proposal-held">{proposalHeldWords(proposal, t)}</span>
+              <span data-testid="review-proposal-held">{proposalHeldWords(proposal, t, words.termName)}</span>
             </>
           )}
         </p>
