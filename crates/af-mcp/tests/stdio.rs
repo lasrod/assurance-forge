@@ -592,6 +592,24 @@ fn a_cases_report_is_beside_the_name_it_was_opened_by() {
 }
 
 #[test]
+fn a_case_named_sacm_is_listed_and_its_report_is_beside_it() {
+    // A new case's extension (NC6), beside one named as cases were before.
+    let folder = scratch("sacm-extension", &["prechecks.sacm.xmi"]);
+    assert!(std::fs::copy(folder.join("prechecks.sacm.xmi"), folder.join("brake.sacm")).is_ok());
+    let mut client = Client::start(&[&folder], STATELESS);
+    let cases = client.answered("cases", json!({}));
+    let listed = cases["cases"].to_string();
+    assert!(listed.contains("brake.sacm\""), "{cases}");
+    assert!(listed.contains("prechecks.sacm.xmi\""), "{cases}");
+    let opened = client.answered("open_case", json!({ "path": "brake.sacm" }));
+    assert_eq!(opened["of"]["case"], "brake.sacm");
+    let saved = client.answered("save_review", json!({}));
+    assert_eq!(saved["report"], "brake.review.json");
+    assert!(folder.join("brake.review.json").is_file());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn a_report_that_cannot_be_read_refuses_the_case() {
     let folder = scratch("unreadable-report", &["prechecks.sacm.xmi"]);
     // A folder where the report would be: there, and not readable as one.

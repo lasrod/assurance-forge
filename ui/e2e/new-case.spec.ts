@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
-const NAME = 'New case.sacm.xmi';
+// Not `.sacm.xmi`: a system associates a file by its last extension (NC6).
+const NAME = 'New case.sacm';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -143,11 +144,14 @@ test('a new case is named in Japanese when the interface is', async ({ page }) =
   await page.goto('/?lang=ja');
   await welcome(page).getByRole('button', { name: '新しいケース' }).click();
   await oneGoal(page);
-  await expect(page).toHaveTitle('新しいケース.sacm.xmi – Assurance Forge');
+  await expect(page).toHaveTitle('新しいケース.sacm – Assurance Forge');
   await expect(page.getByRole('region', { name: 'ケースエクスプローラー' })).toContainText('新しいアシュアランスケース');
   await page.getByRole('menuitem', { name: 'ファイル', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'ファイル' }).getByRole('menuitem', { name: '新しいケース', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  // Saved under that name, as .sacm.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+  expect(download.suggestedFilename()).toBe('新しいケース.sacm');
 });
 
 test('a text being typed when New Case is chosen is applied, and asked about before it is lost', async ({ page }) => {

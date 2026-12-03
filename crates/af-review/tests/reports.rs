@@ -943,6 +943,12 @@ fn a_report_is_named_after_its_case() {
         (".sacm.xmi", "json", ".sacm.xmi.review.json"),
         ("Brake.SACM.XMI", "json", "Brake.review.json"),
         ("brake.sacm.xml", "json", "brake.review.json"),
+        // A new case's extension (NC6), and the names before it.
+        ("brake.sacm", "json", "brake.review.json"),
+        ("brake.sacm", "md", "brake.review.md"),
+        ("Brake.SACM", "json", "Brake.review.json"),
+        (".sacm", "json", ".sacm.review.json"),
+        ("brake.xml", "json", "brake.review.json"),
     ] {
         assert_eq!(report::name_beside(case, extension), named);
     }
