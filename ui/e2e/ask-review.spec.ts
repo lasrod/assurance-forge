@@ -355,6 +355,28 @@ test('the review report keeps the request: opened again, it is shown, marked and
   await expect(strip(page)).toContainText('Review request R3');
 });
 
+test('a report opened in place whose request has the same id and time but other nodes shows and tells the new one', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG3$/, 'G3');
+  await askForSelected(page);
+  await expect.poll(async () => (await told(page)).asked?.nodes).toEqual(['G3']);
+  const download = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
+  const saved = JSON.parse(readFileSync((await (await download).path())!, 'utf-8')) as {
+    requests: { id: string; at: number; nodes: string[] }[];
+  };
+  // The same request, R1 at the same time, asked of another node.
+  const [kept] = saved.requests;
+  saved.requests = [{ ...kept, nodes: ['G2'] }];
+  await page
+    .getByTestId('open-review-file')
+    .setInputFiles({ name: 'other.review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+  await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G2');
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2'], checked: [] });
+  await expect.poll(async () => (await told(page)).asked).toMatchObject({ id: 'R1', at: kept.at, nodes: ['G2'] });
+});
+
 test('in Japanese', async ({ page }) => {
   await withAgents(page, 'ja');
   await select(page, /\bG2$/, 'G2');
