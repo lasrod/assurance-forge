@@ -88,8 +88,15 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 let item = EvidenceItem::read(document, node);
                 let text = item.text.to_lowercase();
                 // EV.4: it names an artifact, and no text of it, its
-                // location included, says where in the artifact.
-                if item.cites && !any(&text, &precision) {
+                // location included, says where in the artifact; a
+                // location's fragment does (V17).
+                if item.cites
+                    && !any(&text, &precision)
+                    && !item
+                        .locations
+                        .iter()
+                        .any(|location| points_within(location))
+                {
                     candidate(CITATION_PRECISION, &node.id, Vec::new());
                 }
                 // EV.7: it cites an item, which carries none of the five,
@@ -278,6 +285,19 @@ impl EvidenceItem {
     }
 }
 
+/// Whether a location names a part of what it locates by a fragment
+/// (RFC 3986, 3.5): a `#` that ends a path or URL, not a number in prose,
+/// and something after it, as `tests/core.rs#L217` or `report.html#sec-6`.
+fn points_within(location: &str) -> bool {
+    let location = location.trim();
+    location.split_once('#').is_some_and(|(before, fragment)| {
+        !before.is_empty()
+            && !before.ends_with(char::is_whitespace)
+            && !fragment.is_empty()
+            && !fragment.contains(char::is_whitespace)
+    })
+}
+
 /// Whether `text` (lower case) holds any of `terms` as a word or words: not
 /// inside a longer word.
 fn any(text: &str, terms: &[String]) -> bool {
@@ -297,7 +317,7 @@ fn contains_word(text: &str, term: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::contains_word;
+    use super::{contains_word, points_within};
 
     #[test]
     fn a_marker_is_found_as_a_word_not_inside_one() {
@@ -307,5 +327,17 @@ mod tests {
         assert!(!contains_word("the review record", "rev"));
         assert!(!contains_word("currently", "current"));
         assert!(contains_word("section 6.3", "section"));
+    }
+
+    #[test]
+    fn a_fragment_points_within_what_it_locates() {
+        assert!(points_within("crates/af-api/tests/core.rs#L217"));
+        assert!(points_within("https://example.org/report.html#sec-6.3"));
+        assert!(points_within(" reports/vr-04.pdf#page=12 "));
+        assert!(!points_within("reports/vr-04.pdf"));
+        assert!(!points_within("reports/vr-04.pdf#"));
+        assert!(!points_within("#L217"));
+        assert!(!points_within("Report #5"));
+        assert!(!points_within("report.pdf#see the summary"));
     }
 }

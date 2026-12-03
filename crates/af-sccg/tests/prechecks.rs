@@ -200,3 +200,42 @@ fn evidence_beside_a_sub_claim_does_not_silence_ar2() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_location_with_a_fragment_is_precise_for_ev4() {
+    // V17: Sn1 cites a line of a file, which says where in it; Sn2 the
+    // whole file, which does not. Neither text holds a marker.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1">
+      <name content="Sn1"/>
+      <description xmi:id="d1"><content><value lang="en" content="Deeply nested files are refused, rev B."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R2">
+      <name content="Sn2"/>
+      <description xmi:id="d2"><content><value lang="en" content="Deeply nested files are refused, rev B."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Test"/><location xmi:id="l1"><value lang="en" content="crates/af-api/tests/core.rs#L217"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Tests"/><location xmi:id="l2"><value lang="en" content="crates/af-api/tests/core.rs"/></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found: Vec<(String, String)> = candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == "check-evidence-citation-precision")
+        .collect();
+    assert_eq!(
+        found,
+        [(
+            "check-evidence-citation-precision".to_owned(),
+            "Sn2".to_owned()
+        )]
+    );
+}
