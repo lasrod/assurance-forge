@@ -102,6 +102,12 @@ describe('choosing an item shows it on the diagram or goes back to the case (RT9
   it('goes back to the case for a stale, accepted or rejected proposal, a finding or a checked element', () => {
     for (const key of ['proposal:P2', 'proposal:P3', 'proposal:P4', 'finding:F1', 'node:G1']) expect(diagramFor(key, reviewWith('P1'))).toBe('case');
   });
+
+  it('asks for what is wanted whatever the review says, while an earlier choice is on its way', () => {
+    // The review read may not show the earlier choice yet.
+    expect(diagramFor('proposal:P1', reviewWith('P1'), true)).toEqual({ preview: 'P1' });
+    expect(diagramFor('finding:F1', reviewWith(null), true)).toBe('case');
+  });
 });
 
 describe('what the bar offers for a proposal (RT9)', () => {

@@ -95,8 +95,9 @@ struct Open {
     /// The review of this case: its findings and proposals, not part of
     /// the file (FI6).
     review: af_review::Review,
-    /// The review's revision when it was last saved to a report or opened
-    /// from one (RR8): it has changes not saved while it is at another.
+    /// The review's kept revision when it was last saved to a report or
+    /// opened from one (RR8): it has changes not saved while it is at
+    /// another. Opening and closing a proposal unchanged is not one (RT9).
     review_saved: u32,
     /// Whether the review held nothing then: one that holds nothing now,
     /// such as one with a proposal started and not changed (PP11), has
@@ -120,7 +121,7 @@ impl Open {
     /// not at its saved revision, and it holds something that would be
     /// lost, or held something when saved.
     fn review_modified(&self) -> bool {
-        self.review.revision() != self.review_saved
+        self.review.kept_revision() != self.review_saved
             && !(self.review.is_empty() && self.review_saved_empty)
     }
 
@@ -245,7 +246,7 @@ impl Core {
             written: None,
             read,
             problems: Some(problems),
-            review_saved: review.revision(),
+            review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             review,
             proposed: None,
@@ -1320,7 +1321,7 @@ impl Core {
     pub fn mark_review_saved(&mut self, review_revision: u32) -> bool {
         match self.open.as_mut() {
             Some(open) if open.review.revision() == review_revision => {
-                open.review_saved = review_revision;
+                open.review_saved = open.review.kept_revision();
                 open.review_saved_empty = open.review.is_empty();
                 true
             }
@@ -1372,7 +1373,7 @@ impl Core {
         };
         let document = open.session.document().clone();
         open.review.replace(kept, &document);
-        open.review_saved = open.review.revision();
+        open.review_saved = open.review.kept_revision();
         open.review_saved_empty = open.review.is_empty();
         open.problems = None;
         let case = af_review::Case {

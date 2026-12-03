@@ -690,7 +690,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [proposing, diagram]);
   // The node the Review tab asked to select once the proposal it chose is
   // shown (RT9): on the diagram of that proposal, which may add it.
-  const wantedNode = useRef<{ node: string; proposal: string } | null>(null);
+  const wantedNode = useRef<{ node: string; proposal: string | null } | null>(null);
   useEffect(() => {
     const wanted = wantedNode.current;
     if (!wanted || !diagram || proposalOpen !== wanted.proposal) return;
@@ -791,19 +791,34 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           try {
             shown = (await on.history()).proposal ?? null;
           } catch {
-            return;
+            continue;
           }
-          if (shown !== null && shown !== next.id) {
+          // Shown as asked already: its node selected now.
+          if (shown === next.id) {
+            if (next.node) showNodeLatest.current(next.node);
+            continue;
+          }
+          // Its node, selected once what was asked for is shown.
+          const wanted = next.node ? { node: next.node, proposal: next.id } : null;
+          wantedNode.current = wanted;
+          const forget = () => {
+            if (wantedNode.current === wanted) wantedNode.current = null;
+          };
+          if (shown !== null) {
             const closed = await proposal((each) => each.closeProposal(Date.now()), { kind: 'proposalClosed', id: shown }, followEdit);
-            if (closed !== 'applied') return;
+            if (closed !== 'applied') {
+              forget();
+              continue;
+            }
           }
           // Asked for something else meanwhile: that, not this.
-          if (next.id === null || shown === next.id || previewWanted.current !== null) continue;
-          const wanted = next.node ? { node: next.node, proposal: next.id } : null;
-          // Its node, selected once the proposal is shown.
-          if (wanted) wantedNode.current = wanted;
+          if (previewWanted.current !== null) {
+            forget();
+            continue;
+          }
+          if (next.id === null) continue;
           const opened = await proposal((each) => each.openProposal(next.id ?? ''), undefined, followEdit);
-          if (opened !== 'applied' && wantedNode.current === wanted) wantedNode.current = null;
+          if (opened !== 'applied') forget();
         }
       } finally {
         previewRun.current = null;
@@ -1630,6 +1645,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     showIn(id, null);
   };
+  // The latest, for what is answered after the render that asked.
+  const showNodeLatest = useRef(showNode);
+  showNodeLatest.current = showNode;
   useEffect(() => {
     const asked = wanted.current;
     if (asked === null || shownPackage !== asked.package) return;

@@ -2,7 +2,9 @@
 //! saved state and what follows it (RR8), writing a report and marking it
 //! saved (RR7), and opening one in place of the review (RR6).
 
-use af_api::contract::{EditResult, OpenResult, ReviewOpened, ReviewResult, ReviewWrite};
+use af_api::contract::{
+    EditResult, OpenResult, ReviewOpened, ReviewResult, ReviewWrite, TextField,
+};
 use af_api::{Core, RecoveryCopy};
 use af_layout::Style;
 
@@ -195,4 +197,49 @@ fn rr6_a_proposal_open_is_closed_first() {
     // The case is shown, and the proposal, which changed nothing, is gone.
     assert_eq!(core.history().proposal, None);
     assert_eq!(core.review().map(|review| review.proposals.len()), Some(0));
+}
+
+#[test]
+fn rt9_previewing_a_proposal_unchanged_is_not_a_change_to_save() {
+    let mut core = opened();
+    file(&mut core, "G3");
+    assert!(matches!(
+        core.start_proposal(Some("F1"), Some("Ana"), AT),
+        EditResult::Shown { .. }
+    ));
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            TextField::Statement,
+            "Unintended braking is detected."
+        ),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    let (review_revision, _) = written(&core);
+    assert!(core.mark_review_saved(review_revision));
+    assert!(!review_modified(&core));
+
+    // Choosing it in the Review tab previews it; choosing something else
+    // closes it. Neither changes what a report holds (RT9).
+    let before = core.review_revision();
+    assert!(matches!(core.open_proposal("P1"), EditResult::Shown { .. }));
+    assert!(!review_modified(&core));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert!(!review_modified(&core));
+    // The revision still goes up, for the interface to read the review again.
+    assert_ne!(core.review_revision(), before);
+
+    // An edit made while it is shown is a change.
+    assert!(matches!(core.open_proposal("P1"), EditResult::Shown { .. }));
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            TextField::Statement,
+            "Unintended braking is detected within 50 ms."
+        ),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert!(review_modified(&core));
 }

@@ -151,14 +151,15 @@ export const previewable = (proposal: ReviewProposal) => proposal.status.status 
 /**
  * What choosing the item `key` does to the diagram (RT9): a proposal that
  * can be previewed is, the one shown closed first; anything else, while a
- * proposal is shown, goes back to the case. Null: the diagram stays.
+ * proposal is shown, goes back to the case. Null: the diagram stays. While
+ * an earlier choice is on its way (`asking`), the review read may not say
+ * yet what it shows: what is wanted is asked for whatever it says.
  */
-export function diagramFor(key: string, review: Review | null): { preview: string } | 'case' | null {
+export function diagramFor(key: string, review: Review | null, asking = false): { preview: string } | 'case' | null {
   const open = review?.open ?? null;
   const proposal = key.startsWith('proposal:') ? review?.proposals.find((each) => itemKey('proposal', each.id) === key) : undefined;
-  if (proposal && proposal.id === open) return null;
-  if (proposal && previewable(proposal)) return { preview: proposal.id };
-  return open === null ? null : 'case';
+  if (proposal && (proposal.id === open || previewable(proposal))) return proposal.id === open && !asking ? null : { preview: proposal.id };
+  return open === null && !asking ? null : 'case';
 }
 
 /** What the bar offers for a proposal (RT9). */
@@ -258,11 +259,14 @@ export function ReviewPanel({
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
 
-  // The previews the tab asked for that are not shown yet: until they are,
-  // a proposal opened is the tab's own choice, not one opened elsewhere.
+  // What the tab asked to show, and how many of its asks are not answered
+  // yet: a proposal opened that the tab did not ask for was opened
+  // elsewhere.
   const previewing = useRef(0);
+  const askedFor = useRef<string | null>(null);
   const toDiagram = (id: string | null, node: string | null) => {
     previewing.current += 1;
+    askedFor.current = id;
     void actions.proposals.preview(id, node).finally(() => {
       previewing.current -= 1;
     });
@@ -273,7 +277,9 @@ export function ReviewPanel({
   useEffect(() => {
     const before = lastOpen.current;
     lastOpen.current = open;
-    if (open !== null && open !== before && previewing.current === 0) setChosen(itemKey('proposal', open));
+    if (open === null || open === before || previewing.current > 0 || open === askedFor.current) return;
+    askedFor.current = open;
+    setChosen(itemKey('proposal', open));
   }, [open]);
 
   /** The node an item is about, the one selected as it is chosen. */
@@ -293,13 +299,13 @@ export function ReviewPanel({
     setChosen(key);
     if (unseen.has(key)) onSeen?.(key);
     const node = select ? nodeOf(key) : null;
-    const shown = diagramFor(key, review);
-    if (shown !== null && shown !== 'case') {
-      toDiagram(shown.preview, node);
+    const shown = diagramFor(key, review, previewing.current > 0);
+    if (shown === null) {
+      if (node && node !== selected) onShow(node);
       return;
     }
-    if (shown === 'case') toDiagram(null, null);
-    if (node && node !== selected) onShow(node);
+    // Its node is selected once what it is on is shown.
+    toDiagram(shown === 'case' ? null : shown.preview, node);
   };
   // A finding or proposal asked for is chosen, and shown whatever the
   // filters; its node is selected when the reveal asks.
