@@ -1,0 +1,54 @@
+# cargo-deny: what the Rust dependency tree may hold. Run in CI by
+# .github/workflows/security.yml; locally with `cargo deny check`.
+# See docs/security/owasp.md (ASVS V15, dependencies).
+
+[graph]
+all-features = true
+
+[advisories]
+# A RustSec vulnerability or a yanked version anywhere in the tree fails the
+# check. An unmaintained or unsound crate fails it when a crate of the
+# workspace depends on it directly ("workspace"); deeper in the tree,
+# osv-scanner reports them (osv-scanner.toml). An exception names its
+# advisory, why it does not reach Assurance Forge, and the issue that tracks it.
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+unsound = "workspace"
+ignore = [
+    # rustybuzz is unmaintained; no vulnerability is known. af-layout shapes
+    # the case's text with fonts the application ships, so it reads no font
+    # from a case. Moving to harfrust: issue #687.
+    { id = "RUSTSEC-2026-0206", reason = "unmaintained, no known vulnerability; replacement tracked in #687" },
+]
+
+[licenses]
+version = 2
+# Assurance Forge is MIT. Each licence here is one the tree uses and that
+# may be combined with MIT in a binary: permissive ones, and MPL-2.0, whose
+# copyleft is per file and covers only the files of cssparser, selectors,
+# dtoa-short and option-ext, used unchanged.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "0BSD",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+# The workspace's own crates depend on each other by path.
+allow-wildcard-paths = true
+
+[sources]
+# Crates come from crates.io only: no git dependency, no other registry.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

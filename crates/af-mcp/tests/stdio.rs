@@ -1377,6 +1377,11 @@ const ENTRIES: &[Entry] = &[
             "findings.*.client",
             "marks.*.node.identifier",
             "marks.*.client",
+            // A Solution's evidence (W45, W53): where it is, and the
+            // version and date of what it cites, as the case gives them.
+            "evidence.resources.*.location",
+            "evidence.artifacts.*.version",
+            "evidence.artifacts.*.date",
         ],
     },
     Entry {

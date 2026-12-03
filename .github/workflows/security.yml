@@ -1,0 +1,221 @@
+name: Security
+
+# The security checks of docs/security/owasp.md: what the dependencies hold,
+# what the history holds, what the code does, and how the project is run.
+# Each job is a gate but Scorecard and the SBOM, which report. None needs a
+# secret, and none builds or installs the interface (DATUM is private).
+#
+# Third-party tools are installed by taiki-e/install-action, which checks
+# each download's SHA-256 against its own manifest; gitleaks, which it does
+# not carry, is downloaded with its SHA-256 written here. Dependabot updates
+# the actions; the tool versions are updated by hand.
+#
+# No top-level env or defaults: Scorecard publishes only from a workflow
+# without them (its "workflow restrictions").
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays 05:17 UTC: new advisories arrive without a change here.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-deny:
+    name: Rust dependencies (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-deny@0.22.2
+      # Advisories (RustSec), licences, bans and sources, by deny.toml.
+      - run: cargo deny --locked check
+
+  osv-scanner:
+    name: Known vulnerabilities (osv-scanner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: osv-scanner@2.7.1
+      # DATUM's packages are left out by name; one with no entry would be
+      # sent to osv.dev.
+      - name: Every DATUM package is left out
+        run: |
+          missing=0
+          for name in $(grep -oE "'@datum-ui/[a-z0-9._-]+" ui/pnpm-lock.yaml | tr -d "'" | sort -u); do
+            if ! grep -qxF "name = \"$name\"" osv-scanner.toml; then
+              echo "::error file=osv-scanner.toml::$name has no PackageOverrides entry"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      # The lockfiles only: nothing is installed or fetched, and only package
+      # names and versions go to osv.dev.
+      - name: Scan the lockfiles
+        run: |
+          code=0
+          osv-scanner scan source --config osv-scanner.toml \
+            -L Cargo.lock -L ui/pnpm-lock.yaml || code=$?
+          osv-scanner scan source --config osv-scanner.toml \
+            -L Cargo.lock -L ui/pnpm-lock.yaml \
+            --format sarif --output-file osv.sarif > /dev/null || true
+          exit "$code"
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: always() && hashFiles('osv.sarif') != ''
+        with:
+          sarif_file: osv.sarif
+          category: osv-scanner
+
+  gitleaks:
+    name: Secrets in the history (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every branch's whole history, the cpp branch's included.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.30.1
+        run: |
+          curl -fsSL -o gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          rm gitleaks.tar.gz
+      # Findings that are not secrets are listed, each with why, in
+      # .gitleaksignore. --redact keeps a real one out of the log.
+      - run: ./gitleaks git . --redact --no-banner --verbose
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Neither needs a build: the interface's sources are read as they
+        # are, so DATUM is never needed.
+        language: [javascript-typescript, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # af-sccg's build script reads the SCCG catalogue from this submodule.
+      - if: matrix.language == 'rust'
+        run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - if: matrix.language == 'rust'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  tauri-config:
+    name: Desktop configuration (CSP, capabilities)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/check_tauri_config.py
+
+  sbom:
+    name: SBOM (CycloneDX)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-cyclonedx@0.5.10,syft@1.57.2
+      # One BOM per crate of the workspace, from cargo metadata, and one for
+      # the interface from its lockfile alone: nothing is built or installed.
+      - name: Write the SBOMs
+        run: |
+          mkdir -p sbom
+          # Every target: the Windows desktop's dependencies too, not only Linux's.
+          cargo cyclonedx --format json --all-features --target all
+          for bom in crates/*/*.cdx.json; do mv "$bom" sbom/; done
+          syft scan file:ui/pnpm-lock.yaml -o cyclonedx-json=sbom/ui.cdx.json
+          ls -l sbom
+          # A Windows-only dependency of af-link: the BOMs are of every target.
+          grep -q '"widestring"' sbom/af-link.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ github.sha }}
+          path: sbom/
+          retention-days: 90
+
+  scorecard:
+    name: OpenSSF Scorecard
+    # Scorecard runs on the default branch only: a push to it, or the
+    # weekly schedule.
+    if: github.event_name == 'push' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+      # To publish the results to the OpenSSF API and its badge.
+      id-token: write
+      # To read the branch protection rules.
+      actions: read
+    # Only the actions Scorecard allows may run in this job.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard
+          path: scorecard.sarif
+          retention-days: 5
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: scorecard.sarif
+          category: scorecard

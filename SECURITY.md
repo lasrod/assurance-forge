@@ -88,6 +88,18 @@ A path that sends assurance data anywhere without that consent, or that widens
 what a consented action exposes, is a security issue under this policy. Report
 it.
 
+## How security is checked
+
+Assurance Forge is measured against OWASP ASVS 5.0 Level 2, the OWASP Top 10
+for LLM Applications for the agent side, and OWASP SAMM for how the project
+is run. [OWASP: the plan and the self-assessment](docs/security/owasp.md)
+says where it stands on each and what is still missing. Every change and a
+weekly run are checked by the Security workflow
+(`.github/workflows/security.yml`): cargo-deny and osv-scanner on the
+dependencies, gitleaks on the history, CodeQL on the Rust and TypeScript
+sources, a check of the desktop's content security policy and capabilities,
+an SBOM, and OpenSSF Scorecard.
+
 ## What this policy does not claim
 
 Assurance Forge is not certified, assessed, or approved for use in any

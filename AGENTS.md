@@ -18,6 +18,18 @@ cargo test --workspace
 cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
 ```
 
+A change to the dependencies is checked as the Security workflow checks it
+([docs/security/owasp.md](docs/security/owasp.md)); an exception names its
+finding, why, and an issue:
+
+```bash
+cargo deny check   # advisories, licences, sources (deny.toml)
+```
+
+`cargo update` resolves for the workspace's Rust 1.85 and takes back fixed
+versions that need a newer one (time, plist, serde_with); the Security workflow
+names them, and `cargo update -p <crate> --precise <version>` restores each.
+
 The interface (`ui/`) needs DATUM, which is private and never enters this
 repository: pack it from a local DATUM checkout first. CI cannot, so these run
 locally:
