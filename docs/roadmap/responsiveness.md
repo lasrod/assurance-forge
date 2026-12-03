@@ -86,7 +86,7 @@ one `Mutex<Desktop>`, so an agent's call and the page's wait for each other
 |---|---|---|
 | **Open** | A file is chosen | `xmi::read` (strict) and validation, the GSN view, the whole problem list, then, on the page's first `diagram()`, the layout and the whole render model as JSON. The first paint also waits for the problem list, the outline, the packages and the recovery copy's lookup (`useDocument.ts`, `show`) |
 | **An edit** (any command, undo and redo included) | Each command | The command clones the whole document for its undo step (`af-session`, `step`); every open proposal is made again on the case (`Core::changed`, AU2) before the answer; then the view is derived again and the diagram, the problem list and the review's states are dropped (`Core::derive`) |
-| **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the evidence register, the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); only the CSE register waits for its tab (CS11). None of these answers is cached in the core; each is derived again when asked |
+| **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the evidence register, the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); only the CSE register waits for its tab (CS11). The core keeps the diagram and the problem list for their revision (`Core::diagram_ref`, `Core::problems`), but the edit has just dropped both, so both are made again; the registers, the glossary, the term uses, the proposal open and the review are kept by nothing and derived again at every read |
 | **Layout** | First `diagram()` of a revision, a language, a text size, the package shown | Sizing is cached per text (cleared by a text size change); placement is linear; each routed line searches a grid of up to 200,000 points around every node (`af-layout/src/route.rs`) |
 | **The problem list** | Each revision, and each change of the review | Validation, ten GSN checks, the view's codes, the evidence register's, the glossary's and (when on) the CSE register's problems, SCCG's five pre-checks, the review's open findings with their states, and each GSN problem's repairs. All of it again when only the review changed |
 | **Term matching** | Three times a revision: the diagram's term marks, `term_uses`, the glossary's problems; and in packets | `Matcher::find` tries every term at every character: characters × terms |
@@ -106,7 +106,7 @@ one `Mutex<Desktop>`, so an agent's call and the page's wait for each other
 |---|---|---|---|
 | H1 | **Opening a large case** freezes the browser's page and shows nothing while it runs; the first paint waits for everything the open derives | 140 to 390 ms at 1,090 elements, on a budget of 1.5 s; the spike's first layout took 0.8 to 1.5 s at 7,496 nodes in WebAssembly | Measured at today's size; at 5,000 nodes and more, inferred |
 | H2 | **The rebase of open proposals inside every edit**: the edit's answer waits for every proposal to be made again | 0.4 s an edit at fifty proposals, native; WebAssembly is slower | Measured, native only |
-| H3 | **Every edit derives and reads everything again**: view, whole layout, whole diagram as JSON, outline, problem list, and five reads of registers and the review whose tabs may be closed, none cached | The code above; the spike found JSON most of an edit's cost at 7,496 nodes | Inferred: no edit has ever been timed |
+| H3 | **Every edit derives and reads everything again**: view, whole layout, whole diagram as JSON, outline, problem list (both kept per revision, so made again after each edit), and five reads of registers and the review whose tabs may be closed, which the core keeps for no revision | The code above; the spike found JSON most of an edit's cost at 7,496 nodes | Inferred: no edit has ever been timed |
 | H4 | **Lookups that grow with the square of the case**: Move…, Connect… and a drag's start (`onto`), SCCG's AR.2 pre-check (`supported_by_claim`: goals × edges), each problem's elements looked up in the view's list (`convert::problem`), renumbering per duplicate identifier | About 10<sup>4</sup> comparisons at 271 nodes, about 10<sup>8</sup> at 10,000 | Inferred from the code |
 | H5 | **Term matching**, three times a revision, characters × terms | No sample has more than a handful of terms | Inferred |
 | H6 | **Routing**, up to 200,000 grid points a routed line | The large case has one routed line; a case with many second parents has not been tried | Inferred (milestone 1's open item) |
@@ -236,13 +236,26 @@ are in the foreground lane: the user waits for them, within the edit's
 budget.
 
 Everything derived from the revision is in the background lane. Every
-answer already carries the revision it is of (`Outline`, `History`,
-`Problems`, `Glossary`, `EvidenceRegister`, `CseRegister`, `TermUses`,
-`Review`, `Proposing`), and the page shows an answer only if it is of the
-revision on screen (`ui/src/freshness.ts`). The background lane adds one
-rule: a read whose revision is already behind is dropped before it runs.
-An action taken from an older answer (a repair, Accept) carries its revision,
-and the core refuses it as out of date (AF-EDIT-009), as it does now.
+answer carries a revision, but not always the same one: `Outline`,
+`History`, `Glossary`, `EvidenceRegister`, `CseRegister`, `TermUses` and
+`Proposing` carry the case's; `Review` carries the review's own, which goes
+up only when its findings or proposals change; `Problems` carries both. The
+page checks only some of them today: the diagram by `ui/src/freshness.ts`,
+the outline and the problem list in `ui/src/useDocument.ts`, against the
+revision on screen. The registers and the review are shown as the latest
+answer asked for (`useRead`), not checked against it. So the lanes are new
+work (P6): each background read is tagged with the case's revision and the
+review's when it is asked, dropped before it runs if either is behind, and
+shown only if both still match.
+
+An action taken from an older answer is refused by the core, but by two
+different guards. A repair, like every edit command, carries the case's
+revision and is refused as out of date (AF-EDIT-009). Accept carries no
+revision: it names the proposal, and is refused while the proposal is
+stale (AF-REVIEW-013), which today the rebase inside every edit keeps
+true. Once the rebase runs in the background (RS6), that guard holds only
+if Accept first makes its proposal again on the case as it is, in the
+same call, and refuses it as stale if that run says so. RS6 requires this.
 
 ### The recommended shape
 
@@ -288,12 +301,12 @@ Proposed, each as its row recommends, for the user to decide.
 | RS3 | **Where the browser's core runs** | (a) the main thread, as now; (b) a dedicated Web Worker | (b) | The only way a long call cannot freeze the page. `Core.ts` is asynchronous already |
 | RS4 | **Where the desktop's commands run** | (a) as now, 98 of 105 on the main thread; (b) every command `async`, its core call on a blocking thread, the same lock | (b) | The window's frame stays live during a long call. The lock still orders the page's commands and an agent's |
 | RS5 | **The order of work** | (a) one queue, in the order asked, as now; (b) two lanes: the user's commands and their answers first, derived answers after, dropped when a newer revision has come | (b), the order of commands kept within the first lane | An edit never waits behind a check, and no check runs for a revision no longer shown |
-| RS6 | **The rebase of open proposals (AU2)** | (a) inside every change of the case, as now; (b) after the change's answer, in the background, one proposal a slice; Accept, Make again and an agent's answer about a proposal make that one again first; (c) only at Accept and when a proposal is shown, as AU2's fallback says | (b) | AU2's rule is kept: every open proposal is made again after every change, only not before the edit's answer. (c) would show a proposal as current that is not |
+| RS6 | **The rebase of open proposals (AU2)** | (a) inside every change of the case, as now; (b) after the change's answer, in the background, one proposal a slice; Accept, Make again and an agent's answer about a proposal make that one again first, in the same call, Accept refusing it as stale (AF-REVIEW-013) if that run says so, since Accept carries no revision; (c) only at Accept and when a proposal is shown, as AU2's fallback says | (b) | AU2's rule is kept: every open proposal is made again after every change, only not before the edit's answer. (c) would show a proposal as current that is not |
 | RS7 | **What an open waits for** | (a) as now: the problem list before the first paint; (b) the diagram first, the problem list after as a background answer, the status bar's counts arriving with it | (b) | P8 of [the problem list](milestone-1-problems.md) is kept: one count, the list's; it only arrives after the diagram. A user sees the case sooner |
 | RS8 | **What can be cancelled** | Open, an edit, Save, a check | Open alone. In the browser, by stopping the worker and starting a new core: safe, as the case open before was given up first (the page asks about its changes, and its recovery copy goes, R3). On the desktop, by an interruption the shell sets, which the core reads between an open's phases | An edit is all or none and has Undo; a save is whole or nothing; a check is superseded by itself. A worker cannot be interrupted while it runs, but can be stopped |
 | RS9 | **Progress** | (a) an indeterminate bar alone; (b) an open's phases as codes through a trait the shell implements, the bar counting them | (b) | A phase says what is slow, in the user's words and in a report. libSACM's read is one call, so its phase is indeterminate |
 | RS10 | **An answer being checked** | (a) emptied until the new one comes; (b) the last one kept, marked as being checked, its actions unavailable | (b) | The panel does not jump after every edit, and nothing from an older revision can be acted on |
-| RS11 | **The fixes of option A** | Each found by the code: indexes for H4; one term matcher a revision, shared, and a faster match (H5); answers cached per revision in the core; registers read only while their tab is shown; the problem list kept by source | Each, with a test that its answer equals the old one, and the bench before and after | Cheap, safe, and in both shells |
+| RS11 | **The fixes of option A** | Each found by the code: indexes for H4; one term matcher a revision, shared, and a faster match (H5); the answers the core keeps for no revision (registers, glossary, term uses, review) kept per revision, as the diagram and the problem list already are; registers read only while their tab is shown; the problem list kept by source | Each, with a test that its answer equals the old one, and the bench before and after | Cheap, safe, and in both shells |
 | RS12 | **Incremental layout and problems (E)** | Now, or when a budget is missed at 5,000 nodes after A to D | When missed | The riskiest change, for a gain not yet shown to be needed |
 | RS13 | **The undo history's memory** | (a) 100 whole snapshots, as now; (b) fewer for a large case; (c) snapshots that share what did not change, in libSACM | Measured first (P1); (c) if it is too much, since it keeps every step | Whether it is too much is not known |
 
