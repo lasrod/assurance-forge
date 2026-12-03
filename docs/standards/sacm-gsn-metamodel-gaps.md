@@ -92,6 +92,8 @@ merely a GSN one, and it is the most consequential technical result here.
 | 13 | Pattern Definition (v3 §1:3.4) | **(c)** | No GSN or SACM class |
 | 14 | **Off-diagram decorator** (v3 §1:2.2.20) | **(c)** | v3 introduces "off diagram" notation "to link separate diagrams that illustrate fragments of a goal structure", and §1:2.2.20 is an "added normative part of the standard" requiring the decorator be "distinct from the GSN elements". Its payload is a reference to another *diagram*, and neither GSN v2.2 nor SACM 2.3 defines any diagram, view or presentation construct for it to reference. Source: v2→v3 changes deck slides 27–28 |
 | 15 | **Undeveloped on Strategy** | **(c)** | GSN v3 Table 1:2-1 (page 18) allows the undeveloped decorator on goals and strategies. GSN Metamodel v2.2 §2.1 Figure 2 gives `Strategy` a `+undeveloped: boolean` of its own, as it gives `Goal`. `Strategy` extends `ArgumentReasoning`, an `ArgumentAsset` and not an `Assertion`, so **no `assertionDeclaration`**: a Goal's mark has a pure SACM carrier (`needsSupport` on its `Claim`) and a Strategy's has none. v2.2 strikes `needsSupport` out and says the GSN→SACM transformation rules "are not included in this metamodel specification" (page 6), so the gap is not visible inside the GSN metamodel, only on transformation. The remedy that fixes row 3 (a flag on `ArgumentAsset`, SACM24-82's `Targetable`) would fix this too |
+| 16 | **Multiplicity and optionality** (v3 §1:3.2.2) | **(c)**, and **(c)** in GSN v2.2 for the label | Table 1:3-1 defines a solid ball ("multiple instantiations", with an optional label giving "the cardinality of the relationship … as an instantiable parameter", e.g. `0..x`) and a hollow ball ("optional" instantiation) as "decorators on all existing GSN relation types". GSN v2.2 Figure 2 gives `SupportedBy` and `InContextOf` the booleans `isMany` and `isOptional`, with nothing for the label. SACM 2.3 has no feature for either. Its pattern mechanisms come near: `isAbstract` (§8.2) marks the repeated element as part of a pattern, and an `ImplementationConstraint` (§8.8) can state in words what its instances must satisfy, but nothing says "instantiated once per item" in a form a tool can read. Below a Strategy, one `AssertedInference` holds every premise, so even a relationship attribute could not say which line is repeated. SACM 2.4 beta 1's `Join` bounds count sources *chosen* from several (§15.1.1), which is choice (row 9), not one source instantiated many times |
+| 17 | **Template arguments and the instantiation data reference** (v3 §1:3.5) | **(c)** | §1:3.5.1 allows a delivered argument to be "a 'template argument' together with instantiation data", the exception to §1:3.1.3's rule that pattern elements are "all removed, or instantiated, in the final, delivered, version". Table 1:3-3's instantiation data reference "is not considered a GSN element" and "provides a reference to the information used to instantiate the template argument". Neither GSN v2.2 nor SACM 2.3 has a class for a template, its data, or the reference; SACM 2.3 `abstractForm` (§8.2) links one instance to its abstract element, not a template to a table |
 
 Rows 1–9 are verified against **GSN Community Standard v3 (May 2021)** directly.
 Rows 10–14 derive from the public v2→v3 changes deck and the v3 contents; they are
@@ -103,6 +105,15 @@ developed. It can apply to goals … and strategies". GSN v3 therefore allows
 the mark on a Strategy; it does not require one, as rows 3 and 7's clauses
 require theirs. A tool that follows v3 can offer the mark and SACM 2.3 cannot
 store it: the gap is the SACM carrier alone.
+
+Rows 16 and 17 are verified against GSN v3 (§1:3.1.3, §1:3.2.2, Table 1:3-1
+on page 27, §1:3.5, Table 1:3-3 on page 31, §2:8.1.5 to §2:8.2.6), GSN
+Metamodel v2.2 Figure 2, SACM 2.3 §8.2, §8.6, §8.8, and the SACM 2.4 beta 1
+(`ptc/26-06-34` §15.1, metamodel `ptc/26-05-28`), on 2026-12-03, for the
+[pattern plan](../roadmap/pattern-multiplicity.md). The same reading found
+that the 2.4 `Join` row 9 points to is in clause 15, headed "(informative)",
+and in the beta 1 metamodel's `SACM2.4::Metamodel::NonNormative` package: it
+is where choice cardinality is drafted, not yet a normative carrier.
 
 The two strongest items are rows 3 and 7, because in both cases GSN v3 *normatively
 requires* a decoration on an element that SACM 2.3 structurally cannot carry. These
