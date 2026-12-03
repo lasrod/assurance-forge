@@ -281,7 +281,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setProblems(listed);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks });
+          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }

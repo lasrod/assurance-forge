@@ -969,6 +969,8 @@ pub enum FoundRecovery {
         proposals: u32,
         /// How many passes it carries as having found nothing (PK8).
         marks: u32,
+        /// How many review requests it carries (DL16).
+        requests: u32,
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), or SACM a strict read refuses

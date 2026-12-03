@@ -54,7 +54,7 @@ fn refused(code: &str, arguments: Vec<String>) -> Refusal {
 /// Refused when the request the agent names is not the active one the
 /// application holds (DL17): an id the user remembers from before they
 /// asked again would have the agent review what they did not ask for.
-fn the_latest(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> {
+fn the_active(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> {
     let Some(named) = which.request else {
         return Ok(());
     };
@@ -228,7 +228,7 @@ impl Core {
             }
             Request::ReviewRequest(held, which) => {
                 let of = self.of(&context)?;
-                the_latest(&held, which)?;
+                the_active(&held, which)?;
                 Ok(Answer::ReviewRequested(self.agent_review_request(of, held)))
             }
         }

@@ -973,7 +973,11 @@ proposals: number,
 /**
  * How many passes it carries as having found nothing (PK8).
  */
-marks: number, } | { "result": "unreadable", code: string, };
+marks: number, 
+/**
+ * How many review requests it carries (DL16).
+ */
+requests: number, } | { "result": "unreadable", code: string, };
 
 export type KeepResult = { "result": "kept" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
 

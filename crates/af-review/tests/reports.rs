@@ -891,6 +891,12 @@ fn requests_are_read_strictly() {
         refusal(&changed(|value| value["requests"][0]["why"] = "hi".into())).0,
         FIELD_UNKNOWN
     );
+    assert_eq!(
+        refusal(&changed(
+            |value| value["requests"][0]["nodes"] = serde_json::json!([])
+        )),
+        (MALFORMED, vec!["requests.nodes".to_owned()])
+    );
     // The next request's number is above every id, whatever the file says.
     let (review, case) = reviewed();
     let mut value: Value = serde_json::from_slice(&written(&review, case.document()))

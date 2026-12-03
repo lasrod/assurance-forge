@@ -1517,6 +1517,10 @@ impl Core {
                     .review
                     .as_ref()
                     .map_or(0, |review| count(review.marks().len())),
+                requests: envelope
+                    .review
+                    .as_ref()
+                    .map_or(0, |review| count(review.requests().len())),
                 name: envelope.name,
                 written_at: envelope.written_at,
             },

@@ -191,6 +191,11 @@ fn dl16_a_recovery_copy_keeps_the_requests_as_version_7() {
     let envelope: serde_json::Value =
         serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(envelope["version"], 7);
+    // The question before restoring counts them.
+    assert!(matches!(
+        opened().read_recovery(copy.as_bytes()),
+        FoundRecovery::Found { requests: 1, .. }
+    ));
     let mut again = opened();
     assert!(!matches!(
         again.restore(copy.as_bytes()),

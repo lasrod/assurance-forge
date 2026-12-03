@@ -613,9 +613,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const activeRequest = caseOpen ? (review?.requests.find((request) => request.status.status === 'active') ?? null) : null;
   const reviewAsk = useMemo<ReviewAsk | null>(
     () => (activeRequest ? { id: activeRequest.id, scope: activeRequest.scope, nodes: activeRequest.nodes, at: activeRequest.at } : null),
-    // A new review read holds the same request again: told once.
+    // A new review read holds the same request again: told once, unless
+    // what it is changed (another report opened in place of the review).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeRequest?.id, activeRequest?.at],
+    [activeRequest?.id, activeRequest?.at, activeRequest?.scope, activeRequest?.nodes.join(' ')],
   );
   const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
   useEffect(() => {
@@ -644,16 +645,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     workspace.current?.showView('review');
   };
   // How far the request has come: a node is checked by a pass marked or a
-  // finding filed on it since it was asked, by anyone. A neutral node has no
-  // profile, so no packet: it is left out.
+  // finding filed on it since it was asked, by anyone. A node no longer in
+  // the case, and a neutral node, which has no profile and so no packet,
+  // cannot be: they are left out, of the count and of the marks.
   const reviewProgress = useMemo(() => {
     if (!reviewAsk) return null;
-    const neutral = new Set(outline.filter((row) => row.kind === 'neutral').map((row) => row.id));
-    return requestProgress(reviewAsk, review, neutral);
+    const reviewable = new Set(outline.filter((row) => row.kind !== 'neutral').map((row) => row.id));
+    return requestProgress(reviewAsk, review, new Set(reviewAsk.nodes.filter((node) => !reviewable.has(node))));
   }, [reviewAsk, review, outline]);
   const requestedMarks = useMemo<RequestedMarks | null>(
-    () => (reviewAsk && reviewProgress ? { nodes: new Set(reviewAsk.nodes), checked: reviewProgress.checked } : null),
-    [reviewAsk, reviewProgress],
+    () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked } : null),
+    [reviewProgress],
   );
   /** Ends the request: Withdraw, or Dismiss once it is done. The shell is then told none. */
   const endReviewRequest = async () => {

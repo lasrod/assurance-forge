@@ -253,6 +253,7 @@ fn fi12_a_copy_is_kept_for_findings_alone_and_restores_them() {
             findings: 2,
             proposals: 0,
             marks: 0,
+            requests: 0,
         }
     );
     let revision = again.revision();

@@ -57,8 +57,6 @@ export function requestNodes(rows: readonly Row[], id: string, scope: ReviewScop
   }
 }
 
-
-
 /**
  * What a request covers, in words, as the Review tab names it: "Goal G2",
  * "Goal G2 and the 5 under it", or "the whole case". `node` is the element
@@ -90,8 +88,9 @@ export interface RequestProgress {
 /**
  * Which nodes of `ask` are checked: a node with a pass marked as having
  * found nothing, or a finding filed on it, at or after the request was
- * made, by anyone. A node in `unreviewable` (one with no review profile,
- * as a neutral node) is left out, since no packet is of it.
+ * made, by anyone. A node in `unreviewable` (one no longer in the case, or
+ * with no review profile, as a neutral node) is left out, since no packet
+ * is of it.
  */
 export function requestProgress(
   ask: Pick<ReviewAsk, 'nodes' | 'at'>,

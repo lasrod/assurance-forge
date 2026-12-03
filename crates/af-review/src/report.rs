@@ -535,6 +535,11 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.proposals = proposals;
+    // A request names a node, as asking checks (AF-REVIEW-037); one no
+    // longer in the case is read, as a finding on it is (RR4).
+    if requests.iter().any(|request| request.nodes.is_empty()) {
+        return Err(Refusal::new(MALFORMED, vec!["requests.nodes".to_owned()]));
+    }
     review.requests = requests.into_iter().map(request_in).collect();
     // One request active at most (DL16): asking again replaces it.
     if !review.one_request_active() {
