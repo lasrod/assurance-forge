@@ -1,12 +1,13 @@
 # Patterns: multiplicity, optionality and choice
 
-**Authority: plan, not decided.** This page says how Assurance Forge could
-carry GSN's structural abstraction (multiplicity, optionality and choice)
-in a SACM 2.3 file, what the diagram would draw, and what another tool would
-read. Every decision below is open: each gives the options, a recommended
-answer and the reasons, and the user decides. Once they are decided, the
-mapping record gets the rows, this page gets its goals, and what it decided
-is folded into
+**Authority: plan, decided.** This page says how Assurance Forge
+carries GSN's structural abstraction (multiplicity, optionality and choice)
+in a SACM 2.3 file, what the diagram draws, and what another tool reads.
+Each decision below gives the options, the recommended answer and the
+reasons; the user decided all of them as recommended on 3 December 2026
+("go with the recommendations for the pattern plan"). Nothing is built yet.
+The mapping record gets each row with the goal that builds it, and what this
+page decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -199,11 +200,11 @@ tagged value whose key the mapping record names. A GSN Metamodel export,
 were one built, would write `isMany` or `isOptional` and drop the label, as
 the metamodel has nowhere to keep it.
 
-## Decisions for the user
+## Decisions
 
-Nothing here is decided. Each row recommends an answer.
+Decided by the user on 3 December 2026, each as its row recommends.
 
-| | Question | Options | Recommended | Why |
+| | Question | Options | Recommended, and decided | Why |
 |---|---|---|---|---|
 | PT1 | **What this step covers** | (a) multiplicity and optionality, with the uninstantiated mark they rest on; (b) the same and choice; (c) all of the Pattern Extension, pattern definitions and templates included | (a) first, choice as a later goal of the same plan (G5) | The need is multiplicity. Choice needs its own carrier (PT10); definitions and templates need a model neither metamodel has (gap rows 13 and 17) |
 | PT2 | **Where the ball is stored** | (a) on the lower element; (b) on the relationship, naming the premise by its id in the tag's text; (c) each decorated line made its own `AssertedInference`, with the same target and reasoning | (a) | Below a Strategy one inference holds every premise (E1, W3), so the relationship cannot say which line is repeated without (b)'s ids in text or (c)'s split, which draws two lines into the Strategy (E1: one Strategy named by several inferences gets each inference's edges). SACM attaches a pattern element's instantiation rules to the element itself (§8.2, §8.8). GSN puts it on the relationship (v2.2 Figure 2); on import from a GSN file, a `SupportedBy`'s `isMany` would be written on its lower element |
@@ -236,7 +237,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 AF-VIEW-005 (the uninstantiated decorator is not drawn yet) is retired when
 G1 draws it.
 
-## What another tool reads, recommended answer
+## What another tool reads, as decided
 
 The 99-command example, written as PT2 to PT6 recommend:
 
@@ -261,7 +262,7 @@ The 99-command example, written as PT2 to PT6 recommend:
 
 ## The goals
 
-Written once the decisions are made; as recommended, they would be:
+As decided:
 
 - [ ] **G1.** The uninstantiated mark: drawn, with its overlay on the
       undeveloped decorator, and set and cleared from the node's menu
