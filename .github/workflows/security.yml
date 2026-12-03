@@ -173,10 +173,13 @@ jobs:
       - name: Write the SBOMs
         run: |
           mkdir -p sbom
-          cargo cyclonedx --format json --all-features
+          # Every target: the Windows desktop's dependencies too, not only Linux's.
+          cargo cyclonedx --format json --all-features --target all
           for bom in crates/*/*.cdx.json; do mv "$bom" sbom/; done
           syft scan file:ui/pnpm-lock.yaml -o cyclonedx-json=sbom/ui.cdx.json
           ls -l sbom
+          # A Windows-only dependency of af-link: the BOMs are of every target.
+          grep -q '"widestring"' sbom/af-link.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-${{ github.sha }}
