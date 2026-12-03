@@ -648,15 +648,36 @@ impl Session {
         steps: &[Step],
         language: &str,
     ) -> Result<Self, Replayed> {
+        Self::replayed_each(document, revision, steps, language).map(|(session, _)| session)
+    }
+
+    /// [`Session::replayed`], with what each of `steps` did this time, in
+    /// their order: its record, or `None` when it changed nothing. A review
+    /// proposal made again after the case changed is judged by them (AU2).
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::replayed`].
+    pub fn replayed_each(
+        document: Document,
+        revision: u32,
+        steps: &[Step],
+        language: &str,
+    ) -> Result<(Self, Vec<Option<ChangeRecord>>), Replayed> {
         let mut session = Self::unbounded(document, revision);
         let mut ids = HashMap::new();
+        let mut records = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             let command = step.command.with_ids(&ids);
             let record = session.run(&command, language).map_err(|error| Replayed {
                 index,
                 error: Some(error),
             })?;
-            let created = record.map(|record| record.created).unwrap_or_default();
+            let created = record
+                .as_ref()
+                .map(|record| record.created.clone())
+                .unwrap_or_default();
+            records.push(record);
             if created.len() != step.created.len() {
                 let named = steps[index + 1..]
                     .iter()
@@ -672,7 +693,7 @@ impl Session {
                 }
             }
         }
-        Ok(session)
+        Ok((session, records))
     }
 
     /// Replaces the document by `document`, the one the review proposal

@@ -1,6 +1,7 @@
 // Listing and keeping proposals (milestone 4, step 2, G4; PP6, PP7, PP9,
 // PP11): the Review tab's proposals, with their changes in words; opening a
-// kept one again; a stale one made again, and refused when a change no
+// kept one again; one made again on each change of the case, current or
+// stale with why (AU2); a stale one made again, and refused when a change no
 // longer applies; Remove; a finding's proposals; Element Properties'
 // proposals; and a recovery copy restored with its proposals.
 
@@ -99,16 +100,27 @@ test('the Review tab lists a kept proposal with its changes in words, and opens 
   await expect(statement(page)).toHaveValue(CASE_TEXT);
 });
 
-test('a proposal made stale by a change of the case is made again, and opens on the case as it is', async ({ page }) => {
+test('an edit elsewhere keeps a proposal current; one to its node holds it stale with why, and it is made again on the case as it is', async ({ page }) => {
   await opened(page);
   await keptProposal(page);
-  // The case changes: G1's statement.
+  // The case changes elsewhere: G1's statement. P1, which sets G3's, is
+  // made again on it and stays current (AU2).
   await select(page, /\bG1$/, 'G1');
   await statement(page).fill('The brake is acceptably safe.');
   await page.locator('canvas.af-canvas').focus();
   await proposalsShown(page);
   await choose(page, 'P1');
+  await expect(page.getByTestId('review-proposal-stale')).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal-open')).toBeVisible();
+
+  // The case changes G3's statement too: stale, saying why.
+  await select(page, /\bG3$/, 'G3');
+  await statement(page).fill('Unintended braking is monitored.');
+  await page.locator('canvas.af-canvas').focus();
+  await proposalsShown(page);
+  await choose(page, 'P1');
   await expect(page.getByTestId('review-proposal-stale')).toBeVisible();
+  await expect(page.getByTestId('review-proposal-held')).toHaveText('G3 changed in the case after this was proposed, and this proposal changes it too.');
   await expect(page.getByTestId('review-proposal-open')).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
 
@@ -144,6 +156,7 @@ test('Make again refuses, naming the change that no longer applies, and changes 
   await page.getByTestId('review-proposal-remake').click();
   await expect(detail(page).getByRole('alert')).toContainText('Change 1 of the proposal, “Sets the statement of a node the case does not have”, no longer applies');
   await expect(page.getByTestId('review-proposal-stale')).toBeVisible();
+  await expect(page.getByTestId('review-proposal-held')).toHaveText('Change 1 can no longer be made on the case.');
 });
 
 test('a rejected proposal is removed after asking; an accepted one cannot be', async ({ page }) => {

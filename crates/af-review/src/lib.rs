@@ -34,9 +34,9 @@ pub use packet::{
     check_from_packet, packet,
 };
 pub use proposal::{
-    COMMAND_REFUSED, ELEMENT_UNKNOWN, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE,
-    PROPOSAL_OPEN, PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState,
-    ProposalStatus,
+    COMMAND_REFUSED, ELEMENT_UNKNOWN, Held, PROPOSAL_CONFLICT, PROPOSAL_DECIDED, PROPOSAL_EMPTY,
+    PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_REACHES, PROPOSAL_STALE, PROPOSAL_UNKNOWN,
+    PROPOSING, Proposal, ProposalState, ProposalStatus, Rebased, Renamed,
 };
 
 use af_gsn::view::{Node, View};
