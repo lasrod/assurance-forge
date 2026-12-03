@@ -73,26 +73,43 @@ impl Envelope {
         serde_json::to_string(self).ok()
     }
 
-    /// The envelope in `bytes`, if they are one of this version.
+    /// The envelope in `bytes`, if they are one of this version. No key is
+    /// given twice in it, but one: a version 3 or 4 copy, written before
+    /// version 5, holds `by` twice in each proposal decided (PP11).
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
-        let (envelope, repaired) = match serde_json::from_slice::<Self>(bytes) {
-            Ok(envelope) => (envelope, false),
-            Err(_) => (written_twice(bytes)?, true),
+        let Raw::Object(fields) = serde_json::from_slice::<Raw>(bytes).ok()? else {
+            return None;
         };
+        let version = fields
+            .iter()
+            .find_map(|(key, value)| match (key.as_str(), value) {
+                ("version", Raw::Value(version)) => version.as_u64(),
+                _ => None,
+            });
+        let before_five = version == Some(u64::from(VERSION_PROPOSALS))
+            || version == Some(u64::from(VERSION_MARKS));
+        let mut root = serde_json::Map::new();
+        for (key, value) in fields {
+            let value = if key == "review" && before_five {
+                review_before_five(value)?
+            } else {
+                value.into_value()?
+            };
+            if root.insert(key, value).is_some() {
+                return None;
+            }
+        }
+        let envelope: Self = serde_json::from_value(serde_json::Value::Object(root)).ok()?;
         // A version 1 copy has no review, a version 2 one no proposals,
-        // a version 3 one no marks, a version 4 one no proposal decided,
-        // whatever they hold; but a version 3 or 4 copy made before
-        // version 5 holds a decided one with `by` twice, read by
-        // `written_twice`.
+        // a version 3 one no marks, a version 4 one marks, and a version 5
+        // one a proposal decided, whatever else they hold.
         let proposals = |review: &af_review::Review| !review.proposals().is_empty();
         let marks = |review: &af_review::Review| !review.marks().is_empty();
         let known = match (envelope.version, &envelope.review) {
             (VERSION, None) => true,
             (VERSION_REVIEW, Some(review)) => !proposals(review) && !marks(review),
-            (VERSION_PROPOSALS, Some(review)) => {
-                proposals(review) && !marks(review) && (repaired || !decided(review))
-            }
-            (VERSION_MARKS, Some(review)) => marks(review) && (repaired || !decided(review)),
+            (VERSION_PROPOSALS, Some(review)) => proposals(review) && !marks(review),
+            (VERSION_MARKS, Some(review)) => marks(review),
             (VERSION_DECIDED, Some(review)) => decided(review),
             _ => false,
         };
@@ -108,36 +125,13 @@ fn decided(review: &af_review::Review) -> bool {
         .any(|proposal| proposal.status != af_review::ProposalStatus::Open)
 }
 
-/// A version 3 or 4 copy written before version 5: each proposal decided
-/// has `by` twice, who made it and then who decided, as the proposal's
-/// fields were written in order. The second is read as `decidedBy`, so
-/// nothing is lost. Any other key given twice, or another version, is not
-/// read: which to keep would be a guess.
-fn written_twice(bytes: &[u8]) -> Option<Envelope> {
-    let Raw::Object(fields) = serde_json::from_slice::<Raw>(bytes).ok()? else {
-        return None;
-    };
-    let mut root = serde_json::Map::new();
-    for (key, value) in fields {
-        let value = if key == "review" {
-            review_twice(value)?
-        } else {
-            value.into_value()?
-        };
-        if root.insert(key, value).is_some() {
-            return None;
-        }
-    }
-    let version = root.get("version").and_then(serde_json::Value::as_u64);
-    if version != Some(u64::from(VERSION_PROPOSALS)) && version != Some(u64::from(VERSION_MARKS)) {
-        return None;
-    }
-    serde_json::from_value(serde_json::Value::Object(root)).ok()
-}
-
-/// The review of a copy `written_twice`: its proposals' second `by` read
-/// as `decidedBy`.
-fn review_twice(review: Raw) -> Option<serde_json::Value> {
+/// The review of a version 3 or 4 copy, written before version 5: each
+/// proposal decided has `by` twice, who made it and then who decided, as
+/// the proposal's fields were written in order, and the second is read as
+/// `decidedBy`, so nothing is lost. A decided proposal without `by` twice,
+/// or with a `decidedBy`, is no proposal such a build wrote, and any other
+/// key twice is not read: which to keep would be a guess.
+fn review_before_five(review: Raw) -> Option<serde_json::Value> {
     let Raw::Object(fields) = review else {
         return review.into_value();
     };
@@ -147,25 +141,7 @@ fn review_twice(review: Raw) -> Option<serde_json::Value> {
             ("proposals", Raw::Array(proposals)) => serde_json::Value::Array(
                 proposals
                     .into_iter()
-                    .map(|proposal| match proposal {
-                        Raw::Object(fields) if decided_twice(&fields) => {
-                            let mut seen = false;
-                            Raw::Object(
-                                fields
-                                    .into_iter()
-                                    .map(|(key, value)| {
-                                        if key == "by" && std::mem::replace(&mut seen, true) {
-                                            ("decidedBy".to_owned(), value)
-                                        } else {
-                                            (key, value)
-                                        }
-                                    })
-                                    .collect(),
-                            )
-                            .into_value()
-                        }
-                        other => other.into_value(),
-                    })
+                    .map(proposal_before_five)
                     .collect::<Option<_>>()?,
             ),
             (_, value) => value.into_value()?,
@@ -177,16 +153,38 @@ fn review_twice(review: Raw) -> Option<serde_json::Value> {
     Some(serde_json::Value::Object(out))
 }
 
-/// Whether a proposal's fields are a decided one's as written before
-/// version 5: accepted or rejected, with `by` twice. Any other proposal
-/// keeps its fields, and a key twice in it is not read.
-fn decided_twice(fields: &[(String, Raw)]) -> bool {
+/// A proposal of a copy written before version 5: if decided, with `by`
+/// twice and the second read as `decidedBy`.
+fn proposal_before_five(proposal: Raw) -> Option<serde_json::Value> {
+    let Raw::Object(fields) = proposal else {
+        return proposal.into_value();
+    };
     let decided = fields.iter().any(|(key, value)| {
         key == "status"
             && matches!(value, Raw::Value(serde_json::Value::String(status))
                 if status == "accepted" || status == "rejected")
     });
-    decided && fields.iter().filter(|(key, _)| key == "by").count() == 2
+    if !decided {
+        return Raw::Object(fields).into_value();
+    }
+    let by = fields.iter().filter(|(key, _)| key == "by").count();
+    if by != 2 || fields.iter().any(|(key, _)| key == "decidedBy") {
+        return None;
+    }
+    let mut seen = false;
+    Raw::Object(
+        fields
+            .into_iter()
+            .map(|(key, value)| {
+                if key == "by" && std::mem::replace(&mut seen, true) {
+                    ("decidedBy".to_owned(), value)
+                } else {
+                    (key, value)
+                }
+            })
+            .collect(),
+    )
+    .into_value()
 }
 
 /// JSON read with every key of an object kept, a key given twice too.
