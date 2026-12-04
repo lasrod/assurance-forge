@@ -2428,3 +2428,52 @@ fn mx14_the_check_reports_text_on_the_wrong_side_of_the_compartment_s_line() {
     assert_eq!(report.text_escapes.len(), 1, "{report:?}");
     assert_eq!(report.text_escapes[0].line, widest);
 }
+
+#[test]
+fn a_diagram_marked_at_once_keeps_each_width_to_its_font_and_size() {
+    // H5: one marker for a diagram keeps the widths it measured; a text
+    // drawn as a name (semibold) and the same text as a statement (regular)
+    // are each measured in their own font, as for one node at a time.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="C"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="Every hazard is mitigated"/><description xmi:id="d"><content><value lang="en" content="Every hazard is mitigated"/></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="h"><name content="G2"/><description xmi:id="e"><content><value lang="en" content="Every hazard is mitigated"/></content></description></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let view = view(&document, "en");
+    let mut engine = engine();
+    let statement = "Every hazard is mitigated";
+    let uses = [(6..12, "hazard".to_owned())];
+    for style in [
+        Style::default(),
+        Style {
+            text_size: 18.0,
+            ..Style::default()
+        },
+    ] {
+        assert!(engine.set_style(style) || style == Style::default());
+        let diagram = engine.layout(&view);
+        let nodes = [node(&diagram, "g"), node(&diagram, "h")];
+        let measured: Vec<_> = nodes
+            .iter()
+            .map(|each| engine.term_marks(each, statement, &uses))
+            .collect();
+        // Setup: the name's semibold "hazard" is wider than the statement's.
+        assert_ne!(measured[0][0].width, measured[1][0].width, "{measured:?}");
+        let mut marker = engine.term_marker();
+        let kept: Vec<_> = nodes
+            .iter()
+            .map(|each| marker.term_marks(each, statement, &uses))
+            .collect();
+        assert_eq!(kept, measured);
+    }
+}

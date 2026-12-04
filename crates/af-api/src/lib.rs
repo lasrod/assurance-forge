@@ -3530,7 +3530,7 @@ fn write_refused(code: &str) -> WriteResult {
 /// (L5), on the lines `engine` set them on: the canvas's underlines and an
 /// export's, from one geometry.
 fn mark_terms(
-    engine: &Engine,
+    engine: &mut Engine,
     document: &sacm::model::Document,
     view: &View,
     language: &str,
@@ -3550,6 +3550,7 @@ fn mark_terms(
         .iter()
         .filter_map(|node| Some((node.id.as_str(), node.statement.as_deref()?)))
         .collect();
+    let mut marker = engine.term_marker();
     for node in &mut laid.nodes {
         let Some(statement) = statements.get(node.id.as_str()) else {
             continue;
@@ -3560,7 +3561,7 @@ fn mark_terms(
             .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
             .collect();
         if !uses.is_empty() {
-            node.terms = engine.term_marks(node, statement, &uses);
+            node.terms = marker.term_marks(node, statement, &uses);
         }
     }
 }

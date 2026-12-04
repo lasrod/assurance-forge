@@ -125,3 +125,69 @@ fn every_problem_list_has_the_repairs_it_had_before_the_index() {
         assert_eq!(indexed, Some(searched), "{}", case.name);
     }
 }
+
+/// The test faces in `testdata/fonts`.
+fn fonts() -> af_layout::Fonts {
+    let read = |name: &str| {
+        let path = format!("{}/../../testdata/fonts/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+    };
+    af_layout::Fonts::new(
+        read("IBMPlexSans-Regular.ttf"),
+        read("IBMPlexSans-SemiBold.ttf"),
+        read("AFTestSansJP-Regular.ttf"),
+        read("AFTestSansJP-SemiBold.ttf"),
+        read("IBMPlexMono-Regular.ttf"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+}
+
+#[test]
+fn every_term_is_marked_as_before_the_kept_widths() {
+    // H5: the marks of a diagram's terms, measured with one shaper and the
+    // widths kept between diagrams, are what one shaper for each node
+    // measured, on a first diagram and on the next.
+    let mut engine = af_layout::Engine::new(fonts(), Style::default());
+    let mut marked = 0;
+    for case in cases() {
+        let core = opened(&case);
+        let open = core.open.as_ref().unwrap_or_else(|| panic!("setup"));
+        let document = open.session.document();
+        let glossary = af_terms::glossary(document, case.language);
+        let matcher = af_terms::Matcher::new(&glossary);
+        engine.clear_cache();
+        for diagram in ["first", "next"] {
+            let laid = engine.layout(&open.view);
+            let statements: std::collections::HashMap<&str, &str> = open
+                .view
+                .nodes
+                .iter()
+                .filter_map(|node| Some((node.id.as_str(), node.statement.as_deref()?)))
+                .collect();
+            let marking: Vec<_> = laid
+                .nodes
+                .iter()
+                .filter_map(|node| {
+                    let statement = *statements.get(node.id.as_str())?;
+                    let uses: Vec<(std::ops::Range<usize>, String)> = matcher
+                        .find(statement)
+                        .into_iter()
+                        .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
+                        .collect();
+                    Some((node, statement, uses))
+                })
+                .collect();
+            let measured: Vec<_> = marking
+                .iter()
+                .map(|(node, statement, uses)| engine.term_marks(node, statement, uses))
+                .collect();
+            let mut marker = engine.term_marker();
+            for ((node, statement, uses), measured) in marking.iter().zip(&measured) {
+                let kept = marker.term_marks(node, statement, uses);
+                assert_eq!(&kept, measured, "{} {diagram}: {}", case.name, node.id);
+                marked += measured.len();
+            }
+        }
+    }
+    assert!(marked > 500, "setup: {marked} marks");
+}
