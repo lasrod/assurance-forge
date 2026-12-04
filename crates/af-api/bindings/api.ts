@@ -351,9 +351,9 @@ export type Point = { x: number, y: number, };
 
 export type Rect = { x: number, y: number, width: number, height: number, };
 
-export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "neutral", rect: Rect, };
+export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "neutral", rect: Rect, };
 
-export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity";
+export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module";
 
 export type AcpMark = { 
 /**
@@ -480,6 +480,29 @@ occurrence: number, x: number, baseline: number, width: number, size: number, };
 
 export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, };
 
+export type AwayMark = { 
+/**
+ * The line across the shape, from its left side to its right.
+ */
+divider: number, 
+/**
+ * The module symbol's body, shaded, and the tab on its top left.
+ */
+symbol: Rect, tab: Rect, 
+/**
+ * The module identifier, wrapped: a click on it opens `package` with
+ * `cites` selected.
+ */
+label: Array<TextLine>, 
+/**
+ * The SACM id of the element repeated.
+ */
+cites: string, 
+/**
+ * The SACM id of the argument package that holds it.
+ */
+package: string, };
+
 export type DiagramNode = { 
 /**
  * The SACM id.
@@ -494,6 +517,10 @@ package: string | null, kind: NodeKind, shape: Shape, text: Array<TextLine>,
  * Where its statement uses terms, in text order.
  */
 terms: Array<TermMark>, decorators: Array<Decorator>, 
+/**
+ * An away element's module compartment, or null (R19, MX14).
+ */
+away: AwayMark | null, 
 /**
  * Everything drawn for the node. No two nodes' bounds overlap.
  */

@@ -180,6 +180,14 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         .map(|node| (node.id.as_str(), node.kind))
         .collect();
     let kind = |id: &str| kinds.get(id).copied().unwrap_or(NodeKind::Neutral);
+    // An away goal may be context, in place of a justification (GSN v3
+    // §1:4.3.8, Table 1:4-2: "goal-to-away_goal" under InContextOf).
+    let away_goals: HashSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Goal && node.away.is_some())
+        .map(|node| node.id.as_str())
+        .collect();
     let mut findings = Vec::new();
 
     // Per edge: the first rule it breaks (AF-GSN-002 to 006), so each bad
@@ -206,7 +214,11 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
                 Some(Rule::StrategySupportedByNonGoal)
             }
             EdgeKind::InContextOf if is_leaf(from) => Some(Rule::LeafHasContext),
-            EdgeKind::InContextOf if !is_contextual(to) => Some(Rule::NotContextual),
+            EdgeKind::InContextOf
+                if !is_contextual(to) && !away_goals.contains(edge.to.as_str()) =>
+            {
+                Some(Rule::NotContextual)
+            }
             _ => None,
         };
         if let Some(rule) = rule {
@@ -292,13 +304,15 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
-    // AF-GSN-009: identifiers, once per identifier shared.
+    // AF-GSN-009: identifiers, once per identifier shared. An away element
+    // carries the identifier of the element it repeats (GSN v3 Table 1:4-1),
+    // so it is not counted (MX11).
     let mut by_identifier: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut identifiers: Vec<&str> = Vec::new();
     for node in view
         .nodes
         .iter()
-        .filter(|node| node.kind != NodeKind::Neutral)
+        .filter(|node| node.kind != NodeKind::Neutral && node.away.is_none())
     {
         let holders = by_identifier.entry(node.identifier.as_str()).or_default();
         if holders.is_empty() {
