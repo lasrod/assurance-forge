@@ -89,8 +89,8 @@ fn each_generated_case_opens_without_an_error_and_holds_what_its_variant_adds() 
                 let terms: usize = glossary.packages.iter().map(|p| p.terms.len()).sum();
                 assert_eq!(terms, SMALL.terms);
                 // Used throughout: each statement names two of the 500
-                // phrases, so a tenth of them is in about a fifth of the
-                // statements (and all 500 in every one).
+                // phrases, so the 50 terms here are in about a fifth of
+                // the statements, and the plan's 500 in every one.
                 let uses = core.term_uses().unwrap_or_else(|| panic!("no uses"));
                 assert!(uses.nodes.len() > nodes / 10, "{} nodes", uses.nodes.len());
             }

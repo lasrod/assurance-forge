@@ -19,6 +19,10 @@ use sacm::edit::{self, SetContent};
 use sacm::model::{LangString, MultiLangString};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
+/// The generator's version, kept with each case it makes: one made by
+/// another is not reused. Raised whenever what it makes changes.
+pub const VERSION: u32 = 2;
+
 /// The time every finding, proposal and report is stamped with.
 pub const AT: f64 = 1_764_000_000_000.0;
 

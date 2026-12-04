@@ -1,6 +1,7 @@
 //! The native bench (P1 of `docs/roadmap/responsiveness.md`, RS2): times each
 //! public operation of `Core` on the samples and on generated cases of
-//! 2,000, 5,000 and 10,000 nodes with their stress variants, and measures
+//! 2,000 and 5,000 nodes (10,000 for major releases) with their stress
+//! variants, and measures
 //! what the undo history holds after 100 edits. It checks no budget: it
 //! tells where the time goes.
 //!
@@ -119,6 +120,10 @@ const EDITS: usize = af_session::HISTORY;
 
 /// The size from which a case is timed `--runs-large` times.
 const LARGE: usize = 5_000;
+
+/// The size from which only the plain case's undo history is counted: it
+/// holds gigabytes there.
+const HISTORY_ALL: usize = 10_000;
 
 /// The probe of routing (H6): a case of 500 nodes with 10 second parents
 /// half the diagram away.
@@ -447,9 +452,14 @@ fn options() -> Result<Options, String> {
                 options.runs_large = args
                     .next()
                     .and_then(|runs| runs.parse().ok())
-                    .ok_or("--runs-large needs a number")?;
+                    .filter(|&runs| runs > 0)
+                    .ok_or("--runs-large needs a number above 0")?;
             }
-            "--release-sizes" => options.sizes = vec![2_000, 5_000, 10_000],
+            "--release-sizes" => {
+                if !options.sizes.contains(&10_000) {
+                    options.sizes.push(10_000);
+                }
+            }
             "--fonts" => options.faces = Some(args.next().ok_or("--fonts needs a folder")?),
             "--runs" => {
                 options.runs = args
@@ -508,6 +518,16 @@ fn reused(stem: &str, size: usize, variant: Variant) -> Result<Option<Case>, Str
     };
     let about: serde_json::Value = serde_json::from_str(&about).map_err(|e| e.to_string())?;
     let review = std::fs::read_to_string(format!("{stem}.review.json")).ok();
+    // Made by this generator with these stresses, its report beside it
+    // where it has one: else made again.
+    let reviewed = matches!(variant, Variant::Proposals | Variant::FindingsAndDuplicates);
+    if about["generator"].as_u64() != Some(u64::from(cases::VERSION))
+        || about["stress"] != stress_json()
+        || reviewed != review.is_some()
+    {
+        eprintln!("{stem}: made by another generator or with other stresses: made again");
+        return Ok(None);
+    }
     let text = |key: &str| about[key].as_str().map(str::to_owned);
     Ok(Some(Case {
         size: Some(size),
@@ -521,6 +541,18 @@ fn reused(stem: &str, size: usize, variant: Variant) -> Result<Option<Case>, Str
         },
         generated: about["generatedSeconds"].as_f64(),
     }))
+}
+
+/// The stresses the cases are made with, as `.made.json` keeps them.
+fn stress_json() -> serde_json::Value {
+    let stress = Stress::PLAN;
+    serde_json::json!([
+        stress.terms,
+        stress.second_parents,
+        stress.proposals,
+        stress.findings,
+        stress.duplicates,
+    ])
 }
 
 fn run_all() -> Result<(), String> {
@@ -588,6 +620,10 @@ fn run_all() -> Result<(), String> {
                 && let Some(case) = reused(&stem, size, variant)?
             {
                 eprintln!("[{:>6.1}s] reused {stem}", started.elapsed().as_secs_f64());
+                // The other variants are made from it, if made again.
+                if variant == Variant::Plain {
+                    plain = Some((case.made.xmi.clone(), case.generated.unwrap_or_default()));
+                }
                 cases.push(case);
                 continue;
             }
@@ -596,7 +632,9 @@ fn run_all() -> Result<(), String> {
                 started.elapsed().as_secs_f64(),
                 variant.key()
             );
+            // The Japanese case is made anew, not from the plain one.
             let (xmi, seconds) = match &plain {
+                _ if variant == Variant::Japanese => (String::new(), 0.0),
                 Some(made) => made.clone(),
                 None => {
                     let (xmi, ms) = timed(|| cases::plain(size, "en"));
@@ -623,6 +661,8 @@ fn run_all() -> Result<(), String> {
                 "made": made.made,
                 "note": made.note,
                 "generatedSeconds": generated,
+                "generator": cases::VERSION,
+                "stress": stress_json(),
             });
             write(&format!("{stem}.made.json"), &about.to_string())?;
             cases.push(Case {
@@ -653,7 +693,8 @@ fn run_all() -> Result<(), String> {
         // gigabytes, so only the plain case's is counted: every other
         // case's is a clone of its document an edit.
         let history = case.key != Variant::Proposals.key()
-            && (case.size.is_none_or(|size| size < 10_000) || case.key == Variant::Plain.key());
+            && (case.size.is_none_or(|size| size < HISTORY_ALL)
+                || case.key == Variant::Plain.key());
         eprintln!(
             "[{:>6.1}s] measuring {}",
             started.elapsed().as_secs_f64(),
@@ -661,7 +702,7 @@ fn run_all() -> Result<(), String> {
         );
         memory(&fonts, case, &mut measured, history)?;
         let runs = if case.size.is_some_and(|size| size >= LARGE) {
-            options.runs_large.max(1)
+            options.runs_large
         } else {
             options.runs
         };
