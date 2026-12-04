@@ -191,3 +191,155 @@ fn every_term_is_marked_as_before_the_kept_widths() {
     }
     assert!(marked > 500, "setup: {marked} marks");
 }
+
+/// Every answer the core keeps for a revision, and the problem list, as
+/// one text to compare.
+fn reads(core: &mut Core) -> String {
+    format!(
+        "{:#?}",
+        (
+            core.evidence(),
+            core.cse(),
+            core.glossary(),
+            core.term_uses(),
+            core.problems(),
+            core.review(),
+        )
+    )
+}
+
+/// An agent's request, on a file.
+fn agent() -> crate::AgentContext<'static> {
+    crate::AgentContext {
+        answerer: "file-1",
+        case: "case.sacm.xmi",
+        client: Some("Test"),
+        at: cases::AT,
+        mode: af_agent::modes::FILE,
+    }
+}
+
+/// The steps of a session [`step`] takes.
+const STEPS: usize = 13;
+
+/// One step of a session: an edit, a finding, a setting, a proposal or an
+/// agent's request. Whether it was done, and what the agent was answered.
+fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
+    use crate::contract::{ElementKind, NodeKind, TextField};
+    let goals = cases::nodes_of(core, NodeKind::Goal);
+    let goal = goals.get(1).or(goals.first()).cloned().unwrap_or_default();
+    let other = if language == "ja" { "en" } else { "ja" };
+    let applied = |result: crate::contract::EditResult| {
+        matches!(
+            result,
+            crate::contract::EditResult::Applied { .. } | crate::contract::EditResult::Shown { .. }
+        )
+    };
+    let file = |core: &mut Core, goal: &str, problem: &str| {
+        let guideline = cases::claim_guideline().unwrap_or_else(|error| panic!("{error}"));
+        matches!(
+            core.file_finding(goal, &[guideline], problem, None, Some("Test"), cases::AT),
+            crate::contract::ReviewResult::Done { .. }
+        )
+    };
+    let done = match step {
+        0 => true,
+        1 => applied(core.set_text(&goal, TextField::Statement, "A statement set by the test")),
+        2 => file(core, &goal, "A finding filed by the test."),
+        3 => {
+            core.set_cse_problems(true);
+            true
+        }
+        4 => {
+            core.set_language(other);
+            true
+        }
+        5 => {
+            core.set_language(language);
+            true
+        }
+        6 => {
+            core.set_cse_problems(false);
+            true
+        }
+        7 => applied(core.undo()),
+        8 => applied(core.redo()),
+        9 => {
+            let started = applied(core.start_proposal(None, Some("Test"), cases::AT));
+            let revision = core.revision();
+            started && applied(core.add(Some(&goal), ElementKind::Solution, revision))
+        }
+        10 => {
+            // The case's problems, while the proposal is shown.
+            let request = af_agent::Request::Problems(af_agent::ProblemsRequest::default());
+            return (true, format!("{:#?}", core.answer(request, agent())));
+        }
+        // The review changed while the proposal is shown.
+        // The review changed while the proposal is shown: only an agent
+        // can, on the case (AU5).
+        11 => {
+            let identifier = core
+                .outline()
+                .and_then(|outline| outline.rows.into_iter().find(|row| row.id == goal))
+                .map(|row| row.identifier)
+                .unwrap_or_default();
+            let packet = af_agent::Request::ReviewPacket(af_agent::PacketRequest {
+                node: identifier,
+                intent: None,
+            });
+            let Ok(af_agent::Answer::Packet(packet)) = core.answer(packet, agent()) else {
+                return (false, String::new());
+            };
+            // The claim review's last pass, which the finding filed is not in.
+            let pass = af_sccg::built_in().ok().and_then(|catalogue| {
+                let profile = catalogue
+                    .review_profiles
+                    .iter()
+                    .find(|profile| profile.id == "claim_review")?;
+                Some(profile.review_passes.last()?.id.clone())
+            });
+            let mark = af_agent::Request::MarkNothingFound(af_agent::MarkRequest {
+                packet: packet.packet_ref,
+                pass,
+                reviewer: None,
+            });
+            matches!(core.answer(mark, agent()), Ok(af_agent::Answer::Filed(_)))
+        }
+        12 => applied(core.close_proposal(cases::AT)),
+        _ => unreachable!("no step {step}"),
+    };
+    (done, String::new())
+}
+
+#[test]
+fn every_answer_kept_for_a_revision_is_the_one_made_again() {
+    // RS11: the registers, the glossary and the term uses, kept until the
+    // document shown changes, and the problem list with them, are what
+    // making them at every read gave, through edits, a finding, the
+    // language, an undo, a proposal and an agent's requests while it is
+    // shown, one reading the case's problems and one marking a pass.
+    let mut done = [0; STEPS];
+    for case in cases() {
+        let mut kept = opened(&case);
+        let mut made = crate::reference::with(|| opened(&case));
+        for (index, count) in done.iter_mut().enumerate() {
+            let did = step(&mut kept, index, case.language);
+            assert_eq!(
+                crate::reference::with(|| step(&mut made, index, case.language)),
+                did,
+                "{} step {index}",
+                case.name
+            );
+            *count += usize::from(did.0);
+            let first = reads(&mut kept);
+            let again = reads(&mut kept);
+            let fresh = crate::reference::with(|| reads(&mut made));
+            assert_eq!(first, fresh, "{} after step {index}", case.name);
+            assert_eq!(again, fresh, "{} again after step {index}", case.name);
+        }
+    }
+    assert!(
+        done.iter().all(|count| *count >= 5),
+        "setup: steps done {done:?}"
+    );
+}

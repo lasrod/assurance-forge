@@ -100,6 +100,8 @@ struct Open {
     /// The problem list, derived once per revision of the document and of
     /// the review.
     problems: Option<contract::Problems>,
+    /// What else is made from the document shown, kept until it changes.
+    kept: Kept,
     /// The review of this case: its findings and proposals, not part of
     /// the file (FI6).
     review: af_review::Review,
@@ -116,6 +118,33 @@ struct Open {
     /// for the case as the proposal leaves it; only saving, the recovery
     /// copy and whether the case is saved reach the case.
     proposed: Option<Proposed>,
+}
+
+/// What the core makes from the document shown and keeps until it changes
+/// (RS11 of `docs/roadmap/responsiveness.md`): made again for every read,
+/// the page's reads after each diagram repeated them at one revision.
+/// Dropped wherever the view is made again: an edit, an undo, a proposal
+/// shown, the language changed.
+#[derive(Default)]
+struct Kept {
+    evidence: std::cell::OnceCell<contract::EvidenceRegister>,
+    cse: std::cell::OnceCell<contract::CseRegister>,
+    glossary: std::cell::OnceCell<contract::Glossary>,
+    term_uses: std::cell::OnceCell<contract::TermUses>,
+}
+
+/// What `cell` keeps, or what `make` makes, then kept.
+fn kept<T: Clone>(cell: &std::cell::OnceCell<T>, make: impl FnOnce() -> Option<T>) -> Option<T> {
+    // As before: made at every read.
+    #[cfg(test)]
+    if reference::searching() {
+        return make();
+    }
+    if let Some(kept) = cell.get() {
+        return Some(kept.clone());
+    }
+    let made = make()?;
+    Some(cell.get_or_init(|| made).clone())
 }
 
 /// The proposal open, and the case's session put by while it is.
@@ -255,6 +284,7 @@ impl Core {
             written: None,
             read,
             problems: Some(problems),
+            kept: Kept::default(),
             review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             review,
@@ -649,6 +679,9 @@ impl Core {
         if let Some(open) = self.open.as_mut() {
             open.view = view::view(open.session.document(), &self.language);
             open.diagram = None;
+            // The problem list stays until the document or the review
+            // changes, as it did; what it is made from again goes.
+            open.kept = Kept::default();
         }
     }
 
@@ -1919,6 +1952,12 @@ impl Core {
     /// nothing is open.
     pub fn evidence(&self) -> Option<contract::EvidenceRegister> {
         let open = self.open.as_ref()?;
+        kept(&open.kept.evidence, || self.evidence_made())
+    }
+
+    /// The evidence register, made from the document shown (`evidence`).
+    fn evidence_made(&self) -> Option<contract::EvidenceRegister> {
+        let open = self.open.as_ref()?;
         let rows =
             af_registers::evidence::evidence(open.session.document(), &open.view, &self.language)
                 .into_iter()
@@ -2054,6 +2093,12 @@ impl Core {
     /// a claim it supports or challenges, in document order; texts in the
     /// interface language. `None` when nothing is open.
     pub fn cse(&self) -> Option<contract::CseRegister> {
+        let open = self.open.as_ref()?;
+        kept(&open.kept.cse, || self.cse_made())
+    }
+
+    /// The CSE register, made from the document shown (`cse`).
+    fn cse_made(&self) -> Option<contract::CseRegister> {
         let open = self.open.as_ref()?;
         let side = |side: af_registers::cse::Side| contract::CseSide {
             id: side.id,
@@ -2775,6 +2820,12 @@ impl Core {
     /// language; `None` when nothing is open.
     pub fn glossary(&self) -> Option<contract::Glossary> {
         let open = self.open.as_ref()?;
+        kept(&open.kept.glossary, || self.glossary_made())
+    }
+
+    /// The glossary, made from the document shown (`glossary`).
+    fn glossary_made(&self) -> Option<contract::Glossary> {
+        let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &self.language);
         Some(contract::Glossary {
             revision: self.revision,
@@ -3048,6 +3099,12 @@ impl Core {
     /// revision in the interface language; `None` when nothing is open.
     pub fn term_uses(&self) -> Option<contract::TermUses> {
         let open = self.open.as_ref()?;
+        kept(&open.kept.term_uses, || self.term_uses_made())
+    }
+
+    /// The term uses, made from the document shown (`term_uses`).
+    fn term_uses_made(&self) -> Option<contract::TermUses> {
+        let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &self.language);
         let matcher = af_terms::Matcher::new(&found);
         // A byte offset of `text`, as JavaScript counts: UTF-16 code units.
@@ -3124,6 +3181,7 @@ impl Core {
             open.view = view::view(open.session.document(), &self.language);
             open.diagram = None;
             open.problems = None;
+            open.kept = Kept::default();
             // A package the command took away, as an undo of the add that
             // made it: the whole case is shown.
             let gone = open.package.as_deref().is_some_and(|package| {
