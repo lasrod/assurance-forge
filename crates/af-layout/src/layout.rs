@@ -23,7 +23,7 @@ use crate::model::{
     AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
     MultiplicityMark, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
-use crate::route::{self, Dir, Port, Run};
+use crate::route::{self, Dir, Port, Runs, Zones};
 use crate::text::{Font, Line, Shaper};
 use crate::{Cache, Style};
 
@@ -1860,8 +1860,9 @@ fn paths(
         .collect();
     let mut paths: Vec<Option<Vec<Point>>> = vec![None; links.len()];
     // What a routed line goes around, and the runs of those already routed.
-    let obstacles: Vec<Rect> = nodes.iter().map(|node| node.bounds).collect();
-    let area = obstacles
+    let bounds: Vec<Rect> = nodes.iter().map(|node| node.bounds).collect();
+    let obstacles = route::Obstacles::new(&bounds);
+    let area = bounds
         .iter()
         .copied()
         .reduce(|a, b| a.union(&b))
@@ -1894,16 +1895,10 @@ fn paths(
             column(r.centre().x, r.y - V_GAP, V_GAP)
         })
         .collect();
-    let zones = |from: usize| -> Vec<Rect> {
-        below
-            .iter()
-            .enumerate()
-            .filter(|&(n, _)| n != from)
-            .map(|(_, zone)| *zone)
-            .chain(above.iter().copied())
-            .collect()
-    };
-    let mut runs: Vec<Run> = Vec::new();
+    // A line from a node keeps out of every column but the one under that
+    // node, where its own lines leave.
+    let zones = Zones::new(below, above);
+    let mut runs = Runs::default();
     let mut tops: HashMap<String, Used> = HashMap::new();
     // A context placed in a lane beside its node is entered by its line at
     // the middle of the side that faces the node: counted before any line
@@ -2032,13 +2027,7 @@ fn paths(
                             .map(|out| route::point_port(middle, out, 0.0))
                             .collect();
                         route::route(
-                            link.from,
-                            &starts,
-                            &ends,
-                            &obstacles,
-                            &zones(link.from),
-                            area,
-                            &mut runs,
+                            link.from, &starts, &ends, &obstacles, &zones, area, &mut runs,
                         )
                         .unwrap_or_else(|| straight_path(from, middle))
                     }
@@ -2049,13 +2038,7 @@ fn paths(
                         let kind = view.edges[link.edge].kind;
                         let (starts, ends) = ports(kind, from, &nodes[to], &mut tops);
                         let path = route::route(
-                            link.from,
-                            &starts,
-                            &ends,
-                            &obstacles,
-                            &zones(link.from),
-                            area,
-                            &mut runs,
+                            link.from, &starts, &ends, &obstacles, &zones, area, &mut runs,
                         )
                         .unwrap_or_else(|| fallback_path(from, &nodes[to]));
                         // The side it entered is taken: the next context
@@ -2068,7 +2051,7 @@ fn paths(
                     (_, Target::Link(_), None) => continue,
                 };
                 if placed(routes[i]) {
-                    runs.extend(route::runs_of(&path, link.from));
+                    runs.extend(&path, link.from);
                 }
                 paths[i] = Some(path);
                 progress = true;

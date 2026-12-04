@@ -15,9 +15,10 @@
 //!
 //! It writes each generated case to `<out-dir>` (`<size>-<variant>.sacm.xmi`,
 //! with `.review.json` beside it when the variant has a review, and
-//! `.made.json`, what was made), and `bench.json` and `bench.md`, the same
-//! as tables. `--fonts` names a folder with DATUM's measured faces, as the
-//! layout gallery takes it, so the layout is the application's; without it
+//! `.made.json`, what was made), the probe of routing when it times
+//! (`probe.sacm.xmi`), and `bench.json` and `bench.md`, the same as tables.
+//! `--fonts` names a folder with DATUM's measured faces, as the layout
+//! gallery takes it, so the layout is the application's; without it
 //! the test faces in `testdata/fonts` are used, whose Japanese is only a
 //! subset. `--runs` is how many times each operation is timed (5; the
 //! median is reported; 0 makes the cases and measures nothing),
@@ -635,7 +636,9 @@ fn run_all() -> Result<(), String> {
     // The probe of H6: lines to a second parent half the diagram away, on a
     // small case, where such a line is still routed (on a large one its
     // search gives up past `MAX_GRID` points). The variants' second parents
-    // are each beside their first. Made only to be timed.
+    // are each beside their first. Made only to be timed, and written to
+    // `<out-dir>/probe.sacm.xmi`, for the layout's own timing
+    // (`af-layout`'s `routing` example).
     if options.runs > 0 {
         eprintln!(
             "[{:>6.1}s] generating the probe",
@@ -645,11 +648,13 @@ fn run_all() -> Result<(), String> {
             cases::plain(PROBE.0, "en")
                 .and_then(|plain| cases::second_parents(&plain, PROBE.1, true))
         });
+        let made = made?;
+        write(&format!("{out}/probe.sacm.xmi"), &made)?;
         cases.push(Case {
             size: None,
             key: format!("{} nodes, {} far second parents", PROBE.0, PROBE.1),
             made: Made {
-                xmi: made?,
+                xmi: made,
                 review: None,
                 language: "en",
                 made: format!("{} second parents, each half the outline away", PROBE.1),
