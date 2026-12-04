@@ -72,6 +72,19 @@ describe('the modules an away element may cite (MX7)', () => {
     expect(allGoals).toMatchObject({ label: 'All modules', detail: '3 goals' });
   });
 
+  it('include a module with nothing to cite at all, as the core lists a new one, saying so', () => {
+    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [] }] };
+    const modules = awayModules(withEmpty, 'goal');
+    expect(modules.map((module) => [module.identifier, ids(module.rows)])).toEqual([
+      ['Braking', ['BG1', 'BG2']],
+      ['Steering', ['CG1']],
+      ['Empty', []],
+    ]);
+    const [, group] = awayModuleOptions(modules, 'goal', en);
+    expect(group).toMatchObject({ options: [{ value: 'b' }, { value: 'c' }, { value: 'e', label: 'Empty', unavailable: 'No goals' }] });
+    expect(awayFirstModule(modules)).toBe('b');
+  });
+
   it('are listed in Japanese', () => {
     const [all, group] = awayModuleOptions(awayModules(choices, 'assumption'), 'assumption', ja);
     expect(all).toMatchObject({ label: 'すべてのモジュール', detail: '仮定 1 件' });

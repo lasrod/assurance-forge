@@ -73,6 +73,11 @@ fn citation(id: &str, cited: &str) -> String {
 /// Strategy, a Solution, a counter goal, a placeholder, and an away goal
 /// citing Vehicle's `g2`; and an interface citing `bg`.
 fn case() -> Document {
+    case_with("")
+}
+
+/// [`case`] with the argument packages `more` after Braking.
+fn case_with(more: &str) -> Document {
     let a = [
         described("Claim", "top", "", "The vehicle is safe."),
         element("ArgumentReasoning", "s", "", ""),
@@ -159,7 +164,7 @@ fn case() -> Document {
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
   <name content="Case"/>
   <argumentPackage xmi:id="a"><name content="Vehicle"/>{a}</argumentPackage>
-  <argumentPackage xmi:id="b"><name content="Braking"/>{b}</argumentPackage>
+  <argumentPackage xmi:id="b"><name content="Braking"/>{b}</argumentPackage>{more}
 </sacm:AssuranceCasePackage>"#
     );
     let read = strict(text.as_bytes());
@@ -655,6 +660,46 @@ fn the_add_menu_offers_the_kinds_and_the_elements_of_other_modules() {
             assert_eq!(choice.context_refusal, Some(refusal), "{parent}");
         }
     }
+}
+
+#[test]
+fn a_module_with_nothing_to_cite_is_listed_with_nothing() {
+    // An empty module, and one holding only a Solution: each is listed, in
+    // document order, so the dialog can say it holds nothing of a kind
+    // (MX6), and offers nothing; the kinds are offered as before.
+    let document = case_with(&format!(
+        r#"<argumentPackage xmi:id="e"><name content="Empty"/></argumentPackage><argumentPackage xmi:id="v"><name content="Evidence"/>{}</argumentPackage>"#,
+        element("ArtifactReference", "vsn", "", "")
+    ));
+    let plain = case();
+    let before = away_choices(&plain, &view(&plain, "en"), "top");
+    let shown = view(&document, "en");
+    let choices = away_choices(&document, &shown, "top");
+    let listed: Vec<(&str, &str, usize)> = choices
+        .modules
+        .iter()
+        .map(|module| {
+            (
+                module.package.as_str(),
+                module.identifier.as_str(),
+                module.elements.len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [("b", "Braking", 4), ("e", "Empty", 0), ("v", "Evidence", 0)]
+    );
+    assert_eq!(choices.kinds, before.kinds);
+    // From Braking, Vehicle and the two: never the parent's own module.
+    let from_b = away_choices(&document, &shown, "bg");
+    let packages: Vec<&str> = from_b
+        .modules
+        .iter()
+        .map(|module| module.package.as_str())
+        .collect();
+    assert_eq!(packages, ["a", "e", "v"]);
+    assert_eq!(from_b.modules[0].elements, ["g2", "u"]);
 }
 
 #[test]

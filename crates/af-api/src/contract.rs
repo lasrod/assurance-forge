@@ -695,7 +695,8 @@ pub struct AwayChoices {
     pub revision: u32,
     /// The away goal, assumption and justification, in that order.
     pub kinds: Vec<AwayChoice>,
-    /// The modules with an element one of them may cite, in document order.
+    /// Every module of the case other than the parent's, in document order,
+    /// each with the elements one of them may cite, possibly none (MX6).
     pub modules: Vec<AwayModule>,
 }
 

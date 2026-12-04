@@ -235,6 +235,29 @@ test('All modules adds a Module column and filters every module; a module with n
   expect(await nodes(page)).toBe(before);
 });
 
+test('a new, empty module is listed and says it has no goals', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  await explorer(page).getByRole('treeitem', { name: 'Vehicle Argument' }).click({ button: 'right' });
+  await page.getByRole('menu', { name: 'Case Explorer: Vehicle' }).getByRole('menuitem', { name: 'New Module…' }).click();
+  await page.keyboard.type('Empty');
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveText('Module Empty added.');
+  await explorer(page).getByRole('treeitem', { name: 'Vehicle Argument' }).click();
+  await expect.poll(() => shown(page)).toBe('pkg_vehicle');
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+
+  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await expect(moduleField(page)).toHaveAccessibleName(/Braking.*Module/);
+  await moduleField(page).click();
+  await expect(listbox(page).getByRole('option')).toHaveText([/^All modules\s*2 goals$/, /^Braking\s*2 goals$/, /^Empty\s*No goals$/]);
+  const empty = listbox(page).getByRole('option', { name: 'Empty' });
+  await expect(empty).toHaveAttribute('aria-disabled', 'true');
+  await expect(empty).toHaveAccessibleDescription('No goals');
+  await page.keyboard.press('Escape');
+  await expect(listbox(page)).toBeHidden();
+  await expect(moduleField(page)).toHaveAccessibleName(/Braking/);
+});
+
 test('with the keyboard alone, every module is chosen, then a row, and Enter adds it', async ({ page }) => {
   await opened(page, '&theme=dark&lang=en');
   const before = await nodes(page);

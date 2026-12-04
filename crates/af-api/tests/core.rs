@@ -3176,4 +3176,33 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
     // One undo step.
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(core.element(&away).is_none());
+    // A new, empty module is offered too, with nothing to cite, so the
+    // dialog can say so (MX6); the kinds are offered as before.
+    let EditResult::Applied {
+        element: Some(empty),
+        ..
+    } = core.add_module(Some("pkg_braking"), "Steering")
+    else {
+        panic!("not added");
+    };
+    let choices = core.away_choices("G1").expect("open");
+    let listed: Vec<(&str, &str, usize)> = choices
+        .modules
+        .iter()
+        .map(|module| {
+            (
+                module.id.as_str(),
+                module.identifier.as_str(),
+                module.elements.len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("pkg_braking", "Braking", 4),
+            (empty.as_str(), "Steering", 0)
+        ]
+    );
+    assert!(choices.kinds.iter().all(|choice| choice.refusal.is_none()));
 }
