@@ -281,7 +281,7 @@ As decided:
       gallery's `modular` fixture held by `af_layout::check`. AF-VIEW-004
       narrowed. Built on 4 December 2026: R12 and R19 to R23 of the mapping
       record, with AF-VIEW-019 to 021; the open question of the undeveloped
-      mark answered there, for the user to confirm (the away goal shows the cited goal's); the
+      mark answered there and confirmed by the user on 4 December 2026 (the away goal shows the cited goal's); the
       identifiers of MX5 used by the A6 mark and an ACP's label too; and an
       away goal as context not reported as AF-GSN-005 (§1:4.3.8).
 - [ ] **M2.** A new module (MX15 a): add, rename and remove an empty
@@ -326,12 +326,12 @@ As decided:
   relationships real files have between packages. A repair could offer to
   replace one with an away goal in the target's module citing the source,
   but which module the away goal belongs in is the author's choice.
-- **The undeveloped mark of a cited goal.** Chosen with M1's drawings (4
-  December 2026), for the user to confirm: the away goal shows it, as it shows the cited goal's
+- **The undeveloped mark of a cited goal.** Chosen with M1's drawings and confirmed by
+  the user on 4 December 2026 ("Yes and yes"): the away goal shows it, as it shows the cited goal's
   identifier and text. With `asCited` its state is the cited goal's,
   `needsSupport` included, and without the mark the citing module would show
   a supported claim that is not. Recorded in the mapping record's "Away
-  elements"; the user may still choose the other way.
+  elements".
 - **`asCited` and libSACM.** SACM-CITE-002 warns on an `asCited` Assertion
   that is not a citation of an Assertion. An away solution or context is an
   `ArtifactReference`, which has no declaration, so the warning does not
