@@ -12,7 +12,7 @@ import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** The name the glossary shown gives a term or category, or null. */
+/** The name the glossary shown gives a term or category, or the Case Explorer a module; or null. */
 export type TermName = (id: string) => string | null;
 
 /** What a `setText` sets, in words. */
@@ -115,6 +115,13 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return named('proposalChangeRenameCategory', 'proposalChangeCategoryGeneric', a);
     case 'removeCategory':
       return named('proposalChangeRemoveCategory', 'proposalChangeCategoryGeneric', a);
+    case 'addModule':
+      return t('proposalChangeAddModule');
+    case 'renameModule':
+      // A module the case does not have (yet) is named by its id.
+      return t('proposalChangeRenameModule', { module: term(a) ?? a?.id ?? '' });
+    case 'removeModule':
+      return t('proposalChangeRemoveModule', { module: term(a) ?? a?.id ?? '' });
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
     case 'setEvidenceArtifact':

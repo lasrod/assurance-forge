@@ -294,6 +294,18 @@ export interface Core {
   setCategoryName(id: string, name: string): Promise<EditResult>;
   /** Removes a category: refused (AF-TERM-009) while anything refers to it. */
   removeCategory(id: string): Promise<EditResult>;
+  /**
+   * Adds an empty argument package named `name` beside the argument package
+   * `beside`, or where W57 puts one for null; `element` is the package.
+   */
+  addModule(beside: string | null, name: string): Promise<EditResult>;
+  /** Renames the argument package `id` (W58). */
+  renameModule(id: string, name: string): Promise<EditResult>;
+  /**
+   * Removes the argument package `id`, which holds nothing and which nothing
+   * refers to or into (W59), as the Case Explorer of `revision` offered it.
+   */
+  removeModule(id: string, revision: number): Promise<EditResult>;
   /** The problem list at the revision: errors, then warnings, then information; null when nothing is open. */
   problems(): Promise<Problems | null>;
   /**

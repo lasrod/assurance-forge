@@ -14,6 +14,7 @@ import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
+import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
 import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
@@ -45,6 +46,7 @@ import {
   Submenu,
   Tree,
   Workspace,
+  useContextMenu,
   type ContextMenuSource,
   type WorkspaceCopy,
   type TableSort,
@@ -102,6 +104,10 @@ const MOVE_CANCEL = 'moveCancel';
 const CONNECT = 'connect';
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
 const UNDEVELOPED = 'undeveloped';
+/** The Case Explorer's menu items (W57 to W59). */
+const NEW_MODULE = 'new-module';
+const RENAME_MODULE = 'rename-module';
+const REMOVE_MODULE = 'remove-module';
 /** The menu item that marks a node uninstantiated, or clears the mark (W54). */
 const UNINSTANTIATED = 'uninstantiated';
 /** A line's ball (W55): the submenu, and its choices by this prefix and `none`, `many` or `optional`. */
@@ -306,6 +312,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
     case 'resourceRemoved':
       return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
+    case 'moduleAdded':
+      return { text: t('moduleAdded', { name: state.name }) };
+    case 'moduleRenamed':
+      return { text: t('moduleRenamed', { name: state.name }) };
+    case 'moduleRemoved':
+      return { text: t('moduleRemoved', { name: state.name }) };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired':
@@ -880,7 +892,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     return finding && finding.status.status === 'open' ? finding.id : null;
   };
   reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
-  // A term or category named in a change, from the glossary shown (PP10).
+  // A term or category named in a change, from the glossary shown (PP10);
+  // a module, from the Case Explorer (W57 to W59).
   const termName: TermName = (id) => {
     for (const held of glossary?.packages ?? []) {
       const term = held.terms.find((each) => each.id === id);
@@ -888,6 +901,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const category = held.categories.find((each) => each.id === id);
       if (category) return category.name;
     }
+    const module = packages.find((each) => each.id === id && each.kind === 'ArgumentPackage');
+    if (module) return module.name?.trim() || module.id;
     return null;
   };
   // What the Review tab asks to show (RT9): the proposal chosen, the one
@@ -1083,6 +1098,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
+  const { addModule: addModuleWith, renameModule: renameModuleWith, removeModule: removeModuleWith } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
@@ -1769,6 +1785,35 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (row === FILE_ROW) void showPackage(null);
     else if (row && packages.some((item) => item.id === row && item.kind === 'ArgumentPackage')) void showPackage(row);
   };
+  // The Case Explorer's menu (W57 to W59): a new module beside the row's
+  // argument package, or the one shown; an argument package's row renamed
+  // or removed. The row it opened on is not chosen: the diagram stays.
+  const [explorerMenuRow, setExplorerMenuRow] = useState<string>(FILE_ROW);
+  const explorerMenu = useContextMenu({
+    onOpen: (request) => {
+      const row = request.target.closest('[role="treeitem"]')?.getAttribute('data-value');
+      setExplorerMenuRow(row ?? FILE_ROW);
+      return true;
+    },
+  });
+  const menuModule = packages.find((item) => item.id === explorerMenuRow && item.kind === 'ArgumentPackage') ?? null;
+  const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
+  const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
+  const chooseExplorerMenu = (id: string) => {
+    if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: menuModule?.id ?? shownPackage, name: freshModuleName(t('newModuleName'), packages) });
+    else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '' });
+    else if (id === REMOVE_MODULE && menuModule && diagram && menuModule.removalRefusal === null)
+      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, diagram.revision, (before, next) => followEdit(before, next, null, null));
+  };
+  /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
+  const moduleDone = async (ask: ModuleAsk, name: string): Promise<string | null> => {
+    const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
+    const answer = ask.mode === 'add' ? await addModuleWith(ask.beside, name, shownAfter) : await renameModuleWith(ask.id, name, shownAfter);
+    if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
+    setModuleAsk(null);
+    if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
+    return null;
+  };
   // An element asked for in another diagram than the one shown: that
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
@@ -2365,14 +2410,38 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     packages.length === 0 && fileName === null ? (
                       empty('caseExplorerEmpty')
                     ) : (
-                      <Tree
-                        label={t('caseExplorer')}
-                        nodes={explorer}
-                        selected={explorerSelected}
-                        onSelect={chooseExplorerRow}
-                        expanded={explorerExpanded}
-                        onExpandedChange={setExplorerExpanded}
-                      />
+                      <>
+                        <div className="af-explorer" {...explorerMenu.triggerProps}>
+                          <Tree
+                            label={t('caseExplorer')}
+                            nodes={explorer}
+                            selected={explorerSelected}
+                            onSelect={chooseExplorerRow}
+                            expanded={explorerExpanded}
+                            onExpandedChange={setExplorerExpanded}
+                          />
+                        </div>
+                        {/* Beside the tree, not in it: the menu's keys must not reach the tree. */}
+                        <ContextMenu
+                          label={t('explorerMenu', { name: menuRow ? menuRow.name?.trim() || menuRow.id : (fileName ?? '') })}
+                          {...explorerMenu.menuProps}
+                          onAction={(id) => chooseExplorerMenu(String(id))}
+                        >
+                          <MenuItem id={NEW_MODULE}>{t('newModule')}</MenuItem>
+                          {menuModule && <MenuItem id={RENAME_MODULE}>{t('renameModule')}</MenuItem>}
+                          {menuModule && <MenuSeparator />}
+                          {menuModule && (
+                            <MenuItem
+                              id={REMOVE_MODULE}
+                              danger
+                              unavailable={menuModule.removalRefusal !== null}
+                              note={menuModule.removalRefusal ? refusalText(menuModule.removalRefusal, null, t) : undefined}
+                            >
+                              {t('removeModule')}
+                            </MenuItem>
+                          )}
+                        </ContextMenu>
+                      </>
                     ),
                 },
                 {
@@ -2895,6 +2964,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onDiscard={doc.discardRecovery}
           />
         )}
+        {hasFile && <ModuleDialog ask={moduleAsk} t={t} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
         {hasFile && (
           <AcpRemoveDialog
             removal={confirmAcp?.removal ?? null}

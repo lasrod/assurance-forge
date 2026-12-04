@@ -237,3 +237,15 @@ describe('why a proposal is stale, and its ids now (AU2, AU3)', () => {
     expect(proposalRenamedWords(renamed, en)).toEqual(['Made again on the case as it is: G6 is now G7.']);
   });
 });
+
+describe('a module added, renamed or removed in words (W57 to W59)', () => {
+  const modules = (id: string) => (id === 'pkg_b' ? 'Braking' : null);
+  const pkg = (id: string): ProblemElement => ({ id, identifier: null, kind: null });
+  it('names the module from the Case Explorer, or by its id', () => {
+    expect(changeWords(change('addModule', [pkg('pkg_a')], { texts: ['Steering'] }), en, modules)).toBe('Adds a module');
+    expect(changeWords(change('addModule', [], { texts: ['Steering'] }), ja, modules)).toBe('モジュールを追加');
+    expect(changeWords(change('renameModule', [pkg('pkg_b')], { texts: ['Brakes'] }), en, modules)).toBe('Renames the module Braking');
+    expect(changeWords(change('removeModule', [pkg('pkg_b')]), ja, modules)).toBe('モジュール Braking を削除');
+    expect(changeWords(change('removeModule', [pkg('new3')]), en, modules)).toBe('Removes the module new3');
+  });
+});

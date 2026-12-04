@@ -1,0 +1,106 @@
+// The name of a module (W57, W58): asked for when one is added from the Case
+// Explorer, and when one is renamed. A refusal is shown on the field and the
+// dialog stays.
+
+import { useEffect, useState } from 'react';
+import type { Package } from './core/Core';
+import { Button, Dialog, Field } from './design';
+import type { MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What the dialog asks for: a new module's name, or another for the module `id`. */
+export type ModuleAsk = { mode: 'add'; beside: string | null; name: string } | { mode: 'rename'; id: string; name: string };
+
+/** The packages MX5 counts as modules: argument packages and their interfaces. */
+export function isModule(item: Package): boolean {
+  return item.kind === 'ArgumentPackage' || item.kind === 'ArgumentPackageInterface';
+}
+
+/**
+ * A new module's name: `base`, or `base 2`, `base 3`… when a module has it
+ * as its name or its id (W57 refuses one alike, AF-EDIT-059).
+ */
+export function freshModuleName(base: string, packages: readonly Package[]): string {
+  const taken = new Set(packages.filter(isModule).flatMap((item) => [item.id, item.name?.trim() ?? '']));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) n += 1;
+  return `${base} ${n}`;
+}
+
+export function ModuleDialog({
+  ask,
+  t,
+  onCancel,
+  onDone,
+}: {
+  ask: ModuleAsk | null;
+  t: T;
+  onCancel: () => void;
+  /** Adds or renames it; answers why it was not, in words, or null. */
+  onDone: (ask: ModuleAsk, name: string) => Promise<string | null>;
+}) {
+  const [name, setName] = useState('');
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!ask) return;
+    setName(ask.name);
+    setRefusal(null);
+    setBusy(false);
+  }, [ask]);
+  const ready = name.trim() !== '' && !busy;
+  const done = () => {
+    if (!ask || !ready) return;
+    setBusy(true);
+    void onDone(ask, name).then((why) => {
+      setBusy(false);
+      setRefusal(why);
+    });
+  };
+  const adding = ask?.mode !== 'rename';
+  return (
+    <Dialog
+      title={t(adding ? 'moduleAddTitle' : 'moduleRenameTitle')}
+      open={ask !== null}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!ready} onClick={done} data-testid="module-confirm">
+            {t(adding ? 'moduleAdd' : 'moduleRename')}
+          </Button>
+        </>
+      )}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          done();
+        }}
+      >
+        <Field
+          label={t('moduleName')}
+          hint={t('moduleNameHint')}
+          error={refusal ?? undefined}
+          errorLabel={t('severityError')}
+          value={name}
+          required
+          autoFocus
+          autoComplete="off"
+          onChange={(event) => {
+            setName(event.target.value);
+            setRefusal(null);
+          }}
+          onFocus={(event) => event.target.select()}
+          data-testid="module-name"
+        />
+        {/* Enter in the field confirms. */}
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  );
+}
