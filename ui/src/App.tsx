@@ -204,6 +204,8 @@ function recoveryReason(code: string, t: T): string {
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
 function ballGone(ball: BallGone, identifier: string, t: T): string[] {
   const said = [t(ball.kind === 'many' ? 'ballWentMany' : 'ballWentOptional', { identifier })];
+  // The mark is not the ball's (W54): said only where there is one.
+  if (ball.marked) said.push(t('ballWentMarked', { identifier }));
   if (ball.labelled) said.push(t('multiplicityLabelRemoved'));
   return said;
 }

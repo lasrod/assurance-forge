@@ -114,7 +114,7 @@ test('a line removed takes its ball, and the status says so; undo puts it back',
   await page.getByRole('menu').first().getByRole('menuitem', { name: 'Remove Line' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText(
-    'Line from G2 to G4 removed. The hollow ball (optional) on the line to G4 went with it; G4 keeps its uninstantiated mark.',
+    'Line from G2 to G4 removed. The hollow ball (optional) on the line to G4 went with it. G4 keeps its uninstantiated mark.',
   );
   expect(await marked(page, 'G4')).toBe(true);
   // No tag is left behind that the view cannot draw (AF-VIEW-016).
@@ -125,6 +125,15 @@ test('a line removed takes its ball, and the status says so; undo puts it back',
   await expect.poll(() => ball(page, 'G4')).toEqual({ kind: 'optional', label: null });
 });
 
+test('a ball on a node with no mark goes with its line, and the status claims no mark', async ({ page }) => {
+  await opened(page, OTHER_TOOL);
+  const at = await onLine(page, 'I1', 'Concrete');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu').first().getByRole('menuitem', { name: 'Remove Line' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Line from G1 to Concrete removed. The solid ball (many) on the line to Concrete went with it.');
+});
+
 test('a node moved to the top level leaves its ball and label, and the status says so', async ({ page }) => {
   await opened(page, PATTERN);
   const point = await nodeCentre(page, 'G2');
@@ -133,7 +142,7 @@ test('a node moved to the top level leaves its ball and label, and the status sa
   await page.locator('.af-move-banner').getByRole('button', { name: 'Move G2 to the top level' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText(
-    'Goal G2 moved to the top level. The solid ball (many) on the line to G2 went with it; G2 keeps its uninstantiated mark. Its label is removed.',
+    'Goal G2 moved to the top level. The solid ball (many) on the line to G2 went with it. G2 keeps its uninstantiated mark. Its label is removed.',
   );
   expect(await marked(page, 'G2')).toBe(true);
 });

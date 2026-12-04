@@ -148,6 +148,10 @@ pub struct BallGone {
     /// A label goes with it: a constraint of the element its label tag
     /// names, as [`Balls::labelled`] says.
     pub labelled: bool,
+    /// The element is uninstantiated, and stays so: the mark is not the
+    /// ball's (W54). Another tool's ball may be on an element it did not
+    /// mark (AF-GSN-012).
+    pub marked: bool,
 }
 
 /// The ball that goes with the line into the node `id` when that line goes
@@ -163,6 +167,7 @@ pub fn ball_going(document: &Document, view: &View, id: &str) -> Option<BallGone
     Some(BallGone {
         kind,
         labelled: !label_parts(element).1.is_empty(),
+        marked: element.is_abstract(),
     })
 }
 

@@ -452,7 +452,11 @@ export type BallGone = { kind: MultiplicityKind,
 /**
  * Its label goes too.
  */
-labelled: boolean, };
+labelled: boolean, 
+/**
+ * The element is uninstantiated, and keeps its mark.
+ */
+marked: boolean, };
 
 export type TextLine = { text: string, role: TextRole, x: number, baseline: number, 
 /**

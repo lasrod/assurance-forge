@@ -98,6 +98,7 @@ fn a_line_removed_takes_its_hollow_ball() {
         Some(BallGone {
             kind: MultiplicityKind::Optional,
             labelled: false,
+            marked: true,
         })
     );
     remove_line(&mut document, &shown, line).unwrap_or_else(|error| panic!("{error}"));
@@ -129,6 +130,7 @@ fn a_line_removed_takes_its_solid_ball_and_label_but_not_another_constraint() {
         Some(BallGone {
             kind: MultiplicityKind::Many,
             labelled: true,
+            marked: true,
         })
     );
     remove_line(&mut document, &shown, line).unwrap_or_else(|error| panic!("{error}"));
@@ -220,10 +222,44 @@ fn a_label_tag_naming_nothing_stays_with_the_file() {
         Ok(Some(BallGone {
             kind: MultiplicityKind::Many,
             labelled: false,
+            marked: true,
         }))
     );
     remove_line(&mut document, &shown, line).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(parts(&document, "each"), ["tv_label"]);
+}
+
+#[test]
+fn a_ball_on_a_node_another_tool_did_not_mark_goes_and_says_no_mark() {
+    // `multiplicity.sacm.xmi`: Concrete has a solid ball and no mark
+    // (AF-GSN-012). The ball goes with its line; nothing says a mark stays.
+    let path = format!(
+        "{}/../../testdata/sacm/multiplicity.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut document =
+        read(&std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}")));
+    let shown = view(&document, "en");
+    let line = Line {
+        relationship: "I1",
+        from: "G1",
+        to: "Concrete",
+    };
+    assert_eq!(
+        line_removal(&document, &shown, line).map(|removal| removal.ball),
+        Ok(Some(BallGone {
+            kind: MultiplicityKind::Many,
+            labelled: false,
+            marked: false,
+        }))
+    );
+    remove_line(&mut document, &shown, line).unwrap_or_else(|error| panic!("{error}"));
+    assert!(parts(&document, "Concrete").is_empty());
+    assert!(
+        document
+            .get("Concrete")
+            .is_some_and(|element| !element.is_abstract())
+    );
 }
 
 #[test]
@@ -238,6 +274,7 @@ fn a_node_moved_to_the_top_level_leaves_its_ball() {
         Some(BallGone {
             kind: MultiplicityKind::Many,
             labelled: true,
+            marked: true,
         })
     );
     move_node(&mut document, &shown, "G2", Target::Canvas)

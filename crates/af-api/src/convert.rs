@@ -178,6 +178,7 @@ pub(crate) fn ball_gone(ball: af_gsn::commands::BallGone) -> crate::contract::Ba
     crate::contract::BallGone {
         kind: multiplicity_kind(ball.kind),
         labelled: ball.labelled,
+        marked: ball.marked,
     }
 }
 

@@ -666,6 +666,8 @@ pub struct BallGone {
     pub kind: MultiplicityKind,
     /// Its label goes too.
     pub labelled: bool,
+    /// The element is uninstantiated, and keeps its mark.
+    pub marked: bool,
 }
 
 /// A confidence argument in an argument package of its own, as the removal
