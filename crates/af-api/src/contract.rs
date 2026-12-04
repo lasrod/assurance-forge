@@ -133,6 +133,12 @@ pub struct ElementDetails {
     /// `AF-EDIT-052`: the element is an instance of a pattern element), or
     /// null when it can (W54).
     pub uninstantiated_refusal: Option<String>,
+    /// The ball on the line into it (R18), or null: what its line's menu
+    /// sets (W55).
+    pub multiplicity: Option<MultiplicityKind>,
+    /// A solid ball's label as drawn, in the interface language, or null:
+    /// what `MultiplicityLabel` sets (W56).
+    pub multiplicity_label: Option<String>,
     /// A `SupportedBy` line leaves the node: with `undeveloped`, the mark
     /// is out of date.
     pub supported: bool,
@@ -548,6 +554,9 @@ pub enum TextField {
     Name,
     /// The statement: SACM's description.
     Statement,
+    /// The label of the solid ball on the line into the node (W56): an
+    /// implementation constraint of its element.
+    MultiplicityLabel,
 }
 
 /// One kind the add menu lists, and whether it can be chosen.
@@ -783,7 +792,7 @@ pub struct AcpMark {
 }
 
 /// Which ball (GSN v3 Table 1:3-1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum MultiplicityKind {
@@ -806,6 +815,38 @@ pub struct MultiplicityMark {
     pub radius: f32,
     /// Beside a solid ball, when it has one; null on a hollow ball.
     pub label: Option<TextLine>,
+}
+
+/// One ball a line's menu offers (W55): `kind` null for none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MultiplicityChoice {
+    pub kind: Option<MultiplicityKind>,
+    /// Why it cannot be chosen (`AF-EDIT-053`: no ball on such a line;
+    /// `AF-EDIT-054`: the node is under several; `AF-EDIT-052`: an instance
+    /// of a pattern element), or null when it can.
+    pub refusal: Option<String>,
+}
+
+/// The balls a line's menu offers, at `revision` (W55).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MultiplicityChoices {
+    pub revision: u32,
+    /// The SACM id of the node at the line's lower end, which holds the
+    /// ball, and its GSN identifier.
+    pub element: String,
+    pub identifier: String,
+    /// The ball the line carries, or null.
+    pub current: Option<MultiplicityKind>,
+    /// None, many and optional, in that order.
+    pub choices: Vec<MultiplicityChoice>,
+    /// A ball set marks the node uninstantiated too: it is not yet.
+    pub marks: bool,
+    /// The node has a label, which a hollow ball or none removes.
+    pub labelled: bool,
 }
 
 /// Where the node `id` may be moved, at `revision`.
@@ -1979,6 +2020,8 @@ pub struct ProposalChange {
     pub field: Option<TextField>,
     /// What a `setEvidenceArtifact` sets: the version or the date (W53).
     pub artifact_field: Option<ArtifactField>,
+    /// The ball a `setMultiplicity` sets; null for one it removes (W55).
+    pub multiplicity: Option<MultiplicityKind>,
     /// The words it writes, for the change in words to quote, in the order
     /// of the command's fields: a node's or a term's text set, a term's name
     /// and text, a category's name, a location of evidence, the name of the
@@ -2399,6 +2442,8 @@ pub fn typescript() -> String {
         AcpChoice::decl(&cfg),
         AcpGoal::decl(&cfg),
         AcpChoices::decl(&cfg),
+        MultiplicityChoice::decl(&cfg),
+        MultiplicityChoices::decl(&cfg),
         TextLine::decl(&cfg),
         TermMark::decl(&cfg),
         Decorator::decl(&cfg),

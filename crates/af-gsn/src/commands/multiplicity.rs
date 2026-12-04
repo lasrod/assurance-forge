@@ -1,0 +1,408 @@
+//! Setting a ball of multiplicity or optionality on a line, and a solid
+//! ball's label (W55 and W56 in `docs/standards/sacm-gsn-mapping.md`): the
+//! inverse of R18.
+//!
+//! The ball is stored on the element at the line's lower end (pattern plan
+//! PT2): a `TaggedValue` `assuranceForge.gsn.multiplicity` = `many` or
+//! `optional`. The element is abstract, as GSN's uninstantiated mark says a
+//! class of instances is (PT6). A solid ball's label is an
+//! `ImplementationConstraint` of the element (SACM 2.3 §8.8: what its
+//! instances must satisfy), which a second tag on the element,
+//! `assuranceForge.gsn.multiplicity.label`, names by its id (PT5, R18). Each
+//! change is one `sacm::edit::batch`, applied all or not at all.
+
+use sacm::edit::{
+    self, BatchError, CreateImplementationConstraint, CreateTaggedValue, DeleteElement, SetContent,
+    SetFlag,
+};
+use sacm::model::{Document, ElementId, Flag, LangString, MultiLangString, SacmElement};
+
+use super::{AddError, DEFAULT_LANGUAGE, Line, Refusal, TextSet};
+use crate::view::{
+    EdgeKind, MULTIPLICITY_KEY, MULTIPLICITY_LABEL_KEY, MULTIPLICITY_MANY, MULTIPLICITY_OPTIONAL,
+    MultiplicityKind, NodeKind, View,
+};
+
+/// The three a line's menu offers, in its order: none, a solid ball, a
+/// hollow ball (pattern plan PT9).
+pub const BALLS: [Option<MultiplicityKind>; 3] = [
+    None,
+    Some(MultiplicityKind::Many),
+    Some(MultiplicityKind::Optional),
+];
+
+/// What a line's menu says of its ball (W55).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Balls {
+    /// The SACM id of the element at the line's lower end, which holds the
+    /// ball.
+    pub element: String,
+    /// The ball the line carries as drawn, or `None`.
+    pub current: Option<MultiplicityKind>,
+    /// Each of [`BALLS`], with why it cannot be chosen, or `None` when it
+    /// can.
+    pub choices: Vec<(Option<MultiplicityKind>, Option<Refusal>)>,
+    /// A ball set marks the element uninstantiated too (PT6): it is not yet.
+    pub marks: bool,
+    /// The element has a label, which a hollow ball or none removes: a
+    /// hollow ball takes no label (GSN v3 Table 1:3-1).
+    pub labelled: bool,
+}
+
+/// The tag's value for a ball.
+fn value(kind: MultiplicityKind) -> &'static str {
+    match kind {
+        MultiplicityKind::Many => MULTIPLICITY_MANY,
+        MultiplicityKind::Optional => MULTIPLICITY_OPTIONAL,
+    }
+}
+
+fn first_content(text: Option<&MultiLangString>) -> Option<&str> {
+    text?.values().first()?.content()
+}
+
+/// The element's tagged values with `key`, as R18 reads the key: its first
+/// value's content. Each with its id and its content's first value.
+fn tags<'a>(element: SacmElement<'a>, key: &str) -> Vec<(ElementId, Option<&'a str>)> {
+    element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(key))
+        .map(|tag| (tag.id().clone(), first_content(tag.content())))
+        .collect()
+}
+
+/// W54: whether the element records a ball R18 can draw, `many` or
+/// `optional`, which needs it abstract.
+pub(super) fn has_ball(element: SacmElement<'_>) -> bool {
+    tags(element, MULTIPLICITY_KEY)
+        .iter()
+        .any(|(_, value)| matches!(*value, Some(MULTIPLICITY_MANY | MULTIPLICITY_OPTIONAL)))
+}
+
+/// What the element's label is made of: its label tags, and the
+/// implementation constraints of its own that they name, each once.
+fn label_parts(element: SacmElement<'_>) -> (Vec<ElementId>, Vec<ElementId>) {
+    let labels = tags(element, MULTIPLICITY_LABEL_KEY);
+    let mut constraints: Vec<ElementId> = Vec::new();
+    for (_, named) in &labels {
+        let Some(named) = named else { continue };
+        if let Some(constraint) = element
+            .implementation_constraints()
+            .find(|constraint| constraint.id().as_str() == *named)
+        {
+            if !constraints.contains(constraint.id()) {
+                constraints.push(constraint.id().clone());
+            }
+        }
+    }
+    (labels.into_iter().map(|(id, _)| id).collect(), constraints)
+}
+
+/// The tag `tag` of `element` set to `value`, or, with none, a tag `key` =
+/// `value` made on `element`.
+fn tagged(element: &ElementId, tag: Option<&ElementId>, key: &str, value: &str) -> edit::Operation {
+    match tag {
+        Some(tag) => SetContent::new(tag.clone(), MultiLangString::from(value)).into(),
+        None => CreateTaggedValue::new(
+            element.clone(),
+            LangString::new(key),
+            LangString::new(value),
+        )
+        .into(),
+    }
+}
+
+/// W55: the element at the lower end of `line`, which may take a ball.
+fn lower<'d>(
+    document: &'d Document,
+    view: &View,
+    line: Line<'_>,
+) -> Result<SacmElement<'d>, Refusal> {
+    let edge = view
+        .edges
+        .iter()
+        .find(|edge| {
+            edge.relationship == line.relationship && edge.from == line.from && edge.to == line.to
+        })
+        .ok_or(Refusal::NotANode)?;
+    // GSN v3 §1:3.2.2: "decorators on all existing GSN relation types". A
+    // challenge is no such relation, and a line drawn neutral is none GSN
+    // names (a cited or defeated relationship, E5a, E9).
+    if edge.to_relationship || !matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf) {
+        return Err(Refusal::NotABallPlace);
+    }
+    let node = view
+        .nodes
+        .iter()
+        .find(|node| node.id == edge.to)
+        .ok_or(Refusal::NotANode)?;
+    if node.kind == NodeKind::Neutral {
+        return Err(Refusal::KindUnknown);
+    }
+    // PT7: the ball is the element's, and GSN means it on one line. R18
+    // draws none on an element several lines reach (AF-VIEW-017).
+    let lines = view
+        .edges
+        .iter()
+        .filter(|other| {
+            other.to == edge.to
+                && !other.to_relationship
+                && matches!(other.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+        })
+        .count();
+    if lines > 1 {
+        return Err(Refusal::BallOnSeveralParents);
+    }
+    document.get(&edge.to).ok_or(Refusal::NotANode)
+}
+
+/// W55 and PT6: a ball set on an element that is not abstract marks it, so
+/// an element that names an `abstractForm`, an instance, takes none (§8.2,
+/// SACM-ABS-001).
+fn markable(element: SacmElement<'_>) -> Result<(), Refusal> {
+    if !element.is_abstract() && element.abstract_form().is_some() {
+        return Err(Refusal::InstanceOfPattern);
+    }
+    Ok(())
+}
+
+/// W55: what the line's menu offers for `line`.
+///
+/// # Errors
+///
+/// Why no ball can be set on the line at all: [`Refusal::NotANode`] for a
+/// line the view does not draw, [`Refusal::NotABallPlace`],
+/// [`Refusal::KindUnknown`] or [`Refusal::BallOnSeveralParents`].
+pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, Refusal> {
+    let element = lower(document, view, line)?;
+    let current = view
+        .edges
+        .iter()
+        .find(|edge| {
+            edge.relationship == line.relationship && edge.from == line.from && edge.to == line.to
+        })
+        .and_then(|edge| edge.multiplicity.as_ref())
+        .map(|ball| ball.kind);
+    let instance = markable(element).err();
+    let choices = BALLS
+        .iter()
+        .map(|kind| (*kind, kind.and(instance)))
+        .collect();
+    Ok(Balls {
+        element: element.id().as_str().to_owned(),
+        current,
+        choices,
+        marks: !element.is_abstract(),
+        labelled: !label_parts(element).0.is_empty(),
+    })
+}
+
+/// W55: sets the ball of `line` to `kind`, or removes it for `None`.
+///
+/// A ball set writes the tag on the element at the line's lower end (one,
+/// any others with the key removed) and marks the element uninstantiated if
+/// it is not (PT6). A hollow ball takes no label: the element's label tags
+/// and the constraints they name are removed with a solid ball changed to
+/// it. `None` removes the tag, and the label with it; the uninstantiated
+/// mark stays, the user's to clear (PT6). The element's other constraints
+/// are its own rules and are never changed (PT5).
+///
+/// # Errors
+///
+/// What [`balls`] refuses, and [`Refusal::InstanceOfPattern`] for a ball
+/// set on an instance, as [`AddError::Refused`]; [`AddError::Edit`] when
+/// libSACM refused an operation, which is a fault in these rules. The
+/// document is then unchanged.
+pub fn set_ball(
+    document: &mut Document,
+    view: &View,
+    line: Line<'_>,
+    kind: Option<MultiplicityKind>,
+) -> Result<TextSet, AddError> {
+    let element = lower(document, view, line).map_err(AddError::Refused)?;
+    let id = element.id().clone();
+    let balls = tags(element, MULTIPLICITY_KEY);
+    let (labels, constraints) = label_parts(element);
+    let mut steps: Vec<edit::Operation> = Vec::new();
+    let unlabel = |steps: &mut Vec<edit::Operation>| {
+        for tag in &labels {
+            steps.push(DeleteElement::new(tag.clone()).into());
+        }
+        for constraint in &constraints {
+            steps.push(DeleteElement::new(constraint.clone()).into());
+        }
+    };
+    match kind {
+        Some(kind) => {
+            markable(element).map_err(AddError::Refused)?;
+            let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));
+            let label_kept = kind == MultiplicityKind::Many || labels.is_empty();
+            if held && label_kept && element.is_abstract() {
+                return Ok(TextSet::Unchanged);
+            }
+            // The first tag R18 reads is set, or one is made; any other goes.
+            steps.push(tagged(
+                &id,
+                balls.first().map(|(tag, _)| tag),
+                MULTIPLICITY_KEY,
+                value(kind),
+            ));
+            for (tag, _) in balls.iter().skip(1) {
+                steps.push(DeleteElement::new(tag.clone()).into());
+            }
+            if kind == MultiplicityKind::Optional {
+                unlabel(&mut steps);
+            }
+            if !element.is_abstract() {
+                steps.push(SetFlag::new(id.clone(), Flag::IsAbstract, true).into());
+            }
+        }
+        None => {
+            // No ball recorded: a label tag where none is (AF-VIEW-018) is
+            // not what the menu shows, and is left as the file has it.
+            if balls.is_empty() {
+                return Ok(TextSet::Unchanged);
+            }
+            for (tag, _) in &balls {
+                steps.push(DeleteElement::new(tag.clone()).into());
+            }
+            unlabel(&mut steps);
+        }
+    }
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        for step in steps {
+            tx.apply(step)?;
+        }
+        Ok(())
+    })
+    .map_err(AddError::Edit)?;
+    Ok(TextSet::Changed(mutation))
+}
+
+/// W56: sets the label of the solid ball on the line into the node `id` to
+/// `text`, without the space around it, in `language` as a statement is
+/// written (W17). An empty text removes the label: its tag and the
+/// constraint it names.
+///
+/// The label is the constraint the element's label tag names, when that is
+/// one of its own: its value read in `language` (T3) is replaced, the others
+/// kept. With none, a constraint is made, tagged `en` as a first text is
+/// (W17), and the tag set to name it; a label tag naming no constraint of
+/// the element is pointed at the new one, and any other label tag removed.
+/// An element that is not abstract is marked, as a ball set marks it (PT6).
+///
+/// # Errors
+///
+/// [`Refusal::NotANode`]; [`Refusal::NoSolidBall`] when the line into the
+/// node draws no solid ball; [`Refusal::InstanceOfPattern`] for an element
+/// it would mark that names an `abstractForm`; [`Refusal::TextIsExpression`]
+/// for a value that is a terminology expression's.
+pub(super) fn set_label(
+    document: &mut Document,
+    view: &View,
+    id: &str,
+    text: &str,
+    language: &str,
+) -> Result<TextSet, AddError> {
+    let refused = AddError::Refused;
+    if !view.nodes.iter().any(|node| node.id == id) {
+        return Err(refused(Refusal::NotANode));
+    }
+    // A solid ball as drawn (R18): one line, a known value.
+    let solid = view.edges.iter().any(|edge| {
+        edge.to == id
+            && edge
+                .multiplicity
+                .as_ref()
+                .is_some_and(|ball| ball.kind == MultiplicityKind::Many)
+    });
+    if !solid {
+        return Err(refused(Refusal::NoSolidBall));
+    }
+    let element = document.get(id).ok_or(refused(Refusal::NotANode))?;
+    let element_id = element.id().clone();
+    let text = text.trim();
+    let labels = tags(element, MULTIPLICITY_LABEL_KEY);
+    let (label_tags, constraints) = label_parts(element);
+    let mut steps: Vec<edit::Operation> = Vec::new();
+    let mut made: Option<CreateImplementationConstraint> = None;
+    if text.is_empty() {
+        if label_tags.is_empty() {
+            return Ok(TextSet::Unchanged);
+        }
+        for tag in &label_tags {
+            steps.push(DeleteElement::new(tag.clone()).into());
+        }
+        for constraint in &constraints {
+            steps.push(DeleteElement::new(constraint.clone()).into());
+        }
+    } else {
+        markable(element).map_err(refused)?;
+        // The label as R18 draws it: every tag names the same constraint, one
+        // of the element's own.
+        let agreed = labels
+            .first()
+            .and_then(|(_, named)| *named)
+            .filter(|named| labels.iter().all(|(_, other)| *other == Some(*named)));
+        let current = agreed.and_then(|named| {
+            element
+                .implementation_constraints()
+                .find(|constraint| constraint.id().as_str() == named)
+        });
+        match current {
+            Some(constraint) => {
+                let values = constraint
+                    .content()
+                    .map(|content| content.values().to_vec())
+                    .unwrap_or_default();
+                match af_terms::text::written(document, &values, text, language) {
+                    af_terms::text::Written::Values(values) => steps.push(
+                        SetContent::new(
+                            constraint.id().clone(),
+                            values.into_iter().collect::<MultiLangString>(),
+                        )
+                        .into(),
+                    ),
+                    af_terms::text::Written::Unchanged => {}
+                    af_terms::text::Written::Expression => {
+                        return Err(refused(Refusal::TextIsExpression));
+                    }
+                }
+            }
+            None => {
+                made = Some(CreateImplementationConstraint::new(
+                    element_id.clone(),
+                    LangString::new(text).with_lang(DEFAULT_LANGUAGE),
+                ));
+                for (tag, _) in labels.iter().skip(1) {
+                    steps.push(DeleteElement::new(tag.clone()).into());
+                }
+            }
+        }
+        if !element.is_abstract() {
+            steps.push(SetFlag::new(element_id.clone(), Flag::IsAbstract, true).into());
+        }
+        if steps.is_empty() && made.is_none() {
+            return Ok(TextSet::Unchanged);
+        }
+    }
+    let first = labels.first().map(|(tag, _)| tag.clone());
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        if let Some(constraint) = made {
+            let created = tx.apply(constraint)?;
+            let constraint = created.created_ids()[0].as_str().to_owned();
+            tx.apply(tagged(
+                &element_id,
+                first.as_ref(),
+                MULTIPLICITY_LABEL_KEY,
+                &constraint,
+            ))?;
+        }
+        for step in steps {
+            tx.apply(step)?;
+        }
+        Ok(())
+    })
+    .map_err(AddError::Edit)?;
+    Ok(TextSet::Changed(mutation))
+}

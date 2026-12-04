@@ -240,5 +240,15 @@
     ],
     "element": "G2",
     "uninstantiated": true
+  },
+  {
+    "command": "setMultiplicity",
+    "created": [
+      "new27"
+    ],
+    "from": "S1",
+    "multiplicity": "many",
+    "relationship": "AI1",
+    "to": "G2"
   }
 ]

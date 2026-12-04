@@ -6,7 +6,7 @@
 // is not open, or one the case has lost since. A term or category is named
 // from the glossary shown.
 
-import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
+import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { kindName } from './addMenu';
 import type { MessageKey } from './i18n/messages';
 
@@ -14,6 +14,14 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** The name the glossary shown gives a term or category, or null. */
 export type TermName = (id: string) => string | null;
+
+/** What a `setText` sets, in words. */
+const SET_TEXT: Record<TextField, MessageKey> = {
+  identifier: 'proposalChangeSetIdentifier',
+  name: 'proposalChangeSetName',
+  statement: 'proposalChangeSetStatement',
+  multiplicityLabel: 'proposalChangeSetMultiplicityLabel',
+};
 
 /** How a change names a node, in words. */
 type NodeWords = (element: ProblemElement | undefined) => string;
@@ -51,9 +59,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'add':
       return a ? t('proposalChangeAdd', { kind, node: node(a) }) : t('proposalChangeAddTop', { kind });
     case 'setText':
-      return t(change.field === 'identifier' ? 'proposalChangeSetIdentifier' : change.field === 'name' ? 'proposalChangeSetName' : 'proposalChangeSetStatement', {
-        node: node(a),
-      });
+      return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'remove':
       return t('proposalChangeRemove', { node: node(a) });
     case 'move':
@@ -68,6 +74,12 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeUndeveloped', { node: node(a) });
     case 'setUninstantiated':
       return t('proposalChangeUninstantiated', { node: node(a) });
+    case 'setMultiplicity':
+      // The line's relationship, and the nodes it runs from and to (W55).
+      return t(change.multiplicity === 'many' ? 'proposalChangeMultiplicityMany' : change.multiplicity === 'optional' ? 'proposalChangeMultiplicityOptional' : 'proposalChangeMultiplicityNone', {
+        from: node(b),
+        to: node(c),
+      });
     case 'repairJoin':
       return t('proposalChangeRepairJoin', { node: node(a) });
     case 'addTermContext': {

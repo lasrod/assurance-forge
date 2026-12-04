@@ -32,6 +32,7 @@ import type {
   RelationshipDetails,
   ConnectTargets,
   MoveTargets,
+  MultiplicityChoices,
   Removal,
   SaveResult,
   WriteResult,
@@ -148,6 +149,9 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
     challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),
     challenge: async (at, line, kind, revision) => JSON.parse(core.challenge(at, line?.from, line?.to, kind, revision)) as EditResult,
+    multiplicityChoices: async (relationship, line) => parse<MultiplicityChoices>(core.multiplicityChoices(relationship, line.from, line.to)),
+    setMultiplicity: async (relationship, line, kind, revision) =>
+      JSON.parse(core.setMultiplicity(relationship, line.from, line.to, kind ?? undefined, revision)) as EditResult,
     acpChoices: async (relationship, line) => parse<AcpChoices>(core.acpChoices(relationship, line.from, line.to)),
     acpNodeRefusal: async (id) => core.acpNodeRefusal(id) ?? null,
     addAcp: async (relationship, line, kind, packageName, revision) =>

@@ -30,7 +30,7 @@ use af_gsn::commands::{
     self, AcpKind, AddError, Added, Challenged, Connected, Line, Moved, Removed, Repaired, Target,
     TextField, TextSet,
 };
-use af_gsn::view::{self as gsn_view, View};
+use af_gsn::view::{self as gsn_view, MultiplicityKind, View};
 /// The attribute `Command::SetEvidenceArtifact` sets.
 pub use af_registers::edit::ArtifactField;
 use af_registers::edit::{self as registers, LocationError};
@@ -103,6 +103,15 @@ pub enum Command {
     SetUninstantiated {
         element: String,
         uninstantiated: bool,
+    },
+    /// Set the ball of multiplicity (`many`) or optionality (`optional`) on
+    /// the line from `from` to `to` of `relationship`, or remove it when
+    /// `multiplicity` is null (W55). The ball is the element's at `to`.
+    SetMultiplicity {
+        relationship: String,
+        from: String,
+        to: String,
+        multiplicity: Option<MultiplicityKind>,
     },
     /// Join the node `element` by context in place of the support line that
     /// `relationship` draws.
@@ -311,6 +320,12 @@ impl Command {
                 relationship,
                 from,
                 to,
+            }
+            | Command::SetMultiplicity {
+                relationship,
+                from,
+                to,
+                ..
             } => vec![relationship, from, to],
             Command::LinkAcp {
                 relationship,
@@ -561,6 +576,19 @@ impl Session {
                 element,
                 uninstantiated,
             } => gsn(self.set_uninstantiated(&view, element, *uninstantiated))?,
+            Command::SetMultiplicity {
+                relationship,
+                from,
+                to,
+                multiplicity,
+            } => {
+                let line = Line {
+                    relationship,
+                    from,
+                    to,
+                };
+                gsn(self.set_multiplicity(&view, line, *multiplicity))?
+            }
             Command::RepairJoin {
                 element,
                 relationship,
@@ -1120,6 +1148,33 @@ impl Session {
         let command = Command::SetUninstantiated {
             element: element.to_owned(),
             uninstantiated,
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Sets the ball of `line` to `multiplicity`, or removes it for `None`
+    /// (W55). `None` when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_ball`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn set_multiplicity(
+        &mut self,
+        view: &View,
+        line: Line<'_>,
+        multiplicity: Option<MultiplicityKind>,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_ball(&mut self.document, view, line, multiplicity)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetMultiplicity {
+            relationship: line.relationship.to_owned(),
+            from: line.from.to_owned(),
+            to: line.to.to_owned(),
+            multiplicity,
         };
         Ok(Some(self.made(before, command, &mutation)))
     }

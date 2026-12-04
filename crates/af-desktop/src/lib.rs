@@ -1299,6 +1299,32 @@ fn add(
 }
 
 #[tauri::command]
+fn multiplicity_choices(
+    relationship: String,
+    from: String,
+    to: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::MultiplicityChoices>, String> {
+    Ok(lock(&state)?
+        .core
+        .multiplicity_choices(&relationship, &from, &to))
+}
+
+#[tauri::command]
+fn set_multiplicity(
+    relationship: String,
+    from: String,
+    to: String,
+    kind: Option<af_api::contract::MultiplicityKind>,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_multiplicity(&relationship, &from, &to, kind, revision))
+}
+
+#[tauri::command]
 fn acp_choices(
     relationship: String,
     from: String,
@@ -2122,6 +2148,8 @@ pub fn run(args: Args) -> i32 {
             move_to_line,
             show_package,
             acp_choices,
+            multiplicity_choices,
+            set_multiplicity,
             acp_node_refusal,
             add_acp,
             link_acp,

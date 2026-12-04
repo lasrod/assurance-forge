@@ -5,7 +5,7 @@ carries GSN's structural abstraction (multiplicity, optionality and choice)
 in a SACM 2.3 file, what the diagram draws, and what another tool reads.
 Each decision below gives the options, the recommended answer and the
 reasons; the user decided all of them as recommended on 3 December 2026
-("go with the recommendations for the pattern plan"). G1, the uninstantiated mark, and G2, reading and drawing multiplicity and optionality, are built; the rest is not yet. Building G2 found that PT5's label tag cannot be on the constraint itself (below); the user accepted the tag on the element on 4 December 2026 ("accept G2").
+("go with the recommendations for the pattern plan"). G1, the uninstantiated mark, G2, reading and drawing multiplicity and optionality, and G3, setting them, are built; the rest is not yet. Building G2 found that PT5's label tag cannot be on the constraint itself (below); the user accepted the tag on the element on 4 December 2026 ("accept G2").
 The mapping record gets each row with the goal that builds it, and what this
 page decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -281,9 +281,16 @@ As decided:
       `ImplementationConstraint`, a `UtilityElement`, no tagged values
       (§8.6), and libSACM refuses one there in a strict write
       (SACM-XMI-003). For the user to confirm.
-- [ ] **G3.** Setting them from the line's menu and the label in Element
+- [x] **G3.** Setting them from the line's menu and the label in Element
       Properties (PT6, PT7, PT9), one undo step each, browser tests in
-      Chromium, Firefox and WebKit, desktop and web.
+      Chromium, Firefox and WebKit, desktop and web. Built on 4 December
+      2026 as W55 and W56 of the mapping record, with codes AF-EDIT-053 to
+      057. Changing a solid ball to a hollow one, or to none, removes its
+      label in the same step, as the label is the solid ball's (Table
+      1:3-1); the status says so and undo restores it. A label set on an
+      element with a ball and no mark marks it, as a ball set does (PT6).
+      Left for G4: a line removed or a node moved to the top level leaves
+      the tag on an element no line reaches (AF-VIEW-016).
 - [ ] **G4.** The GSN checks (PT12) and what an agent sees (PT14).
 - [ ] **G5.** Choice (PT10), with its own mapping rows.
 - [ ] **G6.** The security case's 99-command argument drawn as a pattern

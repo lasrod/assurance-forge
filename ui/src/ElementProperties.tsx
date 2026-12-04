@@ -656,6 +656,23 @@ function ElementSection({
             data-testid="element-statement"
           />
           {term && <p className="datum-meta af-term-context-hint">{t('termContextHint')}</p>}
+          {/* The ball on the line into it (R18), set from the line's menu
+              (W55); a solid ball's label is typed here (W56). */}
+          {details.multiplicity && (
+            <div className="af-text-property" data-testid="element-multiplicity">
+              <span className="af-text-label">{t('propertyMultiplicity')}</span>
+              <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
+            </div>
+          )}
+          {details.multiplicity === 'many' && (
+            <TextProperty
+              label={t('propertyMultiplicityLabel')}
+              value={details.multiplicityLabel ?? ''}
+              onCommit={set('multiplicityLabel')}
+              hint={t('multiplicityLabelHint')}
+              data-testid="element-multiplicity-label"
+            />
+          )}
           {/* Only a Goal is undeveloped. One that is supported cannot be
               marked, and says why; a mark the file left on one is cleared. */}
           {details.kind === 'goal' && !details.acpDescription && details.undevelopedRefusal !== 'AF-EDIT-021' && (

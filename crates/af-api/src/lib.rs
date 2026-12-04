@@ -387,6 +387,11 @@ impl Core {
         // A node, or a confidence Claim an ACP shows (R17).
         let described = view.descriptions.iter().find(|node| node.id == id);
         let node = view.nodes.iter().find(|node| node.id == id).or(described)?;
+        // The ball on the line into it (R18).
+        let ball = view
+            .edges
+            .iter()
+            .find_map(|edge| edge.multiplicity.as_ref().filter(|_| edge.to == id));
         Some(ElementDetails {
             package: view::argument_package_of(open.session.document(), id),
             acp_description: described.is_some(),
@@ -410,6 +415,8 @@ impl Core {
             )
             .err()
             .map(|refusal| refusal.code().to_owned()),
+            multiplicity: ball.map(|ball| convert::multiplicity_kind(ball.kind)),
+            multiplicity_label: ball.and_then(|ball| ball.label.clone()),
             supported: view
                 .edges
                 .iter()
@@ -691,6 +698,106 @@ impl Core {
                 })
                 .collect(),
         })
+    }
+
+    /// The balls the line from `from` to `to` of `relationship` may carry
+    /// (W55): none, a solid ball and a hollow ball, each with why it cannot
+    /// be chosen. `None` when nothing is open.
+    pub fn multiplicity_choices(
+        &self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+    ) -> Option<contract::MultiplicityChoices> {
+        let open = self.open.as_ref()?;
+        let view = &open.view;
+        let line = commands::Line {
+            relationship,
+            from,
+            to,
+        };
+        let identifier = view
+            .nodes
+            .iter()
+            .find(|node| node.id == to)
+            .map_or_else(|| to.to_owned(), |node| node.identifier.clone());
+        let code = |refusal: commands::Refusal| refusal.code().to_owned();
+        let choice = |kind: Option<view::MultiplicityKind>, refusal: Option<String>| {
+            contract::MultiplicityChoice {
+                kind: kind.map(convert::multiplicity_kind),
+                refusal,
+            }
+        };
+        Some(match commands::balls(open.session.document(), view, line) {
+            Ok(balls) => contract::MultiplicityChoices {
+                revision: self.revision,
+                element: balls.element,
+                identifier,
+                current: balls.current.map(convert::multiplicity_kind),
+                choices: balls
+                    .choices
+                    .into_iter()
+                    .map(|(kind, refusal)| choice(kind, refusal.map(code)))
+                    .collect(),
+                marks: balls.marks,
+                labelled: balls.labelled,
+            },
+            // No ball at all: each says why.
+            Err(refusal) => contract::MultiplicityChoices {
+                revision: self.revision,
+                element: to.to_owned(),
+                identifier,
+                current: view
+                    .edges
+                    .iter()
+                    .find(|edge| {
+                        edge.relationship == relationship && edge.from == from && edge.to == to
+                    })
+                    .and_then(|edge| edge.multiplicity.as_ref())
+                    .map(|ball| convert::multiplicity_kind(ball.kind)),
+                choices: commands::BALLS
+                    .iter()
+                    .map(|kind| choice(*kind, Some(code(refusal))))
+                    .collect(),
+                marks: false,
+                labelled: false,
+            },
+        })
+    }
+
+    /// Sets the ball of the line from `from` to `to` of `relationship` to
+    /// `kind`, or removes it for `None` (W55), as the menu of `revision`
+    /// offered: one asked for at another revision is refused (AF-EDIT-009).
+    /// `Unchanged` when it was that already.
+    pub fn set_multiplicity(
+        &mut self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+        kind: Option<contract::MultiplicityKind>,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        let line = commands::Line {
+            relationship,
+            from,
+            to,
+        };
+        let kind = kind.map(|kind| match kind {
+            contract::MultiplicityKind::Many => view::MultiplicityKind::Many,
+            contract::MultiplicityKind::Optional => view::MultiplicityKind::Optional,
+        });
+        match open.session.set_multiplicity(&open.view, line, kind) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
     }
 
     /// Why the node `id` cannot take an ACP (W33): `AF-EDIT-030` for a
@@ -1170,6 +1277,7 @@ impl Core {
             contract::TextField::Identifier => commands::TextField::Identifier,
             contract::TextField::Name => commands::TextField::Name,
             contract::TextField::Statement => commands::TextField::Statement,
+            contract::TextField::MultiplicityLabel => commands::TextField::MultiplicityLabel,
         };
         match open
             .session

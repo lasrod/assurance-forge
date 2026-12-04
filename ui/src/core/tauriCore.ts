@@ -25,6 +25,7 @@ import type {
   RelationshipDetails,
   ConnectTargets,
   MoveTargets,
+  MultiplicityChoices,
   Removal,
   AcpRemoval,
   LineRemoval,
@@ -132,6 +133,10 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     challengeChoices: (at, line) => invoke<AddChoices | null>('challenge_choices', { at, from: line?.from ?? null, to: line?.to ?? null }),
     challenge: (at, line, kind, revision) =>
       invoke<EditResult>('challenge', { at, from: line?.from ?? null, to: line?.to ?? null, kind, revision }),
+    multiplicityChoices: (relationship, line) =>
+      invoke<MultiplicityChoices | null>('multiplicity_choices', { relationship, from: line.from, to: line.to }),
+    setMultiplicity: (relationship, line, kind, revision) =>
+      invoke<EditResult>('set_multiplicity', { relationship, from: line.from, to: line.to, kind, revision }),
     acpChoices: (relationship, line) => invoke<AcpChoices | null>('acp_choices', { relationship, from: line.from, to: line.to }),
     acpNodeRefusal: (id) => invoke<string | null>('acp_node_refusal', { id }),
     addAcp: (relationship, line, kind, packageName, revision) =>

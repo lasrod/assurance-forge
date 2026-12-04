@@ -55,6 +55,7 @@ pub struct Connected {
 ///
 /// Why the node cannot be connected at all (W47): [`Refusal::NotANode`],
 /// [`Refusal::KindUnknown`], [`Refusal::NotConnectable`],
+/// [`Refusal::BallHasOneParent`],
 /// [`Refusal::UnderNone`], [`Refusal::JoinNotMoved`] or
 /// [`Refusal::NoPackage`].
 pub fn connect_targets(
@@ -172,6 +173,11 @@ impl Connector {
             return Err(Refusal::NotConnectable);
         }
         let element = document.get(id).ok_or(Refusal::NotANode)?;
+        // PT7: a ball decorates the node's one line (R18, W55); a second
+        // would leave the tag saying nothing (AF-VIEW-017).
+        if super::multiplicity::has_ball(element) {
+            return Err(Refusal::BallHasOneParent);
+        }
         let package = argument_package(element).ok_or(Refusal::NoPackage)?;
         let above: Vec<_> = view
             .edges

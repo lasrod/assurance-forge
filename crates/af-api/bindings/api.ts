@@ -155,6 +155,16 @@ uninstantiated: boolean,
  */
 uninstantiatedRefusal: string | null, 
 /**
+ * The ball on the line into it (R18), or null: what its line's menu
+ * sets (W55).
+ */
+multiplicity: MultiplicityKind | null, 
+/**
+ * A solid ball's label as drawn, in the interface language, or null:
+ * what `MultiplicityLabel` sets (W56).
+ */
+multiplicityLabel: string | null, 
+/**
  * A `SupportedBy` line leaves the node: with `undeveloped`, the mark
  * is out of date.
  */
@@ -407,6 +417,37 @@ identifier: string, choices: Array<AcpChoice>,
  */
 goals: Array<AcpGoal>, };
 
+export type MultiplicityChoice = { kind: MultiplicityKind | null, 
+/**
+ * Why it cannot be chosen (`AF-EDIT-053`: no ball on such a line;
+ * `AF-EDIT-054`: the node is under several; `AF-EDIT-052`: an instance
+ * of a pattern element), or null when it can.
+ */
+refusal: string | null, };
+
+export type MultiplicityChoices = { revision: number, 
+/**
+ * The SACM id of the node at the line's lower end, which holds the
+ * ball, and its GSN identifier.
+ */
+element: string, identifier: string, 
+/**
+ * The ball the line carries, or null.
+ */
+current: MultiplicityKind | null, 
+/**
+ * None, many and optional, in that order.
+ */
+choices: Array<MultiplicityChoice>, 
+/**
+ * A ball set marks the node uninstantiated too: it is not yet.
+ */
+marks: boolean, 
+/**
+ * The node has a label, which a hollow ball or none removes.
+ */
+labelled: boolean, };
+
 export type TextLine = { text: string, role: TextRole, x: number, baseline: number, 
 /**
  * The measured width, which `measureText` should match.
@@ -496,7 +537,7 @@ export type Diagram = { nodes: Array<DiagramNode>, edges: Array<DiagramEdge>, bo
 
 export type ElementKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification";
 
-export type TextField = "identifier" | "name" | "statement";
+export type TextField = "identifier" | "name" | "statement" | "multiplicityLabel";
 
 export type AddChoice = { kind: ElementKind, 
 /**
@@ -1323,6 +1364,10 @@ field: TextField | null,
  * What a `setEvidenceArtifact` sets: the version or the date (W53).
  */
 artifactField: ArtifactField | null, 
+/**
+ * The ball a `setMultiplicity` sets; null for one it removes (W55).
+ */
+multiplicity: MultiplicityKind | null, 
 /**
  * The words it writes, for the change in words to quote, in the order
  * of the command's fields: a node's or a term's text set, a term's name

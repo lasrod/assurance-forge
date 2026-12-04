@@ -9,7 +9,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
@@ -32,6 +32,7 @@ import {
   ContextMenu,
   DatumRoot,
   MenuItem,
+  MenuSection,
   MenuSeparator,
   PanelLeftClose,
   PanelLeftOpen,
@@ -103,6 +104,15 @@ const CONNECT = 'connect';
 const UNDEVELOPED = 'undeveloped';
 /** The menu item that marks a node uninstantiated, or clears the mark (W54). */
 const UNINSTANTIATED = 'uninstantiated';
+/** A line's ball (W55): the submenu, and its choices by this prefix and `none`, `many` or `optional`. */
+const MULTIPLICITY = 'multiplicity';
+const MULTIPLICITY_CHOICE = 'multiplicity:';
+/** The words of each ball in the menu. */
+const BALL_WORDS: Record<MultiplicityKind | 'none', MessageKey> = {
+  none: 'multiplicityNone',
+  many: 'multiplicityMany',
+  optional: 'multiplicityOptional',
+};
 /** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
 const CHALLENGE = 'challenge:';
 const ACP = 'acp:';
@@ -126,7 +136,49 @@ const TEXT_FIELDS: Record<TextField, MessageKey> = {
   identifier: 'propertyId',
   name: 'propertyName',
   statement: 'propertyStatement',
+  multiplicityLabel: 'propertyMultiplicityLabel',
 };
+
+/**
+ * A line's Multiplicity (W55, pattern plan PT9): a submenu of None, Many and
+ * Optional, the ball it carries checked, each refused one saying why. With
+ * every one refused, the item alone, saying why.
+ */
+function multiplicityItem(offered: MultiplicityChoices, t: T, choose: (id: string) => void) {
+  const key = (kind: MultiplicityKind | null) => kind ?? 'none';
+  const refused = offered.choices.find((choice) => choice.refusal !== null)?.refusal;
+  if (refused && offered.choices.every((choice) => choice.refusal !== null)) {
+    return (
+      <MenuItem id={MULTIPLICITY} unavailable note={refusalText(refused, null, t)}>
+        {t('multiplicity')}
+      </MenuItem>
+    );
+  }
+  return (
+    <Submenu id={MULTIPLICITY} label={t('multiplicity')}>
+      <MenuSection
+        label={t('multiplicity')}
+        selection="single"
+        selected={[`${MULTIPLICITY_CHOICE}${key(offered.current)}`]}
+        onSelectionChange={(next) => {
+          const [chosen] = next;
+          if (chosen) choose(chosen);
+        }}
+      >
+        {offered.choices.map((choice) => (
+          <MenuItem
+            key={key(choice.kind)}
+            id={`${MULTIPLICITY_CHOICE}${key(choice.kind)}`}
+            disabled={choice.refusal !== null}
+            note={choice.refusal ? refusalText(choice.refusal, null, t) : undefined}
+          >
+            {t(BALL_WORDS[key(choice.kind)])}
+          </MenuItem>
+        ))}
+      </MenuSection>
+    </Submenu>
+  );
+}
 
 /** A field of Element Properties that an action leaves ready to type in. */
 type TypedField = 'name' | 'statement' | 'location';
@@ -208,6 +260,17 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.undeveloped ? 'markedUndeveloped' : 'clearedUndeveloped', { identifier: state.identifier }) };
     case 'uninstantiatedSet':
       return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
+    case 'multiplicitySet': {
+      // What the ball did, then what came with it: the mark (PT6), the label gone.
+      const said = [
+        t(state.multiplicity === null ? 'multiplicityCleared' : state.multiplicity === 'many' ? 'multiplicitySetMany' : 'multiplicitySetOptional', {
+          identifier: state.identifier,
+        }),
+      ];
+      if (state.marked) said.push(t('markedUninstantiated', { identifier: state.identifier }));
+      if (state.unlabelled) said.push(t('multiplicityLabelRemoved'));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
     case 'termAdded':
@@ -1002,6 +1065,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
+  const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
@@ -1053,6 +1117,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     acpsOn?: { claim: string; label: string }[];
     /** A support or context line's menu offers Remove Line, which says why when it cannot. */
     removable?: boolean;
+    /** A support or context line's balls (W55), each with why it cannot be chosen. */
+    multiplicity?: MultiplicityChoices | null;
   } | null>(null);
   const noDiagram = diagram === null;
   useEffect(() => {
@@ -1352,14 +1418,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       }
       setSelected(edgeKey(edge));
       const ends = { from: edge.from, to: edge.to };
-      void Promise.all([challengeChoices(edge.relationship, ends), acpChoices(edge.relationship, ends)]).then(([answer, acps]) => {
+      const removable = edge.kind === 'supportedBy' || edge.kind === 'inContextOf';
+      void Promise.all([
+        challengeChoices(edge.relationship, ends),
+        acpChoices(edge.relationship, ends),
+        // A ball goes only on a support or context line (W55).
+        removable ? multiplicityChoices(edge.relationship, ends) : Promise.resolve(null),
+      ]).then(([answer, acps, balls]) => {
         // A move begun meanwhile changed the request: the answer is dropped.
         if (!answer || request !== menuRequest.current) return;
         // ACPs of another revision than the challenges are not offered.
         const acpChoices = acps && acps.revision === answer.revision ? acps : null;
         const all = [...answer.choices, ...(acpChoices?.choices ?? [])];
         const acpsOn = edge.acps.map((acp) => ({ claim: acp.claim, label: acp.label.text }));
-        const removable = edge.kind === 'supportedBy' || edge.kind === 'inContextOf';
         // Nothing may go on it, and nothing to remove: no menu opens, and the
         // status says why. A line that may be removed offers that alone.
         const refused = all.find((choice) => choice.refusal !== null);
@@ -1379,10 +1450,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           acps: acpChoices && { identifier: acpChoices.identifier, choices: acpChoices.choices, goals: acpChoices.goals },
           acpsOn,
           removable,
+          multiplicity: balls && balls.revision === answer.revision ? balls : null,
         });
       });
     },
-    [challengeChoices, acpChoices, setSelected, moving, moveRefused],
+    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused],
   );
 
   // A removal that waits for the user: it deletes more than the node chosen.
@@ -1544,6 +1616,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === REMOVE_LINE) {
       if (menu.line) askRemoveLine(menu.line);
+      return;
+    }
+    if (id.startsWith(MULTIPLICITY_CHOICE)) {
+      const chosen = id.slice(MULTIPLICITY_CHOICE.length);
+      const offered = menu.multiplicity;
+      if (!menu.line || !offered) return;
+      const kind = chosen === 'none' ? null : (chosen as MultiplicityKind);
+      const choice = offered.choices.find((each) => each.kind === kind);
+      // The one it carries already, or one refused: nothing to send.
+      if (!choice || kind === offered.current) return;
+      if (choice.refusal) {
+        moveRefused(choice.refusal, null);
+        return;
+      }
+      const { relationship, ...ends } = menu.line;
+      setMultiplicityWith(relationship, ends, kind, offered, followEdit);
       return;
     }
     if (id.startsWith(REMOVE_ACP)) {
@@ -2597,8 +2685,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 ))}
               </Submenu>
             )}
+            {addMenu?.line && !moving && addMenu.multiplicity && (
+              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
+            ) && <MenuSeparator />}
+            {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t, chooseMenu)}
             {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
-              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0
+              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
             ) && <MenuSeparator />}
             {addMenu?.line &&
               !moving &&
@@ -2611,7 +2703,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               !moving &&
               addMenu.removable &&
               (addMenu.acpsOn ?? []).length === 0 &&
-              (challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0) && <MenuSeparator />}
+              (challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity) && <MenuSeparator />}
             {addMenu?.line && !moving && addMenu.removable && (
               <MenuItem id={REMOVE_LINE} danger shortcut={t('removeKey')}>
                 {t('removeLine')}

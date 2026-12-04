@@ -32,6 +32,8 @@ import type {
   Problems,
   RecentFile,
   MoveTargets,
+  MultiplicityChoices,
+  MultiplicityKind,
   Removal,
   TextField,
   CseRegister,
@@ -96,6 +98,11 @@ export type DocumentState =
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
+  /**
+   * A line's ball set or removed (W55): the node at its lower end, whether
+   * that marked it uninstantiated, and whether its label went with it.
+   */
+  | { kind: 'multiplicitySet'; multiplicity: MultiplicityKind | null; identifier: string; marked: boolean; unlabelled: boolean }
   | { kind: 'repaired'; repaired: NodeKind | null; identifier: string }
   /** Nodes that shared an identifier renumbered: the identifiers they were given. */
   | { kind: 'renumbered'; identifiers: string[] }
@@ -706,6 +713,42 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const addTermContext = useCallback(
     (node: string, term: string, revision: number, about: NodeKind, onShown: EditShown) =>
       edit(async (on) => on.addTermContext(node, term, await followingEdits(revision)), 'add', node, about, onShown),
+    [edit, followingEdits],
+  );
+  /** The balls a line's menu may offer (W55), with the revision they are of; null if the document changed before they came. */
+  const multiplicityChoices = useCallback(async (relationship: string, line: LineEnds): Promise<MultiplicityChoices | null> => {
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.multiplicityChoices(relationship, line);
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
+   * Sets the ball of the line `line` of `relationship`, or removes it (W55),
+   * from the menu of `revision`; the view keeps the line's upper end in
+   * place. `offered` is what the menu said, for the status.
+   */
+  const setMultiplicity = useCallback(
+    (relationship: string, line: LineEnds, kind: MultiplicityKind | null, offered: MultiplicityChoices, onShown: EditShown) =>
+      void edit(
+        async (on) => on.setMultiplicity(relationship, line, kind, await followingEdits(offered.revision)),
+        'mark',
+        line.from,
+        null,
+        onShown,
+        {
+          kind: 'multiplicitySet',
+          multiplicity: kind,
+          identifier: offered.identifier,
+          marked: kind !== null && offered.marks,
+          unlabelled: kind !== 'many' && offered.labelled,
+        },
+      ),
     [edit, followingEdits],
   );
   /** The ACPs a line's menu may offer, with the revision they are of; null if the document changed before they came. */
@@ -1544,6 +1587,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     challengeChoices,
     challenge,
     acpChoices,
+    multiplicityChoices,
+    setMultiplicity,
     addAcp,
     add,
     removal,
