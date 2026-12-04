@@ -113,7 +113,7 @@ fn every_problem_list_has_the_repairs_it_had_before_the_index() {
         let indexed = core.problems();
         let open = core.open.as_ref().unwrap_or_else(|| panic!("setup"));
         let searched = crate::reference::with(|| {
-            crate::derive_problems(
+            crate::reference::derive_problems(
                 &open.read,
                 open.session.document(),
                 &open.view,
@@ -313,8 +313,8 @@ fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
 
 #[test]
 fn every_answer_kept_for_a_revision_is_the_one_made_again() {
-    // RS11: the registers, the glossary and the term uses, kept until the
-    // document shown changes, and the problem list with them, are what
+    // RS11: the registers, the glossary, the term uses and the problem
+    // list's own problems, kept until the document shown changes, are what
     // making them at every read gave, through edits, a finding, the
     // language, an undo, a proposal and an agent's requests while it is
     // shown, one reading the case's problems and one marking a pass.

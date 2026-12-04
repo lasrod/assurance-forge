@@ -131,6 +131,10 @@ struct Kept {
     cse: std::cell::OnceCell<contract::CseRegister>,
     glossary: std::cell::OnceCell<contract::Glossary>,
     term_uses: std::cell::OnceCell<contract::TermUses>,
+    /// The problem list's own problems, without the review's: kept while
+    /// only the review changes. Dropped too when the CSE register's
+    /// problems are turned on or off.
+    listed: std::cell::OnceCell<Vec<af_problems::Problem>>,
 }
 
 /// What `cell` keeps, or what `make` makes, then kept.
@@ -245,14 +249,10 @@ impl Core {
         // The problem list, derived once: the open's counts are its counts
         // (P8), and `problems` answers it until the document changes.
         let review = af_review::Review::new();
-        let problems = derive_problems(
-            &read,
-            &document,
-            &view,
-            self.revision,
-            self.problem_options,
-            &review,
-        );
+        let kept = Kept::default();
+        let listed = af_problems::problems(&read, &document, &view, self.problem_options);
+        let _ = kept.listed.set(listed.clone());
+        let problems = problem_list(listed, &document, &view, self.revision, &review);
         let result = OpenResult::Opened {
             pattern: af_gsn::pattern::pattern(&document).map(convert::pattern_file),
             revision: self.revision,
@@ -284,7 +284,7 @@ impl Core {
             written: None,
             read,
             problems: Some(problems),
-            kept: Kept::default(),
+            kept,
             review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             review,
@@ -1925,6 +1925,7 @@ impl Core {
         self.problem_options.cse = on;
         if let Some(open) = self.open.as_mut() {
             open.problems = None;
+            open.kept.listed = std::cell::OnceCell::new();
         }
     }
 
@@ -1935,14 +1936,16 @@ impl Core {
         let options = self.problem_options;
         let open = self.open.as_mut()?;
         let problems = open.problems.get_or_insert_with(|| {
-            derive_problems(
-                &open.read,
-                open.session.document(),
-                &open.view,
-                revision,
-                options,
-                &open.review,
-            )
+            let document = open.session.document();
+            // The document's problems, kept while only the review changes:
+            // a finding filed makes the review's part alone again.
+            let listed = kept(&open.kept.listed, || {
+                Some(af_problems::problems(
+                    &open.read, document, &open.view, options,
+                ))
+            })
+            .unwrap_or_default();
+            problem_list(listed, document, &open.view, revision, &open.review)
         });
         Some(problems.clone())
     }
@@ -3464,19 +3467,18 @@ fn guidelines() -> Option<contract::Guidelines> {
     })
 }
 
-/// The problem list of `document`, read with `read`, whose view is `view`,
-/// at `revision`: every problem counted by its severity, those of the
-/// diagram among the information.
-fn derive_problems(
-    read: &[sacm::diagnostic::Diagnostic],
+/// The problem list of `listed`, the problems of a document whose view is
+/// `view` (`af_problems::problems`), with the open findings of `review`, at
+/// `revision`: every problem counted by its severity, those of the diagram
+/// among the information, each with its repairs.
+pub(crate) fn problem_list(
+    listed: Vec<af_problems::Problem>,
     document: &sacm::model::Document,
     view: &View,
     revision: u32,
-    options: af_problems::Options,
     review: &af_review::Review,
 ) -> contract::Problems {
     let mut counts = DiagnosticCounts::default();
-    let listed = af_problems::problems(read, document, view, options);
     // What the repairs read of the case, made once for the whole list (H4).
     let repairs = commands::Repairs::new(document, view);
     let found = |finding: &Finding| {

@@ -46,3 +46,17 @@ pub(crate) fn removal_node(view: &View, id: &str) -> Option<RemovalNode> {
         statement: node.statement.clone(),
     })
 }
+
+/// The problem list as it was made, whole, at every change: the
+/// document's problems and the review's together.
+pub(crate) fn derive_problems(
+    read: &[sacm::diagnostic::Diagnostic],
+    document: &sacm::model::Document,
+    view: &View,
+    revision: u32,
+    options: af_problems::Options,
+    review: &af_review::Review,
+) -> crate::contract::Problems {
+    let listed = af_problems::problems(read, document, view, options);
+    crate::problem_list(listed, document, view, revision, review)
+}
