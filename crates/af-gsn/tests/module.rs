@@ -344,3 +344,99 @@ fn a_module_name_with_a_character_a_file_cannot_hold_is_not_written() {
     ));
     assert!(document == original);
 }
+
+/// A case package holding the module `pkg_a` and the module `held`.
+fn case_with(held: &str) -> Document {
+    let input = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:v="urn:vendor" xmi:id="case">
+  <name content="Case" />
+  <argumentPackage xmi:id="pkg_a"><name content="A" /></argumentPackage>
+  {held}
+</sacm:AssuranceCasePackage>
+"#
+    );
+    xmi::read(input.as_bytes(), &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document()
+}
+
+#[test]
+fn a_module_holding_a_link_to_another_file_or_content_not_read_is_not_empty() {
+    // An element of another file is a proxy, not a child.
+    let mut linked = case_with(
+        r#"<argumentPackage xmi:id="pkg_p"><name content="P" /><argumentElement href="other.sacm.xmi#g" /></argumentPackage>"#,
+    );
+    assert_eq!(
+        linked.get("pkg_p").map(|package| package.proxies().len()),
+        Some(1),
+        "setup: the link is read as a proxy"
+    );
+    assert_eq!(
+        module_removal(&linked, "pkg_p"),
+        Err(Refusal::ModuleNotEmpty)
+    );
+    let before = linked.clone();
+    assert_eq!(
+        refused(remove_module(&mut linked, "pkg_p")),
+        Refusal::ModuleNotEmpty
+    );
+    assert_eq!(linked, before);
+    // Content libSACM keeps without reading it would go unseen.
+    let preserved = case_with(
+        r#"<argumentPackage xmi:id="pkg_v" v:colour="red"><name content="V" /></argumentPackage>"#,
+    );
+    assert_eq!(
+        module_removal(&preserved, "pkg_v"),
+        Err(Refusal::ModuleNotEmpty)
+    );
+    // Beside them, an empty module is removed.
+    assert_eq!(module_removal(&preserved, "pkg_a"), Ok(()));
+}
+
+#[test]
+fn the_only_element_at_the_top_of_the_file_is_not_removed_and_the_file_still_writes() {
+    let mut document = Document::new();
+    let only = add_module(&mut document, None, "Only").expect("added");
+    assert_eq!(
+        module_removal(&document, &only.element),
+        Err(Refusal::ModuleIsTheFile)
+    );
+    let before = document.clone();
+    assert_eq!(
+        refused(remove_module(&mut document, &only.element)),
+        Refusal::ModuleIsTheFile
+    );
+    assert_eq!(document, before);
+    assert_eq!(Refusal::ModuleIsTheFile.code(), "AF-EDIT-063");
+    reads_back(&document);
+    // With another at the top, either is removed, and the file still writes.
+    let other = add_module(&mut document, None, "Other").expect("added");
+    assert_eq!(module_removal(&document, &only.element), Ok(()));
+    remove_module(&mut document, &other.element).expect("removed");
+    reads_back(&document);
+}
+
+#[test]
+fn a_new_module_is_given_no_id_another_module_has_as_its_name() {
+    let mut document = Document::new();
+    // Named as the id libSACM would give the next package.
+    let first = add_module(&mut document, None, "argument_package_2").expect("added");
+    assert_eq!(first.element, "argument_package_1");
+    let second = add_module(&mut document, None, "Steering").expect("added");
+    assert_ne!(second.element, "argument_package_2");
+    assert_eq!(second.element, "argument_package_3");
+    // MX5 still draws each by its name.
+    assert_eq!(
+        module_identifier(&document, &first.element).as_deref(),
+        Some("argument_package_2")
+    );
+    assert_eq!(
+        module_identifier(&document, &second.element).as_deref(),
+        Some("Steering")
+    );
+    reads_back(&document);
+    // The id generated is kept when no module has it as its name.
+    let third = add_module(&mut document, None, "Brakes").expect("added");
+    assert_eq!(third.element, "argument_package_4");
+}

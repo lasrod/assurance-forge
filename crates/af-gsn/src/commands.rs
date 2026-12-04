@@ -258,6 +258,9 @@ pub enum Refusal {
     /// AF-EDIT-062: something outside the module refers to it, or into it,
     /// so it is not removed (W59, MX15).
     ModuleReferredTo,
+    /// AF-EDIT-063: the module is the only element at the top of the file,
+    /// which cannot be written with none, so it is not removed (W59).
+    ModuleIsTheFile,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -324,6 +327,7 @@ impl Refusal {
             Refusal::NotAModule => "AF-EDIT-060",
             Refusal::ModuleNotEmpty => "AF-EDIT-061",
             Refusal::ModuleReferredTo => "AF-EDIT-062",
+            Refusal::ModuleIsTheFile => "AF-EDIT-063",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

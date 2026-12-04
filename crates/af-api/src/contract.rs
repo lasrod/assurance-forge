@@ -324,7 +324,8 @@ pub struct Package {
     pub elements: u32,
     /// For an argument package, why it cannot be removed (W59):
     /// `AF-EDIT-061` when it holds elements, `AF-EDIT-062` when something
-    /// outside it refers to it or into it; null when it can be. Null for
+    /// outside it refers to it or into it, `AF-EDIT-063` when it is all the
+    /// file holds; null when it can be. Null for
     /// every other package, which is not removed from the Case Explorer.
     pub removal_refusal: Option<String>,
 }

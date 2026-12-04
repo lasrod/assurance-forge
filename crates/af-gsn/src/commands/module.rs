@@ -3,7 +3,8 @@
 //! changed; and one that holds nothing, and that nothing refers to or into,
 //! deleted. Each is one `sacm::edit::batch`. A module's name is what GSN
 //! draws as its identifier (MX5), so it must not be empty or another
-//! module's name or id: then MX5 draws it as it is.
+//! module's name or id, and a new module's id is none of their names: then
+//! MX5 draws each as it is.
 
 use std::collections::HashSet;
 
@@ -22,7 +23,10 @@ use crate::view::is_module;
 /// beside the first argument package in document order; with no argument
 /// package, in the first `AssuranceCasePackage` at the top of the file;
 /// with none, at the top. The name is written without a language, as W34
-/// and W51 name a package they make. The package made is the element
+/// and W51 name a package they make. Its id is libSACM's generated one,
+/// unless another module has that as its name: then the next
+/// `argument_package_<n>` that is free and no module's name, so that MX5
+/// keeps drawing that module by its name. The package made is the element
 /// answered.
 ///
 /// # Errors
@@ -42,6 +46,7 @@ pub fn add_module(
         Some(parent) => CreateArgumentPackage::new(parent, LangString::new(name)),
         None => CreateArgumentPackage::root(LangString::new(name)),
     };
+    let operation = unnamed_id(document, operation);
     let mut made = String::new();
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let created = tx.apply(operation)?;
@@ -87,26 +92,37 @@ pub fn rename_module(
 
 /// W59: whether the argument package `package` can be removed: it holds
 /// nothing but its own description, notes, constraints and tagged values,
-/// and nothing outside it refers to it or to what it holds. The removal is
+/// and no link to an element of another file or content libSACM preserves
+/// without reading it; nothing outside it refers to it or to what it holds;
+/// and it is not the last element at the top of the file, which a file
+/// cannot be written without. The removal is
 /// also planned, without changing the document, so that a reference
 /// libSACM refuses it for is said here as the command would say it.
 ///
 /// # Errors
 ///
-/// [`Refusal::NotAModule`], [`Refusal::ModuleNotEmpty`] or
-/// [`Refusal::ModuleReferredTo`].
+/// [`Refusal::NotAModule`], [`Refusal::ModuleNotEmpty`],
+/// [`Refusal::ModuleReferredTo`] or [`Refusal::ModuleIsTheFile`].
 pub fn module_removal(document: &Document, package: &str) -> Result<(), Refusal> {
     let element = module(document, package)?;
+    let held: Vec<SacmElement<'_>> = std::iter::once(element)
+        .chain(element.descendants().map(|(held, _)| held))
+        .collect();
+    // An element of another file it holds is a proxy, not a child; content
+    // libSACM keeps without reading it would be lost unseen.
     if element
         .children()
         .any(|child| !child.kind().is_a(AbstractClass::UtilityElement))
+        || held
+            .iter()
+            .any(|each| !each.proxies().is_empty() || each.has_preserved_content())
     {
         return Err(Refusal::ModuleNotEmpty);
     }
-    let inside: HashSet<&str> = std::iter::once(element)
-        .chain(element.descendants().map(|(held, _)| held))
-        .map(|held| held.id().as_str())
-        .collect();
+    if element.parent().is_none() && document.roots().count() == 1 {
+        return Err(Refusal::ModuleIsTheFile);
+    }
+    let inside: HashSet<&str> = held.iter().map(|each| each.id().as_str()).collect();
     let referred = inside.iter().any(|id| {
         document
             .referrers(*id)
@@ -147,6 +163,51 @@ pub fn remove_module(document: &mut Document, package: &str) -> Result<BatchMuta
         Ok(())
     })
     .map_err(AddError::Edit)
+}
+
+/// `operation`, with an id no module has as its name (W57): libSACM's
+/// generated one when none has it, else the next `argument_package_<n>`
+/// that libSACM accepts and no module has as its name.
+fn unnamed_id(document: &Document, operation: CreateArgumentPackage) -> CreateArgumentPackage {
+    const PREFIX: &str = "argument_package_";
+    let named = |id: &str| {
+        document.elements().any(|element| {
+            is_module(element.kind())
+                && element.name().and_then(LangString::content).map(str::trim) == Some(id)
+        })
+    };
+    let Ok(preview) = edit::preview(document, &operation.clone().into()) else {
+        // The batch says why.
+        return operation;
+    };
+    let Some(generated) = preview
+        .mutation()
+        .created_id()
+        .map(|id| id.as_str().to_owned())
+    else {
+        return operation;
+    };
+    if !named(&generated) {
+        return operation;
+    }
+    let first = generated
+        .strip_prefix(PREFIX)
+        .and_then(|n| n.parse::<u64>().ok())
+        .unwrap_or(0);
+    // Each candidate passed over is an element's id or a module's name, or
+    // named by a reference, so one of these is free.
+    let tries = document.elements().count() * 4 + 2;
+    (1..=tries as u64)
+        .map(|step| format!("{PREFIX}{}", first.saturating_add(step)))
+        .find(|candidate| {
+            !named(candidate)
+                && edit::check(
+                    document,
+                    &operation.clone().with_id(candidate.as_str()).into(),
+                )
+                .is_ok()
+        })
+        .map_or(operation.clone(), |candidate| operation.with_id(candidate))
 }
 
 /// The argument package `id`.

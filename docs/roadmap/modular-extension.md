@@ -288,7 +288,7 @@ As decided:
       argument package from the Case Explorer, each one undo step, with
       their refusals; the W rows; browser tests in Chromium, Firefox and
       WebKit, desktop and web. Built on 4 December 2026: W57 to W59 of the
-      mapping record, with AF-EDIT-058 to 062; the Case Explorer's menu
+      mapping record, with AF-EDIT-058 to 063; the Case Explorer's menu
       (New Module…, Rename Module…, Remove Module); the commands
       `addModule`, `renameModule` and `removeModule`, which `propose`
       takes. A new module goes beside the Case Explorer row's argument

@@ -3012,3 +3012,38 @@ fn a_module_is_added_shown_renamed_and_removed_from_the_case_explorer() {
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(removal(&core, &package).is_none());
 }
+
+#[test]
+fn the_only_module_of_a_file_is_not_removed_and_the_file_still_writes_and_recovers() {
+    use af_api::contract::{EditResult, RecoveryCopy, WriteResult};
+    let mut core = core("en");
+    let only = br#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:ArgumentPackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pkg_only">
+  <name content="Only" />
+</sacm:ArgumentPackage>
+"#;
+    core.open(only);
+    let listed = core
+        .packages()
+        .into_iter()
+        .find(|item| item.id == "pkg_only")
+        .expect("in the Case Explorer");
+    assert_eq!(listed.removal_refusal.as_deref(), Some("AF-EDIT-063"));
+    assert!(matches!(
+        core.remove_module("pkg_only", 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-063"
+    ));
+    assert!(matches!(
+        core.write(),
+        WriteResult::Written { revision: 1, .. }
+    ));
+    // A change, so a recovery copy is kept, and it is written.
+    assert!(matches!(
+        core.rename_module("pkg_only", "Alone"),
+        EditResult::Applied { revision: 2, .. }
+    ));
+    assert!(matches!(
+        core.recovery_copy("only.sacm.xmi", 0.0),
+        RecoveryCopy::Keep { revision: 2, .. }
+    ));
+}

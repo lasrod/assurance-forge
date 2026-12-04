@@ -113,6 +113,7 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-060",
         "AF-EDIT-061",
         "AF-EDIT-062",
+        "AF-EDIT-063",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

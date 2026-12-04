@@ -412,11 +412,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-061",
-        "The module holds elements, so it is not removed: only an empty module is.",
+        "The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is.",
     ),
     (
         "AF-EDIT-062",
         "Something outside the module refers to it or into it, so it is not removed.",
+    ),
+    (
+        "AF-EDIT-063",
+        "The module is the only element at the top of the file, and a file cannot be written with none, so it is not removed.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
