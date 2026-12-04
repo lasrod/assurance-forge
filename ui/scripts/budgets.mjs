@@ -22,9 +22,9 @@
 // (three), so one slow run on a machine in use does not fail a budget. No
 // margin is added to a budget: the plan's numbers are checked as written.
 
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * The budgets in milliseconds (frames for hover and selection), by the size
@@ -198,7 +198,7 @@ export function summary(rows, baseline = { margin: 0, known: [] }) {
   if (over.length) text += `; over newly: ${over.map((row) => `${label(row)} ${row.value} > ${row.budget}`).join('; ')}`;
   if (worse.length) text += `; worse than the baseline by more than ${Math.round(baseline.margin * 100)}%: ${worse.map((row) => `${label(row)} ${row.value}, baseline ${row.baselineShown}`).join('; ')}`;
   if (missing.length) text += `; not measured: ${missing.map((row) => `${row.case} (${row.detail ?? row.measure})`).join('; ')}`;
-  if (nowWithin.length) text += `; now within, remove from the baseline: ${nowWithin.map(label).join('; ')}`;
+  if (nowWithin.length) text += `; known overs within tonight (remove one from the baseline when a fix brought it within, not for one quiet night): ${nowWithin.map(label).join('; ')}`;
   // A baseline entry that matches no row: renamed, or its case not measured.
   // (A case not measured is named once already, above.)
   const named = new Set(rows.map(known));
@@ -216,7 +216,7 @@ export function markdown(rows) {
     over: '**over** (newly)',
     worse: (row) => `**over, worse** than its baseline ${row.baselineShown}`,
     'known over': (row) => `over (known, baseline ${row.baselineShown})`,
-    'now within': 'within (known over: remove it from the baseline)',
+    'now within': 'within (a known over: remove it from the baseline if a fix brought it here)',
   };
   for (const row of rows) {
     const label = shown[row.status];
@@ -230,18 +230,10 @@ export function markdown(rows) {
 
 // ===== The nightly run's budget row =====
 
-// Run as a command, not imported: compared as URLs of the real path, and
-// without case on Windows, so a checkout's casing or a junction to it cannot
-// make the row skip its check and pass.
-const invoked = (() => {
-  if (!process.argv[1]) return false;
-  try {
-    const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
-    return same(pathToFileURL(realpathSync(process.argv[1])).href, import.meta.url);
-  } catch {
-    return false;
-  }
-})();
+// Run as a command, not imported (by verify.mjs, the timing spec and its
+// setup): known by the script's name alone, so no casing, junction or drive
+// of the checkout can make the row skip its check and pass.
+const invoked = /^budgets\.mjs$/i.test(basename(process.argv[1] ?? ''));
 
 if (invoked) {
   const args = process.argv.slice(2);

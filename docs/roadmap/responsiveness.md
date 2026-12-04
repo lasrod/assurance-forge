@@ -441,8 +441,8 @@ a figure within its budget that goes over, a known over more than 50%
 worse than its baseline figure, or a case not measured. The known overs
 are named with their figures in `ui/scripts/budgets-baseline.json`, each
 the highest median of that day's runs; the report shows them all, marked
-known. A known over that comes within is named "now within, remove it from
-the baseline" and does not fail: the fix's change removes it, by hand (the
+known. A known over that comes within is named, and does not fail: the
+change with the fix that brought it within removes it, by hand (the
 baseline does not ratchet itself), so it only shrinks
 ([the nightly run](../testing/nightly.md#the-budget-row) says why 50%).
 The native bench's table

@@ -81,9 +81,11 @@ figure. The margin is 50% because re-runs of the same commit came 10 to
 day's worst, a known over fails only on a step beyond that noise, such as
 half again its time. The row is skipped when verify wrote no report.
 
-When a fix brings a known over within its budget, the row says "now within,
-remove it from the baseline" and does not fail: the change that made the
-fix removes the entry, so the baseline only shrinks, by hand and reviewed.
+A known over within its budget on a night is named among the "known overs
+within tonight", and does not fail the row. When a fix (P3 to P9) brought
+it there, the fix's change removes its entry, so the baseline only
+shrinks, by hand and reviewed; a quiet night alone is no reason to, as the
+baseline's figures are a loaded day's worst.
 It does not ratchet itself: the nightly run's checkout is not where the
 baseline is kept, and a figure at the edge of its budget would move in and
 out of the file from one night to the next. `node ui/scripts/budgets.mjs

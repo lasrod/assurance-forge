@@ -26,7 +26,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync,
 import os from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check as checkBudgets, markdown as budgetTable, readBaseline, summary as budgetSummary } from './budgets.mjs';
+import { check as checkBudgets, markdown as budgetTable, median, readBaseline, summary as budgetSummary } from './budgets.mjs';
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(ui, '..');
@@ -270,12 +270,13 @@ if (timing) {
   for (const [name, result] of Object.entries(timing.cases)) {
     if (result.notMeasured) continue;
     const med = (values) => {
-      const sorted = [...(values ?? [])].sort((a, b) => a - b);
-      return sorted.length ? Math.round(sorted[Math.floor(sorted.length / 2)]) : '–';
+      const value = median(values ?? []);
+      return value === null ? '–' : Math.round(value);
     };
     const edits = result.edits ? Object.entries(result.edits).map(([edit, value]) => `${edit} ${med(value.diagramMs)} (${med(value.currentMs)})`).join(', ') : '–';
-    const tasks = result.edits ? Math.max(...Object.values(result.edits).map((value) => med(value.longestTaskMs))) : '–';
-    md.push(`| ${name} | ${med(result.open?.currentMs)} ms | ${edits} | ${tasks}${result.edits ? ' ms' : ''} |`);
+    const longest = result.edits ? Object.values(result.edits).map((value) => median(value.longestTaskMs ?? [])).filter((value) => value !== null) : [];
+    const tasks = longest.length ? `${Math.round(Math.max(...longest))} ms` : '–';
+    md.push(`| ${name} | ${med(result.open?.currentMs)} ms | ${edits} | ${tasks} |`);
   }
   md.push('');
 }

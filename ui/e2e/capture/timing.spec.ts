@@ -362,7 +362,10 @@ function record(name: string, value: unknown) {
   let all: { runs: number; cases: Record<string, unknown> };
   try {
     all = JSON.parse(readFileSync(TIMING, 'utf8'));
-  } catch {
+  } catch (error) {
+    // Missing: begun afresh. Unreadable or broken: failed, rather than
+    // written again without the other cases' timings.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     all = { runs: RUNS, cases: {} };
   }
   all.cases[name] = value;
