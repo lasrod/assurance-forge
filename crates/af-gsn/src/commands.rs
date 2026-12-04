@@ -16,10 +16,12 @@
 //! [`line_removal`] and [`remove_line`] for one line (W37).
 //! [`connect_targets`] and [`connect_node`] give a node another parent
 //! (W47 to W50). [`new_case`] makes the document of a new case (W51).
+//! [`new_pattern`] makes the document of a new pattern (W64).
 //! [`set_uninstantiated`] sets or clears a node's uninstantiated mark (W54).
 //! [`balls`] and [`set_ball`] set a line's ball of multiplicity or
 //! optionality (W55); [`set_text`] with [`TextField::MultiplicityLabel`] sets
-//! a solid ball's label (W56).
+//! a solid ball's label (W56). In a case, which is not a pattern file, each
+//! only removes what the file has (W65, AF-EDIT-069).
 //! [`add_module`], [`rename_module`] and [`remove_module`] add, rename and
 //! remove an empty argument package (W57 to W59); [`module_removal`] says
 //! whether one can be removed.
@@ -71,8 +73,8 @@ pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connec
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
-pub use multiplicity::{BALLS, BallGone, Balls, balls, set_ball};
-pub use new_case::{NewCase, new_case};
+pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
+pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
@@ -286,6 +288,11 @@ pub enum Refusal {
     /// delete, directly or through interface citations, so it is not
     /// removed; [`removal_citers`] names them (W63; MX13).
     CitedByAway,
+    /// AF-EDIT-069: pattern notation is added only in a pattern file: in a
+    /// case the uninstantiated mark is not set, no ball of multiplicity or
+    /// optionality is put on a line and no label is given, and the case
+    /// editor only removes them (W65; pattern templates plan, TP19, TP20).
+    PatternOnly,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -358,6 +365,7 @@ impl Refusal {
             Refusal::UnderAway => "AF-EDIT-066",
             Refusal::AwayRepeats => "AF-EDIT-067",
             Refusal::CitedByAway => "AF-EDIT-068",
+            Refusal::PatternOnly => "AF-EDIT-069",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

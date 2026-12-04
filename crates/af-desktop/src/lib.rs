@@ -507,6 +507,26 @@ impl Desktop {
         self.core.new_case(case_name, package_name)
     }
 
+    /// Opens a new pattern (W64) as a new case opens (NC3): with no path,
+    /// named `name`. `pattern_name` and `package_name` are the interface's
+    /// words; `identifier` and `version` the user's.
+    pub fn new_pattern(
+        &mut self,
+        name: String,
+        pattern_name: &str,
+        package_name: &str,
+        identifier: &str,
+        version: &str,
+    ) -> OpenResult {
+        self.give_up_recovery();
+        self.file = None;
+        self.review_file = None;
+        self.unplaced_name = Some(name);
+        self.agents_case_changed();
+        self.core
+            .new_pattern(pattern_name, package_name, identifier, version)
+    }
+
     /// Closes what is open: nothing to save after.
     pub fn close(&mut self) {
         self.give_up_recovery();
@@ -903,6 +923,22 @@ fn new_case(
 ) -> Result<OpenResult, String> {
     telling_agents(&app, &state, |desktop| {
         desktop.new_case(name, &case_name, &package_name)
+    })
+}
+
+/// File ▸ New pattern… (W64): a pattern with no file yet, named `name`.
+#[tauri::command]
+fn new_pattern(
+    app: tauri::AppHandle,
+    name: String,
+    pattern_name: String,
+    package_name: String,
+    identifier: String,
+    version: String,
+    state: Shared<'_>,
+) -> Result<OpenResult, String> {
+    telling_agents(&app, &state, |desktop| {
+        desktop.new_pattern(name, &pattern_name, &package_name, &identifier, &version)
     })
 }
 
@@ -2162,6 +2198,7 @@ pub fn run(args: Args) -> i32 {
             initial_file,
             open,
             new_case,
+            new_pattern,
             open_dialog,
             recent_files,
             open_recent,
@@ -2476,6 +2513,7 @@ mod tests {
             nodes: 1,
             edges: 0,
             view_codes: 0,
+            pattern: None,
         };
         desktop.recent.record(&directory, &opened, 1);
         let id = desktop.recent_files()[0].id.clone();

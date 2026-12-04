@@ -1,0 +1,134 @@
+// File ▸ New pattern… (W64; pattern templates plan, TP2, TP3): the
+// pattern's name, its identifier and its version, asked for before it is
+// made, as a new module's name is (W57). The identifier follows the name
+// until the user types one of their own.
+
+import { useState } from 'react';
+import { Button, Dialog, Field } from './design';
+import type { MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** What the dialog gives: the pattern's name, identifier and version, each trimmed. */
+export interface PatternAsked {
+  name: string;
+  identifier: string;
+  version: string;
+}
+
+/**
+ * An identifier made from a pattern's name: its letters and digits in lower
+ * case, every run of anything else one hyphen, none at either end. A
+ * catalogue knows a pattern by it (GSN v3 §1:3.4.1); the user may write
+ * another.
+ */
+export function patternIdentifier(name: string): string {
+  return name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * The file a new pattern is saved as until the user names another: its
+ * name, with what a file name cannot hold made a hyphen, and `.sacm` (NC6);
+ * `fallback` when nothing is left of the name.
+ */
+export function patternFileName(name: string, fallback: string): string {
+  // eslint-disable-next-line no-control-regex
+  const kept = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().replace(/^\.+/, '');
+  return kept === '' ? fallback : `${kept}.sacm`;
+}
+
+export function PatternDialog(props: {
+  /** Open with these first values, or closed (null). */
+  ask: PatternAsked | null;
+  t: T;
+  onCancel: () => void;
+  onDone: (asked: PatternAsked) => void;
+}) {
+  // A fresh body for each ask, so the name is there when the field takes the focus.
+  const key = props.ask ? `${props.ask.name}|${props.ask.identifier}|${props.ask.version}` : 'closed';
+  return <PatternDialogBody key={key} {...props} />;
+}
+
+function PatternDialogBody({
+  ask,
+  t,
+  onCancel,
+  onDone,
+}: {
+  ask: PatternAsked | null;
+  t: T;
+  onCancel: () => void;
+  onDone: (asked: PatternAsked) => void;
+}) {
+  const [name, setName] = useState(ask?.name ?? '');
+  // Null while it follows the name.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [version, setVersion] = useState(ask?.version ?? '');
+  const identifier = typed ?? patternIdentifier(name);
+  const ready = name.trim() !== '' && identifier.trim() !== '' && version.trim() !== '';
+  const done = () => {
+    if (!ask || !ready) return;
+    onDone({ name: name.trim(), identifier: identifier.trim(), version: version.trim() });
+  };
+  return (
+    <Dialog
+      title={t('patternNewTitle')}
+      open={ask !== null}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!ready} onClick={done} data-testid="pattern-confirm">
+            {t('patternCreate')}
+          </Button>
+        </>
+      )}
+    >
+      <form
+        className="af-pattern-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          done();
+        }}
+      >
+        <Field
+          label={t('patternName')}
+          hint={t('patternNameHint')}
+          value={name}
+          required
+          autoFocus
+          autoComplete="off"
+          onChange={(event) => setName(event.target.value)}
+          onFocus={(event) => event.target.select()}
+          data-testid="pattern-name"
+        />
+        <Field
+          label={t('patternIdentifier')}
+          hint={t('patternIdentifierHint')}
+          value={identifier}
+          required
+          autoComplete="off"
+          onChange={(event) => setTyped(event.target.value)}
+          data-testid="pattern-identifier"
+        />
+        <Field
+          label={t('patternVersion')}
+          hint={t('patternVersionHint')}
+          value={version}
+          required
+          autoComplete="off"
+          onChange={(event) => setVersion(event.target.value)}
+          data-testid="pattern-version"
+        />
+        {/* Enter in a field confirms. */}
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  );
+}

@@ -11,7 +11,15 @@ diagnostics: DiagnosticCounts, nodes: number, edges: number,
 /**
  * The view's codes and the elements it did not place.
  */
-viewCodes: number, } | { "result": "refused" } & Refusal;
+viewCodes: number, 
+/**
+ * What the file says of itself when it is a pattern, every root an
+ * abstract `AssuranceCasePackage` (TP2, R24): it opens in the
+ * pattern editor (TP19). Null for a case.
+ */
+pattern: PatternFile | null, } | { "result": "refused" } & Refusal;
+
+export type PatternFile = { name: string | null, identifier: string | null, version: string | null, };
 
 export type OpenedFile = { name: string, result: OpenResult, };
 
@@ -165,6 +173,12 @@ multiplicity: MultiplicityKind | null,
  * what `MultiplicityLabel` sets (W56).
  */
 multiplicityLabel: string | null, 
+/**
+ * Why a label cannot be given here, or null when it can (W56):
+ * `AF-EDIT-069` in a case, which only removes one (W65; pattern
+ * templates plan, TP20), `AF-EDIT-057` with no solid ball.
+ */
+multiplicityLabelRefusal: string | null, 
 /**
  * A `SupportedBy` line leaves the node: with `undeveloped`, the mark
  * is out of date.
@@ -462,7 +476,12 @@ marks: boolean,
 /**
  * The node has a label, which a hollow ball or none removes.
  */
-labelled: boolean, };
+labelled: boolean, 
+/**
+ * The node records a ball, which None removes: what a case's line menu
+ * offers, where a ball is not set (W65; `AF-EDIT-069`).
+ */
+removable: boolean, };
 
 export type BallGone = { kind: MultiplicityKind, 
 /**
@@ -1148,7 +1167,7 @@ node: string, uses: Array<TermUse>, };
 
 export type TermUse = { term: string, start: number, end: number, };
 
-export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.
@@ -1186,7 +1205,14 @@ proposal: string | null,
  * The review has changes not saved to a report: it is not at the
  * revision it was opened from or last saved to a report at (RR8).
  */
-reviewModified: boolean, };
+reviewModified: boolean, 
+/**
+ * What the document at `revision` says of itself when it is a pattern
+ * file (R24): read with every revision, so a restore, an undo or a redo
+ * that changes the root packages is followed (TP19). Null for a case,
+ * or nothing open.
+ */
+pattern: PatternFile | null, };
 
 export type ReviewWrite = { "result": "written", reviewRevision: number, json: string, } | { "result": "refused", code: string, };
 

@@ -26,9 +26,26 @@ pub enum OpenResult {
         edges: u32,
         /// The view's codes and the elements it did not place.
         view_codes: u32,
+        /// What the file says of itself when it is a pattern, every root an
+        /// abstract `AssuranceCasePackage` (TP2, R24): it opens in the
+        /// pattern editor (TP19). Null for a case.
+        pattern: Option<PatternFile>,
     },
     /// libSACM refused the file. Nothing is open.
     Refused(Refusal),
+}
+
+/// A pattern file (TP2 to TP4 of the pattern templates plan): its name, the
+/// name of its root package, and its identifier and version, the tagged
+/// values `assuranceForge.pattern.identifier` and `.version`, or null where
+/// it has none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternFile {
+    pub name: Option<String>,
+    pub identifier: Option<String>,
+    pub version: Option<String>,
 }
 
 /// A file a shell read itself (named on the desktop application's command
@@ -140,6 +157,10 @@ pub struct ElementDetails {
     /// A solid ball's label as drawn, in the interface language, or null:
     /// what `MultiplicityLabel` sets (W56).
     pub multiplicity_label: Option<String>,
+    /// Why a label cannot be given here, or null when it can (W56):
+    /// `AF-EDIT-069` in a case, which only removes one (W65; pattern
+    /// templates plan, TP20), `AF-EDIT-057` with no solid ball.
+    pub multiplicity_label_refusal: Option<String>,
     /// A `SupportedBy` line leaves the node: with `undeveloped`, the mark
     /// is out of date.
     pub supported: bool,
@@ -999,6 +1020,9 @@ pub struct MultiplicityChoices {
     pub marks: bool,
     /// The node has a label, which a hollow ball or none removes.
     pub labelled: bool,
+    /// The node records a ball, which None removes: what a case's line menu
+    /// offers, where a ball is not set (W65; `AF-EDIT-069`).
+    pub removable: bool,
 }
 
 /// Where the node `id` may be moved, at `revision`.
@@ -1094,6 +1118,11 @@ pub struct History {
     /// The review has changes not saved to a report: it is not at the
     /// revision it was opened from or last saved to a report at (RR8).
     pub review_modified: bool,
+    /// What the document at `revision` says of itself when it is a pattern
+    /// file (R24): read with every revision, so a restore, an undo or a redo
+    /// that changes the root packages is followed (TP19). Null for a case,
+    /// or nothing open.
+    pub pattern: Option<PatternFile>,
 }
 
 /// What [`crate::Core::write_review`] gave: the review as a report (RR1).
@@ -1328,6 +1357,28 @@ pub enum ProblemRepair {
         from: String,
         to: String,
         marks: bool,
+        refusal: Option<String>,
+    },
+    /// Remove the ball on the line from `from` to `to` of `relationship`,
+    /// with its label, the node's mark left as it is:
+    /// `Core::set_multiplicity` with null (W55). AF-GSN-012's repair in a
+    /// case, which adds no notation (W65; TP20). `labelled`: a label goes
+    /// with it.
+    #[serde(rename_all = "camelCase")]
+    RemoveBall {
+        relationship: String,
+        from: String,
+        to: String,
+        labelled: bool,
+        refusal: Option<String>,
+    },
+    /// Remove the label of the ball on the line into `element`, alone, the
+    /// ball and the mark as the file has them: `Core::set_text` with
+    /// `MultiplicityLabel` and an empty text (W56). AF-GSN-013's repair in a
+    /// case (W65; TP20).
+    #[serde(rename_all = "camelCase")]
+    ClearLabel {
+        element: String,
         refusal: Option<String>,
     },
     /// Renumber `nodes`, which share one identifier, the first keeping it:
@@ -2581,6 +2632,7 @@ pub fn typescript() -> String {
     let cfg = ts_rs::Config::new();
     let declarations = [
         OpenResult::decl(&cfg),
+        PatternFile::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),
         ElementSccg::decl(&cfg),

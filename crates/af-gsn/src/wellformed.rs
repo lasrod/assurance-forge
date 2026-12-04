@@ -19,7 +19,9 @@
 //! `docs/roadmap/pattern-multiplicity.md`) say where the argument is a
 //! pattern, as information: by §1:3.1.3 a pattern element is removed or
 //! instantiated in the delivered argument, but the case may still be a
-//! pattern. The other two are files this editor would not write.
+//! pattern. The other two are files this editor would not write. A pattern
+//! file (`crate::pattern`) is no delivered argument, so AF-GSN-011 says
+//! nothing there (pattern templates plan, TP8).
 
 use std::collections::{HashMap, HashSet};
 
@@ -344,9 +346,12 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
 
 /// AF-GSN-011 to 013: the Pattern Extension (pattern plan PT12). Per node
 /// that is pattern notation, then per line with a ball that GSN would not
-/// draw so. A choice (G5) is not yet read, so not reported.
+/// draw so. A choice (G5) is not yet read, so not reported. In a pattern
+/// file AF-GSN-011 is not raised: §1:3.1.3 is about the delivered argument,
+/// which a pattern is not (TP8, R24); the other two are.
 fn patterns(document: &Document, view: &View) -> Vec<Finding> {
     let mut findings = Vec::new();
+    let notation = !crate::pattern::is_pattern(document);
     let known = |id: &str| {
         view.nodes
             .iter()
@@ -363,7 +368,8 @@ fn patterns(document: &Document, view: &View) -> Vec<Finding> {
     // AF-GSN-011: once per node, mark or ball or both (§1:3.1.3). An
     // abstract relationship is no GSN element (R13, AF-VIEW-005).
     for node in &view.nodes {
-        if node.kind != NodeKind::Neutral
+        if notation
+            && node.kind != NodeKind::Neutral
             && (node.uninstantiated || balled.contains(node.id.as_str()))
         {
             findings.push(Finding {

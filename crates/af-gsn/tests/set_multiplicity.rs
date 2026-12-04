@@ -27,10 +27,12 @@ fn read(bytes: &[u8]) -> Document {
     }
 }
 
-fn case(body: &str) -> Document {
+/// A pattern file (TP2): its root package abstract, so the pattern editor's
+/// commands are offered (W65).
+fn pattern(body: &str) -> Document {
     let text = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
-<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case" isAbstract="true">
   <name content="Case"/>
   <argumentPackage xmi:id="p"><name content="P"/>
     {body}
@@ -58,7 +60,7 @@ fn tag(id: &str, key: &str, value: &str) -> String {
 /// `instance` names `form` as its abstract form. `cg` challenges `sub`.
 /// `cited` is reached by a cited relationship, drawn neutral.
 fn argument() -> Document {
-    case(
+    pattern(
         &[
             element("Claim", "g", "", ""),
             element("Claim", "sub", "", ""),
@@ -570,7 +572,7 @@ fn a_node_with_a_ball_takes_no_second_parent_and_keeps_its_mark() {
 fn a_ball_a_file_has_where_no_one_line_draws_it_can_be_removed_and_does_not_hold_the_mark() {
     // `both` is under `g` and `x` with a solid ball the view cannot draw
     // (AF-VIEW-017); `loose` records one with no line into it (AF-VIEW-016).
-    let mut document = case(
+    let mut document = pattern(
         &[
             element("Claim", "g", "", ""),
             element("Claim", "x", "", ""),
@@ -662,7 +664,7 @@ fn a_ball_a_file_has_where_no_one_line_draws_it_can_be_removed_and_does_not_hold
 
 #[test]
 fn a_ball_another_tool_wrote_twice_or_on_a_concrete_element_is_set_as_one() {
-    let mut document = case(
+    let mut document = pattern(
         &[
             element("Claim", "g", "", ""),
             element(

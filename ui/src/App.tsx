@@ -16,6 +16,7 @@ import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMar
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
+import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
 import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
@@ -84,6 +85,7 @@ import { MenuBar } from './MenuBar';
 import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
+import { ballsOffered, markOffered } from './patternEditor';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
@@ -1144,6 +1146,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith } = doc;
+  // A pattern file (R24): the pattern editor's commands are offered (TP19).
+  const isPattern = doc.pattern !== null;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, repair: repairWith, renumber: renumberWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
@@ -1471,10 +1475,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               ...menu,
               undeveloped:
                 details && about === 'goal' && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
-              uninstantiated:
-                details && details.uninstantiatedRefusal !== 'AF-EDIT-002' && details.uninstantiatedRefusal !== 'AF-EDIT-011'
-                  ? { marked: details.uninstantiated, identifier: details.identifier }
-                  : null,
+              // In a case, only to clear it (W65).
+              uninstantiated: markOffered(details),
             }),
           () => {
             if (request === menuRequest.current) setAddMenu(menu);
@@ -1541,11 +1543,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           acps: acpChoices && { identifier: acpChoices.identifier, choices: acpChoices.choices, goals: acpChoices.goals },
           acpsOn,
           removable,
-          multiplicity: balls && balls.revision === answer.revision ? balls : null,
+          // In a case, None alone where there is a ball to remove (W65).
+          multiplicity: balls && balls.revision === answer.revision ? ballsOffered(balls, isPattern) : null,
         });
       });
     },
-    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused],
+    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused, isPattern],
   );
 
   // A removal that waits for the user: it deletes more than the node chosen.
@@ -2137,10 +2140,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (noFile) report({ revision: null, drawn: { nodes: 0, edges: 0 }, diagram: null, viewport: null, selected: null, hovered: null });
   }, [noFile, state]);
 
-  // The window's title names the file, marked while changes are not saved.
+  // The window's title names the file, marked while changes are not saved,
+  // and says when it is a pattern (W64).
+  const pattern = doc.pattern;
   useEffect(() => {
-    document.title = fileName ? `${modified ? '● ' : ''}${fileName} – Assurance Forge` : 'Assurance Forge';
-  }, [fileName, modified]);
+    document.title = fileName
+      ? `${modified ? '● ' : ''}${fileName}${pattern ? ` – ${t('patternTitle')}` : ''} – Assurance Forge`
+      : 'Assurance Forge';
+  }, [fileName, modified, pattern, t]);
 
   // DATUM's Workspace owns the layout: which docks are open, their sizes, and
   // which stacked views are hidden. The page keeps it between visits.
@@ -2292,6 +2299,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     () => guardSettled(() => newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'))),
     [guardSettled, newCaseWith, t],
   );
+  // File ▸ New pattern… and the welcome page's New pattern (W64): its name,
+  // identifier and version asked for first, then made as a new case is.
+  const [patternAsk, setPatternAsk] = useState<PatternAsked | null>(null);
+  // The case open is asked about before the dialog, so what is typed in it
+  // is never lost to a cancelled question.
+  const newPattern = useCallback(
+    () =>
+      guardSettled(() => {
+        const name = t('newPatternName');
+        setPatternAsk({ name, identifier: patternIdentifier(name), version: t('newPatternVersion') });
+      }),
+    [guardSettled, t],
+  );
+  const { newPattern: newPatternWith } = doc;
+  const patternDone = useCallback(
+    (asked: PatternAsked) => {
+      setPatternAsk(null);
+      newPatternWith(patternFileName(asked.name, t('newPatternFile')), asked.name, t('newCaseArgument'), asked.identifier, asked.version);
+    },
+    [newPatternWith, t],
+  );
   const closeFile = () => guard(doc.closeFile);
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
@@ -2377,6 +2405,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         starting={state.kind === 'starting'}
         onOpen={chooseFile}
         onNewCase={newCase}
+        onNewPattern={newPattern}
         newCaseShortcut={core?.newCaseShortcut ?? false}
         recent={recent}
         onRecent={openRecent}
@@ -2435,6 +2464,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             ready={core !== null}
             onOpen={chooseFile}
             onNewCase={newCase}
+            onNewPattern={newPattern}
             newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={doc.openExample}
             recent={recent}
@@ -2642,12 +2672,24 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         if (repair.kind === 'removeLabel') {
                           // W55: the hollow ball set again, which takes no label; the status says the label went.
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
-                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true };
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true, removable: true };
                           return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, 'optional', offered, followEdit);
+                        }
+                        if (repair.kind === 'removeBall') {
+                          // W65: in a case the ball goes, with its label; the node's mark stays as it is.
+                          const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: null, choices: [], marks: false, labelled: repair.labelled, removable: true };
+                          return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, null, offered, followEdit);
                         }
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);
                         const identifier = element?.identifier ?? repair.element;
                         if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
+                        // W65: in a case the label alone goes, as an empty label removes it.
+                        if (repair.kind === 'clearLabel') {
+                          // A text takes no revision: a problem of an earlier one is refused here, as the core refuses the others.
+                          if (revision !== shownRevision) return moveRefused('AF-EDIT-009', element?.kind ?? null);
+                          return setTextWith(repair.element, 'multiplicityLabel', '', element?.kind ?? null, followEdit);
+                        }
                         // PT6: the node below a ball is uninstantiated.
                         if (repair.kind === 'markUninstantiated') return setUninstantiatedWith(repair.element, true, revision, identifier, element?.kind ?? null, followEdit);
                         return repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);
@@ -3061,6 +3103,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onDiscard={doc.discardRecovery}
           />
         )}
+        <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
         {hasFile && <ModuleDialog ask={moduleAsk} t={t} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
         {hasFile && (
           <AwayDialog
@@ -3170,6 +3213,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           {status.text}
         </Status>
         <StatusBarSpacer />
+        {hasFile && pattern && (
+          // A pattern file (W64): the pattern editor's commands are offered.
+          <Status title={t('patternModeTip')} data-testid="pattern-mode">
+            {pattern.identifier
+              ? t('patternModeNamed', { identifier: pattern.identifier, version: pattern.version ?? '' }).trim()
+              : t('patternMode')}
+          </Status>
+        )}
         {hasFile && doc.problems && (
           // The counts open the Problems panel (P8).
           <Status

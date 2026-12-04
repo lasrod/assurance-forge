@@ -158,6 +158,7 @@ mod tests {
             nodes,
             edges: nodes.saturating_sub(1),
             view_codes: 0,
+            pattern: None,
         }
     }
 

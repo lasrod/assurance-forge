@@ -567,6 +567,32 @@ pub(crate) fn repair(
             marks,
             refusal: code(refusal),
         },
+        Repair::RemoveBall {
+            relationship,
+            from,
+            to,
+            labelled,
+            refusal,
+        } => crate::contract::ProblemRepair::RemoveBall {
+            relationship,
+            from,
+            to,
+            labelled,
+            refusal: code(refusal),
+        },
+        Repair::ClearLabel { element, refusal } => crate::contract::ProblemRepair::ClearLabel {
+            element,
+            refusal: code(refusal),
+        },
+    }
+}
+
+/// A pattern file's summary (TP2 to TP4) in the contract's form.
+pub(crate) fn pattern_file(file: af_gsn::pattern::PatternFile) -> crate::contract::PatternFile {
+    crate::contract::PatternFile {
+        name: file.name,
+        identifier: file.identifier,
+        version: file.version,
     }
 }
 

@@ -65,6 +65,23 @@ impl WasmCore {
         json(&self.core.new_case(case_name, package_name))
     }
 
+    /// A new pattern (W64), named in the interface's words, with the
+    /// identifier and version the user gave: `OpenResult` as JSON.
+    #[wasm_bindgen(js_name = newPattern)]
+    pub fn new_pattern(
+        &mut self,
+        pattern_name: &str,
+        package_name: &str,
+        identifier: &str,
+        version: &str,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .new_pattern(pattern_name, package_name, identifier, version),
+        )
+    }
+
     /// `DiagramAt` as JSON, or `None` when nothing is open.
     pub fn diagram(&mut self) -> Result<Option<String>, JsError> {
         self.core.diagram_ref().map(|at| json(&at)).transpose()

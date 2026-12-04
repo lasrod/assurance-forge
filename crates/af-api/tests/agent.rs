@@ -1255,8 +1255,27 @@ fn a_review_request_named_is_answered_only_while_it_is_active() {
 #[test]
 fn an_element_says_whether_it_is_uninstantiated() {
     // The view no longer codes an abstract node (AF-VIEW-005 is a
-    // relationship's): the element answer carries the mark (R13, W54).
-    let mut core = opened();
+    // relationship's): the element answer carries the mark (R13, W54), set
+    // in a pattern file (W65).
+    let path = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let text = String::from_utf8(bytes).unwrap_or_default();
+    let pattern = text.replacen(
+        "<sacm:AssuranceCasePackage ",
+        "<sacm:AssuranceCasePackage isAbstract=\"true\" ",
+        1,
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(pattern.as_bytes()),
+        OpenResult::Opened {
+            pattern: Some(_),
+            ..
+        }
+    ));
     let element = |core: &mut Core| match answer(
         core,
         Request::Element(af_agent::ElementRequest {
@@ -1283,6 +1302,31 @@ fn an_element_says_whether_it_is_uninstantiated() {
         "{:?}",
         after.problems
     );
+}
+
+#[test]
+fn case_overview_says_a_pattern_file_is_one_with_its_identifier_and_version() {
+    // TP18 (a): an agent reads a pattern as one.
+    let overview = |core: &mut Core| match answer(core, Request::CaseOverview) {
+        Answer::Overview(overview) => overview,
+        other => panic!("{other:?}"),
+    };
+    let mut core = opened_sample("pattern-file.sacm.xmi");
+    assert_eq!(
+        overview(&mut core).pattern,
+        Some(af_agent::PatternSummary {
+            name: Some("Argument over each command".to_owned()),
+            identifier: Some("argument-over-each-command".to_owned()),
+            version: Some("1.0".to_owned()),
+        })
+    );
+    let json = serde_json::to_value(overview(&mut core)).unwrap_or_default();
+    assert_eq!(json["pattern"]["identifier"], "argument-over-each-command");
+    // A case says nothing of it: the field is absent.
+    let mut case = opened_sample("pattern.sacm.xmi");
+    assert_eq!(overview(&mut case).pattern, None);
+    let json = serde_json::to_value(overview(&mut case)).unwrap_or_default();
+    assert!(json.get("pattern").is_none(), "{json}");
 }
 
 // ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====

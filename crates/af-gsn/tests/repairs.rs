@@ -4,8 +4,8 @@
 //! leaves the file valid.
 
 use af_gsn::commands::{
-    AddError, Line, Refusal, Repair, fold_strategy, remove_line, renumber, repair_join, repairs,
-    set_ball, set_undeveloped, set_uninstantiated,
+    AddError, Line, Refusal, Repair, TextField, fold_strategy, remove_line, renumber, repair_join,
+    repairs, set_ball, set_text, set_undeveloped, set_uninstantiated,
 };
 use af_gsn::view::{MultiplicityKind, view};
 use af_gsn::wellformed::{Finding, Rule, check};
@@ -44,9 +44,18 @@ fn sample(name: &str) -> Document {
 
 /// An AssuranceCasePackage holding one ArgumentPackage with `body`.
 fn case(body: &[String]) -> Document {
+    file("", body)
+}
+
+/// The same, a pattern file (TP2): its root package abstract.
+fn pattern(body: &[String]) -> Document {
+    file(r#" isAbstract="true""#, body)
+}
+
+fn file(root: &str, body: &[String]) -> Document {
     let text = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
-<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"{root}>
   <name content="Case"/>
   <argumentPackage xmi:id="p"><name content="P"/>
     {}
@@ -135,6 +144,35 @@ fn make(document: &mut Document, repair: &Repair) {
                 to,
             },
             Some(MultiplicityKind::Optional),
+        )
+        .map(|_| ()),
+        Repair::RemoveBall {
+            relationship,
+            from,
+            to,
+            refusal: None,
+            ..
+        } => set_ball(
+            document,
+            &now,
+            Line {
+                relationship,
+                from,
+                to,
+            },
+            None,
+        )
+        .map(|_| ()),
+        Repair::ClearLabel {
+            element,
+            refusal: None,
+        } => set_text(
+            document,
+            &now,
+            element,
+            TextField::MultiplicityLabel,
+            "",
+            "en",
         )
         .map(|_| ()),
         refused => panic!("{refused:?} is not offered"),
@@ -371,7 +409,7 @@ fn af_gsn_011_pattern_notation_has_no_repair() {
 
 #[test]
 fn af_gsn_012_the_node_below_a_ball_is_marked_uninstantiated() {
-    let document = case(&[
+    let document = pattern(&[
         goal("g"),
         with_body("Claim", "concrete", "", &ball("tv", "many")),
         element("AssertedInference", "i", r#" source="concrete" target="g""#),
@@ -385,7 +423,7 @@ fn af_gsn_012_the_node_below_a_ball_is_marked_uninstantiated() {
     );
     // An instance of a pattern element is not marked (AF-EDIT-052): the
     // repair is offered with why.
-    let instance = case(&[
+    let instance = pattern(&[
         goal("g"),
         element("Claim", "form", r#" isAbstract="true""#),
         with_body(
@@ -412,7 +450,7 @@ fn af_gsn_013_a_hollow_balls_label_is_removed() {
         r#"<implementationConstraint xmi:id="ic"><content><value lang="en" content="one per hazard"/></content></implementationConstraint>{}<taggedValue xmi:id="tv_label"><key><value content="assuranceForge.gsn.multiplicity.label"/></key><content><value content="ic"/></content></taggedValue>"#,
         ball("tv", "optional")
     );
-    let document = case(&[
+    let document = pattern(&[
         goal("g"),
         with_body("Claim", "hollow", r#" isAbstract="true""#, &body),
         element("AssertedInference", "i", r#" source="hollow" target="g""#),
@@ -463,7 +501,7 @@ fn af_gsn_013_on_a_node_not_yet_uninstantiated_says_the_repair_marks_it() {
         r#"<implementationConstraint xmi:id="ic"><content><value lang="en" content="one per hazard"/></content></implementationConstraint>{}<taggedValue xmi:id="tv_label"><key><value content="assuranceForge.gsn.multiplicity.label"/></key><content><value content="ic"/></content></taggedValue>"#,
         ball("tv", "optional")
     );
-    let document = case(&[
+    let document = pattern(&[
         goal("g"),
         with_body("Claim", "hollow", "", &body),
         element("AssertedInference", "i", r#" source="hollow" target="g""#),
@@ -694,7 +732,9 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
                     | Repair::Renumber { refusal, .. }
                     | Repair::FoldStrategy { refusal, .. }
                     | Repair::MarkUninstantiated { refusal, .. }
-                    | Repair::RemoveLabel { refusal, .. } => refusal.is_none(),
+                    | Repair::RemoveLabel { refusal, .. }
+                    | Repair::RemoveBall { refusal, .. }
+                    | Repair::ClearLabel { refusal, .. } => refusal.is_none(),
                     Repair::MakeContext { .. } => true,
                 };
                 if !offered {

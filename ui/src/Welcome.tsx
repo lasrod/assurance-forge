@@ -21,6 +21,7 @@ interface WelcomeProps {
   onOpen: () => void;
   /** A new case, with one Goal to build under (W51). */
   onNewCase: () => void;
+  onNewPattern: () => void;
   /** Whether the window hands Ctrl+N (⌘N) to the page, so the page shows it. */
   newCaseShortcut: boolean;
   onExample: () => void;
@@ -36,7 +37,7 @@ export function openedOn(openedAt: number, language: Language): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(openedAt));
 }
 
-export function Welcome({ t, language, ready, onOpen, onNewCase, newCaseShortcut, onExample, recent, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
+export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, recent, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
   return (
     <main className="af-welcome" aria-labelledby="af-welcome-title" data-testid="welcome">
       <div className="af-welcome-block">
@@ -85,6 +86,14 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, newCaseShortcut
                   {newCaseShortcut && <kbd className="af-welcome-shortcut">{newCaseKey()}</kbd>}
                 </div>
                 <p className="af-welcome-hint">{t('newCaseHint')}</p>
+              </li>
+              <li>
+                <div className="af-welcome-action">
+                  <Button icon={<FilePlus aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
+                    {t('newPattern')}
+                  </Button>
+                </div>
+                <p className="af-welcome-hint">{t('newPatternHint')}</p>
               </li>
               <li>
                 <div className="af-welcome-action">

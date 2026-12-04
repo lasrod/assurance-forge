@@ -69,6 +69,19 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(marking, named, ja)).toBe('G2 から G4 への線の白丸のラベルを削除し、G4 を未具体化にします。');
   });
 
+  it('words the repairs of a case in both languages: notation removed, none added (W65)', () => {
+    const ball = { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: false, refusal: null } as const;
+    expect(repairText(ball, named, en)).toBe('Remove the ball on the line from G2 to G4.');
+    expect(repairText(ball, named, ja)).toBe('G2 から G4 への線の丸を外します。');
+    // A labelled ball's label goes with it, and the repair says so.
+    const labelled = { ...ball, labelled: true };
+    expect(repairText(labelled, named, en)).toBe('Remove the ball on the line from G2 to G4, and its label.');
+    expect(repairText(labelled, named, ja)).toBe('G2 から G4 への線の丸を、そのラベルと一緒に外します。');
+    const label = { kind: 'clearLabel', element: 'G4', refusal: null } as const;
+    expect(repairText(label, named, en)).toBe('Remove the label of G4, and keep its ball.');
+    expect(repairText(label, named, ja)).toBe('G4 のラベルを削除し、丸はそのままにします。');
+  });
+
   it('names the resource for the status as its problem does, or not at all', () => {
     const uncited = (name: string | null) =>
       problem({

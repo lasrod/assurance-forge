@@ -15,6 +15,16 @@ fn testdata(path: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
 }
 
+/// `bytes` as a pattern file (TP2): its root `AssuranceCasePackage`
+/// abstract, so the pattern editor's commands are taken (W65).
+fn as_pattern(bytes: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8(bytes.to_vec()).unwrap_or_default();
+    let root = "<sacm:AssuranceCasePackage ";
+    assert!(text.contains(root), "setup: a root case package");
+    text.replacen(root, &format!("{root}isAbstract=\"true\" "), 1)
+        .into_bytes()
+}
+
 fn fonts() -> Fonts {
     Fonts::new(
         testdata("fonts/IBMPlexSans-Regular.ttf"),
@@ -85,11 +95,13 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
         nodes,
         edges,
         view_codes,
+        pattern,
     } = opened
     else {
         panic!("refused: {opened:?}");
     };
     assert_eq!(revision, 1);
+    assert_eq!(pattern, None, "a case, not a pattern file");
     // The problem list's counts (P8): an Assumption as an inference's premise
     // (AF-GSN-004) and an undeveloped Goal that is supported (AF-GSN-010);
     // and, as information, its two pieces of evidence with no location
@@ -513,6 +525,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             modified: false,
             proposal: None,
             review_modified: false,
+            pattern: None,
         }
     );
 
@@ -583,6 +596,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             modified: true,
             proposal: None,
             review_modified: false,
+            pattern: None,
         }
     );
 
@@ -972,7 +986,9 @@ fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
         core.set_uninstantiated("cl_top", true, 0),
         EditResult::Refused { ref code } if code == "AF-EDIT-007"
     ));
-    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    core.open(&as_pattern(&testdata(
+        "sacm/sacm_example_core_argument.sacm.xmi",
+    )));
     let triangles = |core: &mut Core, id: &str| {
         core.diagram()
             .and_then(|at| at.diagram.nodes.into_iter().find(|node| node.id == id))
@@ -2714,7 +2730,9 @@ fn a_ball_and_its_label_are_set_from_the_line_and_element_properties() {
         core.multiplicity_choices("inf_1", "ar_1", "cl_sub_2")
             .is_none()
     );
-    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    core.open(&as_pattern(&testdata(
+        "sacm/sacm_example_core_argument.sacm.xmi",
+    )));
     let ball = |core: &mut Core| {
         core.diagram()
             .and_then(|at| {

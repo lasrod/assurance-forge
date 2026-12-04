@@ -10,7 +10,8 @@ The recommendations are good"), adding that patterns must be creatable over
 MCP too ("We also need to be able to create patterns over MCP"), which TP18
 answers. On 4 December 2026 the user also separated pattern editing from case
 editing ("We want a pattern editor and an assurance case editor"), and
-decided TP19 to TP21 as recommended the same day. Nothing is built yet.
+decided TP19 to TP21 as recommended the same day. T1 is built (5 December
+2026); the other goals are not.
 The [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -364,7 +365,7 @@ in `af_agent::meanings`.
 In build order. Each works in the desktop and the web application, is
 checked in the running application, and adds its mapping rows and codes.
 
-- [ ] **T1. A pattern file.** File ▸ New pattern makes an abstract root
+- [x] **T1. A pattern file.** File ▸ New pattern makes an abstract root
       package (TP2), named, with an identifier and version (TP3); a file
       whose roots are all abstract `AssuranceCasePackage`s opens as a
       pattern, the window saying so, and AF-GSN-011 is not raised in it.
@@ -379,6 +380,16 @@ checked in the running application, and adds its mapping rows and codes.
       leaving the document as it was, of a case's repairs adding no
       notation, a labelled hollow ball on a concrete node among them, and
       browser tests that a case's menus offer none of the adding commands.
+      *Built on 5 December 2026* as R24, W64 and W65 of the mapping record,
+      with AF-EDIT-069: `af_gsn::pattern` reads a file as a pattern,
+      `commands::new_pattern` makes one, and the refusals and the case's
+      repairs (`Repair::RemoveBall`, `Repair::ClearLabel`) are in
+      `af-gsn`'s commands, which `af-session` runs for the interface and
+      for `propose`. `case_overview` says the file is a pattern, with its
+      identifier and version (TP18 a). The fixture is
+      `testdata/sacm/pattern-file.sacm.xmi`. New pattern asks for the name,
+      identifier and version in a dialog first; the window's title and the
+      status bar say "Pattern".
 - [ ] **T2. The description.** Pattern Properties shows and edits the
       §1:3.4 topics (TP4), and an element's participant text in Element
       Properties, in English and Japanese.

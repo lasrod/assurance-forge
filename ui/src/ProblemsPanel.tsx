@@ -326,6 +326,10 @@ export function repairText(repair: ProblemRepair, named: (id: string) => string,
       return t('repairMarkUninstantiated', { identifier: named(repair.element) });
     case 'removeLabel':
       return t(repair.marks ? 'repairRemoveLabelMarks' : 'repairRemoveLabel', { from: named(repair.from), to: named(repair.to) });
+    case 'removeBall':
+      return t(repair.labelled ? 'repairRemoveBallLabelled' : 'repairRemoveBall', { from: named(repair.from), to: named(repair.to) });
+    case 'clearLabel':
+      return t('repairClearLabel', { identifier: named(repair.element) });
     case 'foldStrategy':
       return t('repairFoldStrategy', { strategy: named(repair.strategy), goal: repair.goalIdentifier ?? named(repair.goal ?? '') });
     case 'removeResource':

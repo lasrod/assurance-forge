@@ -167,6 +167,13 @@ export interface Core {
    */
   newCase(name: string, caseName: string, packageName: string): Promise<OpenResult>;
   /**
+   * Opens a new pattern (W64; pattern templates plan, TP2, TP3): a new case
+   * as `newCase` makes it, its root package named `patternName` and
+   * abstract, with `identifier` and `version` as its tagged values. It has
+   * no file, as a new case has none, and opens in the pattern editor.
+   */
+  newPattern(name: string, patternName: string, packageName: string, identifier: string, version: string): Promise<OpenResult>;
+  /**
    * Whether the window hands Ctrl+N (⌘N) to the page, so File ▸ New Case
    * has it: the desktop's does; a browser keeps it for a window of its own.
    */

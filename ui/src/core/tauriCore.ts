@@ -83,6 +83,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     // No path: the shell's Save is Save As… starting at `name`, and an
     // agent's answers name the case by it (DL13).
     newCase: (name, caseName, packageName) => invoke<OpenResult>('new_case', { name, caseName, packageName }),
+    newPattern: (name, patternName, packageName, identifier, version) =>
+      invoke<OpenResult>('new_pattern', { name, patternName, packageName, identifier, version }),
     newCaseShortcut: true,
     close: () => invoke('close'),
     diagram: () => invoke<DiagramAt | null>('diagram'),

@@ -48,6 +48,9 @@ pub struct Balls {
     /// hollow ball or none removes: a hollow ball takes no label (GSN v3
     /// Table 1:3-1).
     pub labelled: bool,
+    /// The element records a ball, a multiplicity tag, which None removes:
+    /// what a case's line menu offers (W65).
+    pub removable: bool,
 }
 
 /// The tag's value for a ball.
@@ -246,11 +249,18 @@ fn markable(element: SacmElement<'_>) -> Result<(), Refusal> {
 /// Why no ball can be set on the line at all: [`Refusal::NotANode`] for a
 /// line the view does not draw, [`Refusal::NotABallPlace`],
 /// [`Refusal::KindUnknown`], or [`Refusal::BallOnSeveralParents`] for an
-/// element several lines reach that has no multiplicity tag to remove.
+/// element several lines reach that has no multiplicity tag to remove, in a
+/// pattern file. In a case that line is answered, its Many and Optional
+/// refused with [`Refusal::PatternOnly`] and its None with
+/// [`Refusal::BallOnSeveralParents`], and nothing is removable (W65).
 pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, Refusal> {
     let (element, several) = lower(document, view, line)?;
     let tagged = !tags(element, MULTIPLICITY_KEY).is_empty();
-    if several && !tagged {
+    // W65 (TP20): a case only removes a ball; one is set in a pattern file.
+    let case = !crate::pattern::is_pattern(document);
+    // In a case the menu answers why nothing is added (AF-EDIT-069), and
+    // None says why there is nothing to remove, so no choice is offered.
+    if several && !tagged && !case {
         return Err(Refusal::BallOnSeveralParents);
     }
     let current = view
@@ -265,12 +275,15 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
     let choices = BALLS
         .iter()
         .map(|kind| {
-            let refusal = if several {
-                Some(Refusal::BallOnSeveralParents)
-            } else {
-                instance
+            let refusal = match kind {
+                // None where there is no tag to remove, under several parents.
+                None if several && !tagged => Some(Refusal::BallOnSeveralParents),
+                None => None,
+                Some(_) if case => Some(Refusal::PatternOnly),
+                Some(_) if several => Some(Refusal::BallOnSeveralParents),
+                Some(_) => instance,
             };
-            (*kind, kind.and(refusal))
+            (*kind, refusal)
         })
         .collect();
     Ok(Balls {
@@ -279,6 +292,7 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
         choices,
         marks: !element.is_abstract(),
         labelled: !label_parts(element).1.is_empty(),
+        removable: tagged,
     })
 }
 
@@ -294,7 +308,9 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
 ///
 /// # Errors
 ///
-/// What [`balls`] refuses, [`Refusal::BallOnSeveralParents`] for a ball set
+/// What [`balls`] refuses, [`Refusal::PatternOnly`] for a ball set in a
+/// case, which is not a pattern file (W65; `None` removes one there),
+/// [`Refusal::BallOnSeveralParents`] for a ball set
 /// on an element several lines reach (`None` removes a tag there), and
 /// [`Refusal::InstanceOfPattern`] for a ball set on an instance, as
 /// [`AddError::Refused`]; [`AddError::Edit`] when
@@ -320,6 +336,16 @@ pub fn set_ball(
         }
     };
     match kind {
+        // W65 (TP20): a case only removes a ball. The ball a line already
+        // has, on an abstract element, changes nothing, as in a pattern.
+        Some(kind) if !crate::pattern::is_pattern(document) => {
+            let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));
+            let label_kept = kind == MultiplicityKind::Many || labels.is_empty();
+            if held && label_kept && element.is_abstract() {
+                return Ok(TextSet::Unchanged);
+            }
+            return Err(AddError::Refused(Refusal::PatternOnly));
+        }
         Some(_) if several => return Err(AddError::Refused(Refusal::BallOnSeveralParents)),
         Some(kind) => {
             markable(element).map_err(AddError::Refused)?;
@@ -366,34 +392,47 @@ pub fn set_ball(
     Ok(TextSet::Changed(mutation))
 }
 
-/// W56: sets the label of the solid ball on the line into the node `id` to
-/// `text`, without the space around it, in `language` as a statement is
-/// written (W17). An empty text removes the label: its tag and the
-/// constraint it names.
-///
-/// The label is the constraint the element's label tag names, when that is
-/// one of its own: its value read in `language` (T3) is replaced, the others
-/// kept. With none, a constraint is made, tagged `en` as a first text is
-/// (W17), and the tag set to name it; a label tag naming no constraint of
-/// the element is pointed at the new one, and any other label tag removed.
-/// An element that is not abstract is marked, as a ball set marks it (PT6).
+/// W56 and W65: whether the label of the ball on the line into the node
+/// `id` can be removed, as an empty label removes it: `Ok(true)` when there
+/// is one to remove, `Ok(false)` when there is none. A label is removed in a
+/// case too, and from a hollow ball, which takes none (AF-GSN-013's repair
+/// in a case: the label alone, the ball and the mark as the file has them).
 ///
 /// # Errors
 ///
 /// [`Refusal::NotANode`]; [`Refusal::NoSolidBall`] when the line into the
-/// node draws no solid ball; [`Refusal::InstanceOfPattern`] for an element
-/// it would mark that names an `abstractForm`; [`Refusal::TextIsExpression`]
-/// for a value that is a terminology expression's.
-pub(super) fn set_label(
-    document: &mut Document,
-    view: &View,
-    id: &str,
-    text: &str,
-    language: &str,
-) -> Result<TextSet, AddError> {
-    let refused = AddError::Refused;
+/// node draws no ball.
+pub fn label_removal(document: &Document, view: &View, id: &str) -> Result<bool, Refusal> {
     if !view.nodes.iter().any(|node| node.id == id) {
-        return Err(refused(Refusal::NotANode));
+        return Err(Refusal::NotANode);
+    }
+    let ball = view
+        .edges
+        .iter()
+        .any(|edge| edge.to == id && !edge.to_relationship && edge.multiplicity.is_some());
+    if !ball {
+        return Err(Refusal::NoSolidBall);
+    }
+    let element = document.get(id).ok_or(Refusal::NotANode)?;
+    Ok(!tags(element, MULTIPLICITY_LABEL_KEY).is_empty())
+}
+
+/// W56 and W65: whether a label can be given to the ball on the line into
+/// the node `id`, as a text that is not empty gives one.
+///
+/// # Errors
+///
+/// [`Refusal::NotANode`]; [`Refusal::PatternOnly`] in a case, which is not a
+/// pattern file (W65); [`Refusal::NoSolidBall`] when the line into the node
+/// draws no solid ball; [`Refusal::InstanceOfPattern`] for an element that
+/// is not abstract and names an `abstractForm`, which the label would mark.
+pub fn label_settable(document: &Document, view: &View, id: &str) -> Result<(), Refusal> {
+    if !view.nodes.iter().any(|node| node.id == id) {
+        return Err(Refusal::NotANode);
+    }
+    // W65 (TP20): a case only removes a label; one is given in a pattern.
+    if !crate::pattern::is_pattern(document) {
+        return Err(Refusal::PatternOnly);
     }
     // A solid ball as drawn (R18): one line, a known value.
     let solid = view.edges.iter().any(|edge| {
@@ -404,11 +443,49 @@ pub(super) fn set_label(
                 .is_some_and(|ball| ball.kind == MultiplicityKind::Many)
     });
     if !solid {
-        return Err(refused(Refusal::NoSolidBall));
+        return Err(Refusal::NoSolidBall);
+    }
+    markable(document.get(id).ok_or(Refusal::NotANode)?)
+}
+
+/// W56: sets the label of the solid ball on the line into the node `id` to
+/// `text`, without the space around it, in `language` as a statement is
+/// written (W17). An empty text removes the label: its tags and the
+/// constraints of the element's own they name, under a hollow ball too,
+/// which takes none (W65: AF-GSN-013's repair in a case, the ball and the
+/// mark left as they are).
+///
+/// The label is the constraint the element's label tag names, when that is
+/// one of its own: its value read in `language` (T3) is replaced, the others
+/// kept. With none, a constraint is made, tagged `en` as a first text is
+/// (W17), and the tag set to name it; a label tag naming no constraint of
+/// the element is pointed at the new one, and any other label tag removed.
+/// An element that is not abstract is marked, as a ball set marks it (PT6).
+///
+/// # Errors
+///
+/// [`Refusal::NotANode`]; [`Refusal::PatternOnly`] for a text in a case,
+/// which is not a pattern file (W65); [`Refusal::NoSolidBall`] when the
+/// line into the node draws no solid ball, or for an empty text no ball;
+/// [`Refusal::InstanceOfPattern`] for an element
+/// it would mark that names an `abstractForm`; [`Refusal::TextIsExpression`]
+/// for a value that is a terminology expression's.
+pub(super) fn set_label(
+    document: &mut Document,
+    view: &View,
+    id: &str,
+    text: &str,
+    language: &str,
+) -> Result<TextSet, AddError> {
+    let refused = AddError::Refused;
+    let text = text.trim();
+    if text.is_empty() {
+        label_removal(document, view, id).map_err(refused)?;
+    } else {
+        label_settable(document, view, id).map_err(refused)?;
     }
     let element = document.get(id).ok_or(refused(Refusal::NotANode))?;
     let element_id = element.id().clone();
-    let text = text.trim();
     let labels = tags(element, MULTIPLICITY_LABEL_KEY);
     let (label_tags, constraints) = label_parts(element);
     let mut steps: Vec<edit::Operation> = Vec::new();

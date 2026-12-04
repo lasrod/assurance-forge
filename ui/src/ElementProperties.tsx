@@ -21,6 +21,7 @@ import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
+import { labelShown } from './patternEditor';
 
 /** Sets a text of the element `id`, of kind `about`, and answers what the core made of it. */
 /**
@@ -698,7 +699,8 @@ function ElementSection({
               <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
             </div>
           )}
-          {details.multiplicity === 'many' && (
+          {/* In a case the label is only removed (W65). */}
+          {labelShown(details) === 'edit' && (
             <TextProperty
               label={t('propertyMultiplicityLabel')}
               value={details.multiplicityLabel ?? ''}
@@ -706,6 +708,16 @@ function ElementSection({
               hint={t('multiplicityLabelHint')}
               data-testid="element-multiplicity-label"
             />
+          )}
+          {labelShown(details) === 'remove' && (
+            <div className="af-text-property" data-testid="element-multiplicity-label-case">
+              <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
+              <p className="af-text-value">{details.multiplicityLabel}</p>
+              <p className="datum-meta af-term-context-hint">{t('multiplicityLabelCaseHint')}</p>
+              <Button onClick={() => onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
+                {t('removeLabel')}
+              </Button>
+            </div>
           )}
           {/* Only a Goal is undeveloped. One that is supported cannot be
               marked, and says why; a mark the file left on one is cleared. */}

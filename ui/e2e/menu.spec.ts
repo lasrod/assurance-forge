@@ -38,7 +38,7 @@ test('Ctrl+O opens the file chooser', async ({ page }) => {
   expect(await chooser).toBeTruthy();
 });
 
-test('View holds the panels and Appearance; File holds Open…, Open Recent, Save, the review items and Close', async ({ page }) => {
+test('View holds the panels and Appearance; File holds New Case, New Pattern…, Open…, Open Recent, Save, the review items and Close', async ({ page }) => {
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
@@ -48,6 +48,7 @@ test('View holds the panels and Appearance; File holds Open…, Open Recent, Sav
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'File' }).getByRole('menuitem')).toHaveText([
     'New Case',
+    'New Pattern…',
     /^Open…/,
     /^Open Recent/,
     /^Save/,

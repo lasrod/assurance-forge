@@ -92,6 +92,13 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
         recovery.unplaced();
         return JSON.parse(core.newCase(caseName, packageName)) as OpenResult;
       }),
+    // A new pattern, as a new case: no file, and no recovery copy (NC3).
+    newPattern: (_name, patternName, packageName, identifier, version) =>
+      replacing(async () => {
+        await recovery.giveUp();
+        recovery.unplaced();
+        return JSON.parse(core.newPattern(patternName, packageName, identifier, version)) as OpenResult;
+      }),
     newCaseShortcut: false,
     // The methods below throw `core-serialize` if the core's answer cannot be
     // written, which is the core's failure, not the file's.

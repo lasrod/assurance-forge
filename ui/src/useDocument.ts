@@ -194,6 +194,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const [asked, setAsked] = useState(false);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
+  // What the document on screen says of itself when it is a pattern (R24,
+  // TP2): it is edited in the pattern editor (TP19). Read with the history
+  // at every revision, so an open, a restore, an undo and a redo are all
+  // followed. Null for a case, or nothing open.
+  const pattern = history?.pattern ?? null;
   // Counts the files opened: what resets for a new file (the view, the
   // selection, the tree's branches) does not reset for a new revision of it.
   const [opened, setOpened] = useState(0);
@@ -471,6 +476,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (!core) return;
       const request = begin();
       void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
+    },
+    [core, show],
+  );
+
+  /**
+   * File ▸ New pattern… (W64): a pattern with no file, `name` until it is
+   * saved, named `patternName` with `identifier` and `version`, its
+   * argument package `packageName`. Not a recent file, as a new case is not.
+   */
+  const newPattern = useCallback(
+    (name: string, patternName: string, packageName: string, identifier: string, version: string) => {
+      if (!core) return;
+      const request = begin();
+      void show(core, async () => ({ name, result: await core.newPattern(name, patternName, packageName, identifier, version) }), request);
     },
     [core, show],
   );
@@ -1698,6 +1717,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     openFile,
     openExample,
     newCase,
+    newPattern,
+    pattern,
     openRecent,
     clearRecent,
     closeFile,

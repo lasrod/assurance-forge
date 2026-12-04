@@ -313,15 +313,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The Pattern Extension (pattern plan PT12).
     (
         "AF-GSN-011",
-        "The element is pattern notation: it is uninstantiated, or the line into it carries a multiplicity or optionality ball. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered, but the case may still be a pattern.",
+        "The element is pattern notation in a case: it is uninstantiated, or the line into it carries a multiplicity or optionality ball. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered. Not raised in a pattern file, which is no delivered argument.",
     ),
     (
         "AF-GSN-012",
-        "The line from the first element to the second carries a multiplicity or optionality ball, but the second element is not uninstantiated: the element below a ball stands for a class of instances, which the uninstantiated mark says.",
+        "The line from the first element to the second carries a multiplicity or optionality ball, but the second element is not uninstantiated: the element below a ball stands for a class of instances, which the uninstantiated mark says. Repaired in a pattern file by marking the element, and in a case by removing the ball.",
     ),
     (
         "AF-GSN-013",
-        "The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label.",
+        "The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label. Repaired in a pattern file by setting the hollow ball again, and in a case by removing the label alone.",
     ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
@@ -443,6 +443,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-068",
         "Away elements in other modules cite the element, or an element its removal would delete, so it is not removed: remove those away elements first. A proposal's refusal names their ids after the code.",
+    ),
+    // Pattern notation added in a case (W65; pattern templates plan, TP20),
+    // as propose's refusal names it.
+    (
+        "AF-EDIT-069",
+        "Pattern notation is added only in a pattern file, one whose top packages are all abstract (case_overview says pattern): in a case the uninstantiated mark is not set, no multiplicity or optionality ball is put on a line, and no ball is given a label. A case only removes them: the mark cleared, the ball set to none, an empty label.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

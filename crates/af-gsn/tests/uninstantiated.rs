@@ -15,10 +15,12 @@ fn read(bytes: &[u8]) -> Document {
     }
 }
 
-fn case(body: &str) -> Document {
+/// A pattern file (TP2): its root package abstract, so the pattern editor's
+/// commands are offered (W65).
+fn pattern(body: &str) -> Document {
     let text = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
-<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case" isAbstract="true">
   <name content="Case"/>
   <argumentPackage xmi:id="p"><name content="P"/>
     {body}
@@ -46,7 +48,7 @@ fn constraint(id: &str, text: &str) -> String {
 /// an implementation constraint; `form` is abstract and `instance` names it
 /// as its abstract form. `cited` is a citation, drawn neutral.
 fn argument() -> Document {
-    case(
+    pattern(
         &[
             element("Claim", "g", "", ""),
             element("Claim", "sub", "", ""),
@@ -236,7 +238,7 @@ fn w54_a_mark_another_element_needs_is_not_cleared() {
 fn w54_the_mark_is_cleared_once_nothing_needs_it() {
     // The abstract form named by nothing, and an abstract element with no
     // constraint, clear as any other.
-    let mut document = case(
+    let mut document = pattern(
         &[
             element("Claim", "form", r#" isAbstract="true""#, ""),
             element("Claim", "instance", "", ""),
