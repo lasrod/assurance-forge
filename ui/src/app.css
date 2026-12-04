@@ -46,13 +46,6 @@
     font-weight: var(--datum-font-weight-semibold);
   }
 
-  /* A dialog's paragraphs, and a checkbox or field after one, apart from
-     each other: DATUM sets them flush. Here until DATUM spaces a dialog's
-     body itself. */
-  .datum-dialog-body > * + * {
-    margin-block-start: var(--datum-space-8);
-  }
-
   /* The diagram's own colours: a cool ground with a grid, apart from the
      panels' warm surfaces, and the nodes as paper on it. Light, then dark as
      DATUM chooses it: by the theme set on the root, else the system's. */
@@ -931,19 +924,78 @@
     margin: 0;
   }
 
-  /* An away element added (W60): a module, then an element of it. */
+  /* An away element added (W60): a module, a filter, and a table of the
+     elements to cite. Wide enough for a statement to read on a line or two. */
+  .datum-dialog.af-away-dialog {
+    inline-size: min(52rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+
   .af-away-add {
     display: grid;
     gap: var(--datum-space-12);
+    min-inline-size: 0;
   }
 
   .af-away-add p {
     margin: 0;
   }
 
-  .af-away-element {
-    display: inline-flex;
-    gap: var(--datum-space-8);
+  /* The module and the filter side by side, their fields level. */
+  .af-away-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--datum-space-16);
+    align-items: end;
+  }
+
+  /* The table's region: it scrolls under its heading row. As high as a
+     dozen rows, less in a short window. */
+  .af-away-table {
+    block-size: clamp(8rem, 40dvh, 17rem);
+    overflow: auto;
+    border: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    border-radius: var(--datum-radius-control);
+    background: var(--datum-surface-raised);
+  }
+
+  .af-away-table .datum-table-head {
+    background: var(--datum-surface-raised);
+  }
+
+  /* A row's radio mark, before its identifier: the rows are one choice.
+     The Identifier heading starts where the identifiers do. */
+  .af-away-table .datum-table-heading[data-column='identifier'] {
+    padding-inline-start: calc(0.875rem + var(--datum-space-8));
+  }
+
+  .af-away-radio {
+    display: block;
+    flex: none;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    margin-block-start: 0.125rem;
+    border: var(--datum-stroke-structural) solid var(--datum-line-control);
+    border-radius: 50%;
+    background: var(--datum-surface-canvas);
+  }
+
+  .datum-table-row[aria-selected='true'] .af-away-radio {
+    border-color: var(--datum-action-primary);
+    background: radial-gradient(circle, var(--datum-action-primary) 0 42%, var(--datum-surface-canvas) 48%);
+  }
+
+  @media (forced-colors: active) {
+    .datum-table-row[aria-selected='true'] .af-away-radio {
+      background: Highlight;
+    }
+  }
+
+  .af-away-none {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-away-count {
+    text-align: end;
   }
 
   .af-away-refusal {

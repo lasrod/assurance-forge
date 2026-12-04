@@ -1,7 +1,8 @@
 // An away goal, assumption or justification added from a node's menu (W60
-// to W63 of the mapping record; M3 of the modular plan): a module, then an
-// element of it; one undo step; its texts shown, not edited, with Open in
-// module; and a removal refused naming the away elements that cite it.
+// to W63 of the mapping record; M3 of the modular plan): a module chosen,
+// or every module, then an element of it from a table that a filter
+// narrows; one undo step; its texts shown, not edited, with Open in module;
+// and a removal refused naming the away elements that cite it.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -11,8 +12,19 @@ const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const dialog = (page: Page) => page.getByRole('dialog');
+const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const nodes = async (page: Page) => (await hook(page)).diagram!.diagram.nodes.length;
+const revision = async (page: Page) => (await hook(page)).revision;
+
+/** The dialog's parts: the module select, the filter, the table and its count. */
+const moduleField = (page: Page) => dialog(page).getByTestId('away-module').getByRole('button');
+const filter = (page: Page) => dialog(page).getByTestId('away-filter');
+const table = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid');
+const rows = (page: Page) => table(page).locator('tbody [role="row"]');
+const headings = (page: Page) => table(page).getByRole('columnheader');
+const count = (page: Page) => dialog(page).getByTestId('away-count');
+const listbox = (page: Page) => page.getByRole('listbox');
 
 async function opened(page: Page, query = '') {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -42,7 +54,40 @@ async function addedAway(page: Page) {
   return [node.kind, node.text.find((line) => line.role === 'identifier')?.text ?? null, node.away?.label.map((line) => line.text).join(' ') ?? null];
 }
 
-test('an away goal is added under a goal from a module and an element of it, read-only, opened in its module, and taken back by one undo', async ({ page }) => {
+/** Chooses a module, or All modules, with the pointer. */
+async function chooseModule(page: Page, name: string) {
+  await moduleField(page).click();
+  await listbox(page).getByRole('option', { name, exact: true }).click();
+  await expect(listbox(page)).toBeHidden();
+  await expect(moduleField(page)).toContainText(name);
+}
+
+/** Each row as its identifier, its module when the table has that column, its name and statement. */
+async function rowTexts(page: Page) {
+  const texts: string[][] = [];
+  for (const row of await rows(page).all()) texts.push(await row.locator('.datum-table-cell-text').allTextContents());
+  return texts;
+}
+
+/** Adds the module Steering, with a Goal in it, and goes back to the vehicle module. Answers the Goal's identifier. */
+async function steeringWithAGoal(page: Page) {
+  await explorer(page).getByRole('treeitem', { name: 'Vehicle Argument' }).click({ button: 'right' });
+  await page.getByRole('menu', { name: 'Case Explorer: Vehicle' }).getByRole('menuitem', { name: 'New Module…' }).click();
+  await page.keyboard.type('Steering');
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveText('Module Steering added.');
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+  await page.getByRole('menu', { name: 'Add' }).getByRole('menuitem', { name: /^Add Goal/ }).click();
+  await expect.poll(async () => (await hook(page)).diagram?.diagram.nodes.length).toBe(1);
+  const goal = (await hook(page)).diagram!.diagram.nodes[0]!.text.find((line) => line.role === 'identifier')!.text;
+  await explorer(page).getByRole('treeitem', { name: 'Vehicle Argument' }).click();
+  await expect.poll(() => shown(page)).toBe('pkg_vehicle');
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  return goal;
+}
+
+test('an away goal is added from a module and a row of its table, read-only, opened in its module, and taken back by one undo', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   const before = await nodes(page);
   const menu = await menuOf(page, 'G1');
@@ -50,24 +95,36 @@ test('an away goal is added under a goal from a module and an element of it, rea
   await expect(menu.getByRole('menuitem', { name: /^Add Away/ })).toHaveText(['Add Away Goal…', 'Add Away Assumption…', 'Add Away Justification…']);
   await menu.getByRole('menuitem', { name: 'Add Away Goal…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away goal under G1');
-  // The other module, with the goals an away goal may cite: not the interface's citation.
-  const modules = dialog(page).getByTestId('away-modules').getByRole('option');
-  await expect(modules).toHaveCount(1);
-  await expect(modules.first()).toContainText('Braking');
-  const elements = dialog(page).getByTestId('away-elements').getByRole('option');
-  await expect(elements).toHaveCount(2);
-  await expect(elements.nth(0)).toContainText('BG1');
-  await expect(elements.nth(1)).toContainText('BG2');
-  await expect(elements.nth(1)).toContainText('Emergency braking stops the vehicle');
+  // The first module with goals to cite is chosen; the filter has the focus.
+  await expect(moduleField(page)).toHaveAccessibleName(/Braking.*Module/);
+  await expect(filter(page)).toBeFocused();
+  // The select: every module, then the modules with their counts. The other
+  // module, with the goals an away goal may cite: not the interface's citation.
+  await moduleField(page).click();
+  await expect(listbox(page).getByRole('option')).toHaveText([/^All modules\s*2 goals$/, /^Braking\s*2 goals$/]);
+  await page.keyboard.press('Escape');
+  await expect(listbox(page)).toBeHidden();
+  await expect(dialog(page)).toBeVisible();
+  // A table of the module's goals, the first chosen, without a Module column.
+  await expect(headings(page)).toHaveText(['Identifier', 'Name', 'Statement']);
+  expect(await rowTexts(page)).toEqual([
+    ['BG1', 'BrakingSafe', 'The braking system is acceptably safe.'],
+    ['BG2', 'EmergencyStop', 'Emergency braking stops the vehicle within the required distance.'],
+  ]);
+  await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(count(page)).toHaveText('2 goals');
   // Support or context, chosen: support first.
   const asContext = dialog(page).getByTestId('away-as-context');
   await expect(asContext).not.toBeChecked();
   await expect(asContext).toBeEnabled();
-  await elements.nth(1).click();
+  // A row chosen with the pointer.
+  await rows(page).nth(1).click();
+  await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'false');
   await dialog(page).getByTestId('away-confirm').click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Away Goal BG2 of module Braking added.');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(() => revision(page)).toBe(2);
   expect(await nodes(page)).toBe(before + 1);
   expect(await addedAway(page)).toEqual(['goal', 'BG2', 'Braking']);
 
@@ -81,7 +138,7 @@ test('an away goal is added under a goal from a module and an element of it, rea
   await page.keyboard.type('X1');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('element-identifier')).toHaveValue('BG2');
-  expect((await hook(page)).revision).toBe(2);
+  expect(await revision(page)).toBe(2);
 
   // Nothing is added under it (W61): its menu adds only what challenges it.
   const awayMenu = await menuOf(page, (await hook(page)).selected!);
@@ -95,13 +152,143 @@ test('an away goal is added under a goal from a module and an element of it, rea
 
   // One undo takes it back.
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
-  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /modular/ }).click();
+  await expect.poll(() => revision(page)).toBe(3);
+  await explorer(page).getByRole('treeitem', { name: /modular/ }).click();
   await expect.poll(() => shown(page)).toBeNull();
   expect(await nodes(page)).toBe(before);
 });
 
-test('an away goal may be joined as context, and an away assumption is joined as one', async ({ page }) => {
+test('All modules adds a Module column and filters every module; a module with nothing of the kind says why', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const steering = await steeringWithAGoal(page);
+  const before = await nodes(page);
+  const start = await revision(page);
+
+  // An away assumption: Steering has none, so it is listed and cannot be chosen.
+  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Assumption…' }).click();
+  await moduleField(page).click();
+  await expect(listbox(page).getByRole('option')).toHaveText([/^All modules\s*1 assumption$/, /^Braking\s*1 assumption$/, /^Steering\s*No assumptions$/]);
+  const none = listbox(page).getByRole('option', { name: 'Steering' });
+  await expect(none).toHaveAttribute('aria-disabled', 'true');
+  await expect(none).toHaveAccessibleDescription('No assumptions');
+  // A click on it chooses nothing, as Enter on it does not.
+  await none.click({ force: true });
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(none).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(listbox(page)).toBeHidden();
+  await expect(moduleField(page)).toHaveAccessibleName(/Braking/);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+
+  // An away goal from every module: the table gains a Module column.
+  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await expect(count(page)).toHaveText('2 goals');
+  await chooseModule(page, 'All modules');
+  await expect(headings(page)).toHaveText(['Identifier', 'Module', 'Name', 'Statement']);
+  expect((await rowTexts(page)).map((row) => row.slice(0, 2))).toEqual([
+    ['BG1', 'Braking'],
+    ['BG2', 'Braking'],
+    [steering, 'Steering'],
+  ]);
+  await expect(count(page)).toHaveText('3 goals');
+  // The chosen row stays chosen when every module is shown.
+  await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
+
+  // The filter searches every module: the braking goals by a word of their
+  // statements, case ignored, then by an identifier, which the Steering
+  // goal's is part of, from both modules.
+  await filter(page).fill('BRAKING');
+  await expect.poll(async () => (await rowTexts(page)).map((row) => row[0])).toEqual(['BG1', 'BG2']);
+  await expect(count(page)).toHaveText('2 of 3 goals');
+  await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
+  // The braking goals whose identifier, name or statement holds it too.
+  const braking = [
+    ['BG1', 'BrakingSafe', 'The braking system is acceptably safe.'],
+    ['BG2', 'EmergencyStop', 'Emergency braking stops the vehicle within the required distance.'],
+  ];
+  const matching = [...braking.filter((texts) => texts.some((text) => text.toLowerCase().includes(steering.toLowerCase()))).map(([id]) => [id, 'Braking']), [steering, 'Steering']];
+  await filter(page).fill(steering);
+  await expect.poll(async () => (await rowTexts(page)).map((row) => row.slice(0, 2))).toEqual(matching);
+  await expect(count(page)).toHaveText(`${matching.length} of 3 goals`);
+  // The chosen row is filtered out: the first left is chosen.
+  await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
+  await rows(page).last().click();
+  await filter(page).fill('nothing like it');
+  await expect(rows(page)).toHaveText(['Nothing matches “nothing like it”.']);
+  await expect(dialog(page).getByTestId('away-confirm')).toBeDisabled();
+  // Back: the Steering goal is still chosen, and Enter in the filter adds it.
+  await filter(page).fill(steering);
+  await expect(rows(page).last()).toHaveAttribute('aria-selected', 'true');
+  await filter(page).press('Enter');
+  await expect(dialog(page)).toBeHidden();
+  await expect(status(page)).toHaveText(`Away Goal ${steering} of module Steering added.`);
+  expect(await addedAway(page)).toEqual(['goal', steering, 'Steering']);
+  expect(await nodes(page)).toBe(before + 1);
+
+  // One undo takes it back.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(start + 2);
+  expect(await nodes(page)).toBe(before);
+});
+
+test('a new, empty module is listed and says it has no goals', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  await explorer(page).getByRole('treeitem', { name: 'Vehicle Argument' }).click({ button: 'right' });
+  await page.getByRole('menu', { name: 'Case Explorer: Vehicle' }).getByRole('menuitem', { name: 'New Module…' }).click();
+  await page.keyboard.type('Empty');
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveText('Module Empty added.');
+  await explorer(page).getByRole('treeitem', { name: 'Vehicle Argument' }).click();
+  await expect.poll(() => shown(page)).toBe('pkg_vehicle');
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+
+  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await expect(moduleField(page)).toHaveAccessibleName(/Braking.*Module/);
+  await moduleField(page).click();
+  await expect(listbox(page).getByRole('option')).toHaveText([/^All modules\s*2 goals$/, /^Braking\s*2 goals$/, /^Empty\s*No goals$/]);
+  const empty = listbox(page).getByRole('option', { name: 'Empty' });
+  await expect(empty).toHaveAttribute('aria-disabled', 'true');
+  await expect(empty).toHaveAccessibleDescription('No goals');
+  await page.keyboard.press('Escape');
+  await expect(listbox(page)).toBeHidden();
+  await expect(moduleField(page)).toHaveAccessibleName(/Braking/);
+});
+
+test('with the keyboard alone, every module is chosen, then a row, and Enter adds it', async ({ page }) => {
+  await opened(page, '&theme=dark&lang=en');
+  const before = await nodes(page);
+  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
+  await expect(filter(page)).toBeFocused();
+  // Back to the module select; Enter opens it on Braking, Up goes to All modules.
+  await page.keyboard.press('Shift+Tab');
+  await expect(moduleField(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(listbox(page).getByRole('option', { name: 'Braking' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(listbox(page).getByRole('option', { name: 'All modules' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(listbox(page)).toBeHidden();
+  await expect(moduleField(page)).toBeFocused();
+  await expect(headings(page)).toHaveText(['Identifier', 'Module', 'Name', 'Statement']);
+  // Past the filter to the table, on the chosen row; Down chooses the next.
+  await page.keyboard.press('Tab');
+  await expect(filter(page)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(rows(page).nth(0)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows(page).nth(1)).toBeFocused();
+  await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toBeHidden();
+  await expect(status(page)).toHaveText('Away Goal BG2 of module Braking added.');
+  expect(await nodes(page)).toBe(before + 1);
+});
+
+test('an away goal may be joined as context, and an away assumption is joined as one, each taken back by undo', async ({ page }) => {
   await opened(page, '&theme=dark&lang=en');
   const before = await nodes(page);
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
@@ -115,27 +302,54 @@ test('an away goal may be joined as context, and an away assumption is joined as
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Assumption…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away assumption under G1');
   await expect(dialog(page).getByTestId('away-as-context')).toHaveCount(0);
-  await expect(dialog(page).getByTestId('away-elements').getByRole('option')).toHaveText([/BA1/]);
-  await dialog(page).getByTestId('away-confirm').click();
+  expect(await rowTexts(page)).toEqual([['BA1', 'DriverAttentive', 'The driver can brake when warned.']]);
+  await expect(count(page)).toHaveText('1 assumption');
+  // A double click on the row adds it.
+  await rows(page).nth(0).dblclick();
+  await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Away Assumption BA1 of module Braking added.');
   expect(await addedAway(page)).toEqual(['assumption', 'BA1', 'Braking']);
   expect(await nodes(page)).toBe(before + 2);
+
+  // Undo takes each back, the last first.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => nodes(page)).toBe(before + 1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => nodes(page)).toBe(before);
 });
 
 test('a removal is refused while away elements cite what it would delete, naming them', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   await (await menuOf(page, 'BJ1')).getByRole('menuitem', { name: 'Remove' }).click();
   await expect(status(page)).toHaveText('Nothing changed. Away elements cite it or what goes with it: BJ1 (Vehicle), BJ1 (Vehicle). Remove them first.');
-  expect((await hook(page)).revision).toBe(1);
+  expect(await revision(page)).toBe(1);
 });
 
-test('an away element is added in Japanese', async ({ page }) => {
+test('an away justification is added in Japanese, and taken back by undo', async ({ page }) => {
   await opened(page, '&theme=light&lang=ja');
+  const before = await nodes(page);
   const menu = await menuOf(page, 'G1');
   await expect(menu.getByRole('menuitem', { name: /^外部/ })).toHaveText(['外部ゴールを追加…', '外部仮定を追加…', '外部正当化を追加…']);
   await menu.getByRole('menuitem', { name: '外部正当化を追加…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('G1 の下に外部正当化を追加');
+  await expect(moduleField(page)).toHaveAccessibleName(/Braking.*モジュール/);
+  await expect(filter(page)).toHaveAttribute('placeholder', '識別子、名前、記述');
+  await expect(dialog(page).getByText('絞り込み', { exact: true })).toBeVisible();
+  await expect(headings(page)).toHaveText(['識別子', '名前', '記述']);
+  await expect(table(page)).toHaveAccessibleName('Braking から引用する正当化');
+  await expect(count(page)).toHaveText('正当化 1 件');
+  await moduleField(page).click();
+  await expect(listbox(page).getByRole('option')).toHaveText([/^すべてのモジュール\s*正当化 1 件$/, /^Braking\s*正当化 1 件$/]);
+  await listbox(page).getByRole('option', { name: 'すべてのモジュール' }).click();
+  await expect(headings(page)).toHaveText(['識別子', 'モジュール', '名前', '記述']);
+  await filter(page).fill('該当なし');
+  await expect(rows(page)).toHaveText(['「該当なし」に一致するものはありません。']);
+  await expect(count(page)).toHaveText('正当化 1 件中 0 件');
+  await filter(page).fill('');
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('モジュール Braking の外部正当化 BJ1 を追加しました。');
   await expect(page.getByTestId('element-away-open')).toHaveText('モジュールで開く');
+  expect(await nodes(page)).toBe(before + 1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => nodes(page)).toBe(before);
 });

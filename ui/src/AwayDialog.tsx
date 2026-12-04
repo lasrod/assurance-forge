@@ -1,11 +1,12 @@
 // An away goal, assumption or justification added from a node's menu (W60
-// to W62; modular plan MX6, MX7): a module of this case, then an element of
-// it of the kind chosen; for an away goal, whether it supports the node or
-// is its context (GSN v3 §1:4.3.8). A refusal is shown and the dialog stays.
+// to W62; modular plan MX6, MX7): an element of another module of this case,
+// of the kind chosen, from a table of a module's elements or of every
+// module's; for an away goal, whether it supports the node or is its context
+// (GSN v3 §1:4.3.8). A refusal is shown and the dialog stays.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { AwayCandidate, AwayChoice, AwayChoices, ElementKind, NodeKind } from './core/Core';
-import { Button, Checkbox, Dialog, ListBox } from './design';
+import { Button, Checkbox, Dialog, Field, Select, Table, type SelectItem, type TableColumn } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -23,11 +24,96 @@ export interface AwayAsk {
   choices: AwayChoices;
 }
 
-/** The modules with an element the kind may cite, each with those elements only (MX7). */
-export function awayModules(choices: AwayChoices, kind: ElementKind): { id: string; identifier: string; elements: AwayCandidate[] }[] {
-  return choices.modules
-    .map((module) => ({ id: module.id, identifier: module.identifier, elements: module.elements.filter((element) => element.kind === kind) }))
-    .filter((module) => module.elements.length > 0);
+/** An element the away element may cite, with the module that holds it. */
+export interface AwayRow {
+  element: AwayCandidate;
+  module: { id: string; identifier: string };
+}
+
+/** A module of the case, with the rows of its elements of the kind: none when it holds none. */
+export interface AwayModuleRows {
+  id: string;
+  identifier: string;
+  rows: AwayRow[];
+}
+
+/** The module select's entry for every module at once. Not a SACM id: those are XML names, with no colon. */
+export const ALL_MODULES = ':all';
+
+/**
+ * Every module the core offers, each with its elements of the kind only
+ * (MX7). A module with none of the kind is kept: the select lists it as
+ * unavailable, saying why.
+ */
+export function awayModules(choices: AwayChoices, kind: ElementKind): AwayModuleRows[] {
+  return choices.modules.map((module) => {
+    const holder = { id: module.id, identifier: module.identifier };
+    return { ...holder, rows: module.elements.filter((element) => element.kind === kind).map((element) => ({ element, module: holder })) };
+  });
+}
+
+/** The module chosen first: the first with something to cite, else every module. */
+export function awayFirstModule(modules: readonly AwayModuleRows[]): string {
+  return modules.find((module) => module.rows.length > 0)?.id ?? ALL_MODULES;
+}
+
+/** The rows of the module `moduleId`, or of every module, in the core's order. */
+export function awayModuleRows(modules: readonly AwayModuleRows[], moduleId: string): AwayRow[] {
+  if (moduleId === ALL_MODULES) return modules.flatMap((module) => module.rows);
+  return modules.find((module) => module.id === moduleId)?.rows ?? [];
+}
+
+/**
+ * Text as the filter compares it: full-width letters and digits as their
+ * ASCII, and case ignored the same way in every locale (a Turkish one would
+ * lower I to a dotless ı, and a typed i would not find it).
+ */
+function folded(text: string): string {
+  return text.normalize('NFKC').toLowerCase();
+}
+
+/** The rows whose identifier, name or statement holds `text`; all of them when it is blank. */
+export function awayFilter(rows: readonly AwayRow[], text: string): readonly AwayRow[] {
+  const wanted = folded(text.trim());
+  if (!wanted) return rows;
+  return rows.filter(({ element }) => [element.identifier, element.name ?? '', element.statement ?? ''].some((held) => folded(held).includes(wanted)));
+}
+
+/** The nouns of a kind: one, and more than one. */
+const NOUNS: Partial<Record<ElementKind, [MessageKey, MessageKey]>> = {
+  goal: ['awayGoalOne', 'awayGoalMany'],
+  assumption: ['awayAssumptionOne', 'awayAssumptionMany'],
+  justification: ['awayJustificationOne', 'awayJustificationMany'],
+};
+
+function noun(t: T, kind: ElementKind, count: number): string {
+  const [one, many] = NOUNS[kind] ?? NOUNS.goal!;
+  return t(count === 1 ? one : many);
+}
+
+/** "2 goals", or with a filter "1 of 2 goals". */
+export function awayCountText(t: T, kind: ElementKind, total: number, shown: number | null = null): string {
+  return shown === null ? t('awayCount', { count: total, kinds: noun(t, kind, total) }) : t('awayShown', { shown, total, kinds: noun(t, kind, total) });
+}
+
+/**
+ * The module select's entries: every module, set apart after it, the
+ * modules each with its count; one with nothing of the kind is there, and
+ * says so, and cannot be chosen.
+ */
+export function awayModuleOptions(modules: readonly AwayModuleRows[], kind: ElementKind, t: T): SelectItem<string>[] {
+  const total = modules.reduce((sum, module) => sum + module.rows.length, 0);
+  return [
+    { value: ALL_MODULES, label: t('awayAllModules'), detail: awayCountText(t, kind, total) },
+    {
+      label: t('awayModules'),
+      options: modules.map((module) =>
+        module.rows.length > 0
+          ? { value: module.id, label: module.identifier, detail: awayCountText(t, kind, module.rows.length) }
+          : { value: module.id, label: module.identifier, unavailable: t('awayNone', { kinds: noun(t, kind, 0) }) },
+      ),
+    },
+  ];
 }
 
 /**
@@ -42,20 +128,46 @@ export function awayJoin(choice: AwayChoice): { asContext: boolean; choosable: b
   return { asContext: !support, choosable: support && context };
 }
 
-/** One element as the list shows it: its identifier and name, its statement under them. */
-function elementItem(element: AwayCandidate, t: T) {
-  const name = element.name?.trim();
-  const statement = element.statement?.trim();
-  return {
-    value: element.id,
-    label: (
-      <span className="af-away-element">
-        <span data-mono="">{element.identifier}</span>
-        {name ? <span>{name}</span> : null}
-      </span>
-    ),
-    meta: statement || t('awayNoStatement'),
-  };
+const KIND_KEY: Record<ElementKind, MessageKey> = {
+  goal: 'awayGoal',
+  assumption: 'awayAssumption',
+  justification: 'awayJustification',
+  strategy: 'awayGoal',
+  solution: 'awayGoal',
+  context: 'awayGoal',
+};
+
+const rowId = (row: AwayRow) => row.element.id;
+
+/**
+ * The table's columns. A name or a module identifier is one line, cut with
+ * an ellipsis, as an identifier is: the table shows the whole text on hover
+ * and on the row with keyboard focus. A statement wraps between words. The
+ * radio mark, which says the rows are one choice, stands before the
+ * identifier: the row's selection is what a screen reader hears.
+ */
+function columnsOf(t: T, everyModule: boolean): TableColumn<AwayRow>[] {
+  return [
+    {
+      id: 'identifier',
+      header: t('awayIdentifier'),
+      width: '8.5rem',
+      icon: () => <span className="af-away-radio" aria-hidden="true" />,
+      cell: (row) => row.element.identifier,
+      className: 'datum-mono',
+      truncate: true,
+      rowHeader: true,
+    },
+    ...(everyModule ? [{ id: 'module', header: t('awayModule'), share: 2, minWidth: '6rem', cell: (row: AwayRow) => row.module.identifier, truncate: true }] : []),
+    { id: 'name', header: t('awayName'), share: 2, minWidth: '7rem', cell: (row) => row.element.name?.trim() ?? '', truncate: true },
+    {
+      id: 'statement',
+      header: t('awayStatement'),
+      share: 5,
+      minWidth: '12rem',
+      cell: (row) => row.element.statement?.trim() || <span className="af-away-none">{t('awayNoStatement')}</span>,
+    },
+  ];
 }
 
 export function AwayDialog(props: {
@@ -82,35 +194,44 @@ function AwayDialogBody({
   onCancel: () => void;
   onDone: (ask: AwayAsk, cites: string, asContext: boolean) => Promise<string | null>;
 }) {
-  const modules = ask ? awayModules(ask.choices, ask.kind) : [];
+  const kind = ask?.kind ?? 'goal';
+  const modules = useMemo(() => (ask ? awayModules(ask.choices, ask.kind) : []), [ask]);
+  const options = useMemo(() => awayModuleOptions(modules, kind, t), [modules, kind, t]);
   const join = ask ? awayJoin(ask.choice) : { asContext: false, choosable: false };
-  const [moduleId, setModuleId] = useState<string | null>(modules[0]?.id ?? null);
-  const shownModule = modules.find((module) => module.id === moduleId) ?? modules[0];
-  const [elementId, setElementId] = useState<string | null>(shownModule?.elements[0]?.id ?? null);
-  const element = shownModule?.elements.find((candidate) => candidate.id === elementId) ?? null;
+  const [moduleId, setModuleId] = useState(() => awayFirstModule(modules));
+  const [text, setText] = useState('');
+  const inModule = useMemo(() => awayModuleRows(modules, moduleId), [modules, moduleId]);
+  const rows = useMemo(() => awayFilter(inModule, text), [inModule, text]);
+  const [elementId, setElementId] = useState<string | null>(() => rows[0]?.element.id ?? null);
+  const chosen = rows.find((row) => row.element.id === elementId) ?? null;
   const [asContext, setAsContext] = useState(join.asContext);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const ready = ask !== null && element !== null && !busy;
-  const kindKey: Record<ElementKind, MessageKey> = {
-    goal: 'awayGoal',
-    assumption: 'awayAssumption',
-    justification: 'awayJustification',
-    strategy: 'awayGoal',
-    solution: 'awayGoal',
-    context: 'awayGoal',
+  const everyModule = moduleId === ALL_MODULES;
+  const columns = useMemo(() => columnsOf(t, everyModule), [t, everyModule]);
+  const one = noun(t, kind, 1);
+  const shownModule = modules.find((module) => module.id === moduleId);
+
+  /**
+   * What `next` shows keeps the element chosen when it is there; otherwise
+   * its first is chosen. When it shows nothing, the choice waits, for the
+   * filter's next text.
+   */
+  const keepOrFirst = (next: readonly AwayRow[]) => {
+    if (next.length > 0 && !next.some((row) => row.element.id === elementId)) setElementId(next[0]!.element.id);
   };
-  const done = () => {
-    if (!ask || !element || !ready) return;
+  const add = (cites: string | null) => {
+    if (!ask || !cites || busy) return;
     setBusy(true);
-    void onDone(ask, element.id, asContext).then((why) => {
+    void onDone(ask, cites, asContext).then((why) => {
       setBusy(false);
       setRefusal(why);
     });
   };
   return (
     <Dialog
-      title={ask ? t('awayAddTitle', { kind: t(kindKey[ask.kind]), identifier: ask.parentIdentifier }) : ''}
+      className="af-away-dialog"
+      title={ask ? t('awayAddTitle', { kind: t(KIND_KEY[ask.kind]), identifier: ask.parentIdentifier }) : ''}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -118,7 +239,7 @@ function AwayDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} onClick={done} data-testid="away-confirm">
+          <Button variant="primary" disabled={chosen === null || busy} onClick={() => add(chosen?.element.id ?? null)} data-testid="away-confirm">
             {t('awayAdd')}
           </Button>
         </>
@@ -128,34 +249,58 @@ function AwayDialogBody({
         className="af-away-add"
         onSubmit={(event) => {
           event.preventDefault();
-          done();
+          add(chosen?.element.id ?? null);
         }}
         data-testid="away-dialog"
       >
         <p className="datum-meta">{t('awayHint')}</p>
-        <div data-testid="away-modules">
-          <ListBox
-            label={t('awayModule')}
-            items={modules.map((module) => ({ value: module.id, label: module.identifier, meta: t('awayCount', { count: module.elements.length }) }))}
-            value={shownModule?.id ?? null}
-            onChange={(id) => {
-              setModuleId(id);
-              setElementId(modules.find((module) => module.id === id)?.elements[0]?.id ?? null);
+        <div className="af-away-bar">
+          <div data-testid="away-module">
+            <Select
+              label={t('awayModule')}
+              options={options}
+              value={moduleId}
+              onChange={(id) => {
+                setModuleId(id);
+                keepOrFirst(awayFilter(awayModuleRows(modules, id), text));
+                setRefusal(null);
+              }}
+            />
+          </div>
+          <Field
+            label={t('awayFilter')}
+            placeholder={t('awayFilterHint')}
+            value={text}
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => {
+              setText(event.target.value);
+              keepOrFirst(awayFilter(inModule, event.target.value));
               setRefusal(null);
             }}
+            data-testid="away-filter"
           />
         </div>
-        <div data-testid="away-elements">
-          <ListBox
-            label={t('awayElement')}
-            items={(shownModule?.elements ?? []).map((candidate) => elementItem(candidate, t))}
-            value={element?.id ?? null}
-            onChange={(id) => {
+        <div className="af-away-table" data-testid="away-elements">
+          <Table
+            label={everyModule ? t('awayTableAll', { kind: one }) : t('awayTable', { kind: one, module: shownModule?.identifier ?? '' })}
+            columns={columns}
+            rows={rows}
+            getRowId={rowId}
+            selected={chosen?.element.id ?? null}
+            onSelect={(id) => {
               setElementId(id);
               setRefusal(null);
             }}
+            onAction={(id) => add(id)}
+            actionHint={t('awayActionHint')}
+            emptyLabel={t('awayNoMatch', { text: text.trim() })}
           />
         </div>
+        <p className="datum-meta af-away-count" role="status" data-testid="away-count">
+          {awayCountText(t, kind, inModule.length, text.trim() ? rows.length : null)}
+        </p>
         {ask?.kind === 'goal' && (
           <div>
             <Checkbox
@@ -176,7 +321,7 @@ function AwayDialogBody({
             {refusal}
           </p>
         )}
-        {/* Enter confirms. */}
+        {/* Enter in the filter adds the element chosen. */}
         <button type="submit" hidden />
       </form>
     </Dialog>

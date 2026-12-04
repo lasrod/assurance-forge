@@ -65,8 +65,10 @@ pub struct AwayModule {
 pub struct AwayChoices {
     /// The three kinds, in [`AWAY_KINDS`] order.
     pub kinds: Vec<AwayChoice>,
-    /// The modules with an element any of them may cite, in document order;
-    /// none for a node nothing may go under.
+    /// Every argument package other than the parent's, in document order,
+    /// each with the elements any of them may cite, possibly none (MX6):
+    /// the dialog lists a module with nothing of a kind and says so. None
+    /// for a node nothing may go under.
     pub modules: Vec<AwayModule>,
 }
 
@@ -301,9 +303,6 @@ fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> bool {
             .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
 }
 
-/// The argument packages other than `home` that hold a node an away
-/// element may repeat, each with those nodes (MX6: before interfaces are
-/// edited, any element of another package).
 /// The node `node` and what it is under, by support or context, where a
 /// node stands also where an away element repeating it stands (R19): what
 /// an away element under `node` may not repeat (W60), or the argument
@@ -341,6 +340,9 @@ fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
     seen
 }
 
+/// The argument packages other than `home`, each with the nodes an away
+/// element may repeat, possibly none (MX6: before interfaces are edited,
+/// any element of another package).
 fn modules(
     document: &Document,
     view: &View,
@@ -364,9 +366,8 @@ fn modules(
             })
             .map(|node| node.id.clone())
             .collect();
-        if elements.is_empty() {
-            continue;
-        }
+        // Listed with nothing to cite too, so the dialog can say why it
+        // offers nothing from it.
         found.push(AwayModule {
             package: package.id().as_str().to_owned(),
             identifier: module_identifier(document, package.id().as_str())
