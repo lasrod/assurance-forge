@@ -190,8 +190,8 @@ async function centre(page: Page, id: string) {
   if (!node) throw new Error(`no node ${id}`);
   const { x, y, width, height } = node.shape.rect;
   const at = { x: box.x + (x + width / 2) * view.scale + view.offsetX, y: box.y + (y + height / 2) * view.scale + view.offsetY };
-  const inside = at.x > box.x + 60 && at.x < box.x + box.width - 60 && at.y > box.y + 60 && at.y < box.y + box.height - 60;
-  return { ...at, inside, box };
+  const within = (margin: number) => at.x > box.x + margin && at.x < box.x + box.width - margin && at.y > box.y + margin && at.y < box.y + box.height - margin;
+  return { ...at, inside: within(60), visible: within(15), box };
 }
 
 /** The node brought into the canvas by panning with the wheel, as a user would. */
@@ -202,10 +202,14 @@ async function inView(page: Page, id: string) {
     const before = (await hook(page)).viewport;
     await page.mouse.move(at.box.x + at.box.width / 2, at.box.y + at.box.height / 2);
     await page.mouse.wheel(at.x - (at.box.x + at.box.width / 2), at.y - (at.box.y + at.box.height / 2));
-    await expect.poll(async () => (await hook(page)).viewport).not.toEqual(before);
+    // A view that cannot pan further does not change: tried again, then taken as it is.
+    await expect
+      .poll(async () => (await hook(page)).viewport)
+      .not.toEqual(before)
+      .catch(() => undefined);
   }
   const at = await centre(page, id);
-  if (!at.inside) throw new Error(`${id} could not be brought into view`);
+  if (!at.visible) throw new Error(`${id} could not be brought into view`);
   return at;
 }
 
@@ -243,7 +247,12 @@ async function picks(page: Page) {
   return { goal, child, solution, other };
 }
 
-/** The view's paint interval over about a second of wheel events: panned, or zoomed with Ctrl. */
+/**
+ * The view's paint interval over about a second of wheel events, panned or
+ * zoomed with Ctrl; and the display's own interval, from the frames of half
+ * a second with no input before them (during the wheel events a slow paint
+ * slows the frames too, so they would not tell it).
+ */
 async function paintInterval(page: Page, zoom: boolean) {
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -251,13 +260,21 @@ async function paintInterval(page: Page, zoom: boolean) {
     ({ zoom, x, y }) =>
       new Promise<{ meanMs: number; worstMs: number; displayMs: number }>((done) => {
         const stamps: number[] = [];
-        const display: number[] = [];
+        const idle: number[] = [];
         let lastPaints = -1;
         let step = 0;
+        let start = 0;
         const element = document.querySelector('canvas.af-canvas')!;
-        const start = performance.now();
+        const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+        const still = (now: number) => {
+          idle.push(now);
+          if (now - idle[0] < 500) requestAnimationFrame(still);
+          else {
+            start = performance.now();
+            requestAnimationFrame(tick);
+          }
+        };
         const tick = (now: number) => {
-          display.push(now);
           step += 1;
           // Zoomed in and out by turns, so the view stays near where it was.
           const delta = zoom ? (Math.floor(step / 15) % 2 === 0 ? -8 : 8) : 0;
@@ -270,12 +287,12 @@ async function paintInterval(page: Page, zoom: boolean) {
           if (now - start < 1000) requestAnimationFrame(tick);
           else {
             const gaps = stamps.slice(1).map((at, i) => at - stamps[i]);
-            const displayGaps = display.slice(1).map((at, i) => at - display[i]);
+            const displayGaps = idle.slice(1).map((at, i) => at - idle[i]);
             const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-            done({ meanMs: Math.round(mean(gaps) * 10) / 10, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10, displayMs: Math.round(mean(displayGaps) * 10) / 10 });
+            done({ meanMs: Math.round(mean(gaps) * 10) / 10, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10, displayMs: Math.round(median(displayGaps) * 10) / 10 });
           }
         };
-        requestAnimationFrame(tick);
+        requestAnimationFrame(still);
       }),
     { zoom, x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );

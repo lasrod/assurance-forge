@@ -60,7 +60,10 @@ verify's timings beside its budget from
 [the responsiveness plan](../roadmap/responsiveness.md#budgets) (RS1),
 and writes `budgets.md` beside `summary.md`. The row **fails** when a budget
 is over, or when a case was not measured; its detail names each budget over.
-It is skipped when verify wrote no report.
+It is skipped when verify wrote no report. As built it fails: the first
+table ([responsiveness, P2](../roadmap/responsiveness.md#measured-in-the-browser-p2))
+has budgets over at 2,000 and 5,000 nodes and for hover at every size,
+which the plan's later goals (P3 to P9) are to bring within.
 
 The timings are noisy on a machine in use, so each is the **median of three
 runs**, as the plan decides: one slow run does not fail a budget. No margin
