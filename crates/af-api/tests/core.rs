@@ -2920,3 +2920,130 @@ fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_the
         assert_eq!(codes, [code], "{id}");
     }
 }
+
+#[test]
+fn a_module_is_added_shown_renamed_and_removed_from_the_case_explorer() {
+    use af_api::contract::EditResult;
+    let mut core = core("en");
+    assert!(matches!(
+        core.add_module(None, "Steering"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    let removal = |core: &Core, id: &str| {
+        core.packages()
+            .into_iter()
+            .find(|package| package.id == id)
+            .map(|package| package.removal_refusal)
+    };
+    // The sample's one argument package holds its argument; its case
+    // package is not removed from the Case Explorer at all.
+    assert_eq!(
+        removal(&core, "argpkg_braking"),
+        Some(Some("AF-EDIT-061".to_owned()))
+    );
+    assert_eq!(removal(&core, "acp_vehicle_braking"), Some(None));
+    // Added beside it: the package is the element answered.
+    let EditResult::Applied {
+        revision: 2,
+        element: Some(package),
+        ..
+    } = core.add_module(Some("argpkg_braking"), " Steering ")
+    else {
+        panic!("not added");
+    };
+    let listed = core
+        .packages()
+        .into_iter()
+        .find(|item| item.id == package)
+        .expect("in the Case Explorer");
+    assert_eq!(listed.kind, "ArgumentPackage");
+    assert_eq!(listed.name.as_deref(), Some("Steering"));
+    assert_eq!(listed.elements, 0);
+    assert_eq!(listed.removal_refusal, None);
+    // Shown, it draws nothing.
+    assert!(core.show_package(Some(&package)));
+    let diagram = core.diagram().expect("open");
+    assert_eq!(diagram.package.as_deref(), Some(package.as_str()));
+    assert!(diagram.diagram.nodes.is_empty());
+    // Renamed; a name another module has is refused.
+    assert!(matches!(
+        core.rename_module(&package, "BrakingArgumentPackage"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-059"
+    ));
+    assert!(matches!(
+        core.rename_module(&package, ""),
+        EditResult::Refused { ref code } if code == "AF-EDIT-058"
+    ));
+    assert!(matches!(
+        core.rename_module(&package, "Chassis"),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    assert!(matches!(
+        core.rename_module(&package, "Chassis"),
+        EditResult::Unchanged
+    ));
+    // Removed as the menu of its revision offered; the whole case is shown.
+    assert!(matches!(
+        core.remove_module(&package, 2),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.remove_module("argpkg_braking", 3),
+        EditResult::Refused { ref code } if code == "AF-EDIT-061"
+    ));
+    assert!(matches!(
+        core.remove_module(&package, 3),
+        EditResult::Applied { revision: 4, .. }
+    ));
+    assert!(removal(&core, &package).is_none());
+    assert_eq!(core.diagram().expect("open").package, None);
+    // One undo step each.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        core.packages()
+            .into_iter()
+            .find(|item| item.id == package)
+            .and_then(|item| item.name)
+            .as_deref(),
+        Some("Chassis")
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(removal(&core, &package).is_none());
+}
+
+#[test]
+fn the_only_module_of_a_file_is_not_removed_and_the_file_still_writes_and_recovers() {
+    use af_api::contract::{EditResult, RecoveryCopy, WriteResult};
+    let mut core = core("en");
+    let only = br#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:ArgumentPackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pkg_only">
+  <name content="Only" />
+</sacm:ArgumentPackage>
+"#;
+    core.open(only);
+    let listed = core
+        .packages()
+        .into_iter()
+        .find(|item| item.id == "pkg_only")
+        .expect("in the Case Explorer");
+    assert_eq!(listed.removal_refusal.as_deref(), Some("AF-EDIT-063"));
+    assert!(matches!(
+        core.remove_module("pkg_only", 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-063"
+    ));
+    assert!(matches!(
+        core.write(),
+        WriteResult::Written { revision: 1, .. }
+    ));
+    // A change, so a recovery copy is kept, and it is written.
+    assert!(matches!(
+        core.rename_module("pkg_only", "Alone"),
+        EditResult::Applied { revision: 2, .. }
+    ));
+    assert!(matches!(
+        core.recovery_copy("only.sacm.xmi", 0.0),
+        RecoveryCopy::Keep { revision: 2, .. }
+    ));
+}

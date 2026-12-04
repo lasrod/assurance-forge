@@ -250,5 +250,28 @@
     "multiplicity": "many",
     "relationship": "AI1",
     "to": "G2"
+  },
+  {
+    "beside": "AP1",
+    "command": "addModule",
+    "created": [
+      "new28"
+    ],
+    "name": "Module B"
+  },
+  {
+    "command": "renameModule",
+    "created": [
+      "new29"
+    ],
+    "element": "AP1",
+    "name": "Module A"
+  },
+  {
+    "command": "removeModule",
+    "created": [
+      "new30"
+    ],
+    "element": "AP1"
   }
 ]

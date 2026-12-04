@@ -6,7 +6,7 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. M1 is built; the rest is not. The
+table included. M1 and M2 are built; the rest is not. The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what this page
 decides is folded into
@@ -284,10 +284,17 @@ As decided:
       mark answered there and confirmed by the user on 4 December 2026 (the away goal shows the cited goal's); the
       identifiers of MX5 used by the A6 mark and an ACP's label too; and an
       away goal as context not reported as AF-GSN-005 (§1:4.3.8).
-- [ ] **M2.** A new module (MX15 a): add, rename and remove an empty
+- [x] **M2.** A new module (MX15 a): add, rename and remove an empty
       argument package from the Case Explorer, each one undo step, with
       their refusals; the W rows; browser tests in Chromium, Firefox and
-      WebKit, desktop and web.
+      WebKit, desktop and web. Built on 4 December 2026: W57 to W59 of the
+      mapping record, with AF-EDIT-058 to 063; the Case Explorer's menu
+      (New Module…, Rename Module…, Remove Module); the commands
+      `addModule`, `renameModule` and `removeModule`, which `propose`
+      takes. A new module goes beside the Case Explorer row's argument
+      package, else the one shown; a name is refused when another argument
+      package or interface has it as its name or id, so MX5 always draws
+      it.
 - [ ] **M3.** Adding an away goal, assumption or justification from the
       add menu: a module, then an element of it (MX6, MX7), joined as W1, W3
       and W5 to W7 join their kinds, one undo step; texts read-only in

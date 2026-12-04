@@ -642,6 +642,27 @@ impl WasmCore {
         json(&self.core.remove_category(id))
     }
 
+    /// Adds an empty argument package named `name` beside the argument
+    /// package `beside`, or where W57 puts one when it is null.
+    /// `EditResult` as JSON; its element is the package.
+    #[wasm_bindgen(js_name = addModule)]
+    pub fn add_module(&mut self, beside: Option<String>, name: &str) -> Result<String, JsError> {
+        json(&self.core.add_module(beside.as_deref(), name))
+    }
+
+    /// Renames the argument package `id` (W58). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = renameModule)]
+    pub fn rename_module(&mut self, id: &str, name: &str) -> Result<String, JsError> {
+        json(&self.core.rename_module(id, name))
+    }
+
+    /// Removes the argument package `id` (W59), as asked at `revision`.
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeModule)]
+    pub fn remove_module(&mut self, id: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.remove_module(id, revision))
+    }
+
     /// `TermUses` as JSON: where the statements use the terms; `None` when
     /// nothing is open.
     #[wasm_bindgen(js_name = termUses)]

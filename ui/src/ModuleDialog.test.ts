@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import type { Package } from './core/Core';
+import { freshModuleName } from './ModuleDialog';
+
+const pkg = (id: string, kind: string, name: string | null): Package => ({ id, level: 2, kind, name, elements: 0, removalRefusal: null });
+
+describe('a new module’s name (W57)', () => {
+  it('is the base, or the next number no module has as its name or id', () => {
+    expect(freshModuleName('New module', [pkg('case', 'AssuranceCasePackage', 'New module')])).toBe('New module');
+    expect(freshModuleName('New module', [pkg('a', 'ArgumentPackage', ' New module ')])).toBe('New module 2');
+    expect(
+      freshModuleName('New module', [
+        pkg('a', 'ArgumentPackage', 'New module'),
+        pkg('New module 2', 'ArgumentPackageInterface', null),
+        pkg('c', 'ArgumentPackage', 'New module 3'),
+      ]),
+    ).toBe('New module 4');
+  });
+});

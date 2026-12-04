@@ -38,6 +38,7 @@ export {
   Tooltip,
   Tree,
   Workspace,
+  useContextMenu,
 } from '@datum-ui/react';
 export type {
   ContextMenuSource,

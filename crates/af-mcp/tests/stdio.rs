@@ -873,6 +873,42 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn a_module_added_renamed_or_removed_reaches_propose() {
+    // The commands of the Case Explorer's modules (W57 to W59) reach
+    // propose, which needs the application.
+    let folder = scratch("modules", &["modular.sacm.xmi"]);
+    let dir = instances("modules");
+    let _app = application(&dir, "modular.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [
+                { "command": "addModule", "beside": "pkg_vehicle", "name": "Steering" },
+                { "command": "renameModule", "element": "pkg_braking", "name": "Brakes" }
+            ],
+            "state": state
+        }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
+    // Removing a module that holds its argument is refused, as in the
+    // editor, and the refusal says what its code means (AF-EDIT-061).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "removeModule", "element": "pkg_braking" }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-061"), "{said}");
+    assert!(said.to_string().contains("holds elements"), "{said}");
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ===== The link to the open application (milestone 5, step 2, DL1 to DL4, DL11) =====
 
 /// How an application in the tests answers: as the desktop does

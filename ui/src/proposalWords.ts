@@ -115,6 +115,14 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return named('proposalChangeRenameCategory', 'proposalChangeCategoryGeneric', a);
     case 'removeCategory':
       return named('proposalChangeRemoveCategory', 'proposalChangeCategoryGeneric', a);
+    case 'addModule':
+      return t('proposalChangeAddModule');
+    case 'renameModule':
+      // By its module identifier (MX5), which the core gives from the case
+      // and the proposals it is built on; else by its id.
+      return t('proposalChangeRenameModule', { module: a?.identifier ?? a?.id ?? '' });
+    case 'removeModule':
+      return t('proposalChangeRemoveModule', { module: a?.identifier ?? a?.id ?? '' });
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
     case 'setEvidenceArtifact':

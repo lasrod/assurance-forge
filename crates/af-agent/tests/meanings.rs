@@ -97,7 +97,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
     assert!(meaning("AF-SAVE-005").is_some(), "af-mcp's save");
     // The EDIT family is the interface's, but propose names the refusals
     // of the uninstantiated mark (W54) an agent's command can meet.
-    // So do those of a ball and its label (W47, W54 to W56).
+    // So do those of a ball and its label (W47, W54 to W56), and of a
+    // module added, renamed or removed (W57 to W59).
     for code in [
         "AF-EDIT-050",
         "AF-EDIT-051",
@@ -107,6 +108,12 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-055",
         "AF-EDIT-056",
         "AF-EDIT-057",
+        "AF-EDIT-058",
+        "AF-EDIT-059",
+        "AF-EDIT-060",
+        "AF-EDIT-061",
+        "AF-EDIT-062",
+        "AF-EDIT-063",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

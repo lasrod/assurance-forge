@@ -567,6 +567,13 @@ impl Core {
                     .and_then(|name| name.content())
                     .map(str::to_owned),
                 elements: count(held),
+                removal_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
+                    .then(|| {
+                        commands::module_removal(open.session.document(), element.id().as_str())
+                            .err()
+                            .map(|refusal| refusal.code().to_owned())
+                    })
+                    .flatten(),
             });
             let inner: Vec<_> = element
                 .children()
@@ -1966,12 +1973,15 @@ impl Core {
             .collect();
         bases.sort();
         bases.dedup();
-        let base_views: std::collections::HashMap<String, View> = bases
+        let base_views: std::collections::HashMap<String, (View, sacm::model::Document)> = bases
             .iter()
             .filter_map(|after| {
-                let left = open.review.leaves(after, against, &self.language).ok()?;
-                left.last()
-                    .map(|(_, document)| (after.clone(), view::view(document, &self.language)))
+                let mut left = open.review.leaves(after, against, &self.language).ok()?;
+                let (_, document) = left.pop()?;
+                Some((
+                    after.clone(),
+                    (view::view(&document, &self.language), document),
+                ))
             })
             .collect();
         // The case as it is, and the proposal shown, if one is.
@@ -1990,9 +2000,29 @@ impl Core {
                     proposal
                         .after
                         .as_ref()
-                        .and_then(|after| base_views.get(after)),
+                        .and_then(|after| base_views.get(after))
+                        .map(|(view, _)| view),
                 )
                 .chain(std::iter::once(case_now))
+                .collect()
+        };
+        // Its modules by their module identifier (MX5) as they were before
+        // it: from the case, what the ones it is built on leave, then its
+        // own preview, for a module it made itself.
+        let documents_of = |proposal: &af_review::Proposal| -> Vec<&sacm::model::Document> {
+            std::iter::once(against)
+                .chain(
+                    proposal
+                        .after
+                        .as_ref()
+                        .and_then(|after| base_views.get(after))
+                        .map(|(_, document)| document),
+                )
+                .chain(
+                    shown
+                        .filter(|(id, _)| **id == proposal.id)
+                        .map(|_| open.session.document()),
+                )
                 .collect()
         };
         Some(contract::Review {
@@ -2007,6 +2037,7 @@ impl Core {
                         proposal,
                         open.review.proposal_state(proposal, against),
                         &views_of(proposal),
+                        &documents_of(proposal),
                     );
                     made.held = open.review.stale_reason(proposal, against).map(|held| {
                         contract::ProposalHeld {
@@ -2807,6 +2838,51 @@ impl Core {
         match open.session.remove_category(id) {
             Ok(record) => self.changed(&record, None),
             Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Adds an empty argument package named `name` beside the argument
+    /// package `beside`, or where W57 puts one when it is `None`. The
+    /// package made is the element answered, which the interface then shows.
+    pub fn add_module(&mut self, beside: Option<&str>, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.add_module(beside, name) {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Renames the argument package `id` (W58). `Unchanged` when it was
+    /// named that already.
+    pub fn rename_module(&mut self, id: &str, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.rename_module(id, name) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the argument package `id` (W59), as the Case Explorer of
+    /// `revision` offered it: one asked for at another revision is refused
+    /// (AF-EDIT-009). Shown, the whole case is shown after it.
+    pub fn remove_module(&mut self, id: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_module(id) {
+            Ok(record) => self.changed(&record, None),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 

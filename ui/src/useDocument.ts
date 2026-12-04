@@ -127,6 +127,10 @@ export type DocumentState =
   | { kind: 'artifactChanged'; field: ArtifactField }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null }
+  /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
+  | { kind: 'moduleAdded'; name: string }
+  | { kind: 'moduleRenamed'; name: string }
+  | { kind: 'moduleRemoved'; name: string }
   | { kind: 'undone' }
   | { kind: 'redone' }
   | { kind: 'editRefused'; code: string; about: NodeKind | null }
@@ -1243,6 +1247,60 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     (id: string, name: string, onShown: EditShown) => glossaryEdit((on) => on.removeCategory(id), onShown, { kind: 'categoryRemoved', name }),
     [glossaryEdit],
   );
+  /**
+   * A change of a module from the Case Explorer (W57 to W59), with the
+   * package it made and a refusal's code. The canvas keeps its view; the
+   * selection stays if it is still drawn.
+   */
+  const moduleEdit = useCallback(
+    async (run: (on: Core) => Promise<EditResult>, onShown: EditShown, said: DocumentState): Promise<GlossaryAnswer> => {
+      let element: string | null = null;
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await run(on);
+          if (result.result === 'applied') element = result.element;
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'mark',
+        null,
+        null,
+        (before, next) => onShown(before, next, null, null),
+        said,
+      );
+      return { outcome, element, code };
+    },
+    [edit],
+  );
+  /**
+   * Adds an empty argument package named `name` beside `beside`, or where
+   * W57 puts one for null (W57). Answers the package made, which the caller
+   * shows.
+   */
+  const addModule = useCallback(
+    (beside: string | null, name: string, onShown: EditShown) =>
+      moduleEdit((on) => on.addModule(beside, name), onShown, { kind: 'moduleAdded', name: name.trim() }),
+    [moduleEdit],
+  );
+  /** Renames the argument package `id` (W58). */
+  const renameModule = useCallback(
+    (id: string, name: string, onShown: EditShown) =>
+      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim() }),
+    [moduleEdit],
+  );
+  /**
+   * Removes the argument package `id`, named `name` in the status (W59), as
+   * the Case Explorer on screen offered it: at another revision the core
+   * refuses it as out of date.
+   */
+  const removeModule = useCallback(
+    (id: string, name: string, onShown: EditShown) => {
+      const revision = shown.current ?? 0;
+      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name });
+    },
+    [moduleEdit, followingEdits],
+  );
   /** What refers to a term or a category, at the revision on screen; null if it changed before the answer came. */
   const glossaryUses = useCallback(async (id: string): Promise<GlossaryUses | null> => {
     const on = coreRef.current;
@@ -1629,6 +1687,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     addCategory,
     setCategoryName,
     removeCategory,
+    addModule,
+    renameModule,
+    removeModule,
     glossaryUses,
     undo,
     redo,
