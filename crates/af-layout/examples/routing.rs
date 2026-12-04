@@ -126,8 +126,15 @@ fn run() -> Result<(), String> {
                 return Err(format!("{file}: laid out again, drawn otherwise"));
             }
         }
+        // The median as the bench takes it: the mean of the two middle runs
+        // for an even count (`--runs 0` is refused above).
         warm.sort_by(f64::total_cmp);
-        let median = warm.get(warm.len() / 2).copied().unwrap_or(f64::NAN);
+        let n = warm.len();
+        let median = if n % 2 == 1 {
+            warm[n / 2]
+        } else {
+            (warm[n / 2 - 1] + warm[n / 2]) / 2.0
+        };
         if let Some(dir) = &dump {
             std::fs::write(format!("{dir}/{name}.txt"), &text)
                 .map_err(|e| format!("{dir}: {e}"))?;
