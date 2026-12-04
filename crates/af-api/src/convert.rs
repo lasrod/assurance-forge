@@ -630,9 +630,10 @@ pub(crate) fn proposal(
                 | Command::SetEvidenceLocation { text, .. }
                 | Command::SetEvidenceArtifact { text, .. } => vec![text.clone()],
                 Command::AddTerm { name, text, .. } => vec![name.clone(), text.clone()],
-                Command::AddCategory { name, .. } | Command::SetCategoryName { name, .. } => {
-                    vec![name.clone()]
-                }
+                Command::AddCategory { name, .. }
+                | Command::SetCategoryName { name, .. }
+                | Command::AddModule { name, .. }
+                | Command::RenameModule { name, .. } => vec![name.clone()],
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.
                 Command::AddAcp {

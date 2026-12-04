@@ -322,6 +322,11 @@ pub struct Package {
     /// How many elements it holds directly, utility elements (descriptions,
     /// notes, tagged values) aside.
     pub elements: u32,
+    /// For an argument package, why it cannot be removed (W59):
+    /// `AF-EDIT-061` when it holds elements, `AF-EDIT-062` when something
+    /// outside it refers to it or into it; null when it can be. Null for
+    /// every other package, which is not removed from the Case Explorer.
+    pub removal_refusal: Option<String>,
 }
 
 // ===== The render model =====
@@ -2094,8 +2099,8 @@ pub struct ProposalChange {
     /// The words it writes, for the change in words to quote, in the order
     /// of the command's fields: a node's or a term's text set, a term's name
     /// and text, a category's name, a location of evidence, the name of the
-    /// package a confidence argument goes into. Empty for a change that
-    /// writes none.
+    /// package a confidence argument goes into, a module's name. Empty for a
+    /// change that writes none.
     pub texts: Vec<String>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the

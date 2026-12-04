@@ -435,11 +435,20 @@ fn every_command() -> Vec<Command> {
             to: s("G2"),
             multiplicity: Some(af_gsn::view::MultiplicityKind::Many),
         },
+        Command::AddModule {
+            beside: Some(s("AP1")),
+            name: s("Module B"),
+        },
+        Command::RenameModule {
+            element: s("AP1"),
+            name: s("Module A"),
+        },
+        Command::RemoveModule { element: s("AP1") },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 28;
+const RUNNABLE: usize = 31;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -473,6 +482,9 @@ fn listed(command: &Command) -> usize {
         Command::SetEvidenceArtifact { .. } => 25,
         Command::SetUninstantiated { .. } => 26,
         Command::SetMultiplicity { .. } => 27,
+        Command::AddModule { .. } => 28,
+        Command::RenameModule { .. } => 29,
+        Command::RemoveModule { .. } => 30,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

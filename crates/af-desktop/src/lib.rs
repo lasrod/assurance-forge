@@ -1921,6 +1921,33 @@ fn remove_category(id: String, state: Shared<'_>) -> Result<af_api::contract::Ed
 }
 
 #[tauri::command]
+fn add_module(
+    beside: Option<String>,
+    name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.add_module(beside.as_deref(), &name))
+}
+
+#[tauri::command]
+fn rename_module(
+    id: String,
+    name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.rename_module(&id, &name))
+}
+
+#[tauri::command]
+fn remove_module(
+    id: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_module(&id, revision))
+}
+
+#[tauri::command]
 fn fold_strategy(
     id: String,
     revision: u32,
@@ -2173,6 +2200,9 @@ pub fn run(args: Args) -> i32 {
             add_category,
             set_category_name,
             remove_category,
+            add_module,
+            rename_module,
+            remove_module,
             term_uses,
             set_text,
             undo,

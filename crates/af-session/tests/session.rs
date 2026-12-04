@@ -699,3 +699,69 @@ fn a_ball_and_its_label_are_each_one_command_that_undo_restores_exactly() {
     );
     assert_eq!(session.records().len(), records);
 }
+
+#[test]
+fn a_module_added_renamed_and_removed_is_each_one_command_that_undo_restores_exactly() {
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    // Added beside the sample's one argument package.
+    let (added, record) = match session.add_module(Some("argpkg_braking"), "Steering") {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::AddModule {
+            beside: Some("argpkg_braking".to_owned()),
+            name: "Steering".to_owned(),
+        }
+    );
+    assert_eq!(record.given.first(), Some(&added.element));
+    let with_module = session.document().clone();
+    // Renamed: one command more.
+    let renamed = match session.rename_module(&added.element, "Chassis") {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 3);
+    let after_rename = session.document().clone();
+    // Removed: one command more.
+    let removed = match session.remove_module(&added.element) {
+        Ok(record) => record,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(session.revision(), 4);
+    assert!(*session.document() == original, "as before the add");
+    // Undo takes back one step each.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == after_rename, "undo of the removal");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == with_module, "undo of the rename");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the add");
+    // Run again from their records, as a proposal is: the same changes.
+    for command in [&record.command, &renamed.command, &removed.command] {
+        let ran = session.run(command, "en");
+        assert!(matches!(ran, Ok(Some(_))), "{command:?}: {ran:?}");
+    }
+    assert!(*session.document() == original);
+    // The commands serialize as a proposal holds them.
+    let json = |command: &Command| serde_json::to_value(command).unwrap_or_default();
+    assert_eq!(json(&record.command)["command"], "addModule");
+    assert_eq!(json(&record.command)["beside"], "argpkg_braking");
+    assert_eq!(json(&renamed.command)["command"], "renameModule");
+    assert_eq!(json(&removed.command)["command"], "removeModule");
+    // A refusal records nothing; a name it has already, nothing either.
+    let records = session.records().len();
+    assert!(session.add_module(None, " ").is_err());
+    assert!(session.add_module(None, "BrakingArgumentPackage").is_err());
+    assert!(session.rename_module("cl_top", "Steering").is_err());
+    assert!(session.remove_module("argpkg_braking").is_err());
+    assert!(matches!(
+        session.rename_module("argpkg_braking", "BrakingArgumentPackage"),
+        Ok(None)
+    ));
+    assert_eq!(session.records().len(), records);
+    assert!(*session.document() == original);
+}

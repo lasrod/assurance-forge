@@ -20,6 +20,9 @@
 //! [`balls`] and [`set_ball`] set a line's ball of multiplicity or
 //! optionality (W55); [`set_text`] with [`TextField::MultiplicityLabel`] sets
 //! a solid ball's label (W56).
+//! [`add_module`], [`rename_module`] and [`remove_module`] add, rename and
+//! remove an empty argument package (W57 to W59); [`module_removal`] says
+//! whether one can be removed.
 
 use std::fmt;
 
@@ -41,6 +44,7 @@ mod acp;
 mod challenge;
 mod connect;
 mod fold;
+mod module;
 mod move_node;
 mod multiplicity;
 mod new_case;
@@ -61,6 +65,7 @@ pub use challenge::{
 };
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
+pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, set_ball};
 pub use new_case::{NewCase, new_case};
@@ -237,6 +242,22 @@ pub enum Refusal {
     /// AF-EDIT-057: only a solid ball has a label: the line into the element
     /// carries none (W56, GSN v3 Table 1:3-1).
     NoSolidBall,
+    /// AF-EDIT-058: a module's name cannot be empty (W57, W58; modular plan
+    /// MX5, MX15).
+    ModuleNameEmpty,
+    /// AF-EDIT-059: another argument package or interface of the file has
+    /// the name, or is identified by it, so the name would not identify the
+    /// module (W57, W58; MX5).
+    ModuleNameTaken,
+    /// AF-EDIT-060: the element is not an argument package of the file
+    /// (W57 to W59).
+    NotAModule,
+    /// AF-EDIT-061: the module holds elements, so it is not removed (W59,
+    /// MX15).
+    ModuleNotEmpty,
+    /// AF-EDIT-062: something outside the module refers to it, or into it,
+    /// so it is not removed (W59, MX15).
+    ModuleReferredTo,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -298,6 +319,11 @@ impl Refusal {
             Refusal::BallHasOneParent => "AF-EDIT-055",
             Refusal::BallNeedsMark => "AF-EDIT-056",
             Refusal::NoSolidBall => "AF-EDIT-057",
+            Refusal::ModuleNameEmpty => "AF-EDIT-058",
+            Refusal::ModuleNameTaken => "AF-EDIT-059",
+            Refusal::NotAModule => "AF-EDIT-060",
+            Refusal::ModuleNotEmpty => "AF-EDIT-061",
+            Refusal::ModuleReferredTo => "AF-EDIT-062",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

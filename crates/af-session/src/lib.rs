@@ -231,6 +231,17 @@ pub enum Command {
         /// (`2026-12-03` is usual).
         text: String,
     },
+    /// Add an empty argument package named `name` beside the argument
+    /// package `beside`, or where W57 puts one when it is null.
+    AddModule {
+        beside: Option<String>,
+        name: String,
+    },
+    /// Rename the argument package `element` (W58).
+    RenameModule { element: String, name: String },
+    /// Remove the argument package `element`, which holds nothing and which
+    /// nothing refers to or into (W59).
+    RemoveModule { element: String },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
@@ -288,7 +299,10 @@ impl Command {
             | Command::RemoveTerm { element }
             | Command::SetCategoryName { element, .. }
             | Command::RemoveCategory { element }
-            | Command::RemoveResource { resource: element } => vec![element],
+            | Command::RemoveResource { resource: element }
+            | Command::RenameModule { element, .. }
+            | Command::RemoveModule { element } => vec![element],
+            Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::Connect { element, to } => vec![element, to],
             Command::MoveToLine {
@@ -727,6 +741,11 @@ impl Session {
                 self.set_evidence_artifact(&view, evidence, place, *field, text)
                     .map_err(location)?
             }
+            Command::AddModule { beside, name } => {
+                Some(gsn(self.add_module(beside.as_deref(), name))?.1)
+            }
+            Command::RenameModule { element, name } => gsn(self.rename_module(element, name))?,
+            Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
             Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
@@ -1522,6 +1541,67 @@ impl Session {
         let before = self.document.clone();
         let mutation = terms::remove_category(&mut self.document, element)?;
         let command = Command::RemoveCategory {
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation))
+    }
+
+    /// Adds an empty argument package named `name` beside `beside` (W57).
+    /// The record's first created id is the package.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_module`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn add_module(
+        &mut self,
+        beside: Option<&str>,
+        name: &str,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::add_module(&mut self.document, beside, name)?;
+        let command = Command::AddModule {
+            beside: beside.map(str::to_owned),
+            name: name.to_owned(),
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
+    }
+
+    /// Renames the argument package `element` (W58). `None` when it was
+    /// named that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::rename_module`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn rename_module(
+        &mut self,
+        element: &str,
+        name: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::rename_module(&mut self.document, element, name)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::RenameModule {
+            element: element.to_owned(),
+            name: name.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Removes the argument package `element` (W59).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::remove_module`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_module(&mut self, element: &str) -> Result<ChangeRecord, AddError> {
+        let before = self.document.clone();
+        let mutation = commands::remove_module(&mut self.document, element)?;
+        let command = Command::RemoveModule {
             element: element.to_owned(),
         };
         Ok(self.made(before, command, &mutation))

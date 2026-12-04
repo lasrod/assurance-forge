@@ -345,7 +345,14 @@ kind: string, name: string | null,
  * How many elements it holds directly, utility elements (descriptions,
  * notes, tagged values) aside.
  */
-elements: number, };
+elements: number, 
+/**
+ * For an argument package, why it cannot be removed (W59):
+ * `AF-EDIT-061` when it holds elements, `AF-EDIT-062` when something
+ * outside it refers to it or into it; null when it can be. Null for
+ * every other package, which is not removed from the Case Explorer.
+ */
+removalRefusal: string | null, };
 
 export type Point = { x: number, y: number, };
 
@@ -1418,8 +1425,8 @@ multiplicity: MultiplicityKind | null,
  * The words it writes, for the change in words to quote, in the order
  * of the command's fields: a node's or a term's text set, a term's name
  * and text, a category's name, a location of evidence, the name of the
- * package a confidence argument goes into. Empty for a change that
- * writes none.
+ * package a confidence argument goes into, a module's name. Empty for a
+ * change that writes none.
  */
 texts: Array<string>, 
 /**

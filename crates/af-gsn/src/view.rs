@@ -1142,7 +1142,7 @@ impl ModuleNames {
 
 /// A module, for MX5: an argument package or an interface of one, which
 /// SACM 2.3 makes a kind of argument package (§11.6).
-fn is_module(kind: SacmKind) -> bool {
+pub(crate) fn is_module(kind: SacmKind) -> bool {
     matches!(
         kind,
         SacmKind::ArgumentPackage | SacmKind::ArgumentPackageInterface

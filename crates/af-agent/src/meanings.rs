@@ -396,6 +396,28 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-057",
         "Only a solid ball (many) has a label, and the line into the element carries none.",
     ),
+    // A module added, renamed or removed, refused (W57 to W59), as
+    // propose's refusal names it.
+    (
+        "AF-EDIT-058",
+        "A module's name cannot be empty: it is the module identifier GSN draws.",
+    ),
+    (
+        "AF-EDIT-059",
+        "Another argument package or interface of the file has that name, or that id, so the name would not identify the module.",
+    ),
+    (
+        "AF-EDIT-060",
+        "The element is not an argument package of the file, so it is not added beside, renamed or removed as a module.",
+    ),
+    (
+        "AF-EDIT-061",
+        "The module holds elements, so it is not removed: only an empty module is.",
+    ),
+    (
+        "AF-EDIT-062",
+        "Something outside the module refers to it or into it, so it is not removed.",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (

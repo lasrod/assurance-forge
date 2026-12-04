@@ -567,6 +567,13 @@ impl Core {
                     .and_then(|name| name.content())
                     .map(str::to_owned),
                 elements: count(held),
+                removal_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
+                    .then(|| {
+                        commands::module_removal(open.session.document(), element.id().as_str())
+                            .err()
+                            .map(|refusal| refusal.code().to_owned())
+                    })
+                    .flatten(),
             });
             let inner: Vec<_> = element
                 .children()
@@ -2807,6 +2814,51 @@ impl Core {
         match open.session.remove_category(id) {
             Ok(record) => self.changed(&record, None),
             Err(error) => term_refused(&error),
+        }
+    }
+
+    /// Adds an empty argument package named `name` beside the argument
+    /// package `beside`, or where W57 puts one when it is `None`. The
+    /// package made is the element answered, which the interface then shows.
+    pub fn add_module(&mut self, beside: Option<&str>, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.add_module(beside, name) {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Renames the argument package `id` (W58). `Unchanged` when it was
+    /// named that already.
+    pub fn rename_module(&mut self, id: &str, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.rename_module(id, name) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the argument package `id` (W59), as the Case Explorer of
+    /// `revision` offered it: one asked for at another revision is refused
+    /// (AF-EDIT-009). Shown, the whole case is shown after it.
+    pub fn remove_module(&mut self, id: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_module(id) {
+            Ok(record) => self.changed(&record, None),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }
 
