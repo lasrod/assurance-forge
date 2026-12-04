@@ -3419,6 +3419,16 @@ fn derive_problems(
 ) -> contract::Problems {
     let mut counts = DiagnosticCounts::default();
     let listed = af_problems::problems(read, document, view, options);
+    // What the repairs read of the case, made once for the whole list (H4).
+    let repairs = commands::Repairs::new(document, view);
+    let found = |finding: &Finding| {
+        // As before: each finding's read the case again.
+        #[cfg(test)]
+        if reference::searching() {
+            return commands::repairs(document, view, finding);
+        }
+        repairs.of(finding)
+    };
     let problems = af_problems::with_review(listed, document, view, review)
         .into_iter()
         .map(|problem| {
@@ -3456,7 +3466,7 @@ fn derive_problems(
             .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
-                problem.repairs = commands::repairs(document, view, &finding)
+                problem.repairs = found(&finding)
                     .into_iter()
                     .map(|repair| convert::repair(repair, view))
                     .collect();

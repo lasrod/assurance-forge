@@ -103,3 +103,25 @@ fn every_removal_lists_its_nodes_as_before_the_index() {
         }
     }
 }
+
+#[test]
+fn every_problem_list_has_the_repairs_it_had_before_the_index() {
+    // H4: the repairs of a whole list, from what they read of the case made
+    // once, are those each problem's gave alone.
+    for case in cases() {
+        let mut core = opened(&case);
+        let indexed = core.problems();
+        let open = core.open.as_ref().unwrap_or_else(|| panic!("setup"));
+        let searched = crate::reference::with(|| {
+            crate::derive_problems(
+                &open.read,
+                open.session.document(),
+                &open.view,
+                core.revision,
+                core.problem_options,
+                &open.review,
+            )
+        });
+        assert_eq!(indexed, Some(searched), "{}", case.name);
+    }
+}

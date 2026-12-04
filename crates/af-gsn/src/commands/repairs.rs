@@ -20,8 +20,9 @@ use std::collections::HashSet;
 
 use sacm::model::Document;
 
+use super::renumber::Numbering;
 use super::{
-    Line, Refusal, balls, label_removal, line_removable, renumbering, repairable, strategy_fold,
+    Line, Refusal, balls, label_removal, line_removable, repairable, strategy_fold,
     undeveloped_change, uninstantiated_change,
 };
 use crate::view::{EdgeKind, MultiplicityKind, View};
@@ -113,7 +114,49 @@ pub enum Repair {
 /// notation they lack, and in a case by removing what is wrong, the ball or
 /// the label alone, as a case adds no notation (W65, TP20).
 pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repair> {
-    let pattern = crate::pattern::is_pattern(document);
+    Repairs::new(document, view).of(finding)
+}
+
+/// The repairs of many findings of one view, as [`repairs`] gives each:
+/// what they read of the case is made once, for a whole problem list, where
+/// each finding's read the whole case again, which made a list with many
+/// shared identifiers grow with the square of the case (H4 of
+/// `docs/roadmap/responsiveness.md`).
+pub struct Repairs<'v> {
+    document: &'v Document,
+    view: &'v View,
+    pattern: bool,
+    numbering: std::cell::OnceCell<Numbering<'v>>,
+}
+
+impl<'v> Repairs<'v> {
+    /// For the findings of `view`, the view of `document`.
+    pub fn new(document: &'v Document, view: &'v View) -> Self {
+        Self {
+            document,
+            view,
+            pattern: crate::pattern::is_pattern(document),
+            numbering: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// The repairs of `finding`, as [`repairs`] gives them.
+    pub fn of(&self, finding: &Finding) -> Vec<Repair> {
+        let (document, view) = (self.document, self.view);
+        found(document, view, self.pattern, finding, || {
+            self.numbering.get_or_init(|| Numbering::of(document, view))
+        })
+    }
+}
+
+/// The repairs of `finding`, `numbering` giving what renumbering reads.
+fn found<'v>(
+    document: &Document,
+    view: &View,
+    pattern: bool,
+    finding: &Finding,
+    numbering: impl FnOnce() -> &'v Numbering<'v>,
+) -> Vec<Repair> {
     let line = || match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
         (Some(relationship), [from, to]) => {
             Some(remove_line(document, view, relationship, from, to))
@@ -184,7 +227,7 @@ pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repai
             .into_iter()
             .collect(),
         Rule::DuplicateIdentifier => {
-            let (given, refusal) = match renumbering(document, view, &finding.nodes) {
+            let (given, refusal) = match numbering().renumbering(&finding.nodes) {
                 Ok(given) => (given, None),
                 Err(refusal) => (Vec::new(), Some(refusal)),
             };
@@ -344,4 +387,32 @@ fn circle_without(
     };
     let all = |reached: HashSet<&str>| members.iter().all(|member| reached.contains(member));
     all(reach(true)) && all(reach(false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{generated, reference};
+    use super::{Repairs, repairs};
+    use crate::view::view;
+    use crate::wellformed::{Rule, check};
+
+    #[test]
+    fn every_problem_has_the_repairs_it_had_before_the_index() {
+        // H4: one problem list's repairs, from what they read of the case
+        // made once, are each finding's as they were found alone.
+        let mut cases = generated::samples();
+        cases.push(("generated".to_owned(), generated::case(300), "en"));
+        let mut shared = 0;
+        for (name, document, language) in &cases {
+            let shown = view(document, language);
+            let found = check(document, &shown);
+            let list = Repairs::new(document, &shown);
+            for finding in &found {
+                shared += usize::from(finding.rule == Rule::DuplicateIdentifier);
+                let searched = reference::with(|| repairs(document, &shown, finding));
+                assert_eq!(list.of(finding), searched, "{name}: {finding:?}");
+            }
+        }
+        assert!(shared >= 6, "setup: {shared} shared identifiers");
+    }
 }
