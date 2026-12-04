@@ -931,6 +931,26 @@
     margin: 0;
   }
 
+  /* An away element added (W60): a module, then an element of it. */
+  .af-away-add {
+    display: grid;
+    gap: var(--datum-space-12);
+  }
+
+  .af-away-add p {
+    margin: 0;
+  }
+
+  .af-away-element {
+    display: inline-flex;
+    gap: var(--datum-space-8);
+  }
+
+  .af-away-refusal {
+    color: var(--datum-status-error);
+    overflow-wrap: anywhere;
+  }
+
   /* An identifier with no spaces still wraps in the narrow dock. */
   .af-properties dd {
     overflow-wrap: anywhere;

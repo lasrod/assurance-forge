@@ -12,6 +12,7 @@ import type {
   AcpChoices,
   AcpKind,
   AddChoices,
+  AwayChoices,
   DiagramAt,
   EditResult,
   ElementDetails,
@@ -320,6 +321,21 @@ export interface Core {
    * the document has changed since.
    */
   add(parent: string | null, kind: ElementKind, revision: number): Promise<EditResult>;
+  /**
+   * The away goal, assumption and justification the add menu offers under
+   * the node `parent`, each with the code of why it cannot be added, and
+   * the elements of other modules each may cite (W60, W61). Null when
+   * nothing is open.
+   */
+  awayChoices(parent: string): Promise<AwayChoices | null>;
+  /**
+   * Adds an away element of `kind` under the node `parent`, citing the
+   * element `cites` of another module (W60 to W62): an away goal by
+   * support, or as context when `asContext`; an assumption or a
+   * justification as context. From the add menu of `revision`: refused
+   * (AF-EDIT-009) when the document has changed since.
+   */
+  addAway(parent: string, kind: ElementKind, cites: string, asContext: boolean, revision: number): Promise<EditResult>;
   /**
    * Which challengers, a Goal and a Solution, may challenge the node with
    * this SACM id, or with `line` the line between those two nodes of the

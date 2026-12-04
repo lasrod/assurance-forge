@@ -20,6 +20,7 @@ import type {
   GlossaryUses,
   TermUses,
   AddChoices,
+  AwayChoices,
   Core,
   DiagramAt,
   EditResult,
@@ -162,6 +163,8 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     linkAcp: async (relationship, line, claim, revision) =>
       JSON.parse(core.linkAcp(relationship, line.from, line.to, claim, revision)) as EditResult,
     add: async (parent, kind, revision) => JSON.parse(core.add(parent ?? undefined, kind, revision)) as EditResult,
+    awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
+    addAway: async (parent, kind, cites, asContext, revision) => JSON.parse(core.addAway(parent, kind, cites, asContext, revision)) as EditResult,
     removal: async (id) => parse<Removal>(core.removal(id)),
     remove: async (id, revision) => JSON.parse(core.remove(id, revision)) as EditResult,
     acpRemoval: async (relationship, claim) => parse<AcpRemoval>(core.acpRemoval(relationship, claim)),

@@ -34,6 +34,7 @@ import type {
   RecentFile,
   MoveTargets,
   MultiplicityChoices,
+  AwayChoices,
   MultiplicityKind,
   Removal,
   TextField,
@@ -78,7 +79,8 @@ export type DocumentState =
   | { kind: 'unreadable' }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
-  | { kind: 'added'; added: NodeKind; identifier: string }
+  /** A node added; for an away element, the module its compartment names (MX5). */
+  | { kind: 'added'; added: NodeKind; identifier: string; module?: string }
   /** A counter goal or counter evidence added: a challenge. */
   | { kind: 'challenged'; added: NodeKind; identifier: string }
   /** An assurance claim point added: its identifier. */
@@ -133,7 +135,8 @@ export type DocumentState =
   | { kind: 'moduleRemoved'; name: string }
   | { kind: 'undone' }
   | { kind: 'redone' }
-  | { kind: 'editRefused'; code: string; about: NodeKind | null }
+  /** A refusal; `names` are the away elements that refuse a removal (AF-EDIT-068). */
+  | { kind: 'editRefused'; code: string; about: NodeKind | null; names?: string }
   | { kind: 'saved'; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
@@ -628,7 +631,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       else if (what === 'proposal') {
         if (result.result === 'shown' && result.proposal) setState({ kind: 'proposalShown', id: result.proposal });
       } else if (what === 'add') {
-        if (details) setState({ kind: 'added', added: details.kind, identifier: details.identifier });
+        if (details) setState({ kind: 'added', added: details.kind, identifier: details.identifier, module: details.away?.module });
       } else if (what === 'challenge') {
         if (details) setState({ kind: 'challenged', added: details.kind, identifier: details.identifier });
       } else if (what === 'acp') {
@@ -714,6 +717,55 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const add = useCallback(
     (parent: string | null, kind: ElementKind, revision: number, about: NodeKind | null, onShown: EditShown) =>
       void edit((on) => on.add(parent, kind, revision), 'add', parent, about, onShown),
+    [edit],
+  );
+  /**
+   * The away elements the add menu may offer under the node `parent` (W60,
+   * W61), with the revision they are of; null if the document changed
+   * before they came.
+   */
+  const awayChoices = useCallback(async (parent: string): Promise<AwayChoices | null> => {
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.awayChoices(parent);
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
+   * Adds an away element of `kind` under the node `parent`, of kind
+   * `about`, citing `cites` (W60 to W62), as chosen from the menu of
+   * `revision`; the status names it and its module. Answers what the core
+   * made of it.
+   */
+  const addAway = useCallback(
+    async (
+      parent: string,
+      kind: ElementKind,
+      cites: string,
+      asContext: boolean,
+      revision: number,
+      about: NodeKind | null,
+      onShown: EditShown,
+    ): Promise<{ outcome: TextOutcome; code: string | null }> => {
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.addAway(parent, kind, cites, asContext, revision);
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'add',
+        parent,
+        about,
+        onShown,
+      );
+      return { outcome, code };
+    },
     [edit],
   );
   /**
@@ -827,9 +879,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setState({ kind: 'editRefused', code: 'AF-EDIT-009', about: null });
         return null;
       }
-      // A node that cannot be removed: the status says why.
+      // A node that cannot be removed: the status says why, naming the away
+      // elements that cite what it would delete (W63), each in its module.
       if (answer.refusal !== null) {
-        setState({ kind: 'editRefused', code: answer.refusal, about: null });
+        const names = answer.citedBy.map((citer) => `${citer.identifier} (${citer.module})`).join(', ');
+        setState({ kind: 'editRefused', code: answer.refusal, about: null, names: names || undefined });
         return null;
       }
       return answer;
@@ -1658,6 +1712,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setMultiplicity,
     addAcp,
     add,
+    awayChoices,
+    addAway,
     removal,
     remove,
     acpRemoval,

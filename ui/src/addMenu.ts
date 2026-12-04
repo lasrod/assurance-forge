@@ -6,7 +6,7 @@
 import type {
   AcpChoice,
   AcpGoal,
-  AcpKind, AddChoice, ElementKind, NodeKind } from './core/Core';
+  AcpKind, AddChoice, AwayChoice, ElementKind, NodeKind } from './core/Core';
 import { isMessageKey, type MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -26,10 +26,16 @@ export interface AddItem {
   label: string;
 }
 
-/** The words for an `AF-EDIT-*`, `AF-TERM-*` or `AF-EVID-*` code, about a node of `kind` (null for the canvas). */
-export function refusalText(code: string, kind: NodeKind | null, t: T): string {
+/**
+ * The words for an `AF-EDIT-*`, `AF-TERM-*` or `AF-EVID-*` code, about a node
+ * of `kind` (null for the canvas); `names`, the away elements a removal is
+ * refused for (AF-EDIT-068).
+ */
+export function refusalText(code: string, kind: NodeKind | null, t: T, names?: string): string {
   const known = /^AF-(EDIT|TERM|EVID)-\d{3}$/.test(code) && isMessageKey(code);
-  return known ? t(code, { kind: kind ? t(KINDS[kind]) : '' }) : code;
+  if (!known) return code;
+  if (code === 'AF-EDIT-068' && names) return t('citedByAwayNamed', { names });
+  return t(code, { kind: kind ? t(KINDS[kind]) : '' });
 }
 
 export function kindName(kind: ElementKind | NodeKind, t: T): string {
@@ -53,6 +59,13 @@ export function acpItems(choices: readonly AcpChoice[], t: T): { kind: AcpKind; 
 /** The line menu's goals an ACP may link to there (W36), in the core's order, labelled as the ACP would be. */
 export function acpGoalItems(goals: readonly AcpGoal[]): { claim: string; label: string }[] {
   return goals.filter((goal) => goal.refusal === null).map((goal) => ({ claim: goal.claim, label: goal.label }));
+}
+
+/** The menu's away items (W60): the kinds that can be added there, joined as their kind is or, for a goal, as context. */
+export function awayItems(choices: readonly AwayChoice[], t: T): AddItem[] {
+  return choices
+    .filter((choice) => choice.refusal === null || choice.contextRefusal === null)
+    .map((choice) => ({ kind: choice.kind, label: t('addAwayKind', { kind: t(KINDS[choice.kind]) }) }));
 }
 
 /** The menu's items for `choices`: the kinds that can be added, in the core's order. */

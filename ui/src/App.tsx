@@ -9,8 +9,9 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, kindName, refusalText } from './addMenu';
+import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
@@ -121,6 +122,8 @@ const BALL_WORDS: Record<MultiplicityKind | 'none', MessageKey> = {
 };
 /** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
 const CHALLENGE = 'challenge:';
+/** An away element of a kind, chosen in a dialog (W60). */
+const AWAY = 'away:';
 const ACP = 'acp:';
 /** A Solution's or Context's Add ACP, which says why it is not yet. */
 const ACP_NODE = 'acpNode';
@@ -233,7 +236,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'relayoutFailed':
       return { text: t('relayoutFailed'), tone: 'error' };
     case 'added':
-      return { text: t('added', { kind: kindName(state.added, t), identifier: state.identifier }) };
+      return state.module
+        ? { text: t('awayAdded', { kind: kindName(state.added, t), identifier: state.identifier, module: state.module }) }
+        : { text: t('added', { kind: kindName(state.added, t), identifier: state.identifier }) };
     case 'acpAdded':
       return { text: t('acpAdded', { identifier: state.identifier }) };
     case 'acpLinked':
@@ -328,7 +333,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('redone') };
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
-      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t);
+      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t, state.names);
       return { text: t('editRefused', { reason }), tone: 'error' };
     }
     case 'saved':
@@ -1090,6 +1095,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
+  const { awayChoices, addAway: addAwayWith } = doc;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, repair: repairWith, renumber: renumberWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
@@ -1140,6 +1146,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     line?: ({ relationship: string } & LineEnds) | null;
     /** The challengers that may challenge the node or the line. */
     challenges?: AddChoice[];
+    /** A node's away goal, assumption and justification (W60), with what each may cite. */
+    away?: AwayChoices | null;
     /** A line's ACPs, and the identifier the next one takes. */
     acps?: { identifier: string; choices: AcpChoice[]; goals: AcpGoal[] } | null;
     /** A Solution's or a Context's menu offers Add ACP, which says why not yet. */
@@ -1372,7 +1380,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const request = ++menuRequest.current;
       // A node's menu also challenges it.
       const challengers = parent && !moving ? challengeChoices(parent, null) : Promise.resolve(null);
-      void Promise.all([addChoices(parent), challengers]).then(([answer, challenged]) => {
+      // And adds an away element under it, citing another module's (W60).
+      const aways = parent && !moving ? awayChoices(parent) : Promise.resolve(null);
+      void Promise.all([addChoices(parent), challengers, aways]).then(([answer, challenged, away]) => {
         if (!answer || request !== menuRequest.current) return;
         // While a move is chosen the selection stays the node moved, and
         // the menu opens even with nothing to add: it holds the move.
@@ -1393,6 +1403,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           source,
           choices: answer.choices,
           challenges,
+          // Away choices of another revision than the add choices are not offered.
+          away: away && away.revision === answer.revision ? away : null,
           acpNode: about === 'solution' || about === 'context',
         };
         if (!parent || about === null || about === 'neutral' || !core) {
@@ -1422,7 +1434,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         );
       });
     },
-    [addChoices, challengeChoices, diagram, setSelected, moving, core],
+    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, core],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -1490,6 +1502,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // A removal that waits for the user: it deletes more than the node chosen.
   const [confirmRemoval, setConfirmRemoval] = useState<Removal | null>(null);
+  // An away element being chosen: a module, then an element of it (W60).
+  const [awayAsk, setAwayAsk] = useState<AwayAsk | null>(null);
+  useEffect(() => {
+    setAwayAsk(null);
+  }, [opened]);
   useEffect(() => {
     setConfirmRemoval(null);
   }, [opened]);
@@ -1672,6 +1689,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === ACP_NODE) {
       if (menu.parent && core) void core.acpNodeRefusal(menu.parent).then((code) => code && moveRefused(code, null));
+      return;
+    }
+    if (id.startsWith(AWAY)) {
+      const kind = id.slice(AWAY.length) as ElementKind;
+      const choice = menu.away?.kinds.find((each) => each.kind === kind);
+      if (menu.parent && menu.away && choice) {
+        const parentIdentifier = outline.find((row) => row.id === menu.parent)?.identifier ?? menu.parent;
+        setAwayAsk({ parent: menu.parent, parentIdentifier, about: menu.about, kind, revision: menu.revision, choice, choices: menu.away });
+      }
       return;
     }
     if (id.startsWith(CHALLENGE)) {
@@ -2473,6 +2499,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       t={t}
                       onText={setText}
                       onUndeveloped={setUndeveloped}
+                      onOpenAway={(cites, pkg) => showIn(cites, pkg)}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
                       guidelines={{
@@ -2752,7 +2779,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onAction={(id) => chooseMenu(String(id))}
           >
             {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
-            {addMenu?.parent && !moving && addItems(addMenu.choices, t).length > 0 && <MenuSeparator />}
+            {addMenu?.parent &&
+              !moving &&
+              awayItems(addMenu.away?.kinds ?? [], t).map((item) => (
+                <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
+                  {item.label}
+                </MenuItem>
+              ))}
+            {addMenu?.parent && !moving && addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length > 0 && <MenuSeparator />}
             {addMenu &&
               !moving &&
               challengeItems(addMenu.challenges ?? [], t).map((item) => (
@@ -2963,6 +2997,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           />
         )}
         {hasFile && <ModuleDialog ask={moduleAsk} t={t} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
+        {hasFile && (
+          <AwayDialog
+            ask={awayAsk}
+            t={t}
+            onCancel={() => setAwayAsk(null)}
+            onDone={async (ask, cites, asContext) => {
+              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded());
+              if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
+              setAwayAsk(null);
+              return null;
+            }}
+          />
+        )}
         {hasFile && (
           <AcpRemoveDialog
             removal={confirmAcp?.removal ?? null}

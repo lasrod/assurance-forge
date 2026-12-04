@@ -9,6 +9,7 @@ import type {
   Agents,
   AcpChoices,
   AddChoices,
+  AwayChoices,
   Core,
   DiagramAt,
   EditResult,
@@ -147,6 +148,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     linkAcp: (relationship, line, claim, revision) =>
       invoke<EditResult>('link_acp', { relationship, from: line.from, to: line.to, claim, revision }),
     add: (parent, kind, revision) => invoke<EditResult>('add', { parent, kind, revision }),
+    awayChoices: (parent) => invoke<AwayChoices | null>('away_choices', { parent }),
+    addAway: (parent, kind, cites, asContext, revision) => invoke<EditResult>('add_away', { parent, kind, cites, asContext, revision }),
     removal: (id) => invoke<Removal | null>('removal', { id }),
     remove: (id, revision) => invoke<EditResult>('remove', { id, revision }),
     acpRemoval: (relationship, claim) => invoke<AcpRemoval | null>('acp_removal', { relationship, claim }),

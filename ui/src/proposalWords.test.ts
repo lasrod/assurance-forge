@@ -249,3 +249,15 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(changeWords(change('removeModule', [pkg('new3')]), en, noTerms)).toBe('Removes the module new3');
   });
 });
+
+describe('an away element proposed (W60)', () => {
+  const at = (id: string, identifier: string, kind: ProblemElement['kind']): ProblemElement => ({ id, identifier, kind });
+  const noTerms = () => null;
+  it('names the node it goes under and the element it cites', () => {
+    const words = changeWords(change('addAway', [at('G1', 'G1', 'goal'), at('BA1', 'BA1', 'assumption')], { kind: 'assumption' }), en, noTerms);
+    expect(words).toContain('away Assumption');
+    expect(words).toContain('G1');
+    expect(words).toContain('BA1');
+    expect(changeWords(change('addAway', [at('G1', 'G1', 'goal'), at('BG1', 'BG1', 'goal')], { kind: 'goal' }), ja, noTerms)).toContain('外部ゴール');
+  });
+});
