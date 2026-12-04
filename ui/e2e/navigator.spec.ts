@@ -194,6 +194,9 @@ test('View ▸ Panels turns a panel off and on', async ({ page }) => {
   // A menu of options stays open, and says what is on now.
   await expect(item).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByRole('tab', { name: /^Problems/ })).toHaveCount(0);
+  // Its dock is closed: its rail does not offer it either.
+  await expect(page.getByRole('button', { name: /^Problems/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Glossary', exact: true })).toBeVisible();
   await item.click();
   await expect(item).toHaveAttribute('aria-checked', 'true');
   // Turned on, it shows, its dock open.

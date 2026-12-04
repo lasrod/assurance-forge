@@ -1992,14 +1992,15 @@ export function translate(language: Language, key: MessageKey, values: Record<st
  * Names as one name, for a dock that holds several panels: "Case Explorer and
  * Argument Navigator", "problems, glossary and review", and a comma before the
  * last "and" when a name has its own ("review, and claims and evidence"). In
- * Japanese two are joined by と and more by ・, as the docks' fixed names were.
+ * Japanese two are joined by と and more by ・, as the docks' fixed names were,
+ * and two by ・ too when a name has its own と (主張と証拠).
  */
 export function nameList(language: Language, names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? '';
-  if (language === 'ja') return names.join(names.length === 2 ? 'と' : '・');
+  if (language === 'ja') return names.join(names.length === 2 && !names.some((name) => name.includes('と')) ? 'と' : '・');
   const last = names[names.length - 1];
   const rest = names.slice(0, -1).join(', ');
-  return names.length > 2 && names.some((name) => / and /i.test(name)) ? `${rest}, and ${last}` : `${rest} and ${last}`;
+  return names.some((name) => / and /i.test(name)) ? `${rest}, and ${last}` : `${rest} and ${last}`;
 }
 
 export type ThemeChoice = 'system' | 'light' | 'dark';

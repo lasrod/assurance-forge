@@ -34,10 +34,11 @@ describe('nameList, the name of a dock from its panels', () => {
   it('names what is left when panels are off', () => {
     expect(names('en', ['argumentNavigator'])).toBe('Argument Navigator');
     expect(names('en', ['glossary', 'review'])).toBe('Glossary and Review');
-    // Two need no comma, even when one has its own "and".
-    expect(names('en', ['problemsInText', 'cseInText'])).toBe('problems and claims and evidence');
+    // A name with its own "and" is set apart by a comma, even of two.
+    expect(names('en', ['problemsInText', 'cseInText'])).toBe('problems, and claims and evidence');
     expect(names('ja', ['glossary', 'review'])).toBe('用語集とレビュー');
     expect(names('ja', ['problems', 'glossary', 'review'])).toBe('問題・用語集・レビュー');
+    expect(names('ja', ['review', 'cse'])).toBe('レビュー・主張と証拠');
     expect(nameList('en', [])).toBe('');
   });
 });

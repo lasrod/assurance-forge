@@ -129,13 +129,33 @@ test('the panels on and off are kept for the user across a reload', async ({ pag
 
 test('opening something in a panel that is off turns it on', async ({ page }) => {
   await opened(page, 'problems-registers.sacm.xmi');
+  await expect(page.getByRole('button', { name: /^Problems/ })).toBeVisible();
   await toggle(page, 'Problems');
   await expect(tab(page, /^Problems/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Problems/ })).toHaveCount(0);
   // The status bar's counts open the Problems panel: on again, and shown.
   await page.getByTestId('problem-counts').getByRole('button').click();
   await expect(page.getByRole('listbox', { name: 'Problems' })).toBeVisible();
   await expect(tab(page, /^Problems/)).toHaveAttribute('aria-selected', 'true');
   expect(await checked(page)).toContain('Problems');
+});
+
+test('a counter goal added with Element Properties off turns it on, its name ready to type', async ({ page }) => {
+  await opened(page);
+  await toggle(page, 'Element Properties');
+  await expect(page.getByTestId('element-properties')).toHaveCount(0);
+  const canvas = page.locator('canvas.af-canvas');
+  const box = (await canvas.boundingBox())!;
+  const state = await hook(page);
+  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === 'cl_sub_1')!.bounds;
+  const view = state.viewport!;
+  await page.mouse.click(box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY, {
+    button: 'right',
+  });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Add Counter Goal' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('element-name')).toBeFocused();
+  expect(await checked(page)).toContain('Element Properties');
 });
 
 test('in Japanese: the menu and the docks’ names follow the panels on', async ({ page }) => {

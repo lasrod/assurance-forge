@@ -228,6 +228,16 @@ function typeInto(field: TypedField) {
   input?.select();
 }
 
+/**
+ * The same, for Element Properties just turned on or its dock just opened:
+ * tried again at the next frames until the field is there, for a few frames
+ * at most.
+ */
+function typeIntoSoon(field: TypedField, frames = 10) {
+  if (document.querySelector(`[data-testid="element-${field}"]`) || frames <= 0) typeInto(field);
+  else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
+}
+
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
   if (/^AF-REPORT-0(0[1-9]|1[01])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
@@ -1626,6 +1636,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // details are shown. Set only when the add is shown: a refused add leaves
   // nothing to type in.
   const typeAfter = useRef<{ id: string; field: TypedField } | null>(null);
+  // `showPanel`, which is declared below with the workspace.
+  const showPanelRef = useRef<(id: PanelId) => void>(() => undefined);
   // `showIn`, which is declared below with the package diagrams.
   const showInRef = useRef<(id: string, pkg: string | null, field?: TypedField) => void>(() => undefined);
   /**
@@ -1653,7 +1665,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const wanted = typeAfter.current;
     if (wanted === null || details?.type !== 'element' || details.element.id !== wanted.id) return;
     typeAfter.current = null;
-    typeInto(wanted.field);
+    // Ready to type in Element Properties, which is turned on if it is off
+    // and shown if its dock is closed.
+    showPanelRef.current('elementProperties');
+    typeIntoSoon(wanted.field);
   }, [details]);
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
@@ -1905,7 +1920,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     // Its details are shown already: no new ones will come.
     if (details?.type === 'element' && details.element.id === id) {
-      requestAnimationFrame(() => typeInto('location'));
+      typeIntoSoon('location');
       return;
     }
     typeAfter.current = { id, field: 'location' };
@@ -1974,7 +1989,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const panelChoicesNow = useRef(panelChoices);
   panelChoicesNow.current = panelChoices;
   // Panels turned on, shown once the workspace has them: in their dock, which
-  // opens, with their tab chosen.
+  // opens, with their tab chosen. Only the last: each of DATUM's showView
+  // makes its layout change from the layout of this render, so a second
+  // would undo the dock the first opened.
   const panelsToShow = useRef<PanelId[]>([]);
   const changePanels = (choices: PanelChoices, turnedOn: PanelId[]) => {
     panelsToShow.current = [...panelsToShow.current, ...turnedOn];
@@ -1984,9 +2001,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setPanelChoices(choices);
   };
   useEffect(() => {
-    const shown = panelsToShow.current;
+    const shown = panelsToShow.current.at(-1);
     panelsToShow.current = [];
-    shown.forEach((id) => workspace.current?.showView(id));
+    if (shown) workspace.current?.showView(shown);
   }, [panelChoices]);
   /**
    * Shows a panel for something the user opened in it (a term, a finding, a
@@ -1997,6 +2014,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (panelOn(choices, id)) workspace.current?.showView(id);
     else changePanels({ ...choices, [id]: true }, [id]);
   };
+  showPanelRef.current = showPanel;
   const setPanels = (checked: string[]) => {
     const { choices, turnedOn } = choosePanels(panelChoicesNow.current, checked);
     if (choices !== panelChoicesNow.current) changePanels(choices, turnedOn);
@@ -2008,7 +2026,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const dockOf = (dock: Omit<WorkspaceDock, 'name' | 'nameInText'>): WorkspaceDock | undefined => {
     const views = dock.views.filter((view) => !isPanel(view.id) || panelsOn.includes(view.id));
     if (views.length === 0) return undefined;
-    const words = (at: 0 | 1) => views.map((view) => (isPanel(view.id) ? t(PANEL_WORDS[view.id][at]) : view.id));
+    // A view that is not a panel, if a dock ever holds one, by its own words.
+    const words = (at: 0 | 1) =>
+      views.map((view) => (isPanel(view.id) ? t(PANEL_WORDS[view.id][at]) : ((at === 1 ? view.nameInText : undefined) ?? (typeof view.label === 'string' ? view.label : ''))));
     return { ...dock, views, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
   };
   // The dock's tab and rail carry the count (P7).
