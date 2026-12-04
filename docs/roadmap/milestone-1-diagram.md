@@ -233,12 +233,14 @@ Found while building the layout gallery and `pnpm --dir ui verify`
   broad tree, not one wide fan. Fit stops at 10%, so the overview cannot
   show it whole. Wrapping long rows of leaves, or a deeper overview, is
   open.
-- **Routing cost.** Each routed line's search looks at every node's
+- **Routing cost.** Each routed line's search looked at every node's
   keep-off zones and every earlier routed run at each step. The large case
   has one routed line and lays out in about 28 ms, but a case with many
-  second parents across a wide diagram would cost much more. Indexing the
-  zones and runs by position, and a gallery fixture with many routed lines
-  to time it, are open (found in review, 23 November 2026).
+  second parents across a wide diagram cost much more (found in review, 23
+  November 2026). The zones and runs are now indexed by position, and the
+  native bench's second-parent cases and `af-layout`'s `routing` example
+  time it ([responsiveness](responsiveness.md), H6, fixed on 5 December
+  2026). A gallery fixture with many routed lines is still open.
 - **Tree labels in narrow panels** break inside a word (DATUM's `Tree`).
   This belongs to DATUM, not the application.
 - **DATUM's packed tarballs are not byte for byte reproducible**: packing
