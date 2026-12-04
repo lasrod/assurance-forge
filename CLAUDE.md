@@ -60,6 +60,17 @@ The checks above, with a real agent over af-mcp and a ZAP scan, run each night
 on the maintainer's machine (`scripts/nightly/run.ps1`; `-DryRun` checks
 without building): see [`docs/testing/nightly.md`](docs/testing/nightly.md).
 
+The native bench, run by hand, times the core's operations that
+[the responsiveness plan](docs/roadmap/responsiveness.md) lists (P1), on the
+samples and on cases of 2,000 and 5,000 nodes it makes with the core's own
+commands, in about 20 minutes, half of it making the cases; `--reuse` takes
+them from an earlier run's out-dir. `--release-sizes` adds 10,000 nodes, for
+major releases only: those cases take most of an hour to make.
+
+```bash
+cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--reuse]   # not in verify or the nightly run
+```
+
 The desktop application (`af-desktop`) loads the development server in a
 debug build and embeds `ui/dist` in a release build:
 

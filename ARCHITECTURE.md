@@ -605,6 +605,7 @@ act on. Left open from the trials:
 | Layout geometry on the gallery fixtures: overlaps, lines through nodes, text outside its shape, crossings, size, time | `cargo run --release -p af-layout --example gallery` | locally; its invariants are also layout tests in CI |
 | All of the above against the real application, with screenshots and a report | `pnpm --dir ui verify` | locally only: it needs DATUM |
 | All of the above each night, a real agent reviewing a node over af-mcp, and an OWASP ZAP baseline of the web build; an issue on a failure | `scripts/nightly/run.ps1`, [the nightly run](docs/testing/nightly.md) | the maintainer's machine, a scheduled task at 02:00; never a self-hosted runner |
+| The time of the core's operations that the responsiveness plan lists, and the undo history's memory, on the samples and on generated cases of 2,000 and 5,000 nodes with their stress variants, and 10,000 for major releases ([responsiveness](docs/roadmap/responsiveness.md), P1) | `cargo run --release -p af-api --example bench -- <out-dir>` | locally, by hand: neither `verify` nor the nightly run runs it; the generator is tested small in CI (`crates/af-api/tests/bench_cases.rs`) |
 
 DATUM is private and never enters CI, so **public CI does not verify the real
 interface**. Interface results are run locally and put in each pull request,

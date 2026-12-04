@@ -7,7 +7,8 @@ which work runs in the foreground, which in the background, and what the
 user sees while either runs. Each decision below gives the options, the
 recommended answer and the reasons; the user decided all of them as
 recommended on 4 December 2026 ("go with the recommendations for the
-performance plan"). Nothing is built yet.
+performance plan"). P1, the native bench, is built, and its first table is
+[below](#measured-by-the-native-bench-p1); nothing else is built yet.
 What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -15,7 +16,9 @@ when the goals are done.
 Tracked in issue #701. Written on 4 December 2026 against `main` at
 `524d9b3b`, from the code, the local verification reports and the plans and
 pull requests named below. No benchmark was run to write it: every number
-here comes from an earlier measurement, named with its source.
+here comes from an earlier measurement, named with its source. The native
+bench's numbers (P1) were added the same day, and the hot spots ranked
+again from them.
 
 ## The need
 
@@ -72,6 +75,129 @@ panning the large case, in Chromium (`ui/e2e/capture/capture.spec.ts`,
 registers, the review, the desktop application, Firefox or WebKit, or any
 case larger than 271 nodes.
 
+### Measured by the native bench (P1)
+
+`cargo run --release -p af-api --example bench -- <out-dir> --fonts <DATUM's
+measured faces>`, on 4 December 2026: a release build on one thread, on an
+AMD Ryzen 9 8945HS (8 cores, 16 threads, 31 GB) under Windows 11, **a
+machine in use**. Two runs make the table:
+
+- **The samples, 2,000 and 5,000 nodes**: at `1a66fc1f`, the median of 3
+  runs each on a fresh core. The run was cut to 3 from the plan's 5 to end
+  within minutes.
+- **10,000 nodes, partial**: at `bef6d7e9`, one run. Its statements
+  repeated every 500 nodes, so the whole column is a lower bound, not a
+  measurement of a case with its own text in every node. The layout
+  measures a text once, so its first diagram timed far fewer texts than a
+  real case has (1.3 s; about 6.5 s by the 2,000 and 5,000 nodes of unique
+  text, inferred); what reads or matches the text (the term uses, the
+  problem list, the writes) may be understated too, by an amount not
+  measured. 10,000 nodes is run for major releases only, by the user's
+  decision of 4 December 2026: making its cases took 44 minutes and timing
+  them once 10 more, and its undo history alone holds 3.3 GB.
+- **An edit and the page's reads**: timed whole, on one revision, with
+  the code of `edaf7891`, the median of 5 runs, at the samples and 2,000
+  nodes. At 5,000 and 10,000 nodes the row is the sum of its parts'
+  medians from the runs above (marked "sum"); at 2,000 nodes that sum was
+  49 ms against 50 timed whole, and 928 against 914 with the glossary.
+
+Times are in milliseconds, native: in the browser each is slower, and P2
+measures that and sets it beside the budgets; a native time is not checked
+against them. "An edit and the page's reads" is a text set and, on its
+revision, what the page reads after it (`useRead`): the diagram again, as
+JSON, the outline, the packages, the history, the problem list, the
+evidence register, the glossary, the term uses and the review. The timings
+run under the counting allocator that measures the memory, one atomic add
+an allocation more than the application makes.
+
+**The plain case**, a tree of Goals, Strategies and Solutions with
+context, beside the samples:
+
+| Operation (the public call of `Core`) | Large case | `oasc-ja` | 2,000 | 5,000 | 10,000, partial |
+|---|--:|--:|--:|--:|--:|
+| Open (`open`: read, validation, view, problem list) | 10 | 6.0 | 79 | 275 | 748 |
+| First diagram (`diagram_ref`) | 32 | 28 | 1,185 | 3,293 | 1,294, repeated text |
+| The diagram as JSON | 0.65 | 0.23 | 5.6 | 15 | 29 |
+| Outline | 0.19 | 0.06 | 1.4 | 4.8 | 9.4 |
+| Problem list, after an edit | 1.8 | 0.98 | 16 | 73 | 280 |
+| Evidence register | 0.23 | 0.07 | 1.5 | 4.8 | 11 |
+| CSE register | 0.14 | 0.05 | 1.2 | 3.3 | 8.2 |
+| Glossary | 0.02 | 0.01 | 0.19 | 0.56 | 1.2 |
+| Term uses | 0.02 | 0.08 | 0.29 | 0.78 | 1.7 |
+| Review (no findings) | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Add menu (`add_choices`) | 0.00 | 0.00 | 0.02 | 0.03 | 0.02 |
+| Move… targets | 0.24 | 0.08 | 6.0 | 23 | 82 |
+| Connect… targets | 0.19 | 0.05 | 4.1 | 20 | 87 |
+| Removal preview | 0.22 | 0.06 | 1.0 | 3.4 | 11 |
+| Add | 2.9 | 1.1 | 21 | 75 | 177 |
+| Text set | 1.6 | 1.1 | 12 | 44 | 92 |
+| Undo | 0.25 | 0.10 | 3.7 | 16 | 30 |
+| Redo | 0.26 | 0.09 | 2.9 | 17 | 28 |
+| Diagram after an edit (text sizes cached) | 4.3 | 0.82 | 12 | 34 | 61 |
+| Checked write (`write`) | 9.9 | 5.7 | 79 | 250 | 474 |
+| Recovery copy | 9.7 | 5.6 | 74 | 281 | 463 |
+| **An edit and the page's reads** | 8.1 | 2.7 | 50 | 178, sum | 485, sum |
+
+**The stresses**, one at a time, on the same tree; the plain case's time
+in brackets:
+
+| Stress | Operation | 2,000 | 5,000 | 10,000, partial |
+|---|---|--:|--:|--:|
+| 500 glossary terms, used in every statement | Term uses | 166 (0.29) | 491 (0.78) | 708 (1.7) |
+| | Diagram after an edit (the term marks) | 548 (12) | 1,426 (34) | 2,709 (61) |
+| | Problem list | 190 (16) | 505 (73) | 1,107 (280) |
+| | An edit and the page's reads | 914 (50) | 2,503 (178), sum | 4,672 (485), sum |
+| 200 second parents, each beside its first | First diagram | 13,723 (1,185) | 48,753 (3,293) | 191,650 |
+| | Diagram after an edit | 12,792 (12) | 45,632 (34) | 193,227 (61) |
+| 50 open proposals | Add, text set, undo or redo | 6,131 to 6,415 (3 to 21) | 17,483 to 17,992 (16 to 75) | 37,050 to 38,803 (28 to 177) |
+| | Review | 682 | 2,951 | 6,430 |
+| | Open, with its review report | 332 (79) | 1,203 (275) | 3,146 (748) |
+| | Recovery copy | 290 (74) | 1,127 (281) | 2,468 (463) |
+| 100 open findings, 50 duplicate identifiers | Problem list | 52 (16) | 210 (73) | 808 (280) |
+| | Open, with its review report | 171 (79) | 443 (275) | 1,574 (748) |
+| Japanese text | First diagram | 1,468 (1,185) | 3,589 (3,293) | 1,641, repeated text |
+
+The second parents of the variant each join a Solution to the Goal after
+its own, the usual shared evidence. A line across the diagram costs far
+more: the bench's probe, 500 nodes with ten second parents half the
+outline away, lays out in 5.9 s, and every diagram after an edit takes as
+long. (Two hundred such lines on 500 nodes ran for more than 18 minutes
+and were stopped; on a larger case a line that long gives up its search
+past `MAX_GRID` points and is cheaper.)
+
+**Memory** (MB), the bytes live, counted by a global allocator:
+
+| Case | The document as read | One undo step (a clone) | The undo history after 100 edits | The review, with 50 proposals |
+|---|--:|--:|--:|--:|
+| Large case | 1.8 | 0.9 | 93 | |
+| `oasc-ja` | 1.0 | 0.6 | 55 | |
+| 2,000 nodes | 9.4 | 6.5 | 647 | 6.4 |
+| 5,000 nodes | 31.5 | 16.5 | 1,634 | 16.1 |
+| 10,000 nodes, partial | 63.0 | 32.9 | 3,257 | 32.1 |
+
+**Making the cases** with the core's commands (each node an add and a
+text set): 2,000 nodes in 44 s, 5,000 in 4.9 minutes, 10,000 in 21.5
+minutes, the Japanese text again as long; all the cases of 10,000 nodes in
+44 minutes, holding 3.3 GB at the end (the generator's own core keeps the
+100 undo steps too). Each command costs in proportion to the case, so
+making one costs with its square.
+
+What the bench could not measure as planned:
+
+- **Duplicate identifiers** are refused by the editor's command
+  (AF-EDIT-013), so the variant sets them with libSACM's own edit
+  (`SetContent` on the identifier's tagged value) on the written case, as
+  another tool would leave a file.
+- **"200 second parents across the diagram"**: lines half the diagram long
+  do not finish at size; the variant's are beside their first, and the
+  probe above times long ones.
+- **The undo history** of the proposals variant is not measured (each of
+  the 100 edits makes the 50 proposals again), nor at 10,000 nodes any but
+  the plain case's (each holds gigabytes); every other case's step is one
+  clone of its document.
+- **Five runs**: three at 2,000 and 5,000, one at 10,000; five for an
+  edit and the page's reads at the samples and 2,000.
+
 ### Where each operation runs, read from the code
 
 In the browser every core call is a synchronous WebAssembly call on the
@@ -104,21 +230,26 @@ one `Mutex<Desktop>`, so an agent's call and the page's wait for each other
 
 ### The hot spots, ranked by evidence
 
-| | Hot spot | Evidence | Measured or inferred |
-|---|---|---|---|
-| H1 | **Opening a large case** freezes the browser's page and shows nothing while it runs; the first paint waits for everything the open derives | 140 to 390 ms at 1,090 elements, on a budget of 1.5 s; the spike's first layout took 0.8 to 1.5 s at 7,496 nodes in WebAssembly | Measured at today's size; at 5,000 nodes and more, inferred |
-| H2 | **The rebase of open proposals inside every edit**: the edit's answer waits for every proposal to be made again | 0.4 s an edit at fifty proposals, native; WebAssembly is slower | Measured, native only |
-| H3 | **Every edit derives and reads everything again**: view, whole layout, whole diagram as JSON, outline, problem list (both kept per revision, so made again after each edit), and five reads of registers and the review whose tabs may be closed, which the core keeps for no revision | The code above; the spike found JSON most of an edit's cost at 7,496 nodes | Inferred: no edit has ever been timed |
-| H4 | **Lookups that grow with the square of the case**: Move…, Connect… and a drag's start (`onto`), SCCG's AR.2 pre-check (`supported_by_claim`: goals × edges), each problem's elements looked up in the view's list (`convert::problem`), renumbering per duplicate identifier | About 10<sup>4</sup> comparisons at 271 nodes, about 10<sup>8</sup> at 10,000 | Inferred from the code |
-| H5 | **Term matching**, three times a revision, characters × terms | No sample has more than a handful of terms | Inferred |
-| H6 | **Routing**, up to 200,000 grid points a routed line | The large case has one routed line; a case with many second parents has not been tried | Inferred (milestone 1's open item) |
-| H7 | **The recovery copy and Save**: the checked write on the browser's main thread, a second after each pause | 8 ms native at 1,090 elements | Measured native; WebAssembly and larger inferred |
-| H8 | **The desktop's main thread and lock**: commands on the main thread, an agent's call and the page's waiting for each other | The code | Inferred; never measured |
-| H9 | **Memory**: 100 whole-document snapshots, and a copy of the case per proposal made again | The code | Inferred |
-| H10 | **Panels with thousands of rows** | Not known whether DATUM's `Tree` and `Table` render only what is in view | Unknown |
+Ranked again from P1's numbers (native, release); the first table's ranks
+are kept as their names (H1 to H10).
+
+| Rank | | Hot spot | Evidence | Measured or inferred |
+|--:|---|---|---|---|
+| 1 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | 200 second parents beside their first: every layout 12.8 s at 2,000 nodes, 46 s at 5,000, 193 s at 10,000, against 12, 34 and 61 ms without. Ten lines across a 500-node diagram: 5.9 s | Measured, native only |
+| 2 | H2 | **The rebase of open proposals inside every edit** | 50 open proposals: every edit, undo and redo 6.1 s at 2,000 nodes, 17.5 s at 5,000, 38 s at 10,000 (120, 350 and 760 ms a proposal, against 8 ms at the large case). The review read 0.7, 3.0 and 6.4 s; the open with its report 0.3, 1.2 and 3.1 s | Measured, native only |
+| 3 | H9 | **Memory**: the undo history keeps a whole clone of the document an edit | 93 MB at the large case, 650 MB at 2,000 nodes, 1.6 GB at 5,000, 3.3 GB at 10,000; WebAssembly's memory ends at 4 GB. The review with 50 proposals holds one more copy (6, 16 and 32 MB) | Measured, native only |
+| 4 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively: a lower bound of the browser's, which P2 sets beside the budgets of 1.5 and 3 s; about 7 s at 10,000 inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native only; 10,000 inferred |
+| 5 | H5 | **Term matching**, three times a revision | 500 terms: the term uses 166, 491 and 708 ms; every diagram after an edit 0.5, 1.4 and 2.7 s (12, 34 and 61 ms without); the problem list 190, 505 and 1,107 ms (16, 73 and 280). An edit and the page's reads: 0.9, 2.5 and 4.7 s | Measured, native only |
+| 6 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 50 ms at 2,000 nodes, and by the sum of its parts 178 at 5,000 and 485 at 10,000, natively; the browser's, beside the edit's budget, are P2's. The edit itself (a text set 12, 44 and 92 ms) clones the whole document and derives the view; the problem list (16, 73 and 280 ms) is the largest read; the diagram as JSON is 6, 15 and 29 ms, not most of the cost natively | Measured, native only |
+| 7 | H4 | **Lookups that grow with the square of the case** | Move… targets 6, 23 and 82 ms, Connect… 4, 20 and 87 ms: four times as long for a case twice the size, within the menu's 100 ms natively at 10,000 nodes but barely. Findings and duplicates: the problem list 52, 210 and 808 ms (16, 73 and 280) | Measured, native only |
+| 8 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively, but on the browser's main thread a second after each pause | Measured, native only |
+| 9 | H8 | **The desktop's main thread and lock** | The code; the bench times the core alone | Inferred; never measured |
+| 10 | H10 | **Panels with thousands of rows** | Not known whether DATUM's `Tree` and `Table` render only what is in view | Unknown |
 
 Not hot spots, on the evidence: validation and the view (under 1 ms at
-1,090 elements); libSACM's lookups of what refers to an element (indexed);
+1,090 elements); the add menu (under 0.1 ms at 10,000 nodes), the removal
+preview (11 ms), the outline and the registers (11 ms), all measured by
+P1; libSACM's lookups of what refers to an element (indexed);
 the problem list's repairs (checked by plan, not by a trial removal);
 drawing and panning (at the display rate to 7,496 nodes in the spike); a
 text edit (committed once, not at each keystroke).
@@ -154,7 +285,9 @@ native and one in the browser, run on the same cases.
 
 **The cases.** The large case and `oasc-ja`, as now, and synthetic cases of
 2,000, 5,000 and 10,000 nodes, generated by the core's own commands (a new
-case, then adds), so that each is a file the editor would write. Each size
+case, then adds), so that each is a file the editor would write. 10,000
+nodes is run for major releases only (the user's decision of 4 December
+2026): its cases take most of an hour to make. Each size
 has stress variants, one condition at a time:
 
 | Variant | What it stresses |
@@ -168,7 +301,8 @@ has stress variants, one condition at a time:
 
 **Native.** An example of `af-api`, as the layout gallery is one of
 `af-layout`:
-`cargo run --release -p af-api --example bench -- <out-dir>`. It writes the
+`cargo run --release -p af-api --example bench -- <out-dir>`, with
+`--release-sizes` for 10,000 nodes. It writes the
 synthetic cases to `<out-dir>`, and times each public operation of `Core`
 on each case: open, the first diagram, the problem list, each register, the
 review, an add, a text set, an undo, a redo, Move… and Connect… targets, a
@@ -310,7 +444,7 @@ Decided by the user on 4 December 2026, each as its row recommends.
 | RS10 | **An answer being checked** | (a) emptied until the new one comes; (b) the last one kept, marked as being checked, its actions unavailable | (b) | The panel does not jump after every edit, and nothing from an older revision can be acted on |
 | RS11 | **The fixes of option A** | Each found by the code: indexes for H4; one term matcher a revision, shared, and a faster match (H5); the answers the core keeps for no revision (registers, glossary, term uses, review) kept per revision, as the diagram and the problem list already are; registers read only while their tab is shown; the problem list kept by source | Each, with a test that its answer equals the old one, and the bench before and after | Cheap, safe, and in both shells |
 | RS12 | **Incremental layout and problems (E)** | Now, or when a budget is missed at 5,000 nodes after A to D | When missed | The riskiest change, for a gain not yet shown to be needed |
-| RS13 | **The undo history's memory** | (a) 100 whole snapshots, as now; (b) fewer for a large case; (c) snapshots that share what did not change, in libSACM | Measured first (P1); (c) if it is too much, since it keeps every step | Whether it is too much is not known |
+| RS13 | **The undo history's memory** | (a) 100 whole snapshots, as now; (b) fewer for a large case; (c) snapshots that share what did not change, in libSACM | Measured first (P1); (c) if it is too much, since it keeps every step | Measured by P1: too much. Each step is a whole clone, 6.5 MB at 2,000 nodes and 33 MB at 10,000; 100 of them hold 650 MB and 3.3 GB, near WebAssembly's 4 GB. So (c) |
 
 ## The codes
 
@@ -340,10 +474,12 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 
 In order; each is small and checked on its own.
 
-- [ ] **P1.** The native bench (RS2): the generated cases and every
+- [x] **P1.** The native bench (RS2): the generated cases and every
       operation of [Step one](#step-one-measure) timed at each size and
       variant, the undo history's memory with it. Its first table is
-      recorded on this page, with the hot spots ranked again.
+      recorded on this page, with the hot spots ranked again
+      (`crates/af-api/examples/bench.rs`; 10,000 nodes partial, and run for
+      major releases only).
 - [ ] **P2.** The browser's timings at size in `verify` and the budgets
       beside them (RS1); and the nightly run's budget row, once #699 is
       merged. Checked by a budget made too small on purpose failing the
@@ -389,6 +525,10 @@ In order; each is small and checked on its own.
   largest real case would set the top size better.
 - **Japanese text.** `oasc-ja`, with a third of the large case's nodes,
   opened slower in the latest report. Whether shaping is the cause is for P1.
+  P1: not in the core. Natively `oasc-ja` opens in 6 ms and lays out in
+  28, against 10 and 32 for the large case, and Japanese text adds 9 to
+  24% to a first layout. What makes it slower in the browser is outside the
+  core (loading the Japanese faces, perhaps), for P2 to find.
 - **DATUM's `Tree` and `Table` at thousands of rows.** If they render every
   row, that is a gap for DATUM, raised there, not worked around here.
 - **WebKit.** Tauri uses it on macOS and Linux; no measurement exists.
@@ -397,3 +537,5 @@ In order; each is small and checked on its own.
   proposed; noted in case another reason brings it.
 - **The diagram as JSON at 10,000 nodes.** The spike found it most of an
   edit's cost; sending only what changed is option E's, if P1 shows it.
+  P1: natively 29 ms at 10,000 nodes, 6% of an edit and its reads; P2
+  measures it in the browser.
