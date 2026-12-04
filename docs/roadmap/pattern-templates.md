@@ -314,7 +314,7 @@ day. They amend the pattern plan's PT9 and TP8's checks below.
 | | Question | Options | Decided | Why |
 |---|---|---|---|---|
 | TP19 | **What decides the editor** | (a) the file: a pattern file (TP2) opens in the pattern editor and a case in the case editor, one application with one canvas, the window saying which; (b) a mode the user switches on any file from the View menu; (c) a pattern editor as an application or window of its own | (a). The pattern editor is the case editor with the pattern commands added: the uninstantiated mark, the balls and their labels (PT9), choice (G5), the pattern's description (T2) and parameters (T3). Everything else is the same in both | TP2 already says what a pattern file is, so no setting is needed. (b) would let a case take pattern notation again by a switch. (c) is a second application to build and keep in step |
-| TP20 | **Pattern notation a case already holds** (from another tool, or set in the case editor before T1) | (a) drawn and listed as now (R13, R18, AF-GSN-011 to 013), and the case editor offers only its removal: clearing the uninstantiated mark, the ball set to None, an empty label; (b) drawn and listed, with no pattern command at all | (a). The core refuses, with a code of its own, setting the uninstantiated mark, a ball to Many or Optional, or a label, in a case outside a pattern package, from the interface and from `propose` alike (TP18 takes them in a pattern file). AF-GSN-012 is repaired in a case by setting the ball to None, not by marking the node (W54), which stays the pattern editor's repair; AF-GSN-013's repair (the hollow ball set again, its label removed) removes, and stays. Instantiate… (TP17) stays a case command, as it takes notation out of the argument | "Never silently change an argument": what a file holds is drawn. §1:3.1.3 asks a delivered argument to hold no pattern element, so removal is the one change a case editor needs. The refusal is the core's, so an agent meets the same rule as the interface |
+| TP20 | **Pattern notation a case already holds** (from another tool, or set in the case editor before T1) | (a) drawn and listed as now (R13, R18, AF-GSN-011 to 013), and the case editor offers only its removal: clearing the uninstantiated mark, the ball set to None, an empty label; (b) drawn and listed, with no pattern command at all | (a). The core refuses, with a code of its own, setting the uninstantiated mark, a ball to Many or Optional, or a label, in a case outside a pattern package, from the interface and from `propose` alike (TP18 takes them in a pattern file). AF-GSN-012 is repaired in a case by setting the ball to None, not by marking the node (W54), which stays the pattern editor's repair. AF-GSN-013's repair in a pattern (the hollow ball set again, W55) also marks a concrete node uninstantiated, so a case gets a repair of its own: the label alone removed, the hollow ball and the node's mark left as the file has them. A node with both problems, a labelled hollow ball on a concrete node, is offered both, and removing the ball takes its label with it. Instantiate… (TP17) stays a case command, as it takes notation out of the argument | "Never silently change an argument": what a file holds is drawn. §1:3.1.3 asks a delivered argument to hold no pattern element, so removal is the one change a case editor needs. The refusal is the core's, so an agent meets the same rule as the interface |
 | TP21 | **When** | (a) with T1: the commands leave the case editor in the change that brings the pattern editor, built right after the responsiveness plan's P2 and before its hot spots; (b) taken out of the case editor now, unavailable until T1 | (a) | No release goes out with neither editor offering pattern notation. February's 1.0 comes after T1 |
 
 ## The checks
@@ -325,7 +325,7 @@ in `af_agent::meanings`.
 | Check | In a pattern file | In a case | Severity, and why |
 |---|---|---|---|
 | AF-GSN-011, pattern notation | Not raised | Raised for the argument as now; not for a pattern package's nodes | §1:3.1.3 is about the delivered argument. A pattern, or the copy of one kept beside its use, is not that argument |
-| AF-GSN-012, AF-GSN-013 | Raised | Raised, in pattern packages too; AF-GSN-012 repaired by removing the ball (TP20) | A ball on a concrete element, or a label on a hollow ball, is wrong in a pattern as anywhere (Table 1:3-1, PT6) |
+| AF-GSN-012, AF-GSN-013 | Raised | Raised, in pattern packages too; AF-GSN-012 repaired by removing the ball, AF-GSN-013 by removing the label only (TP20) | A ball on a concrete element, or a label on a hollow ball, is wrong in a pattern as anywhere (Table 1:3-1, PT6) |
 | AF-GSN-009, identifiers | Raised within the pattern | Counted without the pattern packages; each package checked on its own | §1:3.5.4, TP13 |
 | A token that no parameter declares | Warning, repaired by declaring it | — | TP5 |
 | A parameter that no text uses | Warning, repaired by removing it | — | TP5 |
@@ -374,9 +374,11 @@ checked in the running application, and adds its mapping rows and codes.
       uninstantiated mark, the balls and their labels offered only in a
       pattern file; in a case, only their removal, the others refused by
       the core with a code and its meaning, over `propose` too; AF-GSN-012
-      repaired in a case by removing the ball. Tests of each refusal leaving
-      the document as it was, and browser tests that a case's menus offer
-      none of them.
+      repaired in a case by removing the ball, and AF-GSN-013 by removing
+      the label alone, the node's mark left as it is. Tests of each refusal
+      leaving the document as it was, of a case's repairs adding no
+      notation, a labelled hollow ball on a concrete node among them, and
+      browser tests that a case's menus offer none of the adding commands.
 - [ ] **T2. The description.** Pattern Properties shows and edits the
       §1:3.4 topics (TP4), and an element's participant text in Element
       Properties, in English and Japanese.
