@@ -603,6 +603,7 @@ act on. Left open from the trials:
 | The interface in Chromium, Firefox and WebKit | `pnpm --dir ui e2e` against the production build | locally only: it needs DATUM |
 | Dependencies (RustSec, osv.dev, licences, sources), secrets in the history, CodeQL on Rust and TypeScript, the desktop's CSP and capabilities, an SBOM, OpenSSF Scorecard | `.github/workflows/security.yml`, with `deny.toml`, `osv-scanner.toml`, `.gitleaksignore`; what it is for is [the OWASP plan](docs/security/owasp.md) | CI, every change and weekly; Scorecard on `main` |
 | Layout geometry on the gallery fixtures: overlaps, lines through nodes, text outside its shape, crossings, size, time | `cargo run --release -p af-layout --example gallery` | locally; its invariants are also layout tests in CI |
+| The time of each operation of the core and the undo history's memory, on the samples and on generated cases of 2,000 to 10,000 nodes with their stress variants ([responsiveness](docs/roadmap/responsiveness.md), P1) | `cargo run --release -p af-api --example bench` | locally; the generator is tested small in CI (`crates/af-api/tests/bench_cases.rs`) |
 | All of the above against the real application, with screenshots and a report | `pnpm --dir ui verify` | locally only: it needs DATUM |
 | All of the above each night, a real agent reviewing a node over af-mcp, and an OWASP ZAP baseline of the web build; an issue on a failure | `scripts/nightly/run.ps1`, [the nightly run](docs/testing/nightly.md) | the maintainer's machine, a scheduled task at 02:00; never a self-hosted runner |
 

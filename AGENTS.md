@@ -56,6 +56,15 @@ alone needs no DATUM:
 cargo run --release -p af-layout --example gallery -- <out-dir>
 ```
 
+The native bench times every operation of the core on the samples and on
+cases of 2,000 to 10,000 nodes it makes with the core's own commands
+([responsiveness](docs/roadmap/responsiveness.md), P1). Making the cases
+takes most of an hour; `--reuse` takes them from an earlier run's out-dir:
+
+```bash
+cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--reuse]
+```
+
 The checks above, with a real agent over af-mcp and a ZAP scan, run each night
 on the maintainer's machine (`scripts/nightly/run.ps1`; `-DryRun` checks
 without building): see [`docs/testing/nightly.md`](docs/testing/nightly.md).
