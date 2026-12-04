@@ -563,7 +563,7 @@ fn report(core: &Core) -> Result<String, String> {
 }
 
 /// The first guideline of the claim profile's first pass.
-fn claim_guideline() -> Result<String, String> {
+pub fn claim_guideline() -> Result<String, String> {
     let catalogue = af_sccg::built_in().map_err(|error| format!("{error:?}"))?;
     catalogue
         .review_profiles
