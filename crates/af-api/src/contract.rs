@@ -121,7 +121,8 @@ pub struct ElementDetails {
     pub kind: NodeKind,
     pub undeveloped: bool,
     /// Why the undeveloped mark cannot be changed to what it is not
-    /// (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported), or
+    /// (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported;
+    /// `AF-EDIT-067`: an away goal, which shows the cited goal's mark), or
     /// null when it can.
     pub undeveloped_refusal: Option<String>,
     /// The uninstantiated decorator: the element is abstract (R13).
@@ -169,6 +170,27 @@ pub struct ElementDetails {
     /// 3, step 5; SG3, SG5); null for a node with no role, and for a
     /// confidence Claim shown as an ACP's description.
     pub sccg: Option<ElementSccg>,
+    /// An away goal, assumption or justification (R19): the element it
+    /// repeats and the module it names. Its identifier, name, statement and
+    /// undeveloped mark are that element's, changed there (W62,
+    /// `AF-EDIT-067`). Null for any other node.
+    pub away: Option<ElementAway>,
+}
+
+/// What an away element repeats (R19, MX4, MX5).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ElementAway {
+    /// The SACM id of the element repeated, read through interface
+    /// citations (R20).
+    pub cites: String,
+    /// The module identifier its compartment shows (MX5): the package that
+    /// holds the element, or the interface the citation goes through.
+    pub module: String,
+    /// The SACM id of the argument package that holds the element: "Open
+    /// in module" shows its diagram with `cites` selected (MX14).
+    pub package: String,
 }
 
 /// A node's SCCG element role, such as `claim`, and the id of the one
@@ -620,6 +642,78 @@ pub struct AddChoices {
     pub choices: Vec<AddChoice>,
 }
 
+/// One away kind the add menu lists for a node (W60, W61).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayChoice {
+    /// `goal`, `assumption` or `justification`.
+    pub kind: ElementKind,
+    /// Why it cannot be added joined as its kind is (an away goal by
+    /// support, the others as context), or null: `AF-EDIT-001` to
+    /// `AF-EDIT-006` as an add, `AF-EDIT-011`, `AF-EDIT-064` (no other
+    /// module holds one), `AF-EDIT-066` (under an away element).
+    pub refusal: Option<String>,
+    /// For an away goal, why it cannot be added as context instead (GSN v3
+    /// §1:4.3.8), or null; for the others the same as `refusal`.
+    pub context_refusal: Option<String>,
+}
+
+/// An element an away element may repeat (MX7), as the dialog lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayCandidate {
+    /// The SACM id.
+    pub id: String,
+    /// `goal`, `assumption` or `justification`: which away kind repeats it.
+    pub kind: NodeKind,
+    pub identifier: String,
+    pub name: Option<String>,
+    /// In the interface language.
+    pub statement: Option<String>,
+}
+
+/// Another argument package of the file whose elements an away element may
+/// cite (MX6), with those elements in the order the diagram draws them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayModule {
+    /// The SACM id.
+    pub id: String,
+    /// Its module identifier (MX5).
+    pub identifier: String,
+    pub elements: Vec<AwayCandidate>,
+}
+
+/// The away elements the add menu offers under a node, at `revision`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayChoices {
+    pub revision: u32,
+    /// The away goal, assumption and justification, in that order.
+    pub kinds: Vec<AwayChoice>,
+    /// The modules with an element one of them may cite, in document order.
+    pub modules: Vec<AwayModule>,
+}
+
+/// An away element that cites what a removal would delete (W63, MX13).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalCiter {
+    /// The SACM id of the away element.
+    pub id: String,
+    pub kind: NodeKind,
+    /// Its identifier: the cited element's (MX4).
+    pub identifier: String,
+    /// The module identifier (MX5) of the argument package it is in, or its
+    /// id when it is in none.
+    pub module: String,
+}
+
 /// One node a removal deletes, as the confirmation lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -649,10 +743,14 @@ pub struct Removal {
     /// The labels of the assurance claim points it takes, such as
     /// `ACP2[Confidence]`, other than descriptions, which `nodes` lists.
     pub acps: Vec<String>,
-    /// Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`, or
+    /// Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`,
+    /// `AF-EDIT-068` when away elements cite what it would delete, or
     /// `AF-EDIT-005` when a Strategy kept has no package to hold the place
     /// of its next Goal), or null when it can. The frontend words it.
     pub refusal: Option<String>,
+    /// With `AF-EDIT-068`, the away elements that cite what it would
+    /// delete, in the order the diagram draws them (W63); empty otherwise.
+    pub cited_by: Vec<RemovalCiter>,
 }
 
 /// What removing an assurance claim point would delete, at `revision`
@@ -2536,6 +2634,12 @@ pub fn typescript() -> String {
         TextField::decl(&cfg),
         AddChoice::decl(&cfg),
         AddChoices::decl(&cfg),
+        AwayChoice::decl(&cfg),
+        AwayCandidate::decl(&cfg),
+        AwayModule::decl(&cfg),
+        AwayChoices::decl(&cfg),
+        RemovalCiter::decl(&cfg),
+        ElementAway::decl(&cfg),
         RemovalNode::decl(&cfg),
         Removal::decl(&cfg),
         ConfidenceArgument::decl(&cfg),

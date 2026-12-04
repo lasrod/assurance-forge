@@ -137,7 +137,8 @@ export type ElementDetails = {
 id: string, kind: NodeKind, undeveloped: boolean, 
 /**
  * Why the undeveloped mark cannot be changed to what it is not
- * (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported), or
+ * (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported;
+ * `AF-EDIT-067`: an away goal, which shows the cited goal's mark), or
  * null when it can.
  */
 undevelopedRefusal: string | null, 
@@ -212,7 +213,14 @@ termContexts: Array<TermContextOf>,
  * 3, step 5; SG3, SG5); null for a node with no role, and for a
  * confidence Claim shown as an ACP's description.
  */
-sccg: ElementSccg | null, };
+sccg: ElementSccg | null, 
+/**
+ * An away goal, assumption or justification (R19): the element it
+ * repeats and the module it names. Its identifier, name, statement and
+ * undeveloped mark are that element's, changed there (W62,
+ * `AF-EDIT-067`). Null for any other node.
+ */
+away: ElementAway | null, };
 
 export type ElementTerm = { 
 /**
@@ -602,6 +610,90 @@ export type AddChoices = { revision: number,
  */
 choices: Array<AddChoice>, };
 
+export type AwayChoice = { 
+/**
+ * `goal`, `assumption` or `justification`.
+ */
+kind: ElementKind, 
+/**
+ * Why it cannot be added joined as its kind is (an away goal by
+ * support, the others as context), or null: `AF-EDIT-001` to
+ * `AF-EDIT-006` as an add, `AF-EDIT-011`, `AF-EDIT-064` (no other
+ * module holds one), `AF-EDIT-066` (under an away element).
+ */
+refusal: string | null, 
+/**
+ * For an away goal, why it cannot be added as context instead (GSN v3
+ * §1:4.3.8), or null; for the others the same as `refusal`.
+ */
+contextRefusal: string | null, };
+
+export type AwayCandidate = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * `goal`, `assumption` or `justification`: which away kind repeats it.
+ */
+kind: NodeKind, identifier: string, name: string | null, 
+/**
+ * In the interface language.
+ */
+statement: string | null, };
+
+export type AwayModule = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * Its module identifier (MX5).
+ */
+identifier: string, elements: Array<AwayCandidate>, };
+
+export type AwayChoices = { revision: number, 
+/**
+ * The away goal, assumption and justification, in that order.
+ */
+kinds: Array<AwayChoice>, 
+/**
+ * The modules with an element one of them may cite, in document order.
+ */
+modules: Array<AwayModule>, };
+
+export type RemovalCiter = { 
+/**
+ * The SACM id of the away element.
+ */
+id: string, kind: NodeKind, 
+/**
+ * Its identifier: the cited element's (MX4).
+ */
+identifier: string, 
+/**
+ * The module identifier (MX5) of the argument package it is in, or its
+ * id when it is in none.
+ */
+module: string, };
+
+export type ElementAway = { 
+/**
+ * The SACM id of the element repeated, read through interface
+ * citations (R20).
+ */
+cites: string, 
+/**
+ * The module identifier its compartment shows (MX5): the package that
+ * holds the element, or the interface the citation goes through.
+ */
+module: string, 
+/**
+ * The SACM id of the argument package that holds the element: "Open
+ * in module" shows its diagram with `cites` selected (MX14).
+ */
+package: string, };
+
 export type RemovalNode = { 
 /**
  * A confidence Claim an ACP shows as its description, which is not
@@ -629,11 +721,17 @@ nodes: Array<RemovalNode>,
  */
 acps: Array<string>, 
 /**
- * Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`, or
+ * Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`,
+ * `AF-EDIT-068` when away elements cite what it would delete, or
  * `AF-EDIT-005` when a Strategy kept has no package to hold the place
  * of its next Goal), or null when it can. The frontend words it.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * With `AF-EDIT-068`, the away elements that cite what it would
+ * delete, in the order the diagram draws them (W63); empty otherwise.
+ */
+citedBy: Array<RemovalCiter>, };
 
 export type ConfidenceArgument = { 
 /**

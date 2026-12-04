@@ -466,6 +466,11 @@ impl Core {
                         .and_then(|catalogue| af_sccg::profile_of(catalogue, role))
                         .map(|profile| profile.id.clone()),
                 }),
+            away: node.away.as_ref().map(|away| contract::ElementAway {
+                cites: away.cites.clone(),
+                module: away.module_name.clone(),
+                package: away.package.clone(),
+            }),
         })
     }
 
@@ -915,7 +920,8 @@ impl Core {
     pub fn removal(&self, id: &str) -> Option<Removal> {
         let open = self.open.as_ref()?;
         let view = &open.view;
-        let (nodes, acps, refusal) = match commands::removal(open.session.document(), view, id) {
+        let document = open.session.document();
+        let (nodes, acps, refusal) = match commands::removal(document, view, id) {
             Ok(removal) => (
                 removal
                     .nodes
@@ -937,12 +943,112 @@ impl Core {
             ),
             Err(refusal) => (Vec::new(), Vec::new(), Some(refusal.code().to_owned())),
         };
+        // W63: the away elements that refuse it, by their identifier and
+        // the module they are in, which is not the cited element's.
+        let cited_by = if refusal.is_some() {
+            commands::removal_citers(document, view, id)
+                .iter()
+                .filter_map(|citer| {
+                    let node = view.nodes.iter().find(|node| node.id == *citer)?;
+                    let package = view::argument_package_of(document, citer);
+                    Some(contract::RemovalCiter {
+                        id: node.id.clone(),
+                        kind: convert::node_kind(node.kind),
+                        identifier: node.identifier.clone(),
+                        module: package
+                            .as_deref()
+                            .and_then(|package| view::module_identifier(document, package))
+                            .or(package)
+                            .unwrap_or_else(|| node.id.clone()),
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Some(Removal {
             revision: self.revision,
             nodes,
             acps,
             refusal,
+            cited_by,
         })
+    }
+
+    /// The away goal, assumption and justification the add menu offers
+    /// under the node `parent`, and the elements of other modules each may
+    /// cite (W60, W61). `None` when nothing is open.
+    pub fn away_choices(&self, parent: &str) -> Option<contract::AwayChoices> {
+        let open = self.open.as_ref()?;
+        let view = &open.view;
+        let choices = commands::away_choices(open.session.document(), view, parent);
+        let code =
+            |refusal: Option<commands::Refusal>| refusal.map(|refusal| refusal.code().to_owned());
+        Some(contract::AwayChoices {
+            revision: self.revision,
+            kinds: choices
+                .kinds
+                .iter()
+                .filter_map(|choice| {
+                    Some(contract::AwayChoice {
+                        kind: convert::element_kind(choice.kind)?,
+                        refusal: code(choice.refusal),
+                        context_refusal: code(choice.context_refusal),
+                    })
+                })
+                .collect(),
+            modules: choices
+                .modules
+                .into_iter()
+                .map(|module| contract::AwayModule {
+                    elements: module
+                        .elements
+                        .iter()
+                        .filter_map(|id| view.nodes.iter().find(|node| node.id == *id))
+                        .map(|node| contract::AwayCandidate {
+                            id: node.id.clone(),
+                            kind: convert::node_kind(node.kind),
+                            identifier: node.identifier.clone(),
+                            name: node.name.clone(),
+                            statement: node.statement.clone(),
+                        })
+                        .collect(),
+                    id: module.package,
+                    identifier: module.identifier,
+                })
+                .collect(),
+        })
+    }
+
+    /// Adds an away element of `kind` under the node `parent`, citing the
+    /// element `cites` of another module (W60 to W62): an away goal joined
+    /// by support, or as context when `as_context`; an assumption or a
+    /// justification as context. `revision` is the one the add menu was
+    /// made for: another is refused (AF-EDIT-009). The away element is the
+    /// element answered.
+    pub fn add_away(
+        &mut self,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        let kind = convert::gsn_element_kind(kind);
+        match open
+            .session
+            .add_away(&open.view, parent, kind, cites, as_context)
+        {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
     }
 
     /// What removing the ACP that `relationship` carries for the Claim

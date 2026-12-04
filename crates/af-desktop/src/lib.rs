@@ -1921,6 +1921,28 @@ fn remove_category(id: String, state: Shared<'_>) -> Result<af_api::contract::Ed
 }
 
 #[tauri::command]
+fn away_choices(
+    parent: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::AwayChoices>, String> {
+    Ok(lock(&state)?.core.away_choices(&parent))
+}
+
+#[tauri::command]
+fn add_away(
+    parent: String,
+    kind: af_api::contract::ElementKind,
+    cites: String,
+    as_context: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .add_away(&parent, kind, &cites, as_context, revision))
+}
+
+#[tauri::command]
 fn add_module(
     beside: Option<String>,
     name: String,
@@ -2200,6 +2222,8 @@ pub fn run(args: Args) -> i32 {
             add_category,
             set_category_name,
             remove_category,
+            away_choices,
+            add_away,
             add_module,
             rename_module,
             remove_module,

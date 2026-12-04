@@ -273,5 +273,15 @@
       "new30"
     ],
     "element": "AP1"
+  },
+  {
+    "asContext": true,
+    "cites": "G2",
+    "command": "addAway",
+    "created": [
+      "new31"
+    ],
+    "kind": "Goal",
+    "parent": "G1"
   }
 ]

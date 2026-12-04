@@ -773,3 +773,77 @@ fn a_module_added_renamed_and_removed_is_each_one_command_that_undo_restores_exa
     assert_eq!(session.records().len(), records);
     assert!(*session.document() == original);
 }
+
+#[test]
+fn an_away_element_added_is_one_command_that_undo_restores_exactly() {
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let original = match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => output.document().clone(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    // An away goal as context of G1, citing BG1 of the braking module.
+    let (added, record) = match session.add_away(&now, "G1", ElementKind::Goal, "BG1", true) {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::AddAway {
+            parent: "G1".to_owned(),
+            kind: ElementKind::Goal,
+            cites: "BG1".to_owned(),
+            as_context: true,
+        }
+    );
+    assert_eq!(record.given.first(), Some(&added.element));
+    let with_away = session.document().clone();
+    // Undo takes it back exactly; redo puts it back.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the add");
+    assert!(session.redo().is_some());
+    assert!(*session.document() == with_away, "redo of the add");
+    assert!(session.undo().is_some());
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(compare::semantic_compare(&with_away, session.document()).is_empty());
+    // It serializes as a proposal holds it; an assumption is always context.
+    let json = serde_json::to_value(&record.command).unwrap_or_default();
+    assert_eq!(json["command"], "addAway");
+    assert_eq!(json["asContext"], true);
+    let now = view(session.document(), "en");
+    let (_, assumption) = match session.add_away(&now, "G1", ElementKind::Assumption, "BA1", true) {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    assert!(matches!(
+        assumption.command,
+        Command::AddAway {
+            as_context: false,
+            ..
+        }
+    ));
+    // A refusal records nothing and changes nothing.
+    let records = session.records().len();
+    let before = session.document().clone();
+    let now = view(session.document(), "en");
+    assert!(
+        session
+            .add_away(&now, "G1", ElementKind::Goal, "S1", false)
+            .is_err()
+    );
+    assert!(
+        session
+            .add_away(&now, "away_goal_cited", ElementKind::Goal, "BG1", false)
+            .is_err()
+    );
+    assert_eq!(session.records().len(), records);
+    assert!(*session.document() == before);
+}

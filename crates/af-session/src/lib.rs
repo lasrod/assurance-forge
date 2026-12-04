@@ -242,6 +242,17 @@ pub enum Command {
     /// Remove the argument package `element`, which holds nothing and which
     /// nothing refers to or into (W59).
     RemoveModule { element: String },
+    /// Add an away goal, assumption or justification of `kind` under the
+    /// node `parent`, citing the element `cites` of another module (W60 to
+    /// W62): a goal joined by support, or as context when `asContext`; an
+    /// assumption or a justification always as context, recorded with
+    /// `asContext` false.
+    AddAway {
+        parent: String,
+        kind: ElementKind,
+        cites: String,
+        as_context: bool,
+    },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
@@ -302,6 +313,7 @@ impl Command {
             | Command::RemoveResource { resource: element }
             | Command::RenameModule { element, .. }
             | Command::RemoveModule { element } => vec![element],
+            Command::AddAway { parent, cites, .. } => vec![parent, cites],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::Connect { element, to } => vec![element, to],
@@ -746,6 +758,12 @@ impl Session {
             }
             Command::RenameModule { element, name } => gsn(self.rename_module(element, name))?,
             Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
+            Command::AddAway {
+                parent,
+                kind,
+                cites,
+                as_context,
+            } => Some(gsn(self.add_away(&view, parent, *kind, cites, *as_context))?.1),
             Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
@@ -1591,6 +1609,35 @@ impl Session {
             name: name.trim().to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Adds an away element of `kind` under the node `parent`, citing
+    /// `cites` (W60 to W62), where `view` is the whole case's view of the
+    /// document as it is. The record's first created id is the away
+    /// element's, unless it took a Strategy's held place (W3).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_away`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn add_away(
+        &mut self,
+        view: &View,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::add_away(&mut self.document, view, parent, kind, cites, as_context)?;
+        let command = Command::AddAway {
+            parent: parent.to_owned(),
+            kind,
+            cites: cites.to_owned(),
+            as_context: as_context && kind == ElementKind::Goal,
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
     }
 
     /// Removes the argument package `element` (W59).
