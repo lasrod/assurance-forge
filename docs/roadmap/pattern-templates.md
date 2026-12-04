@@ -1,11 +1,14 @@
 # Pattern templates: create, keep and use them
 
-**Authority: plan, proposed, for the user to decide.** This page says how
+**Authority: plan, decided.** This page says how
 Assurance Forge lets a user write a GSN pattern as a file of its own, keep
 patterns in a library, and use one to build part of a real case's argument.
 Each decision below gives the options, the recommended answer and the
 reasons. The user approved the direction on 4 December 2026 ("Sounds good.
-Let's plan it"); none of the decisions is taken yet, and nothing is built.
+Let's plan it") and decided TP1 to TP17 as recommended the same day ("Yes.
+The recommendations are good"), adding that patterns must be creatable over
+MCP too ("We also need to be able to create patterns over MCP"), which TP18
+answers. Nothing is built yet.
 The [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -271,7 +274,7 @@ the texts stay as GSN writes them.
 
 ## Decisions
 
-Proposed. Each row is for the user to decide.
+TP1 to TP17 decided by the user on 4 December 2026, each as its row recommends. TP18 answers the user's requirement of the same day, that patterns can be created over MCP; its recommendation follows the rules agents already work under.
 
 | | Question | Options | Recommended | Why |
 |---|---|---|---|---|
@@ -292,6 +295,7 @@ Proposed. Each row is for the user to decide.
 | TP15 | **Agents** | (a) `propose` takes the use as one command, `UsePattern`, carrying the pattern's file text (or naming a copy already in the case) and the answers of TP11; an agent reads the patterns in the case, the library the application shows (over the desktop link) and pattern files in the folders allowed it (af-mcp on a file, MF3); (b) agents see patterns but cannot use them | (a). The user accepts the proposal in the Review tab, as any other (PP5). Every new code gets its English meaning in `af_agent::meanings` (MF15) | AU1: an agent builds a case as proposals a person judges. A command carries what it needs, so a proposal made again (PP7, AU2) does not depend on a library that changed. RA1: the application calls no model; MF3: an agent reads only what the user allowed |
 | TP16 | **The pattern plan's PT13, and the gap report** | (a) this plan carries out PT13's option (b): a use is an expanded tree with `abstractForm`; template arguments with instantiation data (§1:3.5) stay out until a carrier for the data is decided; gap row 13 is narrowed, not closed; row 17 unchanged; (b) take §1:3.5 now | (a) | PT13 left instantiation out for two reasons: the instantiation data has no carrier (row 17), and identifiers. An expanded tree needs no data carrier, and TP13 settles identifiers. Row 13 asks for a pattern definition class: TP2 to TP4 carry it in SACM 2.3 by convention, which the change proposal can cite as practice. A candidate carrier for row 17 is noted below |
 | TP17 | **A pattern drawn inside a case** (the pattern plan's G6, the 99 commands) | (a) Instantiate… on such a branch: the branch moved into a pattern package of the case, then used as TP10 to TP14 say; (b) instantiated in place, the abstract branch deleted; (c) not offered | (a), as a later goal | §1:3.1.3 asks the delivered argument to hold no pattern element. (a) keeps one mechanism and the pattern beside its use; (b) loses the pattern the instances conform to, leaving each `abstractForm` naming nothing |
+| TP18 | **Creating a pattern over MCP** | (a) an agent builds a pattern as it builds a case (AU10): the user makes the pattern (File ▸ New pattern), and the agent fills it by proposals; every command that edits a pattern (its identifier and version, its description, the uninstantiated mark, the balls and labels, the parameters and their definitions) is a session command `propose` accepts, and an agent reads a pattern as one: `case_overview` says the file is a pattern, with its identifier, version and description, and `element` carries a node's tokens (T3); (b) and an agent proposes a whole new pattern, from nothing or from a branch of the open case (TP17), as one `NewPattern` proposal carrying the pattern's file text; Accepted in the Review tab, the application opens it as a new, unsaved pattern, which the user saves where they choose; (c) an af-mcp tool that writes a new pattern file into a folder allowed it | (a) and (b); not (c). Every new code gets its English meaning in `af_agent::meanings` (MF15) | AU1 and AU10: an agent builds as proposals a person judges, in a file that is the user's (DL11). (b) lets an agent start a pattern without the user making the file first, and Save is where the user consents to where it goes, in the desktop and in the browser alike. (c) would write a file no person reviewed, and widen what af-mcp writes beyond the review file, against the folder rules of MF3 (and #693) |
 
 ## The checks
 
@@ -377,7 +381,10 @@ checked in the running application, and adds its mapping rows and codes.
 - [ ] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
       Figure 2:8-1's hazards and contributions.
 - [ ] **T8. Agents.** `UsePattern` through `propose`, the patterns an agent
-      can read, the meanings (TP15), tested over af-mcp.
+      can read, the meanings (TP15); building a pattern by proposals, and
+      `NewPattern` opening an unsaved pattern on Accept (TP18); tested over
+      af-mcp. From T1 on, each command that edits a pattern is a session
+      command, so `propose` takes it as soon as it is built.
 - [ ] **T9. Choice in the dialog**, once the pattern plan's G5 has built
       choice.
 - [ ] **T10. A pattern drawn inside a case** instantiated through a pattern
