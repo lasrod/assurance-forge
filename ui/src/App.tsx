@@ -1647,7 +1647,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         return;
       }
       const { relationship, ...ends } = menu.line;
-      setMultiplicityWith(relationship, ends, kind, offered, followEdit);
+      void setMultiplicityWith(relationship, ends, kind, offered, followEdit);
       return;
     }
     if (id.startsWith(REMOVE_ACP)) {
@@ -2477,7 +2477,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         if (repair.kind === 'removeLabel') {
                           // W55: the hollow ball set again, which takes no label; the status says the label went.
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
-                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: false, labelled: true };
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true };
                           return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, 'optional', offered, followEdit);
                         }
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);

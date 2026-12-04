@@ -72,11 +72,13 @@ pub enum Repair {
     },
     /// Remove the label of the hollow ball on the line from `from` to `to`
     /// of `relationship`: the ball set to a hollow one again, which takes no
-    /// label (W55), or why it cannot be.
+    /// label (W55), or why it cannot be. `marks`: setting it marks `to`
+    /// uninstantiated too, which it is not yet (PT6, [`Balls::marks`]).
     RemoveLabel {
         relationship: String,
         from: String,
         to: String,
+        marks: bool,
         refusal: Option<Refusal>,
     },
 }
@@ -205,18 +207,22 @@ pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repai
                         from,
                         to,
                     };
-                    let refusal = match balls(document, view, line) {
-                        Ok(balls) => balls
-                            .choices
-                            .iter()
-                            .find(|(kind, _)| *kind == Some(MultiplicityKind::Optional))
-                            .and_then(|(_, refusal)| *refusal),
-                        Err(refusal) => Some(refusal),
+                    let (marks, refusal) = match balls(document, view, line) {
+                        Ok(balls) => (
+                            balls.marks,
+                            balls
+                                .choices
+                                .iter()
+                                .find(|(kind, _)| *kind == Some(MultiplicityKind::Optional))
+                                .and_then(|(_, refusal)| *refusal),
+                        ),
+                        Err(refusal) => (false, Some(refusal)),
                     };
                     vec![Repair::RemoveLabel {
                         relationship: relationship.to_owned(),
                         from: from.clone(),
                         to: to.clone(),
+                        marks,
                         refusal,
                     }]
                 }

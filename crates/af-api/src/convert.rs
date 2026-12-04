@@ -173,7 +173,6 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
     }
 }
 
-/// Which ball, as the contract names it.
 /// A ball that goes with its line (W37, W21), in the contract's form.
 pub(crate) fn ball_gone(ball: af_gsn::commands::BallGone) -> crate::contract::BallGone {
     crate::contract::BallGone {
@@ -182,6 +181,7 @@ pub(crate) fn ball_gone(ball: af_gsn::commands::BallGone) -> crate::contract::Ba
     }
 }
 
+/// Which ball, as the contract names it.
 pub(crate) fn multiplicity_kind(kind: af_gsn::view::MultiplicityKind) -> MultiplicityKind {
     match kind {
         af_gsn::view::MultiplicityKind::Many => MultiplicityKind::Many,
@@ -544,11 +544,13 @@ pub(crate) fn repair(
             relationship,
             from,
             to,
+            marks,
             refusal,
         } => crate::contract::ProblemRepair::RemoveLabel {
             relationship,
             from,
             to,
+            marks,
             refusal: code(refusal),
         },
     }

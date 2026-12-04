@@ -944,8 +944,9 @@ Only a ball the view draws goes. A tag the view does not draw (an unknown
 value or values that disagree, AF-VIEW-016; one on an element several lines
 reach, AF-VIEW-017) is the file's and stays: removing one of two lines to an
 element with a tag then leaves the one line R18 draws it on, as the file
-records it. A move under another node keeps the ball, drawn on the new
-line. No GSN check reports a tag no line reaches: the view's AF-VIEW-016
+records it. A label tag naming no constraint of the element's own
+(AF-VIEW-018) is not drawn either, and stays when the ball goes. A move
+under another node keeps the ball, drawn on the new line. No GSN check reports a tag no line reaches: the view's AF-VIEW-016
 does, as information, for a file another tool wrote.
 
 ### Repairing a join
@@ -968,7 +969,9 @@ loses its line by W37; AF-GSN-010 clears the mark by W26; and AF-GSN-009
 renumbers every node but the first by W38; and AF-GSN-007 makes the
 Strategy the reasoning of its relationship by W39. AF-GSN-012 marks the node
 below the ball uninstantiated by W54 (pattern plan PT6), and AF-GSN-013 sets
-the hollow ball again by W55, which removes the label it cannot take;
+the hollow ball again by W55, which removes the label it cannot take, and
+marks the node uninstantiated as any ball set does where it is not yet
+(the repair says so before it is made);
 AF-GSN-011 has none, as instantiating would repair it (PT13). A repair that its rule
 refuses is not offered, and the problem says why.
 

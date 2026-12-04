@@ -684,6 +684,31 @@ fn a_neutral_node_is_not_pattern_notation() {
 }
 
 #[test]
+fn a_ball_below_a_neutral_node_is_still_checked() {
+    // The ball is on the lower end (PT2): a node of no known kind above it
+    // (a cited Claim, R12) does not keep a concrete Claim below from being
+    // reported, as AF-GSN-011 reports it.
+    let found = findings(&[
+        element("Claim", "cited", r#" isCitation="true""#, ""),
+        pattern("Claim", "concrete", false, &[], &[("tv", BALL, "many")]),
+        inference("i", "concrete", "cited"),
+    ]);
+    assert!(found.contains(&Finding {
+        rule: Rule::PatternNotation,
+        nodes: vec!["concrete".to_owned()],
+        relationship: None,
+    }));
+    assert!(
+        found.contains(&Finding {
+            rule: Rule::BallOnInstantiated,
+            nodes: vec!["cited".to_owned(), "concrete".to_owned()],
+            relationship: Some("i".to_owned()),
+        }),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn another_tools_multiplicity_is_reported_as_the_view_draws_it() {
     // Each check against what the view draws of multiplicity another tool
     // wrote (`multiplicity.sacm.xmi`, R18): a ball on a concrete element,

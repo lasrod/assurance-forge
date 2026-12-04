@@ -125,6 +125,7 @@ fn make(document: &mut Document, repair: &Repair) {
             from,
             to,
             refusal: None,
+            ..
         } => set_ball(
             document,
             &now,
@@ -422,6 +423,7 @@ fn af_gsn_013_a_hollow_balls_label_is_removed() {
             relationship: "i".to_owned(),
             from: "g".to_owned(),
             to: "hollow".to_owned(),
+            marks: false,
             refusal: None,
         }]
     );
@@ -433,6 +435,7 @@ fn af_gsn_013_a_hollow_balls_label_is_removed() {
             relationship: "i".to_owned(),
             from: "g".to_owned(),
             to: "hollow".to_owned(),
+            marks: false,
             refusal: None,
         },
     );
@@ -444,6 +447,40 @@ fn af_gsn_013_a_hollow_balls_label_is_removed() {
         Some((MultiplicityKind::Optional, None))
     );
     assert!(repaired.get("ic").is_none());
+    assert!(
+        repaired
+            .get("hollow")
+            .is_some_and(|element| element.is_abstract())
+    );
+}
+
+#[test]
+fn af_gsn_013_on_a_node_not_yet_uninstantiated_says_the_repair_marks_it() {
+    // Another tool's hollow ball with a label, on a Claim it did not mark:
+    // AF-GSN-012 and 013 both. Setting the hollow ball again marks it too
+    // (PT6), and the repair says so before it is made.
+    let body = format!(
+        r#"<implementationConstraint xmi:id="ic"><content><value lang="en" content="one per hazard"/></content></implementationConstraint>{}<taggedValue xmi:id="tv_label"><key><value content="assuranceForge.gsn.multiplicity.label"/></key><content><value content="ic"/></content></taggedValue>"#,
+        ball("tv", "optional")
+    );
+    let document = case(&[
+        goal("g"),
+        with_body("Claim", "hollow", "", &body),
+        element("AssertedInference", "i", r#" source="hollow" target="g""#),
+    ]);
+    let offered = clears(&document, Rule::LabelOnHollowBall);
+    assert_eq!(
+        offered,
+        [Repair::RemoveLabel {
+            relationship: "i".to_owned(),
+            from: "g".to_owned(),
+            to: "hollow".to_owned(),
+            marks: true,
+            refusal: None,
+        }]
+    );
+    let mut repaired = document.clone();
+    make(&mut repaired, &offered[0]);
     assert!(
         repaired
             .get("hollow")

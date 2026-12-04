@@ -196,6 +196,37 @@ fn a_tag_the_view_does_not_draw_stays_with_the_file() {
 }
 
 #[test]
+fn a_label_tag_naming_nothing_stays_with_the_file() {
+    // A label tag naming no constraint of the element (AF-VIEW-018) is not
+    // drawn, so it does not go with the ball; the ball, drawn, does.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="a"><name content="a"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="each" isAbstract="true"><name content="each"/><taggedValue xmi:id="tv"><key><value content="assuranceForge.gsn.multiplicity"/></key><content><value content="many"/></content></taggedValue><taggedValue xmi:id="tv_label"><key><value content="assuranceForge.gsn.multiplicity.label"/></key><content><value content="missing"/></content></taggedValue></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="each" target="a"><name content="i1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let mut document = read(text.as_bytes());
+    let shown = view(&document, "en");
+    let line = Line {
+        relationship: "i1",
+        from: "a",
+        to: "each",
+    };
+    assert_eq!(
+        line_removal(&document, &shown, line).map(|removal| removal.ball),
+        Ok(Some(BallGone {
+            kind: MultiplicityKind::Many,
+            labelled: false,
+        }))
+    );
+    remove_line(&mut document, &shown, line).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(parts(&document, "each"), ["tv_label"]);
+}
+
+#[test]
 fn a_node_moved_to_the_top_level_leaves_its_ball() {
     let mut document = pattern();
     let shown = view(&document, "en");

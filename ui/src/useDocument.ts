@@ -742,7 +742,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const setMultiplicity = useCallback(
     (relationship: string, line: LineEnds, kind: MultiplicityKind | null, offered: MultiplicityChoices, onShown: EditShown) =>
-      void edit(
+      edit(
         async (on) => on.setMultiplicity(relationship, line, kind, await followingEdits(offered.revision)),
         'mark',
         line.from,

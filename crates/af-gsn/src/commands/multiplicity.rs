@@ -117,12 +117,28 @@ fn ball_parts(element: SacmElement<'_>) -> Vec<ElementId> {
 /// tag left on an element no line reaches would decorate the next line made
 /// to it, which the user never chose. The uninstantiated mark stays, the
 /// user's to clear (W54). Empty where the line draws no ball: a tag the
-/// view does not draw (AF-VIEW-016, 017) is the file's, and stays.
+/// view does not draw (AF-VIEW-016, 017) is the file's, and stays; so does
+/// a label tag naming no constraint of the element's own (AF-VIEW-018).
 pub(super) fn going_with_line(document: &Document, view: &View, id: &str) -> Vec<ElementId> {
-    match document.get(id) {
-        Some(element) if ball_going(document, view, id).is_some() => ball_parts(element),
-        _ => Vec::new(),
+    let Some(element) = document.get(id) else {
+        return Vec::new();
+    };
+    if ball_going(document, view, id).is_none() {
+        return Vec::new();
     }
+    let (_, constraints) = label_parts(element);
+    let labels = tags(element, MULTIPLICITY_LABEL_KEY)
+        .into_iter()
+        .filter(|(_, named)| {
+            named.is_some_and(|named| constraints.iter().any(|id| id.as_str() == named))
+        })
+        .map(|(tag, _)| tag);
+    tags(element, MULTIPLICITY_KEY)
+        .into_iter()
+        .map(|(tag, _)| tag)
+        .chain(labels)
+        .chain(constraints.iter().cloned())
+        .collect()
 }
 
 /// A ball that goes with its line (W37, W21), for the interface to say.

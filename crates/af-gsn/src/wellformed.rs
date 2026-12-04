@@ -363,7 +363,9 @@ fn patterns(document: &Document, view: &View) -> Vec<Finding> {
         let Some(ball) = edge.multiplicity.as_ref() else {
             continue;
         };
-        let (Some(_), Some(lower)) = (known(&edge.from), known(&edge.to)) else {
+        // The lower end holds the ball (PT2), whatever is above it, as
+        // AF-GSN-011 reports it.
+        let Some(lower) = known(&edge.to) else {
             continue;
         };
         let line = || Finding {

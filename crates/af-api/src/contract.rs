@@ -1182,12 +1182,14 @@ pub enum ProblemRepair {
     },
     /// Remove the label of the hollow ball on the line from `from` to `to`
     /// of `relationship`: `Core::set_multiplicity` with `optional` again,
-    /// as a hollow ball takes no label (W55).
+    /// as a hollow ball takes no label (W55). `marks`: that marks `to`
+    /// uninstantiated too, which it is not yet (PT6).
     #[serde(rename_all = "camelCase")]
     RemoveLabel {
         relationship: String,
         from: String,
         to: String,
+        marks: bool,
         refusal: Option<String>,
     },
     /// Renumber `nodes`, which share one identifier, the first keeping it:

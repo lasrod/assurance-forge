@@ -325,7 +325,7 @@ export function repairText(repair: ProblemRepair, named: (id: string) => string,
     case 'markUninstantiated':
       return t('repairMarkUninstantiated', { identifier: named(repair.element) });
     case 'removeLabel':
-      return t('repairRemoveLabel', { from: named(repair.from), to: named(repair.to) });
+      return t(repair.marks ? 'repairRemoveLabelMarks' : 'repairRemoveLabel', { from: named(repair.from), to: named(repair.to) });
     case 'foldStrategy':
       return t('repairFoldStrategy', { strategy: named(repair.strategy), goal: repair.goalIdentifier ?? named(repair.goal ?? '') });
     case 'removeResource':
