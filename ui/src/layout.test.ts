@@ -1,5 +1,20 @@
-import { describe, expect, it } from 'vitest';
-import { BOTTOM_HEIGHT, DEFAULT_FILTERS, DEFAULT_LAYOUT, DEFAULT_OPTIONAL, keptLayout, readDevelopment, readLayout, readOptional, readProblemFilters, shownLayout } from './layout';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  BOTTOM_HEIGHT,
+  DEFAULT_FILTERS,
+  DEFAULT_LAYOUT,
+  PANELS,
+  choosePanels,
+  keptLayout,
+  loadPanels,
+  panelOn,
+  readDevelopment,
+  readLayout,
+  readPanels,
+  readProblemFilters,
+  shownLayout,
+  storedPanels,
+} from './layout';
 
 // The earlier version's `{ layout }` wrapper is unwrapped by loadLayout, by its key.
 
@@ -47,14 +62,57 @@ describe("the bottom dock's height", () => {
   });
 });
 
-describe('readOptional (CS11)', () => {
-  it('is off unless the user turned it on', () => {
-    expect(DEFAULT_OPTIONAL).toEqual({ cse: false });
-    expect(readOptional({ cse: true })).toEqual({ cse: true });
-    expect(readOptional({ cse: 'yes' })).toEqual({ cse: false });
-    expect(readOptional({})).toEqual({ cse: false });
-    expect(readOptional(null)).toEqual({ cse: false });
-    expect(readOptional('nonsense')).toEqual({ cse: false });
+describe('the panels a user turns on and off (CS11, amended 4 December 2026)', () => {
+  it('has every panel on at first but Claims and evidence', () => {
+    expect(PANELS.filter((id) => panelOn({}, id))).toEqual(['caseExplorer', 'argumentNavigator', 'elementProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review']);
+    expect(panelOn({}, 'cse')).toBe(false);
+    expect(panelOn({ cse: true, problems: false }, 'cse')).toBe(true);
+    expect(panelOn({ cse: true, problems: false }, 'problems')).toBe(false);
+  });
+
+  it('reads only known panels with true or false', () => {
+    expect(readPanels({ cse: true, glossary: false })).toEqual({ cse: true, glossary: false });
+    expect(readPanels({ cse: 'yes', diagram: false, review: 1 })).toEqual({});
+    expect(readPanels(null)).toEqual({});
+    expect(readPanels(['cse'])).toEqual({});
+    expect(readPanels('nonsense')).toEqual({});
+  });
+
+  it('carries over Claims and evidence turned on before every panel could be turned off', () => {
+    expect(storedPanels(undefined, { cse: true })).toEqual({ cse: true });
+    expect(storedPanels(undefined, { cse: false })).toEqual({});
+    expect(storedPanels(undefined, { cse: 'yes' })).toEqual({});
+    expect(storedPanels(undefined, undefined)).toEqual({});
+    // Once the panels' own are kept, the earlier choice is not read.
+    expect(storedPanels({ cse: false }, { cse: true })).toEqual({ cse: false });
+    expect(storedPanels({}, { cse: true })).toEqual({});
+  });
+
+  it('keeps the panels’ own choices when the earlier key is unreadable', () => {
+    const stored: Record<string, string> = {
+      'assurance-forge.panels.v1': '{"glossary":false}',
+      'assurance-forge.optional.v1': '{not json',
+    };
+    vi.stubGlobal('localStorage', { getItem: (key: string) => stored[key] ?? null });
+    try {
+      expect(loadPanels()).toEqual({ glossary: false });
+      // With the panels' own key absent, the earlier one unreadable gives the defaults.
+      delete stored['assurance-forge.panels.v1'];
+      expect(loadPanels()).toEqual({});
+      stored['assurance-forge.optional.v1'] = '{"cse":true}';
+      expect(loadPanels()).toEqual({ cse: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('records the panel whose check changed, and names one turned on', () => {
+    const on = PANELS.filter((id) => panelOn({}, id));
+    expect(choosePanels({}, on)).toEqual({ choices: {}, turnedOn: [] });
+    expect(choosePanels({}, on.filter((id) => id !== 'glossary'))).toEqual({ choices: { glossary: false }, turnedOn: [] });
+    expect(choosePanels({ glossary: false }, [...on, 'cse'])).toEqual({ choices: { glossary: true, cse: true }, turnedOn: ['glossary', 'cse'] });
+    // A check that is no panel changes nothing.
+    expect(choosePanels({}, [...on, 'development']).choices).toEqual({});
   });
 });
 

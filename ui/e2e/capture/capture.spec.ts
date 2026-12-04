@@ -201,7 +201,7 @@ test('9 the claims and evidence register, off until turned on', async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 });
   await opened(page, 'cse.sacm.xmi', '&lang=en&theme=light');
   await claimsAndEvidence(page, 'View', 'Claims and evidence', () =>
-    shot(page, 'app-9a-cse-off', 'cse.sacm.xmi, the register off as it starts: View ▸ Optional panels ▸ Claims and evidence, unchecked; no tab.'),
+    shot(page, 'app-9a-cse-off', 'cse.sacm.xmi, the register off as it starts: View ▸ Panels with Claims and evidence unchecked, the other panels checked; no tab.'),
   );
   await tallerDock(page);
   const table = page.getByRole('grid', { name: 'Claims and evidence' });

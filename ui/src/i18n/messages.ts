@@ -18,12 +18,8 @@ const en = {
   appearance: 'Appearance',
   theme: 'Theme',
   language: 'Language',
-  startDock: 'Case Explorer and Argument Navigator',
   caseExplorerInText: 'case explorer',
   argumentNavigatorInText: 'argument navigator',
-  startDockInText: 'case explorer and argument navigator',
-  bottomDock: 'Problems, Glossary, Evidence, Guidelines and Review',
-  bottomDockInText: 'problems, glossary, evidence, guidelines and review',
   caseExplorer: 'Case Explorer',
   caseExplorerEmpty: 'The file has no packages.',
   argumentNavigator: 'Argument Navigator',
@@ -142,7 +138,6 @@ const en = {
   cseNothing: 'None',
   cseShares: 'Shares its relationship with',
   cseSharedFor: '{evidence} for {claim}',
-  optionalPanels: 'Optional panels',
   problemTermNote: 'A term is changed in the Glossary tab.',
   problemOpenTerm: 'Open in Glossary',
   problemFilters: 'Problem filters',
@@ -570,7 +565,6 @@ const en = {
   sccgRoleJustification: 'Justification',
   sccgRoleChallenge: 'Challenge',
   problemMarkMany: '{count} problems. The first: {words}',
-  bottomDockInTextCse: 'problems, glossary, evidence, guidelines, review, and claims and evidence',
   sortAscending: 'ascending',
   sortDescending: 'descending',
   classArtifact: 'Artifact',
@@ -1017,12 +1011,8 @@ const ja: Record<MessageKey, string> = {
   appearance: '外観',
   theme: 'テーマ',
   language: '言語',
-  startDock: 'ケースエクスプローラーと論証ナビゲーター',
   caseExplorerInText: 'ケースエクスプローラー',
   argumentNavigatorInText: '論証ナビゲーター',
-  startDockInText: 'ケースエクスプローラーと論証ナビゲーター',
-  bottomDock: '問題・用語集・証拠・ガイドライン・レビュー',
-  bottomDockInText: '問題・用語集・証拠・ガイドライン・レビュー',
   caseExplorer: 'ケースエクスプローラー',
   caseExplorerEmpty: 'このファイルにパッケージはありません。',
   argumentNavigator: '論証ナビゲーター',
@@ -1141,7 +1131,6 @@ const ja: Record<MessageKey, string> = {
   cseNothing: 'なし',
   cseShares: '関係を共有する組',
   cseSharedFor: '{claim} への {evidence}',
-  optionalPanels: '任意のパネル',
   problemTermNote: '用語は用語集タブで変更します。',
   problemOpenTerm: '用語集で開く',
   problemFilters: '問題の絞り込み',
@@ -1569,7 +1558,6 @@ const ja: Record<MessageKey, string> = {
   sccgRoleJustification: '正当化',
   sccgRoleChallenge: '異議',
   problemMarkMany: '{count} 件の問題。最初の問題：{words}',
-  bottomDockInTextCse: '問題・用語集・証拠・ガイドライン・レビュー・主張と証拠',
   sortAscending: '昇順',
   sortDescending: '降順',
   classArtifact: '成果物',
@@ -1998,6 +1986,21 @@ const MESSAGES: Record<Language, Record<MessageKey, string>> = { en, ja };
 
 export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}): string {
   return MESSAGES[language][key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? `{${name}}`));
+}
+
+/**
+ * Names as one name, for a dock that holds several panels: "Case Explorer and
+ * Argument Navigator", "problems, glossary and review", and a comma before the
+ * last "and" when a name has its own ("review, and claims and evidence"). In
+ * Japanese two are joined by と and more by ・, as the docks' fixed names were,
+ * and two by ・ too when a name has its own と (主張と証拠).
+ */
+export function nameList(language: Language, names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (language === 'ja') return names.join(names.length === 2 && !names.some((name) => name.includes('と')) ? 'と' : '・');
+  const last = names[names.length - 1];
+  const rest = names.slice(0, -1).join(', ');
+  return names.some((name) => / and /i.test(name)) ? `${rest}, and ${last}` : `${rest} and ${last}`;
 }
 
 export type ThemeChoice = 'system' | 'light' | 'dark';

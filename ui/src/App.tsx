@@ -51,13 +51,32 @@ import {
   type ContextMenuSource,
   type WorkspaceCopy,
   type TableSort,
+  type WorkspaceDock,
   type WorkspaceHandle,
   type WorkspaceLayout,
   type WorkspaceMeasure,
 } from './design';
-import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
-import { keptLayout, loadDevelopment, loadLayout, loadOptional, loadProblemFilters, saveDevelopment, saveLayout, saveOptional, saveProblemFilters, shownLayout, type Optional, type ProblemFilters } from './layout';
+import {
+  PANELS,
+  choosePanels,
+  isPanel,
+  keptLayout,
+  loadDevelopment,
+  loadLayout,
+  loadPanels,
+  loadProblemFilters,
+  panelOn,
+  saveDevelopment,
+  saveLayout,
+  savePanels,
+  saveProblemFilters,
+  shownLayout,
+  type PanelChoices,
+  type PanelId,
+  type ProblemFilters,
+} from './layout';
 import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } from './reviewRequest';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
@@ -103,6 +122,18 @@ const MOVE_HERE = 'moveHere';
 const MOVE_CANCEL = 'moveCancel';
 /** The menu item that gives a node another parent (W47): chosen as a move is. */
 const CONNECT = 'connect';
+/** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
+const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
+  caseExplorer: ['caseExplorer', 'caseExplorerInText'],
+  argumentNavigator: ['argumentNavigator', 'argumentNavigatorInText'],
+  elementProperties: ['elementProperties', 'elementPropertiesInText'],
+  problems: ['problems', 'problemsInText'],
+  glossary: ['glossary', 'glossaryInText'],
+  evidence: ['evidence', 'evidenceInText'],
+  guidelines: ['sccgGuidelines', 'sccgGuidelinesInText'],
+  review: ['review', 'reviewInText'],
+  cse: ['cse', 'cseInText'],
+};
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
 const UNDEVELOPED = 'undeveloped';
 /** The Case Explorer's menu items (W57 to W59). */
@@ -195,6 +226,16 @@ function typeInto(field: TypedField) {
   const input = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="element-${field}"]`);
   input?.focus();
   input?.select();
+}
+
+/**
+ * The same, for Element Properties just turned on or its dock just opened:
+ * tried again at the next frames until the field is there, for a few frames
+ * at most.
+ */
+function typeIntoSoon(field: TypedField, frames = 10) {
+  if (document.querySelector(`[data-testid="element-${field}"]`) || frames <= 0) typeInto(field);
+  else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
 }
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
@@ -455,7 +496,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // the node's role in the role order, the focus following.
   const openGuideline = (id: string, role: string) => {
     setGuidelineReveal({ id, role, focus: true });
-    workspace.current?.showView('guidelines');
+    showPanel('guidelines');
   };
   // The review (milestone 4, step 1): read again with the document and with
   // the review's own revision, which the problem list carries (FI6).
@@ -747,7 +788,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     doc.say({ kind: 'reviewAsked', id: result.finding ?? '' });
     // Where it is kept: the Review tab, with how to start it.
-    workspace.current?.showView('review');
+    showPanel('review');
   };
   // How far the request has come: a node is checked by a pass marked or a
   // finding filed on it since it was asked, by anyone. A node no longer in
@@ -1007,11 +1048,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const forgetReviewReveal = useCallback(() => setReviewReveal(null), []);
   const openFinding = (id: string) => {
     setReviewReveal({ kind: 'finding', id });
-    workspace.current?.showView('review');
+    showPanel('review');
   };
   const openProposalDetail = (id: string) => {
     setReviewReveal({ kind: 'proposal', id });
-    workspace.current?.showView('review');
+    showPanel('review');
   };
   // As the tab's list shows them at first: open, their node there.
   const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
@@ -1035,7 +1076,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setAgentNews([]);
     if (!target) return;
     setReviewReveal(target);
-    workspace.current?.showView('review');
+    showPanel('review');
   };
   const newsNames = {
     client: (client: string) => clientName(client, t),
@@ -1062,11 +1103,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
     onArtifact: (id, artifact, field, text) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit),
   };
-  // The Claims and evidence tab, off until the user turns it on (CS11): the
-  // choice is the user's, kept as the layout is and never in a file. While it
-  // is off the register is not read and nothing names it.
-  const [optional, setOptional] = useState<Optional>(loadOptional);
-  const cse = useCse(core, diagram, optional.cse);
+  // Which panels are on, each the user's choice from View ▸ Panels, kept as
+  // the layout is and never in a file. Claims and evidence is off until the
+  // user turns it on (CS11): while it is off the register is not read and
+  // nothing names it.
+  const [panelChoices, setPanelChoices] = useState<PanelChoices>(loadPanels);
+  const cseOn = panelOn(panelChoices, 'cse');
+  const cse = useCse(core, diagram, cseOn);
   const [cseSort, setCseSort] = useState<TableSort | null>(null);
   // The Problems panel's filters: the user's own, kept as the layout is (PL8).
   const [problemFilters, setProblemFilters] = useState<ProblemFilters>(loadProblemFilters);
@@ -1077,7 +1120,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Its problems are listed only while it is on (PL2): the core is told
   // when it starts and whenever the user turns the tab on or off.
   const { setCseProblems } = doc;
-  useEffect(() => setCseProblems(optional.cse), [setCseProblems, optional.cse]);
+  useEffect(() => setCseProblems(cseOn), [setCseProblems, cseOn]);
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const termUses = useTermUses(core, diagram);
@@ -1593,6 +1636,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // details are shown. Set only when the add is shown: a refused add leaves
   // nothing to type in.
   const typeAfter = useRef<{ id: string; field: TypedField } | null>(null);
+  // `showPanel`, which is declared below with the workspace.
+  const showPanelRef = useRef<(id: PanelId) => void>(() => undefined);
   // `showIn`, which is declared below with the package diagrams.
   const showInRef = useRef<(id: string, pkg: string | null, field?: TypedField) => void>(() => undefined);
   /**
@@ -1620,7 +1665,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const wanted = typeAfter.current;
     if (wanted === null || details?.type !== 'element' || details.element.id !== wanted.id) return;
     typeAfter.current = null;
-    typeInto(wanted.field);
+    // Ready to type in Element Properties, which is turned on if it is off
+    // and shown if its dock is closed.
+    showPanelRef.current('elementProperties');
+    typeIntoSoon(wanted.field);
   }, [details]);
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
@@ -1864,7 +1912,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
    * Properties, which is shown if it was hidden.
    */
   const editLocation = (id: string) => {
-    workspace.current?.showView('elementProperties');
+    showPanel('elementProperties');
     // Shown in another diagram: its location once that diagram is shown.
     if (wanted.current?.id === id) {
       wanted.current.field = 'location';
@@ -1872,7 +1920,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     // Its details are shown already: no new ones will come.
     if (details?.type === 'element' && details.element.id === id) {
-      requestAnimationFrame(() => typeInto('location'));
+      typeIntoSoon('location');
       return;
     }
     typeAfter.current = { id, field: 'location' };
@@ -1924,26 +1972,68 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       // does not draw, in its own package.
       void core?.element(acp.claim).then((claim) => {
         if (!claim) return;
-        if (claim.acpDescription) setSelected(acp.claim);
-        else showInRef.current(acp.claim, claim.package ?? null);
+        if (claim.acpDescription) {
+          setSelected(acp.claim);
+          // Shown where it is read: turned on first if it is off.
+          showPanelRef.current('elementProperties');
+        } else showInRef.current(acp.claim, claim.package ?? null);
       });
     }
   };
 
-  // The View menu's panels are the workspace's views. The workspace says which
-  // show, at whatever tier it is in, and shows or hides one.
+  // The View menu's panels: each on or off for the user. A panel that is on
+  // is one of the workspace's views, in its dock whether or not its tab is
+  // chosen; a panel that is off is not given to the workspace at all.
   const workspace = useRef<WorkspaceHandle>(null);
   const [measure, setMeasure] = useState<WorkspaceMeasure | null>(null);
-  const panelNames = [
-    { id: 'caseExplorer', name: t('caseExplorer') },
-    { id: 'argumentNavigator', name: t('argumentNavigator') },
-    { id: 'elementProperties', name: t('elementProperties') },
-    { id: 'problems', name: t('problems') },
-    { id: 'glossary', name: t('glossary') },
-    { id: 'evidence', name: t('evidence') },
-    { id: 'guidelines', name: t('sccgGuidelines') },
-    { id: 'review', name: t('review') },
-  ];
+  const panelNames = PANELS.map((id) => ({ id, name: t(PANEL_WORDS[id][0]) }));
+  const panelsOn = PANELS.filter((id) => panelOn(panelChoices, id));
+  // The choices now, for a panel shown from a handler made before the last change.
+  const panelChoicesNow = useRef(panelChoices);
+  panelChoicesNow.current = panelChoices;
+  // Panels turned on, shown once the workspace has them: in their dock, which
+  // opens, with their tab chosen. Only the last: each of DATUM's showView
+  // makes its layout change from the layout of this render, so a second
+  // would undo the dock the first opened.
+  const panelsToShow = useRef<PanelId[]>([]);
+  const changePanels = (choices: PanelChoices, turnedOn: PanelId[]) => {
+    panelsToShow.current = [...panelsToShow.current, ...turnedOn];
+    panelChoicesNow.current = choices;
+    // Kept only when the user changes it: a choice not made is not written.
+    savePanels(choices);
+    setPanelChoices(choices);
+  };
+  useEffect(() => {
+    const shown = panelsToShow.current.at(-1);
+    panelsToShow.current = [];
+    if (shown) workspace.current?.showView(shown);
+  }, [panelChoices]);
+  /**
+   * Shows a panel for something the user opened in it (a term, a finding, a
+   * problem): turned on first if it is off, as View ▸ Panels would.
+   */
+  const showPanel = (id: PanelId) => {
+    const choices = panelChoicesNow.current;
+    if (panelOn(choices, id)) workspace.current?.showView(id);
+    else changePanels({ ...choices, [id]: true }, [id]);
+  };
+  showPanelRef.current = showPanel;
+  const setPanels = (checked: string[]) => {
+    const { choices, turnedOn } = choosePanels(panelChoicesNow.current, checked);
+    if (choices !== panelChoicesNow.current) changePanels(choices, turnedOn);
+  };
+  /**
+   * A dock with only the panels that are on, named for them; none when none
+   * is: DATUM's workspace leaves out a dock it is not given.
+   */
+  const dockOf = (dock: Omit<WorkspaceDock, 'name' | 'nameInText'>): WorkspaceDock | undefined => {
+    const views = dock.views.filter((view) => !isPanel(view.id) || panelsOn.includes(view.id));
+    if (views.length === 0) return undefined;
+    // A view that is not a panel, if a dock ever holds one, by its own words.
+    const words = (at: 0 | 1) =>
+      views.map((view) => (isPanel(view.id) ? t(PANEL_WORDS[view.id][at]) : ((at === 1 ? view.nameInText : undefined) ?? (typeof view.label === 'string' ? view.label : ''))));
+    return { ...dock, views, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
+  };
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;
   const problemsTitle = problemCount > 0 ? t('problemsCount', { count: problemCount }) : t('problems');
@@ -1955,7 +2045,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setGlossaryMode('terms');
     setGlossarySelected(term);
     setGlossaryReveal({ term, focus: from.focus });
-    workspace.current?.showView('glossary');
+    showPanel('glossary');
   };
   // The nodes the diagram draws with an error or a warning the panel's
   // filters show, each with its worst: the first in the list, which is in
@@ -2002,7 +2092,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setProblemPointed(null);
     setSelected(node);
     setProblemReveal({ revision: listed.revision, row: worst.row });
-    workspace.current?.showView('problems');
+    showPanel('problems');
   };
   // A problem chosen (PL13): one about a term or a Resource names nothing
   // the diagram draws, so nothing is selected (a term's is opened from the
@@ -2034,30 +2124,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           )
         : Promise.resolve('refused'),
     onShowContext: (id: string) => selectAndShow(id),
-  };
-  const showing = measure?.docks.flatMap((dock) => dock.views.filter((item) => item.shown).map((item) => item.id)) ?? [];
-  // Turned on, its tab is shown at once; turned off, it goes.
-  const showOptional = useRef<string | null>(null);
-  const optionalNames = [{ id: 'cse', name: t('cse') }];
-  const setOptionalPanels = (ids: string[]) => {
-    const cseOn = ids.includes('cse');
-    if (cseOn === optional.cse) return;
-    if (cseOn) showOptional.current = 'cse';
-    // Kept only when the user changes it: a choice not made is not written.
-    const next = { ...optional, cse: cseOn };
-    saveOptional(next);
-    setOptional(next);
-  };
-  useEffect(() => {
-    const shown = showOptional.current;
-    showOptional.current = null;
-    if (shown) workspace.current?.showView(shown);
-  }, [optional]);
-  const setPanels = (ids: string[]) => {
-    const change = panelNames.find((panel) => ids.includes(panel.id) !== showing.includes(panel.id));
-    if (!change) return;
-    if (ids.includes(change.id)) workspace.current?.showView(change.id);
-    else workspace.current?.hideView(change.id);
   };
 
   // With no file there is no canvas to say what is drawn: nothing is.
@@ -2321,8 +2387,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onUndo={undo}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
-        panels={hasFile ? { all: panelNames, showing, onChange: setPanels } : null}
-        optional={hasFile ? { all: optionalNames, on: optional.cse ? ['cse'] : [], onChange: setOptionalPanels } : null}
+        panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
         theme={theme}
         onThemeChange={setTheme}
         language={language}
@@ -2420,10 +2485,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 )}
               </div>
             }
-            start={{
-              // Both C++ panels, stacked; the dock's own name is for its rail.
-              name: t('startDock'),
-              nameInText: t('startDockInText'),
+            start={dockOf({
+              // Both C++ panels, stacked; the dock's own name, from the panels
+              // on, is for its rail.
               min: 14,
               arrangement: 'stacked',
               icons: { hide: <PanelLeftClose />, show: <PanelLeftOpen /> },
@@ -2490,10 +2554,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     ),
                 },
               ],
-            }}
-            end={{
-              name: t('elementProperties'),
-              nameInText: t('elementPropertiesInText'),
+            })}
+            end={dockOf({
               min: 14,
               icons: { hide: <PanelRightClose />, show: <PanelRightOpen /> },
               views: [{ id: 'elementProperties', label: t('elementProperties'), content: (
@@ -2525,13 +2587,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   ),
                 },
               ],
-            }}
-            bottom={{
-              // Problems, the Glossary, the Evidence and the Guidelines, as tabs, and Claims and
-              // evidence when the user has it on; the dock's own name is for its
-              // rail, and each tab carries its own (P7: the count).
-              name: t('bottomDock'),
-              nameInText: t(optional.cse ? 'bottomDockInTextCse' : 'bottomDockInText'),
+            })}
+            bottom={dockOf({
+              // Problems, the Glossary, the Evidence, the Guidelines, the Review
+              // and Claims and evidence, as tabs, each while the user has it on;
+              // the dock's own name, from the panels on, is for its rail, and
+              // each tab carries its own (P7: the count).
               min: 7,
               icons: { hide: <ChevronDown />, show: <ChevronUp /> },
               views: [
@@ -2547,7 +2608,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onOpenTerm={(term) => openTerm(term, { focus: true })}
                       filters={problemFilters}
                       onFilters={filterProblems}
-                      cseOn={optional.cse}
+                      cseOn={cseOn}
                       reveal={problemReveal}
                       onRevealed={forgetProblemReveal}
                       prechecks={
@@ -2556,7 +2617,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               interpretation: (check) => guidelines.prechecks.find((each) => each.id === check)?.interpretation ?? null,
                               onOpen: (id) => {
                                 setGuidelineReveal({ id, focus: true });
-                                workspace.current?.showView('guidelines');
+                                showPanel('guidelines');
                               },
                             }
                           : null
@@ -2701,18 +2762,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     />
                   ),
                 },
-                ...(optional.cse
-                  ? [
-                      {
-                        id: 'cse',
-                        label: t('cse'),
-                        nameInText: t('cseInText'),
-                        content: <CsePanel register={cse} language={language} t={t} selected={selected} onShow={showNode} sort={cseSort} onSort={setCseSort} />,
-                      },
-                    ]
-                  : []),
+                {
+                  id: 'cse',
+                  label: t('cse'),
+                  nameInText: t('cseInText'),
+                  content: <CsePanel register={cse} language={language} t={t} selected={selected} onShow={showNode} sort={cseSort} onSort={setCseSort} />,
+                },
               ],
-            }}
+            })}
           >
             <DiagramCanvas
               diagram={diagram}
@@ -3118,7 +3175,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               type="button"
               className="af-status-button"
               title={t('problemsShow')}
-              onClick={() => workspace.current?.showView('problems')}
+              onClick={() => showPanel('problems')}
             >
               {t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
             </button>
@@ -3128,7 +3185,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           // The filters hide errors or warnings that would mark the diagram
           // (PL4): said, since the filters are kept from one session to the next.
           <Status tone={hiddenMarks.error ? 'error' : 'warning'} data-testid="problems-hidden">
-            <button type="button" className="af-status-button" title={t('problemsHiddenTip')} onClick={() => workspace.current?.showView('problems')}>
+            <button type="button" className="af-status-button" title={t('problemsHiddenTip')} onClick={() => showPanel('problems')}>
               {t('problemsHidden', { count: hiddenMarks.count })}
             </button>
           </Status>

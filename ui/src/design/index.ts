@@ -49,6 +49,7 @@ export type {
   Theme,
   TreeNode,
   WorkspaceCopy,
+  WorkspaceDock,
   WorkspaceDockId,
   WorkspaceHandle,
   WorkspaceLayout,
