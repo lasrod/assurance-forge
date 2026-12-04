@@ -180,20 +180,22 @@ test('the zoom field above the canvas shows the zoom and sets it', async ({ page
   expect((await hook(page)).viewport!.scale).toBeCloseTo(2, 5);
 });
 
-test('View ▸ Panels hides and shows a panel', async ({ page }) => {
+test('View ▸ Panels turns a panel off and on', async ({ page }) => {
   await opened(page);
-  // Problems starts closed while it has no problem list (src/layout.ts).
-  // Its dock holds the Glossary too, as tabs.
+  // Problems starts in a closed dock while it has no problem list
+  // (src/layout.ts), and is on all the same: View ▸ Panels says which panels
+  // are on, not which shows (e2e/panels.spec.ts).
   const problems = page.getByRole('tabpanel', { name: /^Problems/ });
   await expect(problems).toBeHidden();
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   const item = page.getByRole('menuitemcheckbox', { name: 'Problems' });
-  await expect(item).toHaveAttribute('aria-checked', 'false');
-  await item.click();
-  await expect(problems).toBeVisible();
-  // A menu of options stays open, and says what shows now.
   await expect(item).toHaveAttribute('aria-checked', 'true');
   await item.click();
-  await expect(problems).toBeHidden();
+  // A menu of options stays open, and says what is on now.
   await expect(item).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('tab', { name: /^Problems/ })).toHaveCount(0);
+  await item.click();
+  await expect(item).toHaveAttribute('aria-checked', 'true');
+  // Turned on, it shows, its dock open.
+  await expect(problems).toBeVisible();
 });

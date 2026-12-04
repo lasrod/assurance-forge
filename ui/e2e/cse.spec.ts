@@ -1,6 +1,6 @@
 // The Claims and evidence tab (milestone 3, step 3, G2; CS1 to CS7, CS9,
-// CS11): the CSE register, off until the user turns it on from the View
-// menu, remembered for the user and never in the file. Each pairing of a
+// CS11): the CSE register, off until the user turns it on from View ▸ Panels,
+// remembered for the user and never in the file. Each pairing of a
 // piece of evidence with a claim it supports or challenges is a row; choosing
 // one selects the line it is drawn as, and selecting a line chooses its row.
 
@@ -70,13 +70,15 @@ test('it is off at first: no tab, no rail button, and View offers it unchecked',
   await expect(page.getByRole('button', { name: 'Claims and evidence', exact: true })).toHaveCount(0);
   await expect(page.getByTestId('cse-panel')).toHaveCount(0);
   // A choice not made is not written.
-  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.optional.v1'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'))).toBeNull();
   // The other tabs are as they were.
   await page.getByRole('button', { name: 'Evidence', exact: true }).click();
   await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines', 'Review']);
   await viewMenu(page).click();
   await expect(choice(page)).toHaveAttribute('aria-checked', 'false');
-  await expect(page.getByRole('menu', { name: 'View' }).getByRole('group', { name: 'Optional panels' })).toBeVisible();
+  // One of the panels, as the others are (CS11 as amended on 4 December 2026).
+  await expect(page.getByRole('menu', { name: 'View' }).getByRole('group', { name: 'Panels' }).getByRole('menuitemcheckbox', { name: 'Claims and evidence' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'View' }).getByRole('group', { name: 'Optional panels' })).toHaveCount(0);
 });
 
 test('View turns it on and shows its tab; the choice is kept for the user, and turning it off takes the tab away', async ({ page }) => {
@@ -84,7 +86,7 @@ test('View turns it on and shows its tab; the choice is kept for the user, and t
   await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => ids(page)).toEqual([SN1, SN2, SN3, SN4, CE1, CE2]);
   // Kept as the layout is, in the user's own settings.
-  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.optional.v1'))).toBe('{"cse":true}');
+  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'))).toBe('{"cse":true}');
   await page.reload();
   await expect.poll(() => revision(page)).toBe(1);
   await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(1);
@@ -97,6 +99,23 @@ test('View turns it on and shows its tab; the choice is kept for the user, and t
   await page.reload();
   await expect.poll(() => revision(page)).toBe(1);
   await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(0);
+});
+
+test('turned on before every panel could be turned off, it is on still', async ({ page }) => {
+  await opened(page);
+  await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveCount(0);
+  // As the View menu's Optional panels kept it until 4 December 2026.
+  await page.evaluate(() => localStorage.setItem('assurance-forge.optional.v1', '{"cse":true}'));
+  await page.reload();
+  await expect.poll(() => revision(page)).toBe(1);
+  await expect(page.getByRole('button', { name: 'Claims and evidence', exact: true })).toHaveCount(1);
+  await viewMenu(page).click();
+  await expect(choice(page)).toHaveAttribute('aria-checked', 'true');
+  // A change is kept the new way, and the earlier choice goes.
+  await choice(page, 'Glossary').click();
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'))).toBe('{"cse":true,"glossary":false}');
+  expect(await page.evaluate(() => localStorage.getItem('assurance-forge.optional.v1'))).toBeNull();
 });
 
 test('turning it on writes nothing to the file', async ({ page }) => {

@@ -99,46 +99,97 @@ export function saveLayout(layout: WorkspaceLayout) {
 }
 
 /**
- * The registers a user turns on from the View menu, kept as the layout is: in
- * this browser, the user's own, and never in a file. The CSE register (the
- * Claims and evidence tab) is off until the user turns it on (CS11): it comes
- * from a standard few cases follow, and a case that does not follow it never
- * sees it.
+ * The panels View ▸ Panels lists, in its order. Each is on or off for the
+ * user, kept as the layout is: in this browser, the user's own, and never in
+ * a file. Off, a panel is not in the workspace at all, tab and rail; on, it is
+ * in its dock. The diagram is the centre, not a panel, and is always there.
  */
-export interface Optional {
-  cse: boolean;
-}
+export const PANELS = ['caseExplorer', 'argumentNavigator', 'elementProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'cse'] as const;
+export type PanelId = (typeof PANELS)[number];
 
+/**
+ * The panels off until the user turns them on. The CSE register (the Claims
+ * and evidence tab) is (CS11): it comes from a standard few cases follow, and
+ * a case that does not follow it never sees it.
+ */
+export const OFF_AT_FIRST: readonly PanelId[] = ['cse'];
+
+/**
+ * The user's own choices, by panel: only the panels they turned on or off, so
+ * that a panel they never chose for follows its default, and a panel added
+ * later starts as its default says.
+ */
+export type PanelChoices = Partial<Record<PanelId, boolean>>;
+
+const PANELS_KEY = 'assurance-forge.panels.v1';
+/** Before every panel could be turned off: the registers a user turned on, `{ cse: boolean }` (CS11). */
 const OPTIONAL_KEY = 'assurance-forge.optional.v1';
 
-export const DEFAULT_OPTIONAL: Optional = { cse: false };
-
-/** A stored choice, checked: anything but `true` is off. */
-export function readOptional(value: unknown): Optional {
-  const stored = value as Partial<Optional> | null;
-  return { cse: !!stored && typeof stored === 'object' && stored.cse === true };
+export function isPanel(id: string): id is PanelId {
+  return (PANELS as readonly string[]).includes(id);
 }
 
-export function loadOptional(): Optional {
+/** Whether a panel is on: the user's choice, or its default. */
+export function panelOn(choices: PanelChoices, id: PanelId): boolean {
+  return choices[id] ?? !OFF_AT_FIRST.includes(id);
+}
+
+/** Stored choices, checked: what is not a known panel with true or false is dropped. */
+export function readPanels(value: unknown): PanelChoices {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter(([id, on]) => isPanel(id) && typeof on === 'boolean')) as PanelChoices;
+}
+
+/**
+ * The choices from what is stored: the panels' own, or else what the user
+ * chose before every panel could be turned off, so that Claims and evidence
+ * turned on then is on still.
+ */
+export function storedPanels(panels: unknown, optional: unknown): PanelChoices {
+  if (panels !== undefined) return readPanels(panels);
+  const earlier = optional as { cse?: unknown } | null;
+  return earlier && typeof earlier === 'object' && earlier.cse === true ? { cse: true } : {};
+}
+
+/**
+ * The choices once View ▸ Panels says which panels are checked: each panel
+ * whose check differs from whether it is on is the user's choice now. The
+ * panels turned on come with them, to be shown.
+ */
+export function choosePanels(choices: PanelChoices, checked: readonly string[]): { choices: PanelChoices; turnedOn: PanelId[] } {
+  const changed = PANELS.filter((id) => checked.includes(id) !== panelOn(choices, id));
+  if (changed.length === 0) return { choices, turnedOn: [] };
+  const next = { ...choices };
+  for (const id of changed) next[id] = checked.includes(id);
+  return { choices: next, turnedOn: changed.filter((id) => next[id]) };
+}
+
+export function loadPanels(): PanelChoices {
   try {
-    const stored = localStorage.getItem(OPTIONAL_KEY);
-    if (stored !== null) return readOptional(JSON.parse(stored));
+    const parse = (key: string) => {
+      const stored = localStorage.getItem(key);
+      return stored === null ? undefined : (JSON.parse(stored) as unknown);
+    };
+    return storedPanels(parse(PANELS_KEY), parse(OPTIONAL_KEY));
   } catch {
-    // No storage, or something unreadable in it: the default.
+    // No storage, or something unreadable in it: the defaults.
   }
-  return DEFAULT_OPTIONAL;
+  return {};
 }
 
-export function saveOptional(optional: Optional) {
+/** Kept only when the user changes a panel: a choice not made is not written. */
+export function savePanels(choices: PanelChoices) {
   try {
-    localStorage.setItem(OPTIONAL_KEY, JSON.stringify(optional));
+    localStorage.setItem(PANELS_KEY, JSON.stringify(choices));
+    // The earlier choice goes only once this one is saved.
+    localStorage.removeItem(OPTIONAL_KEY);
   } catch {
     // Storage is a convenience.
   }
 }
 
 /**
- * View ▸ Development mode (DL18), kept as the registers a user turns on are:
+ * View ▸ Development mode (DL18), kept as the panels a user turns on are:
  * in this browser, the user's own, and never in a file. Off until the user
  * turns it on: what it shows (the review packet, PK6) is for developing and
  * checking the review, not for reviewing.
