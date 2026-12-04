@@ -240,7 +240,7 @@ test('11 the problems of the registers and the glossary', async ({ page }) => {
   await shot(page, 'app-11a-register-problems', `problems-registers.sacm.xmi: ${count} problems of the evidence register and the glossary; a term's problem chosen, offering Open in Glossary.`);
   await claimsAndEvidence(page);
   await page.getByRole('tab', { name: /^Problems/ }).click();
-  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence' }).click();
+  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence and no argument under it' }).click();
   await shot(page, 'app-11b-cse-problems', 'The same case with Claims and evidence turned on: its two problems listed, Goal G3 chosen and selected.');
 });
 
