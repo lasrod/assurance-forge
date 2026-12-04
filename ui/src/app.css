@@ -850,10 +850,12 @@
 
   /* The definition of a term the pointer is on, on the canvas (L5): DATUM's
      tooltip surface, placed at the term's stretch of its line. A long one is
-     cut at eight lines: the whole is in Element Properties and the Glossary. */
+     cut at eight lines: the whole is in Element Properties and the Glossary.
+     Over DATUM's notice (50), which may sit in the same corner: the user is
+     pointing at the term. */
   .af-anchored-tooltip {
     position: fixed;
-    z-index: 50;
+    z-index: 51;
     max-inline-size: min(20rem, calc(100vw - 2 * var(--datum-space-8)));
     display: -webkit-box;
     -webkit-box-orient: vertical;
