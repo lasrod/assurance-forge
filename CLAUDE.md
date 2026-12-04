@@ -50,7 +50,7 @@ result, the layout gallery's geometry (`af_layout::check`), screenshots of the
 application, and the browser's timings beside the responsiveness budgets:
 opening, panning, selecting, the menus that ask the core, an edit and the
 reads after it, and Save, on the samples and on generated cases of 2,000 and
-5,000 nodes, each the median of three (`scripts/budgets.mjs`; the first run
+5,000 nodes, each the median of three (`ui/scripts/budgets.mjs`; the first run
 spends five to ten minutes making the cases, kept in
 `target/responsiveness-cases`). Put its summary in the pull request. `--compare <earlier report>` sets the images
 beside an earlier run's, for a change to the layout or the look. The gallery

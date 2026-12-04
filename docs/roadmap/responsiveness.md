@@ -586,10 +586,14 @@ In order; each is small and checked on its own.
       row, then restored. Its first table is
       [recorded above](#measured-in-the-browser-p2)
       (`ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`; the
-      nightly run's `budgets` row). The break check: on the samples' timings
-      the row passed (10 within, 0 over); with the open's budget to 2,000
-      nodes set to 30 ms it failed, naming the two opens over; restored, it
-      passed again.
+      nightly run's `budgets` row). The break check, the row run as
+      `run.ps1` runs it: on the samples' timings alone it passed (10
+      within, 0 over); with the open's budget to 2,000 nodes set to 30 ms
+      it failed, naming the two opens over; restored, it passed again. (The
+      review then made a case missing from the timings fail the row, so the
+      samples alone fail it now.) On the whole first run it fails, 12 over;
+      with Save's budget to 2,000 nodes at 30 ms, 14, the two Saves named;
+      restored, 12.
 - [ ] **P3.** The fixes of RS11, each a commit with a test that its answer
       equals the old one, and P1's numbers before and after.
 - [ ] **P4.** The desktop's commands off the main thread (RS4). Checked in

@@ -100,7 +100,8 @@ function clock() {
         const reads = window.__assuranceForgeReads;
         const revision = state?.revision ?? 0;
         if (!reads || revision <= at.revision || reads.problems !== revision) return false;
-        return [reads.evidence, reads.glossary, reads.termUses].every((read) => read === null || read === revision);
+        // Each answered, of the revision on screen: none still waited for.
+        return [reads.evidence, reads.glossary, reads.termUses].every((read) => read === revision);
       }
       case 'shown':
         return visible(until.selector);
@@ -220,7 +221,9 @@ async function onLine(page: Page, from: string, to: string) {
   const edge = diagram.edges.find((candidate) => candidate.from === from && candidate.to === to);
   if (!edge) throw new Error(`no line from ${from} to ${to}`);
   const [a, b] = edge.points.slice(-2);
-  return { x: box.x + ((a.x + b.x) / 2) * view.scale + view.offsetX, y: box.y + ((a.y + b.y) / 2) * view.scale + view.offsetY };
+  const x = box.x + ((a.x + b.x) / 2) * view.scale + view.offsetX;
+  const y = box.y + ((a.y + b.y) / 2) * view.scale + view.offsetY;
+  return { x, y, onCanvas: x > box.x + 15 && x < box.x + box.width - 15 && y > box.y + 15 && y < box.y + box.height - 15 };
 }
 
 /**
@@ -240,10 +243,10 @@ async function picks(page: Page) {
   const lines = diagram.edges.filter((edge) => edge.kind === 'supportedBy' && kind.get(edge.from) === 'goal');
   const byDistance = (ids: string[]) => [...new Set(ids)].sort((a, b) => distance(a) - distance(b));
   const goal = byDistance(lines.map((edge) => edge.from))[0];
-  const child = lines.find((edge) => edge.from === goal)!.to;
+  const child = lines.find((edge) => edge.from === goal)?.to;
   const solution = byDistance(diagram.nodes.filter((node) => node.kind === 'solution').map((node) => node.id))[0];
   const other = byDistance(diagram.nodes.map((node) => node.id).filter((id) => id !== goal && id !== solution))[0];
-  if (!goal || !solution || !other) throw new Error('no Goal with a node under it, or no Solution');
+  if (!goal || !child || !solution || !other) throw new Error('no Goal with a node under it, or no Solution');
   return { goal, child, solution, other };
 }
 
@@ -258,7 +261,7 @@ async function paintInterval(page: Page, zoom: boolean) {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   return page.evaluate(
     ({ zoom, x, y }) =>
-      new Promise<{ meanMs: number; worstMs: number; displayMs: number }>((done) => {
+      new Promise<{ meanMs: number | null; worstMs: number | null; displayMs: number; paints: number }>((done) => {
         const stamps: number[] = [];
         const idle: number[] = [];
         let lastPaints = -1;
@@ -289,7 +292,14 @@ async function paintInterval(page: Page, zoom: boolean) {
             const gaps = stamps.slice(1).map((at, i) => at - stamps[i]);
             const displayGaps = idle.slice(1).map((at, i) => at - idle[i]);
             const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-            done({ meanMs: Math.round(mean(gaps) * 10) / 10, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10, displayMs: Math.round(median(displayGaps) * 10) / 10 });
+            // Fewer than two paints: the view did not move, and nothing was measured.
+            const painted = gaps.length > 0;
+            done({
+              meanMs: painted ? Math.round(mean(gaps) * 10) / 10 : null,
+              worstMs: painted ? Math.round(Math.max(...gaps) * 10) / 10 : null,
+              displayMs: Math.round(median(displayGaps) * 10) / 10,
+              paints: stamps.length,
+            });
           }
         };
         requestAnimationFrame(still);
@@ -302,16 +312,17 @@ async function paintInterval(page: Page, zoom: boolean) {
 
 const TIMING = resolve(OUT, 'timing.json');
 
-/** Each case's timings, written as each case ends, so one that fails keeps the others'. */
+/**
+ * Each case's timings, written as each case ends, so one that fails keeps
+ * the others'. The file is not emptied here: a worker started again after a
+ * failure would erase the cases timed before it. `pnpm verify` gives each run
+ * a new folder; a case timed again replaces its own entry.
+ */
 function record(name: string, value: unknown) {
   const all = existsSync(TIMING) ? JSON.parse(readFileSync(TIMING, 'utf8')) : { runs: RUNS, cases: {} };
   all.cases[name] = value;
   writeFileSync(TIMING, `${JSON.stringify(all, null, 2)}\n`);
 }
-
-test.beforeAll(() => {
-  writeFileSync(TIMING, `${JSON.stringify({ runs: RUNS, cases: {} }, null, 2)}\n`);
-});
 
 for (const entry of CASE_LIST) {
   test(`timing ${entry.name}`, async ({ page }) => {
@@ -322,6 +333,8 @@ for (const entry of CASE_LIST) {
       return;
     }
     const file = entry.file;
+    // Until the case's timings are all taken: a test that fails or runs out of time leaves this.
+    record(entry.name, { notMeasured: 'its timing test did not finish' });
     await page.addInitScript(clock);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/?lang=${entry.language}&theme=light`);
@@ -343,7 +356,7 @@ for (const entry of CASE_LIST) {
     result.edges = drawn.diagram.edges.length;
     result.open = { firstPaintMs: open.map((run) => run.ms.firstPaint), currentMs: open.map((run) => run.ms.current), longestTaskMs: open.map((run) => run.longestTaskMs) };
 
-    // Panning and zooming at fit, then at 100%.
+    // Panning and zooming, at fit.
     const pan = [];
     const zoom = [];
     for (let run = 0; run < RUNS; run += 1) pan.push(await paintInterval(page, false));
@@ -425,8 +438,14 @@ for (const entry of CASE_LIST) {
       menus.Remove.push(await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '[role="alertdialog"]' } } }, () => menu.getByRole('menuitem', { name: 'Remove', exact: true }).click()));
       await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(page.getByRole('alertdialog')).toBeHidden();
+      // The line into the child, on the canvas: the child brought into view if it is not.
       await inView(page, goal);
-      const line = await onLine(page, goal, child);
+      let line = await onLine(page, goal, child);
+      if (!line.onCanvas) {
+        await inView(page, child);
+        line = await onLine(page, goal, child);
+      }
+      if (!line.onCanvas) throw new Error(`the line from ${goal} to ${child} could not be brought into view`);
       menus['line menu'].push(await timed(page, { on: ['contextmenu'], until: { shown: { kind: 'shown', selector: '[role="menu"]' } } }, () => page.mouse.click(line.x, line.y, { button: 'right' })));
       // The line's own menu, not the canvas's: the click was on the line.
       await expect(page.getByRole('menu', { name: 'Line' })).toBeVisible();

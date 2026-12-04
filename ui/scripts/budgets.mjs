@@ -12,9 +12,9 @@
 // (three), so one slow run on a machine in use does not fail a budget. No
 // margin is added to a budget: the plan's numbers are checked as written.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /**
  * The budgets in milliseconds (frames for hover and selection), by the size
@@ -38,6 +38,9 @@ export const BUDGETS = {
   save: { what: 'Save', small: 1000, large: 1000 },
   longTask: { what: 'The longest task on the main thread during the edits', small: 50, large: 50, from: 'P5' },
 };
+
+/** The cases e2e/capture/timing.spec.ts times: one missing from a report was not measured. */
+export const CASES = ['the core sample', 'oasc-ja', 'the large case', '2,000 nodes', '5,000 nodes'];
 
 /** The largest case a size budget applies to: "to 2,000 nodes" and "at 5,000". */
 const SMALL = 2000;
@@ -69,6 +72,9 @@ function ms(value, unit = 'ms') {
 export function check(timing) {
   const rows = [];
   if (!timing?.cases) return rows;
+  for (const name of CASES) {
+    if (!(name in timing.cases)) rows.push({ case: name, measure: 'Every measure', value: '–', budget: '–', status: 'not measured', detail: 'not in the timings' });
+  }
   for (const [name, result] of Object.entries(timing.cases)) {
     if (result.notMeasured) {
       rows.push({ case: name, measure: 'Every measure', value: '–', budget: '–', status: 'not measured', detail: result.notMeasured });
@@ -82,7 +88,7 @@ export function check(timing) {
       let status;
       if (value === null) status = 'not measured';
       else if (budget.from) status = `not checked until ${budget.from}`;
-      else if (budget.factor !== undefined) status = value.limit === null ? 'no budget' : value.median <= value.limit ? 'within' : 'over';
+      else if (budget.factor !== undefined) status = value.median === null ? 'not measured' : value.limit === null ? 'no budget' : value.median <= value.limit ? 'within' : 'over';
       else if (limit === null || limit === undefined) status = 'no budget';
       else status = value <= limit ? 'within' : 'over';
       const shown = budget.factor !== undefined ? ms(value?.median) : ms(value, shownUnit);
@@ -115,12 +121,12 @@ export function check(timing) {
     const edits = Object.entries(result.edits);
     const all = edits.flatMap(([, edit]) => edit.diagramMs);
     row('editMedian', median(all), { runs: all, detail: edits.map(([name]) => name).join(', ') });
-    const worst = edits.map(([name, edit]) => [name, median(edit.diagramMs)]).sort((a, b) => b[1] - a[1])[0];
+    const worst = edits.map(([name, edit]) => [name, median(edit.diagramMs)]).filter(([, value]) => value !== null).sort((a, b) => b[1] - a[1])[0];
     row('editWorst', worst?.[1] ?? null, { detail: worst ? `${worst[0]}, the slowest edit's median` : undefined });
-    const current = edits.map(([name, edit]) => [name, median(edit.currentMs)]).sort((a, b) => b[1] - a[1])[0];
+    const current = edits.map(([name, edit]) => [name, median(edit.currentMs)]).filter(([, value]) => value !== null).sort((a, b) => b[1] - a[1])[0];
     row('current', current?.[1] ?? null, { detail: current ? `${current[0]}, the slowest edit's median` : undefined });
     row('save', median(result.save.ms), { runs: result.save.ms });
-    const tasks = edits.map(([name, edit]) => [name, median(edit.longestTaskMs)]).sort((a, b) => b[1] - a[1])[0];
+    const tasks = edits.map(([name, edit]) => [name, median(edit.longestTaskMs)]).filter(([, value]) => value !== null).sort((a, b) => b[1] - a[1])[0];
     row('longTask', tasks?.[1] ?? null, { detail: tasks ? `${tasks[0]}, the median of its runs` : undefined });
   }
   return rows;
@@ -154,7 +160,20 @@ export function markdown(rows) {
 
 // ===== The nightly run's budget row =====
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Run as a command, not imported: compared as URLs of the real path, and
+// without case on Windows, so a checkout's casing or a junction to it cannot
+// make the row skip its check and pass.
+const invoked = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+    return same(pathToFileURL(realpathSync(process.argv[1])).href, import.meta.url);
+  } catch {
+    return false;
+  }
+})();
+
+if (invoked) {
   const args = process.argv.slice(2);
   const folder = args.find((arg, at) => !arg.startsWith('--') && args[at - 1] !== '--out');
   const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
