@@ -27,6 +27,7 @@ export {
   ReferenceLink,
   Section,
   SegmentedControl,
+  Select,
   Submenu,
   Status,
   StatusBar,
@@ -43,6 +44,8 @@ export {
 export type {
   ContextMenuSource,
   QuantityDef,
+  SelectItem,
+  SelectOption,
   TableColumn,
   TableSort,
   TableSortDirection,

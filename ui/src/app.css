@@ -46,13 +46,6 @@
     font-weight: var(--datum-font-weight-semibold);
   }
 
-  /* A dialog's paragraphs, and a checkbox or field after one, apart from
-     each other: DATUM sets them flush. Here until DATUM spaces a dialog's
-     body itself. */
-  .datum-dialog-body > * + * {
-    margin-block-start: var(--datum-space-8);
-  }
-
   /* The diagram's own colours: a cool ground with a grid, apart from the
      panels' warm surfaces, and the nodes as paper on it. Light, then dark as
      DATUM chooses it: by the theme set on the root, else the system's. */
