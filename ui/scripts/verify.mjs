@@ -26,7 +26,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync,
 import os from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check as checkBudgets, markdown as budgetTable, summary as budgetSummary } from './budgets.mjs';
+import { check as checkBudgets, markdown as budgetTable, readBaseline, summary as budgetSummary } from './budgets.mjs';
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(ui, '..');
@@ -226,8 +226,9 @@ if (haveDatum && environment.datum.packages.some((entry) => !entry.tarballMatche
 if (flag('--quick')) limitations.push('--quick: the browser tests in three browsers did not run.');
 limitations.push('The desktop application (Tauri) is not driven by these checks; the browser build stands in for it. CI builds it on Windows and opens a sample over a placeholder page.');
 
-const budgets = timing ? checkBudgets(timing) : [];
-const budgetResult = budgetSummary(budgets);
+const baseline = readBaseline();
+const budgets = timing ? checkBudgets(timing, baseline) : [];
+const budgetResult = budgetSummary(budgets, baseline);
 const report = { environment, checks, gallery, captures, timing, budgets: { rows: budgets, summary: budgetResult }, traces, limitations };
 writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
 
@@ -259,7 +260,7 @@ if (timing) {
   md.push(
     '## Responsiveness in Chromium, beside the budgets',
     '',
-    `Each value is the median of ${timing.runs} runs (the runs are listed), timed in the page from the input event to the first frame that shows the answer (\`e2e/capture/timing.spec.ts\`). The budgets are RS1's (\`docs/roadmap/responsiveness.md\`, \`scripts/budgets.mjs\`). The generated cases are the native bench's plain tree, kept in \`${cases}\`.`,
+    `Each value is the median of ${timing.runs} runs (the runs are listed), timed in the page from the input event to the first frame that shows the answer (\`e2e/capture/timing.spec.ts\`). The budgets are RS1's (\`docs/roadmap/responsiveness.md\`, \`scripts/budgets.mjs\`); an over the baseline names (\`scripts/budgets-baseline.json\`) is marked known, and the nightly run fails only on a regression. The generated cases are the native bench's plain tree, kept in \`${cases}\`.`,
     '',
     ...budgetTable(budgets),
     '',

@@ -219,8 +219,8 @@ frame that shows the answer. Over its budget in bold.
 |---|---|--:|--:|--:|
 | Open to first paint | 1.5 s; 3 s at 5,000 | 109 | **2,058** | **5,180** |
 | Open to the problem list and registers | (none: RS7 lets them come after) | 127 | 2,080 | 5,270 |
-| Panning: paint interval, mean (worst) | the display interval, +10%; worst 50 | 16.7 (16.8) | 16.7 (16.8) | 16.7 (16.8) |
-| Zooming: the same | the same | 16.7 (16.8) | 17.5 (33) | **18.8** (33) |
+| Panning: paint interval, mean (worst); run 2, at fit | the display interval, +10%; worst 50 | 17.2 (33) | 16.7 (17) | **18.5** (33) |
+| Zooming: the same | the same | 16.9 (33) | **19.6** (33) | **31.8** (50) |
 | Hover shown | the next frame | **2 frames**, 22 ms | **2 frames**, 44 ms | **2 frames**, 76 ms |
 | Selection shown | the next frame | 1 frame, 17 ms | 1 frame, 24 ms | 1 frame, 31 ms |
 | The node's menu (the add menu) | 100 | 18 | 42 | 87 |
@@ -264,6 +264,21 @@ Read from the table:
 - **Save** is within at every size; the recovery copy is not timed apart
   (it is the same checked write, a second after each change, on the main
   thread until P5).
+
+**Panning and zooming were measured again (run 2)** after the review
+found the first run's wrong: each run started where the last had left the
+view and moved it one way only, so the diagram went off the canvas, which
+does not draw what is off it, and later runs timed a canvas nearly empty.
+Now each run starts at fit (Shift+1), the whole case on screen, and moves
+one way and back by turns of a quarter of a second, staying near fit. The
+row above is run 2's, on the branch after the review, under more load than
+the first (the user's development server of another project busy
+throughout; the edit's median at 2,000 nodes was 160 ms, at 5,000 627).
+At fit the whole case is drawn each frame, so the figures rose: zooming
+over at 2,000 nodes, panning and zooming over at 5,000. Drawing was not
+counted a hot spot, on the spike's evidence (below the hot spots); these
+figures, taken under load, say it should be measured again on a quiet
+machine before P3 to P9 are ordered. The other rows are the first run's.
 
 Run again to see the noise (the numbers above are the first run's):
 `verify --quick` at `64131268`, under the same Playwright run, and the
@@ -331,7 +346,8 @@ Not hot spots, on the evidence: validation and the view (under 1 ms at
 preview (11 ms), the outline and the registers (11 ms), all measured by
 P1; libSACM's lookups of what refers to an element (indexed);
 the problem list's repairs (checked by plan, not by a trial removal);
-drawing and panning (at the display rate to 7,496 nodes in the spike); a
+drawing and panning (at the display rate to 7,496 nodes in the spike,
+though not at fit from 2,000 nodes in P2's run 2, under load); a
 text edit (committed once, not at each keystroke).
 
 ## Budgets
@@ -419,8 +435,17 @@ their edits run for seconds to minutes each (P1), which would make
 runs `verify`. It gets a row for the budgets, failed when a median is over
 its budget, and the native bench's table in its report folder. A budget is
 a median of three, so one slow run on a machine in use does not fail it.
-Built as P2: the `budgets` row, failed when a median is over or a case was
-not measured, with no margin added to a budget. The native bench's table
+Built as P2: the `budgets` row, with no margin added to a budget. It
+fails on a **regression only**, the user's decision on 4 December 2026:
+a figure within its budget that goes over, a known over more than 50%
+worse than its baseline figure, or a case not measured. The known overs
+are named with their figures in `ui/scripts/budgets-baseline.json`, each
+the highest median of that day's runs; the report shows them all, marked
+known. A known over that comes within is named "now within, remove it from
+the baseline" and does not fail: the fix's change removes it, by hand (the
+baseline does not ratchet itself), so it only shrinks
+([the nightly run](../testing/nightly.md#the-budget-row) says why 50%).
+The native bench's table
 is not in the nightly run yet: the bench is run by hand (`CLAUDE.md`), and
 timing it each night would add about ten minutes; it is for the user to
 decide.
@@ -593,7 +618,17 @@ In order; each is small and checked on its own.
       review then made a case missing from the timings fail the row, so the
       samples alone fail it now.) On the whole first run it fails, 12 over;
       with Save's budget to 2,000 nodes at 30 ms, 14, the two Saves named;
-      restored, 12.
+      restored, 12. After the user's decision (regressions only, above),
+      checked again through the row as `run.ps1` runs it, on run 2's
+      timings with the baseline: it passed (17 known over, none new);
+      with Save at 2,000 nodes five times as long (1.32 s against 1 s) it
+      failed, "over newly"; with the open at 5,000 nodes 1.6 times as long
+      (10.6 s, baseline 7.47 s) it passed, within the margin, and 1.8
+      times (12.0 s) it failed, "worse than the baseline"; restored, it
+      passed. And a case made to fail (`oasc-ja` throwing at its start,
+      the samples run alone): the core sample's timings kept, `oasc-ja`
+      and the cases not run "not measured", the row failed naming them;
+      restored, both samples measured.
 - [ ] **P3.** The fixes of RS11, each a commit with a test that its answer
       equals the old one, and P1's numbers before and after.
 - [ ] **P4.** The desktop's commands off the main thread (RS4). Checked in

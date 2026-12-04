@@ -248,7 +248,8 @@ function Get-DenySummary([string]$Log) {
     return ($lines -join ', ')
 }
 
-# The budget row's one line: how many budgets are within and which are over.
+# The budget row's one line: the counts, and which regressed (over newly, worse
+# than the baseline, not measured).
 function Get-BudgetSummary([string]$Log) {
     $line = @(Read-Lines $Log | Where-Object { $_ -match '^budgets: ' } | Select-Object -Last 1)
     if ($line.Count -eq 0) { return 'no summary in the log' }

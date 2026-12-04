@@ -12,6 +12,9 @@ export default defineConfig({
   reporter: 'list',
   timeout: 120_000,
   outputDir: 'test-results/capture',
+  // Every timed case written as not measured, once per run, before the
+  // timings replace them (e2e/capture/timing-setup.ts).
+  globalSetup: './e2e/capture/timing-setup.ts',
   use: { baseURL: `http://localhost:${port}`, deviceScaleFactor: 1, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1 } }],
   webServer: {

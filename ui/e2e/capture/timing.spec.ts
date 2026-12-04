@@ -14,9 +14,10 @@
 // the problem list, the evidence register, the glossary and the term uses
 // to be of the revision on screen (`window.__assuranceForgeReads`).
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { CASES as TIMED_CASES } from '../../scripts/budgets.mjs';
 
 const OUT = resolve(process.env.AF_CAPTURE_DIR ?? 'verification/latest/screens');
 const CASES = process.env.AF_CASES_DIR ? resolve(process.env.AF_CASES_DIR) : null;
@@ -42,6 +43,10 @@ const CASE_LIST: Case[] = [
   { name: '2,000 nodes', file: generated('2000-plain'), language: 'en', sequence: true },
   { name: '5,000 nodes', file: generated('5000-plain'), language: 'en', sequence: true },
 ];
+// The budgets know the same cases, and fail the row for one not measured.
+if (CASE_LIST.map((entry) => entry.name).join('|') !== TIMED_CASES.join('|')) {
+  throw new Error('the timed cases differ from the cases ui/scripts/budgets.mjs expects (CASES)');
+}
 
 // ===== In the page: the clock =====
 
@@ -177,6 +182,15 @@ async function timed(page: Page, arm: Arm, act: () => Promise<void>, timeout = 1
 
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 
+/**
+ * One field of the test hook, read alone: the whole hook carries the
+ * diagram, which takes seconds to read at 5,000 nodes, longer than a poll's
+ * time to wait.
+ */
+async function field<K extends 'viewport' | 'selected'>(page: Page, key: K) {
+  return page.evaluate((key) => window.__assuranceForge?.[key] ?? null, key);
+}
+
 async function hook(page: Page) {
   const state = await page.evaluate(() => window.__assuranceForge);
   if (!state?.viewport || !state.diagram) throw new Error('nothing drawn');
@@ -200,12 +214,12 @@ async function inView(page: Page, id: string) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const at = await centre(page, id);
     if (at.inside) return at;
-    const before = (await hook(page)).viewport;
+    const before = await field(page, 'viewport');
     await page.mouse.move(at.box.x + at.box.width / 2, at.box.y + at.box.height / 2);
     await page.mouse.wheel(at.x - (at.box.x + at.box.width / 2), at.y - (at.box.y + at.box.height / 2));
     // A view that cannot pan further does not change: tried again, then taken as it is.
     await expect
-      .poll(async () => (await hook(page)).viewport)
+      .poll(() => field(page, 'viewport'))
       .not.toEqual(before)
       .catch(() => undefined);
   }
@@ -257,6 +271,8 @@ async function picks(page: Page) {
  * slows the frames too, so they would not tell it).
  */
 async function paintInterval(page: Page, zoom: boolean) {
+  // Each run from the case at fit, so no run starts where the last left the view.
+  const fit = await fitView(page);
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   return page.evaluate(
@@ -279,10 +295,12 @@ async function paintInterval(page: Page, zoom: boolean) {
         };
         const tick = (now: number) => {
           step += 1;
-          // Zoomed in and out by turns, so the view stays near where it was.
-          const delta = zoom ? (Math.floor(step / 15) % 2 === 0 ? -8 : 8) : 0;
+          // Panned, or zoomed, one way and back by turns of 15 frames: the
+          // view stays within about 180 px of fit, the diagram on screen
+          // (what is off it is not drawn, and would make the paint cheap).
+          const sign = Math.floor(step / 15) % 2 === 0 ? 1 : -1;
           element.dispatchEvent(
-            new WheelEvent('wheel', { deltaX: zoom ? 0 : 12, deltaY: zoom ? delta : 6, ctrlKey: zoom, bubbles: true, cancelable: true, clientX: x, clientY: y }),
+            new WheelEvent('wheel', { deltaX: zoom ? 0 : 12 * sign, deltaY: zoom ? -8 * sign : 6 * sign, ctrlKey: zoom, bubbles: true, cancelable: true, clientX: x, clientY: y }),
           );
           const paints = window.__assuranceForge?.paints ?? 0;
           if (paints !== lastPaints) stamps.push(now);
@@ -305,7 +323,27 @@ async function paintInterval(page: Page, zoom: boolean) {
         requestAnimationFrame(still);
       }),
     { zoom, x: box.x + box.width / 2, y: box.y + box.height / 2 },
-  );
+  ).then((measured) => ({ ...measured, fitScale: fit.scale }));
+}
+
+/** The case fitted to the canvas (Shift+1), once the view has settled there. */
+async function fitView(page: Page) {
+  await canvas(page).focus();
+  await page.keyboard.press('Shift+Digit1');
+  const viewport = async () => JSON.stringify(await field(page, 'viewport'));
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const now = await viewport();
+        const settled = now === last && now !== 'null';
+        last = now;
+        return settled;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  return (await field(page, 'viewport'))!;
 }
 
 // ===== What is written =====
@@ -314,14 +352,23 @@ const TIMING = resolve(OUT, 'timing.json');
 
 /**
  * Each case's timings, written as each case ends, so one that fails keeps
- * the others'. The file is not emptied here: a worker started again after a
- * failure would erase the cases timed before it. `pnpm verify` gives each run
- * a new folder; a case timed again replaces its own entry.
+ * the others'. The file starts with every case not measured, once per run
+ * (timing-setup.ts, the capture config's global setup), not here: a worker
+ * started again after a failure would erase the cases timed before it. Read
+ * as it is, with nothing checked first, and written whole: to a file beside
+ * it, then renamed over it.
  */
 function record(name: string, value: unknown) {
-  const all = existsSync(TIMING) ? JSON.parse(readFileSync(TIMING, 'utf8')) : { runs: RUNS, cases: {} };
+  let all: { runs: number; cases: Record<string, unknown> };
+  try {
+    all = JSON.parse(readFileSync(TIMING, 'utf8'));
+  } catch {
+    all = { runs: RUNS, cases: {} };
+  }
   all.cases[name] = value;
-  writeFileSync(TIMING, `${JSON.stringify(all, null, 2)}\n`);
+  const next = `${TIMING}.${process.pid}.tmp`;
+  writeFileSync(next, `${JSON.stringify(all, null, 2)}\n`);
+  renameSync(next, TIMING);
 }
 
 for (const entry of CASE_LIST) {
@@ -372,7 +419,7 @@ for (const entry of CASE_LIST) {
     await canvas(page).focus();
     await page.keyboard.press('Shift+Digit1');
     await page.keyboard.press('Shift+Digit0');
-    await expect.poll(async () => (await hook(page)).viewport.scale).toBe(1);
+    await expect.poll(async () => (await field(page, 'viewport'))?.scale, { timeout: 30_000 }).toBe(1);
     const { goal, child, solution, other } = await picks(page);
     result.picks = { goal, child, solution, other };
     const hover: Timed[] = [];
@@ -392,25 +439,26 @@ for (const entry of CASE_LIST) {
       // Nothing selected first, so the click's selection is a change to show.
       await canvas(page).focus();
       await page.keyboard.press('Escape');
-      await expect.poll(async () => (await hook(page)).selected).toBeNull();
+      await expect.poll(() => field(page, 'selected'), { timeout: 30_000 }).toBeNull();
       let at = await inView(page, goal);
       select.push(await timed(page, { on: ['pointerup'], until: { shown: { kind: 'selected', id: goal } } }, () => page.mouse.click(at.x, at.y)));
 
       // The node's menu (the add menu), and an add from it.
       menus['node menu'].push(await timed(page, { on: ['contextmenu'], until: { shown: { kind: 'shown', selector: '[role="menu"]' } } }, () => page.mouse.click(at.x, at.y, { button: 'right' })));
       edits.add.push(await timed(page, { on: ['click'], until: edit }, () => menu.getByRole('menuitem', { name: 'Add Solution' }).click()));
-      const added = (await hook(page)).selected;
+      const added = await field(page, 'selected');
       if (!added || added === goal) throw new Error('the Solution added is not selected');
       // Removed with Delete (a leaf: no question), then Undo and Redo of that.
       await canvas(page).focus();
       edits.remove.push(await timed(page, { on: ['keydown'], key: 'Delete', until: edit }, () => page.keyboard.press('Delete')));
-      edits.undo.push(await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('Control+z')));
-      edits.redo.push(await timed(page, { on: ['keydown'], key: 'y', until: edit }, () => page.keyboard.press('Control+y')));
+      edits.undo.push(await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+z')));
+      // Ctrl+Shift+Z, or Shift+Cmd+Z on macOS: redo on every platform (ui/src/shortcuts.ts).
+      edits.redo.push(await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+Shift+z')));
 
       // A text set: the Goal's name, from Element Properties.
       at = await inView(page, goal);
       await page.mouse.click(at.x, at.y);
-      await expect.poll(async () => (await hook(page)).selected).toBe(goal);
+      await expect.poll(() => field(page, 'selected'), { timeout: 30_000 }).toBe(goal);
       const name = page.getByTestId('element-name');
       await name.fill(`Timed name, run ${run + 1}`);
       edits['text set'].push(await timed(page, { on: ['keydown'], key: 'Enter', until: edit }, () => name.press('Enter')));
@@ -454,7 +502,7 @@ for (const entry of CASE_LIST) {
 
       // Save: in the browser a download; done when the case is no longer marked as changed.
       await canvas(page).focus();
-      save.push(await timed(page, { on: ['keydown'], key: 's', until: { saved: { kind: 'gone', selector: '[data-testid="modified"]' } } }, () => page.keyboard.press('Control+s')));
+      save.push(await timed(page, { on: ['keydown'], key: 's', until: { saved: { kind: 'gone', selector: '[data-testid="modified"]' } } }, () => page.keyboard.press('ControlOrMeta+s')));
     }
     const of = (list: Timed[], key: string) => list.map((run) => run.ms[key]);
     result.hover = { frames: hover.map((run) => run.frames.shown), ms: of(hover, 'shown') };

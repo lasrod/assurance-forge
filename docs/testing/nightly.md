@@ -58,16 +58,41 @@ Each night runs the steps of the commit it tests: when the reset changed
 `node ui/scripts/budgets.mjs <the run's verify folder>` sets each of
 verify's timings beside its budget from
 [the responsiveness plan](../roadmap/responsiveness.md#budgets) (RS1),
-and writes `budgets.md` beside `summary.md`. The row **fails** when a budget
-is over, or when a case was not measured; its detail names each budget over.
-It is skipped when verify wrote no report. As built it fails: the first
-table ([responsiveness, P2](../roadmap/responsiveness.md#measured-in-the-browser-p2))
-has budgets over at 2,000 and 5,000 nodes and for hover at every size,
-which the plan's later goals (P3 to P9) are to bring within.
+and writes `budgets.md` beside `summary.md`. The row fails on a
+**regression only**, the user's decision on 4 December 2026:
+
+- a figure within its budget goes over;
+- a known over gets worse than its baseline figure by more than the
+  margin, 50%;
+- a case was not measured: its test failed, ran out of time or did not run
+  (each case is written as not measured before the timings start, and only
+  its own finished test replaces that).
+
+The known overs are those of 4 December 2026's runs
+([responsiveness, P2](../roadmap/responsiveness.md#measured-in-the-browser-p2)),
+eighteen, named in `ui/scripts/budgets-baseline.json`: opening, the edits,
+zooming and the menus that ask the core at 2,000 and 5,000 nodes, panning
+at 5,000, and hover at every size but the samples, which the plan's later
+goals (P3 to P9) are to bring within. Each figure there is the highest
+median any of that day's runs had, all on this machine in use. The report
+still shows every over, each known one marked known with its baseline
+figure. The margin is 50% because re-runs of the same commit came 10 to
+45% apart, and up to 80% under heavier use: on a baseline already the
+day's worst, a known over fails only on a step beyond that noise, such as
+half again its time. The row is skipped when verify wrote no report.
+
+When a fix brings a known over within its budget, the row says "now within,
+remove it from the baseline" and does not fail: the change that made the
+fix removes the entry, so the baseline only shrinks, by hand and reviewed.
+It does not ratchet itself: the nightly run's checkout is not where the
+baseline is kept, and a figure at the edge of its budget would move in and
+out of the file from one night to the next. `node ui/scripts/budgets.mjs
+<verify folder> --record` writes a new baseline from a report's overs, for
+a deliberate new start only.
 
 The timings are noisy on a machine in use, so each is the **median of three
 runs**, as the plan decides: one slow run does not fail a budget. No margin
-is added to the plan's numbers. Where a budget is "worst" (an edit's worst,
+is added to the plan's numbers: the margin is for known overs only. Where a budget is "worst" (an edit's worst,
 the problem list current after an edit), it is the slowest step's median,
 not the slowest single run. The long task on the main thread is reported,
 not checked, until the core is off it (P5).
@@ -147,7 +172,7 @@ checkout, the last 14 runs kept:
 | `nightly.log` | What the run did, step by step |
 | `logs/` | Each step's output |
 | `verify/` | `pnpm verify`'s report, `report.md` and `index.html` with the screenshots. Private: DATUM is drawn in them |
-| `budgets.md` | The browser's timings beside the responsiveness budgets, each within or over |
+| `budgets.md` | The browser's timings beside the responsiveness budgets: each within, over newly, a known over or worse than its baseline |
 | `agent/` | The agent's transcript, its result and the review it saved |
 | `zap/` | ZAP's report: `zap.html`, `zap.md`, `zap.json` |
 

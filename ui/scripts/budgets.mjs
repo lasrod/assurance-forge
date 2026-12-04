@@ -1,20 +1,30 @@
 // The responsiveness budgets (RS1 of docs/roadmap/responsiveness.md) and the
 // browser's timings set beside them (P2). `pnpm verify` writes the table
-// into its report; the nightly run's budget row runs this on verify's report
-// and fails when a budget is over or was not measured:
+// into its report; the nightly run's budget row runs this on verify's report:
 //
 //   node ui/scripts/budgets.mjs <verify's report folder> [--out <budgets.md>]
+//                               [--baseline <file>] [--record]
 //
-// Exits 0 when every budget checked is within, 1 when one is over or a case
-// was not measured, 2 when the report holds no timings.
+// The row fails on a regression only (the user's decision, 4 December 2026):
+// a figure within its budget that goes over; a known over, one named in the
+// baseline (budgets-baseline.json, beside this file), that is worse than its
+// baseline figure by more than the baseline's margin; or a case not measured.
+// A known over within its margin is shown as known and does not fail. One
+// that comes within its budget is shown as "now within: remove it from the
+// baseline", and does not fail either: the baseline shrinks by hand, in the
+// change that brought the figure within, not by the nightly run.
+//
+// Exits 0 when nothing regressed, 1 when something did or a case was not
+// measured, 2 when the report holds no timings. --record writes the
+// baseline from the report's overs instead of checking (exit 0).
 //
 // Every number is the median of the runs e2e/capture/timing.spec.ts made
 // (three), so one slow run on a machine in use does not fail a budget. No
 // margin is added to a budget: the plan's numbers are checked as written.
 
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /**
  * The budgets in milliseconds (frames for hover and selection), by the size
@@ -55,6 +65,30 @@ export const median = (values) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
+/** The committed baseline of known overs. */
+export const BASELINE = join(dirname(fileURLToPath(import.meta.url)), 'budgets-baseline.json');
+
+/** How a row is named in the baseline: its case, its measure and, for a menu, which. */
+const known = (row) => `${row.case} / ${row.key}${row.key === 'menu' ? ` / ${row.detail}` : ''}`;
+
+/** The baseline file read, or an empty one when there is none. */
+export function readBaseline(file = BASELINE) {
+  if (!existsSync(file)) return { margin: 0, known: [] };
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+/** A baseline of the rows over now, for --record. */
+export function baselineOf(rows, { margin, commit, recorded }) {
+  return {
+    recorded,
+    commit,
+    margin,
+    known: rows
+      .filter((row) => row.status === 'over')
+      .map((row) => ({ case: row.case, measure: row.key, ...(row.key === 'menu' ? { menu: row.detail } : {}), value: Math.round(row.number * 10) / 10, budget: row.limit })),
+  };
+}
+
 const size = (nodes) => (nodes <= SMALL * ROUND ? 'small' : nodes <= LARGE * ROUND ? 'large' : null);
 
 function ms(value, unit = 'ms') {
@@ -69,9 +103,10 @@ function ms(value, unit = 'ms') {
  * median, its budget, and whether it is within. A measure whose budget waits
  * for a later goal (`from`) is shown, not checked.
  */
-export function check(timing) {
+export function check(timing, baseline = { margin: 0, known: [] }) {
   const rows = [];
   if (!timing?.cases) return rows;
+  const knownOvers = new Map(baseline.known.map((entry) => [`${entry.case} / ${entry.measure}${entry.measure === 'menu' ? ` / ${entry.menu}` : ''}`, entry]));
   for (const name of CASES) {
     if (!(name in timing.cases)) rows.push({ case: name, measure: 'Every measure', value: '–', budget: '–', status: 'not measured', detail: 'not in the timings' });
   }
@@ -100,7 +135,18 @@ export function check(timing) {
           : limit === null || limit === undefined
             ? '–'
             : ms(limit, shownUnit);
-      rows.push({ case: name, nodes: result.nodes, key, measure: budget.what, value: shown, budget: limitShown, status, runs, detail });
+      const number = budget.factor !== undefined ? (value?.median ?? null) : value;
+      const limitNumber = budget.factor !== undefined ? (value?.limit ?? null) : (limit ?? null);
+      const entry = { case: name, nodes: result.nodes, key, measure: budget.what, value: shown, budget: limitShown, status, runs, detail, number, limit: limitNumber };
+      const base = knownOvers.get(known(entry));
+      if (base) {
+        entry.baseline = base.value;
+        entry.baselineShown = ms(base.value, shownUnit);
+        const allowed = base.value * (1 + baseline.margin);
+        if (status === 'within') entry.status = 'now within';
+        else if (status === 'over') entry.status = number > allowed ? 'worse' : 'known over';
+      }
+      rows.push(entry);
     };
     row('open', median(result.open?.firstPaintMs ?? []), { runs: result.open?.firstPaintMs });
     for (const [kind, list] of [
@@ -132,25 +178,49 @@ export function check(timing) {
   return rows;
 }
 
-/** What the rows come to: counts, and the rows over or not measured, by name. */
-export function summary(rows) {
-  const over = rows.filter((row) => row.status === 'over');
-  const missing = rows.filter((row) => row.status === 'not measured');
-  const within = rows.filter((row) => row.status === 'within');
-  const name = (row) => `${row.case}: ${row.measure}${row.detail && row.key === 'menu' ? ` (${row.detail})` : ''} ${row.value} > ${row.budget}`;
-  const parts = [`${within.length} within`, `${over.length} over`];
+/**
+ * What the rows come to: counts, and by name the regressions (over newly,
+ * worse than the baseline, not measured) and the known overs come within.
+ * `ok` is false on a regression only.
+ */
+export function summary(rows, baseline = { margin: 0, known: [] }) {
+  const of = (status) => rows.filter((row) => row.status === status);
+  const over = of('over');
+  const worse = of('worse');
+  const missing = of('not measured');
+  const knownOver = of('known over');
+  const nowWithin = of('now within');
+  const within = of('within');
+  const label = (row) => `${row.case}: ${row.measure}${row.detail && row.key === 'menu' ? ` (${row.detail})` : ''}`;
+  const parts = [`${within.length + nowWithin.length} within`, `${over.length} over newly`, `${worse.length} worse than the baseline`, `${knownOver.length} known over`];
   if (missing.length) parts.push(`${missing.length} not measured`);
   let text = parts.join(', ');
-  if (over.length) text += `; over: ${over.map(name).join('; ')}`;
+  if (over.length) text += `; over newly: ${over.map((row) => `${label(row)} ${row.value} > ${row.budget}`).join('; ')}`;
+  if (worse.length) text += `; worse than the baseline by more than ${Math.round(baseline.margin * 100)}%: ${worse.map((row) => `${label(row)} ${row.value}, baseline ${row.baselineShown}`).join('; ')}`;
   if (missing.length) text += `; not measured: ${missing.map((row) => `${row.case} (${row.detail ?? row.measure})`).join('; ')}`;
-  return { ok: over.length === 0 && missing.length === 0, within: within.length, over: over.length, notMeasured: missing.length, text };
+  if (nowWithin.length) text += `; now within, remove from the baseline: ${nowWithin.map(label).join('; ')}`;
+  // A baseline entry that matches no row: renamed, or its case not measured.
+  // (A case not measured is named once already, above.)
+  const named = new Set(rows.map(known));
+  const unmeasured = new Set(missing.map((row) => row.case));
+  const stale = baseline.known.filter((entry) => !unmeasured.has(entry.case) && !named.has(`${entry.case} / ${entry.measure}${entry.measure === 'menu' ? ` / ${entry.menu}` : ''}`));
+  if (stale.length) text += `; in the baseline but not in the timings: ${stale.map((entry) => `${entry.case} / ${entry.measure}${entry.menu ? ` / ${entry.menu}` : ''}`).join('; ')}`;
+  const ok = over.length === 0 && worse.length === 0 && missing.length === 0;
+  return { ok, within: within.length + nowWithin.length, over: over.length, worse: worse.length, known: knownOver.length, notMeasured: missing.length, nowWithin: nowWithin.length, text };
 }
 
 /** The rows as a Markdown table. */
 export function markdown(rows) {
   const lines = ['| Case | Measure | Median | Budget | | Runs |', '|---|---|--:|--:|---|---|'];
+  const shown = {
+    over: '**over** (newly)',
+    worse: (row) => `**over, worse** than its baseline ${row.baselineShown}`,
+    'known over': (row) => `over (known, baseline ${row.baselineShown})`,
+    'now within': 'within (known over: remove it from the baseline)',
+  };
   for (const row of rows) {
-    const status = row.status === 'over' ? '**over**' : row.status;
+    const label = shown[row.status];
+    const status = typeof label === 'function' ? label(row) : (label ?? row.status);
     const measure = row.detail ? `${row.measure} (${row.detail})` : row.measure;
     const runs = row.runs?.length ? row.runs.map((value) => (typeof value === 'number' ? Math.round(value) : '–')).join(', ') : '';
     lines.push(`| ${row.case}${row.nodes ? ` (${row.nodes.toLocaleString('en')} nodes)` : ''} | ${measure} | ${row.value} | ${row.budget} | ${status} | ${runs} |`);
@@ -175,10 +245,12 @@ const invoked = (() => {
 
 if (invoked) {
   const args = process.argv.slice(2);
-  const folder = args.find((arg, at) => !arg.startsWith('--') && args[at - 1] !== '--out');
-  const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
+  const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
+  const folder = args.find((arg, at) => !arg.startsWith('--') && !['--out', '--baseline'].includes(args[at - 1]));
+  const out = valueOf('--out');
+  const baselineFile = valueOf('--baseline') ?? BASELINE;
   if (!folder) {
-    console.error('usage: node ui/scripts/budgets.mjs <verify report folder> [--out <budgets.md>]');
+    console.error('usage: node ui/scripts/budgets.mjs <verify report folder> [--out <budgets.md>] [--baseline <file>] [--record]');
     process.exit(2);
   }
   const reportPath = join(folder, 'report.json');
@@ -187,9 +259,19 @@ if (invoked) {
     console.log('budgets: no timings in the report: nothing was checked');
     process.exit(2);
   }
-  const rows = check(timing);
-  const result = summary(rows);
-  if (out) writeFileSync(out, [`# Budgets ${result.ok ? 'within' : 'MISSED'}`, '', result.text, '', ...markdown(rows), ''].join('\n'));
+  const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+  if (args.includes('--record')) {
+    const old = readBaseline(baselineFile);
+    const rows = check(timing);
+    const next = baselineOf(rows, { margin: old.margin || 0.5, commit: report.environment?.assuranceForge?.commit ?? null, recorded: new Date().toISOString().slice(0, 10) });
+    writeFileSync(baselineFile, `${JSON.stringify(old.about ? { about: old.about, ...next } : next, null, 2)}\n`);
+    console.log(`budgets: recorded ${next.known.length} known overs in ${baselineFile}`);
+    process.exit(0);
+  }
+  const baseline = readBaseline(baselineFile);
+  const rows = check(timing, baseline);
+  const result = summary(rows, baseline);
+  if (out) writeFileSync(out, [`# Budgets ${result.ok ? 'kept' : 'REGRESSED'}`, '', result.text, '', ...markdown(rows), ''].join('\n'));
   console.log(markdown(rows).join('\n'));
   console.log(`\nbudgets: ${result.text}`);
   process.exit(result.ok ? 0 : 1);
