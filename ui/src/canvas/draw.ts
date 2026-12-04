@@ -22,6 +22,8 @@ export interface Palette {
   text: string;
   /** The identifier. */
   secondary: string;
+  /** The module symbol's light shade (GSN v3 Table 1:4-1). */
+  module: string;
   /** The fill of the node under the pointer. */
   hover: string;
   /** The selected node's fill. */
@@ -886,14 +888,18 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
     { x: x + width, y: away.divider },
   ]);
   context.stroke();
+  // Table 1:4-1's folder: tab and body in a light shade, outlined in the
+  // secondary colour, as the SVG export draws it.
+  const stroke = context.strokeStyle;
+  context.strokeStyle = palette.secondary;
   for (const rect of [away.tab, away.symbol]) {
     context.beginPath();
     context.rect(rect.x, rect.y, rect.width, rect.height);
-    // GSN's folder: a light tab on a shaded body, as the SVG export draws it.
-    context.fillStyle = rect === away.tab ? palette.fill : palette.secondary;
+    context.fillStyle = palette.module;
     context.fill();
     context.stroke();
   }
+  context.strokeStyle = stroke;
   if (far) return;
   for (const line of away.label) {
     context.fillStyle = palette.secondary;

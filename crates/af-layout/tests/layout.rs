@@ -2245,7 +2245,8 @@ fn mx14_an_away_goal_is_a_rectangle_with_the_module_in_a_compartment_below_its_t
 }
 
 #[test]
-fn mx14_an_away_assumption_is_a_dome_on_its_compartment_with_its_letter_at_the_top_right() {
+fn mx14_an_away_assumption_is_a_shallow_arch_on_a_body_and_its_compartment_with_its_letter_at_the_top_right()
+ {
     let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
     for (id, letter) in [
         ("away_assumption_cited", 'A'),
@@ -2257,7 +2258,21 @@ fn mx14_an_away_assumption_is_a_dome_on_its_compartment_with_its_letter_at_the_t
         };
         let rect = drawn.shape.rect;
         let away = drawn.away.as_ref().expect("a compartment");
-        assert!((away.divider - (rect.y + height)).abs() < 0.01, "{id}");
+        // Table 1:4-1's figure: an arch a quarter as high as it is wide, its
+        // ends run straight down to the compartment's line.
+        assert!((height - rect.width / 4.0).abs() < 0.01, "{id}: {height}");
+        assert!(away.divider > rect.y + height + 1.0, "{id}");
+        // The text between the arch and the line, the statement in the body.
+        for line in &drawn.text {
+            assert!(line.baseline < away.divider, "{id}: {line:?}");
+            assert!(line.baseline - line.size > rect.y, "{id}: {line:?}");
+        }
+        let statement = drawn
+            .text
+            .iter()
+            .rfind(|line| line.role == TextRole::Statement)
+            .expect("a statement");
+        assert!(statement.baseline > rect.y + height, "{id}: {statement:?}");
         // A line comes into the top of the dome, its middle.
         let top = drawn.shape.outline_point(0.0, -1.0);
         assert!((top.y - rect.y).abs() < 0.01, "{id}: {top:?}");
@@ -2271,7 +2286,8 @@ fn mx14_an_away_assumption_is_a_dome_on_its_compartment_with_its_letter_at_the_t
                 _ => None,
             })
             .expect("the letter");
-        assert!(x > rect.centre().x && baseline < away.divider, "{id}");
+        assert!(x > rect.centre().x && baseline < rect.y + height, "{id}");
+        assert!(x < rect.right() && x > rect.right() - 20.0, "{id}: {x}");
         assert!(
             !inside(drawn, Point { x, y: baseline }),
             "{id}: the letter is outside the dome"
@@ -2330,8 +2346,32 @@ fn mx14_the_check_reports_text_on_the_wrong_side_of_the_compartment_s_line() {
     assert_eq!(report.text_escapes.len(), 1);
     assert_eq!(report.text_escapes[0].line, last);
     // The symbol moved out of the compartment.
-    let mut diagram = valid;
+    let mut diagram = valid.clone();
     let away = diagram.nodes[at].away.as_mut().expect("a compartment");
     away.symbol.y = divider - away.symbol.height;
     assert!(!check(&diagram).is_valid());
+    // A dome's widest line raised into its arch, where the arch is
+    // narrower than the line: outside the shape, though inside its box.
+    let mut diagram = valid;
+    let dome = diagram
+        .nodes
+        .iter()
+        .position(|node| node.id == "away_assumption_cited")
+        .expect("the away assumption");
+    let af_layout::ShapeKind::Dome { height } = diagram.nodes[dome].shape.kind else {
+        panic!("setup: not a dome");
+    };
+    let rect = diagram.nodes[dome].shape.rect;
+    let widest = (0..diagram.nodes[dome].text.len())
+        .max_by(|a, b| {
+            let text = &diagram.nodes[dome].text;
+            text[*a].width.total_cmp(&text[*b].width)
+        })
+        .expect("setup: text");
+    let statement = &mut diagram.nodes[dome].text[widest];
+    assert!(statement.width > rect.width / 2.0, "setup: {statement:?}");
+    statement.baseline = rect.y + height / 3.0 + statement.size;
+    let report = check(&diagram);
+    assert_eq!(report.text_escapes.len(), 1, "{report:?}");
+    assert_eq!(report.text_escapes[0].line, widest);
 }

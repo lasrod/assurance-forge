@@ -699,7 +699,13 @@ stored.
 canvas and the SVG export: GSN v3 Table 1:4-1's shapes, a Goal's rectangle
 with a line across its lower part, and an Assumption's or a Justification's
 semi-ellipse on a rectangle with its letter at the top right; below the line,
-the miniature module symbol and the module identifier. A click on the
+the miniature module symbol and the module identifier. The semi-ellipse is
+drawn as the table's figure draws it: a shallow arch a quarter as high as it
+is wide, its ends run straight down to the line (the "vertical extremes" the
+table allows), the text in the body below it with its first lines raised into
+the arch where it is wide enough, and the letter outside the arch at the top
+right. A semi-circle on a rectangle is an away solution's (M4). The symbol is
+a folder in a light shade, outlined, as the figure's. A click on the
 identifier opens the diagram of the package that holds the cited element,
 with that element selected. In the whole case the away element and the
 element it cites are two nodes: the file holds two elements.

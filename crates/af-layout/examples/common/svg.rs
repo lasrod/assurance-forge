@@ -297,10 +297,12 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                 r.right(),
                 away.divider
             );
-            for (rect, fill) in [(away.tab, "#fff"), (away.symbol, "#ccc")] {
+            // Table 1:4-1's folder: tab and body light grey, outlined in a
+            // mid grey.
+            for rect in [away.tab, away.symbol] {
                 let _ = writeln!(
                     svg,
-                    r##"<rect x="{}" y="{}" width="{}" height="{}" fill="{fill}" stroke="#333"/>"##,
+                    r##"<rect x="{}" y="{}" width="{}" height="{}" fill="#d7d7d7" stroke="#707070"/>"##,
                     rect.x, rect.y, rect.width, rect.height
                 );
             }

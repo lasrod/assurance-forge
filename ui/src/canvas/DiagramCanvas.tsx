@@ -65,6 +65,7 @@ function palette(element: Element, style: CanvasStyle): Palette {
     line: color('line', 'CanvasText'),
     text: color('text', 'CanvasText'),
     secondary: color('secondary', 'CanvasText'),
+    module: color('module', 'Canvas'),
     hover: color('hover', 'Canvas'),
     selectedFill: color('selected-fill', 'Canvas'),
     selectedLine: color('selected-line', 'Highlight'),

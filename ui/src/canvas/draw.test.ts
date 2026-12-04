@@ -115,6 +115,7 @@ const palette: Palette = {
   line: '#000',
   text: '#000',
   secondary: '#666',
+  module: '#d7d7d7',
   hover: '#eee',
   selectedFill: '#def',
   selectedLine: '#00f',
@@ -235,9 +236,11 @@ describe('draw', () => {
     const far = recorder();
     draw(far.context, shown, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
     expect(far.texts).not.toContain('Braking');
-    // The symbol is drawn either way: a light tab on a shaded body, as the SVG draws it.
-    expect(far.fills.filter((style) => style === palette.secondary)).toHaveLength(1);
-    expect(far.fills.filter((style) => style === palette.fill)).toHaveLength(2);
+    // The symbol is drawn either way: tab and body in the module's light shade, as the SVG draws them.
+    expect(far.fills.filter((style) => style === palette.module)).toHaveLength(2);
+    // Outlined in the secondary colour, the node's own outline in its line colour.
+    expect(far.strokes.filter((style) => style === palette.secondary)).toHaveLength(2);
+    expect(far.strokes).toContain(palette.line);
   });
 
   it('draws identifiers in the identifier family, near and far, and the rest in the text family', () => {
