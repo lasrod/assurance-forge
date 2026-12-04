@@ -435,10 +435,17 @@ their edits run for seconds to minutes each (P1), which would make
 runs `verify`. It gets a row for the budgets, failed when a median is over
 its budget, and the native bench's table in its report folder. A budget is
 a median of three, so one slow run on a machine in use does not fail it.
-Built as P2: the `budgets` row, with no margin added to a budget. It
-fails on a **regression only**, the user's decision on 4 December 2026:
-a figure within its budget that goes over, a known over more than 50%
-worse than its baseline figure, or a case not measured. The known overs
+Built as P2: the `budgets` row. It fails on a **regression only**, the
+user's decision on 4 December 2026: a figure within its budget that goes
+over by more than a small allowance, a known over more than 50% worse than
+its baseline figure, or a case not measured. The allowance, the user's
+decision the same day, is one frame for hover and selection and 10% of
+the budget for a time (opening, the menus, an edit and the reads after it,
+Save, the paint intervals and worst frames of panning and zooming): a
+figure on its line, such as zooming's worst frame at 5,000 nodes (50 ms
+of 50), does not fail a night for a millisecond. The budgets stay as
+written: an over within the allowance is shown as "over, within the
+allowance". The known overs
 are named with their figures in `ui/scripts/budgets-baseline.json`, each
 the highest median of that day's runs; the report shows them all, marked
 known. A known over that comes within is named, and does not fail: the
@@ -628,7 +635,10 @@ In order; each is small and checked on its own.
       passed. And a case made to fail (`oasc-ja` throwing at its start,
       the samples run alone): the core sample's timings kept, `oasc-ja`
       and the cases not run "not measured", the row failed naming them;
-      restored, both samples measured.
+      restored, both samples measured. The allowance, checked the same
+      way: Save at 5,000 nodes set to 1,095 ms passed (over, within the
+      allowance of 1,100) and to 1,105 ms failed, "past the allowance";
+      the large case's selection at 2 frames passed and at 3 failed.
 - [ ] **P3.** The fixes of RS11, each a commit with a test that its answer
       equals the old one, and P1's numbers before and after.
 - [ ] **P4.** The desktop's commands off the main thread (RS4). Checked in

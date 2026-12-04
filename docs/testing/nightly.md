@@ -61,7 +61,11 @@ verify's timings beside its budget from
 and writes `budgets.md` beside `summary.md`. The row fails on a
 **regression only**, the user's decision on 4 December 2026:
 
-- a figure within its budget goes over;
+- a figure within its budget goes over by more than the **allowance**: one
+  frame for hover and selection, 10% of the budget for a time (opening,
+  the menus, an edit and the reads after it, Save, and panning's and
+  zooming's paint intervals and worst frames), the user's decision the
+  same day;
 - a known over gets worse than its baseline figure by more than the
   margin, 50%;
 - a case was not measured: its test failed, ran out of time or did not run
@@ -93,8 +97,10 @@ out of the file from one night to the next. `node ui/scripts/budgets.mjs
 a deliberate new start only.
 
 The timings are noisy on a machine in use, so each is the **median of three
-runs**, as the plan decides: one slow run does not fail a budget. No margin
-is added to the plan's numbers: the margin is for known overs only. Where a budget is "worst" (an edit's worst,
+runs**, as the plan decides: one slow run does not fail a budget. The
+plan's numbers are the budgets as written: a figure over one by no more
+than the allowance is shown as "over, within the allowance", and does not
+fail the row. Where a budget is "worst" (an edit's worst,
 the problem list current after an edit), it is the slowest step's median,
 not the slowest single run. The long task on the main thread is reported,
 not checked, until the core is off it (P5).

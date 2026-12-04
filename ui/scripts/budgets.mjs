@@ -5,22 +5,25 @@
 //   node ui/scripts/budgets.mjs <verify's report folder> [--out <budgets.md>]
 //                               [--baseline <file>] [--record]
 //
-// The row fails on a regression only (the user's decision, 4 December 2026):
-// a figure within its budget that goes over; a known over, one named in the
-// baseline (budgets-baseline.json, beside this file), that is worse than its
-// baseline figure by more than the baseline's margin; or a case not measured.
-// A known over within its margin is shown as known and does not fail. One
-// that comes within its budget is shown as "now within: remove it from the
-// baseline", and does not fail either: the baseline shrinks by hand, in the
-// change that brought the figure within, not by the nightly run.
+// The row fails on a regression only (the user's decisions, 4 December 2026):
+// a figure within its budget that goes over by more than the allowance (one
+// frame for hover and selection, 10% for a time); a known over, one named in
+// the baseline (budgets-baseline.json, beside this file), that is worse than
+// its baseline figure by more than the baseline's margin; or a case not
+// measured. A figure over by no more than the allowance is shown as "over,
+// within the allowance", and a known over within its margin as known:
+// neither fails. A known over that comes within its budget is named, and
+// does not fail either: the baseline shrinks by hand, in the change with
+// the fix that brought the figure within, not by the nightly run.
 //
 // Exits 0 when nothing regressed, 1 when something did or a case was not
 // measured, 2 when the report holds no timings. --record writes the
 // baseline from the report's overs instead of checking (exit 0).
 //
 // Every number is the median of the runs e2e/capture/timing.spec.ts made
-// (three), so one slow run on a machine in use does not fail a budget. No
-// margin is added to a budget: the plan's numbers are checked as written.
+// (three), so one slow run on a machine in use does not fail a budget. The
+// budgets are the plan's, as written: the allowance only decides whether an
+// over fails the row.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -51,6 +54,13 @@ export const BUDGETS = {
 
 /** The cases e2e/capture/timing.spec.ts times: one missing from a report was not measured. */
 export const CASES = ['the core sample', 'oasc-ja', 'the large case', '2,000 nodes', '5,000 nodes'];
+
+/**
+ * How far a figure within its budget may go over before the row fails: one
+ * frame for a measure counted in frames, a tenth of the budget for a time
+ * (the user's decision, 4 December 2026).
+ */
+export const ALLOWANCE = { frames: 1, time: 0.1 };
 
 /** The largest case a size budget applies to: "to 2,000 nodes" and "at 5,000". */
 const SMALL = 2000;
@@ -137,8 +147,14 @@ export function check(timing, baseline = { margin: 0, known: [] }) {
             : ms(limit, shownUnit);
       const number = budget.factor !== undefined ? (value?.median ?? null) : value;
       const limitNumber = budget.factor !== undefined ? (value?.limit ?? null) : (limit ?? null);
-      const entry = { case: name, nodes: result.nodes, key, measure: budget.what, value: shown, budget: limitShown, status, runs, detail, number, limit: limitNumber };
+      const entry = { case: name, nodes: result.nodes, key, measure: budget.what, value: shown, budget: limitShown, status, runs, detail, number, limit: limitNumber, unit: shownUnit };
       const base = knownOvers.get(known(entry));
+      if (!base && status === 'over') {
+        const slack = shownUnit === 'frames' ? limitNumber + ALLOWANCE.frames : limitNumber * (1 + ALLOWANCE.time);
+        entry.allowance = Math.round(slack * 10) / 10;
+        entry.allowanceShown = ms(entry.allowance, shownUnit);
+        if (number <= slack) entry.status = 'allowed';
+      }
       if (base) {
         entry.baseline = base.value;
         entry.baselineShown = ms(base.value, shownUnit);
@@ -189,14 +205,18 @@ export function summary(rows, baseline = { margin: 0, known: [] }) {
   const worse = of('worse');
   const missing = of('not measured');
   const knownOver = of('known over');
+  const allowed = of('allowed');
   const nowWithin = of('now within');
   const within = of('within');
   const label = (row) => `${row.case}: ${row.measure}${row.detail && row.key === 'menu' ? ` (${row.detail})` : ''}`;
-  const parts = [`${within.length + nowWithin.length} within`, `${over.length} over newly`, `${worse.length} worse than the baseline`, `${knownOver.length} known over`];
+  // Exact, as an over near its allowance would round to the same figure.
+  const exact = (row, value) => (row.unit === 'frames' ? ms(value, 'frames') : `${Math.round(value * 10) / 10} ms`);
+  const parts = [`${within.length + nowWithin.length} within`, `${over.length} over newly`, `${worse.length} worse than the baseline`, `${knownOver.length} known over`, `${allowed.length} over within the allowance`];
   if (missing.length) parts.push(`${missing.length} not measured`);
   let text = parts.join(', ');
-  if (over.length) text += `; over newly: ${over.map((row) => `${label(row)} ${row.value} > ${row.budget}`).join('; ')}`;
+  if (over.length) text += `; over newly: ${over.map((row) => (row.allowance === undefined ? `${label(row)} ${row.value} > ${row.budget}` : `${label(row)} ${exact(row, row.number)} > ${exact(row, row.limit)}, past the allowance ${exact(row, row.allowance)}`)).join('; ')}`;
   if (worse.length) text += `; worse than the baseline by more than ${Math.round(baseline.margin * 100)}%: ${worse.map((row) => `${label(row)} ${row.value}, baseline ${row.baselineShown}`).join('; ')}`;
+  if (allowed.length) text += `; over within the allowance: ${allowed.map((row) => `${label(row)} ${exact(row, row.number)} > ${exact(row, row.limit)}, allowance ${exact(row, row.allowance)}`).join('; ')}`;
   if (missing.length) text += `; not measured: ${missing.map((row) => `${row.case} (${row.detail ?? row.measure})`).join('; ')}`;
   if (nowWithin.length) text += `; known overs within tonight (remove one from the baseline when a fix brought it within, not for one quiet night): ${nowWithin.map(label).join('; ')}`;
   // A baseline entry that matches no row: renamed, or its case not measured.
@@ -206,14 +226,15 @@ export function summary(rows, baseline = { margin: 0, known: [] }) {
   const stale = baseline.known.filter((entry) => !unmeasured.has(entry.case) && !named.has(`${entry.case} / ${entry.measure}${entry.measure === 'menu' ? ` / ${entry.menu}` : ''}`));
   if (stale.length) text += `; in the baseline but not in the timings: ${stale.map((entry) => `${entry.case} / ${entry.measure}${entry.menu ? ` / ${entry.menu}` : ''}`).join('; ')}`;
   const ok = over.length === 0 && worse.length === 0 && missing.length === 0;
-  return { ok, within: within.length + nowWithin.length, over: over.length, worse: worse.length, known: knownOver.length, notMeasured: missing.length, nowWithin: nowWithin.length, text };
+  return { ok, within: within.length + nowWithin.length, over: over.length, worse: worse.length, known: knownOver.length, allowed: allowed.length, notMeasured: missing.length, nowWithin: nowWithin.length, text };
 }
 
 /** The rows as a Markdown table. */
 export function markdown(rows) {
   const lines = ['| Case | Measure | Median | Budget | | Runs |', '|---|---|--:|--:|---|---|'];
   const shown = {
-    over: '**over** (newly)',
+    over: (row) => `**over** (newly, past the allowance ${row.allowanceShown})`,
+    allowed: (row) => `over, within the allowance (${row.allowanceShown})`,
     worse: (row) => `**over, worse** than its baseline ${row.baselineShown}`,
     'known over': (row) => `over (known, baseline ${row.baselineShown})`,
     'now within': 'within (a known over: remove it from the baseline if a fix brought it here)',
