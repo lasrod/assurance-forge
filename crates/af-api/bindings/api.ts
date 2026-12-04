@@ -448,6 +448,16 @@ marks: boolean,
  */
 labelled: boolean, };
 
+export type BallGone = { kind: MultiplicityKind, 
+/**
+ * Its label goes too.
+ */
+labelled: boolean, 
+/**
+ * The element is uninstantiated, and keeps its mark.
+ */
+marked: boolean, };
+
 export type TextLine = { text: string, role: TextRole, x: number, baseline: number, 
 /**
  * The measured width, which `measureText` should match.
@@ -642,7 +652,11 @@ acps: Array<string>,
  * Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
  * to `AF-EDIT-039`), or null when it can. The frontend words it.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * The ball on the line, which goes with it (W37, W55), or null.
+ */
+ball: BallGone | null, };
 
 export type MoveTarget = { 
 /**
@@ -696,6 +710,11 @@ refusal: string | null,
  * `AF-EDIT-005`, `AF-EDIT-015` or `AF-EDIT-017`), or null when it can.
  */
 canvas: string | null, 
+/**
+ * The ball on the node's line, which goes with the line when the node
+ * is moved to the top level (W21, W55), or null.
+ */
+canvasBall: BallGone | null, 
 /**
  * Every node of the diagram, in its order.
  */
@@ -995,7 +1014,7 @@ node: string, uses: Array<TermUse>, };
 
 export type TermUse = { term: string, start: number, end: number, };
 
-export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.

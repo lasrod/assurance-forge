@@ -100,13 +100,23 @@ describe('problem words', () => {
     expect(wordProblem(one, 'en')).toMatch(/^Strategy S1 is a premise or conclusion/);
   });
 
+  it('words the Pattern Extension’s by the line and the node below its ball', () => {
+    const line = [element('S1', 'S1', 'strategy'), element('G2', 'G2', 'goal')];
+    expect(wordProblem(problem({ code: 'AF-GSN-011', elements: [line[1]!] }), 'en')).toMatch(/^Goal G2 is pattern notation/);
+    expect(wordProblem(problem({ code: 'AF-GSN-012', elements: line }), 'en')).toBe(
+      'The line from Strategy S1 to Goal G2 has a multiplicity ball, but Goal G2 is not uninstantiated: what is below a ball stands for many instances.',
+    );
+    expect(wordProblem(problem({ code: 'AF-GSN-013', elements: line }), 'ja')).toMatch(/白丸（任意）にラベルがあります/);
+  });
+
   it('shows the code, the requirement and the line as meta', () => {
     expect(problemMeta(problem({}), 'en')).toBe('AF-GSN-004 · GSN3-CORE-015');
     expect(problemMeta(problem({ code: 'SACM-XMI-004', requirement: null, line: 5 }), 'ja')).toBe('SACM-XMI-004 · 5 行');
   });
 
   it('has words for every GSN rule in both languages', () => {
-    for (let n = 1; n <= 10; n += 1) {
+    // AF-GSN-011 to 013: the Pattern Extension's (PT12).
+    for (let n = 1; n <= 13; n += 1) {
       const code = `AF-GSN-${String(n).padStart(3, '0')}`;
       const twoElements = problem({ code, elements: [element('x', 'X1', 'goal'), element('y', 'Y1', 'goal')] });
       for (const language of ['en', 'ja'] as const) {

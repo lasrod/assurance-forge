@@ -96,6 +96,9 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-008 | A Strategy supports nothing | None (out of scope above) |
 | AF-GSN-009 | Two or more nodes have one identifier | Renumber all but the first (F5) |
 | AF-GSN-010 | An undeveloped element is supported | Clear the mark (W26, as Element Properties does) |
+| AF-GSN-011 | A node is pattern notation | None: instantiating repairs it, which no command does ([pattern plan](pattern-multiplicity.md) PT13) |
+| AF-GSN-012 | A ball is on a line to a node that is not uninstantiated | Mark the node uninstantiated (W54; PT6) |
+| AF-GSN-013 | A hollow ball has a label | Set the hollow ball again, which removes the label (W55) |
 
 ## The pieces
 

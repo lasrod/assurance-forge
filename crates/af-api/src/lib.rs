@@ -993,11 +993,12 @@ impl Core {
     pub fn move_targets(&self, id: &str) -> Option<MoveTargets> {
         let open = self.open.as_ref()?;
         let code = |refusal: commands::Refusal| refusal.code().to_owned();
-        let (refusal, canvas, nodes, lines) =
+        let (refusal, canvas, canvas_ball, nodes, lines) =
             match commands::move_targets(open.session.document(), &open.view, id) {
                 Ok(targets) => (
                     None,
                     targets.canvas.map(code),
+                    targets.canvas_ball.map(convert::ball_gone),
                     targets
                         .nodes
                         .into_iter()
@@ -1018,13 +1019,14 @@ impl Core {
                         })
                         .collect(),
                 ),
-                Err(refusal) => (Some(code(refusal)), None, Vec::new(), Vec::new()),
+                Err(refusal) => (Some(code(refusal)), None, None, Vec::new(), Vec::new()),
             };
         Some(MoveTargets {
             revision: self.revision,
             id: id.to_owned(),
             refusal,
             canvas,
+            canvas_ball,
             nodes,
             lines,
         })
@@ -1178,26 +1180,29 @@ impl Core {
             from,
             to,
         };
-        let (acps, refusal) = match commands::line_removal(open.session.document(), view, line) {
-            Ok(removal) => (
-                removal
-                    .acps
-                    .iter()
-                    .filter_map(|(relationship, claim)| {
-                        view.acps
-                            .iter()
-                            .find(|acp| acp.relationship == *relationship && acp.claim == *claim)
-                    })
-                    .map(|acp| acp.label.clone())
-                    .collect(),
-                None,
-            ),
-            Err(refusal) => (Vec::new(), Some(refusal.code().to_owned())),
-        };
+        let (acps, ball, refusal) =
+            match commands::line_removal(open.session.document(), view, line) {
+                Ok(removal) => (
+                    removal
+                        .acps
+                        .iter()
+                        .filter_map(|(relationship, claim)| {
+                            view.acps.iter().find(|acp| {
+                                acp.relationship == *relationship && acp.claim == *claim
+                            })
+                        })
+                        .map(|acp| acp.label.clone())
+                        .collect(),
+                    removal.ball.map(convert::ball_gone),
+                    None,
+                ),
+                Err(refusal) => (Vec::new(), None, Some(refusal.code().to_owned())),
+            };
         Some(LineRemoval {
             revision: self.revision,
             acps,
             refusal,
+            ball,
         })
     }
 

@@ -360,6 +360,7 @@ pub(crate) fn counter_targets(document: &Document, view: &View, counter: &Counte
         .collect();
     MoveTargets {
         canvas: Some(Refusal::ChallengeStays),
+        canvas_ball: None,
         nodes,
         lines: places,
     }

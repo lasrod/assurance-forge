@@ -4,8 +4,9 @@
 //! A repair is an edit the editor already makes, chosen by the rule the
 //! argument breaks: joining an element as context (W27), removing a line
 //! (W37), clearing the undeveloped mark (W26), renumbering a shared
-//! identifier (W38) or making a Strategy at an end the reasoning of its
-//! relationship (W39). [`repairs`] lists those a
+//! identifier (W38), making a Strategy at an end the reasoning of its
+//! relationship (W39), marking a node uninstantiated (W54) or removing a
+//! hollow ball's label (W55). [`repairs`] lists those a
 //! finding has, each with why it cannot be made here, so the problem list
 //! can offer those that can, and say why when none can. Nothing is changed.
 //!
@@ -19,9 +20,10 @@ use std::collections::HashSet;
 use sacm::model::Document;
 
 use super::{
-    Line, Refusal, line_removable, renumbering, repairable, strategy_fold, undeveloped_change,
+    Line, Refusal, balls, line_removable, renumbering, repairable, strategy_fold,
+    undeveloped_change, uninstantiated_change,
 };
-use crate::view::{EdgeKind, View};
+use crate::view::{EdgeKind, MultiplicityKind, View};
 use crate::wellformed::{Finding, Rule};
 
 /// One repair of a problem.
@@ -62,12 +64,31 @@ pub enum Repair {
         goal: Option<String>,
         refusal: Option<Refusal>,
     },
+    /// Mark the node `element`, below a ball, uninstantiated (W54), or why
+    /// it cannot be marked (pattern plan PT6).
+    MarkUninstantiated {
+        element: String,
+        refusal: Option<Refusal>,
+    },
+    /// Remove the label of the hollow ball on the line from `from` to `to`
+    /// of `relationship`: the ball set to a hollow one again, which takes no
+    /// label (W55), or why it cannot be. `marks`: setting it marks `to`
+    /// uninstantiated too, which it is not yet (PT6, [`Balls::marks`]).
+    RemoveLabel {
+        relationship: String,
+        from: String,
+        to: String,
+        marks: bool,
+        refusal: Option<Refusal>,
+    },
 }
 
 /// The repairs of `finding`, where `view` is the view of `document` the
 /// finding was made of (`wellformed::check`), in the order they are offered.
 /// Empty for a Strategy with no Goal (AF-GSN-008), which has none: the file
-/// does not say which Goal it reasons for.
+/// does not say which Goal it reasons for; and for pattern notation
+/// (AF-GSN-011), which instantiating would repair, and no command does yet
+/// (pattern plan PT13).
 pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repair> {
     let line = || match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
         (Some(relationship), [from, to]) => {
@@ -166,7 +187,48 @@ pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repai
                 },
             })
             .collect(),
-        Rule::StrategyUnsupported => Vec::new(),
+        Rule::StrategyUnsupported | Rule::PatternNotation => Vec::new(),
+        // PT6: the element below a ball is uninstantiated.
+        Rule::BallOnInstantiated => finding
+            .nodes
+            .get(1)
+            .map(|element| Repair::MarkUninstantiated {
+                element: element.clone(),
+                refusal: uninstantiated_change(document, view, element, true).err(),
+            })
+            .into_iter()
+            .collect(),
+        // W55: a hollow ball set again drops the label it cannot take.
+        Rule::LabelOnHollowBall => {
+            match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
+                (Some(relationship), [from, to]) => {
+                    let line = Line {
+                        relationship,
+                        from,
+                        to,
+                    };
+                    let (marks, refusal) = match balls(document, view, line) {
+                        Ok(balls) => (
+                            balls.marks,
+                            balls
+                                .choices
+                                .iter()
+                                .find(|(kind, _)| *kind == Some(MultiplicityKind::Optional))
+                                .and_then(|(_, refusal)| *refusal),
+                        ),
+                        Err(refusal) => (false, Some(refusal)),
+                    };
+                    vec![Repair::RemoveLabel {
+                        relationship: relationship.to_owned(),
+                        from: from.clone(),
+                        to: to.clone(),
+                        marks,
+                        refusal,
+                    }]
+                }
+                _ => Vec::new(),
+            }
+        }
     }
 }
 

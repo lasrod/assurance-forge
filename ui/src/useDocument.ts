@@ -12,6 +12,7 @@ import { findEdge } from './canvas/draw';
 import type {
   AcpChoices,
   ArtifactField,
+  BallGone,
   ReviewOpened,
   SaveResult,
   AcpRemoval,
@@ -84,15 +85,19 @@ export type DocumentState =
   | { kind: 'acpAdded'; identifier: string }
   /** An assurance claim point removed: its label, and whether its confidence argument went too. */
   | { kind: 'acpRemoved'; label: string; withArgument: boolean }
-  /** A line removed: the identifiers of its ends, and the labels of the ACPs that went with it. */
-  | { kind: 'lineRemoved'; from: string; to: string; acps: string[] }
+  /**
+   * A line removed: the identifiers of its ends, the labels of the ACPs
+   * that went with it, and the ball on it, which went too (W37, W55).
+   */
+  | { kind: 'lineRemoved'; from: string; to: string; acps: string[]; ball: BallGone | null }
   /** A goal that exists named as an assurance claim point: the ACP's label. */
   | { kind: 'acpLinked'; label: string }
   | { kind: 'textChanged'; field: TextField }
   /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
   | { kind: 'labelMarked'; identifier: string }
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number }
-  | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null }
+  /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
+  | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null }
   /** A node given another parent: the identifiers of both. */
   | { kind: 'connected'; connected: NodeKind; identifier: string; to: string }
   /** A counter goal or counter evidence moved: what it challenges now. */
@@ -737,7 +742,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const setMultiplicity = useCallback(
     (relationship: string, line: LineEnds, kind: MultiplicityKind | null, offered: MultiplicityChoices, onShown: EditShown) =>
-      void edit(
+      edit(
         async (on) => on.setMultiplicity(relationship, line, kind, await followingEdits(offered.revision)),
         'mark',
         line.from,
@@ -927,6 +932,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         from: named.from,
         to: named.to,
         acps: shownRemoval.acps,
+        ball: shownRemoval.ball,
       }),
     [edit],
   );
@@ -977,6 +983,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         moved: moved.kind,
         identifier: moved.identifier,
         to: toIdentifier,
+        ball: to === null ? targets.canvasBall : null,
       }),
     [edit],
   );
@@ -1004,7 +1011,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return null;
       }
       // A connection goes under a node: never to the top level.
-      return { ...answer, canvas: 'AF-EDIT-049', lines: [] };
+      return { ...answer, canvas: 'AF-EDIT-049', canvasBall: null, lines: [] };
     } catch {
       return null;
     }

@@ -62,7 +62,7 @@ pub use challenge::{
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
-pub use multiplicity::{BALLS, Balls, balls, set_ball};
+pub use multiplicity::{BALLS, BallGone, Balls, balls, set_ball};
 pub use new_case::{NewCase, new_case};
 pub use remove::{Removal, Removed, removal, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};

@@ -157,10 +157,10 @@ pub fn problems(
 fn gsn(finding: wellformed::Finding) -> Problem {
     Problem {
         source: Source::Gsn,
-        severity: if finding.rule.is_error() {
-            Severity::Error
-        } else {
-            Severity::Warning
+        severity: match finding.rule.severity() {
+            wellformed::Severity::Error => Severity::Error,
+            wellformed::Severity::Warning => Severity::Warning,
+            wellformed::Severity::Info => Severity::Info,
         },
         code: finding.rule.code().to_owned(),
         requirement: Some(finding.rule.requirement().to_owned()),

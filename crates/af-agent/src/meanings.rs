@@ -310,6 +310,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-010",
         "The element is marked undeveloped but is supported: the mark or the support is out of date.",
     ),
+    // The Pattern Extension (pattern plan PT12).
+    (
+        "AF-GSN-011",
+        "The element is pattern notation: it is uninstantiated, or the line into it carries a multiplicity or optionality ball. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered, but the case may still be a pattern.",
+    ),
+    (
+        "AF-GSN-012",
+        "The line from the first element to the second carries a multiplicity or optionality ball, but the second element is not uninstantiated: the element below a ball stands for a class of instances, which the uninstantiated mark says.",
+    ),
+    (
+        "AF-GSN-013",
+        "The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",

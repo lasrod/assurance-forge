@@ -652,6 +652,22 @@ pub struct LineRemoval {
     /// Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
     /// to `AF-EDIT-039`), or null when it can. The frontend words it.
     pub refusal: Option<String>,
+    /// The ball on the line, which goes with it (W37, W55), or null.
+    pub ball: Option<BallGone>,
+}
+
+/// A ball of multiplicity or optionality that goes with its line, when the
+/// line is removed or its node moved to the top level (W37, W21): the
+/// node keeps its uninstantiated mark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct BallGone {
+    pub kind: MultiplicityKind,
+    /// Its label goes too.
+    pub labelled: bool,
+    /// The element is uninstantiated, and keeps its mark.
+    pub marked: bool,
 }
 
 /// A confidence argument in an argument package of its own, as the removal
@@ -865,6 +881,9 @@ pub struct MoveTargets {
     /// `AF-EDIT-019`; and, from the operations the move would make,
     /// `AF-EDIT-005`, `AF-EDIT-015` or `AF-EDIT-017`), or null when it can.
     pub canvas: Option<String>,
+    /// The ball on the node's line, which goes with the line when the node
+    /// is moved to the top level (W21, W55), or null.
+    pub canvas_ball: Option<BallGone>,
     /// Every node of the diagram, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a counter goal or counter evidence, every line of the diagram, in
@@ -1154,6 +1173,25 @@ pub enum ProblemRepair {
     #[serde(rename_all = "camelCase")]
     ClearUndeveloped {
         element: String,
+        refusal: Option<String>,
+    },
+    /// Mark `element`, below a ball, uninstantiated:
+    /// `Core::set_uninstantiated` (W54; pattern plan PT6).
+    #[serde(rename_all = "camelCase")]
+    MarkUninstantiated {
+        element: String,
+        refusal: Option<String>,
+    },
+    /// Remove the label of the hollow ball on the line from `from` to `to`
+    /// of `relationship`: `Core::set_multiplicity` with `optional` again,
+    /// as a hollow ball takes no label (W55). `marks`: that marks `to`
+    /// uninstantiated too, which it is not yet (PT6).
+    #[serde(rename_all = "camelCase")]
+    RemoveLabel {
+        relationship: String,
+        from: String,
+        to: String,
+        marks: bool,
         refusal: Option<String>,
     },
     /// Renumber `nodes`, which share one identifier, the first keeping it:
@@ -2444,6 +2482,7 @@ pub fn typescript() -> String {
         AcpChoices::decl(&cfg),
         MultiplicityChoice::decl(&cfg),
         MultiplicityChoices::decl(&cfg),
+        BallGone::decl(&cfg),
         TextLine::decl(&cfg),
         TermMark::decl(&cfg),
         Decorator::decl(&cfg),
