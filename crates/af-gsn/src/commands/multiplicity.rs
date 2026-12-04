@@ -44,8 +44,9 @@ pub struct Balls {
     pub choices: Vec<(Option<MultiplicityKind>, Option<Refusal>)>,
     /// A ball set marks the element uninstantiated too (PT6): it is not yet.
     pub marks: bool,
-    /// The element has a label, which a hollow ball or none removes: a
-    /// hollow ball takes no label (GSN v3 Table 1:3-1).
+    /// The element has a label, a constraint its label tag names, which a
+    /// hollow ball or none removes: a hollow ball takes no label (GSN v3
+    /// Table 1:3-1).
     pub labelled: bool,
 }
 
@@ -112,12 +113,13 @@ fn tagged(element: &ElementId, tag: Option<&ElementId>, key: &str, value: &str) 
     }
 }
 
-/// W55: the element at the lower end of `line`, which may take a ball.
+/// W55: the element at the lower end of `line`, which may take a ball, and
+/// whether several lines reach it, where none may be set (PT7).
 fn lower<'d>(
     document: &'d Document,
     view: &View,
     line: Line<'_>,
-) -> Result<SacmElement<'d>, Refusal> {
+) -> Result<(SacmElement<'d>, bool), Refusal> {
     let edge = view
         .edges
         .iter()
@@ -140,7 +142,8 @@ fn lower<'d>(
         return Err(Refusal::KindUnknown);
     }
     // PT7: the ball is the element's, and GSN means it on one line. R18
-    // draws none on an element several lines reach (AF-VIEW-017).
+    // draws none on an element several lines reach (AF-VIEW-017); a tag a
+    // file has there may still be removed.
     let lines = view
         .edges
         .iter()
@@ -150,10 +153,8 @@ fn lower<'d>(
                 && matches!(other.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
         })
         .count();
-    if lines > 1 {
-        return Err(Refusal::BallOnSeveralParents);
-    }
-    document.get(&edge.to).ok_or(Refusal::NotANode)
+    let element = document.get(&edge.to).ok_or(Refusal::NotANode)?;
+    Ok((element, lines > 1))
 }
 
 /// W55 and PT6: a ball set on an element that is not abstract marks it, so
@@ -172,9 +173,14 @@ fn markable(element: SacmElement<'_>) -> Result<(), Refusal> {
 ///
 /// Why no ball can be set on the line at all: [`Refusal::NotANode`] for a
 /// line the view does not draw, [`Refusal::NotABallPlace`],
-/// [`Refusal::KindUnknown`] or [`Refusal::BallOnSeveralParents`].
+/// [`Refusal::KindUnknown`], or [`Refusal::BallOnSeveralParents`] for an
+/// element several lines reach that has no multiplicity tag to remove.
 pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, Refusal> {
-    let element = lower(document, view, line)?;
+    let (element, several) = lower(document, view, line)?;
+    let tagged = !tags(element, MULTIPLICITY_KEY).is_empty();
+    if several && !tagged {
+        return Err(Refusal::BallOnSeveralParents);
+    }
     let current = view
         .edges
         .iter()
@@ -186,14 +192,21 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
     let instance = markable(element).err();
     let choices = BALLS
         .iter()
-        .map(|kind| (*kind, kind.and(instance)))
+        .map(|kind| {
+            let refusal = if several {
+                Some(Refusal::BallOnSeveralParents)
+            } else {
+                instance
+            };
+            (*kind, kind.and(refusal))
+        })
         .collect();
     Ok(Balls {
         element: element.id().as_str().to_owned(),
         current,
         choices,
         marks: !element.is_abstract(),
-        labelled: !label_parts(element).0.is_empty(),
+        labelled: !label_parts(element).1.is_empty(),
     })
 }
 
@@ -209,8 +222,10 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
 ///
 /// # Errors
 ///
-/// What [`balls`] refuses, and [`Refusal::InstanceOfPattern`] for a ball
-/// set on an instance, as [`AddError::Refused`]; [`AddError::Edit`] when
+/// What [`balls`] refuses, [`Refusal::BallOnSeveralParents`] for a ball set
+/// on an element several lines reach (`None` removes a tag there), and
+/// [`Refusal::InstanceOfPattern`] for a ball set on an instance, as
+/// [`AddError::Refused`]; [`AddError::Edit`] when
 /// libSACM refused an operation, which is a fault in these rules. The
 /// document is then unchanged.
 pub fn set_ball(
@@ -219,7 +234,7 @@ pub fn set_ball(
     line: Line<'_>,
     kind: Option<MultiplicityKind>,
 ) -> Result<TextSet, AddError> {
-    let element = lower(document, view, line).map_err(AddError::Refused)?;
+    let (element, several) = lower(document, view, line).map_err(AddError::Refused)?;
     let id = element.id().clone();
     let balls = tags(element, MULTIPLICITY_KEY);
     let (labels, constraints) = label_parts(element);
@@ -233,6 +248,7 @@ pub fn set_ball(
         }
     };
     match kind {
+        Some(_) if several => return Err(AddError::Refused(Refusal::BallOnSeveralParents)),
         Some(kind) => {
             markable(element).map_err(AddError::Refused)?;
             let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));

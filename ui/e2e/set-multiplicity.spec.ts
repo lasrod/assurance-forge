@@ -218,3 +218,36 @@ test('a node under several parents takes no ball, and one with a ball keeps its 
   expect(await revision(page)).toBe(opened);
   expect(await marked(page, 'one')).toBe(true);
 });
+
+/** `plain` is under `g` with a solid ball another tool wrote, and no mark. */
+const UNMARKED = `<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="plain"><name content="plain"/>
+      <taggedValue xmi:id="t1"><key><value content="assuranceForge.gsn.multiplicity"/></key><content><value content="many"/></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="plain" target="g"/>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>`;
+
+test('a label typed on a node with a ball and no mark marks it, and the status says so', async ({ page }) => {
+  await openedFile(page, UNMARKED);
+  const opened = await revision(page);
+  expect(await marked(page, 'plain')).toBe(false);
+  const point = await nodeCentre(page, 'plain');
+  await page.mouse.click(point.x, point.y);
+  const label = page.getByTestId('element-multiplicity-label');
+  await label.fill('one per hazard');
+  await label.press('Enter');
+  await expect.poll(() => ball(page, 'plain')).toEqual({ kind: 'many', label: 'one per hazard' });
+  expect(await marked(page, 'plain')).toBe(true);
+  await expect(status(page)).toHaveText('Multiplicity label changed. plain marked as uninstantiated.');
+  // One step: undo takes the label and the mark back together.
+  await canvas(page).focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => ball(page, 'plain')).toEqual({ kind: 'many', label: null });
+  expect(await marked(page, 'plain')).toBe(false);
+  expect(await revision(page)).toBe(opened + 2);
+});

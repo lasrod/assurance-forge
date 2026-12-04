@@ -89,6 +89,8 @@ export type DocumentState =
   /** A goal that exists named as an assurance claim point: the ACP's label. */
   | { kind: 'acpLinked'; label: string }
   | { kind: 'textChanged'; field: TextField }
+  /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
+  | { kind: 'labelMarked'; identifier: string }
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number }
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null }
   /** A node given another parent: the identifiers of both. */
@@ -1129,8 +1131,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * Answers what the core made of it: a refusal is also said in the status.
    */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, onShown: EditShown) =>
-      edit((on) => on.setText(id, field, text), field, id, about, onShown),
+    (id: string, field: TextField, text: string, about: NodeKind | null, onShown: EditShown, marks?: string) =>
+      edit((on) => on.setText(id, field, text), field, id, about, onShown, marks === undefined ? undefined : { kind: 'labelMarked', identifier: marks }),
     [edit],
   );
   /**

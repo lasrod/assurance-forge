@@ -289,6 +289,8 @@ As decided:
       label in the same step, as the label is the solid ball's (Table
       1:3-1); the status says so and undo restores it. A label set on an
       element with a ball and no mark marks it, as a ball set does (PT6).
+      A ball a file puts on a node under several parents (AF-VIEW-017) can
+      be removed with None; a tag no line reaches does not hold the mark.
       Left for G4: a line removed or a node moved to the top level leaves
       the tag on an element no line reaches (AF-VIEW-016).
 - [ ] **G4.** The GSN checks (PT12) and what an agent sees (PT14).

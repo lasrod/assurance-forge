@@ -472,9 +472,9 @@ fn a_ball_goes_only_on_a_support_or_context_line_to_a_node_with_one_parent() {
         )),
         Some(Refusal::NotABallPlace)
     );
-    // Several parents (PT7, AF-EDIT-054), for every choice.
+    // Several parents (PT7, AF-EDIT-054): no ball is set, and with none
+    // recorded there is none to remove.
     for kind in [
-        None,
         Some(MultiplicityKind::Many),
         Some(MultiplicityKind::Optional),
     ] {
@@ -483,6 +483,7 @@ fn a_ball_goes_only_on_a_support_or_context_line_to_a_node_with_one_parent() {
             Some(Refusal::BallOnSeveralParents)
         );
     }
+    unchanged(set(&mut document, line("ib1", "g", "both"), None));
     // An instance of a pattern element is concrete (§8.2, AF-EDIT-052).
     assert_eq!(
         refusal(set(
@@ -563,6 +564,100 @@ fn a_node_with_a_ball_takes_no_second_parent_and_keeps_its_mark() {
         set_uninstantiated(&mut document, &shown, "sub", false),
         Ok(TextSet::Changed(_))
     ));
+}
+
+#[test]
+fn a_ball_a_file_has_where_no_one_line_draws_it_can_be_removed_and_does_not_hold_the_mark() {
+    // `both` is under `g` and `x` with a solid ball the view cannot draw
+    // (AF-VIEW-017); `loose` records one with no line into it (AF-VIEW-016).
+    let mut document = case(
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "x", "", ""),
+            element(
+                "Claim",
+                "both",
+                r#" isAbstract="true""#,
+                &[
+                    tag("t1", "assuranceForge.gsn.multiplicity", "many"),
+                    tag("t2", "assuranceForge.gsn.multiplicity.label", "nothing"),
+                ]
+                .concat(),
+            ),
+            element(
+                "Claim",
+                "loose",
+                r#" isAbstract="true""#,
+                &tag("t3", "assuranceForge.gsn.multiplicity", "optional"),
+            ),
+            element("AssertedInference", "i1", r#" source="x" target="g""#, ""),
+            element(
+                "AssertedInference",
+                "i2",
+                r#" source="both" target="g""#,
+                "",
+            ),
+            element(
+                "AssertedInference",
+                "i3",
+                r#" source="both" target="x""#,
+                "",
+            ),
+        ]
+        .concat(),
+    );
+    let shown = view(&document, "en");
+    assert!(ball_codes(&shown).contains(&Code::MultiplicityAmbiguous));
+    // The menu offers None alone; a label tag naming no constraint is no
+    // label to say removed.
+    let offered = balls(&document, &shown, line("i2", "g", "both")).expect("offered");
+    assert_eq!(
+        offered.choices,
+        [
+            (None, None),
+            (
+                Some(MultiplicityKind::Many),
+                Some(Refusal::BallOnSeveralParents)
+            ),
+            (
+                Some(MultiplicityKind::Optional),
+                Some(Refusal::BallOnSeveralParents)
+            ),
+        ]
+    );
+    assert!(!offered.labelled);
+    assert_eq!(
+        refusal(set(
+            &mut document,
+            line("i2", "g", "both"),
+            Some(MultiplicityKind::Optional)
+        )),
+        Some(Refusal::BallOnSeveralParents)
+    );
+    // None removes the tag, and the label tag with it; the mark may then be
+    // cleared.
+    changed(set(&mut document, line("i3", "x", "both"), None));
+    let after: BTreeSet<String> = ids(&document);
+    assert!(!after.contains("t1") && !after.contains("t2"));
+    let shown = view(&document, "en");
+    assert!(!ball_codes(&shown).contains(&Code::MultiplicityAmbiguous));
+    assert_eq!(
+        balls(&document, &shown, line("i2", "g", "both")).err(),
+        Some(Refusal::BallOnSeveralParents)
+    );
+    assert!(matches!(
+        set_uninstantiated(&mut document, &shown, "both", false),
+        Ok(TextSet::Changed(_))
+    ));
+    // A tag no line reaches decorates nothing: the mark is the user's to
+    // clear, and the tag is the file's.
+    let shown = view(&document, "en");
+    assert!(ball_codes(&shown).contains(&Code::MultiplicityNotDrawn));
+    assert!(matches!(
+        set_uninstantiated(&mut document, &shown, "loose", false),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(ids(&document).contains("t3"));
 }
 
 #[test]

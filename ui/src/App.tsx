@@ -142,9 +142,11 @@ const TEXT_FIELDS: Record<TextField, MessageKey> = {
 /**
  * A line's Multiplicity (W55, pattern plan PT9): a submenu of None, Many and
  * Optional, the ball it carries checked, each refused one saying why. With
- * every one refused, the item alone, saying why.
+ * every one refused, the item alone, saying why. A choice reaches
+ * `chooseMenu` through the menu's `onAction`, as every item does: the
+ * section's selection only shows the ball it carries.
  */
-function multiplicityItem(offered: MultiplicityChoices, t: T, choose: (id: string) => void) {
+function multiplicityItem(offered: MultiplicityChoices, t: T) {
   const key = (kind: MultiplicityKind | null) => kind ?? 'none';
   const refused = offered.choices.find((choice) => choice.refusal !== null)?.refusal;
   if (refused && offered.choices.every((choice) => choice.refusal !== null)) {
@@ -160,10 +162,6 @@ function multiplicityItem(offered: MultiplicityChoices, t: T, choose: (id: strin
         label={t('multiplicity')}
         selection="single"
         selected={[`${MULTIPLICITY_CHOICE}${key(offered.current)}`]}
-        onSelectionChange={(next) => {
-          const [chosen] = next;
-          if (chosen) choose(chosen);
-        }}
       >
         {offered.choices.map((choice) => (
           <MenuItem
@@ -238,6 +236,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
     case 'textChanged':
       return { text: t('textChanged', { field: t(TEXT_FIELDS[state.field]) }) };
+    case 'labelMarked':
+      return {
+        text: [t('textChanged', { field: t('propertyMultiplicityLabel') }), t('markedUninstantiated', { identifier: state.identifier })].join(t('sentenceJoin')),
+      };
     case 'removed':
       return {
         text:
@@ -1081,7 +1083,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   );
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind) => setTextWith(id, field, text, about, followEdit),
+    (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => setTextWith(id, field, text, about, followEdit, marks),
     [setTextWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
@@ -2688,7 +2690,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {addMenu?.line && !moving && addMenu.multiplicity && (
               challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
             ) && <MenuSeparator />}
-            {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t, chooseMenu)}
+            {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t)}
             {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
               challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
             ) && <MenuSeparator />}

@@ -23,7 +23,12 @@ import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 
 /** Sets a text of the element `id`, of kind `about`, and answers what the core made of it. */
-export type OnText = (id: string, field: TextField, text: string, about: NodeKind) => Promise<TextOutcome>;
+/**
+ * Sets a text of the element. `marks`, the element's identifier, when the
+ * text also marks it uninstantiated: a solid ball's label on an element not
+ * yet marked (PT6), which the status says.
+ */
+export type OnText = (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => Promise<TextOutcome>;
 
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`. */
 export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => void;
@@ -604,7 +609,8 @@ function ElementSection({
   guidelines: GuidelinesShown;
   language: Language;
 }) {
-  const set = (field: TextField) => (text: string) => onText(details.id, field, text, details.kind);
+  const set = (field: TextField) => (text: string) =>
+    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
   return (
     <div data-testid="element-properties">
