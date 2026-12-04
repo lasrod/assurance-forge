@@ -510,8 +510,11 @@ pub fn second_parents(xmi: &str, count: usize, far: bool) -> Result<String, Stri
     let mut core = opened(xmi, "en")?;
     let solutions = nodes_of(&core, NodeKind::Solution);
     let goals = nodes_of(&core, NodeKind::Goal);
-    if solutions.is_empty() || goals.is_empty() {
-        return Err("no Solution or Goal to connect".to_owned());
+    if solutions.len() < count || goals.is_empty() {
+        return Err(format!(
+            "{} Solutions: too few for {count} second parents, one each",
+            solutions.len()
+        ));
     }
     let rows = core.outline().ok_or("no outline")?.rows;
     let mut connected = 0;
@@ -649,9 +652,14 @@ pub fn open(core: &mut Core, made: &Made) -> Result<(), String> {
         OpenResult::Refused(refusal) => return Err(format!("refused: {}", refusal.code)),
     }
     if let Some(review) = &made.review {
+        // The report of this case: nothing in it stale or orphaned.
         match core.open_review(review.as_bytes(), AT) {
-            ReviewOpened::Opened { .. } => {}
-            other => return Err(format!("review refused: {other:?}")),
+            ReviewOpened::Opened {
+                stale: 0,
+                orphaned: 0,
+                ..
+            } => {}
+            other => return Err(format!("review not of this case: {other:?}")),
         }
     }
     Ok(())

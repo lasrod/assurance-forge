@@ -1,5 +1,8 @@
-//! The native bench (P1 of `docs/roadmap/responsiveness.md`, RS2): times each
-//! public operation of `Core` on the samples and on generated cases of
+//! The native bench (P1 of `docs/roadmap/responsiveness.md`, RS2): times the
+//! public calls of `Core` that the plan's Step one lists (the reads, the
+//! menus' answers, an edit, undo, redo and the writes; not the moves,
+//! connections and removals the menus lead to) on the samples and on
+//! generated cases of
 //! 2,000 and 5,000 nodes (10,000 for major releases) with their stress
 //! variants, and measures
 //! what the undo history holds after 100 edits. It checks no budget: it
@@ -29,7 +32,8 @@
 //! to `<out-dir>`, where it finds them.
 //!
 //! It runs on one thread. Memory is counted by a global allocator that
-//! keeps the bytes live (`cap`).
+//! keeps the bytes live (`cap`); the timings run under it too, each
+//! allocation and free one atomic add more than the application makes.
 
 use std::alloc::System;
 use std::fmt::Write as _;
@@ -53,7 +57,7 @@ static ALLOCATOR: Cap<System> = Cap::new(System, usize::MAX);
 
 /// The operations timed, in the order each run makes them, with the public
 /// call each times.
-const OPERATIONS: [(&str, &str); 21] = [
+const OPERATIONS: [(&str, &str); 22] = [
     (
         "open",
         "`open` (strict read, validation, view, problem list), then `open_review` where the case has a report",
@@ -96,27 +100,21 @@ const OPERATIONS: [(&str, &str); 21] = [
         "recovery copy",
         "`recovery_copy`: the checked write and the review as JSON",
     ),
-];
-
-/// The reads the page makes after an edit (`useRead` in
-/// `ui/src/useDocument.ts`), summed with the edit as "an edit and the
-/// page's reads": its diagram, as JSON, the outline, the problem list, the
-/// evidence register, the glossary, the term uses and the review.
-const EDIT_AND_READS: [&str; 9] = [
-    "text set",
-    "diagram after an edit",
-    "diagram as JSON",
-    "outline",
-    "problem list",
-    "evidence register",
-    "glossary",
-    "term uses",
-    "review",
+    (
+        "an edit and the page's reads",
+        "another `set_text`, then on its revision what the page reads after it (`useRead` in \
+         `ui/src/useDocument.ts`): `diagram_ref`, it as JSON, `outline`, `packages`, \
+         `history`, `problems`, `evidence`, `glossary`, `term_uses` and `review`, timed whole",
+    ),
 ];
 
 /// The edits the memory of the undo history is measured after: as many as
 /// it keeps (`af_session::HISTORY`).
 const EDITS: usize = af_session::HISTORY;
+
+/// The smallest size the plan's stresses fit: 200 Solutions given a second
+/// parent each, 101 Goals for the duplicates.
+const MIN_SIZE: usize = 1_000;
 
 /// The size from which a case is timed `--runs-large` times.
 const LARGE: usize = 5_000;
@@ -269,6 +267,25 @@ fn run(fonts: &Fonts, case: &Case, run: usize, measured: &mut Measured) -> Resul
         return Err(format!("no recovery copy: {copy:?}"));
     }
     times.push(("recovery copy", ms));
+    let text = format!("Edited again, run {run}.");
+    let (read, ms) = timed(|| {
+        let set = core.set_text(&picks.goal, TextField::Statement, &text);
+        let json = serde_json::to_string(&core.diagram_ref()).map(|json| json.len());
+        (
+            set,
+            json,
+            core.outline().map(|outline| outline.rows.len()),
+            core.packages().len(),
+            core.history().revision,
+            core.problems().map(|problems| problems.problems.len()),
+            core.evidence().map(|evidence| evidence.rows.len()),
+            core.glossary().map(|glossary| glossary.packages.len()),
+            core.term_uses().map(|uses| uses.nodes.len()),
+            core.review().map(|review| review.findings.len()),
+        )
+    });
+    applied("the edit before the reads", &read.0)?;
+    times.push(("an edit and the page's reads", ms));
     for (name, ms) in times {
         match measured.times.iter_mut().find(|(known, _)| *known == name) {
             Some((_, list)) => list.push(ms),
@@ -331,6 +348,9 @@ fn memory(
             af_api::contract::ReviewOpened::Opened { .. } => {}
             other => return Err(format!("review refused: {other:?}")),
         }
+        // Opening the report dropped the problem list the open made: made
+        // again, so both sides of each count hold one.
+        core.problems();
     }
     measured.review = live().saturating_sub(opened);
     measured.core = live()
@@ -481,6 +501,12 @@ fn options() -> Result<Options, String> {
     }
     if options.out.is_empty() {
         return Err(usage);
+    }
+    if let Some(size) = options.sizes.iter().find(|&&size| size < MIN_SIZE) {
+        return Err(format!(
+            "{size} nodes: the plan's stresses (200 second parents, 50 duplicate \
+             identifiers) need at least {MIN_SIZE}"
+        ));
     }
     Ok(options)
 }
@@ -742,7 +768,6 @@ fn run_all() -> Result<(), String> {
             "generatedSeconds": case.generated,
             "medianMs": measured.times.iter().map(|(name, times)| (name.to_string(), serde_json::json!(median(times)))).collect::<serde_json::Map<_, _>>(),
             "timesMs": measured.times.iter().map(|(name, times)| (name.to_string(), serde_json::json!(times))).collect::<serde_json::Map<_, _>>(),
-            "editAndReadsMs": edit_and_reads(measured),
             "memoryBytes": {
                 "document": measured.document,
                 "snapshot": measured.snapshot,
@@ -764,7 +789,8 @@ fn run_all() -> Result<(), String> {
         md,
         "Commit `{commit}`, release build, one thread; {machine}; {fonts_used}. \
          Each time is the median of {} runs{}, in milliseconds, each run on a fresh core. \
-         The machine may have been in use. Measuring took {:.0} s, after the cases were made.\n",
+         The machine may have been in use, and the timings run under the counting \
+         allocator. Measuring took {:.0} s, after the cases were made.\n",
         options.runs,
         if options.sizes.iter().any(|&size| size >= LARGE) {
             format!(" ({} at 5,000 nodes and more)", options.runs_large)
@@ -827,15 +853,6 @@ fn run_all() -> Result<(), String> {
                 .collect();
             let _ = writeln!(md, "| {name} | {} |", cells.join(" | "));
         }
-        let cells: Vec<String> = members
-            .iter()
-            .map(|&i| ms(edit_and_reads(&results[i])))
-            .collect();
-        let _ = writeln!(
-            md,
-            "| **an edit and the page's reads** | {} |",
-            cells.join(" | ")
-        );
     }
     let _ = writeln!(md, "\n## Memory, MB\n");
     let _ = writeln!(
@@ -870,11 +887,6 @@ fn run_all() -> Result<(), String> {
     }
     let _ = writeln!(
         md,
-        "| an edit and the page's reads | the sum of the medians of {} |",
-        EDIT_AND_READS.join(", ")
-    );
-    let _ = writeln!(
-        md,
         "\nMemory is the bytes live, counted by a global allocator (`cap`): the document as \
          libSACM reads it; the core after open, with its view and problem list and no \
          diagram (the review apart); the review the report opened; and what {EDITS} \
@@ -887,14 +899,6 @@ fn run_all() -> Result<(), String> {
     write(&format!("{out}/bench.md"), &md)?;
     eprintln!("[{elapsed:>6.1}s] done: {out}/bench.md");
     Ok(())
-}
-
-/// The sum of the medians of [`EDIT_AND_READS`].
-fn edit_and_reads(measured: &Measured) -> Option<f64> {
-    EDIT_AND_READS
-        .iter()
-        .map(|name| measured.median(name))
-        .sum()
 }
 
 fn main() -> ExitCode {
