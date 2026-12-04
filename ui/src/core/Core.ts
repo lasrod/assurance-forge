@@ -20,6 +20,8 @@ import type {
   History,
   KeepResult,
   MoveTargets,
+  MultiplicityChoices,
+  MultiplicityKind,
   OpenedFile,
   OpenResult,
   Outline,
@@ -321,6 +323,22 @@ export interface Core {
   challenge(at: string, line: LineEnds | null, kind: ElementKind, revision: number): Promise<EditResult>;
   /** The assurance claim points the line `line` of `relationship` may take, and the identifier the next one takes; null when nothing is open. */
   acpChoices(relationship: string, line: LineEnds): Promise<AcpChoices | null>;
+  /**
+   * The balls the line `line` of `relationship` may carry (W55): none, a
+   * solid ball and a hollow ball, each with why it cannot be chosen; null
+   * when nothing is open.
+   */
+  multiplicityChoices(relationship: string, line: LineEnds): Promise<MultiplicityChoices | null>;
+  /**
+   * Sets the ball of the line `line` of `relationship` to `kind`, or removes
+   * it for null (W55), from the menu of `revision`: refused (AF-EDIT-009)
+   * when the document has changed since. A ball set marks the node at the
+   * line's lower end uninstantiated too; a hollow ball or none removes a
+   * solid ball's label. Refused on a line that takes none (AF-EDIT-053), to a
+   * node under several (AF-EDIT-054), or on an instance of a pattern element
+   * (AF-EDIT-052).
+   */
+  setMultiplicity(relationship: string, line: LineEnds, kind: MultiplicityKind | null, revision: number): Promise<EditResult>;
   /** Why the node `id` cannot take an ACP: `AF-EDIT-030` for a Solution or a Context, `AF-EDIT-029` otherwise. */
   acpNodeRefusal(id: string): Promise<string | null>;
   /**

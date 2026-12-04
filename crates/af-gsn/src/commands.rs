@@ -17,6 +17,9 @@
 //! [`connect_targets`] and [`connect_node`] give a node another parent
 //! (W47 to W50). [`new_case`] makes the document of a new case (W51).
 //! [`set_uninstantiated`] sets or clears a node's uninstantiated mark (W54).
+//! [`balls`] and [`set_ball`] set a line's ball of multiplicity or
+//! optionality (W55); [`set_text`] with [`TextField::MultiplicityLabel`] sets
+//! a solid ball's label (W56).
 
 use std::fmt;
 
@@ -39,6 +42,7 @@ mod challenge;
 mod connect;
 mod fold;
 mod move_node;
+mod multiplicity;
 mod new_case;
 mod remove;
 mod remove_acp;
@@ -58,6 +62,7 @@ pub use challenge::{
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
+pub use multiplicity::{BALLS, Balls, balls, set_ball};
 pub use new_case::{NewCase, new_case};
 pub use remove::{Removal, Removed, removal, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
@@ -213,6 +218,25 @@ pub enum Refusal {
     /// a pattern element, which is concrete (§8.2), so it is not marked
     /// uninstantiated (W54).
     InstanceOfPattern,
+    /// AF-EDIT-053: a ball of multiplicity or optionality goes only on a
+    /// line drawn as `SupportedBy` or `InContextOf`: not on a challenge, nor
+    /// on a line drawn neutral, such as a cited one (W55).
+    NotABallPlace,
+    /// AF-EDIT-054: the element at the line's lower end is drawn under
+    /// several nodes, so a ball on it could not say which line it decorates
+    /// (W55, pattern plan PT7).
+    BallOnSeveralParents,
+    /// AF-EDIT-055: the node carries a ball of multiplicity or optionality,
+    /// which decorates its one line, so it is not given another parent (W47,
+    /// pattern plan PT7).
+    BallHasOneParent,
+    /// AF-EDIT-056: the line into the element carries a ball, which stands
+    /// for a class of instances, so its uninstantiated mark is not cleared
+    /// (W54, pattern plan PT9).
+    BallNeedsMark,
+    /// AF-EDIT-057: only a solid ball has a label: the line into the element
+    /// carries none (W56, GSN v3 Table 1:3-1).
+    NoSolidBall,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -269,6 +293,11 @@ impl Refusal {
             Refusal::ConstraintNeedsMark => "AF-EDIT-050",
             Refusal::PatternOfInstance => "AF-EDIT-051",
             Refusal::InstanceOfPattern => "AF-EDIT-052",
+            Refusal::NotABallPlace => "AF-EDIT-053",
+            Refusal::BallOnSeveralParents => "AF-EDIT-054",
+            Refusal::BallHasOneParent => "AF-EDIT-055",
+            Refusal::BallNeedsMark => "AF-EDIT-056",
+            Refusal::NoSolidBall => "AF-EDIT-057",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -342,6 +371,9 @@ pub enum TextField {
     Name,
     /// The statement (T3).
     Statement,
+    /// The label of the solid ball on the line into the node: an
+    /// implementation constraint of its element (R18, W56).
+    MultiplicityLabel,
 }
 
 /// What a change of text made.
@@ -379,6 +411,9 @@ pub fn set_text(
     {
         return Err(AddError::Refused(Refusal::NotANode));
     }
+    if field == TextField::MultiplicityLabel {
+        return multiplicity::set_label(document, view, id, text, language);
+    }
     let element = document
         .get(id)
         .ok_or(AddError::Refused(Refusal::NotANode))?;
@@ -386,6 +421,7 @@ pub fn set_text(
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text)?,
         TextField::Statement => statement_operation(document, element, text, language)?,
+        TextField::MultiplicityLabel => unreachable!("set above"),
     };
     let Some(operation) = operation else {
         return Ok(TextSet::Unchanged);

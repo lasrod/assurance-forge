@@ -164,15 +164,20 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
             })
             .collect(),
         multiplicity: edge.multiplicity.as_ref().map(|ball| MultiplicityMark {
-            kind: match ball.kind {
-                af_gsn::view::MultiplicityKind::Many => MultiplicityKind::Many,
-                af_gsn::view::MultiplicityKind::Optional => MultiplicityKind::Optional,
-            },
+            kind: multiplicity_kind(ball.kind),
             centre: point(ball.centre),
             radius: ball.radius,
             label: ball.label.as_ref().map(text_line),
         }),
         bounds: rect(edge.bounds),
+    }
+}
+
+/// Which ball, as the contract names it.
+pub(crate) fn multiplicity_kind(kind: af_gsn::view::MultiplicityKind) -> MultiplicityKind {
+    match kind {
+        af_gsn::view::MultiplicityKind::Many => MultiplicityKind::Many,
+        af_gsn::view::MultiplicityKind::Optional => MultiplicityKind::Optional,
     }
 }
 
@@ -567,7 +572,15 @@ pub(crate) fn proposal(
                     af_gsn::commands::TextField::Identifier => TextField::Identifier,
                     af_gsn::commands::TextField::Name => TextField::Name,
                     af_gsn::commands::TextField::Statement => TextField::Statement,
+                    af_gsn::commands::TextField::MultiplicityLabel => TextField::MultiplicityLabel,
                 }),
+                _ => None,
+            };
+            let multiplicity = match &step.command {
+                Command::SetMultiplicity {
+                    multiplicity: Some(kind),
+                    ..
+                } => Some(multiplicity_kind(*kind)),
                 _ => None,
             };
             let texts = match &step.command {
@@ -600,6 +613,7 @@ pub(crate) fn proposal(
                 kind,
                 field,
                 artifact_field,
+                multiplicity,
                 texts,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.

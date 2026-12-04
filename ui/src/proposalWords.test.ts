@@ -11,6 +11,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   kind: null,
   field: null,
   artifactField: null,
+  multiplicity: null,
   texts: [],
   elements,
   created: [],
@@ -53,6 +54,17 @@ describe('a proposal’s changes in words (PP10)', () => {
       'Challenges the line from G2 to G4 with a new Goal',
     );
     expect(changeWords(change('challenge', [node('G2')], { kind: 'solution' }), en, noTerms)).toBe('Challenges G2 with a new Solution');
+  });
+
+  it('says which ball a line is given, or that it loses it, and a label set (W55, W56)', () => {
+    const line = [node('I2', null), node('S1'), node('G2')];
+    expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), en, noTerms)).toBe('Puts a solid ball (many) on the line from S1 to G2');
+    expect(changeWords(change('setMultiplicity', line, { multiplicity: 'optional' }), en, noTerms)).toBe(
+      'Puts a hollow ball (optional) on the line from S1 to G2',
+    );
+    expect(changeWords(change('setMultiplicity', line), en, noTerms)).toBe('Removes the ball from the line from S1 to G2');
+    expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), ja, noTerms)).toBe('S1 から G2 への線に黒丸（複数）を付ける');
+    expect(changeWords(change('setText', [node('G2')], { field: 'multiplicityLabel' }), en, noTerms)).toBe('Sets the multiplicity label of G2');
   });
 
   it('says a node the view does not draw is not in the case', () => {

@@ -617,3 +617,85 @@ fn the_uninstantiated_mark_is_one_command_that_undo_restores_exactly() {
     assert!(session.set_uninstantiated(&now, "nothing", true).is_err());
     assert_eq!(session.records().len(), records);
 }
+
+#[test]
+fn a_ball_and_its_label_are_each_one_command_that_undo_restores_exactly() {
+    use af_gsn::commands::TextField;
+    use af_gsn::view::MultiplicityKind;
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    let line = Line {
+        relationship: "inf_1",
+        from: "ar_1",
+        to: "cl_sub_2",
+    };
+    let now = view(session.document(), "en");
+    // The ball and the uninstantiated mark it brings (PT6): one command.
+    let record = match session.set_multiplicity(&now, line, Some(MultiplicityKind::Many)) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::SetMultiplicity {
+            relationship: "inf_1".to_owned(),
+            from: "ar_1".to_owned(),
+            to: "cl_sub_2".to_owned(),
+            multiplicity: Some(MultiplicityKind::Many),
+        }
+    );
+    let balled = session.document().clone();
+    assert!(
+        balled
+            .get("cl_sub_2")
+            .is_some_and(|element| element.is_abstract())
+    );
+    // The label: one command more.
+    let now = view(session.document(), "en");
+    let labelled = match session.set_text(
+        &now,
+        "cl_sub_2",
+        TextField::MultiplicityLabel,
+        "one per hazard",
+        "en",
+    ) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 3);
+    let after = session.document().clone();
+    // Undo takes back one step each.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == balled, "undo of the label");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the ball");
+    // Run again from their records, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    let ran = session.run(&labelled.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // The command serializes as a proposal holds it.
+    let json = serde_json::to_value(&record.command).unwrap_or_default();
+    assert_eq!(json["command"], "setMultiplicity");
+    assert_eq!(json["multiplicity"], "many");
+    // Set to what it is, nothing is recorded; a refusal records nothing.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(matches!(
+        session.set_multiplicity(&now, line, Some(MultiplicityKind::Many)),
+        Ok(None)
+    ));
+    let unknown = Line {
+        relationship: "nothing",
+        from: "ar_1",
+        to: "cl_sub_2",
+    };
+    assert!(
+        session
+            .set_multiplicity(&now, unknown, Some(MultiplicityKind::Many))
+            .is_err()
+    );
+    assert_eq!(session.records().len(), records);
+}

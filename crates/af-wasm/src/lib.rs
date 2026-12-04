@@ -689,6 +689,46 @@ impl WasmCore {
         json(&self.core.connect_node(id, to, revision))
     }
 
+    /// `MultiplicityChoices` as JSON for the line from `from` to `to` of
+    /// `relationship` (W55); `None` when nothing is open.
+    #[wasm_bindgen(js_name = multiplicityChoices)]
+    pub fn multiplicity_choices(
+        &self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Option<String>, JsError> {
+        self.core
+            .multiplicity_choices(relationship, from, to)
+            .map(|choices| json(&choices))
+            .transpose()
+    }
+
+    /// Sets the ball of the line from `from` to `to` of `relationship` to
+    /// `kind`, `many` or `optional`, or removes it when `kind` is null
+    /// (W55), as asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setMultiplicity)]
+    pub fn set_multiplicity(
+        &mut self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+        kind: Option<String>,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        let kind = match kind.as_deref() {
+            None => None,
+            Some("many") => Some(af_api::contract::MultiplicityKind::Many),
+            Some("optional") => Some(af_api::contract::MultiplicityKind::Optional),
+            Some(other) => return Err(JsError::new(&format!("no such ball: {other}"))),
+        };
+        json(
+            &self
+                .core
+                .set_multiplicity(relationship, from, to, kind, revision),
+        )
+    }
+
     /// `AcpChoices` as JSON for the line from `from` to `to` of
     /// `relationship`; `None` when nothing is open.
     #[wasm_bindgen(js_name = acpChoices)]

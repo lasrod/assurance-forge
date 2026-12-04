@@ -32,6 +32,8 @@ import type {
   Problems,
   RecentFile,
   MoveTargets,
+  MultiplicityChoices,
+  MultiplicityKind,
   Removal,
   TextField,
   CseRegister,
@@ -87,6 +89,8 @@ export type DocumentState =
   /** A goal that exists named as an assurance claim point: the ACP's label. */
   | { kind: 'acpLinked'; label: string }
   | { kind: 'textChanged'; field: TextField }
+  /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
+  | { kind: 'labelMarked'; identifier: string }
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number }
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null }
   /** A node given another parent: the identifiers of both. */
@@ -96,6 +100,11 @@ export type DocumentState =
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
+  /**
+   * A line's ball set or removed (W55): the node at its lower end, whether
+   * that marked it uninstantiated, and whether its label went with it.
+   */
+  | { kind: 'multiplicitySet'; multiplicity: MultiplicityKind | null; identifier: string; marked: boolean; unlabelled: boolean }
   | { kind: 'repaired'; repaired: NodeKind | null; identifier: string }
   /** Nodes that shared an identifier renumbered: the identifiers they were given. */
   | { kind: 'renumbered'; identifiers: string[] }
@@ -708,6 +717,42 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       edit(async (on) => on.addTermContext(node, term, await followingEdits(revision)), 'add', node, about, onShown),
     [edit, followingEdits],
   );
+  /** The balls a line's menu may offer (W55), with the revision they are of; null if the document changed before they came. */
+  const multiplicityChoices = useCallback(async (relationship: string, line: LineEnds): Promise<MultiplicityChoices | null> => {
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.multiplicityChoices(relationship, line);
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
+   * Sets the ball of the line `line` of `relationship`, or removes it (W55),
+   * from the menu of `revision`; the view keeps the line's upper end in
+   * place. `offered` is what the menu said, for the status.
+   */
+  const setMultiplicity = useCallback(
+    (relationship: string, line: LineEnds, kind: MultiplicityKind | null, offered: MultiplicityChoices, onShown: EditShown) =>
+      void edit(
+        async (on) => on.setMultiplicity(relationship, line, kind, await followingEdits(offered.revision)),
+        'mark',
+        line.from,
+        null,
+        onShown,
+        {
+          kind: 'multiplicitySet',
+          multiplicity: kind,
+          identifier: offered.identifier,
+          marked: kind !== null && offered.marks,
+          unlabelled: kind !== 'many' && offered.labelled,
+        },
+      ),
+    [edit, followingEdits],
+  );
   /** The ACPs a line's menu may offer, with the revision they are of; null if the document changed before they came. */
   const acpChoices = useCallback(async (relationship: string, line: LineEnds): Promise<AcpChoices | null> => {
     const on = coreRef.current;
@@ -1086,8 +1131,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * Answers what the core made of it: a refusal is also said in the status.
    */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, onShown: EditShown) =>
-      edit((on) => on.setText(id, field, text), field, id, about, onShown),
+    (id: string, field: TextField, text: string, about: NodeKind | null, onShown: EditShown, marks?: string) =>
+      edit((on) => on.setText(id, field, text), field, id, about, onShown, marks === undefined ? undefined : { kind: 'labelMarked', identifier: marks }),
     [edit],
   );
   /**
@@ -1544,6 +1589,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     challengeChoices,
     challenge,
     acpChoices,
+    multiplicityChoices,
+    setMultiplicity,
     addAcp,
     add,
     removal,

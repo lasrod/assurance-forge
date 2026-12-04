@@ -55,6 +55,7 @@ pub struct Connected {
 ///
 /// Why the node cannot be connected at all (W47): [`Refusal::NotANode`],
 /// [`Refusal::KindUnknown`], [`Refusal::NotConnectable`],
+/// [`Refusal::BallHasOneParent`],
 /// [`Refusal::UnderNone`], [`Refusal::JoinNotMoved`] or
 /// [`Refusal::NoPackage`].
 pub fn connect_targets(
@@ -180,6 +181,11 @@ impl Connector {
             .collect();
         if above.is_empty() {
             return Err(Refusal::UnderNone);
+        }
+        // PT7: a ball decorates the node's one line (R18, W55); a second
+        // would leave the tag saying nothing (AF-VIEW-017).
+        if super::multiplicity::has_ball(element) {
+            return Err(Refusal::BallHasOneParent);
         }
         // Every line it has is of one kind GSN allows it, from a parent GSN
         // allows: the new line is of that kind. A line GSN does not allow, or

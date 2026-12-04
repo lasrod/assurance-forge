@@ -23,7 +23,12 @@ import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 
 /** Sets a text of the element `id`, of kind `about`, and answers what the core made of it. */
-export type OnText = (id: string, field: TextField, text: string, about: NodeKind) => Promise<TextOutcome>;
+/**
+ * Sets a text of the element. `marks`, the element's identifier, when the
+ * text also marks it uninstantiated: a solid ball's label on an element not
+ * yet marked (PT6), which the status says.
+ */
+export type OnText = (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => Promise<TextOutcome>;
 
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`. */
 export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => void;
@@ -604,7 +609,8 @@ function ElementSection({
   guidelines: GuidelinesShown;
   language: Language;
 }) {
-  const set = (field: TextField) => (text: string) => onText(details.id, field, text, details.kind);
+  const set = (field: TextField) => (text: string) =>
+    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
   return (
     <div data-testid="element-properties">
@@ -656,6 +662,23 @@ function ElementSection({
             data-testid="element-statement"
           />
           {term && <p className="datum-meta af-term-context-hint">{t('termContextHint')}</p>}
+          {/* The ball on the line into it (R18), set from the line's menu
+              (W55); a solid ball's label is typed here (W56). */}
+          {details.multiplicity && (
+            <div className="af-text-property" data-testid="element-multiplicity">
+              <span className="af-text-label">{t('propertyMultiplicity')}</span>
+              <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
+            </div>
+          )}
+          {details.multiplicity === 'many' && (
+            <TextProperty
+              label={t('propertyMultiplicityLabel')}
+              value={details.multiplicityLabel ?? ''}
+              onCommit={set('multiplicityLabel')}
+              hint={t('multiplicityLabelHint')}
+              data-testid="element-multiplicity-label"
+            />
+          )}
           {/* Only a Goal is undeveloped. One that is supported cannot be
               marked, and says why; a mark the file left on one is cleared. */}
           {details.kind === 'goal' && !details.acpDescription && details.undevelopedRefusal !== 'AF-EDIT-021' && (

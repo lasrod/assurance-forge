@@ -2705,3 +2705,149 @@ fn an_elements_details_say_a_multiplicity_not_drawn() {
         assert_eq!(codes, expected, "{id}");
     }
 }
+
+#[test]
+fn a_ball_and_its_label_are_set_from_the_line_and_element_properties() {
+    use af_api::contract::{EditResult, MultiplicityKind, TextField};
+    let mut core = core("en");
+    assert!(
+        core.multiplicity_choices("inf_1", "ar_1", "cl_sub_2")
+            .is_none()
+    );
+    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    let ball = |core: &mut Core| {
+        core.diagram()
+            .and_then(|at| {
+                at.diagram
+                    .edges
+                    .into_iter()
+                    .find(|edge| edge.from == "ar_1" && edge.to == "cl_sub_2")
+            })
+            .and_then(|edge| edge.multiplicity)
+            .map(|mark| (mark.kind, mark.label.map(|label| label.text)))
+    };
+    let choices = core
+        .multiplicity_choices("inf_1", "ar_1", "cl_sub_2")
+        .expect("open");
+    assert_eq!(choices.revision, 1);
+    assert_eq!(choices.element, "cl_sub_2");
+    assert_eq!(choices.current, None);
+    assert!(choices.marks && !choices.labelled);
+    let kinds: Vec<_> = choices.choices.iter().map(|choice| choice.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            None,
+            Some(MultiplicityKind::Many),
+            Some(MultiplicityKind::Optional)
+        ]
+    );
+    assert!(
+        choices
+            .choices
+            .iter()
+            .all(|choice| choice.refusal.is_none())
+    );
+    // Not on a line that does not take one: every choice says why.
+    let context = core
+        .multiplicity_choices("nothing", "ar_1", "cl_sub_2")
+        .expect("open");
+    assert!(
+        context
+            .choices
+            .iter()
+            .all(|choice| choice.refusal.as_deref() == Some("AF-EDIT-011"))
+    );
+    // Asked at another revision, it is refused.
+    assert!(matches!(
+        core.set_multiplicity("inf_1", "ar_1", "cl_sub_2", Some(MultiplicityKind::Many), 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.set_multiplicity("inf_1", "ar_1", "cl_sub_2", Some(MultiplicityKind::Many), 1),
+        EditResult::Applied { revision: 2, .. }
+    ));
+    assert_eq!(ball(&mut core), Some((MultiplicityKind::Many, None)));
+    let details = core.element("cl_sub_2").expect("drawn");
+    assert!(details.uninstantiated);
+    assert_eq!(details.multiplicity, Some(MultiplicityKind::Many));
+    assert_eq!(details.multiplicity_label, None);
+    // PT9: the mark the ball needs is not cleared.
+    assert_eq!(
+        details.uninstantiated_refusal.as_deref(),
+        Some("AF-EDIT-056")
+    );
+    // The label, from Element Properties.
+    assert!(matches!(
+        core.set_text("cl_sub_2", TextField::MultiplicityLabel, "one per hazard"),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    assert_eq!(
+        ball(&mut core),
+        Some((MultiplicityKind::Many, Some("one per hazard".to_owned())))
+    );
+    assert_eq!(
+        core.element("cl_sub_2")
+            .and_then(|details| details.multiplicity_label)
+            .as_deref(),
+        Some("one per hazard")
+    );
+    let choices = core
+        .multiplicity_choices("inf_1", "ar_1", "cl_sub_2")
+        .expect("open");
+    assert_eq!(choices.current, Some(MultiplicityKind::Many));
+    assert!(!choices.marks && choices.labelled);
+    // A hollow ball: the label goes with it, and none is given one.
+    assert!(matches!(
+        core.set_multiplicity(
+            "inf_1",
+            "ar_1",
+            "cl_sub_2",
+            Some(MultiplicityKind::Optional),
+            3
+        ),
+        EditResult::Applied { revision: 4, .. }
+    ));
+    assert_eq!(ball(&mut core), Some((MultiplicityKind::Optional, None)));
+    assert!(matches!(
+        core.set_text("cl_sub_2", TextField::MultiplicityLabel, "two"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-057"
+    ));
+    // One undo step each.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        ball(&mut core),
+        Some((MultiplicityKind::Many, Some("one per hazard".to_owned())))
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(ball(&mut core), Some((MultiplicityKind::Many, None)));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(ball(&mut core), None);
+    assert!(
+        core.element("cl_sub_2")
+            .is_some_and(|details| !details.uninstantiated)
+    );
+    // None removes the ball; set to what it is, nothing changes.
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_multiplicity("inf_1", "ar_1", "cl_sub_2", None, revision),
+        EditResult::Unchanged
+    ));
+    // The node with a ball takes no second parent (PT7).
+    assert!(matches!(
+        core.set_multiplicity(
+            "inf_1",
+            "ar_1",
+            "cl_sub_2",
+            Some(MultiplicityKind::Many),
+            revision
+        ),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        core.connect_targets("cl_sub_2")
+            .and_then(|targets| targets.refusal)
+            .as_deref(),
+        Some("AF-EDIT-055")
+    );
+}

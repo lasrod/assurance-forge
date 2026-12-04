@@ -10,7 +10,7 @@ use sacm::edit::{self, BatchError, SetFlag};
 use sacm::model::{Document, Flag, ReferenceEnd};
 
 use super::{AddError, Refusal, TextSet};
-use crate::view::{NodeKind, View};
+use crate::view::{EdgeKind, NodeKind, View};
 
 /// W54: why the uninstantiated mark of the node `id` cannot be set to
 /// `uninstantiated`, or `Ok` with whether that would change anything.
@@ -20,7 +20,10 @@ use crate::view::{NodeKind, View};
 /// [`Refusal::NotANode`]; [`Refusal::KindUnknown`] for a node drawn
 /// neutral, which is no GSN element; when marking,
 /// [`Refusal::InstanceOfPattern`] for an element that names an
-/// `abstractForm`; when clearing, [`Refusal::ConstraintNeedsMark`] for an
+/// `abstractForm`; when clearing, [`Refusal::BallNeedsMark`] for an element
+/// that records a ball of multiplicity or optionality (W55) on a support or
+/// context line into it,
+/// [`Refusal::ConstraintNeedsMark`] for an
 /// element with an `ImplementationConstraint` and
 /// [`Refusal::PatternOfInstance`] for one another element names as its
 /// `abstractForm`.
@@ -50,6 +53,17 @@ pub fn uninstantiated_change(
         return Err(Refusal::InstanceOfPattern);
     }
     if !uninstantiated {
+        // PT9: a ball stands for a class of instances, which the mark says
+        // (W55). Before the constraint: a solid ball's label is one. A tag
+        // no line reaches decorates nothing (AF-VIEW-016) and is the file's.
+        let line = view.edges.iter().any(|edge| {
+            edge.to == id
+                && !edge.to_relationship
+                && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+        });
+        if line && super::multiplicity::has_ball(element) {
+            return Err(Refusal::BallNeedsMark);
+        }
         // §8.6: implementation constraints are only on an abstract element
         // (SACM-ABS-001).
         if element.implementation_constraints().next().is_some() {

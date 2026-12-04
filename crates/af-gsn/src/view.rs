@@ -266,8 +266,20 @@ pub struct Multiplicity {
     pub label: Option<String>,
 }
 
-/// Which ball.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Which ball. It serializes as the tag's value, `many` or `optional`, so a
+/// command that sets one (W55) names it as the file does.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
 pub enum MultiplicityKind {
     /// A solid ball: multiple instantiations (GSN Metamodel v2.2 `isMany`).
     Many,

@@ -361,6 +361,28 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-052",
         "The element names an abstract form: it is an instance of a pattern element, which is concrete, so it is not marked uninstantiated.",
     ),
+    // A ball of multiplicity or optionality, or its label, refused (W47,
+    // W54 to W56), as propose's refusal names it.
+    (
+        "AF-EDIT-053",
+        "A multiplicity or optionality ball goes only on a SupportedBy or InContextOf line: not on a challenge, nor on a line drawn neutral, such as a cited one.",
+    ),
+    (
+        "AF-EDIT-054",
+        "The element at the line's lower end is under several parents, so a ball on it could not say which line it decorates.",
+    ),
+    (
+        "AF-EDIT-055",
+        "The element carries a multiplicity or optionality ball, which decorates its one line, so it is not given another parent.",
+    ),
+    (
+        "AF-EDIT-056",
+        "The line into the element carries a multiplicity or optionality ball, which needs the element uninstantiated, so its uninstantiated mark is not cleared.",
+    ),
+    (
+        "AF-EDIT-057",
+        "Only a solid ball (many) has a label, and the line into the element carries none.",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (
