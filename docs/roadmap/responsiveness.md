@@ -86,18 +86,29 @@ machine in use**. Two runs make the table:
   runs each on a fresh core. The run was cut to 3 from the plan's 5 to end
   within minutes.
 - **10,000 nodes, partial**: at `bef6d7e9`, one run. Its statements
-  repeated every 500 nodes, and the layout measures a text once, so its
-  first diagram timed fewer texts than a real case has (1.3 s; about 6.5 s
-  by the 2,000 and 5,000 nodes of unique text, inferred). Every other
-  operation was unaffected. 10,000 nodes is run for major releases only, by
-  the user's decision of 4 December 2026: making its cases took 44 minutes
-  and timing them once 10 more, and its undo history alone holds 3.3 GB.
+  repeated every 500 nodes, so the whole column is a lower bound, not a
+  measurement of a case with its own text in every node. The layout
+  measures a text once, so its first diagram timed far fewer texts than a
+  real case has (1.3 s; about 6.5 s by the 2,000 and 5,000 nodes of unique
+  text, inferred); what reads or matches the text (the term uses, the
+  problem list, the writes) may be understated too, by an amount not
+  measured. 10,000 nodes is run for major releases only, by the user's
+  decision of 4 December 2026: making its cases took 44 minutes and timing
+  them once 10 more, and its undo history alone holds 3.3 GB.
+- **An edit and the page's reads**: timed whole, on one revision, with
+  the code of `edaf7891`, the median of 5 runs, at the samples and 2,000
+  nodes. At 5,000 and 10,000 nodes the row is the sum of its parts'
+  medians from the runs above (marked "sum"); at 2,000 nodes that sum was
+  49 ms against 50 timed whole, and 928 against 914 with the glossary.
 
 Times are in milliseconds, native: in the browser each is slower, and P2
-measures that. "An edit and the page's reads" is the sum of a text set and
-what the page reads after it: the diagram again, as JSON, the outline, the
-problem list, the evidence register, the glossary, the term uses and the
-review (`useRead`).
+measures that and sets it beside the budgets; a native time is not checked
+against them. "An edit and the page's reads" is a text set and, on its
+revision, what the page reads after it (`useRead`): the diagram again, as
+JSON, the outline, the packages, the history, the problem list, the
+evidence register, the glossary, the term uses and the review. The timings
+run under the counting allocator that measures the memory, one atomic add
+an allocation more than the application makes.
 
 **The plain case**, a tree of Goals, Strategies and Solutions with
 context, beside the samples:
@@ -125,7 +136,7 @@ context, beside the samples:
 | Diagram after an edit (text sizes cached) | 4.3 | 0.82 | 12 | 34 | 61 |
 | Checked write (`write`) | 9.9 | 5.7 | 79 | 250 | 474 |
 | Recovery copy | 9.7 | 5.6 | 74 | 281 | 463 |
-| **An edit and the page's reads** | 8.8 | 3.4 | 49 | 178 | 485 |
+| **An edit and the page's reads** | 8.1 | 2.7 | 50 | 178, sum | 485, sum |
 
 **The stresses**, one at a time, on the same tree; the plain case's time
 in brackets:
@@ -135,7 +146,7 @@ in brackets:
 | 500 glossary terms, used in every statement | Term uses | 166 (0.29) | 491 (0.78) | 708 (1.7) |
 | | Diagram after an edit (the term marks) | 548 (12) | 1,426 (34) | 2,709 (61) |
 | | Problem list | 190 (16) | 505 (73) | 1,107 (280) |
-| | An edit and the page's reads | 928 (49) | 2,503 (178) | 4,672 (485) |
+| | An edit and the page's reads | 914 (50) | 2,503 (178), sum | 4,672 (485), sum |
 | 200 second parents, each beside its first | First diagram | 13,723 (1,185) | 48,753 (3,293) | 191,650 |
 | | Diagram after an edit | 12,792 (12) | 45,632 (34) | 193,227 (61) |
 | 50 open proposals | Add, text set, undo or redo | 6,131 to 6,415 (3 to 21) | 17,483 to 17,992 (16 to 75) | 37,050 to 38,803 (28 to 177) |
@@ -184,7 +195,8 @@ What the bench could not measure as planned:
   the 100 edits makes the 50 proposals again), nor at 10,000 nodes any but
   the plain case's (each holds gigabytes); every other case's step is one
   clone of its document.
-- **Five runs**: three at 2,000 and 5,000, one at 10,000.
+- **Five runs**: three at 2,000 and 5,000, one at 10,000; five for an
+  edit and the page's reads at the samples and 2,000.
 
 ### Where each operation runs, read from the code
 
@@ -226,9 +238,9 @@ are kept as their names (H1 to H10).
 | 1 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | 200 second parents beside their first: every layout 12.8 s at 2,000 nodes, 46 s at 5,000, 193 s at 10,000, against 12, 34 and 61 ms without. Ten lines across a 500-node diagram: 5.9 s | Measured, native only |
 | 2 | H2 | **The rebase of open proposals inside every edit** | 50 open proposals: every edit, undo and redo 6.1 s at 2,000 nodes, 17.5 s at 5,000, 38 s at 10,000 (120, 350 and 760 ms a proposal, against 8 ms at the large case). The review read 0.7, 3.0 and 6.4 s; the open with its report 0.3, 1.2 and 3.1 s | Measured, native only |
 | 3 | H9 | **Memory**: the undo history keeps a whole clone of the document an edit | 93 MB at the large case, 650 MB at 2,000 nodes, 1.6 GB at 5,000, 3.3 GB at 10,000; WebAssembly's memory ends at 4 GB. The review with 50 proposals holds one more copy (6, 16 and 32 MB) | Measured, native only |
-| 4 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively, on budgets of 1.5 and 3 s; about 7 s at 10,000 (on 6 s) inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native only; 10,000 inferred |
+| 4 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively: a lower bound of the browser's, which P2 sets beside the budgets of 1.5 and 3 s; about 7 s at 10,000 inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native only; 10,000 inferred |
 | 5 | H5 | **Term matching**, three times a revision | 500 terms: the term uses 166, 491 and 708 ms; every diagram after an edit 0.5, 1.4 and 2.7 s (12, 34 and 61 ms without); the problem list 190, 505 and 1,107 ms (16, 73 and 280). An edit and the page's reads: 0.9, 2.5 and 4.7 s | Measured, native only |
-| 6 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 49 ms at 2,000 nodes, 178 at 5,000, 485 at 10,000, on budgets of 100 and 300 ms. The edit itself (a text set 12, 44 and 92 ms) clones the whole document and derives the view; the problem list (16, 73 and 280 ms) is the largest read; the diagram as JSON is 6, 15 and 29 ms, not most of the cost natively | Measured, native only |
+| 6 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 50 ms at 2,000 nodes, and by the sum of its parts 178 at 5,000 and 485 at 10,000, natively; the browser's, beside the edit's budget, are P2's. The edit itself (a text set 12, 44 and 92 ms) clones the whole document and derives the view; the problem list (16, 73 and 280 ms) is the largest read; the diagram as JSON is 6, 15 and 29 ms, not most of the cost natively | Measured, native only |
 | 7 | H4 | **Lookups that grow with the square of the case** | Move… targets 6, 23 and 82 ms, Connect… 4, 20 and 87 ms: four times as long for a case twice the size, within the menu's 100 ms natively at 10,000 nodes but barely. Findings and duplicates: the problem list 52, 210 and 808 ms (16, 73 and 280) | Measured, native only |
 | 8 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively, but on the browser's main thread a second after each pause | Measured, native only |
 | 9 | H8 | **The desktop's main thread and lock** | The code; the bench times the core alone | Inferred; never measured |
