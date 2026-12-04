@@ -177,7 +177,7 @@ packages:
     version: 0.4.0-rc.1
 
   '@datum-ui/css@file:vendor/datum/datum-ui-css.tgz':
-    resolution: {integrity: sha512-djPvl4pncazKX6nQgciQ9zfseu0y3rpv+f1B1TmarbXb+6aw0TGTlOkGGP87Vj1Oz66y9rbjS5TFTrpujVM1qQ==, tarball: file:vendor/datum/datum-ui-css.tgz}
+    resolution: {integrity: sha512-JV8F4DMg62TIXjuOr/9+H4GMNMT8BH8fJb8poNv0xFHC/aa5ZwR7toZCN3unPXr2lqqSPnbi4IQtPPlIe5F01A==, tarball: file:vendor/datum/datum-ui-css.tgz}
     version: 0.4.0-rc.1
 
   '@datum-ui/fonts@file:vendor/datum/datum-ui-fonts.tgz':
@@ -189,14 +189,14 @@ packages:
     version: 0.4.0-rc.1
 
   '@datum-ui/react@file:vendor/datum/datum-ui-react.tgz':
-    resolution: {integrity: sha512-4wI+Zuhz99WwwaZ7XidXGZGlc6Cq/M2to7wMFbWAi5giAp9QWLtSoLPkM47JwPji4D47T02ZQydCp7e0ooJ18w==, tarball: file:vendor/datum/datum-ui-react.tgz}
+    resolution: {integrity: sha512-tzfHxcr0btIN3aHqVpTMEqai0zZaDq9km7JeNpkjgRhGeQ0delHM101ujT9JdfLrHie+8AfVhZ+XTeNnvSt5eQ==, tarball: file:vendor/datum/datum-ui-react.tgz}
     version: 0.4.0-rc.1
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
   '@datum-ui/tokens@file:vendor/datum/datum-ui-tokens.tgz':
-    resolution: {integrity: sha512-7WPcYF6N4/JNsdpwK2nE0bCEM4SFhePhRc2kRc1ZRbFiHKNWJUKjLG3x0o8OYWXIpWZY8PKoSJXimFPaemoWyw==, tarball: file:vendor/datum/datum-ui-tokens.tgz}
+    resolution: {integrity: sha512-GFZEDmgKeWszn2fv0/k6rWotcEFeGC2RUfS9BQDA8CuiHI9lsoZk9bQjI+tREJLBmiqR6wnA5lKIF7K3vLbUTg==, tarball: file:vendor/datum/datum-ui-tokens.tgz}
     version: 0.4.0-rc.1
 
   '@esbuild/aix-ppc64@0.25.12':

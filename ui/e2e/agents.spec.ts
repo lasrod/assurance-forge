@@ -27,6 +27,8 @@ const ask = (page: Page, client: string, need: 'read' | 'file') =>
   page.evaluate(([name, wanted]) => window.__assuranceForgeAgents!.ask(name, wanted as 'read' | 'file'), [client, need]);
 const answered = (page: Page, id: string) => page.evaluate((asked) => window.__assuranceForgeAgents!.answered(asked), id);
 const setting = (page: Page) => page.evaluate(() => window.__assuranceForgeAgents!.setting());
+/** DATUM's notice (decision 0033): a region named for agents while it is open. */
+const agentNotice = (page: Page, name = 'Agent notice') => page.getByRole('region', { name });
 
 test('Agents (MCP) is off until the user turns it on, and is kept per user', async ({ page }) => {
   await opened(page);
@@ -133,10 +135,10 @@ test('a proposal an agent files is announced, and View chooses it in the Review 
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG1$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null }));
-  const notice = page.getByTestId('agent-notice');
+  const notice = agentNotice(page);
   await expect(notice).toHaveText(/Claude Code proposed P1 for you to review\. View it now\?/);
   await expect(page.getByTestId('status')).toHaveText('Claude Code proposed P1');
-  await notice.getByTestId('agent-notice-view').click();
+  await notice.getByRole('button', { name: 'View' }).click();
   await expect(notice).toHaveCount(0);
   const panel = page.getByTestId('review-panel');
   await expect(panel).toBeVisible();
@@ -168,9 +170,9 @@ test('what an agent files while the user previews a proposal is announced, and V
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
-  const notice = page.getByTestId('agent-notice');
+  const notice = agentNotice(page);
   await expect(notice).toHaveText(/Claude Code filed F1 on Goal G3\. View it now\?/);
-  await notice.getByTestId('agent-notice-view').click();
+  await notice.getByRole('button', { name: 'View' }).click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByTestId('review-finding')).toContainText('F1');
   // A finding chosen is of the case: the preview is closed, and the
@@ -189,9 +191,9 @@ test('several filings make one notice, and Not now dismisses it', async ({ page 
     window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'mark', id: null, node: 'G3' });
     window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null });
   });
-  const notice = page.getByTestId('agent-notice');
+  const notice = agentNotice(page);
   await expect(notice).toHaveText(/Claude Code filed 2 new items in the review\. View them now\?/);
-  await notice.getByTestId('agent-notice-later').click();
+  await notice.getByRole('button', { name: 'Not now' }).click();
   await expect(notice).toHaveCount(0);
 });
 
@@ -201,9 +203,9 @@ test('a filing the review does not hold, or that the user has dealt with, is not
   await keptProposal(page);
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F7', node: 'G3' }));
   await expect(page.getByTestId('status')).toHaveText('Claude Code filed F7 on Goal G3');
-  await expect(page.getByTestId('agent-notice')).toHaveCount(0);
+  await expect(agentNotice(page)).toHaveCount(0);
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null }));
-  const notice = page.getByTestId('agent-notice');
+  const notice = agentNotice(page);
   await expect(notice).toBeVisible();
   // Rejected from Element Properties' link to it, the notice goes.
   await page.getByTestId('element-review-proposals').getByRole('button', { name: 'P1' }).click();
@@ -239,7 +241,7 @@ test('a finding the user resolved is not asked about again when reopened', async
   await opened(page);
   await keptFinding(page);
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
-  const notice = page.getByTestId('agent-notice');
+  const notice = agentNotice(page);
   await expect(notice).toBeVisible();
   // Resolved in the Review tab, without answering the notice.
   const name = /^Review( \(\d+\))?$/;
@@ -262,11 +264,41 @@ test('the notice is worded in Japanese', async ({ page }) => {
   await opened(page, 'ja');
   await keptFinding(page);
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
-  const notice = page.getByTestId('agent-notice');
+  const notice = agentNotice(page, 'エージェントからの通知');
   await expect(notice).toContainText('Claude Code が');
   await expect(notice).toContainText('F1 を記録しました。今すぐ表示しますか？');
-  await expect(notice.getByTestId('agent-notice-view')).toHaveText('表示');
-  await expect(notice.getByTestId('agent-notice-later')).toHaveText('後で');
+  await expect(notice.getByRole('button', { name: '表示' })).toBeVisible();
+  await expect(notice.getByRole('button', { name: '後で' })).toBeVisible();
+});
+
+test('the notice takes no focus, F6 goes to its actions and back, and Escape there dismisses it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await keptFinding(page);
+  // Its live region is in the page before the notice comes, so that it is announced.
+  const live = page.locator('.datum-notice [role="status"][aria-live="polite"]');
+  await expect(live).toBeAttached();
+  await expect(live).toBeEmpty();
+  const canvas = page.locator('canvas.af-canvas');
+  await canvas.focus();
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
+  const notice = agentNotice(page);
+  await expect(notice).toBeVisible();
+  // The announcement is the message alone; the actions are outside it.
+  await expect(live).toHaveText('Claude Code filed F1 on Goal G3. View it now?');
+  await expect(canvas).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(notice.getByRole('button', { name: 'Not now' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(notice.getByRole('button', { name: 'View' })).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(canvas).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(notice.getByRole('button', { name: 'Not now' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(notice).toHaveCount(0);
+  await expect(live).toBeEmpty();
+  await expect(canvas).toBeFocused();
 });
 
 test('the questions are worded in Japanese', async ({ page }) => {
