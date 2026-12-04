@@ -916,6 +916,24 @@ write (S1) and opens those bytes as a file is opened, with no path. Built on
 |---|---|---|---|---|
 | W51 | A new case | `CreateAssuranceCasePackage` as the one root; `CreateArgumentPackage` in it; then a top-level Goal as W8 adds one from the empty canvas into that package (W9): `CreateClaim` (asserted, by no declaration) reached by nothing, with `CreateTaggedValue` `assuranceForge.gsn.identifier` = `G1` (W10), an empty name and no `description` (W12). The two packages are named as the interface words them ("New assurance case", "Main argument"; in Japanese 「新しいアシュアランスケース」「主論証」), without a language, as W34 names a confidence argument's package. No `ArtifactPackage` or `TerminologyPackage`: W40 and W45 make one when it is first needed. The Goal is not marked undeveloped: it is what W8 makes, and the user marks it (W26) or builds under it (W1 to W7). Written and read back strictly, it reads with no diagnostic and writes the same bytes again; its one problem is SCCG's pre-check candidate of a claim with nothing below it (`check-evidence-trace`, information) | Decided | SACM 2.3 §9.2: `AssuranceCasePackage` holds `argumentPackage`, and is the package a case file starts with (`testdata/sacm`; libSACM refuses a file that starts with no package, SACM-XMI-001). Mapping table: a GSN Module is an `ArgumentPackage` and a Goal a `Claim` [M]. W8 to W10 and W12 for the Goal; W34, W40 and W45 for a package the editor names. `no-problems.sacm.xmi` holds the same shape, with a statement and an undeveloped mark the user would write |
 
+### A module added, renamed and removed
+
+How the Case Explorer adds an empty argument package, renames one and
+removes one that holds nothing: MX15 (a) of the
+[modular plan](../roadmap/modular-extension.md), built as its goal M2 on
+4 December 2026. `af-gsn` (`commands::add_module`, `rename_module`,
+`remove_module`, and `module_removal`, which the Case Explorer's menu asks)
+applies each as one `sacm::edit::batch`, one undo step; each is a session
+command, so an agent's `propose` takes it too. A GSN module is an
+`ArgumentPackage` (mapping table [M]): nothing here is a mapping of its own.
+The tests are `crates/af-gsn/tests/module.rs` and `ui/e2e/modules.spec.ts`.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W57 | A new module | `CreateArgumentPackage` with the name typed, without the space around it and without a language, as W34 and W51 name a package they make. It goes beside an argument package: the Case Explorer row's the menu opened on, else the one whose diagram is shown; as the last child of what holds that package, or at the top of the file when nothing does. With none, beside the first `ArgumentPackage` in document order; with no argument package, into the first `AssuranceCasePackage` at the top of the file; with none, at the top. It holds nothing. The interface shows it, and a Goal added from its empty canvas goes into it (W9). Refused for a name that is empty (AF-EDIT-058), or that another argument package or interface has as its name, without the space around it, or as its id (AF-EDIT-059); and beside what is not an argument package (AF-EDIT-060) | Decided (MX15 a); built (M2) | SACM 2.3 §11.1: "The packaging of structured arguments into 'modular' argument packages is enabled through ArgumentPackages"; §9.2, an `AssuranceCasePackage` holds `argumentPackage`. MX5: the name is the module identifier drawn, which "must uniquely identify an argument module" (GSN v2 §2.5.2.6). A name another module has, or is identified by, would make MX5 draw the id instead, so it is refused rather than drawn as something else |
+| W58 | A module's name | `SetName` as W16 sets a node's name: the value replaced and its language kept, without the space around it. Only an `ArgumentPackage` (AF-EDIT-060); refused as W57 refuses a name (AF-EDIT-058, AF-EDIT-059), and for a name that is an `ExpressionLangString` (AF-EDIT-014). Its own name or id is not another module's. Nothing else changes: an away element's compartment, the A6 mark and an ACP's `[package]` label read the new name at the next revision (MX5, MX4) | Decided (MX15 a); built (M2) | W16, W57 |
+| W59 | Removing a module | `DeleteElement` of the `ArgumentPackage` (`PackageDeletePolicy::DeleteRecursively`), with its own description, notes, implementation constraints and tagged values. Only an `ArgumentPackage` (AF-EDIT-060). Refused while it holds anything else (AF-EDIT-061): an argument element, an interface or a package; and while anything outside it refers to it or to what it holds (AF-EDIT-062), by any reference libSACM indexes (`Document::referrers`), as W43 refuses a term: an `ArtifactReference` naming it (a module reference, MX17), an interface's `implements`, a citation. When it is the package shown, the whole case is shown after it | Decided (MX15 a); built (M2) | MX15: "remove one that holds nothing". What it holds is an argument, removed node by node with what each removal takes (W18); what another element names would be left naming nothing (SACM-REF-001) |
+
 ### The undeveloped mark
 
 How the editor marks a Goal undeveloped and clears the mark: the inverse of
@@ -1284,6 +1302,11 @@ was refused. Nothing changes.
 | AF-EDIT-055 | The node records a ball, which decorates its one line, so it is not given another parent (W47, PT7) |
 | AF-EDIT-056 | The element records a ball on a line into it, which needs it uninstantiated, so its uninstantiated mark is not cleared (W54, PT9) |
 | AF-EDIT-057 | Only a solid ball has a label: the line into the node carries none (W56) |
+| AF-EDIT-058 | A module's name is empty (W57, W58) |
+| AF-EDIT-059 | Another argument package or interface has the name, or that id, so it would not identify the module (W57, W58; MX5) |
+| AF-EDIT-060 | The element is not an argument package of the file (W57 to W59) |
+| AF-EDIT-061 | The module holds elements: only an empty one is removed (W59) |
+| AF-EDIT-062 | Something outside the module refers to it or to what it holds (W59) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.
