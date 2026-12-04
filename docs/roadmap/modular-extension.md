@@ -6,7 +6,7 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. M1 and M2 are built; the rest is not. The
+table included. M1 to M3 are built; the rest is not. The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what this page
 decides is folded into
@@ -295,12 +295,21 @@ As decided:
       package, else the one shown; a name is refused when another argument
       package or interface has it as its name or id, so MX5 always draws
       it.
-- [ ] **M3.** Adding an away goal, assumption or justification from the
+- [x] **M3.** Adding an away goal, assumption or justification from the
       add menu: a module, then an element of it (MX6, MX7), joined as W1, W3
       and W5 to W7 join their kinds, one undo step; texts read-only in
       Element Properties (MX4); removal of a cited element refused naming
       the away elements (MX13). Tests of every refusal leaving the document
       as it was, and of a write read back strictly with no diagnostic.
+      Built on 4 December 2026: W60 to W63 of the mapping record, with
+      AF-EDIT-064 to 068; the add menu's Add Away Goal…, Add Away
+      Assumption… and Add Away Justification…, and a dialog choosing the
+      module, the element and, for an away goal, support or context
+      (§1:4.3.8); the command `addAway`, which `propose` takes. Nothing is
+      added, moved or connected under an away element (MX8), and its
+      undeveloped mark is refused with AF-EDIT-067 rather than AF-EDIT-021.
+      A held place under a Strategy becomes the away goal, as it becomes a
+      Goal (W3).
 - [ ] **M4.** Away solutions and away contexts (MX7), read, drawn and added.
 - [ ] **M5.** The GSN checks (above) in the problem list, each with its
       requirement; the registers and SCCG (MX20).

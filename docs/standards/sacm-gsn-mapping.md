@@ -720,14 +720,14 @@ in the context of an away goal ("goal-to-away_goal" under InContextOf), in
 place of a justification, so AF-GSN-005 is not reported for an away goal
 reached as context. A local Goal reached as context still is.
 
-**Until M3 and M5.** The editor adds no away element yet (M3), and what
-it does near one keeps the citation's own declaration as it is (R19's mark
-is the cited goal's):
+**What the editor does near one** (M3, "An away element added" below).
+It adds one from the add menu (W60), and keeps the citation's own
+declaration as it is (R19's mark is the cited goal's):
 
-- W11 does not develop an away goal when a node is added, connected or
-  moved under it.
-- W26 refuses to mark an away goal undeveloped or clear its mark
-  (AF-EDIT-021).
+- Nothing is added, moved or connected under it (W61, AF-EDIT-066), so W11
+  never develops it.
+- Its texts and W26's mark are refused (W62, AF-EDIT-067).
+- What it cites is not removed while it cites it (W63, AF-EDIT-068).
 - W38's renumbering leaves an away element out, as AF-GSN-009 does.
 
 SCCG gives an away element no role, so no profile, packet or pre-check,
@@ -934,6 +934,25 @@ The tests are `crates/af-gsn/tests/module.rs` and `ui/e2e/modules.spec.ts`.
 | W58 | A module's name | `SetName` as W16 sets a node's name: the value replaced and its language kept, without the space around it. Only an `ArgumentPackage` (AF-EDIT-060); refused as W57 refuses a name (AF-EDIT-058, AF-EDIT-059), and for a name that is an `ExpressionLangString` (AF-EDIT-014). Its own name or id is not another module's. Nothing else changes: an away element's compartment, the A6 mark and an ACP's `[package]` label read the new name at the next revision (MX5, MX4) | Decided (MX15 a); built (M2) | W16, W57 |
 | W59 | Removing a module | `DeleteElement` of the `ArgumentPackage` (`PackageDeletePolicy::DeleteRecursively`), with its own description, notes, implementation constraints and tagged values. Only an `ArgumentPackage` (AF-EDIT-060). Refused while it holds anything else (AF-EDIT-061): an argument element, an interface or a package, a link to an element of another file (a proxy), or content libSACM preserves without reading it; while anything outside it refers to it or to what it holds (AF-EDIT-062), by any reference libSACM indexes (`Document::referrers`), as W43 refuses a term: an `ArtifactReference` naming it (a module reference, MX17), an interface's `implements`, a citation; the deletion is also planned (`edit::check`), and a reference it is refused for is AF-EDIT-062; and while it is the only element at the top of the file (AF-EDIT-063), which libSACM does not write. When it is the package shown, the whole case is shown after it | Decided (MX15 a); built (M2) | MX15: "remove one that holds nothing". What it holds is an argument, removed node by node with what each removal takes (W18); what another element names would be left naming nothing (SACM-REF-001) |
 
+### An away element added
+
+How the add menu adds an away goal, assumption or justification under a
+node, and what the editor does near one: goal M3 of the
+[modular plan](../roadmap/modular-extension.md) (MX6 to MX8, MX13), built on
+4 December 2026. `af-gsn` (`commands::away_choices`, which the add menu
+asks, and `add_away`) applies it as one `sacm::edit::batch`, one undo step;
+it is a session command (`addAway`), so an agent's `propose` takes it too.
+What is written is what R19 reads (the section "Away elements" above):
+nothing here is a mapping of its own. The tests are
+`crates/af-gsn/tests/away_add.rs` and `ui/e2e/away-add.spec.ts`.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W60 | An away goal, assumption or justification under a Goal or a Strategy | `CreateClaim` in the parent's argument package with an empty name; `SetFlag` `isCitation`; `SetReferences` `citedElement` to the element chosen; `SetAssertionDeclaration` `asCited`. No description and no identifier of its own. Then joined as its kind is: an away goal by support, as W1 (`CreateAssertedInference`) under a Goal and W3 (`AddReference` to the Strategy's one inference's `source`) under a Strategy, with W11 when the Goal was undeveloped; an away assumption or justification as context, as W5 to W7 (`CreateAssertedContext`); an away goal as context when the user chooses it. Under a Strategy whose place for its first Goal is held (R16), the held place becomes the away goal, as it becomes a Goal (W3): its placeholder tag deleted and it cited. Where it may go is where its join may (W1 to W8, the same refusals). What may be cited: a node of another `ArgumentPackage` of the file that the view draws as the kind (MX7), a `Claim` that is not a citation, a held place or a counter goal; refused for an element of the parent's own package or of no package (AF-EDIT-064), and for anything else (AF-EDIT-065). The add menu lists a kind only where it can go and some other module holds one it may cite (AF-EDIT-064 otherwise) | Decided (MX2, MX3, MX6, MX7); built (M3) | MX2 to MX4; SACM 2.3 §11.8, `asCited`: "the assertion is cited from another context". GSN v3 §1:4.3.8 and Table 1:4-2 for an away goal as context. It reads back as written: R19, with no AF-VIEW code and no new diagnostic |
+| W61 | Nothing under an away element | An add, a move or a connection under an away element, and a term added as its context, are refused (AF-EDIT-066): it is developed in the module it cites, and its own declaration (`asCited`, MX3) would be changed by W11. A challenge of it is still added (W29): a counter goal or counter evidence is not its development | Decided (MX8 a); built (M3) | MX8: "it is a leaf, as a Solution is"; GSN v3 §1:4.3.2, an away goal is supported in the module it is defined in |
+| W62 | An away element's identifier, name, statement and undeveloped mark | Refused (AF-EDIT-067): they are the cited element's, drawn from it at every revision (MX4, R19), and set there. Element Properties shows them read-only, with the module and Open in module, which shows the package that holds the cited element with it selected. W26 refuses the mark of an away goal with AF-EDIT-067, where it refused it with AF-EDIT-021 before M3 | Decided (MX4 a); built (M3) | MX4; Table 1:4-1, an away element is "an exact repetition" of the element it cites |
+| W63 | Removing what an away element cites | Refused (AF-EDIT-068) when what W18 would delete holds an element that an away element not deleted with it cites, directly or through an interface's citation (MX9). The refusal names those away elements, each by the identifier it repeats and its module, in the status line and in the answer an agent reads (`citedBy`). An away element itself is removed as any leaf is | Decided (MX13 a); built (M3) | MX13: refused "naming them"; a deletion would leave a `citedElement` naming nothing (SACM-REF-001), which R21 draws neutral |
+
 ### The undeveloped mark
 
 How the editor marks a Goal undeveloped and clears the mark: the inverse of
@@ -943,7 +962,7 @@ milestone 2, step 5.
 
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. A Strategy is not marked: SACM 2.3 has no place for it (below) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN v3 Table 1:2-1 (page 18): the decorator "can apply to goals … and strategies" (below); GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
+| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise; AF-EDIT-067 for an away goal, W62): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. A Strategy is not marked: SACM 2.3 has no place for it (below) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN v3 Table 1:2-1 (page 18): the decorator "can apply to goals … and strategies" (below); GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
 
 **Which elements may be undeveloped.** GSN v3 Table 1:2-1 (page 18): the
 undeveloped decorator "indicates that a line of argument has not been
@@ -958,9 +977,9 @@ goal may be undeveloped too. Traced on 28 November 2026.
 This project reads that permission as the whole list: a Solution, a Context,
 an Assumption or a Justification is not given the mark, since none is a line
 of argument still to be developed. The standard says what the decorator can
-apply to, not what it cannot. The away goal and the elements of the modular
-extension (modules, contracts) are not covered here: they are not drawn yet,
-and are decided with modules.
+apply to, not what it cannot. An away goal shows the cited goal's mark
+and is not given its own (R19, W62); contracts are decided with the modular
+plan's later goals.
 
 **A Strategy is not marked undeveloped: SACM 2.3 cannot hold it.** GSN v3
 allows the mark on a Strategy (Table 1:2-1, above). Decided on 26 November
@@ -1308,6 +1327,11 @@ was refused. Nothing changes.
 | AF-EDIT-061 | The module holds elements, a link to another file's element, or content not read: only an empty one is removed (W59) |
 | AF-EDIT-062 | Something outside the module refers to it or to what it holds (W59) |
 | AF-EDIT-063 | The module is the only element at the top of the file, which cannot be written with none (W59) |
+| AF-EDIT-064 | An away element cites an element of another module of the file: that one is in the parent's own module or in none, or no other module holds one of the kind (W60) |
+| AF-EDIT-065 | The element is not one an away element of the kind repeats: not a node drawn as that kind, or a citation, a held place or a counter goal (W60; MX7) |
+| AF-EDIT-066 | Nothing goes under an away element: no add, move, connection or term context (W61; MX8) |
+| AF-EDIT-067 | An away element's identifier, name, statement and undeveloped mark are the cited element's (W62; MX4) |
+| AF-EDIT-068 | Away elements cite what the removal would delete; the answer names them (W63; MX13) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

@@ -72,8 +72,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 |---|---|---|---|---|---|
 | Module, and its argument view | Partly: each argument package is a diagram of its own, opened from the Case Explorer; the module symbol drawn in an away element's compartment (M1); a module added, renamed and, when empty, removed from the Case Explorer (M2) | A5, A6 of the [ACP plan](milestone-2-acps.md); `of_package` in `crates/af-gsn/src/view.rs`, tested by `package_view.rs` `a_package_draws_its_nodes_and_marks_the_ones_its_lines_reach_elsewhere`; W34, W51; W57 to W59, `crates/af-gsn/tests/module.rs`, `ui/e2e/modules.spec.ts` | `ArgumentPackage` [M] | Packages edited, no module notation (AF-STD-016, AF-MOD-001) | Done for a second module ([modular plan](modular-extension.md) M2); the symbol in an away element (M1, MX14) and as a module reference (M8) |
 | A module holding modules (§1:4.1.3) | Read: a nested package is drawn as its elements, not as a module | `view.rs` `a_nested_package_is_drawn_as_its_elements` | A nested `ArgumentPackage` (§11.4) | Packages only | Modular plan, no step yet |
-| Away goal | Read: drawn with the cited goal's identifier, texts and undeveloped mark and its module in a compartment, which opens it; directly or through an interface citation; a citation that is no away element drawn neutral with its code (AF-VIEW-004, 019 to 021); not added by the editor | R12, R19 to R23; `crates/af-gsn/tests/away.rs`, `ui/e2e/away.spec.ts` | `Claim` with `isCitation` and `citedElement`, `asCited` or as its kind [M] | Supported (AF-MOD-003) | Read in modular plan M1; added in M3 |
-| Away assumption, away justification | Read, as an away goal: a shallow semi-ellipse on a body and its compartment, with its letter at the top right | R19 | `Claim` [M] | Supported (AF-MOD-006) | Read in modular plan M1; added in M3 |
+| Away goal | Read: drawn with the cited goal's identifier, texts and undeveloped mark and its module in a compartment, which opens it; directly or through an interface citation; a citation that is no away element drawn neutral with its code (AF-VIEW-004, 019 to 021). Added from the add menu, by support or as context; its texts read-only; nothing under it; what it cites not removed (M3) | R12, R19 to R23, W60 to W63; `crates/af-gsn/tests/away.rs`, `away_add.rs`, `ui/e2e/away.spec.ts`, `away-add.spec.ts` | `Claim` with `isCitation` and `citedElement`, `asCited` or as its kind [M] | Supported (AF-MOD-003) | Read in modular plan M1; added in M3 (built) |
+| Away assumption, away justification | Read, as an away goal: a shallow semi-ellipse on a body and its compartment, with its letter at the top right; added as context, as an away goal is | R19, W60 to W63 | `Claim` [M] | Supported (AF-MOD-006) | Read in modular plan M1; added in M3 (built) |
 | Away solution | Kept: drawn neutral, AF-VIEW-004 | R22 | `ArtifactReference` [M] | Not built (AF-MOD-004) | Modular plan M4 |
 | Away context | Kept: drawn neutral, AF-VIEW-004 | R22 | Contested in the GSN ecores, left preserved [G]; the plan decides an `ArtifactReference` citation (MX7) | Not built (AF-MOD-005) | Modular plan M4 |
 | A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Not built (AF-MOD-002) | Modular plan MX12: kept as it is |
@@ -136,7 +136,6 @@ which the modular plan keeps as they are (MX12).
 | Missing | Kind | Plan |
 |---|---|---|
 | Choice | Not built | Pattern G5 |
-| Away goal, assumption, justification | Read (C++ had them, and added them) | Modular M3 |
 | Away solution, away context | Kept | Modular M4 |
 | A second module made in the editor; the module symbol (AF-MOD-001) | Partly: a module added, renamed and removed (M2) | The symbol in a module reference, modular M8 |
 | A module holding modules drawn as one | Read | Modular plan, no step yet |
@@ -165,7 +164,7 @@ which the modular plan keeps as they are (MX12).
    the C++ application, which drew and added away goals; other tools write
    citations today. M1, which only reads and draws, is built (4 December
    2026); M2, which makes a second module, is built (4 December 2026);
-   M3 adds away elements.
+   M3, which adds away elements, is built (4 December 2026).
 3. **Modular M4 to M6.** Away solutions and contexts, the checks, and what
    an agent sees.
 4. **SVG export, with the off-diagram decorator.** Milestone 1 named the
