@@ -1,12 +1,16 @@
 // The Pattern Extension's checks and what goes with a ball's line (goal G4
 // of the pattern plan, PT12): pattern notation is information, with no
 // repair; a ball on a node that is not uninstantiated, and a label on a
-// hollow ball, are warnings, each repaired by the edit that mends it. A line
+// hollow ball, are warnings, each repaired by the edit that mends it: in a
+// case by removing the notation, never adding any (W65); in a pattern file
+// by marking the node or setting the hollow ball again (PT6). A line
 // removed, or its node moved to the top level, takes its ball and label with
 // it (W37, W21, W55), and the status says so. A selected line shows its ball
 // in Element Properties.
 
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { openAsPattern } from './patternFile';
 
 const PATTERN = 'pattern.sacm.xmi';
 const OTHER_TOOL = 'multiplicity.sacm.xmi';
@@ -74,8 +78,51 @@ test('pattern notation is information, once per node, with no repair', async ({ 
   await expect(page.getByTestId('problem-repair-refused')).toHaveCount(0);
 });
 
-test('a ball on a node that is not uninstantiated is a warning, repaired by marking the node', async ({ page }) => {
+test('in a case, a ball on a node that is not uninstantiated is a warning, repaired by removing the ball', async ({ page }) => {
   await opened(page, OTHER_TOOL);
+  await problemsPanel(page);
+  const warning = rows(page).filter({ hasText: 'AF-GSN-012' });
+  await expect(warning).toHaveCount(1);
+  await warning.click();
+  await expect(offered(page)).toHaveCount(1);
+  await expect(offered(page)).toContainText('Remove the ball on the line from G1 to Concrete.');
+  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('The ball on the line to Concrete is removed.');
+  // Nothing is added: the node stays unmarked.
+  expect(await ball(page, 'Concrete')).toBeNull();
+  expect(await marked(page, 'Concrete')).toBe(false);
+  await expect(rows(page).filter({ hasText: 'AF-GSN-012' })).toHaveCount(0);
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(rows(page).filter({ hasText: 'AF-GSN-012' })).toHaveCount(1);
+});
+
+test('in a case, a labelled hollow ball on a concrete node is offered both removals, and removing the ball takes the label', async ({ page }) => {
+  // OptionalLabelled made concrete: AF-GSN-012 and AF-GSN-013 on one node.
+  const text = readFileSync(`../testdata/sacm/${OTHER_TOOL}`, 'utf8');
+  const concrete = text.replace('xmi:id="OptionalLabelled" isAbstract="true"', 'xmi:id="OptionalLabelled"');
+  expect(concrete).not.toBe(text);
+  await page.goto('/');
+  await page.getByTestId('open-file').setInputFiles({ name: OTHER_TOOL, mimeType: 'application/xml', buffer: Buffer.from(concrete) });
+  await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
+  await problemsPanel(page);
+  await rows(page).filter({ hasText: 'AF-GSN-013' }).click();
+  await expect(offered(page)).toContainText('Remove the label of OptionalLabelled, and keep its ball.');
+  const ballWarning = rows(page).filter({ hasText: 'AF-GSN-012' }).filter({ hasText: 'OptionalLabelled' });
+  await ballWarning.click();
+  await expect(offered(page)).toContainText('Remove the ball on the line from G1 to OptionalLabelled, and its label.');
+  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  expect(await ball(page, 'OptionalLabelled')).toBeNull();
+  expect(await marked(page, 'OptionalLabelled')).toBe(false);
+  await expect(status(page)).toHaveText('The ball on the line to OptionalLabelled is removed. Its label is removed.');
+  // Both problems are gone, and no label is left behind with no ball to draw it on (AF-VIEW-016).
+  await expect(rows(page).filter({ hasText: /AF-(GSN-01[23]|VIEW-016)/ }).filter({ hasText: 'OptionalLabelled' })).toHaveCount(0);
+});
+
+test('in a pattern file, a ball on a node that is not uninstantiated is a warning, repaired by marking the node', async ({ page }) => {
+  await openAsPattern(page, OTHER_TOOL);
   await problemsPanel(page);
   const warning = rows(page).filter({ hasText: 'AF-GSN-012' });
   await expect(warning).toHaveCount(1);
@@ -92,8 +139,22 @@ test('a ball on a node that is not uninstantiated is a warning, repaired by mark
   await expect(rows(page).filter({ hasText: 'AF-GSN-012' })).toHaveCount(1);
 });
 
-test('a label on a hollow ball is a warning, repaired by removing the label', async ({ page }) => {
+test('in a case, a label on a hollow ball is a warning, repaired by removing the label alone', async ({ page }) => {
   await opened(page, OTHER_TOOL);
+  await problemsPanel(page);
+  const warning = rows(page).filter({ hasText: 'AF-GSN-013' });
+  await expect(warning).toHaveCount(1);
+  await warning.click();
+  await expect(offered(page)).toHaveCount(1);
+  await expect(offered(page)).toContainText('Remove the label of OptionalLabelled, and keep its ball.');
+  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(rows(page).filter({ hasText: 'AF-GSN-013' })).toHaveCount(0);
+  expect(await ball(page, 'OptionalLabelled')).toEqual({ kind: 'optional', label: null });
+});
+
+test('in a pattern file, a label on a hollow ball is a warning, repaired by setting the hollow ball again', async ({ page }) => {
+  await openAsPattern(page, OTHER_TOOL);
   await problemsPanel(page);
   const warning = rows(page).filter({ hasText: 'AF-GSN-013' });
   await expect(warning).toHaveCount(1);
@@ -167,6 +228,17 @@ test('the checks and the status are worded in Japanese', async ({ page }) => {
   const listed = page.getByRole('listbox', { name: '問題' }).getByRole('option');
   await expect(listed.filter({ hasText: 'AF-GSN-013' })).toContainText('白丸（任意）にラベルがありますが、ラベルを付けられるのは黒丸だけです。');
   await expect(listed.filter({ hasText: 'AF-GSN-011' }).first()).toContainText('パターンの記法です');
+  await listed.filter({ hasText: 'AF-GSN-012' }).click();
+  await expect(offered(page)).toContainText('G1 から Concrete への線の丸を外します。');
+  await listed.filter({ hasText: 'AF-GSN-013' }).click();
+  await expect(offered(page)).toContainText('OptionalLabelled のラベルを削除し、丸はそのままにします。');
+});
+
+test('in a pattern file the repairs are worded in Japanese', async ({ page }) => {
+  await openAsPattern(page, OTHER_TOOL, '&lang=ja');
+  await problemsPanel(page);
+  const listed = page.getByRole('listbox', { name: '問題' }).getByRole('option');
+  await expect(listed.filter({ hasText: 'AF-GSN-011' })).toHaveCount(0);
   await listed.filter({ hasText: 'AF-GSN-012' }).click();
   await expect(offered(page)).toContainText('Concrete を未具体化にします。');
 });

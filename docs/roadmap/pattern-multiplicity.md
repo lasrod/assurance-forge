@@ -308,6 +308,13 @@ As decided:
       `element` and `argument_tree` carried both since G2, and `propose`
       the commands since G3; G4 tests them over af-mcp. The review packet
       says neither: its fields are the SCCG catalogue's.
+
+  Since T1 of the [pattern templates plan](pattern-templates.md) (5
+  December 2026, W65), G1 and G3's commands add notation only in a pattern
+  file; a case offers only their removal and refuses adding with
+  AF-EDIT-069, and G4's repairs of AF-GSN-012 and 013 are the pattern
+  file's: in a case they remove the ball and the label alone. AF-GSN-011 is
+  not raised in a pattern file.
 - [ ] **G5.** Choice (PT10), with its own mapping rows, offered in a pattern
       file only (TP19 of the templates plan).
 - [ ] **G6.** The security case's 99-command argument drawn as a pattern

@@ -1,9 +1,11 @@
 // The uninstantiated mark (W54, goal G1 of the pattern plan): set and
 // cleared from a node's menu, drawn as GSN's hollow triangle at the bottom
 // centre and overlaid on the undeveloped diamond (Table 1:3-2), one undo
-// step each; and a mark another element needs, which is not cleared.
+// step each; and a mark another element needs, which is not cleared. The
+// mark is set in a pattern file (W65): the sample is opened as one.
 
 import { expect, test, type Page } from '@playwright/test';
+import { openAsPattern } from './patternFile';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -13,9 +15,7 @@ const status = (page: Page) => page.getByTestId('status');
 const revision = async (page: Page) => (await hook(page)).revision;
 
 async function opened(page: Page, query = '') {
-  await page.goto(`/?sample=${SAMPLE}${query}`);
-  await expect.poll(() => revision(page)).toBe(1);
-  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  await openAsPattern(page, SAMPLE, query);
 }
 
 async function nodeCentre(page: Page, id: string) {

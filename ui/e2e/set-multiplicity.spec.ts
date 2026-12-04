@@ -3,9 +3,11 @@
 // Many and Optional; a ball set marks the node below uninstantiated in the
 // same step (PT6); a solid ball's label is typed in Element Properties. Each
 // is one undo step. A node under several parents takes no ball and a node
-// with a ball no second parent (PT7); its mark is not cleared (PT9).
+// with a ball no second parent (PT7); its mark is not cleared (PT9). The
+// pattern editor's commands (W65): each file here is opened as a pattern.
 
 import { expect, test, type Page } from '@playwright/test';
+import { asPattern, openAsPattern } from './patternFile';
 
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -16,14 +18,12 @@ const menu = (page: Page) => page.getByRole('menu').first();
 const revision = async (page: Page) => (await hook(page)).revision;
 
 async function opened(page: Page, query = '') {
-  await page.goto(`/?sample=${CORE}${query}`);
-  await expect.poll(() => revision(page)).toBe(1);
-  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  await openAsPattern(page, CORE, query);
 }
 
 async function openedFile(page: Page, text: string) {
   await page.goto('/');
-  await page.getByTestId('open-file').setInputFiles({ name: 'pattern.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await page.getByTestId('open-file').setInputFiles({ name: 'pattern.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(asPattern(text)) });
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
 }
 
