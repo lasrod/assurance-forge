@@ -165,16 +165,19 @@ export function choosePanels(choices: PanelChoices, checked: readonly string[]):
 }
 
 export function loadPanels(): PanelChoices {
-  try {
-    const parse = (key: string) => {
+  // Each key is read on its own: something unreadable under one key gives
+  // that key's defaults, never discarding what the other holds.
+  const read = (key: string): unknown => {
+    try {
       const stored = localStorage.getItem(key);
       return stored === null ? undefined : (JSON.parse(stored) as unknown);
-    };
-    return storedPanels(parse(PANELS_KEY), parse(OPTIONAL_KEY));
-  } catch {
-    // No storage, or something unreadable in it: the defaults.
-  }
-  return {};
+    } catch {
+      return null;
+    }
+  };
+  const panels = read(PANELS_KEY);
+  // The earlier choice is read only while the panels' own are not kept.
+  return storedPanels(panels, panels === undefined ? read(OPTIONAL_KEY) : undefined);
 }
 
 /** Kept only when the user changes a panel: a choice not made is not written. */

@@ -140,6 +140,23 @@ test('opening something in a panel that is off turns it on', async ({ page }) =>
   expect(await checked(page)).toContain('Problems');
 });
 
+test('a click on an ACP with a description, with Element Properties off, turns it on and shows the description', async ({ page }) => {
+  await opened(page, 'acps.sacm.xmi');
+  await toggle(page, 'Element Properties');
+  await expect(page.getByTestId('element-properties')).toHaveCount(0);
+  const box = (await page.locator('canvas.af-canvas').boundingBox())!;
+  const state = await hook(page);
+  const acp = state.diagram!.diagram.edges.flatMap((edge) => edge.acps).find((candidate) => candidate.claim === 'ACP1')!;
+  const view = state.viewport!;
+  await page.mouse.click(
+    box.x + (acp.square.x + acp.square.width / 2) * view.scale + view.offsetX,
+    box.y + (acp.square.y + acp.square.height / 2) * view.scale + view.offsetY,
+  );
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  await expect(page.getByTestId('element-statement')).toHaveValue(/HAZOP of the final design/);
+  expect(await checked(page)).toContain('Element Properties');
+});
+
 test('a counter goal added with Element Properties off turns it on, its name ready to type', async ({ page }) => {
   await opened(page);
   await toggle(page, 'Element Properties');

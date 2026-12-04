@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BOTTOM_HEIGHT,
   DEFAULT_FILTERS,
@@ -6,6 +6,7 @@ import {
   PANELS,
   choosePanels,
   keptLayout,
+  loadPanels,
   panelOn,
   readDevelopment,
   readLayout,
@@ -85,6 +86,24 @@ describe('the panels a user turns on and off (CS11, amended 4 December 2026)', (
     // Once the panels' own are kept, the earlier choice is not read.
     expect(storedPanels({ cse: false }, { cse: true })).toEqual({ cse: false });
     expect(storedPanels({}, { cse: true })).toEqual({});
+  });
+
+  it('keeps the panels’ own choices when the earlier key is unreadable', () => {
+    const stored: Record<string, string> = {
+      'assurance-forge.panels.v1': '{"glossary":false}',
+      'assurance-forge.optional.v1': '{not json',
+    };
+    vi.stubGlobal('localStorage', { getItem: (key: string) => stored[key] ?? null });
+    try {
+      expect(loadPanels()).toEqual({ glossary: false });
+      // With the panels' own key absent, the earlier one unreadable gives the defaults.
+      delete stored['assurance-forge.panels.v1'];
+      expect(loadPanels()).toEqual({});
+      stored['assurance-forge.optional.v1'] = '{"cse":true}';
+      expect(loadPanels()).toEqual({ cse: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('records the panel whose check changed, and names one turned on', () => {

@@ -1972,8 +1972,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       // does not draw, in its own package.
       void core?.element(acp.claim).then((claim) => {
         if (!claim) return;
-        if (claim.acpDescription) setSelected(acp.claim);
-        else showInRef.current(acp.claim, claim.package ?? null);
+        if (claim.acpDescription) {
+          setSelected(acp.claim);
+          // Shown where it is read: turned on first if it is off.
+          showPanelRef.current('elementProperties');
+        } else showInRef.current(acp.claim, claim.package ?? null);
       });
     }
   };
