@@ -62,9 +62,9 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Multiplicity (Table 1:3-1) | Built: read, drawn, set from the line's menu with its label; checked (AF-GSN-011, 012); goes with its line (W37, W21) | R18, E13, W55, W56; `multiplicity.rs`, `set_multiplicity.rs`, `ball_with_line.rs` | None in SACM 2.3 (gap row 16); decided: `isAbstract`, an `ImplementationConstraint` and a tag (PT3) | None (AF-PAT-003) | Done (pattern plan G2 to G4) |
 | Optionality | Built, as multiplicity; a label on it is a warning (AF-GSN-013) | As multiplicity | As multiplicity (PT3, PT4) | None (AF-PAT-004) | Done (pattern plan G2 to G4) |
 | Choice, with its "m of n" | Not built: a recorded `Choice` type is not used (AF-VIEW-001) | R1 | None [N], gap row 9; decided: an `ArgumentReasoning` with tags named as SACM 2.4's `Join` (PT10) | Kept as foreign XML; its cardinality absent (GSN3-PAT-005, 006) | Pattern plan G5 |
-| Pattern definition and catalogue (§1:3.4) | Not built | — | None: gap row 13 | Absent (AF-PAT-007) | No plan yet (out of the pattern plan's scope) |
-| Template argument and instantiation data reference (§1:3.5) | Not built | — | None: gap row 17 | Absent (AF-PAT-005, 006) | No plan yet (PT13) |
-| Instantiating a pattern | Not built | — | `abstractForm` (§8.2), named as the way (PT13) | Absent (AF-PAT-010) | No plan yet (PT13) |
+| Pattern definition and catalogue (§1:3.4) | Not built | — | None: gap row 13 | Absent (AF-PAT-007) | [Pattern templates plan](pattern-templates.md), proposed: T1 to T3, T6 |
+| Template argument and instantiation data reference (§1:3.5) | Not built | — | None: gap row 17 | Absent (AF-PAT-005, 006) | Out of the [pattern templates plan](pattern-templates.md) (TP16), its later step |
+| Instantiating a pattern | Not built | — | `abstractForm` (§8.2), named as the way (PT13) | Absent (AF-PAT-010) | [Pattern templates plan](pattern-templates.md), proposed: T4, T7 to T10 |
 
 ## Modular Extension (§1:4)
 
@@ -151,7 +151,7 @@ which the modular plan keeps as they are (MX12).
 | Risk and confidence arguments told apart (AF-ACP-010) | Not built | No plan yet |
 | Defeated decorator on claims and relationships | Kept | No plan yet |
 | Off-diagram decorator, SVG export | Not built | No plan yet |
-| Pattern definitions, templates, instantiation | Not built | No plan yet |
+| Pattern definitions, templates, instantiation | Not built | [Pattern templates plan](pattern-templates.md), proposed; template arguments (§1:3.5) after it |
 | Statement form checked | Not built | No plan yet |
 | GSN Metamodel files read | Not built | No plan yet |
 | Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | SACM 2.4 or the gap report |
@@ -174,6 +174,8 @@ which the modular plan keeps as they are (MX12).
    the carrier is a decision for the gap report as much as for the code.
 6. **Pattern G5 (choice), then modular M7 to M9.** Each has its decisions
    already decided.
-7. **Plans of their own** for contract modules and the architecture view,
-   then for pattern definitions, templates and instantiation, which need
-   carriers neither metamodel has (gap rows 13 and 17).
+7. **Plans of their own** for contract modules and the architecture view.
+   Pattern definitions, a library of patterns and their instantiation are
+   planned in the [pattern templates plan](pattern-templates.md)
+   (proposed); template arguments with instantiation data (§1:3.5) need a
+   carrier neither metamodel has (gap row 17) and come after it.
