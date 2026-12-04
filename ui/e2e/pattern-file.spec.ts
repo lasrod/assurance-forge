@@ -4,7 +4,10 @@
 // which the window says it is; the pattern editor offers the uninstantiated
 // mark, the balls and the label. A case offers only their removal.
 
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { asPattern } from './patternFile';
+import { copies } from './recovery-copies';
 
 const PATTERN = 'pattern.sacm.xmi';
 const PATTERN_FILE = 'pattern-file.sacm.xmi';
@@ -247,4 +250,51 @@ test('in a case, a line whose node is under several parents shows no Multiplicit
   const menu = await lineMenu(page, 'i2', 'both');
   await expect(menu.getByRole('menuitem', { name: 'Multiplicity' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: /^Remove Line/ })).toBeVisible();
+});
+
+test('a pattern’s recovery copy restored over the case says Pattern, and Undo and Redo follow it', async ({ page, context }) => {
+  const CORE = 'sacm_example_core_argument.sacm.xmi';
+  const text = readFileSync(`../testdata/sacm/${CORE}`, 'utf8');
+  const open = async (on: Page, xmi: string) => {
+    await on.goto('/');
+    await on.getByTestId('open-file').setInputFiles({ name: CORE, mimeType: 'application/xml', buffer: Buffer.from(xmi) });
+    await expect.poll(async () => (await on.evaluate(() => window.__assuranceForge))?.revision ?? null).toBe(1);
+    await expect.poll(async () => (await hook(on)).viewport?.scale ?? null).not.toBeNull();
+  };
+  // The pattern, changed, and the page ended as a crash ends it.
+  await open(page, asPattern(text));
+  await expect(page).toHaveTitle(`${CORE} – Pattern – Assurance Forge`);
+  const menu = await nodeMenu(page, 'cl_top');
+  await menu.getByRole('menuitem', { name: 'Add Goal' }).click();
+  await expect.poll(() => copies(page)).toEqual([CORE]);
+  await page.close({ runBeforeUnload: false });
+
+  // The case, with the pattern's copy restored over it.
+  const again = await context.newPage();
+  await open(again, text);
+  await expect(again).toHaveTitle(`${CORE} – Assurance Forge`);
+  await again.getByTestId('recovery-restore').click();
+  await expect(again).toHaveTitle(`● ${CORE} – Pattern – Assurance Forge`);
+  await expect(mode(again)).toHaveText('Pattern');
+  await canvas(again).focus();
+  await again.keyboard.press('ControlOrMeta+z');
+  await expect(again).toHaveTitle(`${CORE} – Assurance Forge`);
+  await expect(mode(again)).toHaveCount(0);
+  await again.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(again).toHaveTitle(`● ${CORE} – Pattern – Assurance Forge`);
+});
+
+test('a new pattern has nothing to undo: Undo leaves it a pattern', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('welcome-new-pattern').click();
+  await page.getByTestId('pattern-confirm').click();
+  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect(page).toHaveTitle('New pattern.sacm – Pattern – Assurance Forge');
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveTitle('New pattern.sacm – Pattern – Assurance Forge');
+  await expect(mode(page)).toHaveText('Pattern new-pattern 0.1');
 });

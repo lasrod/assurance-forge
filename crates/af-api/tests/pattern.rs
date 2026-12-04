@@ -292,3 +292,58 @@ fn a_pattern_file_takes_the_pattern_editors_commands_and_repairs() {
     }
     assert!(!core.history().modified);
 }
+
+/// A recovery copy of `bytes` opened and edited: its JSON.
+fn copy_of(bytes: &[u8]) -> Vec<u8> {
+    let mut core = core();
+    opened(&mut core, bytes);
+    assert!(matches!(
+        core.set_text("g", TextField::Name, "edited"),
+        EditResult::Applied { .. }
+    ));
+    match core.recovery_copy("case.sacm.xmi", 0.0) {
+        af_api::contract::RecoveryCopy::Keep { copy, .. } => copy.into_bytes(),
+        other => panic!("setup: {other:?}"),
+    }
+}
+
+#[test]
+fn history_says_what_the_document_is_after_a_restore_an_undo_and_a_redo() {
+    // A pattern's recovery copy restored over a case, and a case's over a
+    // pattern: the history read with each revision follows (R24, TP19).
+    let case = ARGUMENT.as_bytes().to_vec();
+    let pattern = as_pattern(ARGUMENT).into_bytes();
+    for (opened_as, restored, from, to) in [
+        (&case, copy_of(&pattern), false, true),
+        (&pattern, copy_of(&case), true, false),
+    ] {
+        let mut core = core();
+        opened(&mut core, opened_as);
+        assert_eq!(core.history().pattern.is_some(), from);
+        assert!(matches!(
+            core.restore(&restored),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(core.history().pattern.is_some(), to, "restored");
+        assert_eq!(core.is_pattern(), to);
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+        assert_eq!(core.history().pattern.is_some(), from, "undone");
+        assert!(matches!(core.redo(), EditResult::Applied { .. }));
+        assert_eq!(core.history().pattern.is_some(), to, "redone");
+    }
+}
+
+#[test]
+fn a_new_pattern_has_nothing_to_undo_and_its_history_says_pattern() {
+    let mut core = core();
+    core.new_pattern("New pattern", "Main argument", "new-pattern", "0.1");
+    let history = core.history();
+    assert!(!history.can_undo);
+    assert_eq!(
+        history.pattern.and_then(|file| file.identifier),
+        Some("new-pattern".to_owned())
+    );
+    // Undo is refused, and the pattern stays one.
+    assert!(matches!(core.undo(), EditResult::Refused { .. }));
+    assert!(core.history().pattern.is_some());
+}

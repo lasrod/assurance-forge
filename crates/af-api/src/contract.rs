@@ -1118,6 +1118,11 @@ pub struct History {
     /// The review has changes not saved to a report: it is not at the
     /// revision it was opened from or last saved to a report at (RR8).
     pub review_modified: bool,
+    /// What the document at `revision` says of itself when it is a pattern
+    /// file (R24): read with every revision, so a restore, an undo or a redo
+    /// that changes the root packages is followed (TP19). Null for a case,
+    /// or nothing open.
+    pub pattern: Option<PatternFile>,
 }
 
 /// What [`crate::Core::write_review`] gave: the review as a report (RR1).

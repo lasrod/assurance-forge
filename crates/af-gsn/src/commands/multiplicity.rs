@@ -249,11 +249,18 @@ fn markable(element: SacmElement<'_>) -> Result<(), Refusal> {
 /// Why no ball can be set on the line at all: [`Refusal::NotANode`] for a
 /// line the view does not draw, [`Refusal::NotABallPlace`],
 /// [`Refusal::KindUnknown`], or [`Refusal::BallOnSeveralParents`] for an
-/// element several lines reach that has no multiplicity tag to remove.
+/// element several lines reach that has no multiplicity tag to remove, in a
+/// pattern file. In a case that line is answered, its Many and Optional
+/// refused with [`Refusal::PatternOnly`] and its None with
+/// [`Refusal::BallOnSeveralParents`], and nothing is removable (W65).
 pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, Refusal> {
     let (element, several) = lower(document, view, line)?;
     let tagged = !tags(element, MULTIPLICITY_KEY).is_empty();
-    if several && !tagged {
+    // W65 (TP20): a case only removes a ball; one is set in a pattern file.
+    let case = !crate::pattern::is_pattern(document);
+    // In a case the menu answers why nothing is added (AF-EDIT-069), and
+    // None says why there is nothing to remove, so no choice is offered.
+    if several && !tagged && !case {
         return Err(Refusal::BallOnSeveralParents);
     }
     let current = view
@@ -265,19 +272,18 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
         .and_then(|edge| edge.multiplicity.as_ref())
         .map(|ball| ball.kind);
     let instance = markable(element).err();
-    // W65 (TP20): a case only removes a ball; one is set in a pattern file.
-    let case = !crate::pattern::is_pattern(document);
     let choices = BALLS
         .iter()
         .map(|kind| {
-            let refusal = if case {
-                Some(Refusal::PatternOnly)
-            } else if several {
-                Some(Refusal::BallOnSeveralParents)
-            } else {
-                instance
+            let refusal = match kind {
+                // None where there is no tag to remove, under several parents.
+                None if several && !tagged => Some(Refusal::BallOnSeveralParents),
+                None => None,
+                Some(_) if case => Some(Refusal::PatternOnly),
+                Some(_) if several => Some(Refusal::BallOnSeveralParents),
+                Some(_) => instance,
             };
-            (*kind, kind.and(refusal))
+            (*kind, refusal)
         })
         .collect();
     Ok(Balls {

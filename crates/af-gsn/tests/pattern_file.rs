@@ -844,3 +844,51 @@ fn a_pattern_with_no_name_says_none() {
         })
     );
 }
+
+#[test]
+fn a_case_answers_a_line_to_a_node_under_several_parents_with_nothing_offered() {
+    // `both` is under `g` and `sub`, with no ball: in a case the adding
+    // choices say AF-EDIT-069, None says there is nothing to remove there,
+    // and nothing is removable, so the menu shows no Multiplicity (W65). A
+    // pattern file refuses the line as before (PT7).
+    let body = [
+        element("Claim", "g", "", ""),
+        element("Claim", "sub", "", ""),
+        element("Claim", "both", "", ""),
+        element("AssertedInference", "i1", r#" source="sub" target="g""#, ""),
+        element(
+            "AssertedInference",
+            "i2",
+            r#" source="both" target="g""#,
+            "",
+        ),
+        element(
+            "AssertedInference",
+            "i3",
+            r#" source="both" target="sub""#,
+            "",
+        ),
+    ]
+    .concat();
+    let line = Line {
+        relationship: "i2",
+        from: "g",
+        to: "both",
+    };
+    let in_case = case(&body);
+    let offered = balls(&in_case, &view(&in_case, "en"), line).expect("answered in a case");
+    assert_eq!(
+        offered.choices,
+        [
+            (None, Some(Refusal::BallOnSeveralParents)),
+            (Some(MultiplicityKind::Many), Some(Refusal::PatternOnly)),
+            (Some(MultiplicityKind::Optional), Some(Refusal::PatternOnly)),
+        ]
+    );
+    assert!(!offered.removable);
+    let in_pattern = pattern_of(&body);
+    assert_eq!(
+        balls(&in_pattern, &view(&in_pattern, "en"), line).err(),
+        Some(Refusal::BallOnSeveralParents)
+    );
+}

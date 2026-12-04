@@ -1205,7 +1205,14 @@ proposal: string | null,
  * The review has changes not saved to a report: it is not at the
  * revision it was opened from or last saved to a report at (RR8).
  */
-reviewModified: boolean, };
+reviewModified: boolean, 
+/**
+ * What the document at `revision` says of itself when it is a pattern
+ * file (R24): read with every revision, so a restore, an undo or a redo
+ * that changes the root packages is followed (TP19). Null for a case,
+ * or nothing open.
+ */
+pattern: PatternFile | null, };
 
 export type ReviewWrite = { "result": "written", reviewRevision: number, json: string, } | { "result": "refused", code: string, };
 

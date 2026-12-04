@@ -1568,6 +1568,7 @@ impl Core {
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             review_modified: open.review_modified(),
+            pattern: af_gsn::pattern::pattern(open.session.document()).map(convert::pattern_file),
         }
     }
 
