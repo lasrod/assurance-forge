@@ -1,9 +1,9 @@
 // Asking the user's own agent to review (milestone 5, step 2, DL16 of
-// docs/roadmap/milestone-5-desktop-link.md): which nodes a request covers,
-// what it covers in words, and how far it has come. The page records the
-// request, shows it in the Review tab and on the diagram, and hands it to
-// the shell; an agent reads it with `review_request` when the user asks it
-// to in its chat. Assurance Forge calls no AI itself (RA1).
+// "Agents over MCP on the desktop" in ARCHITECTURE.md): which nodes a
+// request covers, what it covers in words, and how far it has come. The page
+// records the request, shows it in the Review tab and on the diagram, and
+// hands it to the shell; an agent reads it with `review_request` when the
+// user asks it to in its chat. Assurance Forge calls no AI itself (RA1).
 
 import type { OutlineRow, Review, ReviewAsk, ReviewScope } from './core/Core';
 import type { MessageKey } from './i18n/messages';

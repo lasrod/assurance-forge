@@ -9,7 +9,7 @@ and this page is removed.
 
 Tracked in issue #657. It is a step of milestone 5 in the
 [plan for review and agents](review-and-agents.md), and builds on
-[step 2, the desktop link](milestone-5-desktop-link.md) (DL9's `propose`)
+[step 2, the desktop link](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop) (DL9's `propose`)
 and on the proposals of milestone 4
 ([PP1 to PP11](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-proposals)).
 Some of its decisions amend decisions recorded there; each says which.
@@ -205,7 +205,7 @@ The codes are numbered when built, each with its English meaning in
 |---|---|
 | The rebase, `after`, the conflict and its reason, `why` | `af-review`, `af-session` (the change records) |
 | A proposal's `after`, `why`, `created` now and its reason in the vocabulary; `review_changes`; a `state` a few revisions old | `af-agent`, `af-api` |
-| The report's version 3 and the recovery copy's version 6 (`after`, AU4); version 4 and 7 (review requests, DL16 of the [desktop link plan](milestone-5-desktop-link.md)); version 5 and 8 (`why`, AU8) | `af-review::report`, `af-api` |
+| The report's version 3 and the recovery copy's version 6 (`after`, AU4); version 4 and 7 (review requests, DL16 of [the desktop link](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)); version 5 and 8 (`why`, AU8) | `af-review::report`, `af-api` |
 | Waiting, and asking the application whether anything changed | `af-mcp`, `af-link`, `af-desktop` |
 | The reason a proposal is stale, "after P3", Why in the banner and detail, the offer to reject what is built on a rejected proposal, the Markdown export | `ui/` |
 | The fixture and the trial's script | `testdata/authoring/`, `ui/scripts/` |

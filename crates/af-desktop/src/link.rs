@@ -1,5 +1,5 @@
-//! The desktop's side of the link to af-mcp (milestone 5, step 2; DL2, DL5
-//! to DL12 of `docs/roadmap/milestone-5-desktop-link.md`).
+//! The desktop's side of the link to af-mcp (milestone 5, step 2; "Agents
+//! over MCP on the desktop" in `ARCHITECTURE.md`, DL2, DL5 to DL17, DL19).
 //!
 //! The application answers af-mcp's calls on its own core, under the same
 //! lock as the page's commands, so the user's edits and an agent's are

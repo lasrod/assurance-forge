@@ -1,5 +1,6 @@
 //! What the user has let each agent do, in the application (milestone 5,
-//! step 2; DL6, DL7, DL10 of `docs/roadmap/milestone-5-desktop-link.md`).
+//! step 2; "Agents over MCP on the desktop" in `ARCHITECTURE.md`, DL6,
+//! DL7, DL10, DL14).
 //!
 //! An agent reaches the case the application has open only once the user
 //! grants it: reading per client and per case, and filing per client. The

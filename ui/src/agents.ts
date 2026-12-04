@@ -1,5 +1,5 @@
-// Agents over MCP (milestone 5, step 2; DL5, DL7, DL10 of
-// docs/roadmap/milestone-5-desktop-link.md): the setting and the clients
+// Agents over MCP (milestone 5, step 2; DL5, DL7, DL10, DL19 of "Agents
+// over MCP on the desktop" in ARCHITECTURE.md): the setting and the clients
 // always allowed to file, kept per user as the layout is, and which agent
 // the status bar names.
 

@@ -82,7 +82,7 @@ only through the user's own agent over MCP, and that is opt-in:
 - An agent's changes are proposals. Nothing is applied until the user accepts it.
 
 See [Review and agents](docs/roadmap/review-and-agents.md) (RA1, RA10, RA11) and
-[the desktop link](docs/roadmap/milestone-5-desktop-link.md) (DL5 to DL7).
+[the desktop link](ARCHITECTURE.md#agents-over-mcp-on-the-desktop) (DL5 to DL7).
 
 A path that sends assurance data anywhere without that consent, or that widens
 what a consented action exposes, is a security issue under this policy. Report

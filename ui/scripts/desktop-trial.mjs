@@ -1,4 +1,5 @@
-// Milestone 5, step 2, G4: a real client (Claude Code, `claude -p` with only
+// The desktop link tried with Claude Code (milestone 5, step 2; "Agents over
+// MCP on the desktop" in ARCHITECTURE.md): a real client (`claude -p` with only
 // af-mcp) reviews the case open in the release desktop application, which
 // is driven as its user would: Agents (MCP) turned on, each question
 // answered Once, and the agent's proposal accepted in the Review tab. The
@@ -7,7 +8,7 @@
 //
 // Windows, run locally, built as `desktop-agents.mjs` says, with Claude
 // Code installed and signed in: the session it starts is paid, capped at
-// $3 (G4's cost $0.61).
+// $3 (the trial in ARCHITECTURE.md cost $0.61).
 //
 //   node ui/scripts/desktop-trial.mjs <out-dir>
 

@@ -1,6 +1,6 @@
 //! af-link: the link between af-mcp and the open desktop application
-//! (milestone 5, step 2; `docs/roadmap/milestone-5-desktop-link.md`, DL1 to
-//! DL4).
+//! (milestone 5, step 2; "Agents over MCP on the desktop" in
+//! `ARCHITECTURE.md`, DL1 to DL4, DL13).
 //!
 //! While Agents (MCP) is on, the application writes an instance record in
 //! a folder of the user's own: its endpoint, a 256-bit token and its
