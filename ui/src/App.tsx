@@ -1626,8 +1626,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (!menu.line || !offered) return;
       const kind = chosen === 'none' ? null : (chosen as MultiplicityKind);
       const choice = offered.choices.find((each) => each.kind === kind);
-      // The one it carries already, or one refused: nothing to send.
-      if (!choice || kind === offered.current) return;
+      // The ball drawn may still need its mark, or a tag the view does not
+      // draw removed: the core says whether anything changes.
+      if (!choice) return;
       if (choice.refusal) {
         moveRefused(choice.refusal, null);
         return;
