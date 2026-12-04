@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AwayChoice, AwayChoices } from './core/Core';
-import { awayJoin, awayModules } from './AwayDialog';
+import { ALL_MODULES, awayCountText, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules } from './AwayDialog';
 import { awayItems } from './addMenu';
 import { translate } from './i18n/messages';
 
@@ -17,13 +17,16 @@ const choices: AwayChoices = {
       id: 'b',
       identifier: 'Braking',
       elements: [
-        { id: 'bg', kind: 'goal', identifier: 'BG1', name: null, statement: 'Braking is safe' },
+        { id: 'bg', kind: 'goal', identifier: 'BG1', name: 'BrakingSafe', statement: 'Braking is safe' },
         { id: 'ba', kind: 'assumption', identifier: 'BA1', name: null, statement: null },
+        { id: 'bg2', kind: 'goal', identifier: 'BG2', name: 'EmergencyStop', statement: 'Emergency braking stops the vehicle' },
       ],
     },
-    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: null }] },
+    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }] },
   ],
 };
+
+const ids = (rows: readonly { element: { identifier: string } }[]) => rows.map((row) => row.element.identifier);
 
 describe('an away element’s menu items (W60)', () => {
   it('lists the kinds that can be added, joined as their kind or as context, and leaves out the others', () => {
@@ -35,13 +38,72 @@ describe('an away element’s menu items (W60)', () => {
 });
 
 describe('the modules an away element may cite (MX7)', () => {
-  it('are the modules with an element of the kind, each with those elements only', () => {
-    expect(awayModules(choices, 'goal').map((module) => [module.identifier, module.elements.map((element) => element.identifier)])).toEqual([
-      ['Braking', ['BG1']],
+  it('are every module offered, each with its elements of the kind only, and none for a module without', () => {
+    expect(awayModules(choices, 'goal').map((module) => [module.identifier, ids(module.rows)])).toEqual([
+      ['Braking', ['BG1', 'BG2']],
       ['Steering', ['CG1']],
     ]);
-    expect(awayModules(choices, 'assumption').map((module) => module.identifier)).toEqual(['Braking']);
-    expect(awayModules(choices, 'justification')).toEqual([]);
+    expect(awayModules(choices, 'assumption').map((module) => [module.identifier, ids(module.rows)])).toEqual([
+      ['Braking', ['BA1']],
+      ['Steering', []],
+    ]);
+    // Each row knows its module, for the Module column of every module's table.
+    expect(awayModules(choices, 'goal')[1]!.rows[0]!.module).toEqual({ id: 'c', identifier: 'Steering' });
+  });
+
+  it('start on the first module with something to cite, and on every module when none has', () => {
+    expect(awayFirstModule(awayModules(choices, 'goal'))).toBe('b');
+    const steeringFirst: AwayChoices = { ...choices, modules: [...choices.modules].reverse() };
+    expect(awayFirstModule(awayModules(steeringFirst, 'assumption'))).toBe('b');
+    expect(awayFirstModule(awayModules(choices, 'justification'))).toBe(ALL_MODULES);
+  });
+
+  it('are listed in the select after every module, set apart; one with none of the kind says so and cannot be chosen', () => {
+    const [all, group] = awayModuleOptions(awayModules(choices, 'assumption'), 'assumption', en);
+    expect(all).toEqual({ value: ALL_MODULES, label: 'All modules', detail: '1 assumption' });
+    expect(group).toEqual({
+      label: 'Modules',
+      options: [
+        { value: 'b', label: 'Braking', detail: '1 assumption' },
+        { value: 'c', label: 'Steering', unavailable: 'No assumptions' },
+      ],
+    });
+    const [allGoals] = awayModuleOptions(awayModules(choices, 'goal'), 'goal', en);
+    expect(allGoals).toMatchObject({ label: 'All modules', detail: '3 goals' });
+  });
+
+  it('are listed in Japanese', () => {
+    const [all, group] = awayModuleOptions(awayModules(choices, 'assumption'), 'assumption', ja);
+    expect(all).toMatchObject({ label: 'すべてのモジュール', detail: '仮定 1 件' });
+    expect(group).toMatchObject({ label: 'モジュール一覧', options: [{ detail: '仮定 1 件' }, { unavailable: '仮定なし' }] });
+    expect(awayCountText(ja, 'goal', 12, 3)).toBe('ゴール 12 件中 3 件');
+  });
+});
+
+describe('the elements the table shows', () => {
+  const goals = awayModules(choices, 'goal');
+
+  it('are a module’s, or every module’s in order', () => {
+    expect(ids(awayModuleRows(goals, 'c'))).toEqual(['CG1']);
+    expect(ids(awayModuleRows(goals, ALL_MODULES))).toEqual(['BG1', 'BG2', 'CG1']);
+    expect(awayModuleRows(goals, 'gone')).toEqual([]);
+  });
+
+  it('are filtered on identifier, name or statement, case and width ignored, across every module', () => {
+    const every = awayModuleRows(goals, ALL_MODULES);
+    expect(ids(awayFilter(every, 'stop'))).toEqual(['BG2', 'CG1']);
+    expect(ids(awayFilter(every, 'emergencystop'))).toEqual(['BG2']);
+    expect(ids(awayFilter(every, 'ｃｇ１'))).toEqual(['CG1']);
+    expect(ids(awayFilter(every, '  '))).toEqual(['BG1', 'BG2', 'CG1']);
+    // A module's name is not searched: the select chooses the module.
+    expect(ids(awayFilter(every, 'Steering'))).toEqual([]);
+    expect(ids(awayFilter(awayModuleRows(goals, 'b'), 'stop'))).toEqual(['BG2']);
+  });
+
+  it('are counted, and with a filter counted against the whole', () => {
+    expect(awayCountText(en, 'goal', 2)).toBe('2 goals');
+    expect(awayCountText(en, 'goal', 1)).toBe('1 goal');
+    expect(awayCountText(en, 'justification', 12, 3)).toBe('3 of 12 justifications');
   });
 });
 
