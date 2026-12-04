@@ -377,6 +377,10 @@ impl Mover {
             .iter()
             .find(|node| node.id == to)
             .ok_or(Refusal::KindUnknown)?;
+        // W61 (MX8): nothing goes under an away element.
+        if node.away.is_some() {
+            return Err(Refusal::UnderAway);
+        }
         let develops = match node.kind {
             NodeKind::Neutral => return Err(Refusal::KindUnknown),
             NodeKind::Solution
@@ -389,8 +393,7 @@ impl Mover {
             NodeKind::Goal if self.role == Role::Misjoined && node.undeveloped => {
                 return Err(Refusal::WouldSupportUndeveloped);
             }
-            // An away goal's mark is the cited goal's (R19).
-            NodeKind::Goal => self.role == Role::Support && node.undeveloped && node.away.is_none(),
+            NodeKind::Goal => self.role == Role::Support && node.undeveloped,
             NodeKind::Strategy => {
                 // The line kept is a support line, which a Strategy takes
                 // only from a Goal.

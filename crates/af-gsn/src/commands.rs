@@ -23,6 +23,8 @@
 //! [`add_module`], [`rename_module`] and [`remove_module`] add, rename and
 //! remove an empty argument package (W57 to W59); [`module_removal`] says
 //! whether one can be removed.
+//! [`away_choices`] and [`add_away`] add an away goal, assumption or
+//! justification citing an element of another module (W60 to W63).
 
 use std::fmt;
 
@@ -41,6 +43,7 @@ use crate::ElementKind;
 use crate::view::{Code, EdgeKind, NodeKind, PLACEHOLDER_KEY, PLACEHOLDER_VALUE, View};
 
 mod acp;
+mod away;
 mod challenge;
 mod connect;
 mod fold;
@@ -60,6 +63,7 @@ pub use acp::{
     ACP_KINDS, ACP_PREFIX, AcpChoices, AcpGoal, AcpKind, acp_choices, acp_node_refusal, add_acp,
     link_acp,
 };
+pub use away::{AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, away_choices};
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };
@@ -69,7 +73,7 @@ pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, set_ball};
 pub use new_case::{NewCase, new_case};
-pub use remove::{Removal, Removed, removal, remove};
+pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
 pub use renumber::{Renumbered, renumber, renumbering};
@@ -261,6 +265,27 @@ pub enum Refusal {
     /// AF-EDIT-063: the module is the only element at the top of the file,
     /// which cannot be written with none, so it is not removed (W59).
     ModuleIsTheFile,
+    /// AF-EDIT-064: the element an away element is to cite is not in another
+    /// argument package of the file than the one the away element goes
+    /// into, or no other argument package holds an element of the kind
+    /// (W60; modular plan MX6).
+    AwayNotElsewhere,
+    /// AF-EDIT-065: the element is not one an away element of the kind
+    /// repeats: not drawn as that kind, a counter goal, a placeholder, not a
+    /// `Claim`, or itself a citation; or the kind is not an away goal,
+    /// assumption or justification (W60; MX7, MX9).
+    AwayNotOfKind,
+    /// AF-EDIT-066: nothing goes under an away element: it is developed in
+    /// the module it cites (W61; MX8, GSN v3 §1:4.3.2).
+    UnderAway,
+    /// AF-EDIT-067: an away element's identifier, name, statement and
+    /// undeveloped mark are the cited element's, so they are changed there
+    /// (W62; MX4).
+    AwayRepeats,
+    /// AF-EDIT-068: away elements cite the element, or one a removal would
+    /// delete, directly or through interface citations, so it is not
+    /// removed; [`removal_citers`] names them (W63; MX13).
+    CitedByAway,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -328,6 +353,11 @@ impl Refusal {
             Refusal::ModuleNotEmpty => "AF-EDIT-061",
             Refusal::ModuleReferredTo => "AF-EDIT-062",
             Refusal::ModuleIsTheFile => "AF-EDIT-063",
+            Refusal::AwayNotElsewhere => "AF-EDIT-064",
+            Refusal::AwayNotOfKind => "AF-EDIT-065",
+            Refusal::UnderAway => "AF-EDIT-066",
+            Refusal::AwayRepeats => "AF-EDIT-067",
+            Refusal::CitedByAway => "AF-EDIT-068",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -443,6 +473,15 @@ pub fn set_text(
     }
     if field == TextField::MultiplicityLabel {
         return multiplicity::set_label(document, view, id, text, language);
+    }
+    // W62 (MX4): an away element's texts are the cited element's, read at
+    // every revision; they are changed there.
+    if view
+        .nodes
+        .iter()
+        .any(|node| node.id == id && node.away.is_some())
+    {
+        return Err(AddError::Refused(Refusal::AwayRepeats));
     }
     let element = document
         .get(id)
@@ -843,6 +882,10 @@ fn plan(
         .iter()
         .find(|node| node.id == id)
         .ok_or(Refusal::KindUnknown)?;
+    // W61 (MX8): an away element is developed in the module it cites.
+    if node.away.is_some() {
+        return Err(Refusal::UnderAway);
+    }
     let element = document.get(id).ok_or(Refusal::KindUnknown)?;
     let supports = matches!(
         kind,
@@ -853,11 +896,9 @@ fn plan(
         NodeKind::Solution | NodeKind::Context | NodeKind::Assumption | NodeKind::Justification => {
             return Err(Refusal::Leaf);
         }
-        // An away goal's mark is the cited goal's: its own declaration is
-        // not the mark, and is not rewritten (R19).
         NodeKind::Goal => (
             Parent::Goal(element.id().clone()),
-            supports && node.undeveloped && node.away.is_none(),
+            supports && node.undeveloped,
         ),
         NodeKind::Strategy => match kind {
             // GSN: a Strategy is supported only by Goals.

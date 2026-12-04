@@ -181,7 +181,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-028",
-        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second.",
+        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow.",
     ),
     (
         "AF-REVIEW-029",
@@ -421,6 +421,28 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-063",
         "The module is the only element at the top of the file, and a file cannot be written with none, so it is not removed.",
+    ),
+    // An away element added, or what it repeats changed or removed,
+    // refused (W60 to W63), as propose's refusal names it.
+    (
+        "AF-EDIT-064",
+        "An away element repeats an element of another module: the element named is in the same argument package as the place the away element would go, or in none, or no other argument package holds an element of that kind.",
+    ),
+    (
+        "AF-EDIT-065",
+        "The element named is not one an away element of that kind repeats: an away goal cites a goal, an away assumption an assumption, an away justification a justification; not a strategy, solution, context, counter goal, placeholder or neutral node, and not an away element or an interface's citation (cite the element itself). Only goals, assumptions and justifications are cited this way.",
+    ),
+    (
+        "AF-EDIT-066",
+        "Nothing goes under an away element: it is developed in the module it cites, so no support or context is added, moved or connected under it.",
+    ),
+    (
+        "AF-EDIT-067",
+        "An away element's identifier, name, statement and undeveloped mark are those of the element it cites, so they are changed there, not on the away element.",
+    ),
+    (
+        "AF-EDIT-068",
+        "Away elements in other modules cite the element, or an element its removal would delete, so it is not removed: remove those away elements first. A proposal's refusal names their ids after the code.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

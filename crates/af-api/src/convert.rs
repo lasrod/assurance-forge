@@ -620,7 +620,9 @@ pub(crate) fn proposal(
                 .and_then(|value| value.get("command")?.as_str().map(str::to_owned))
                 .unwrap_or_default();
             let kind = match &step.command {
-                Command::Add { kind, .. } | Command::Challenge { kind, .. } => element_kind(*kind),
+                Command::Add { kind, .. }
+                | Command::Challenge { kind, .. }
+                | Command::AddAway { kind, .. } => element_kind(*kind),
                 _ => None,
             };
             let field = match &step.command {
@@ -671,6 +673,13 @@ pub(crate) fn proposal(
                 field,
                 artifact_field,
                 multiplicity,
+                as_context: matches!(
+                    &step.command,
+                    Command::AddAway {
+                        as_context: true,
+                        ..
+                    }
+                ),
                 texts,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.

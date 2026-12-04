@@ -58,6 +58,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
   switch (change.command) {
     case 'add':
       return a ? t('proposalChangeAdd', { kind, node: node(a) }) : t('proposalChangeAddTop', { kind });
+    case 'addAway':
+      // The node it goes under, then the element of another module it cites (W60).
+      return t(change.asContext ? 'proposalChangeAddAwayContext' : 'proposalChangeAddAway', { kind, node: node(a), cited: node(b) });
     case 'setText':
       return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'remove':

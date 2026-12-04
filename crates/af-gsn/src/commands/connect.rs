@@ -248,14 +248,17 @@ impl Connector {
             .iter()
             .find(|node| node.id == to)
             .ok_or(Refusal::NotANode)?;
+        // W61 (MX8): nothing goes under an away element.
+        if node.away.is_some() {
+            return Err(Refusal::UnderAway);
+        }
         let develops = match node.kind {
             NodeKind::Neutral => return Err(Refusal::KindUnknown),
             NodeKind::Solution
             | NodeKind::Context
             | NodeKind::Assumption
             | NodeKind::Justification => return Err(Refusal::Leaf),
-            // An away goal's mark is the cited goal's (R19).
-            NodeKind::Goal => self.role == Role::Support && node.undeveloped && node.away.is_none(),
+            NodeKind::Goal => self.role == Role::Support && node.undeveloped,
             NodeKind::Strategy => {
                 if self.role == Role::Support {
                     // GSN: a Strategy is supported only by Goals.

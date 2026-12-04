@@ -98,7 +98,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
     // The EDIT family is the interface's, but propose names the refusals
     // of the uninstantiated mark (W54) an agent's command can meet.
     // So do those of a ball and its label (W47, W54 to W56), and of a
-    // module added, renamed or removed (W57 to W59).
+    // module added, renamed or removed (W57 to W59), and of an away element
+    // (W60 to W63).
     for code in [
         "AF-EDIT-050",
         "AF-EDIT-051",
@@ -114,6 +115,11 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-061",
         "AF-EDIT-062",
         "AF-EDIT-063",
+        "AF-EDIT-064",
+        "AF-EDIT-065",
+        "AF-EDIT-066",
+        "AF-EDIT-067",
+        "AF-EDIT-068",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

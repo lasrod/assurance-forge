@@ -32,6 +32,8 @@ export type OnText = (id: string, field: TextField, text: string, about: NodeKin
 
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`. */
 export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => void;
+/** Shows the diagram of the argument package `pkg` with the element `cites` selected (MX14). */
+export type OnOpenAway = (cites: string, pkg: string) => void;
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -593,6 +595,7 @@ function ElementSection({
   t,
   onText,
   onUndeveloped,
+  onOpenAway,
   terms,
   evidence,
   guidelines,
@@ -604,11 +607,15 @@ function ElementSection({
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  onOpenAway: OnOpenAway;
   terms: TermsShown;
   evidence: EvidenceShown;
   guidelines: GuidelinesShown;
   language: Language;
 }) {
+  // An away element (R19): its texts are the cited element's, shown here
+  // and changed there (W62, MX4).
+  const away = details.away;
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
@@ -630,10 +637,24 @@ function ElementSection({
             label={t('propertyId')}
             value={details.identifier}
             onCommit={set('identifier')}
-            hint={t('fieldHint')}
+            hint={away ? t('awayReadOnlyHint') : t('fieldHint')}
+            readOnly={away !== null}
             mono
             data-testid="element-identifier"
           />
+          {/* An away element: the module it repeats an element of, which
+              opens there with that element selected (MX14). */}
+          {away && (
+            <div className="af-text-property" data-testid="element-away">
+              <span className="af-text-label">{t('propertyModule')}</span>
+              <p className="af-text-value">
+                <span data-testid="element-away-module">{away.module}</span>{' '}
+                <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
+                  {t('awayOpenInModule')}
+                </ReferenceLink>
+              </p>
+            </div>
+          )}
           {/* A term context (T4): the term it names. While a text of its
               own is empty, the term's is drawn, and the field shows it. */}
           {term && (
@@ -648,7 +669,8 @@ function ElementSection({
             label={t('propertyName')}
             value={details.name ?? ''}
             onCommit={set('name')}
-            hint={term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
+            readOnly={away !== null}
+            hint={away ? t('awayReadOnlyHint') : term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
             placeholder={term?.name}
             data-testid="element-name"
           />
@@ -656,12 +678,18 @@ function ElementSection({
             label={t('propertyStatement')}
             value={details.statement ?? ''}
             onCommit={set('statement')}
-            hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
+            readOnly={away !== null}
+            hint={away ? t('awayReadOnlyHint') : term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
             placeholder={term?.definition ?? undefined}
             multiline
             data-testid="element-statement"
           />
           {term && <p className="datum-meta af-term-context-hint">{t('termContextHint')}</p>}
+          {away && (
+            <p className="datum-meta af-term-context-hint" data-testid="element-away-hint">
+              {t('awayReadOnlyHint')}
+            </p>
+          )}
           {/* The ball on the line into it (R18), set from the line's menu
               (W55); a solid ball's label is typed here (W56). */}
           {details.multiplicity && (
@@ -681,7 +709,7 @@ function ElementSection({
           )}
           {/* Only a Goal is undeveloped. One that is supported cannot be
               marked, and says why; a mark the file left on one is cleared. */}
-          {details.kind === 'goal' && !details.acpDescription && details.undevelopedRefusal !== 'AF-EDIT-021' && (
+          {details.kind === 'goal' && !details.acpDescription && away === null && details.undevelopedRefusal !== 'AF-EDIT-021' && (
             <div className="af-text-property" data-testid="element-undeveloped">
               <Checkbox
                 label={t('undeveloped')}
@@ -756,6 +784,7 @@ export function ElementProperties({
   t,
   onText,
   onUndeveloped,
+  onOpenAway,
   terms,
   evidence,
   guidelines,
@@ -765,6 +794,8 @@ export function ElementProperties({
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  /** Shows the diagram of the package `pkg` with the element `cites` selected: "Open in module". */
+  onOpenAway: OnOpenAway;
   /** The terms the selected element's statement uses. */
   terms: TermsShown;
   /** The selected Solution's evidence, and its location. */
@@ -781,6 +812,7 @@ export function ElementProperties({
       t={t}
       onText={onText}
       onUndeveloped={onUndeveloped}
+      onOpenAway={onOpenAway}
       terms={terms}
       evidence={evidence}
       guidelines={guidelines}

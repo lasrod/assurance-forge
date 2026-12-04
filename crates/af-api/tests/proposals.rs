@@ -593,3 +593,36 @@ fn a_module_a_proposal_renames_is_named_by_its_module_identifier_before_it() {
     // A new module is named beside one, also by its identifier.
     assert_eq!(named("addModule").as_deref(), Some("Vehicle"));
 }
+
+#[test]
+fn an_away_element_a_proposal_adds_names_its_parent_and_the_element_it_cites() {
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = opened(&bytes);
+    let (_, proposal) = shown(core.start_proposal(None, Some("Ana"), AT));
+    assert_eq!(proposal.as_deref(), Some("P1"));
+    let revision = core.revision();
+    applied(&core.add_away(
+        "G1",
+        af_api::contract::ElementKind::Assumption,
+        "BA1",
+        false,
+        revision,
+    ));
+    let review = core
+        .review()
+        .unwrap_or_else(|| panic!("a review of the open case"));
+    let change = &review.proposals[0].changes[0];
+    assert_eq!(change.command, "addAway");
+    assert_eq!(change.kind, Some(af_api::contract::ElementKind::Assumption));
+    let named: Vec<Option<&str>> = change
+        .elements
+        .iter()
+        .map(|element| element.identifier.as_deref())
+        .collect();
+    assert_eq!(named, [Some("G1"), Some("BA1")]);
+    assert_eq!(change.created.len(), 1 + 1, "the claim and its context");
+}

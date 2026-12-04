@@ -3047,3 +3047,133 @@ fn the_only_module_of_a_file_is_not_removed_and_the_file_still_writes_and_recove
         RecoveryCopy::Keep { revision: 2, .. }
     ));
 }
+
+#[test]
+fn an_away_element_is_offered_added_shown_read_only_and_undone() {
+    use af_api::contract::{EditResult, ElementKind, NodeKind};
+    let mut core = core("en");
+    assert!(core.away_choices("G1").is_none(), "nothing open");
+    assert!(matches!(
+        core.add_away("G1", ElementKind::Goal, "BG1", false, 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/modular.sacm.xmi"));
+    let revision = core.revision();
+    // Under G1 of Vehicle: each kind, from Braking alone, its goals,
+    // assumption and justification (MX6, MX7).
+    let choices = core.away_choices("G1").expect("open");
+    assert_eq!(choices.revision, revision);
+    let kinds: Vec<(ElementKind, Option<String>)> = choices
+        .kinds
+        .iter()
+        .map(|choice| (choice.kind, choice.refusal.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (ElementKind::Goal, None),
+            (ElementKind::Assumption, None),
+            (ElementKind::Justification, None)
+        ]
+    );
+    assert_eq!(choices.modules.len(), 1);
+    assert_eq!(choices.modules[0].id, "pkg_braking");
+    assert_eq!(choices.modules[0].identifier, "Braking");
+    let offered: Vec<(&str, NodeKind)> = choices.modules[0]
+        .elements
+        .iter()
+        .map(|element| (element.id.as_str(), element.kind))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("BG1", NodeKind::Goal),
+            ("BG2", NodeKind::Goal),
+            ("BA1", NodeKind::Assumption),
+            ("BJ1", NodeKind::Justification)
+        ]
+    );
+    assert_eq!(
+        choices.modules[0].elements[0].statement.as_deref(),
+        Some("The braking system is acceptably safe.")
+    );
+    // Under an away goal: nothing (MX8).
+    let under = core.away_choices("away_goal_cited").expect("open");
+    assert!(under.modules.is_empty());
+    assert!(
+        under
+            .kinds
+            .iter()
+            .all(|choice| choice.refusal.as_deref() == Some("AF-EDIT-066"))
+    );
+    // Added at the menu's revision only.
+    assert!(matches!(
+        core.add_away("G1", ElementKind::Goal, "BG1", false, revision + 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.add_away("G1", ElementKind::Goal, "S1", false, revision),
+        EditResult::Refused { ref code } if code == "AF-EDIT-064"
+    ));
+    let EditResult::Applied {
+        element: Some(away),
+        ..
+    } = core.add_away("G1", ElementKind::Justification, "BJ1", false, revision)
+    else {
+        panic!("not added");
+    };
+    // Its details: the cited texts, read-only, and where it comes from.
+    let details = core.element(&away).expect("drawn");
+    assert_eq!(details.kind, NodeKind::Justification);
+    assert_eq!(details.identifier, "BJ1");
+    assert_eq!(
+        details.statement.as_deref(),
+        Some("Brake wear stays within limits between services.")
+    );
+    let shown = details.away.expect("away");
+    assert_eq!(shown.cites, "BJ1");
+    assert_eq!(shown.module, "Braking");
+    assert_eq!(shown.package, "pkg_braking");
+    assert!(details.codes.is_empty(), "{:?}", details.codes);
+    assert!(matches!(
+        core.set_text(&away, af_api::contract::TextField::Name, "Mine"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-067"
+    ));
+    // Its compartment is drawn.
+    let diagram = core.diagram().expect("open");
+    let drawn = diagram
+        .diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == away)
+        .expect("drawn");
+    assert!(drawn.away.is_some());
+    // BJ1 is not removed while away elements cite it: the refusal names
+    // them, the fixture's two and the new one, each in its module (W63).
+    let removal = core.removal("BJ1").expect("open");
+    assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-068"));
+    let citers: Vec<(&str, &str, &str)> = removal
+        .cited_by
+        .iter()
+        .map(|citer| {
+            (
+                citer.id.as_str(),
+                citer.identifier.as_str(),
+                citer.module.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        citers,
+        [
+            ("away_justification_cited", "BJ1", "Vehicle"),
+            ("away_justification_axiomatic", "BJ1", "Vehicle"),
+            (away.as_str(), "BJ1", "Vehicle")
+        ]
+    );
+    // A removal that may be made names none.
+    assert!(core.removal(&away).expect("open").cited_by.is_empty());
+    // One undo step.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&away).is_none());
+}

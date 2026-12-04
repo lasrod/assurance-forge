@@ -650,6 +650,38 @@ impl WasmCore {
         json(&self.core.add_module(beside.as_deref(), name))
     }
 
+    /// `AwayChoices` as JSON: the away elements the add menu offers under
+    /// the node `parent` (W60, W61); `None` when nothing is open.
+    #[wasm_bindgen(js_name = awayChoices)]
+    pub fn away_choices(&self, parent: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .away_choices(parent)
+            .map(|choices| json(&choices))
+            .transpose()
+    }
+
+    /// Adds an away element of `kind` (an `ElementKind`, such as `goal`)
+    /// under `parent`, citing `cites` (W60 to W62), from the add menu of
+    /// `revision`.
+    /// `EditResult` as JSON; its element is the away element.
+    #[wasm_bindgen(js_name = addAway)]
+    pub fn add_away(
+        &mut self,
+        parent: &str,
+        kind: &str,
+        cites: &str,
+        as_context: bool,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        let kind: ElementKind = serde_json::from_value(serde_json::Value::String(kind.to_owned()))
+            .map_err(|_| JsError::new("core-kind"))?;
+        json(
+            &self
+                .core
+                .add_away(parent, kind, cites, as_context, revision),
+        )
+    }
+
     /// Renames the argument package `id` (W58). `EditResult` as JSON.
     #[wasm_bindgen(js_name = renameModule)]
     pub fn rename_module(&mut self, id: &str, name: &str) -> Result<String, JsError> {

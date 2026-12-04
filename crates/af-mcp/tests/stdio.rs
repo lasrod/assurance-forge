@@ -909,6 +909,70 @@ fn a_module_added_renamed_or_removed_reaches_propose() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
+    // An away goal, assumption or justification (W60 to W63) is proposed
+    // as the add menu makes it, which needs the application.
+    let folder = scratch("away", &["modular.sacm.xmi"]);
+    let dir = instances("away");
+    let _app = application(&dir, "modular.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [
+                { "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "BG1", "asContext": false },
+                { "command": "addAway", "parent": "S1", "kind": "Justification", "cites": "BJ1", "asContext": false }
+            ],
+            "state": state
+        }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
+    // S1 is of G1's own module: an away goal cites another's (MX6).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "S1", "asContext": false }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-064"), "{said}");
+    assert!(said.to_string().contains("another module"), "{said}");
+    // A Solution of Braking is no element an away goal repeats (MX7).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "BSn1", "asContext": false }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-065"), "{said}");
+    // What away elements cite is not removed (MX13).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "remove", "element": "BJ1" }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-068"), "{said}");
+    // Named after the code, so the agent knows what to remove first.
+    for citer in ["away_justification_cited", "away_justification_axiomatic"] {
+        assert!(said.to_string().contains(citer), "{citer}: {said}");
+    }
+    assert!(
+        said.to_string()
+            .contains("remove those away elements first"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ===== The link to the open application (milestone 5, step 2, DL1 to DL4, DL11) =====
 
 /// How an application in the tests answers: as the desktop does

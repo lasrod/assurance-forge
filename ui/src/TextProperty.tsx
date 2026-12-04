@@ -21,10 +21,12 @@ export interface TextPropertyProps {
   mono?: boolean;
   /** What is shown while the field is empty, as a term context shows its term's text. */
   placeholder?: string;
+  /** Shown, not edited: an away element's texts are the cited element's (W62). */
+  readOnly?: boolean;
   'data-testid'?: string;
 }
 
-export function TextProperty({ label, value, onCommit, hint, multiline = false, mono, placeholder, 'data-testid': testId }: TextPropertyProps) {
+export function TextProperty({ label, value, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
@@ -49,6 +51,7 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
   const cancelled = useRef(false);
 
   const commit = () => {
+    if (readOnly) return;
     if (cancelled.current) {
       cancelled.current = false;
       return;
@@ -93,6 +96,7 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
     value: draft,
     spellCheck: multiline,
     placeholder,
+    readOnly,
     'aria-describedby': `${id}-hint`,
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,
