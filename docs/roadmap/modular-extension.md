@@ -309,7 +309,12 @@ As decided:
       added, moved or connected under an away element (MX8), and its
       undeveloped mark is refused with AF-EDIT-067 rather than AF-EDIT-021.
       A held place under a Strategy becomes the away goal, as it becomes a
-      Goal (W3).
+      Goal (W3). The dialog was rebuilt the same day, for cases of tens of
+      modules and hundreds of elements: a Module select whose first entry
+      is All modules, a filter on identifier, name or statement, and a
+      table of the elements of the kind (with their module when every
+      module is shown); a module with nothing of the kind is listed and
+      says so.
 - [ ] **M4.** Away solutions and away contexts (MX7), read, drawn and added.
 - [ ] **M5.** The GSN checks (above) in the problem list, each with its
       requirement; the registers and SCCG (MX20).
