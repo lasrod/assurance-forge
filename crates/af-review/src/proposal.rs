@@ -9,9 +9,15 @@
 //! ([`Review::proposal_state`], PP2): worked out, never stored, so undoing
 //! the case back makes it current again.
 //!
-//! One proposal is open at a time. While it is, nothing else in the review
-//! changes (PP8): the findings are checked against the case, which the
-//! interface is not showing.
+//! One proposal is open at a time. While it is, the user changes nothing
+//! else in the review (PP8): the findings are checked against the case,
+//! which the interface is not showing. An agent, which reads the case
+//! (DL11), still files findings, marks and proposals against it (AU5); the
+//! open proposal is not touched.
+
+use std::sync::Arc;
+
+use std::collections::HashMap;
 
 use af_session::{ChangeRecord, Replayed, RunError, Session, Step};
 use sacm::model::Document;
@@ -35,14 +41,39 @@ pub const PROPOSAL_EMPTY: &str = "AF-REVIEW-017";
 /// Findings are not filed or changed while a proposal is open.
 pub const PROPOSING: &str = "AF-REVIEW-018";
 /// A command of a proposal filed whole was refused: its place from 1, and
-/// the rules' code if they gave one (DL9).
+/// the rules' code if they gave one (DL9); for AF-EDIT-068, then the ids
+/// of the away elements that cite what the removal would delete (W63).
 pub const COMMAND_REFUSED: &str = "AF-REVIEW-028";
 /// A command of a proposal filed whole names an element neither in the
 /// case nor given by an earlier command's `created`: its place from 1, and
 /// the id (DL9).
 pub const ELEMENT_UNKNOWN: &str = "AF-REVIEW-029";
+/// Made again after the case changed, the proposal meets the change: the
+/// case created, changed or deleted a node, line or element that one of its
+/// commands names or now changes or deletes (AU2). The proposal, and that
+/// element's id, with its identifier when it is a node.
+pub const PROPOSAL_CONFLICT: &str = "AF-REVIEW-030";
+/// Made again after the case changed, a command of the proposal does what
+/// it did not in its last run (AU2): the proposal, the command's place from
+/// 1, and the id of a node, line or element it now changes or deletes, with
+/// its identifier when it is a node; none when it now creates a different
+/// number of elements or changes nothing.
+pub const PROPOSAL_REACHES: &str = "AF-REVIEW-031";
+/// The proposal is built on another not yet accepted (AU4): it is accepted
+/// with that one, as a chain, or after it. The proposal, and the one it is
+/// after.
+pub const PROPOSAL_AFTER: &str = "AF-REVIEW-032";
+/// The proposal it is built on is rejected, removed or stale (AU4), so it
+/// is stale too. The proposal, and the one it is after.
+pub const PROPOSAL_AFTER_GONE: &str = "AF-REVIEW-033";
+/// The proposal it is built on was edited since it was made (AU4): it is
+/// stale until made again on that one as it is now. The proposal, and the
+/// one it is after.
+pub const PROPOSAL_AFTER_EDITED: &str = "AF-REVIEW-034";
 
-/// Whether a proposal is open, accepted or rejected (PP1).
+/// Whether a proposal is open, accepted or rejected (PP1). Flattened into
+/// the proposal, whose own `by` is who made it: who decided is written as
+/// `decidedBy`, so a recovery copy does not hold the key twice.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum ProposalStatus {
@@ -51,15 +82,48 @@ pub enum ProposalStatus {
     /// which a proposal read from a report does not know (RR4).
     Accepted {
         at: f64,
+        #[serde(rename = "decidedBy")]
         by: Option<String>,
         revision: Option<u32>,
     },
     /// Rejected at `at`, by `by`, with an optional note of why.
     Rejected {
         at: f64,
+        #[serde(rename = "decidedBy")]
         by: Option<String>,
         note: Option<String>,
     },
+}
+
+/// Why the case's last change left an open proposal stale (AU2): a code
+/// and its arguments, as a refusal gives them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Held {
+    pub code: String,
+    pub arguments: Vec<String>,
+}
+
+/// An element a proposal created that has another id or identifier now
+/// than when the proposal was filed, made again after the case changed
+/// (AU3). Identifiers are a node's, when it is one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Renamed {
+    pub was: String,
+    pub is: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was_identifier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_identifier: Option<String>,
+}
+
+/// A proposal made again on the case by [`Review::rebase`]: its id, and the
+/// ids its commands created before and now, each pair once and only where
+/// they differ. A proposal built on it is given them (AU4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rebased {
+    pub id: String,
+    pub ids: Vec<(String, String)>,
 }
 
 /// A proposal (PP1).
@@ -86,10 +150,27 @@ pub struct Proposal {
     /// (PP11). Not used otherwise.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) current: bool,
+    /// The elements it created that have another id or identifier now than
+    /// when it was filed (AU3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub renamed: Vec<Renamed>,
+    /// Why the case's last change left it stale (AU2), kept while it stays
+    /// stale; `None` for one never held so. A recovery copy keeps it: the
+    /// copy restores the case it was worked out against (PP11). Shown only
+    /// while the proposal is stale: undone back, it is current.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held: Option<Held>,
+    /// The open proposal it is built on (AU4): its commands run on the case
+    /// as that one leaves it, and may name what that one created. `None`
+    /// once that one is accepted, when the case is what it was made on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
     /// The case it was made against: `None` for one restored from a copy
     /// that was stale then, which stays stale until made again (PP2).
+    /// Shared with every proposal made against the same case: the rebase
+    /// makes them all against one copy (AU2).
     #[serde(skip)]
-    pub(crate) against: Option<Document>,
+    pub(crate) against: Option<Arc<Document>>,
 }
 
 impl Proposal {
@@ -114,6 +195,9 @@ impl Proposal {
             status,
             client: None,
             current: false,
+            renamed: Vec::new(),
+            held: None,
+            after: None,
             against: None,
         }
     }
@@ -144,13 +228,139 @@ impl Review {
 
     /// Proposal `proposal` against `case`, the case's document as it is
     /// (PP2). A decided proposal is not current or stale; it is reported
-    /// against the case all the same.
+    /// against the case all the same. One built on another (AU4) is current
+    /// only while that one is undecided and current too.
     pub fn proposal_state(&self, proposal: &Proposal, case: &Document) -> ProposalState {
-        if proposal.against.as_ref() == Some(case) {
-            ProposalState::Current
-        } else {
-            ProposalState::Stale
+        // Walked up, never more steps than there are proposals: a review
+        // read in is checked to have none built on itself, but a loop is
+        // never followed.
+        let mut at = proposal;
+        for _ in 0..=self.proposals.len() {
+            if at.against.as_deref() != Some(case) {
+                return ProposalState::Stale;
+            }
+            match at.after.as_deref().map(|after| self.proposal(after)) {
+                None => return ProposalState::Current,
+                Some(Some(after)) if after.status == ProposalStatus::Open => at = after,
+                Some(_) => return ProposalState::Stale,
+            }
         }
+        ProposalState::Stale
+    }
+
+    /// Whether each proposal built on another names one made before it,
+    /// as a review this build made does (AU4): one read from a report or a
+    /// copy that does not is refused.
+    pub fn after_in_order(&self) -> bool {
+        self.proposals.iter().enumerate().all(|(index, proposal)| {
+            proposal.after.as_ref().is_none_or(|after| {
+                self.proposals[..index]
+                    .iter()
+                    .any(|before| &before.id == after)
+            })
+        })
+    }
+
+    /// Why `proposal` is stale against `case`, while it is and is
+    /// undecided: the reason the case's last change gave (AU2), or, built
+    /// on one that is rejected, removed or stale, that one (AU4).
+    pub fn stale_reason(&self, proposal: &Proposal, case: &Document) -> Option<Held> {
+        if proposal.status != ProposalStatus::Open
+            || self.proposal_state(proposal, case) == ProposalState::Current
+        {
+            return None;
+        }
+        if let Some(held) = &proposal.held {
+            return Some(held.clone());
+        }
+        // Built on one gone, decided or stale: that one. Built on one
+        // current, it waits to be made again on it, with no reason more.
+        let after = proposal.after.as_ref()?;
+        let current = self.proposal(after).is_some_and(|built_on| {
+            built_on.status == ProposalStatus::Open
+                && self.proposal_state(built_on, case) == ProposalState::Current
+        });
+        (!current).then(|| Held {
+            code: PROPOSAL_AFTER_GONE.to_owned(),
+            arguments: vec![proposal.id.clone(), after.clone()],
+        })
+    }
+
+    /// The proposals built on `id` (AU4), in the order they were made.
+    pub fn after(&self, id: &str) -> Vec<&Proposal> {
+        self.proposals
+            .iter()
+            .filter(|proposal| proposal.after.as_deref() == Some(id))
+            .collect()
+    }
+
+    /// The chain from `id` (AU4): it, then the one undecided proposal built
+    /// on it, and on that one, for as long as there is exactly one. Where
+    /// two are built on one, the chain stops there: each was made on that
+    /// one, not on the other, and is accepted on its own.
+    pub fn chain(&self, id: &str) -> Vec<String> {
+        let mut chain = vec![id.to_owned()];
+        loop {
+            let last = chain.last().map(String::as_str).unwrap_or(id);
+            let next: Vec<&Proposal> = self
+                .after(last)
+                .into_iter()
+                .filter(|proposal| proposal.status == ProposalStatus::Open)
+                .collect();
+            match next[..] {
+                [only] => chain.push(only.id.clone()),
+                _ => return chain,
+            }
+        }
+    }
+
+    /// What `case` becomes with the proposal `id` and every one it is built
+    /// on (AU4), each made again on what the one before leaves, the first on
+    /// `case`; with what each leaves, in order. Each must be undecided and
+    /// current.
+    ///
+    /// # Errors
+    ///
+    /// [`PROPOSAL_UNKNOWN`], [`PROPOSAL_DECIDED`], [`PROPOSAL_STALE`]
+    /// naming the proposal of the chain it is about, or
+    /// [`PROPOSAL_NOT_MADE`].
+    pub fn leaves(
+        &self,
+        id: &str,
+        case: &Document,
+        language: &str,
+    ) -> Result<Vec<(String, Document)>, Refusal> {
+        let mut chain = Vec::new();
+        let mut at = Some(id.to_owned());
+        while let Some(this) = at {
+            if chain.contains(&this) {
+                break;
+            }
+            let proposal = self
+                .proposal(&this)
+                .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![this.clone()]))?;
+            undecided(proposal)?;
+            if self.proposal_state(proposal, case) == ProposalState::Stale {
+                return Err(Refusal::new(PROPOSAL_STALE, vec![this.clone()]));
+            }
+            at = proposal.after.clone();
+            chain.push(this);
+        }
+        chain.reverse();
+        let mut document = case.clone();
+        let mut left = Vec::with_capacity(chain.len());
+        for this in chain {
+            let steps = &self
+                .proposal(&this)
+                .map(|p| p.steps.clone())
+                .unwrap_or_default();
+            document = Session::replayed(document, 0, steps, language)
+                .map_err(|replayed| not_made(&this, &replayed))?
+                .document()
+                .clone();
+            left.push((this, document.clone()));
+        }
+        Ok(left)
     }
 
     /// Starts a proposal against `case`, answering the finding `answers` if
@@ -180,7 +390,10 @@ impl Review {
             status: ProposalStatus::Open,
             client: None,
             current: false,
-            against: Some(case.clone()),
+            renamed: Vec::new(),
+            held: None,
+            after: None,
+            against: Some(Arc::new(case.clone())),
         });
         self.open = Some(id);
         self.started = true;
@@ -213,6 +426,12 @@ impl Review {
         steps: &[Step],
         language: &str,
     ) -> Result<(Session, Vec<Vec<String>>), Refusal> {
+        Self::made_kept(case, steps, language).map(|(session, created, _)| (session, created))
+    }
+
+    /// [`Review::made`], with the place in `steps`, from 0, of each step
+    /// the session kept: a command that changes nothing is not kept.
+    fn made_kept(case: &Document, steps: &[Step], language: &str) -> Result<Kept, Refusal> {
         let refused = |index: usize, error: Option<RunError>| {
             let mut arguments = vec![(index + 1).to_string()];
             if let Some(RunError::Refused(code)) = error {
@@ -224,6 +443,7 @@ impl Review {
         let mut ids = std::collections::HashMap::new();
         let mut given: std::collections::HashSet<&str> = std::collections::HashSet::new();
         let mut created = Vec::with_capacity(steps.len());
+        let mut kept = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             if !step.command.runnable() {
                 return Err(refused(index, None));
@@ -240,46 +460,72 @@ impl Review {
                 ));
             }
             let command = step.command.with_ids(&ids);
-            let made = session
-                .run(&command, language)
-                .map_err(|error| refused(index, Some(error)))?
-                .map(|record| record.created)
-                .unwrap_or_default();
+            let record = session.run(&command, language).map_err(|error| {
+                let mut refusal = refused(index, Some(error));
+                // W63 (MX13): a removal refused for the away elements that
+                // cite what it would delete names them, after the code.
+                if let af_session::Command::Remove { element } = &command {
+                    if refusal.arguments.get(1).map(String::as_str)
+                        == Some(af_gsn::commands::Refusal::CitedByAway.code())
+                    {
+                        let view = af_gsn::view::view(session.document(), language);
+                        refusal.arguments.extend(af_gsn::commands::removal_citers(
+                            session.document(),
+                            &view,
+                            element,
+                        ));
+                    }
+                }
+                refusal
+            })?;
+            if record.is_some() {
+                kept.push(index);
+            }
             given.extend(step.created.iter().map(String::as_str));
             if !step.created.is_empty() {
-                if made.len() != step.created.len() {
-                    let named = steps[index + 1..]
-                        .iter()
-                        .any(|later| step.created.iter().any(|id| later.command.names(id)));
-                    if named {
-                        return Err(refused(index, None));
+                match record
+                    .as_ref()
+                    .and_then(|record| record.pairing(&step.created))
+                {
+                    Some(made) => {
+                        for (was, is) in step.created.iter().zip(made) {
+                            if was != is {
+                                ids.insert(was.clone(), is.clone());
+                            }
+                        }
                     }
-                } else {
-                    for (was, is) in step.created.iter().zip(&made) {
-                        if was != is {
-                            ids.insert(was.clone(), is.clone());
+                    None => {
+                        let named = steps[index + 1..]
+                            .iter()
+                            .any(|later| step.created.iter().any(|id| later.command.names(id)));
+                        if named {
+                            return Err(refused(index, None));
                         }
                     }
                 }
             }
-            created.push(made);
+            created.push(record.map(|record| record.given).unwrap_or_default());
         }
         if session.document() == case {
             return Err(Refusal::new(PROPOSAL_EMPTY, Vec::new()));
         }
-        Ok((session, created))
+        Ok((session, created, kept))
     }
 
     /// Files a proposal whole against `case`, from `made`, the session
     /// [`Review::made`] gave for its commands on `case` (DL9): answering the
     /// finding `answers` if given, by `by` and stamped with `client`, the MCP
     /// client that filed it (MF8). It is not opened: the user opens, accepts
-    /// or rejects it. While a proposal is open nothing is filed (PP8).
+    /// or rejects it. Taken while another is open (AU5): `case` is the case,
+    /// not the open proposal, which is not touched. Built on the proposal
+    /// `after` (AU4), `made` is its commands on what that one leaves
+    /// ([`Review::leaves`]), and it is made against `case` with it.
     ///
     /// # Errors
     ///
-    /// [`PROPOSAL_OPEN`] while one is open; [`FINDING_UNKNOWN`] for a finding
-    /// the review has not.
+    /// [`FINDING_UNKNOWN`] for a finding the review has not; for `after`,
+    /// as [`Review::leaves`].
+    #[allow(clippy::too_many_arguments)]
     pub fn propose(
         &mut self,
         case: &Document,
@@ -287,10 +533,19 @@ impl Review {
         answers: Option<&str>,
         by: Option<&str>,
         client: Option<&str>,
+        after: Option<&str>,
         at: f64,
     ) -> Result<&Proposal, Refusal> {
-        self.not_proposing(PROPOSAL_OPEN)?;
         self.answerable(answers)?;
+        if let Some(after) = after {
+            let proposal = self
+                .proposal(after)
+                .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![after.to_owned()]))?;
+            undecided(proposal)?;
+            if self.proposal_state(proposal, case) == ProposalState::Stale {
+                return Err(Refusal::new(PROPOSAL_STALE, vec![after.to_owned()]));
+            }
+        }
         self.last_proposal = self.last_proposal.saturating_add(1);
         self.proposals.push(Proposal {
             id: format!("P{}", self.last_proposal),
@@ -302,7 +557,10 @@ impl Review {
             status: ProposalStatus::Open,
             client: text(client),
             current: false,
-            against: Some(case.clone()),
+            renamed: Vec::new(),
+            held: None,
+            after: after.map(str::to_owned),
+            against: Some(Arc::new(case.clone())),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -337,14 +595,24 @@ impl Review {
         if self.proposal_state(proposal, case) == ProposalState::Stale {
             return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
         }
-        let session = Session::replayed(case.clone(), revision, &proposal.steps, language)
+        // Built on another, it is made on what that one leaves (AU4).
+        let base = match proposal.after.as_deref() {
+            Some(after) => self
+                .leaves(after, case, language)?
+                .pop()
+                .map_or_else(|| case.clone(), |(_, document)| document),
+            None => case.clone(),
+        };
+        let proposal = &self.proposals[index];
+        let session = Session::replayed(base, revision, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
         self.open = Some(id.to_owned());
         self.started = false;
         self.opened_steps = proposal.steps.clone();
         // Nothing else in the review changes while it is open: a change of
-        // what the interface may offer.
+        // what the interface may offer, and of nothing a report holds.
         self.revision += 1;
+        self.shown += 1;
         Ok(session)
     }
 
@@ -368,6 +636,14 @@ impl Review {
         let proposal = &mut self.proposals[index];
         if proposal.steps != steps {
             proposal.steps = steps;
+            // An element renamed that the proposal no longer creates is
+            // not said renamed (AU3).
+            let created: Vec<&String> = proposal
+                .steps
+                .iter()
+                .flat_map(|step| &step.created)
+                .collect();
+            proposal.renamed.retain(|pair| created.contains(&&pair.is));
             self.revision += 1;
         }
         Ok(&self.proposals[index])
@@ -386,14 +662,25 @@ impl Review {
             .ok_or_else(|| Refusal::new(PROPOSAL_OPEN, Vec::new()))?;
         let kept = !std::mem::take(&mut self.started) || result != case;
         let opened = std::mem::take(&mut self.opened_steps);
+        let mut changed = true;
         if !kept {
             self.proposals.retain(|proposal| proposal.id != id);
         } else if let Some(proposal) = self.proposals.iter_mut().find(|proposal| proposal.id == id)
-            && proposal.steps != opened
         {
-            proposal.edited_at = Some(at);
+            changed = proposal.steps != opened;
+            if changed {
+                proposal.edited_at = Some(at);
+                // Those built on it were made on what it left: stale until
+                // made again on it as it is now (AU4), never run on what it
+                // became.
+                self.held_built_on(&id, PROPOSAL_AFTER_EDITED, true);
+            }
         }
         self.revision += 1;
+        // Closed as it was opened: only which one is open changed.
+        if !changed {
+            self.shown += 1;
+        }
         Ok(kept)
     }
 
@@ -415,6 +702,12 @@ impl Review {
         let index = self.proposal_index(id)?;
         let proposal = &self.proposals[index];
         undecided(proposal)?;
+        if let Some(after) = &proposal.after {
+            return Err(Refusal::new(
+                PROPOSAL_AFTER,
+                vec![id.to_owned(), after.clone()],
+            ));
+        }
         if self.proposal_state(proposal, case.document()) == ProposalState::Stale {
             return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
         }
@@ -426,6 +719,7 @@ impl Review {
         )
         .map_err(|replayed| not_made(id, &replayed))?;
         let answers = proposal.answers.clone();
+        let before = case.document().clone();
         let record = case
             .accept(made.document().clone(), id)
             .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![id.to_owned()]))?;
@@ -434,6 +728,7 @@ impl Review {
             by: text(by),
             revision: Some(record.revision),
         };
+        self.handed_over(id, &before, case.document());
         self.revision += 1;
         if let (Some(note), Some(answers)) = (resolve, answers) {
             // A finding removed since is not there to resolve, and one
@@ -446,6 +741,133 @@ impl Review {
             }
         }
         Ok(record)
+    }
+
+    /// Accepts the chain `ids` (AU4): the first, built on none, then each
+    /// built on the one before, as [`Review::chain`] gives them; the user
+    /// confirmed this list, and one built on the last since is not in it.
+    /// Each is made again on what the one before leaves, and the case
+    /// becomes what the last leaves, as one command undo takes back. Each
+    /// is recorded accepted on its own, and the finding each answers
+    /// resolved with its note in `resolve`, in the same order. A proposal
+    /// built on one of them and not in the chain is made against what that
+    /// one leaves, as an accept of it alone would leave it.
+    ///
+    /// # Errors
+    ///
+    /// [`PROPOSAL_AFTER`] naming a proposal of `ids` and the one it is
+    /// built on when the list is not such a chain; otherwise as
+    /// [`Review::accept`].
+    pub fn accept_chain(
+        &mut self,
+        ids: &[String],
+        case: &mut Session,
+        language: &str,
+        resolve: &[Option<String>],
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<ChangeRecord, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        self.chain_acceptable(ids, case.document())?;
+        let Some((first, rest)) = ids.split_first() else {
+            return Err(Refusal::new(PROPOSAL_UNKNOWN, Vec::new()));
+        };
+        let last = rest.last().unwrap_or(first);
+        let left = self.leaves(last, case.document(), language)?;
+        let Some((_, made)) = left.last() else {
+            return Err(Refusal::new(PROPOSAL_UNKNOWN, vec![last.clone()]));
+        };
+        let before = case.document().clone();
+        let record = case
+            .accept(made.clone(), first)
+            .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![first.clone()]))?;
+        // Each recorded first, so a proposal of the chain keeps what it was
+        // built on; then those built on one of them and not in it.
+        for (id, _) in &left {
+            if let Some(proposal) = self.proposals.iter_mut().find(|p| &p.id == id) {
+                proposal.status = ProposalStatus::Accepted {
+                    at,
+                    by: text(by),
+                    revision: Some(record.revision),
+                };
+            }
+        }
+        for (id, leaves) in &left {
+            self.handed_over(id, &before, leaves);
+        }
+        self.revision += 1;
+        for (id, note) in ids.iter().zip(resolve) {
+            let answers = self.proposal(id).and_then(|p| p.answers.clone());
+            if let (Some(note), Some(answers)) = (note, answers)
+                && self
+                    .finding(&answers)
+                    .is_some_and(|finding| finding.status == crate::Status::Open)
+            {
+                self.resolve(&answers, by, Some(note), at)?;
+            }
+        }
+        Ok(record)
+    }
+
+    /// The undecided proposals built on `id`, which was accepted on the
+    /// case `before` and left `leaves` (AU4): those current then were made
+    /// on that, and are made against it now, built on none, and so are
+    /// those current built on them. One stale then keeps why, and is still
+    /// built on `id`: the user makes it again (PP7).
+    fn handed_over(&mut self, id: &str, before: &Document, leaves: &Document) {
+        let leaves = Arc::new(leaves.clone());
+        let current = |proposal: &Proposal| {
+            proposal.status == ProposalStatus::Open && proposal.against.as_deref() == Some(before)
+        };
+        let mut handed = Vec::new();
+        for proposal in &mut self.proposals {
+            if proposal.after.as_deref() == Some(id) && current(proposal) {
+                proposal.after = None;
+                proposal.held = None;
+                proposal.against = Some(Arc::clone(&leaves));
+                handed.push(proposal.id.clone());
+            }
+        }
+        // Those built on them, and on them: made against the same case, as
+        // each was made with them, still built on them.
+        while let Some(parent) = handed.pop() {
+            for proposal in &mut self.proposals {
+                if proposal.after.as_deref() == Some(parent.as_str()) && current(proposal) {
+                    proposal.against = Some(Arc::clone(&leaves));
+                    handed.push(proposal.id.clone());
+                }
+            }
+        }
+    }
+
+    /// Checks that `ids` may be accepted as a chain on `case` (AU4), before
+    /// anything is closed or changed: each undecided and current, the first
+    /// built on none, each built on the one before and in the chain.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::accept_chain`] refuses before it runs a command.
+    pub fn chain_acceptable(&self, ids: &[String], case: &Document) -> Result<(), Refusal> {
+        let Some(first) = ids.first() else {
+            return Err(Refusal::new(PROPOSAL_UNKNOWN, Vec::new()));
+        };
+        let chain = self.chain(first);
+        for (index, id) in ids.iter().enumerate() {
+            let proposal = self
+                .proposal(id)
+                .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![id.clone()]))?;
+            undecided(proposal)?;
+            let expected = index.checked_sub(1).map(|before| &ids[before]);
+            if proposal.after.as_ref() != expected || chain.get(index) != Some(id) {
+                let mut arguments = vec![id.clone()];
+                arguments.extend(proposal.after.clone());
+                return Err(Refusal::new(PROPOSAL_AFTER, arguments));
+            }
+            if self.proposal_state(proposal, case) == ProposalState::Stale {
+                return Err(Refusal::new(PROPOSAL_STALE, vec![id.clone()]));
+            }
+        }
+        Ok(())
     }
 
     /// Rejects proposal `id`, by `by`, with an optional note of why (PP6).
@@ -464,6 +886,7 @@ impl Review {
             by: text(by),
             note: text(note),
         };
+        self.left_without(id);
         self.revision += 1;
         Ok(&self.proposals[index])
     }
@@ -488,14 +911,68 @@ impl Review {
             self.started = false;
         }
         self.revision += 1;
-        Ok(self.proposals.remove(index))
+        let removed = self.proposals.remove(index);
+        self.left_without(id);
+        Ok(removed)
+    }
+
+    /// The undecided proposals built on `id`, now rejected or removed, and
+    /// those built on them: stale, each naming the one it is built on
+    /// (AU4).
+    fn left_without(&mut self, id: &str) {
+        self.held_built_on(id, PROPOSAL_AFTER_GONE, false);
+    }
+
+    /// The undecided proposals built on `id`, and on them, held stale with
+    /// `code`, each naming the one it is built on; with `unmade`, made
+    /// against no case, so each is made again by the user (PP7).
+    fn held_built_on(&mut self, id: &str, code: &str, unmade: bool) {
+        let mut parents = vec![id.to_owned()];
+        while let Some(parent) = parents.pop() {
+            for proposal in &mut self.proposals {
+                if proposal.after.as_deref() == Some(parent.as_str())
+                    && proposal.status == ProposalStatus::Open
+                {
+                    proposal.held = Some(Held {
+                        code: code.to_owned(),
+                        arguments: vec![proposal.id.clone(), parent.clone()],
+                    });
+                    if unmade {
+                        proposal.against = None;
+                    }
+                    parents.push(proposal.id.clone());
+                }
+            }
+        }
+    }
+
+    /// The proposals built on `id`, those built on them and so on, in the
+    /// order they were made (AU4): what rejecting it leaves stale.
+    pub fn built_on(&self, id: &str) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        let mut parents = vec![id.to_owned()];
+        while let Some(parent) = parents.pop() {
+            for proposal in &self.proposals {
+                if proposal.after.as_deref() == Some(parent.as_str())
+                    && proposal.status == ProposalStatus::Open
+                    && !found.contains(&proposal.id)
+                {
+                    found.push(proposal.id.clone());
+                    parents.push(proposal.id.clone());
+                }
+            }
+        }
+        found.sort_by_key(|id| self.proposal_index(id).unwrap_or(usize::MAX));
+        found
     }
 
     /// Makes proposal `id` again against `case` (PP7): its commands run on
     /// a copy of it, an element one of them created given the id it gets
     /// this time. If every one applies, the proposal is made against the
     /// case now; if one is refused, nothing changes. A current proposal is
-    /// left as it is.
+    /// left as it is. Built on another (AU4), it is made on what that one
+    /// leaves, which must be current; and those built on it are made again
+    /// with it, given its new ids, as a rebase makes them (AU2).
     pub fn remake(
         &mut self,
         id: &str,
@@ -510,14 +987,151 @@ impl Review {
         if self.proposal_state(proposal, case) == ProposalState::Current {
             return Ok(&self.proposals[index]);
         }
-        let made = Session::replayed(case.clone(), 0, &proposal.steps, language)
+        // Built on one since accepted, it is made on the case, which holds
+        // what that one made, and is built on none once made (AU4).
+        let on_accepted = proposal.after.as_deref().is_some_and(|after| {
+            self.proposal(after)
+                .is_some_and(|built_on| matches!(built_on.status, ProposalStatus::Accepted { .. }))
+        });
+        let base = match proposal.after.clone() {
+            None => case.clone(),
+            Some(_) if on_accepted => case.clone(),
+            Some(after) => {
+                let gone = || Refusal::new(PROPOSAL_AFTER_GONE, vec![id.to_owned(), after.clone()]);
+                let built_on = self.proposal(&after).ok_or_else(gone)?;
+                if built_on.status != ProposalStatus::Open
+                    || self.proposal_state(built_on, case) == ProposalState::Stale
+                {
+                    return Err(gone());
+                }
+                self.leaves(&after, case, language)?
+                    .pop()
+                    .map_or_else(|| case.clone(), |(_, document)| document)
+            }
+        };
+        let proposal = &self.proposals[index];
+        let (made, records) = Session::replayed_each(base.clone(), 0, &proposal.steps, language)
             .map_err(|replayed| not_made(id, &replayed))?;
+        // The identifiers its elements had, from the case it was last made
+        // against, when it has one (AU3).
+        let then = proposal
+            .against
+            .as_ref()
+            .and_then(|was| Session::replayed((**was).clone(), 0, &proposal.steps, language).ok())
+            .map(|last| af_gsn::view::view(last.document(), language));
+        let renamed = renames(
+            &proposal.steps,
+            &records,
+            then.as_ref(),
+            &af_gsn::view::view(made.document(), language),
+        );
+        // What it left in its last run, for those built on it: on the case
+        // it was last made against, when it was built on none.
+        let left_then = match (&proposal.after, &proposal.against) {
+            (None, Some(was)) => Session::replayed((**was).clone(), 0, &proposal.steps, language)
+                .ok()
+                .map(|last| last.document().clone()),
+            _ => None,
+        };
+        let given: HashMap<String, String> = renamed
+            .iter()
+            .filter(|pair| pair.was != pair.is)
+            .map(|pair| (pair.was.clone(), pair.is.clone()))
+            .collect();
         let proposal = &mut self.proposals[index];
         proposal.steps = made.steps();
-        proposal.against = Some(case.clone());
+        compose(&mut proposal.renamed, renamed);
+        proposal.held = None;
+        proposal.against = Some(Arc::new(case.clone()));
         proposal.edited_at = Some(at);
+        if on_accepted {
+            proposal.after = None;
+        }
         self.revision += 1;
+        // Those built on it, made again with it: judged as a rebase judges
+        // them when what it left is known, else made again as Make again
+        // makes them, given its new ids.
+        if left_then.is_none() {
+            self.made_again_on(id, given, case, language);
+        } else if let Some(then) = left_then {
+            let mut left = HashMap::new();
+            left.insert(
+                id.to_owned(),
+                Left {
+                    then: Arc::new(then),
+                    now: Arc::new(made.document().clone()),
+                    given,
+                },
+            );
+            self.rebase_with(case, language, left, Some(id));
+        }
+        let index = self.proposal_index(id)?;
         Ok(&self.proposals[index])
+    }
+
+    /// The undecided proposals built on `id`, just made again, and on them,
+    /// each made again on what the one it is built on now leaves, given the
+    /// ids those gave anew (`given`, then each one's own): current, or
+    /// stale with the command refused (PP7, AU4).
+    fn made_again_on(
+        &mut self,
+        id: &str,
+        mut given: HashMap<String, String>,
+        case: &Document,
+        language: &str,
+    ) {
+        let shared = Arc::new(case.clone());
+        let mut carried: HashMap<String, HashMap<String, String>> = HashMap::new();
+        carried.insert(id.to_owned(), std::mem::take(&mut given));
+        for index in 0..self.proposals.len() {
+            let proposal = &self.proposals[index];
+            let Some(after) = proposal.after.clone() else {
+                continue;
+            };
+            if proposal.status != ProposalStatus::Open || !carried.contains_key(&after) {
+                continue;
+            }
+            let ids = carried.get(&after).cloned().unwrap_or_default();
+            let base = self
+                .leaves(&after, case, language)
+                .ok()
+                .and_then(|mut left| left.pop().map(|(_, document)| document));
+            let made = base.as_ref().map(|base| {
+                Session::replayed_given(base.clone(), 0, &proposal.steps, language, &ids)
+            });
+            let this = proposal.id.clone();
+            let proposal = &mut self.proposals[index];
+            match made {
+                Some(Ok((made, records))) => {
+                    let renamed = renames(
+                        &proposal.steps,
+                        &records,
+                        None,
+                        &af_gsn::view::view(made.document(), language),
+                    );
+                    let mut own = ids;
+                    own.extend(
+                        renamed
+                            .iter()
+                            .filter(|pair| pair.was != pair.is)
+                            .map(|pair| (pair.was.clone(), pair.is.clone())),
+                    );
+                    proposal.steps = made.steps();
+                    compose(&mut proposal.renamed, renamed);
+                    proposal.held = None;
+                    proposal.against = Some(Arc::clone(&shared));
+                    carried.insert(this, own);
+                }
+                Some(Err(replayed)) => {
+                    let refusal = not_made(&this, &replayed);
+                    proposal.held = Some(Held {
+                        code: refusal.code.to_owned(),
+                        arguments: refusal.arguments,
+                    });
+                }
+                None => {}
+            }
+        }
     }
 
     /// This review as a recovery copy keeps it, at `at` (PP11): each
@@ -530,7 +1144,7 @@ impl Review {
         let mut kept = self.clone();
         kept.proposals.retain(|proposal| self.holds(proposal));
         for proposal in &mut kept.proposals {
-            proposal.current = proposal.against.as_ref() == Some(case);
+            proposal.current = proposal.against.as_deref() == Some(case);
             if self.open.as_deref() == Some(proposal.id.as_str())
                 && proposal.steps != self.opened_steps
             {
@@ -573,8 +1187,9 @@ impl Review {
             .unwrap_or(0);
         self.last_proposal = kept.last_proposal.max(highest).max(self.last_proposal);
         self.proposals = std::mem::take(&mut kept.proposals);
+        let shared = Arc::new(case.clone());
         for proposal in &mut self.proposals {
-            proposal.against = proposal.current.then(|| case.clone());
+            proposal.against = proposal.current.then(|| Arc::clone(&shared));
             proposal.current = false;
         }
         self.open = None;
@@ -605,4 +1220,765 @@ fn not_made(id: &str, replayed: &Replayed) -> Refusal {
         arguments.push((*code).to_owned());
     }
     Refusal::new(PROPOSAL_NOT_MADE, arguments)
+}
+
+// ===== The rebase (AU2, AU3) =====
+
+impl Review {
+    /// Makes every open proposal again on `case`, the case's document after
+    /// a change of it outside a proposal: an accept, an edit, Undo, Redo or
+    /// Restore (AU2). A proposal made against `case` already, the one open,
+    /// and one stale with no case to compare (PP11) are left as they are.
+    ///
+    /// Each is made again as Make again makes it (PP7) and judged by what
+    /// the change of the case touched against what its commands touch: it
+    /// becomes current against `case`, with its commands naming the ids they
+    /// now give (AU3), or it stays stale with why ([`Proposal::held`]).
+    /// Proposals are made again in the order they were made; a proposal
+    /// built on another would be made after it, given its ids (AU4).
+    ///
+    /// The review's revision moves only when a proposal's commands, its ids
+    /// or its reason change: whether it is current is worked out at each
+    /// revision of the case (PP2), as before.
+    pub fn rebase(&mut self, case: &Document, language: &str) -> Vec<Rebased> {
+        self.rebase_with(case, language, HashMap::new(), None)
+    }
+
+    /// [`Review::rebase`], given what proposals made again already leave
+    /// (`left`, by id), for those built on them, and, with `within`, only
+    /// for the proposals built on that one, and on them.
+    fn rebase_with(
+        &mut self,
+        case: &Document,
+        language: &str,
+        mut left: HashMap<String, Left>,
+        within: Option<&str>,
+    ) -> Vec<Rebased> {
+        // Most changes of the case find no proposal to make again: the copy
+        // and the view are made only when one is.
+        let waiting = self.proposals.iter().any(|proposal| {
+            proposal.status == ProposalStatus::Open
+                && self.open.as_deref() != Some(proposal.id.as_str())
+                && proposal.against.as_deref().is_some_and(|was| was != case)
+        });
+        if !waiting {
+            return Vec::new();
+        }
+        let case_view = af_gsn::view::view(case, language);
+        let shared = Arc::new(case.clone());
+        // The case each was made against, its view and what the change of
+        // the case touched: the same for every proposal made against it.
+        let mut changes: Vec<(Arc<Document>, af_gsn::view::View, Vec<String>)> = Vec::new();
+        let mut rebased = Vec::new();
+        let mut moved = false;
+        // Made in order, a proposal comes after the one it is built on: that
+        // one is made again first, and what it leaves is given to it (AU4).
+        for index in 0..self.proposals.len() {
+            let proposal = &self.proposals[index];
+            if proposal.status != ProposalStatus::Open
+                || self.open.as_deref() == Some(proposal.id.as_str())
+                || within.is_some_and(|within| !self.descends(&proposal.id, within))
+            {
+                continue;
+            }
+            let Some(was) = proposal.against.clone() else {
+                continue;
+            };
+            if *was == *case {
+                continue;
+            }
+            let on = match proposal.after.as_deref() {
+                None => None,
+                Some(after) => match left.get(after) {
+                    Some(made) => Some(made.clone()),
+                    None => {
+                        // The one it is built on was not made again on the
+                        // case. Current, it was made again by the user, and
+                        // this one waits to be made again on it (PP7); else
+                        // it is stale, or gone, and so is this one.
+                        let current = self.proposal(after).is_some_and(|after| {
+                            after.status == ProposalStatus::Open
+                                && self.proposal_state(after, case) == ProposalState::Current
+                        });
+                        // Built on one since accepted, it was stale on its
+                        // own when that one was: it keeps why (AU4).
+                        let accepted = self.proposal(after).is_some_and(|after| {
+                            matches!(after.status, ProposalStatus::Accepted { .. })
+                        });
+                        if current || accepted {
+                            continue;
+                        }
+                        let held = Held {
+                            code: PROPOSAL_AFTER_GONE.to_owned(),
+                            arguments: vec![proposal.id.clone(), after.to_owned()],
+                        };
+                        let proposal = &mut self.proposals[index];
+                        if proposal.held.as_ref() != Some(&held) {
+                            proposal.held = Some(held);
+                            moved = true;
+                        }
+                        continue;
+                    }
+                },
+            };
+            let known = changes
+                .iter()
+                .position(|(known, _, _)| Arc::ptr_eq(known, &was) || **known == *was);
+            let at = known.unwrap_or_else(|| {
+                let was_view = af_gsn::view::view(&was, language);
+                let touched = case_touched(&was, &was_view, case, &case_view);
+                changes.push((Arc::clone(&was), was_view, touched));
+                changes.len() - 1
+            });
+            let (_, was_view, touched) = &changes[at];
+            let again = made_again(
+                &proposal.id,
+                &proposal.steps,
+                &was,
+                was_view,
+                touched,
+                case,
+                &case_view,
+                language,
+                on.as_ref(),
+            );
+            let proposal = &mut self.proposals[index];
+            match again {
+                Ok(Again {
+                    steps,
+                    renamed,
+                    then,
+                    now,
+                }) => {
+                    let ids: Vec<(String, String)> = renamed
+                        .iter()
+                        .filter(|pair| pair.was != pair.is)
+                        .map(|pair| (pair.was.clone(), pair.is.clone()))
+                        .collect();
+                    if proposal.steps != steps || !renamed.is_empty() || proposal.held.is_some() {
+                        moved = true;
+                    }
+                    // What those built on it were given, and what it gave
+                    // another id this time, for those built on it.
+                    let mut given = on.map(|on| on.given).unwrap_or_default();
+                    given.extend(ids.iter().cloned());
+                    left.insert(
+                        proposal.id.clone(),
+                        Left {
+                            then: Arc::new(then),
+                            now: Arc::new(now.document().clone()),
+                            given,
+                        },
+                    );
+                    proposal.steps = steps;
+                    compose(&mut proposal.renamed, renamed);
+                    proposal.held = None;
+                    proposal.against = Some(Arc::clone(&shared));
+                    rebased.push(Rebased {
+                        id: proposal.id.clone(),
+                        ids,
+                    });
+                }
+                Err(held) => {
+                    if proposal.held.as_ref() != Some(&held) {
+                        proposal.held = Some(held);
+                        moved = true;
+                    }
+                }
+            }
+        }
+        if moved {
+            self.revision += 1;
+        }
+        rebased
+    }
+
+    /// Commands an agent made on `then`, an earlier state of the case, made
+    /// against `case`, the case now, by AU2's rule (AU6): run on `then` as
+    /// [`Review::made`] runs them, then made again on `case` as a proposal
+    /// made against `then` would be at the rebase, and judged by what the
+    /// change from `then` to `case` touched. The commands name what the case
+    /// held then, and, built on the proposal `after`, what it left of the
+    /// case then, by the ids they had then; the proposal filed names each
+    /// by the id it has now. A command that changes nothing then is not
+    /// kept, as [`Review::made`] keeps none; a reason's place is still
+    /// that of the command as given.
+    ///
+    /// # Errors
+    ///
+    /// [`NotSince::Refused`]: what [`Review::made`] refuses of the commands
+    /// on the case then, or [`Review::leaves`] of `after` on the case now.
+    /// [`NotSince::Held`]: why a proposal made then would be stale now, as
+    /// the rebase holds one, without a proposal's id; built on a proposal
+    /// whose commands do not run on the case then, [`PROPOSAL_AFTER_GONE`]
+    /// naming it.
+    pub fn made_since(
+        &self,
+        steps: &[Step],
+        after: Option<&str>,
+        then: &Document,
+        case: &Document,
+        language: &str,
+    ) -> Result<Since, NotSince> {
+        // Built on another: on what it leaves now, as filing would be, and
+        // on what it left of the case then, with its ids there.
+        let (on, given) = match after {
+            Some(after) => {
+                let now = self
+                    .leaves(after, case, language)
+                    .map_err(NotSince::Refused)?
+                    .pop()
+                    .map(|(_, document)| document)
+                    .ok_or_else(|| {
+                        NotSince::Refused(Refusal::new(PROPOSAL_UNKNOWN, vec![after.to_owned()]))
+                    })?;
+                let (left, there) = self.left_then(after, then, language).ok_or_else(|| {
+                    NotSince::Held(Held {
+                        code: PROPOSAL_AFTER_GONE.to_owned(),
+                        arguments: vec![after.to_owned()],
+                    })
+                })?;
+                // Named then by the ids they had there, given now's.
+                let given: HashMap<String, String> =
+                    there.into_iter().map(|(now, then)| (then, now)).collect();
+                (Some((left, now)), given)
+            }
+            None => (None, HashMap::new()),
+        };
+        let base_then = on.as_ref().map_or(then, |(left, _)| left);
+        let (made_then, created_then, kept) =
+            Review::made_kept(base_then, steps, language).map_err(NotSince::Refused)?;
+        let was_view = af_gsn::view::view(then, language);
+        let case_view = af_gsn::view::view(case, language);
+        let touched = case_touched(then, &was_view, case, &case_view);
+        let left = on.clone().map(|(left, now)| Left {
+            then: Arc::new(left),
+            now: Arc::new(now),
+            given,
+        });
+        let again = made_again(
+            "",
+            &made_then.steps(),
+            then,
+            &was_view,
+            &touched,
+            case,
+            &case_view,
+            language,
+            left.as_ref(),
+        )
+        .map_err(|mut held| {
+            held.arguments.remove(0);
+            // A place is of the steps kept: said as the command's given.
+            if held.code == PROPOSAL_REACHES || held.code == PROPOSAL_NOT_MADE {
+                let given = held
+                    .arguments
+                    .first()
+                    .and_then(|place| place.parse::<usize>().ok())
+                    .and_then(|place| kept.get(place.checked_sub(1)?));
+                if let (Some(given), Some(place)) = (given, held.arguments.first_mut()) {
+                    *place = (given + 1).to_string();
+                }
+            }
+            NotSince::Held(held)
+        })?;
+        let ids: HashMap<&str, &str> = again
+            .renamed
+            .iter()
+            .filter(|pair| pair.was != pair.is)
+            .map(|pair| (pair.was.as_str(), pair.is.as_str()))
+            .collect();
+        let created = created_then
+            .into_iter()
+            .map(|made| {
+                made.into_iter()
+                    .map(|id| {
+                        ids.get(id.as_str())
+                            .map_or(id.clone(), |is| (*is).to_owned())
+                    })
+                    .collect()
+            })
+            .collect();
+        Ok(Since {
+            made: again.now,
+            on: on.map(|(_, now)| now),
+            created,
+        })
+    }
+
+    /// What the proposal `id` and every one it is built on leave of `then`,
+    /// an earlier state of the case, each run on what the one before left,
+    /// the first on `then`; with each id their commands give now that stands
+    /// for another there (AU6). `None` when one does not run there.
+    fn left_then(
+        &self,
+        id: &str,
+        then: &Document,
+        language: &str,
+    ) -> Option<(Document, HashMap<String, String>)> {
+        let mut chain = Vec::new();
+        let mut at = Some(id.to_owned());
+        while let Some(this) = at {
+            if chain.contains(&this) {
+                break;
+            }
+            at = self.proposal(&this)?.after.clone();
+            chain.push(this);
+        }
+        chain.reverse();
+        let mut document = then.clone();
+        let mut ids: HashMap<String, String> = HashMap::new();
+        for this in &chain {
+            let steps = &self.proposal(this)?.steps;
+            let (session, records) =
+                Session::replayed_given(document, 0, steps, language, &ids).ok()?;
+            for (step, record) in steps.iter().zip(&records) {
+                let made = match record {
+                    Some(record) => record.pairing(&step.created),
+                    None => step.created.is_empty().then_some(&[][..]),
+                };
+                if let Some(made) = made {
+                    for (now, there) in step.created.iter().zip(made) {
+                        if now != there {
+                            ids.insert(now.clone(), there.clone());
+                        }
+                    }
+                }
+            }
+            document = session.document().clone();
+        }
+        Some((document, ids))
+    }
+
+    /// Whether the proposal `id` is built on `on`, or on one built on it.
+    fn descends(&self, id: &str, on: &str) -> bool {
+        let mut at = self.proposal(id).and_then(|p| p.after.clone());
+        let mut seen = 0;
+        while let Some(this) = at {
+            if this == on {
+                return true;
+            }
+            seen += 1;
+            if seen > self.proposals.len() {
+                return false;
+            }
+            at = self.proposal(&this).and_then(|p| p.after.clone());
+        }
+        false
+    }
+
+    /// The open proposal's elements renamed, with the identifiers `view`,
+    /// the proposal as shown, gives them now: the user may change one in it
+    /// after the rebase renumbered it (AU3). One given back the identifier
+    /// it was filed with, under the same id, is renamed no more.
+    pub fn identified(&mut self, view: &af_gsn::view::View) {
+        let Some(open) = self.open.clone() else {
+            return;
+        };
+        let Some(proposal) = self
+            .proposals
+            .iter_mut()
+            .find(|proposal| proposal.id == open)
+        else {
+            return;
+        };
+        let before = proposal.renamed.clone();
+        for pair in &mut proposal.renamed {
+            if let Some(node) = view.nodes.iter().find(|node| node.id == pair.is) {
+                pair.is_identifier = Some(node.identifier.clone());
+            }
+        }
+        proposal
+            .renamed
+            .retain(|pair| pair.was != pair.is || pair.was_identifier != pair.is_identifier);
+        if proposal.renamed != before {
+            self.revision += 1;
+        }
+    }
+}
+
+/// What [`Review::made`] gives, with the place, from 0, of each command
+/// the session kept a step of.
+type Kept = (Session, Vec<Vec<String>>, Vec<usize>);
+
+/// Commands made on an earlier state of the case, made against it now
+/// ([`Review::made_since`], AU6).
+pub struct Since {
+    /// The commands run on the case now, or on what the proposal they are
+    /// built on leaves of it: what [`Review::propose`] files.
+    pub made: Session,
+    /// What the proposal they are built on leaves of the case now, if one.
+    pub on: Option<Document>,
+    /// The ids each command created, in their order, as they are now.
+    pub created: Vec<Vec<String>>,
+}
+
+/// Why commands made on an earlier state of the case are not made against
+/// it now ([`Review::made_since`], AU6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotSince {
+    /// Refused as they would be on the state they were made on.
+    Refused(Refusal),
+    /// Stale now, as the rebase holds a proposal (AU2): the code and its
+    /// arguments, without a proposal's id.
+    Held(Held),
+}
+
+/// A proposal made again on the case: its commands as they now run, each
+/// element they created that has another id or identifier now, and what it
+/// left in its last run and leaves now, for those built on it (AU4).
+struct Again {
+    steps: Vec<Step>,
+    renamed: Vec<Renamed>,
+    then: Document,
+    now: Session,
+}
+
+/// What a proposal made again in a rebase left in its last run and leaves
+/// now, with the ids those built on it name that stand for others now: its
+/// own and those it was given (AU4).
+#[derive(Clone)]
+struct Left {
+    then: Arc<Document>,
+    now: Arc<Document>,
+    given: HashMap<String, String>,
+}
+
+/// The proposal `id` of `steps`, last made against `was`, made again on
+/// `case` (AU2): its commands as they now run, or why it is stale. Built on
+/// another (AU4), `on` is what that one left then and leaves now: its
+/// commands ran on the one and run on the other, given that one's new ids.
+/// It is judged by the change of the case alone, never by what that one
+/// changes.
+#[allow(clippy::too_many_arguments)]
+fn made_again(
+    id: &str,
+    steps: &[Step],
+    was: &Document,
+    was_view: &af_gsn::view::View,
+    touched: &[String],
+    case: &Document,
+    case_view: &af_gsn::view::View,
+    language: &str,
+    on: Option<&Left>,
+) -> Result<Again, Held> {
+    let held = |code: &str, mut arguments: Vec<String>| {
+        arguments.insert(0, id.to_owned());
+        Held {
+            code: code.to_owned(),
+            arguments,
+        }
+    };
+    let unmade = |replayed: &Replayed| {
+        let refusal = not_made(id, replayed);
+        Held {
+            code: refusal.code.to_owned(),
+            arguments: refusal.arguments,
+        }
+    };
+    let (base_then, base_now, given) = match on {
+        Some(on) => (&*on.then, &*on.now, on.given.clone()),
+        None => (was, case, HashMap::new()),
+    };
+    let (last, last_records) =
+        Session::replayed_each(base_then.clone(), 0, steps, language).map_err(|r| unmade(&r))?;
+    let (now, now_records) = Session::replayed_given(base_now.clone(), 0, steps, language, &given)
+        .map_err(|r| unmade(&r))?;
+    if now.document() == base_now {
+        return Err(held(PROPOSAL_EMPTY, Vec::new()));
+    }
+    let last_view = af_gsn::view::view(last.document(), language);
+    let now_view = af_gsn::view::view(now.document(), language);
+    let named = |element: &str, view: &af_gsn::view::View| {
+        let identifier = view
+            .nodes
+            .iter()
+            .find(|node| node.id == element)
+            .map(|node| node.identifier.clone());
+        let mut arguments = vec![element.to_owned()];
+        arguments.extend(identifier);
+        arguments
+    };
+    // A command that does what it did not in its last run: it now creates
+    // another number of elements, changes nothing, or reaches an element of
+    // the case it did not reach then, as a removal that now takes a node
+    // the user added under the one it removes.
+    for (index, (step, (then, now_record))) in steps
+        .iter()
+        .zip(last_records.iter().zip(&now_records))
+        .enumerate()
+    {
+        let place = (index + 1).to_string();
+        let paired = match now_record {
+            Some(record) => record.pairing(&step.created).is_some(),
+            None => step.created.is_empty(),
+        };
+        if !paired || (then.is_some() && now_record.is_none()) {
+            return Err(held(PROPOSAL_REACHES, vec![place]));
+        }
+        let reached_then = then
+            .as_ref()
+            .map(|record| reach(record, was, was_view, last.document(), &last_view))
+            .unwrap_or_default();
+        let reached_now = now_record
+            .as_ref()
+            .map(|record| reach(record, case, case_view, now.document(), &now_view))
+            .unwrap_or_default();
+        if let Some(grown) = reached_now
+            .iter()
+            .find(|element| !reached_then.contains(*element))
+        {
+            let grown = grown.split(' ').nth(1).unwrap_or(grown);
+            let mut arguments = vec![place];
+            arguments.extend(named(grown, case_view));
+            return Err(held(PROPOSAL_REACHES, arguments));
+        }
+    }
+    // What the change of the case touched, against what the commands name
+    // and what their run on the case now changes and deletes.
+    let mut theirs: Vec<String> = Vec::new();
+    for (step, record) in now.steps().iter().zip(now_records.iter().flatten()) {
+        for named in step.command.ids() {
+            theirs.extend(named_by(case, case_view, &named));
+        }
+        theirs.extend(reach(record, case, case_view, now.document(), &now_view));
+    }
+    if let Some(met) = theirs.iter().find(|element| touched.contains(*element)) {
+        // A line is said by the node it leaves, the one it was drawn for.
+        let met = met.split(' ').nth(1).unwrap_or(met);
+        let view = if case.get(met).is_some() {
+            case_view
+        } else {
+            was_view
+        };
+        return Err(held(PROPOSAL_CONFLICT, named(met, view)));
+    }
+    let renamed = renames(steps, &now_records, Some(&last_view), &now_view);
+    Ok(Again {
+        steps: now.steps(),
+        renamed,
+        then: last.document().clone(),
+        now,
+    })
+}
+
+/// What a change of the case created, changed or deleted, from `was` to
+/// `case`, as the nodes, lines and elements it touched: a line removed
+/// touches its two ends too, as PP4 has them changed.
+fn case_touched(
+    was: &Document,
+    was_view: &af_gsn::view::View,
+    case: &Document,
+    case_view: &af_gsn::view::View,
+) -> Vec<String> {
+    let changes = sacm::compare::changes(was, case);
+    let mut touched: Vec<String> = Vec::new();
+    for id in changes.created_ids().iter().chain(changes.changed_ids()) {
+        touched.extend(touches(case, case_view, was_view, id.as_str()));
+    }
+    for id in changes.deleted_ids() {
+        touched.extend(touches(was, was_view, case_view, id.as_str()));
+        touched.extend(ends(was_view, id.as_str()));
+    }
+    touched
+}
+
+/// What of `case` a command's run changed or deleted, by `record`, as
+/// nodes, lines and elements: a part it created of a node the case has (a
+/// first statement) is that node changed; what it created whole is the
+/// proposal's, not the case's, and so is a line to it. `made` is the
+/// document the run left.
+fn reach(
+    record: &ChangeRecord,
+    case: &Document,
+    case_view: &af_gsn::view::View,
+    made: &Document,
+    made_view: &af_gsn::view::View,
+) -> Vec<String> {
+    let mut reached: Vec<String> = Vec::new();
+    for id in record.changed.iter().chain(&record.deleted) {
+        if case.get(id.as_str()).is_some() {
+            reached.extend(touches(case, case_view, made_view, id));
+            if record.deleted.contains(id) {
+                reached.extend(ends(case_view, id));
+            }
+        } else {
+            reached.extend(touches(made, made_view, case_view, id));
+        }
+    }
+    for id in &record.created {
+        reached.extend(touches(made, made_view, case_view, id));
+    }
+    reached.retain(|key| match key.split(' ').collect::<Vec<_>>()[..] {
+        [_, from, to] => case.get(from).is_some() && case.get(to).is_some(),
+        _ => case.get(key.as_str()).is_some(),
+    });
+    // A line of a relationship the proposal made, between nodes the case
+    // has (a second parent): its id is made anew at each run, so the line
+    // is said by its ends alone.
+    for key in &mut reached {
+        if let [relationship, from, to] = key.split(' ').collect::<Vec<_>>()[..]
+            && case.get(relationship).is_none()
+        {
+            *key = format!("+ {from} {to}");
+        }
+    }
+    reached.sort();
+    reached.dedup();
+    reached
+}
+
+/// A line as touches are compared: its relationship and its two ends.
+fn line(edge: &af_gsn::view::Edge) -> String {
+    format!("{} {} {}", edge.relationship, edge.from, edge.to)
+}
+
+/// What the element `id` of `document` touches, as nodes, lines and
+/// elements, as PP4 maps an element (AU2): the node it is or is a part of;
+/// for a relationship, the lines it draws in `view` that `other` does not
+/// draw, and those `other` draws that `view` does not, or the relationship
+/// itself when the two draw the same; an element no node or line holds
+/// stands for itself (a term, a category, a location of evidence), and a
+/// package for nothing. A relationship is one SACM element for all the
+/// lines of an inference: a Goal added under a Strategy changes it, and
+/// touches only the line added.
+fn touches(
+    document: &Document,
+    view: &af_gsn::view::View,
+    other: &af_gsn::view::View,
+    id: &str,
+) -> Vec<String> {
+    let Some(first) = document.get(id) else {
+        return Vec::new();
+    };
+    let mut at = Some(first);
+    while let Some(element) = at {
+        let id = element.id().as_str();
+        if view.nodes.iter().any(|node| node.id == id) {
+            return vec![id.to_owned()];
+        }
+        let lines = |view: &af_gsn::view::View| -> Vec<String> {
+            view.edges
+                .iter()
+                .filter(|edge| edge.relationship == id)
+                .map(line)
+                .collect()
+        };
+        let drawn = lines(view);
+        if !drawn.is_empty() {
+            let there = lines(other);
+            let differ: Vec<String> = drawn
+                .iter()
+                .filter(|line| !there.contains(line))
+                .chain(there.iter().filter(|line| !drawn.contains(line)))
+                .cloned()
+                .collect();
+            // The same lines on both sides: the relationship itself
+            // changed (its order, a text), not a line of it. Said as all its
+            // lines, it would take in lines the other side added.
+            return if differ.is_empty() {
+                vec![id.to_owned()]
+            } else {
+                differ
+            };
+        }
+        at = element.parent();
+    }
+    if first.kind().is_package() {
+        Vec::new()
+    } else {
+        vec![first.id().as_str().to_owned()]
+    }
+}
+
+/// What a command names, as touches are compared: the node it is or is a
+/// part of, or the element itself where no node holds it, and nothing for a
+/// relationship or a package. A line a command names is by its two nodes,
+/// which it names too, and by what its run changes ([`reach`]).
+fn named_by(document: &Document, view: &af_gsn::view::View, id: &str) -> Option<String> {
+    let first = document.get(id)?;
+    let mut at = Some(first);
+    while let Some(element) = at {
+        let id = element.id().as_str();
+        if view.nodes.iter().any(|node| node.id == id) {
+            return Some(id.to_owned());
+        }
+        if view.edges.iter().any(|edge| edge.relationship == id) {
+            return None;
+        }
+        at = element.parent();
+    }
+    (!first.kind().is_package()).then(|| first.id().as_str().to_owned())
+}
+
+/// The two ends of the lines the relationship `id` draws in `view`.
+fn ends(view: &af_gsn::view::View, id: &str) -> Vec<String> {
+    view.edges
+        .iter()
+        .filter(|edge| edge.relationship == id)
+        .flat_map(|edge| [edge.from.clone(), edge.to.clone()])
+        .collect()
+}
+
+/// `renamed`, the elements renamed since the proposal was filed, followed
+/// by `now`, those renamed by the latest making again: an element renamed
+/// twice keeps its first id and identifier and takes its latest.
+fn compose(renamed: &mut Vec<Renamed>, now: Vec<Renamed>) {
+    // Only what was kept before follows a pair of this making again: two
+    // pairs of one making again, `claim_1` to `claim_2` and `claim_2` to
+    // `claim_3`, are two elements, not one renamed twice.
+    let kept = renamed.len();
+    let mut new = Vec::new();
+    for pair in now {
+        match renamed[..kept].iter_mut().find(|kept| kept.is == pair.was) {
+            Some(kept) => {
+                kept.is = pair.is;
+                kept.is_identifier = pair.is_identifier;
+            }
+            None => new.push(pair),
+        }
+    }
+    renamed.extend(new);
+    renamed.retain(|pair| pair.was != pair.is || pair.was_identifier != pair.is_identifier);
+}
+
+/// Each element `steps` created that `records`, their run this time, gave
+/// another id or identifier: identifiers from `then`, the view of their last
+/// run when there is one, and `now`, the view of this one.
+fn renames(
+    steps: &[Step],
+    records: &[Option<ChangeRecord>],
+    then: Option<&af_gsn::view::View>,
+    now: &af_gsn::view::View,
+) -> Vec<Renamed> {
+    let identifier = |view: &af_gsn::view::View, id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(|node| node.identifier.clone())
+    };
+    steps
+        .iter()
+        .zip(records)
+        .flat_map(|(step, record)| {
+            let made = record
+                .as_ref()
+                .and_then(|record| record.pairing(&step.created))
+                .unwrap_or_default();
+            step.created
+                .iter()
+                .cloned()
+                .zip(made.iter().cloned())
+                .collect::<Vec<_>>()
+        })
+        .map(|(was, is)| Renamed {
+            was_identifier: then.and_then(|view| identifier(view, &was)),
+            is_identifier: identifier(now, &is),
+            was,
+            is,
+        })
+        .filter(|pair| {
+            pair.was != pair.is || (then.is_some() && pair.was_identifier != pair.is_identifier)
+        })
+        .collect()
 }

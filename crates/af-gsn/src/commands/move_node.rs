@@ -22,6 +22,7 @@ use sacm::model::{
     SacmElement,
 };
 
+use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::{
     AddError, Refusal, Target, argument_package, changeable, deletable, held_place, placeholder,
     retargetable,
@@ -44,6 +45,9 @@ pub struct MoveTarget {
 pub struct MoveTargets {
     /// Why it cannot be moved to the top level, or `None` when it can.
     pub canvas: Option<Refusal>,
+    /// The ball on the node's line, which goes with the line when the node
+    /// is moved to the top level, with its label (W21, W55).
+    pub canvas_ball: Option<BallGone>,
     /// Every node of the view, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a challenger, every line of the view, in its order (W32); empty
@@ -101,6 +105,7 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
         .collect();
     Ok(MoveTargets {
         canvas: answer(Target::Canvas).err(),
+        canvas_ball: ball_going(document, view, id),
         nodes,
         lines: Vec::new(),
     })
@@ -372,6 +377,10 @@ impl Mover {
             .iter()
             .find(|node| node.id == to)
             .ok_or(Refusal::KindUnknown)?;
+        // W61 (MX8): nothing goes under an away element.
+        if node.away.is_some() {
+            return Err(Refusal::UnderAway);
+        }
         let develops = match node.kind {
             NodeKind::Neutral => return Err(Refusal::KindUnknown),
             NodeKind::Solution
@@ -490,6 +499,16 @@ impl Mover {
                     RemoveReference::new(inference.clone(), ReferenceEnd::Source, self.id.clone())
                         .into(),
                 ));
+            }
+        }
+
+        // W21: to the top level, the line goes, and a ball on it with it,
+        // with its label (W55); the node keeps its uninstantiated mark.
+        // Under another node, the line is given its new end, or made anew,
+        // and the ball the node records is drawn on it.
+        if to.is_none() {
+            for part in going_with_line(document, view, self.id.as_str()) {
+                steps.push(Step::Apply(DeleteElement::new(part).into()));
             }
         }
 

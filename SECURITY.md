@@ -39,8 +39,10 @@ support branches, and older releases are not patched.
 
 ## Scope
 
-Assurance Forge is a desktop application that reads local files, so the risks
-that matter most are about untrusted input and outbound data.
+Assurance Forge is a desktop application and a web application that read case
+files the user opens, plus an MCP server (`af-mcp`) that the user's own agent
+launches. The risks that matter most are about untrusted input, what an agent can
+reach, and outbound data.
 
 **In scope**
 
@@ -52,8 +54,10 @@ that matter most are about untrusted input and outbound data.
   treated with the same seriousness as a memory-safety bug, because a safety case
   that silently changed is a safety problem, not just a data problem.
 - Anything that sends user data to an external service without explicit consent,
-  including through the AI provider and MCP integrations.
-- Leakage of stored API keys or other secrets.
+  including through the MCP server and the link between it and the application.
+- An agent reaching more than the user allowed: a case file outside the folders
+  given to `af-mcp`, a case open in the application before the user granted it,
+  or a change applied without the user accepting it.
 - Vulnerabilities in how the project builds or releases its own artifacts.
 
 **Out of scope**
@@ -66,22 +70,39 @@ that matter most are about untrusted input and outbound data.
 - Findings from automated scanners with no demonstrated impact.
 - Missing hardening that is not exploitable on its own.
 
-## AI, MCP, and outbound data
+## Agents, MCP, and outbound data
 
-Assurance Forge integrates with AI providers and can expose a safety case to an
-external AI client over MCP. Both are opt-in and require explicit user consent —
-see
-[ADR 0005](docs/architecture/decisions/0005-provider-agnostic-ai-with-user-consent.md)
-and
-[ADR 0007](docs/architecture/decisions/0007-mcp-server-consent.md).
+Assurance Forge calls no AI provider and stores no API key. It reaches a model
+only through the user's own agent over MCP, and that is opt-in:
+
+- `af-mcp` opens case files only inside the folders it was given with `--allow`.
+- In the application, Agents (MCP) is off until the user turns it on. Each client
+  must be granted reading of each case, and allowed to file findings and
+  proposals, by the user in the application.
+- An agent's changes are proposals. Nothing is applied until the user accepts it.
+
+See [Review and agents](docs/roadmap/review-and-agents.md) (RA1, RA10, RA11) and
+[the desktop link](ARCHITECTURE.md#agents-over-mcp-on-the-desktop) (DL5 to DL7).
 
 A path that sends assurance data anywhere without that consent, or that widens
 what a consented action exposes, is a security issue under this policy. Report
 it.
+
+## How security is checked
+
+Assurance Forge is measured against OWASP ASVS 5.0 Level 2, the OWASP Top 10
+for LLM Applications for the agent side, and OWASP SAMM for how the project
+is run. [OWASP: the plan and the self-assessment](docs/security/owasp.md)
+says where it stands on each and what is still missing. Every change and a
+weekly run are checked by the Security workflow
+(`.github/workflows/security.yml`): cargo-deny and osv-scanner on the
+dependencies, gitleaks on the history, CodeQL on the Rust and TypeScript
+sources, a check of the desktop's content security policy and capabilities,
+an SBOM, and OpenSSF Scorecard.
 
 ## What this policy does not claim
 
 Assurance Forge is not certified, assessed, or approved for use in any
 regulatory or safety-qualification process. This policy describes how security
 reports are handled; it is not a statement of assurance about the software. See
-[Status and limitations](README.md#status-and-limitations).
+[Status](README.md#status).

@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { findEdge } from './canvas/draw';
 import type {
   AcpChoices,
+  ArtifactField,
+  BallGone,
   ReviewOpened,
   SaveResult,
   AcpRemoval,
@@ -31,6 +33,9 @@ import type {
   Problems,
   RecentFile,
   MoveTargets,
+  MultiplicityChoices,
+  AwayChoices,
+  MultiplicityKind,
   Removal,
   TextField,
   CseRegister,
@@ -74,25 +79,39 @@ export type DocumentState =
   | { kind: 'unreadable' }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
-  | { kind: 'added'; added: NodeKind; identifier: string }
+  /** A node added; for an away element, the module its compartment names (MX5). */
+  | { kind: 'added'; added: NodeKind; identifier: string; module?: string }
   /** A counter goal or counter evidence added: a challenge. */
   | { kind: 'challenged'; added: NodeKind; identifier: string }
   /** An assurance claim point added: its identifier. */
   | { kind: 'acpAdded'; identifier: string }
   /** An assurance claim point removed: its label, and whether its confidence argument went too. */
   | { kind: 'acpRemoved'; label: string; withArgument: boolean }
-  /** A line removed: the identifiers of its ends, and the labels of the ACPs that went with it. */
-  | { kind: 'lineRemoved'; from: string; to: string; acps: string[] }
+  /**
+   * A line removed: the identifiers of its ends, the labels of the ACPs
+   * that went with it, and the ball on it, which went too (W37, W55).
+   */
+  | { kind: 'lineRemoved'; from: string; to: string; acps: string[]; ball: BallGone | null }
   /** A goal that exists named as an assurance claim point: the ACP's label. */
   | { kind: 'acpLinked'; label: string }
   | { kind: 'textChanged'; field: TextField }
+  /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
+  | { kind: 'labelMarked'; identifier: string }
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number }
-  | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null }
+  /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
+  | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null }
   /** A node given another parent: the identifiers of both. */
   | { kind: 'connected'; connected: NodeKind; identifier: string; to: string }
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string }
+  /** A node's uninstantiated mark set or cleared (W54): its identifier. */
+  | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
+  /**
+   * A line's ball set or removed (W55): the node at its lower end, whether
+   * that marked it uninstantiated, and whether its label went with it.
+   */
+  | { kind: 'multiplicitySet'; multiplicity: MultiplicityKind | null; identifier: string; marked: boolean; unlabelled: boolean }
   | { kind: 'repaired'; repaired: NodeKind | null; identifier: string }
   /** Nodes that shared an identifier renumbered: the identifiers they were given. */
   | { kind: 'renumbered'; identifiers: string[] }
@@ -106,9 +125,18 @@ export type DocumentState =
   /** A term's text or categories, or a category's name, changed. */
   | { kind: 'glossaryChanged' }
   | { kind: 'locationChanged' }
+  /** An evidence's version or date changed (W53). */
+  | { kind: 'artifactChanged'; field: ArtifactField }
+  /** A Resource nothing cited removed: its name, or null when it has none. */
+  | { kind: 'resourceRemoved'; name: string | null }
+  /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
+  | { kind: 'moduleAdded'; name: string }
+  | { kind: 'moduleRenamed'; name: string }
+  | { kind: 'moduleRemoved'; name: string }
   | { kind: 'undone' }
   | { kind: 'redone' }
-  | { kind: 'editRefused'; code: string; about: NodeKind | null }
+  /** A refusal; `names` are the away elements that refuse a removal (AF-EDIT-068). */
+  | { kind: 'editRefused'; code: string; about: NodeKind | null; names?: string }
   | { kind: 'saved'; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
@@ -131,6 +159,12 @@ export type DocumentState =
   | { kind: 'markTaken'; node: string; pass: string }
   /** What an agent filed in the review (milestone 5, step 2, DL8). */
   | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
+  /** A review request recorded for the user's own agent (DL16). */
+  | { kind: 'reviewAsked'; id: string }
+  /** The review request withdrawn in the Review tab (DL16). */
+  | { kind: 'reviewWithdrawn'; id: string }
+  /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
+  | { kind: 'reviewRequestRefused'; text: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
@@ -275,7 +309,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setProblems(listed);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks });
+          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }
@@ -425,6 +459,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       .then((buffer) => open(EXAMPLE_NAME, new Uint8Array(buffer), request))
       .catch(() => unreadable(request));
   };
+
+  /**
+   * File ▸ New Case and the welcome page's New case (W51): a case with no
+   * file, `name` until it is saved, its packages named `caseName` and
+   * `packageName` in the interface's words. Not a recent file: there is no
+   * file to open again.
+   */
+  const newCase = useCallback(
+    (name: string, caseName: string, packageName: string) => {
+      if (!core) return;
+      const request = begin();
+      void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
+    },
+    [core, show],
+  );
 
   const openRecent = (id: string) => {
     if (!core) return;
@@ -582,7 +631,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       else if (what === 'proposal') {
         if (result.result === 'shown' && result.proposal) setState({ kind: 'proposalShown', id: result.proposal });
       } else if (what === 'add') {
-        if (details) setState({ kind: 'added', added: details.kind, identifier: details.identifier });
+        if (details) setState({ kind: 'added', added: details.kind, identifier: details.identifier, module: details.away?.module });
       } else if (what === 'challenge') {
         if (details) setState({ kind: 'challenged', added: details.kind, identifier: details.identifier });
       } else if (what === 'acp') {
@@ -621,6 +670,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     await Promise.allSettled([...inflight.current]);
     return shown.current ?? revision;
   }, []);
+  /**
+   * The history once the edits on their way are answered: whether the case
+   * and its review have changes not saved, as a question before replacing
+   * the case must know it. The last answer shown can be older: a field left
+   * by the click that asked sends its text just before. Null when nothing is
+   * open or the core did not answer.
+   */
+  const settledHistory = useCallback(async (): Promise<History | null> => {
+    await Promise.allSettled([...inflight.current]);
+    const on = coreRef.current;
+    if (!on || shown.current === null) return null;
+    try {
+      return await on.history();
+    } catch {
+      return null;
+    }
+  }, []);
   // Undos and redos on their way: a key held down sends no more until they
   // are answered, since Edit ▸ Undo's state is of the revision before them.
   const editing = useRef(0);
@@ -654,6 +720,55 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * The away elements the add menu may offer under the node `parent` (W60,
+   * W61), with the revision they are of; null if the document changed
+   * before they came.
+   */
+  const awayChoices = useCallback(async (parent: string): Promise<AwayChoices | null> => {
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.awayChoices(parent);
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
+   * Adds an away element of `kind` under the node `parent`, of kind
+   * `about`, citing `cites` (W60 to W62), as chosen from the menu of
+   * `revision`; the status names it and its module. Answers what the core
+   * made of it.
+   */
+  const addAway = useCallback(
+    async (
+      parent: string,
+      kind: ElementKind,
+      cites: string,
+      asContext: boolean,
+      revision: number,
+      about: NodeKind | null,
+      onShown: EditShown,
+    ): Promise<{ outcome: TextOutcome; code: string | null }> => {
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.addAway(parent, kind, cites, asContext, revision);
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'add',
+        parent,
+        about,
+        onShown,
+      );
+      return { outcome, code };
+    },
+    [edit],
+  );
+  /**
    * Adds the term `term` as context of the node `node`, of kind `about`
    * (W44), as asked at `revision`; the status names the context added.
    * Answers what the core made of it.
@@ -661,6 +776,42 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const addTermContext = useCallback(
     (node: string, term: string, revision: number, about: NodeKind, onShown: EditShown) =>
       edit(async (on) => on.addTermContext(node, term, await followingEdits(revision)), 'add', node, about, onShown),
+    [edit, followingEdits],
+  );
+  /** The balls a line's menu may offer (W55), with the revision they are of; null if the document changed before they came. */
+  const multiplicityChoices = useCallback(async (relationship: string, line: LineEnds): Promise<MultiplicityChoices | null> => {
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.multiplicityChoices(relationship, line);
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
+   * Sets the ball of the line `line` of `relationship`, or removes it (W55),
+   * from the menu of `revision`; the view keeps the line's upper end in
+   * place. `offered` is what the menu said, for the status.
+   */
+  const setMultiplicity = useCallback(
+    (relationship: string, line: LineEnds, kind: MultiplicityKind | null, offered: MultiplicityChoices, onShown: EditShown) =>
+      edit(
+        async (on) => on.setMultiplicity(relationship, line, kind, await followingEdits(offered.revision)),
+        'mark',
+        line.from,
+        null,
+        onShown,
+        {
+          kind: 'multiplicitySet',
+          multiplicity: kind,
+          identifier: offered.identifier,
+          marked: kind !== null && offered.marks,
+          unlabelled: kind !== 'many' && offered.labelled,
+        },
+      ),
     [edit, followingEdits],
   );
   /** The ACPs a line's menu may offer, with the revision they are of; null if the document changed before they came. */
@@ -728,9 +879,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setState({ kind: 'editRefused', code: 'AF-EDIT-009', about: null });
         return null;
       }
-      // A node that cannot be removed: the status says why.
+      // A node that cannot be removed: the status says why, naming the away
+      // elements that cite what it would delete (W63), each in its module.
       if (answer.refusal !== null) {
-        setState({ kind: 'editRefused', code: answer.refusal, about: null });
+        const names = answer.citedBy.map((citer) => `${citer.identifier} (${citer.module})`).join(', ');
+        setState({ kind: 'editRefused', code: answer.refusal, about: null, names: names || undefined });
         return null;
       }
       return answer;
@@ -837,6 +990,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         from: named.from,
         to: named.to,
         acps: shownRemoval.acps,
+        ball: shownRemoval.ball,
       }),
     [edit],
   );
@@ -887,6 +1041,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         moved: moved.kind,
         identifier: moved.identifier,
         to: toIdentifier,
+        ball: to === null ? targets.canvasBall : null,
       }),
     [edit],
   );
@@ -914,7 +1069,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return null;
       }
       // A connection goes under a node: never to the top level.
-      return { ...answer, canvas: 'AF-EDIT-049', lines: [] };
+      return { ...answer, canvas: 'AF-EDIT-049', canvasBall: null, lines: [] };
     } catch {
       return null;
     }
@@ -966,6 +1121,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const setUndeveloped = useCallback(
     (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown) =>
       edit(async (on) => on.setUndeveloped(id, undeveloped, await followingEdits(revision)), 'mark', id, 'goal', onShown, { kind: 'undevelopedSet', undeveloped, identifier }),
+    [edit, followingEdits],
+  );
+  /**
+   * Marks the node `id` uninstantiated, or clears the mark (W54), as asked
+   * at `revision`; the view keeps the node in place. The core refuses it if
+   * the revision is not current.
+   */
+  const setUninstantiated = useCallback(
+    (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
+      edit(
+        async (on) => on.setUninstantiated(id, uninstantiated, await followingEdits(revision)),
+        'mark',
+        id,
+        about,
+        onShown,
+        { kind: 'uninstantiatedSet', uninstantiated, identifier },
+      ),
     [edit, followingEdits],
   );
   /**
@@ -1024,8 +1196,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * Answers what the core made of it: a refusal is also said in the status.
    */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, onShown: EditShown) =>
-      edit((on) => on.setText(id, field, text), field, id, about, onShown),
+    (id: string, field: TextField, text: string, about: NodeKind | null, onShown: EditShown, marks?: string) =>
+      edit((on) => on.setText(id, field, text), field, id, about, onShown, marks === undefined ? undefined : { kind: 'labelMarked', identifier: marks }),
     [edit],
   );
   /**
@@ -1063,6 +1235,31 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const setLocation = useCallback(
     (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown) =>
       edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text), 'location', evidence, 'solution', onShown),
+    [edit],
+  );
+  /**
+   * Sets the version or the date of the Artifact `artifact` the evidence
+   * `evidence` cites, or with none of the only one, or of a new one, in an
+   * artifact package named `newPackageName` when the file has none (W53).
+   * The canvas keeps its view and selection.
+   */
+  const setArtifact = useCallback(
+    (evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string, onShown: EditShown) =>
+      edit((on) => on.setEvidenceArtifact(evidence, artifact, newPackageName, field, text), 'location', evidence, 'solution', onShown, {
+        kind: 'artifactChanged',
+        field,
+      }),
+    [edit],
+  );
+  /**
+   * Removes the Resource `resource`, which nothing cites, with what it holds
+   * (W52), as its problem of `revision` offered; `name` is its name, if it
+   * has one, for the status. The canvas keeps its view and selection.
+   */
+  const removeResource = useCallback(
+    (resource: string, revision: number, name: string | null, onShown: EditShown) =>
+      // At the revision offered, as a renumbering: an edit made meanwhile refuses it (AF-EDIT-009).
+      edit((on) => on.removeResource(resource, revision), 'mark', null, null, onShown, { kind: 'resourceRemoved', name }),
     [edit],
   );
   /** Adds a term written `text`, named `name`, to `packageId` or the file's one (W40). */
@@ -1103,6 +1300,60 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const removeCategory = useCallback(
     (id: string, name: string, onShown: EditShown) => glossaryEdit((on) => on.removeCategory(id), onShown, { kind: 'categoryRemoved', name }),
     [glossaryEdit],
+  );
+  /**
+   * A change of a module from the Case Explorer (W57 to W59), with the
+   * package it made and a refusal's code. The canvas keeps its view; the
+   * selection stays if it is still drawn.
+   */
+  const moduleEdit = useCallback(
+    async (run: (on: Core) => Promise<EditResult>, onShown: EditShown, said: DocumentState): Promise<GlossaryAnswer> => {
+      let element: string | null = null;
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await run(on);
+          if (result.result === 'applied') element = result.element;
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'mark',
+        null,
+        null,
+        (before, next) => onShown(before, next, null, null),
+        said,
+      );
+      return { outcome, element, code };
+    },
+    [edit],
+  );
+  /**
+   * Adds an empty argument package named `name` beside `beside`, or where
+   * W57 puts one for null (W57). Answers the package made, which the caller
+   * shows.
+   */
+  const addModule = useCallback(
+    (beside: string | null, name: string, onShown: EditShown) =>
+      moduleEdit((on) => on.addModule(beside, name), onShown, { kind: 'moduleAdded', name: name.trim() }),
+    [moduleEdit],
+  );
+  /** Renames the argument package `id` (W58). */
+  const renameModule = useCallback(
+    (id: string, name: string, onShown: EditShown) =>
+      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim() }),
+    [moduleEdit],
+  );
+  /**
+   * Removes the argument package `id`, named `name` in the status (W59), as
+   * the Case Explorer on screen offered it: at another revision the core
+   * refuses it as out of date.
+   */
+  const removeModule = useCallback(
+    (id: string, name: string, onShown: EditShown) => {
+      const revision = shown.current ?? 0;
+      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name });
+    },
+    [moduleEdit, followingEdits],
   );
   /** What refers to a term or a category, at the revision on screen; null if it changed before the answer came. */
   const glossaryUses = useCallback(async (id: string): Promise<GlossaryUses | null> => {
@@ -1446,6 +1697,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     opened,
     openFile,
     openExample,
+    newCase,
     openRecent,
     clearRecent,
     closeFile,
@@ -1456,8 +1708,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     challengeChoices,
     challenge,
     acpChoices,
+    multiplicityChoices,
+    setMultiplicity,
     addAcp,
     add,
+    awayChoices,
+    addAway,
     removal,
     remove,
     acpRemoval,
@@ -1471,12 +1727,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     move,
     moveRefused,
     setUndeveloped,
+    setUninstantiated,
     addTermContext,
     repair,
     renumber,
     foldStrategy,
     setText,
     setLocation,
+    setArtifact,
+    removeResource,
     addTerm,
     setTermText,
     setTermCategories,
@@ -1484,10 +1743,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     addCategory,
     setCategoryName,
     removeCategory,
+    addModule,
+    renameModule,
+    removeModule,
     glossaryUses,
     undo,
     redo,
     editsPending,
+    settledHistory,
     proposal,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
@@ -1578,26 +1841,30 @@ export function useGuidelines(core: Core | null) {
  * document changes, since a finding's state is against the case as it is,
  * and when the review does (`reviewRevision`, from the problem list).
  */
-export function useReview(core: Core | null, diagram: DiagramAt | null, reviewRevision: number | null) {
-  const [review, setReview] = useState<Review | null>(null);
+export function useReview(core: Core | null, diagram: DiagramAt | null, reviewRevision: number | null, of = 0) {
+  // Held with the file it was read for (`of`, the count of files opened):
+  // an earlier file's review is none, from the render that shows the new
+  // file, so what it holds (the active review request, DL16) is never taken
+  // for the new file's while the new one is read.
+  const [review, setReview] = useState<{ found: Review | null; of: number }>({ found: null, of });
   const asked = useRef(0);
   useEffect(() => {
     asked.current += 1;
     const request = asked.current;
     if (!core || !diagram) {
-      setReview(null);
+      setReview({ found: null, of });
       return;
     }
     core.review().then(
       (found) => {
-        if (request === asked.current) setReview(found);
+        if (request === asked.current) setReview({ found, of });
       },
       () => {
-        if (request === asked.current) setReview(null);
+        if (request === asked.current) setReview({ found: null, of });
       },
     );
-  }, [core, diagram, reviewRevision]);
-  return review;
+  }, [core, diagram, reviewRevision, of]);
+  return review.of === of ? review.found : null;
 }
 
 /** The case's glossary. */

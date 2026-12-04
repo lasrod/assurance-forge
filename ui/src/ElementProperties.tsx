@@ -8,7 +8,7 @@
 // (EV10 of the evidence plan; W45, W46).
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
+import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
@@ -23,10 +23,17 @@ import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 
 /** Sets a text of the element `id`, of kind `about`, and answers what the core made of it. */
-export type OnText = (id: string, field: TextField, text: string, about: NodeKind) => Promise<TextOutcome>;
+/**
+ * Sets a text of the element. `marks`, the element's identifier, when the
+ * text also marks it uninstantiated: a solid ball's label on an element not
+ * yet marked (PT6), which the status says.
+ */
+export type OnText = (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => Promise<TextOutcome>;
 
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`. */
 export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => void;
+/** Shows the diagram of the argument package `pkg` with the element `cites` selected (MX14). */
+export type OnOpenAway = (cites: string, pkg: string) => void;
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -36,7 +43,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  */
 export type Details =
   | { type: 'element'; element: ElementDetails; revision: number }
-  | { type: 'relationship'; relationship: RelationshipDetails; edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> };
+  | { type: 'relationship'; relationship: RelationshipDetails; edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> & Partial<Pick<DiagramEdge, 'multiplicity'>> };
 
 const KINDS: Record<NodeKind, MessageKey> = {
   goal: 'kindGoal',
@@ -208,6 +215,34 @@ export interface EvidenceShown {
   rows: readonly EvidenceRow[];
   /** Sets the location in the Resource `resource`, or in a new one; answers what the core made of it. */
   onLocation: (evidence: string, resource: string | null, text: string) => Promise<TextOutcome>;
+  /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53); answers what the core made of it. */
+  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string) => Promise<TextOutcome>;
+}
+
+/** The version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
+export interface ArtifactFields {
+  artifact: string | null;
+  version: string;
+  date: string;
+  sharedWith: string[];
+}
+
+/**
+ * The version and date of each `Artifact` a row cites, in the order cited,
+ * each set in its own `Artifact` (W53); with none cited, one empty pair,
+ * which gives a new one. Under each, the identifiers of the other rows
+ * citing that `Artifact` (EV8).
+ */
+export function artifactFields(row: EvidenceRow, rows: readonly EvidenceRow[]): ArtifactFields[] {
+  if (row.artifacts.length === 0) return [{ artifact: null, version: '', date: '', sharedWith: [] }];
+  return row.artifacts.map((artifact) => ({
+    artifact: artifact.artifact,
+    version: artifact.version ?? '',
+    date: artifact.date ?? '',
+    sharedWith: rows
+      .filter((other) => other.id !== row.id && other.artifacts.some((cited) => cited.artifact === artifact.artifact))
+      .map((other) => other.identifier),
+  }));
 }
 
 /** A location field: the Resource it is of (null for a first one, in a new Resource), its text, and the others citing it. */
@@ -240,8 +275,35 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
  * cites, typed in full and never opened (EV12), with the others whose
  * location it is too (EV8); and what it cites.
  */
-function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows: readonly EvidenceRow[]; onLocation: EvidenceShown['onLocation']; t: T }) {
+function EvidenceSection({
+  row,
+  rows,
+  onLocation,
+  onArtifact,
+  t,
+}: {
+  row: EvidenceRow;
+  rows: readonly EvidenceRow[];
+  onLocation: EvidenceShown['onLocation'];
+  onArtifact: EvidenceShown['onArtifact'];
+  t: T;
+}) {
   const fields = locationFields(row, rows);
+  const dated = artifactFields(row, rows);
+  // As a location's: the pair of evidence that cites no Artifact is keyed
+  // "new", and so is the Artifact its first set makes, so the date field
+  // keeps what is typed in it while the version makes the Artifact.
+  // Only the first Artifact to appear after it is keyed so: another cited
+  // later keeps its own key.
+  const madeArtifact = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  if (madeArtifact.current && madeArtifact.current.row !== row.id) madeArtifact.current = null;
+  const making = madeArtifact.current;
+  if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
+  const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
+  const setArtifact = (pair: ArtifactFields, field: ArtifactField) => (text: string) => {
+    if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
+    return onArtifact(row.id, pair.artifact, field, text);
+  };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
   // cites none is keyed "new", and so is the Resource it then makes, which
@@ -271,6 +333,32 @@ function EvidenceSection({ row, rows, onLocation, t }: { row: EvidenceRow; rows:
             {field.sharedWith.length > 0 && (
               <p className="datum-meta af-location-shared" data-testid="location-shared">
                 {t('locationShared', { identifiers: field.sharedWith.join(', ') })}
+              </p>
+            )}
+          </Fragment>
+        ))}
+        {dated.map((pair, index) => (
+          <Fragment key={`artifact-${artifactKey(pair)}`}>
+            <TextProperty
+              label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
+              value={pair.version}
+              onCommit={setArtifact(pair, 'version')}
+              hint={`${t('fieldHint')} ${t('versionHint')}`}
+              mono
+              data-testid="element-version"
+            />
+            <TextProperty
+              label={dated.length > 1 ? t('dateNumbered', { n: index + 1 }) : t('propertyDate')}
+              value={pair.date}
+              onCommit={setArtifact(pair, 'date')}
+              hint={`${t('fieldHint')} ${t('dateHint')}`}
+              placeholder={t('datePlaceholder')}
+              mono
+              data-testid="element-date"
+            />
+            {pair.sharedWith.length > 0 && (
+              <p className="datum-meta af-location-shared" data-testid="artifact-shared">
+                {t('artifactShared', { identifiers: pair.sharedWith.join(', ') })}
               </p>
             )}
           </Fragment>
@@ -315,15 +403,18 @@ export interface GuidelinesShown {
   termName: TermName;
   /** The node's passes marked as having found nothing (milestone 4, step 3, PK7). */
   marks: readonly ReviewMark[];
-  /** Open the node's review packet (PK6). */
-  onPacket: () => void;
+  /** Open the node's review packet (PK6); null unless View ▸ Development mode is on (DL18). */
+  onPacket: (() => void) | null;
+  /** Ask the user's own agent to review the node (DL16); null where no agent can be reached: Agents (MCP) off, or the browser. */
+  onAskReview: (() => void) | null;
 }
 
 /**
  * The selected node's review (FI7): its role and profile on one line, the
  * profile's guidelines a link away in the Guidelines tab; its open findings;
  * its pre-check candidates, each of which can be filed as a finding; and
- * File finding…. The catalogue's names are English, as published (SG8). A
+ * File finding…, with Ask an agent to review… beside it while an agent can
+ * be reached (DL16). The catalogue's names are English, as published (SG8). A
  * node with no role says SCCG reviews none such.
  */
 function ReviewSection({ details, guidelines, t, language }: { details: ElementDetails; guidelines: GuidelinesShown; t: T; language: Language }) {
@@ -428,23 +519,39 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
               <Button data-testid="element-review-file" onClick={() => guidelines.onFile([], '')}>
                 {t('reviewFileFinding')}
               </Button>
+              {guidelines.onAskReview && (
+                <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
+                  {t('askReview')}
+                </Button>
+              )}
               <Button data-testid="element-review-propose" onClick={() => guidelines.onPropose?.()}>
                 {t('proposalPropose')}
               </Button>
-              <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
-                {t('packetOpen')}
-              </Button>
+              {guidelines.onPacket && (
+                <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                  {t('packetOpen')}
+                </Button>
+              )}
             </div>
           ) : (
             <>
               <p className="datum-meta" data-testid="element-review-proposing">
                 {t('proposalFindingsWait')}
               </p>
-              <div className="af-element-actions">
-                <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
-                  {t('packetOpen')}
-                </Button>
-              </div>
+              {(guidelines.onAskReview || guidelines.onPacket) && (
+                <div className="af-element-actions">
+                  {guidelines.onAskReview && (
+                    <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
+                      {t('askReview')}
+                    </Button>
+                  )}
+                  {guidelines.onPacket && (
+                    <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                      {t('packetOpen')}
+                    </Button>
+                  )}
+                </div>
+              )}
             </>
           )}
         </>
@@ -488,6 +595,7 @@ function ElementSection({
   t,
   onText,
   onUndeveloped,
+  onOpenAway,
   terms,
   evidence,
   guidelines,
@@ -499,12 +607,17 @@ function ElementSection({
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  onOpenAway: OnOpenAway;
   terms: TermsShown;
   evidence: EvidenceShown;
   guidelines: GuidelinesShown;
   language: Language;
 }) {
-  const set = (field: TextField) => (text: string) => onText(details.id, field, text, details.kind);
+  // An away element (R19): its texts are the cited element's, shown here
+  // and changed there (W62, MX4).
+  const away = details.away;
+  const set = (field: TextField) => (text: string) =>
+    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
   return (
     <div data-testid="element-properties">
@@ -524,10 +637,24 @@ function ElementSection({
             label={t('propertyId')}
             value={details.identifier}
             onCommit={set('identifier')}
-            hint={t('fieldHint')}
+            hint={away ? t('awayReadOnlyHint') : t('fieldHint')}
+            readOnly={away !== null}
             mono
             data-testid="element-identifier"
           />
+          {/* An away element: the module it repeats an element of, which
+              opens there with that element selected (MX14). */}
+          {away && (
+            <div className="af-text-property" data-testid="element-away">
+              <span className="af-text-label">{t('propertyModule')}</span>
+              <p className="af-text-value">
+                <span data-testid="element-away-module">{away.module}</span>{' '}
+                <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
+                  {t('awayOpenInModule')}
+                </ReferenceLink>
+              </p>
+            </div>
+          )}
           {/* A term context (T4): the term it names. While a text of its
               own is empty, the term's is drawn, and the field shows it. */}
           {term && (
@@ -542,7 +669,8 @@ function ElementSection({
             label={t('propertyName')}
             value={details.name ?? ''}
             onCommit={set('name')}
-            hint={term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
+            readOnly={away !== null}
+            hint={away ? t('awayReadOnlyHint') : term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
             placeholder={term?.name}
             data-testid="element-name"
           />
@@ -550,15 +678,38 @@ function ElementSection({
             label={t('propertyStatement')}
             value={details.statement ?? ''}
             onCommit={set('statement')}
-            hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
+            readOnly={away !== null}
+            hint={away ? t('awayReadOnlyHint') : term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
             placeholder={term?.definition ?? undefined}
             multiline
             data-testid="element-statement"
           />
           {term && <p className="datum-meta af-term-context-hint">{t('termContextHint')}</p>}
+          {away && (
+            <p className="datum-meta af-term-context-hint" data-testid="element-away-hint">
+              {t('awayReadOnlyHint')}
+            </p>
+          )}
+          {/* The ball on the line into it (R18), set from the line's menu
+              (W55); a solid ball's label is typed here (W56). */}
+          {details.multiplicity && (
+            <div className="af-text-property" data-testid="element-multiplicity">
+              <span className="af-text-label">{t('propertyMultiplicity')}</span>
+              <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
+            </div>
+          )}
+          {details.multiplicity === 'many' && (
+            <TextProperty
+              label={t('propertyMultiplicityLabel')}
+              value={details.multiplicityLabel ?? ''}
+              onCommit={set('multiplicityLabel')}
+              hint={t('multiplicityLabelHint')}
+              data-testid="element-multiplicity-label"
+            />
+          )}
           {/* Only a Goal is undeveloped. One that is supported cannot be
               marked, and says why; a mark the file left on one is cleared. */}
-          {details.kind === 'goal' && !details.acpDescription && details.undevelopedRefusal !== 'AF-EDIT-021' && (
+          {details.kind === 'goal' && !details.acpDescription && away === null && details.undevelopedRefusal !== 'AF-EDIT-021' && (
             <div className="af-text-property" data-testid="element-undeveloped">
               <Checkbox
                 label={t('undeveloped')}
@@ -582,7 +733,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} t={t} />}
+      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} t={t} />}
       {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
       <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>
@@ -593,6 +744,7 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
   const none = t('propertyNone');
   const details = selected.relationship;
   const { from, to } = lineEnds(selected, t);
+  const ball = selected.edge.multiplicity ?? null;
   const ends = (list: RelationshipEnd[]) => (list.length > 0 ? list.map((end) => endLabel(end, t)).join(', ') : null);
   return (
     <div data-testid="relationship-properties">
@@ -602,6 +754,10 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
           <PropertyRow label={t('propertyType')} value={t(RELATIONSHIPS[details.kind])} />
           <PropertyRow label={t('propertyFrom')} value={from} mono />
           <PropertyRow label={t('propertyTo')} value={to} mono />
+          {/* GSN's ball on the line (E13): the node below records it, and
+              its menu sets it (W55); the label is typed on that node. */}
+          {ball && <PropertyRow label={t('propertyMultiplicity')} value={t(ball.kind === 'many' ? 'multiplicityMany' : 'multiplicityOptional')} />}
+          {ball?.label && <PropertyRow label={t('propertyMultiplicityLabel')} value={ball.label.text} />}
         </PropertyGrid>
       </Section>
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
@@ -628,6 +784,7 @@ export function ElementProperties({
   t,
   onText,
   onUndeveloped,
+  onOpenAway,
   terms,
   evidence,
   guidelines,
@@ -637,6 +794,8 @@ export function ElementProperties({
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  /** Shows the diagram of the package `pkg` with the element `cites` selected: "Open in module". */
+  onOpenAway: OnOpenAway;
   /** The terms the selected element's statement uses. */
   terms: TermsShown;
   /** The selected Solution's evidence, and its location. */
@@ -653,6 +812,7 @@ export function ElementProperties({
       t={t}
       onText={onText}
       onUndeveloped={onUndeveloped}
+      onOpenAway={onOpenAway}
       terms={terms}
       evidence={evidence}
       guidelines={guidelines}

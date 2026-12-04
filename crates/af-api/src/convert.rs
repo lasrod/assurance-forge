@@ -4,7 +4,8 @@ use af_layout as layout;
 
 use crate::contract::{
     AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, EdgeKind, ElementKind,
-    LineStyle, NodeKind, Point, Rect, Shape, TextLine, TextRole,
+    LineStyle, MultiplicityKind, MultiplicityMark, NodeKind, Point, Rect, Shape, TextLine,
+    TextRole,
 };
 
 pub(crate) fn node_kind(kind: af_gsn::view::NodeKind) -> NodeKind {
@@ -83,6 +84,10 @@ fn shape(shape: layout::Shape) -> Shape {
         }
         layout::ShapeKind::Ellipse => Shape::Ellipse { rect: r },
         layout::ShapeKind::Circle => Shape::Circle { rect: r },
+        layout::ShapeKind::Dome { height } => Shape::Dome {
+            rect: r,
+            dome: height,
+        },
         layout::ShapeKind::Neutral => Shape::Neutral { rect: r },
     }
 }
@@ -96,6 +101,8 @@ fn text_line(line: &layout::TextLine) -> TextLine {
             layout::TextRole::Statement => TextRole::Statement,
             layout::TextRole::Package => TextRole::Package,
             layout::TextRole::Acp => TextRole::Acp,
+            layout::TextRole::Multiplicity => TextRole::Multiplicity,
+            layout::TextRole::Module => TextRole::Module,
         },
         x: line.x,
         baseline: line.baseline,
@@ -111,6 +118,10 @@ fn text_line(line: &layout::TextLine) -> TextLine {
 fn decorator(decorator: &layout::Decorator) -> Decorator {
     match *decorator {
         layout::Decorator::Undeveloped { centre, half } => Decorator::Undeveloped {
+            centre: point(centre),
+            half,
+        },
+        layout::Decorator::Uninstantiated { centre, half } => Decorator::Uninstantiated {
             centre: point(centre),
             half,
         },
@@ -157,7 +168,30 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
                 label: text_line(&acp.label),
             })
             .collect(),
+        multiplicity: edge.multiplicity.as_ref().map(|ball| MultiplicityMark {
+            kind: multiplicity_kind(ball.kind),
+            centre: point(ball.centre),
+            radius: ball.radius,
+            label: ball.label.as_ref().map(text_line),
+        }),
         bounds: rect(edge.bounds),
+    }
+}
+
+/// A ball that goes with its line (W37, W21), in the contract's form.
+pub(crate) fn ball_gone(ball: af_gsn::commands::BallGone) -> crate::contract::BallGone {
+    crate::contract::BallGone {
+        kind: multiplicity_kind(ball.kind),
+        labelled: ball.labelled,
+        marked: ball.marked,
+    }
+}
+
+/// Which ball, as the contract names it.
+pub(crate) fn multiplicity_kind(kind: af_gsn::view::MultiplicityKind) -> MultiplicityKind {
+    match kind {
+        af_gsn::view::MultiplicityKind::Many => MultiplicityKind::Many,
+        af_gsn::view::MultiplicityKind::Optional => MultiplicityKind::Optional,
     }
 }
 
@@ -185,6 +219,14 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                     })
                     .collect(),
                 decorators: node.decorators.iter().map(decorator).collect(),
+                away: node.away.as_ref().map(|away| crate::contract::AwayMark {
+                    divider: away.divider,
+                    symbol: rect(away.symbol),
+                    tab: rect(away.tab),
+                    label: away.label.iter().map(text_line).collect(),
+                    cites: away.cites.clone(),
+                    package: away.package.clone(),
+                }),
                 bounds: rect(node.bounds),
             })
             .collect(),
@@ -506,6 +548,25 @@ pub(crate) fn repair(
                 refusal: code(refusal),
             }
         }
+        Repair::MarkUninstantiated { element, refusal } => {
+            crate::contract::ProblemRepair::MarkUninstantiated {
+                element,
+                refusal: code(refusal),
+            }
+        }
+        Repair::RemoveLabel {
+            relationship,
+            from,
+            to,
+            marks,
+            refusal,
+        } => crate::contract::ProblemRepair::RemoveLabel {
+            relationship,
+            from,
+            to,
+            marks,
+            refusal: code(refusal),
+        },
     }
 }
 
@@ -517,6 +578,7 @@ pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
     views: &[&af_gsn::view::View],
+    documents: &[&sacm::model::Document],
 ) -> crate::contract::ReviewProposal {
     use crate::contract::{
         ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
@@ -529,8 +591,22 @@ pub(crate) fn proposal(
                 .chain(&view.descriptions)
                 .find(|node| node.id == id)
         });
+        // A module is no node: it is named by its module identifier (MX5),
+        // from the first of the documents that holds it.
+        let module = || {
+            documents.iter().find_map(|document| {
+                let element = document.get(&id)?;
+                matches!(
+                    element.kind(),
+                    sacm::model::ElementKind::ArgumentPackage
+                        | sacm::model::ElementKind::ArgumentPackageInterface
+                )
+                .then(|| af_gsn::view::module_identifier(document, &id))
+                .flatten()
+            })
+        };
         ProblemElement {
-            identifier: node.map(|node| node.identifier.clone()),
+            identifier: node.map(|node| node.identifier.clone()).or_else(module),
             kind: node.map(|node| node_kind(node.kind)),
             id,
         }
@@ -544,7 +620,9 @@ pub(crate) fn proposal(
                 .and_then(|value| value.get("command")?.as_str().map(str::to_owned))
                 .unwrap_or_default();
             let kind = match &step.command {
-                Command::Add { kind, .. } | Command::Challenge { kind, .. } => element_kind(*kind),
+                Command::Add { kind, .. }
+                | Command::Challenge { kind, .. }
+                | Command::AddAway { kind, .. } => element_kind(*kind),
                 _ => None,
             };
             let field = match &step.command {
@@ -552,6 +630,40 @@ pub(crate) fn proposal(
                     af_gsn::commands::TextField::Identifier => TextField::Identifier,
                     af_gsn::commands::TextField::Name => TextField::Name,
                     af_gsn::commands::TextField::Statement => TextField::Statement,
+                    af_gsn::commands::TextField::MultiplicityLabel => TextField::MultiplicityLabel,
+                }),
+                _ => None,
+            };
+            let multiplicity = match &step.command {
+                Command::SetMultiplicity {
+                    multiplicity: Some(kind),
+                    ..
+                } => Some(multiplicity_kind(*kind)),
+                _ => None,
+            };
+            let texts = match &step.command {
+                Command::SetText { text, .. }
+                | Command::SetTermText { text, .. }
+                | Command::SetEvidenceLocation { text, .. }
+                | Command::SetEvidenceArtifact { text, .. } => vec![text.clone()],
+                Command::AddTerm { name, text, .. } => vec![name.clone(), text.clone()],
+                Command::AddCategory { name, .. }
+                | Command::SetCategoryName { name, .. }
+                | Command::AddModule { name, .. }
+                | Command::RenameModule { name, .. } => vec![name.clone()],
+                // A description's text is set by a later change; an argument
+                // goes into a package of this name.
+                Command::AddAcp {
+                    kind: af_gsn::commands::AcpKind::Argument,
+                    package_name,
+                    ..
+                } => vec![package_name.clone()],
+                _ => Vec::new(),
+            };
+            let artifact_field = match &step.command {
+                Command::SetEvidenceArtifact { field, .. } => Some(match field {
+                    af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
+                    af_session::ArtifactField::Date => crate::contract::ArtifactField::Date,
                 }),
                 _ => None,
             };
@@ -559,6 +671,16 @@ pub(crate) fn proposal(
                 command,
                 kind,
                 field,
+                artifact_field,
+                multiplicity,
+                as_context: matches!(
+                    &step.command,
+                    Command::AddAway {
+                        as_context: true,
+                        ..
+                    }
+                ),
+                texts,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.
                 elements: match &step.command {
@@ -594,5 +716,31 @@ pub(crate) fn proposal(
             af_review::ProposalState::Current => ProposalState::Current,
             af_review::ProposalState::Stale => ProposalState::Stale,
         },
+        // A reason only while it holds: undone back to the case it was
+        // made against, the proposal is current again (PP2).
+        held: proposal
+            .held
+            .as_ref()
+            .filter(|_| {
+                state == af_review::ProposalState::Stale
+                    && proposal.status == af_review::ProposalStatus::Open
+            })
+            .map(|held| crate::contract::ProposalHeld {
+                code: held.code.clone(),
+                arguments: held.arguments.clone(),
+            }),
+        renamed: proposal
+            .renamed
+            .iter()
+            .map(|pair| crate::contract::ProposalRenamed {
+                was: pair.was.clone(),
+                is: pair.is.clone(),
+                was_identifier: pair.was_identifier.clone(),
+                is_identifier: pair.is_identifier.clone(),
+            })
+            .collect(),
+        after: proposal.after.clone(),
+        chain: Vec::new(),
+        built_on_it: Vec::new(),
     }
 }

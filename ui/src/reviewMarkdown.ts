@@ -22,6 +22,8 @@ export interface MarkdownInput {
   passName: (profile: string | null, pass: string | null) => string;
   /** A proposal's change in words (PP10). */
   changeWords: (proposal: ReviewProposal, index: number) => string;
+  /** A node's identifier by its SACM id, for the review requests' nodes; the id when not given. */
+  identifierOf?: (id: string) => string;
   t: T;
 }
 
@@ -59,6 +61,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (mark.by) reviewers.add(mark.by);
     if (mark.client) agents.add(mark.client);
   }
+  for (const request of review.requests) if (request.by) reviewers.add(request.by);
   for (const proposal of kept) {
     if (proposal.by) reviewers.add(proposal.by);
     if (proposal.client) agents.add(proposal.client);
@@ -143,6 +146,28 @@ export function reviewMarkdown(input: MarkdownInput): string {
       lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${plain(each.filedAgainst.identifier)}` : line)));
     }
     for (const each of orphanedMarks) lines.push(`${mark(each)} — ${plain(each.node.identifier ?? each.node.id)}`);
+    lines.push('');
+  }
+  // What the user asked their agent to review (DL16), in the order asked.
+  if (review.requests.length > 0) {
+    const identifier = input.identifierOf ?? ((id: string) => id);
+    lines.push(`## ${t('mdRequests')}`, '');
+    for (const request of review.requests) {
+      const about = [
+        t(
+          request.status.status === 'active'
+            ? 'mdRequestActive'
+            : request.status.status === 'withdrawn'
+              ? 'mdRequestWithdrawn'
+              : request.status.status === 'dismissed'
+                ? 'mdRequestDismissed'
+                : 'mdRequestReplaced',
+        ),
+        t(request.scope === 'element' ? 'mdRequestElement' : request.scope === 'branch' ? 'mdRequestBranch' : 'mdRequestCase'),
+        ...(request.by ? [t('mdAskedBy', { name: plain(request.by) })] : []),
+      ];
+      lines.push(`- **${plain(request.id)}** (${about.join(', ')}): ${request.nodes.map((id) => plain(identifier(id))).join(', ')}`);
+    }
     lines.push('');
   }
   return `${lines.join('\n').trimEnd()}\n`;

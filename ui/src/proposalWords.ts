@@ -6,7 +6,7 @@
 // is not open, or one the case has lost since. A term or category is named
 // from the glossary shown.
 
-import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
+import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { kindName } from './addMenu';
 import type { MessageKey } from './i18n/messages';
 
@@ -15,14 +15,39 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /** The name the glossary shown gives a term or category, or null. */
 export type TermName = (id: string) => string | null;
 
+/** What a `setText` sets, in words. */
+const SET_TEXT: Record<TextField, MessageKey> = {
+  identifier: 'proposalChangeSetIdentifier',
+  name: 'proposalChangeSetName',
+  statement: 'proposalChangeSetStatement',
+  multiplicityLabel: 'proposalChangeSetMultiplicityLabel',
+};
+
+/** How a change names a node, in words. */
+type NodeWords = (element: ProblemElement | undefined) => string;
+
+/** A node by its identifier as the view draws it, or as what the proposal added, or as lost. */
+function plainNode(t: T, added: ReadonlySet<string>, named: ReadonlyMap<string, string> = new Map()): NodeWords {
+  return (element) => {
+    if (element?.identifier) return element.identifier;
+    if (element && added.has(element.id)) {
+      const identifier = named.get(element.id);
+      return identifier ? t('proposalNodeAddedNamed', { identifier }) : t('proposalNodeAdded');
+    }
+    return t('proposalNodeNotInCase');
+  };
+}
+
 /**
  * A change of a proposal in words; `added` holds what the proposal's earlier
  * changes created.
  */
 export function changeWords(change: ProposalChange, t: T, termName: TermName, added: ReadonlySet<string> = new Set()): string {
+  return wordsWith(change, t, termName, plainNode(t, added));
+}
+
+function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords): string {
   const [a, b, c, d] = change.elements;
-  const node = (element: ProblemElement | undefined) =>
-    element?.identifier ?? (element && added.has(element.id) ? t('proposalNodeAdded') : t('proposalNodeNotInCase'));
   const kind = change.kind ? kindName(change.kind, t) : '';
   const term = (element: ProblemElement | undefined) => (element ? termName(element.id) : null);
   // A term or category the glossary does not have is said without a name.
@@ -33,10 +58,11 @@ export function changeWords(change: ProposalChange, t: T, termName: TermName, ad
   switch (change.command) {
     case 'add':
       return a ? t('proposalChangeAdd', { kind, node: node(a) }) : t('proposalChangeAddTop', { kind });
+    case 'addAway':
+      // The node it goes under, then the element of another module it cites (W60).
+      return t(change.asContext ? 'proposalChangeAddAwayContext' : 'proposalChangeAddAway', { kind, node: node(a), cited: node(b) });
     case 'setText':
-      return t(change.field === 'identifier' ? 'proposalChangeSetIdentifier' : change.field === 'name' ? 'proposalChangeSetName' : 'proposalChangeSetStatement', {
-        node: node(a),
-      });
+      return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'remove':
       return t('proposalChangeRemove', { node: node(a) });
     case 'move':
@@ -49,6 +75,14 @@ export function changeWords(change: ProposalChange, t: T, termName: TermName, ad
       return t('proposalChangeMoveToLine', { node: node(a), from: node(c), to: node(d) });
     case 'setUndeveloped':
       return t('proposalChangeUndeveloped', { node: node(a) });
+    case 'setUninstantiated':
+      return t('proposalChangeUninstantiated', { node: node(a) });
+    case 'setMultiplicity':
+      // The line's relationship, and the nodes it runs from and to (W55).
+      return t(change.multiplicity === 'many' ? 'proposalChangeMultiplicityMany' : change.multiplicity === 'optional' ? 'proposalChangeMultiplicityOptional' : 'proposalChangeMultiplicityNone', {
+        from: node(b),
+        to: node(c),
+      });
     case 'repairJoin':
       return t('proposalChangeRepairJoin', { node: node(a) });
     case 'addTermContext': {
@@ -84,11 +118,102 @@ export function changeWords(change: ProposalChange, t: T, termName: TermName, ad
       return named('proposalChangeRenameCategory', 'proposalChangeCategoryGeneric', a);
     case 'removeCategory':
       return named('proposalChangeRemoveCategory', 'proposalChangeCategoryGeneric', a);
+    case 'addModule':
+      return t('proposalChangeAddModule');
+    case 'renameModule':
+      // By its module identifier (MX5), which the core gives from the case
+      // and the proposals it is built on; else by its id.
+      return t('proposalChangeRenameModule', { module: a?.identifier ?? a?.id ?? '' });
+    case 'removeModule':
+      return t('proposalChangeRemoveModule', { module: a?.identifier ?? a?.id ?? '' });
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
+    case 'setEvidenceArtifact':
+      // A first one makes the Artifact the evidence then cites (W53): said, as nothing draws it.
+      if (change.created.length > 0) return t(change.artifactField === 'date' ? 'proposalChangeNewDate' : 'proposalChangeNewVersion', { node: node(a) });
+      return t(change.artifactField === 'date' ? 'proposalChangeDate' : 'proposalChangeVersion', { node: node(a) });
+    case 'removeResource':
+      // Nothing draws a resource: it is named by its id.
+      return t('proposalChangeRemoveResource', { resource: a?.id ?? '' });
     default:
       return t('proposalChangeOther');
   }
+}
+
+/** A piece of a change in words: text, or a node the case draws, which the detail makes a link. */
+export type WordPart = string | { node: string; label: string };
+
+/** A line of a proposal's detail: the change in words, and the words it writes, quoted. */
+export interface ProposalLine {
+  parts: WordPart[];
+  quotes: string[];
+}
+
+/** Stands for a node in a sentence until it is cut into parts: no translation holds it. */
+const MARK = String.fromCharCode(1);
+
+/**
+ * A proposal's changes as its detail shows them (PP10 as amended): a node it
+ * adds and the texts it then sets on it are one line ("Adds a new goal under
+ * G2", quoting what it says); every other change is a line of its own,
+ * quoting the words it writes; each node the case draws is a link.
+ */
+export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
+  // The node each add or challenge made, its first id created: the change
+  // that shows the texts later changes set on it. The Goal added first under
+  // a new Strategy is given by its own add, which takes the Strategy's
+  // placeholder (W3), not by the Strategy's. A text set on what else a
+  // change created, as what an ACP or a term made, is a line of its own.
+  const madeBy = new Map<string, ProposalChange>();
+  for (const change of proposal.changes) {
+    const [made] = change.created;
+    if ((change.command === 'add' || change.command === 'challenge') && made !== undefined) madeBy.set(made, change);
+  }
+  // The texts set on each node an add or challenge made, the last of each kind.
+  const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
+  for (const change of proposal.changes) {
+    const [target] = change.elements;
+    const [text] = change.texts;
+    if (change.command === 'setText' && change.field && target && madeBy.has(target.id) && text !== undefined) {
+      setOn.set(target.id, { ...setOn.get(target.id), [change.field]: text });
+    }
+  }
+  const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier ? [[id, texts.identifier] as const] : [])));
+  const added = new Set<string>();
+  const lines: ProposalLine[] = [];
+  for (const change of proposal.changes) {
+    const [target] = change.elements;
+    const folded = change.command === 'setText' && target !== undefined && setOn.has(target.id);
+    if (!folded) {
+      const links: Array<{ node: string; label: string }> = [];
+      const node: NodeWords = (element) => {
+        if (element?.identifier) {
+          links.push({ node: element.id, label: element.identifier });
+          return `${MARK}${links.length - 1}${MARK}`;
+        }
+        return plainNode(t, added, named)(element);
+      };
+      let words = wordsWith(change, t, termName, node);
+      let quotes = change.texts.filter((text) => text !== '');
+      const made = change.created[0];
+      const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
+      if (texts) {
+        if (texts.identifier) words = `${words} (${texts.identifier})`;
+        quotes = [texts.name, texts.statement].filter((text): text is string => typeof text === 'string' && text !== '');
+      }
+      lines.push({ parts: cut(words, links), quotes });
+    }
+    change.created.forEach((id) => added.add(id));
+  }
+  return lines;
+}
+
+/** `words` cut at its marks into text and the links they stand for. */
+function cut(words: string, links: ReadonlyArray<{ node: string; label: string }>): WordPart[] {
+  return words
+    .split(MARK)
+    .map((piece, index) => (index % 2 === 1 ? (links[Number(piece)] ?? piece) : piece))
+    .filter((piece) => piece !== '');
 }
 
 /** Every change of a proposal in words, in order, each knowing what the ones before it created. */
@@ -121,4 +246,46 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
       proposal.status.status === 'open' &&
       (proposal.changes.some((change) => change.elements.some((element) => element.id === node)) || (proposal.answers !== null && onNode.has(proposal.answers))),
   );
+}
+
+/**
+ * Why the case's last change left a proposal stale (AU2), in words, or null
+ * while it holds no reason (current, decided, or stale from a recovery copy).
+ * A node is named by its identifier, a term or category by its name in the
+ * glossary shown, and any other element as "an element".
+ */
+export function proposalHeldWords(proposal: ReviewProposal, t: T, termName: TermName): string | null {
+  const held = proposal.held;
+  if (!held) return null;
+  const said = (id: string, identifier: string | undefined) => identifier ?? termName(id) ?? t('proposalHeldElement');
+  // The proposal's id comes first.
+  const [, first, second, third] = held.arguments;
+  switch (held.code) {
+    case 'AF-REVIEW-030':
+      return first ? t('proposalHeldConflict', { node: said(first, second) }) : null;
+    case 'AF-REVIEW-031':
+      if (!first) return null;
+      return second ? t('proposalHeldReaches', { place: first, node: said(second, third) }) : t('proposalHeldDiffers', { place: first });
+    case 'AF-REVIEW-014':
+      return first ? t('proposalHeldNotMade', { place: first }) : null;
+    case 'AF-REVIEW-017':
+      return t('proposalHeldEmpty');
+    case 'AF-REVIEW-033':
+      return first ? t('proposalHeldAfter', { id: first }) : null;
+    case 'AF-REVIEW-034':
+      return first ? t('proposalHeldAfterEdited', { id: first }) : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The nodes a proposal added that have another identifier now than when it
+ * was proposed (AU3), each as "G6 is now G7"; the parts of a node, which have
+ * no identifier, are not said.
+ */
+export function proposalRenamedWords(proposal: ReviewProposal, t: T): string[] {
+  return proposal.renamed
+    .filter((pair) => pair.wasIdentifier && pair.isIdentifier && pair.wasIdentifier !== pair.isIdentifier)
+    .map((pair) => t('proposalRenamed', { was: pair.wasIdentifier ?? '', is: pair.isIdentifier ?? '' }));
 }

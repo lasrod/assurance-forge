@@ -5,6 +5,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use af_agent::grants::Answer;
+use af_api::contract::OpenResult;
 use af_desktop::link::AgentEvent;
 use af_desktop::{Args, Desktop};
 use af_link::{Call, Found, Reply, Server, find};
@@ -410,4 +411,402 @@ fn a_dropped_case_is_named_as_the_page_read_it() {
         Some("ブレーキ.sacm.xmi")
     );
     assert_eq!(af_desktop::percent_decoded("%E3%8"), None);
+}
+
+#[test]
+fn a_new_case_is_the_open_case_an_agent_sees() {
+    let open = open("new-case");
+    let mut link = open.link();
+    // Granted on the sample first: a new case is another case (DL6).
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    assert_eq!(
+        answer(call(&mut link, "s1", "status", json!({})))["case"],
+        "prechecks.sacm.xmi"
+    );
+    let result = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .new_case(
+            "New case.sacm.xmi".to_owned(),
+            "New assurance case",
+            "Argument",
+        );
+    assert!(matches!(result, OpenResult::Opened { .. }), "{result:?}");
+    {
+        let desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        // No file: Save is Save As… (S6), and nothing is lost yet.
+        assert_eq!(desktop.save_path(), None);
+        assert!(!desktop.is_modified());
+    }
+    assert!(open.events().contains(&AgentEvent::Changed));
+    // Open, and not named until the user lets the agent read it again.
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(status["case_open"], true);
+    assert_eq!(status["case"], Value::Null, "{status}");
+    let (code, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(status["case"], "New case.sacm.xmi");
+    let overview = answer(call(&mut link, "s1", "case_overview", json!({})));
+    assert_eq!(overview["of"]["case"], "New case.sacm.xmi", "{overview}");
+    let goals: Vec<&Value> = overview["nodes"]
+        .as_array()
+        .map(|counts| {
+            counts
+                .iter()
+                .filter(|count| count["name"] == "goal")
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(goals.len(), 1, "{overview}");
+    assert_eq!(goals[0]["count"], 1, "{overview}");
+    let tree = answer(call(&mut link, "s1", "argument_tree", json!({})));
+    assert_eq!(tree["rows"][0]["node"]["identifier"], "G1", "{tree}");
+    assert_eq!(tree["rows"].as_array().map(Vec::len), Some(1), "{tree}");
+}
+
+#[test]
+fn review_request_reads_what_the_user_asked_and_the_selection_once_granted() {
+    let open = open("review-request");
+    let mut link = open.link();
+    // Of the case: read only once the user lets the client read (DL6).
+    let (code, asked) = refused(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    // Nothing asked yet, nothing selected.
+    let none = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(none["of"]["mode"], "application", "{none}");
+    assert_eq!(none["request"], Value::Null, "{none}");
+    assert_eq!(none["selected"], Value::Null, "{none}");
+    // The page tells the shell the user's request and selection (DL16).
+    let request = af_api::contract::ReviewAsk {
+        id: "R1".to_owned(),
+        scope: af_api::contract::ReviewScope::Branch,
+        nodes: vec!["G2".to_owned(), "G4".to_owned(), "Sn1".to_owned()],
+        at: 1_764_000_000_000.0,
+    };
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), Some("G3".to_owned()));
+    let read = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(read["request"]["id"], "R1", "{read}");
+    assert_eq!(read["request"]["scope"], "branch", "{read}");
+    assert_eq!(read["request"]["at"], 1_764_000_000_000_u64, "{read}");
+    let nodes: Vec<(&str, &str)> = read["request"]["nodes"]
+        .as_array()
+        .map(|nodes| {
+            nodes
+                .iter()
+                .map(|node| {
+                    (
+                        node["identifier"].as_str().unwrap_or_default(),
+                        node["kind"].as_str().unwrap_or_default(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(
+        nodes,
+        [("G2", "goal"), ("G4", "goal"), ("Sn1", "solution")],
+        "{read}"
+    );
+    // Each with the profile its packet is of.
+    assert_eq!(read["request"]["nodes"][0]["profile"], "claim_review");
+    assert_eq!(read["selected"]["id"], "G3", "{read}");
+    assert_eq!(read["selected"]["identifier"], "G3", "{read}");
+    assert_eq!(read["selected"]["kind"], "goal", "{read}");
+    // Named, as the user may name it: the active one is answered, and one
+    // the user has asked again since is refused (DL17).
+    let named = answer(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(named["request"]["id"], "R1", "{named}");
+    let again = af_api::contract::ReviewAsk {
+        id: "R2".to_owned(),
+        scope: af_api::contract::ReviewScope::Element,
+        nodes: vec!["G2".to_owned()],
+        at: 1_764_000_000_001.0,
+    };
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&again), Some("G2".to_owned()));
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-018", vec!["R1".to_owned(), "R2".to_owned()])
+    );
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), Some("G3".to_owned()));
+    // Withdrawn in the Review tab: the page tells none, and none is given.
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(None, Some("G3".to_owned()));
+    let withdrawn = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(withdrawn["request"], Value::Null, "{withdrawn}");
+    assert_eq!(withdrawn["selected"]["id"], "G3", "{withdrawn}");
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "review_request",
+        json!({ "request": "R1" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-018", vec!["R1".to_owned()])
+    );
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), Some("G3".to_owned()));
+    // A read: the page is told of no filing.
+    assert!(
+        !open
+            .events()
+            .iter()
+            .any(|event| matches!(event, AgentEvent::Filed(_)))
+    );
+    // Another case opened: the request and the selection go with the old one.
+    let sample = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let _ = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .open_path(std::path::Path::new(&sample));
+    let (_, asked) = refused(call(&mut link, "s1", "review_request", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    let gone = answer(call(&mut link, "s1", "review_request", json!({})));
+    assert_eq!(gone["request"], Value::Null, "{gone}");
+    assert_eq!(gone["selected"], Value::Null, "{gone}");
+}
+
+#[test]
+fn an_agent_files_while_the_user_looks_at_a_proposal() {
+    let open = open("while-open");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Always);
+    let state = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    // The user opens a proposal in the window (PP3).
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(!matches!(
+            desktop.core_mut().start_proposal(None, None, 0.0),
+            af_api::contract::EditResult::Refused { .. }
+        ));
+    }
+    let _ = open.events();
+    // The agent's finding and proposal are taken, against the case (AU5),
+    // and the page is told of each (DL8).
+    let packet = answer(call(
+        &mut link,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
+    ));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"],
+        "pass": pass["id"],
+        "guidelines": [pass["guideline_ids"][0]],
+        "problem": "Vague."
+    });
+    let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    // The user types in the proposal after the agent read its packet and
+    // state: the case did not change, so neither did they.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(matches!(
+            desktop.core_mut().set_text(
+                "G3",
+                af_api::contract::TextField::Statement,
+                "Typed in the proposal."
+            ),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    let _ = open.events();
+    let filed = answer(call(&mut link, "s1", "file_finding", finding));
+    assert_eq!(filed["finding"], "F1", "{filed}");
+    let proposed = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({
+            "state": state,
+            "commands": [{ "command": "setText", "element": "G1", "field": "Statement",
+                "text": "Proposed while the user looks.", "language": "en" }]
+        }),
+    ));
+    assert_eq!(proposed["proposal"], "P2", "{proposed}");
+    let told: Vec<(String, Option<String>)> = open
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::Filed(filed) => Some((filed.kind, filed.id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("finding".to_owned(), Some("F1".to_owned())),
+            ("proposal".to_owned(), Some("P2".to_owned()))
+        ]
+    );
+    // The user's proposal is still open.
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let review = desktop
+        .core_mut()
+        .review()
+        .unwrap_or_else(|| panic!("review"));
+    assert_eq!(review.open.as_deref(), Some("P1"));
+    // And still holds what the user typed.
+    assert_eq!(
+        desktop
+            .core_mut()
+            .proposing()
+            .map(|shown| shown.changed.len()),
+        Some(1)
+    );
+}
+
+#[test]
+fn an_agent_builds_a_proposal_on_another_over_the_link() {
+    let open = open("chain");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Always);
+    let state = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    let add = json!({ "command": "add", "parent": "G3", "kind": "Goal", "package": null });
+    let preview = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [add], "preview": true }),
+    ));
+    let goal = preview["created"][0][0].clone();
+    let (code, asked) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [add] }),
+    ));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    let first = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [add] }),
+    ));
+    assert_eq!(first["proposal"], "P1", "{first}");
+    // A Solution under the Goal P1 proposes, built on P1 (AU4).
+    let solution = json!({ "command": "add", "parent": goal, "kind": "Solution", "package": null });
+    let second = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [solution], "after": "P1" }),
+    ));
+    assert_eq!(second["proposal"], "P2", "{second}");
+    let review = answer(call(&mut link, "s1", "review", json!({})));
+    let after: Vec<Value> = review["proposals"]
+        .as_array()
+        .map(|all| all.iter().map(|each| each["after"].clone()).collect())
+        .unwrap_or_default();
+    assert_eq!(after, [Value::Null, json!("P1")], "{review}");
+    // Not on the proposal the user has open, which may change as they look.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(matches!(
+            desktop.core_mut().open_proposal("P1"),
+            af_api::contract::EditResult::Shown { .. }
+        ));
+    }
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [solution], "after": "P1" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-015", vec!["P1".to_owned()])
+    );
+}
+
+#[test]
+fn an_agent_proposes_from_a_state_before_the_users_change_over_the_link() {
+    let open = open("older-state");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Always);
+    let then = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    let rename = json!({ "command": "setText", "element": "G1", "field": "Name",
+        "text": "Top", "language": "en" });
+    let (code, asked) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": then, "commands": [rename] }),
+    ));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    // The user changes G3 in the window after the agent read the case.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(matches!(
+            desktop
+                .core_mut()
+                .set_text("G3", af_api::contract::TextField::Name, "Braking"),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    let now = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    assert_ne!(now, then);
+    // From the earlier state: G1 is taken against the case now (AU6), a
+    // Solution under G3 refused with why.
+    let proposed = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": then, "commands": [rename] }),
+    ));
+    assert_eq!(proposed["proposal"], "P1", "{proposed}");
+    assert_eq!(proposed["of"]["state"], now, "{proposed}");
+    let solution = json!({ "command": "add", "parent": "G3", "kind": "Solution", "package": null });
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": then, "commands": [solution] }),
+    ));
+    assert_eq!(code, "AF-MCP-006");
+    assert_eq!(
+        arguments[2..],
+        ["conflict".to_owned(), "G3".to_owned()],
+        "{arguments:?}"
+    );
 }

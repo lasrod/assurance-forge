@@ -18,6 +18,18 @@ cargo test --workspace
 cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
 ```
 
+A change to the dependencies is checked as the Security workflow checks it
+([docs/security/owasp.md](docs/security/owasp.md)); an exception names its
+finding, why, and an issue:
+
+```bash
+cargo deny check   # advisories, licences, sources (deny.toml)
+```
+
+`cargo update` resolves for the workspace's Rust 1.85 and takes back fixed
+versions that need a newer one (time, plist, serde_with); the Security workflow
+names them, and `cargo update -p <crate> --precise <version>` restores each.
+
 The interface (`ui/`) needs DATUM, which is private and never enters this
 repository: pack it from a local DATUM checkout first. CI cannot, so these run
 locally:
@@ -42,6 +54,21 @@ alone needs no DATUM:
 
 ```bash
 cargo run --release -p af-layout --example gallery -- <out-dir>
+```
+
+The checks above, with a real agent over af-mcp and a ZAP scan, run each night
+on the maintainer's machine (`scripts/nightly/run.ps1`; `-DryRun` checks
+without building): see [`docs/testing/nightly.md`](docs/testing/nightly.md).
+
+The native bench, run by hand, times the core's operations that
+[the responsiveness plan](docs/roadmap/responsiveness.md) lists (P1), on the
+samples and on cases of 2,000 and 5,000 nodes it makes with the core's own
+commands, in about 20 minutes, half of it making the cases; `--reuse` takes
+them from an earlier run's out-dir. `--release-sizes` adds 10,000 nodes, for
+major releases only: those cases take most of an hour to make.
+
+```bash
+cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--reuse]   # not in verify or the nightly run
 ```
 
 The desktop application (`af-desktop`) loads the development server in a

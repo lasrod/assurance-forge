@@ -46,6 +46,13 @@
     font-weight: var(--datum-font-weight-semibold);
   }
 
+  /* A dialog's paragraphs, and a checkbox or field after one, apart from
+     each other: DATUM sets them flush. Here until DATUM spaces a dialog's
+     body itself. */
+  .datum-dialog-body > * + * {
+    margin-block-start: var(--datum-space-8);
+  }
+
   /* The diagram's own colours: a cool ground with a grid, apart from the
      panels' warm surfaces, and the nodes as paper on it. Light, then dark as
      DATUM chooses it: by the theme set on the root, else the system's. */
@@ -56,6 +63,10 @@
     --af-diagram-line: #364250;
     --af-diagram-text: #161c23;
     --af-diagram-secondary: #4d5a69;
+    /* The module symbol's shade (Table 1:4-1's shaded folder): DATUM's
+       pressed surface, a light grey in the light theme and, in the dark,
+       a step lighter than a node's fill. */
+    --af-diagram-module: var(--datum-surface-pressed);
     --af-diagram-hover: #eef4fb;
     --af-diagram-selected-fill: #d9e8fb;
     --af-diagram-selected-line: #1a5fc4;
@@ -68,6 +79,10 @@
     /* What a proposal adds and changes (PP4): the status colour for
        information, not the selection's. */
     --af-diagram-proposed: var(--datum-status-info);
+    /* The user's review request (DL16): the status colour for information
+       too, told from a proposal's marks by its round corners and its tick,
+       and never shown with them. */
+    --af-diagram-requested: var(--datum-status-info);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -210,6 +225,34 @@
 
   .af-proposal-name {
     font-weight: 600;
+  }
+
+  .af-proposal-step {
+    display: inline-flex;
+  }
+
+  /* What the marks on the diagram mean: a solid outline for what the
+     proposal adds, a dashed one for what it changes, in its colour. */
+  .af-proposal-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  .af-proposal-key {
+    display: inline-block;
+    inline-size: 0.9em;
+    block-size: 0.6em;
+    border: 2px solid var(--af-diagram-proposed);
+  }
+
+  .af-proposal-key-changed {
+    border-style: dashed;
+  }
+
+  .af-proposal-key-theirs {
+    border-style: dotted;
+    opacity: 0.6;
   }
 
   .af-move-prompt {
@@ -400,6 +443,16 @@
     inline-size: min(40rem, 100%);
   }
 
+  /* Ask an agent to review… (DL16): the three scopes on one row where they
+     fit, apart from the words around them. */
+  .af-ask-review-dialog {
+    inline-size: min(44rem, 100%);
+  }
+
+  .af-ask-review-scope {
+    margin-block: var(--datum-space-12);
+  }
+
   .af-agents-clients {
     display: grid;
     gap: var(--datum-space-8);
@@ -545,9 +598,159 @@
     flex-wrap: wrap;
   }
 
-  .af-review-reviewer {
-    margin-inline-start: auto;
-    min-inline-size: 10rem;
+  /* Under the bar, the lines that are there (how far the review got, that it
+     is paused), then the list and the detail, which take the rest. */
+  .af-review.af-glossary {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .af-review > .af-glossary-body {
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+
+  /* After the filters: the View menu, Propose changes…, and what can be
+     done to the item chosen, grouped under its id (RT9). */
+  .af-review-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
+    margin-inline-end: auto;
+  }
+
+  .af-review-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4);
+    padding-inline-start: var(--datum-space-8);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  .af-review-item-id {
+    color: var(--datum-text-secondary);
+    margin-inline-end: var(--datum-space-4);
+  }
+
+  /* What the bar asked of the item chosen, at the top of its detail. */
+  .af-review-asks .af-finding-resolve,
+  .af-review-asks .af-finding-actions {
+    margin-block: var(--datum-space-8);
+  }
+
+  /* The user's name for reviews (RT10): the field, then where it is used. */
+  .af-reviewer-dialog {
+    inline-size: min(32rem, 100%);
+  }
+
+  .af-reviewer-dialog p {
+    margin-block: var(--datum-space-12) 0;
+  }
+
+  /* Who what is filed or decided is recorded as (RT10), in a form or dialog. */
+  .af-recorded-as {
+    flex-basis: 100%;
+    margin: var(--datum-space-4) 0 0;
+  }
+
+  /* One pane at a time: the chosen item's actions with its detail. */
+  @container (max-width: 34rem) {
+    .af-review[data-pane='list'] .af-review-item-actions {
+      display: none;
+    }
+  }
+
+  /* How far the review got, under the bar; and, while a proposal is
+     previewed, that the review waits, in the proposal's colour. */
+  .af-review-paused,
+  .af-review-coverage {
+    margin: 0;
+    padding: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  .af-review-paused {
+    border-inline-start: 3px solid var(--af-diagram-proposed);
+  }
+
+  /* The user's active review request (DL16), above the list: its outline
+     on the diagram is the key's, round and dotted, whole once checked. */
+  .af-review-request {
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-4);
+    flex: none;
+    padding: var(--datum-space-4) var(--datum-space-8);
+    border-inline-start: 3px solid var(--af-diagram-requested);
+    border-block-end: 1px solid var(--datum-line-divider);
+  }
+
+  .af-review-request p {
+    margin: 0;
+  }
+
+  .af-review-request-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  .af-review-request-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  .af-review-request-key {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  .af-review-request-swatch {
+    position: relative;
+    display: inline-block;
+    width: 18px;
+    height: 12px;
+    border: 2px dotted var(--af-diagram-requested);
+    border-radius: 4px;
+  }
+
+  .af-review-request-swatch[data-checked] {
+    border-style: solid;
+  }
+
+  .af-review-request-swatch[data-checked] > svg {
+    position: absolute;
+    top: -7px;
+    left: -7px;
+    border-radius: 50%;
+    padding: 1px;
+    background: var(--af-diagram-requested);
+    color: var(--af-diagram-fill);
+  }
+
+  /* The element's statement as it is now, under a finding's title. */
+  .af-review-statement {
+    white-space: pre-wrap;
+  }
+
+  .af-review-guidelines {
+    margin: 0 0 var(--datum-space-8);
+    padding-inline-start: 0;
+    list-style: none;
+  }
+
+  /* The words a change writes, under it. */
+  .af-proposal-quote {
+    margin: var(--datum-space-4) 0 var(--datum-space-8);
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    white-space: pre-wrap;
   }
 
   .af-finding h3 {
@@ -661,6 +864,33 @@
     overflow-wrap: anywhere;
   }
 
+  /* A notice of what an agent filed (DL8): DATUM's popover surface, at the
+     window's end corner above the status bar. Its live region is placed
+     there and is always in the page, empty and without size while there is
+     no notice, so that a screen reader hears one come. */
+  .af-notice-live {
+    position: fixed;
+    z-index: 40;
+    inset-block-end: calc(var(--datum-space-8) * 5);
+    inset-inline-end: var(--datum-space-12);
+  }
+
+  .af-notice {
+    inline-size: min(22rem, calc(100vw - 2 * var(--datum-space-12)));
+    box-shadow: 0 var(--datum-space-4) var(--datum-space-12) rgb(0 0 0 / 0.18);
+  }
+
+  .af-notice-text {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-notice-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--datum-space-8);
+  }
+
   .af-glossary-categories {
     display: flex;
     align-items: center;
@@ -699,6 +929,26 @@
 
   .af-glossary-add p {
     margin: 0;
+  }
+
+  /* An away element added (W60): a module, then an element of it. */
+  .af-away-add {
+    display: grid;
+    gap: var(--datum-space-12);
+  }
+
+  .af-away-add p {
+    margin: 0;
+  }
+
+  .af-away-element {
+    display: inline-flex;
+    gap: var(--datum-space-8);
+  }
+
+  .af-away-refusal {
+    color: var(--datum-status-error);
+    overflow-wrap: anywhere;
   }
 
   /* An identifier with no spaces still wraps in the narrow dock. */

@@ -124,8 +124,9 @@ fn pp3_an_open_proposal_is_what_every_query_shows_and_the_case_waits() {
         kept.changes[0].elements[0].identifier.as_deref(),
         Some("G3")
     );
-    // The case changed since: stale.
-    assert_eq!(kept.state, ProposalState::Stale);
+    // The case changed since, elsewhere: made again on it, current (AU2).
+    assert_eq!(kept.state, ProposalState::Current);
+    assert_eq!(kept.held, None);
 }
 
 #[test]
@@ -237,7 +238,8 @@ fn pp6_the_open_proposal_removed_is_closed_and_gone() {
 fn pp7_a_stale_proposal_is_made_again_and_then_opens() {
     let mut core = proposing();
     shown(core.close_proposal(AT));
-    applied(&core.set_text("G1", TextField::Name, "Top"));
+    // G3, which P1 changes, changed in the case: stale (AU2).
+    applied(&core.set_text("G3", TextField::Name, "Top"));
     assert_eq!(code(core.open_proposal("P1")), "AF-REVIEW-013");
     assert!(matches!(
         core.remake_proposal("P1", AT),
@@ -246,7 +248,7 @@ fn pp7_a_stale_proposal_is_made_again_and_then_opens() {
     shown(core.open_proposal("P1"));
     assert_eq!(statement(&core, "G3").as_deref(), Some(PROPOSED));
     assert_eq!(
-        core.element("G1")
+        core.element("G3")
             .and_then(|element| element.name)
             .as_deref(),
         Some("Top"),
@@ -403,6 +405,19 @@ fn pp10_an_add_names_its_parent_alone_and_a_top_level_goal_nothing() {
 }
 
 #[test]
+fn rt5_a_change_carries_the_words_it_writes_and_an_add_none() {
+    let mut core = opened(&sample());
+    shown(core.start_proposal(None, None, AT));
+    applied(&core.add(Some("G3"), ElementKind::Solution, core.revision()));
+    applied(&core.set_text("G3", TextField::Statement, PROPOSED));
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    let changes = &review.proposals[0].changes;
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    assert!(changes[0].texts.is_empty(), "an add writes no words");
+    assert_eq!(changes[1].texts, vec![PROPOSED.to_owned()]);
+}
+
+#[test]
 fn pp10_an_acps_description_is_named_as_the_case_draws_it() {
     let path = format!(
         "{}/../../testdata/sacm/acps.sacm.xmi",
@@ -440,4 +455,174 @@ fn pp10_an_acps_description_is_named_as_the_case_draws_it() {
 fn closing_with_nothing_open_says_nothing_is_open() {
     let mut core = Core::without_fonts(Style::default(), "en");
     assert_eq!(code(core.close_proposal(AT)), "AF-EDIT-007");
+}
+
+/// The statuses of the review's proposals, with who made and who decided
+/// each, as `id status maker decider`.
+fn decided(core: &Core) -> Vec<String> {
+    let review = core.review().unwrap_or_else(|| panic!("a review"));
+    review
+        .proposals
+        .iter()
+        .map(|proposal| {
+            let (status, decider) = match &proposal.status {
+                ProposalStatus::Open => ("open", None),
+                ProposalStatus::Accepted { by, .. } => ("accepted", by.as_deref()),
+                ProposalStatus::Rejected { by, .. } => ("rejected", by.as_deref()),
+            };
+            format!(
+                "{} {status} {} {}",
+                proposal.id,
+                proposal.by.as_deref().unwrap_or("-"),
+                decider.unwrap_or("-")
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn pp11_a_copy_with_proposals_decided_reads_back_with_who_made_and_who_decided_each() {
+    // P1 made by Ana and accepted by Bo; P2 made by Ana and rejected by Cy.
+    let mut core = proposing();
+    applied(&core.accept_proposal("P1", None, Some("Bo"), AT));
+    shown(core.start_proposal(None, Some("Ana"), AT));
+    applied(&core.set_text("G1", TextField::Statement, "Changed in P2."));
+    shown(core.close_proposal(AT));
+    assert!(matches!(
+        core.reject_proposal("P2", Some("Cy"), Some("Not now."), AT),
+        ReviewResult::Done { .. }
+    ));
+    let expected = [
+        "P1 accepted Ana Bo".to_owned(),
+        "P2 rejected Ana Cy".to_owned(),
+    ];
+    assert_eq!(decided(&core), expected);
+    let copy = match core.recovery_copy("case.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    // Version 5: who decided is `decidedBy`, beside the maker's `by`.
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 5);
+    assert_eq!(envelope["review"]["proposals"][0]["by"], "Ana");
+    assert_eq!(envelope["review"]["proposals"][0]["decidedBy"], "Bo");
+    let restored = |copy: &str| {
+        let mut again = opened(&sample());
+        assert!(
+            matches!(
+                again.read_recovery(copy.as_bytes()),
+                FoundRecovery::Found { proposals: 2, .. }
+            ),
+            "{:?}",
+            again.read_recovery(copy.as_bytes())
+        );
+        let result = again.restore(copy.as_bytes());
+        assert!(!matches!(result, EditResult::Refused { .. }), "{result:?}");
+        decided(&again)
+    };
+    assert_eq!(restored(&copy), expected);
+    // As a build before version 5 wrote it: version 3, `by` twice in each
+    // decided proposal, the maker's first. Read with nothing lost.
+    let before = copy
+        .replace("\"decidedBy\"", "\"by\"")
+        .replace("\"version\":5", "\"version\":3");
+    assert_ne!(before, copy, "setup: written as before");
+    assert_eq!(restored(&before), expected);
+    // Any other key twice is not guessed at; nor is version 3 holding a
+    // decided proposal without the key twice.
+    let twice = copy.replacen("\"name\":", "\"name\":\"other\",\"name\":", 1);
+    // An open proposal with `by` twice is no copy an earlier build wrote.
+    let open_twice = before.replacen("\"status\":\"rejected\"", "\"status\":\"open\"", 1);
+    assert_ne!(open_twice, before, "setup: P2 open");
+    // A key the copy does not use, twice, is not read either.
+    let unused_twice = copy.replacen('{', "{\"extra\":1,\"extra\":2,", 1);
+    // Written before version 5, every decided proposal has `by` twice: P2
+    // with one, or with a `decidedBy`, is no copy that build wrote.
+    assert_eq!(
+        before.matches("\"by\":\"Cy\",").count(),
+        1,
+        "setup: {before}"
+    );
+    let one_by = before.replace("\"by\":\"Cy\",", "");
+    let decided_by = copy
+        .replacen("\"decidedBy\"", "\"by\"", 1)
+        .replace("\"version\":5", "\"version\":3");
+    for unread in [
+        twice,
+        copy.replace("\"version\":5", "\"version\":3"),
+        open_twice,
+        unused_twice,
+        one_by,
+        decided_by,
+    ] {
+        let again = opened(&sample());
+        assert!(matches!(
+            again.read_recovery(unread.as_bytes()),
+            FoundRecovery::Unreadable { code } if code == "AF-RECOVER-002"
+        ));
+    }
+}
+
+#[test]
+fn a_module_a_proposal_renames_is_named_by_its_module_identifier_before_it() {
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = opened(&bytes);
+    let (_, proposal) = shown(core.start_proposal(None, Some("Ana"), AT));
+    assert_eq!(proposal.as_deref(), Some("P1"));
+    applied(&core.rename_module("pkg_braking", "Brakes"));
+    applied(&core.add_module(Some("pkg_vehicle"), "Steering"));
+    let review = core
+        .review()
+        .unwrap_or_else(|| panic!("a review of the open case"));
+    let changes = &review.proposals[0].changes;
+    let named = |command: &str| {
+        changes
+            .iter()
+            .find(|change| change.command == command)
+            .and_then(|change| change.elements.first())
+            .and_then(|element| element.identifier.clone())
+    };
+    // Shown, the proposal's preview names it Brakes already: the change
+    // says the module it renames, as the case has it (MX5).
+    assert_eq!(named("renameModule").as_deref(), Some("Braking"));
+    // A new module is named beside one, also by its identifier.
+    assert_eq!(named("addModule").as_deref(), Some("Vehicle"));
+}
+
+#[test]
+fn an_away_element_a_proposal_adds_names_its_parent_and_the_element_it_cites() {
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = opened(&bytes);
+    let (_, proposal) = shown(core.start_proposal(None, Some("Ana"), AT));
+    assert_eq!(proposal.as_deref(), Some("P1"));
+    let revision = core.revision();
+    applied(&core.add_away(
+        "G1",
+        af_api::contract::ElementKind::Assumption,
+        "BA1",
+        false,
+        revision,
+    ));
+    let review = core
+        .review()
+        .unwrap_or_else(|| panic!("a review of the open case"));
+    let change = &review.proposals[0].changes[0];
+    assert_eq!(change.command, "addAway");
+    assert_eq!(change.kind, Some(af_api::contract::ElementKind::Assumption));
+    let named: Vec<Option<&str>> = change
+        .elements
+        .iter()
+        .map(|element| element.identifier.as_deref())
+        .collect();
+    assert_eq!(named, [Some("G1"), Some("BA1")]);
+    assert_eq!(change.created.len(), 1 + 1, "the claim and its context");
 }

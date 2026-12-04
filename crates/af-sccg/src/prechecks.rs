@@ -88,8 +88,9 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 let item = EvidenceItem::read(document, node);
                 let text = item.text.to_lowercase();
                 // EV.4: it names an artifact, and no text of it, its
-                // location included, says where in the artifact.
-                if item.cites && !any(&text, &precision) {
+                // location included, says where in the artifact; nor does
+                // every location it cites by a fragment (V17).
+                if item.cites && !any(&text, &precision) && !item.located_within() {
                     candidate(CITATION_PRECISION, &node.id, Vec::new());
                 }
                 // EV.7: it cites an item, which carries none of the five,
@@ -191,6 +192,9 @@ struct EvidenceItem {
     text: String,
     cites: bool,
     locations: Vec<String>,
+    /// Each cited `Resource` that has a location: its values. An `href`
+    /// is not here: its fragment names an element, not a part of one.
+    resources: Vec<Vec<String>>,
     version: bool,
     date: bool,
     version_text: Option<String>,
@@ -201,6 +205,7 @@ impl EvidenceItem {
     fn read(document: &Document, node: &Node) -> Self {
         let mut texts: Vec<String> = Vec::new();
         let mut locations: Vec<String> = Vec::new();
+        let mut resources: Vec<Vec<String>> = Vec::new();
         let (mut version, mut date, mut cites) = (false, false, false);
         let (mut version_text, mut date_text): (Option<String>, Option<String>) = (None, None);
         if let Some(element) = document.get(&node.id) {
@@ -237,14 +242,17 @@ impl EvidenceItem {
                 match target.kind() {
                     SacmKind::Resource => {
                         if let Some(values) = target.location() {
-                            locations.extend(
-                                values
-                                    .values()
-                                    .iter()
-                                    .filter_map(|value| af_terms::text::value_text(document, value))
-                                    .filter(|text| !text.trim().is_empty())
-                                    .map(str::to_owned),
-                            );
+                            let given: Vec<String> = values
+                                .values()
+                                .iter()
+                                .filter_map(|value| af_terms::text::value_text(document, value))
+                                .filter(|text| !text.trim().is_empty())
+                                .map(str::to_owned)
+                                .collect();
+                            if !given.is_empty() {
+                                locations.extend(given.iter().cloned());
+                                resources.push(given);
+                            }
                         }
                     }
                     SacmKind::Artifact => {
@@ -270,12 +278,63 @@ impl EvidenceItem {
             text: texts.join("\n"),
             cites,
             locations,
+            resources,
             version,
             date,
             version_text,
             date_text,
         }
     }
+}
+
+impl EvidenceItem {
+    /// Whether it cites at least one located `Resource`, and each says
+    /// where in it by a fragment, in any of its languages (V17).
+    fn located_within(&self) -> bool {
+        !self.resources.is_empty()
+            && self
+                .resources
+                .iter()
+                .all(|values| values.iter().any(|value| points_within(value)))
+    }
+}
+
+/// A PDF viewer's open parameters: how a file is shown, not which part of
+/// it (`#zoom=100`, `#view=FitH`); and `top`, its start.
+const VIEWER_PARAMETERS: [&str; 10] = [
+    "zoom",
+    "view",
+    "viewrect",
+    "toolbar",
+    "navpanes",
+    "pagemode",
+    "scrollbar",
+    "statusbar",
+    "messages",
+    "top",
+];
+
+/// Whether a location names a part of what it locates by a fragment
+/// (RFC 3986, 3.5): after the last `#`, something with no space, which is
+/// not only how a viewer shows the file; before it, a path or URL (a
+/// separator, a scheme or an extension), not a label in prose such as
+/// `Report#5`. As `tests/core.rs#L217`, `report.html#sec-6` or
+/// `vr-04.pdf#page=12`.
+fn points_within(location: &str) -> bool {
+    let Some((before, fragment)) = location.trim().rsplit_once('#') else {
+        return false;
+    };
+    let path = before.contains(['/', '\\', ':'])
+        || before.rsplit_once('.').is_some_and(|(name, extension)| {
+            !name.is_empty()
+                && !extension.is_empty()
+                && extension.chars().all(|c| c.is_ascii_alphanumeric())
+        });
+    let viewing = fragment.split('&').all(|parameter| {
+        let key = parameter.split('=').next().unwrap_or_default();
+        VIEWER_PARAMETERS.contains(&key.to_ascii_lowercase().as_str())
+    });
+    path && !fragment.is_empty() && !fragment.contains(char::is_whitespace) && !viewing
 }
 
 /// Whether `text` (lower case) holds any of `terms` as a word or words: not
@@ -297,7 +356,7 @@ fn contains_word(text: &str, term: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::contains_word;
+    use super::{contains_word, points_within};
 
     #[test]
     fn a_marker_is_found_as_a_word_not_inside_one() {
@@ -307,5 +366,26 @@ mod tests {
         assert!(!contains_word("the review record", "rev"));
         assert!(!contains_word("currently", "current"));
         assert!(contains_word("section 6.3", "section"));
+    }
+
+    #[test]
+    fn a_fragment_points_within_what_it_locates() {
+        assert!(points_within("crates/af-api/tests/core.rs#L217"));
+        assert!(points_within("https://example.org/report.html#sec-6.3"));
+        assert!(points_within(" reports/vr-04.pdf#page=12 "));
+        assert!(!points_within("reports/vr-04.pdf"));
+        assert!(!points_within("reports/vr-04.pdf#"));
+        assert!(!points_within("#L217"));
+        assert!(!points_within("Report #5"));
+        assert!(!points_within("Report#5"));
+        assert!(!points_within("Safety plan#3"));
+        assert!(!points_within("VR-04#2"));
+        assert!(!points_within("report.pdf#see the summary"));
+        assert!(points_within("docs/C# notes/report.pdf#sec-2"));
+        assert!(points_within("My reports/vr-04.pdf#page=3&zoom=100"));
+        assert!(points_within(r"C:\reports\vr-04.pdf#page=3"));
+        assert!(!points_within("reports/vr-04.pdf#zoom=100"));
+        assert!(!points_within("reports/vr-04.pdf#view=FitH&toolbar=0"));
+        assert!(!points_within("index.html#top"));
     }
 }

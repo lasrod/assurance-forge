@@ -1,0 +1,272 @@
+# Milestone 5, step 6: a case built by an agent
+
+**Authority: plan.** This page says what keeps the user's own agent from
+building a whole safety case from a folder of architecture and evidence
+files, and how that is fixed. It is short-lived: when the last goal is
+done, what it decided is folded into
+[`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
+and this page is removed.
+
+Tracked in issue #657. It is a step of milestone 5 in the
+[plan for review and agents](review-and-agents.md), and builds on
+[step 2, the desktop link](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop) (DL9's `propose`)
+and on the proposals of milestone 4
+([PP1 to PP11](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-proposals)).
+Some of its decisions amend decisions recorded there; each says which.
+
+## The question
+
+Asked by the product owner on 2 December 2026: can an agent fully author a
+safety case through proposals as they are? Does that cover assurance claim
+points? Given all the architecture and evidence files, could an agent work
+through the evidence one item at a time and build up the case? If not, what
+is the main blocker?
+
+### The answer, from the code on main (0e6d47a)
+
+**What an agent can say is enough.** `propose` takes any of the editor's
+commands, less Undo, Redo, Restore and Accept
+(`crates/af-agent/src/lib.rs:241`, the schema generated from
+`af_session::Command`, `crates/af-session/src/lib.rs:60`), with no limit on
+how many:
+
+- add each of the six core kinds, a top Goal among them
+  (`crates/af-gsn/src/lib.rs:36`);
+- set a node's identifier, name or statement;
+- remove, move, give a second parent (`connect`), move a challenge to a
+  line, remove a line;
+- mark a Goal undeveloped, repair a join, fold a Strategy, renumber;
+- challenge a node or a line with a counter goal or counter evidence;
+- terms, categories and a term as context;
+- a Solution's location (`setEvidenceLocation`, W45);
+- the version or the date of what a Solution cites (`setEvidenceArtifact`, W53);
+- a `Resource` nothing cites removed (`removeResource`, W52).
+
+**Assurance claim points are covered**: `addAcp` of either kind, a
+description or a confidence argument in a new argument package
+(`crates/af-gsn/src/commands/acp.rs:33`), `linkAcp` to the top goal of
+another package, and `removeAcp`. What is added under a confidence
+argument's goal goes into its package (W9).
+
+**Citing an evidence file needs nothing more.** The agent reads the files
+with its own tools; Assurance Forge does not open them. A Solution
+(`add`, W4) with a statement saying what the file shows, and the file's
+path or URL as its location (W45), is what a person writes. A cited
+`Artifact`'s version and date (§12.7, read by V18 and V19) are given by
+`setEvidenceArtifact` (W53, issue #671), which makes the `Artifact` when
+the Solution cites none.
+
+**The main blocker is that proposals are taken one at a time by the
+user**, and the agent cannot see when they are:
+
+1. A proposal is current only while the case is the very document it was
+   made against (PP2; `Review::proposal_state`,
+   `crates/af-review/src/proposal.rs:148`). Any change of the case, an
+   accept or the user's own edit, makes every other open proposal stale. A
+   stale one cannot be opened or accepted
+   (`proposal.rs:337`, `proposal.rs:418`) until the user chooses Make again
+   on it (PP7, `proposal.rs:499`). The agent cannot make one again.
+2. A proposal cannot build on another not yet accepted: a command may name
+   only an element of the case or one an earlier command of the same
+   proposal created (`Review::made`, `proposal.rs:211`; AF-REVIEW-029).
+   PP's own list leaves "one built on another" out on purpose
+   ([`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#review-proposals)).
+   The evidence for a goal the agent proposed waits until that goal is
+   accepted.
+3. While the user has any proposal open, to look at it, nothing is filed:
+   `file_finding`, `mark_nothing_found` and `propose` are refused with
+   AF-MCP-015 (PP8, DL8; `crates/af-api/src/agent.rs:171` to `:181`,
+   `:189`). Looking at the agent's last proposal stops its next one.
+   Answered by AU5.
+4. A `propose` carries the `state` it was made from, and any change of the
+   case since refuses it (AF-MCP-006, MF13; `agent.rs:210`). Each accept
+   sends the agent back to read before it files again. Answered by AU6.
+5. The agent learns of a decision only by calling `review` again; nothing
+   waits for one. `review` gives a proposal's status and whether it is
+   stale (`crates/af-agent/src/lib.rs:481`), not a rejection's note and not
+   why it went stale. af-mcp declares tools, resources and prompts only,
+   with no subscriptions (`crates/af-mcp/src/lib.rs:664` to `:669`).
+
+So an evidence-by-evidence loop stalls after every item until the user
+accepts and the agent reads again, or the agent files one proposal holding
+the whole case, which no one can review well.
+
+**Two more gaps**, not the main one:
+
+- **No empty case to start from.** The agent cannot open or create a case
+  on the link (AF-MCP-013, DL11), and a top Goal is added only into an
+  argument package the case already has (W9, AF-EDIT-005). **File ▸ New
+  case** is being added in a change of its own; this step waits on it and
+  does not design it.
+- **No modules.** The Modular Extension (modules, away goals, contracts) is
+  left out on purpose
+  ([`ARCHITECTURE.md`, "A second parent"](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#a-second-parent));
+  every edit across argument packages is refused (W22, W48, AF-EDIT-020).
+  A case is one argument package, with an ACP's confidence arguments
+  beside it. A large case split into modules cannot be built yet (AU11).
+
+Proposals need the application: on a file, af-mcp refuses `propose`
+(AF-MCP-008; `crates/af-mcp/src/lib.rs:270`). Until the web link (step 3),
+an agent builds a case in the desktop application only. Everything this
+page changes is in the core and af-mcp, so the web link gets it too.
+
+## The outcome
+
+The user opens a new case, turns on Agents (MCP), and asks their agent to
+build the case from a folder of architecture and evidence files. The agent
+files a proposal for each piece of the argument: the top goal and its
+context, a strategy and its goals, then a Solution per evidence item, each
+with why it is proposed. It files the next while the user is still looking
+at the last. The user accepts or rejects each in the Review tab, in any
+order; the others stay current unless the change accepted touched what they
+touch, and then they say why. The agent learns each decision as it is made,
+without asking again and again, and answers a rejection by reading its
+note.
+
+Nothing is applied without the user, as before (RA5, RA10).
+
+### Done when
+
+1. Accepting a proposal, or any other change of the case, leaves every
+   other open proposal current when its commands run unchanged on the case
+   now and touch nothing the change touched; any other is stale, with the
+   reason.
+2. A proposal may be filed after another open one, naming the elements
+   that one creates, and is accepted after it.
+3. An agent files while the user has a proposal open, and files from a
+   `state` a few revisions old when nothing it names has changed since.
+4. A proposal carries why it is proposed; the agent reads each decision
+   with its note.
+5. An agent waits for the next decision with one call, not a poll.
+6. A real client builds a small case from a folder of evidence on a new
+   case, the user accepting proposal by proposal, written up as step 2's
+   trial was.
+
+### Out of scope
+
+| Left out | Why |
+|---|---|
+| File ▸ New case | Its own change, under way; this step waits on it |
+| The Modular Extension | A step of its own, with its own plan (AU11) |
+| An agent accepting, applying or making again | RA10: the user accepts every change |
+| An agent opening, creating or saving a case | DL11: what is open and saved is the user's |
+| Accepting several proposals at once | One accept is one undo step the user chose (PP5). Reopened if the trial shows the user clicking through dozens |
+| Reading evidence files in the application | The agent reads them with its own tools; the application records where they are (W45) |
+| The web link | Step 3, which gets this step's core with it |
+
+## What the C++ application did
+
+Its agents wrote into one working draft per argument (AF-AI-014 of the
+[capability matrix](../reference/cpp-capability-matrix.md)), from which a
+group could be accepted alone (AF-AI-015): "Remaining groups are rebased
+onto the prospective baseline and validated before anything is written",
+and rejecting a group others were built on named them and offered to
+reject them too. Each group carried its author's rationale, shown on its
+row (AF-AI-018). The draft became a SACM document accepted whole (its
+ADR 0016), and selective accept was lost. The rebuild keeps proposals as
+separate groups of commands (PP1) and takes from the C++ design the rebase,
+the dependent groups and the rationale, not the shared draft.
+
+## Decisions
+
+| | Decision | Why |
+|---|---|---|
+| AU1 | **An agent builds a case as many proposals**, each a piece of the argument a person can judge: a branch, a strategy and its goals, a Solution for one evidence item. The method an agent is given says so (AU12), and nothing in the core limits a proposal's size | One proposal per item is reviewable; one for the whole case is not. Proposals stay the only way an agent changes a case (RA5, DL9) |
+| AU2 | **Rebase**: after every change of the case outside a proposal (an accept, an edit, Undo, Redo, Restore), each open proposal is made again on the case as PP7 makes it, in the order AU4 gives. It stays current when every command runs unchanged and there is no **conflict**. A conflict is judged by what each side touches, not only by the ids a command names: what the change of the case created, changed or deleted (its `ChangeRecord`, `crates/af-session/src/lib.rs:362`), against what the proposal's commands name and what their run on the case now changes and deletes, the nodes and lines under a removed one among them (W18; `crates/af-gsn/src/commands/remove.rs:55` to `:71`); each side mapped to its nodes and lines as PP4 maps them. They conflict when the two meet, and also when a command now changes or deletes something it did not in its last run, as a removal that would now take a node the user added under it. Otherwise it is stale, with the reason: the command's place and its code, or the element and the change that touched it. Make again (PP7) stays for the user, for a proposal held stale by a conflict. Amends PP2 and PP7. Decided by the user on 3 December 2026: "yes, let's try that approach and see if it works"; the trial (AU12) is what shows whether it does. **Built** (G1): a change of the case is what libSACM's comparison finds between the case the proposal was made against and the case now, so an accept, an edit, Undo, Redo and Restore are judged alike, and several changes since together. A relationship is mapped to the lines it gained or lost, not to all it draws: an inference is one SACM element for every Goal under a Strategy, and a Goal added there changes it, so by element two proposals each adding a Goal under one Strategy would always conflict. A command's reach is compared with its last run before the two sides are; a removal that would now take a node the user added is said so (AF-REVIEW-031) rather than as a conflict | Proposals made against different cases are what stops the loop. Running commands unchanged keeps PP7's rule: nothing is adapted to make it apply. A command that runs on a node the user has just changed may still mean something else, and a removal reaches nodes it does not name, so either is a conflict, shown, not taken |
+| AU3 | **A rebased proposal's new elements may get other ids and identifiers**: W10 numbers from the case as it is, so a Goal that was G7 is G8 once another G7 is accepted. The proposal's commands are kept with the ids they now name, as Make again keeps them (PP7), and the old-to-new pairs are kept for the proposals after it (AU4). Its changes in words are made again (PP10), and `review` gives each proposal's `created` as it is now, with what changed since it was filed | The agent names what it made by these ids in later proposals (AU4); an id it remembers may no longer be the one. PP7 maps only ids created within the one list it runs again (`crates/af-session/src/lib.rs:645` to `:674`), so the pairs must be carried to the proposals after it |
+| AU4 | **Built on another**: `propose` may name `after`, an open proposal of the review. Its commands run on the case as that one leaves it, and may name what that one's commands created. It cannot be accepted before the one it is after (a new code); its row says "after P3", and opening it shows P3's changes as P3's. A proposal is after one other at most; a chain may be as long as it needs. **Rebased parent first**: at a change of the case, P3 is made again (AU2) before P4, and P4's commands are given P3's old-to-new ids (AU3) before P4 is made again on what P3 now leaves; the pairs are carried down the chain, each proposal adding its own. A command naming an element of P3's that cannot be told apart, because P3's command now creates a different number of elements, holds P4 stale, as PP7 holds a command so. **What P4 is checked against**: the change of the case alone, never what P3 changes, which P4 was made to follow; a P3 that rewords G1 does not hold stale a P4 that adds evidence under the new wording. When P3 is accepted while current, the case becomes what P4 was made on, and P4 is current with nothing to make again. When P3 is rejected, removed or stale, P4 is stale and names P3. Rejecting P3 names the proposals after it and offers to reject them too. `after` a proposal the user has open is refused (AF-MCP-015). **Accepted as a chain**: several proposals are accepted at once only as a chain. On a proposal with others built on it, **Accept P3 and the n after it** lists them in a confirmation first, and applies them as one undo step; each is still recorded as accepted on its own, with its own row and status, and each finding it answers resolved. There is no accepting of all proposals, or of several not built on one another. Amends PP's "left out: one built on another". Decided by the user on 3 December 2026 | The evidence for a goal the agent has proposed does not wait for the goal's accept. The C++ dependent groups (AF-AI-015), whose remaining groups were rebased "onto the prospective baseline". A chain is accepted whole because each proposal in it was made on the one before and judged with it; unrelated proposals are each a piece of argument a person judges on its own (AU1), so none is accepted in a batch. Accepting the ones the user has opened may be considered after the trial (AU12), if accepting one by one proves a burden. **Built** (G5): a proposal built on another is made against the same case as it, and is current while that one is undecided and current. "A chain" is a line: where two proposals are built on one, the chain stops at that one, as each was made on it and not on the other; each is then accepted on its own once that one is. Proposals are made in order, so a rebase makes the one built on first and hands what it left then and leaves now, with its new ids, to those built on it; a command of the second that names an element the first now gives another id runs with the new one, and an element it cannot tell apart holds the first stale (AF-REVIEW-031), which holds the second stale (AF-REVIEW-033). Make again on the first makes those built on it again with it. Edited by the user, the first holds those built on it, and on them, stale until each is made again on it as it is now (AF-REVIEW-034): what they name of it may be gone or another element. An agent builds on no proposal the user has open, nor on one built on it. A proposal of a chain keeps its `after` once accepted; one built on a proposal accepted alone is made against the case that left, built on none. Rejecting names those built on it, and on them, and rejects them too when the user ticks it, with the same note. Accepting the chain records the first proposal's id in the undo history. The report is version 3 and the recovery copy version 6 with a proposal's `after` |
+| AU5 | **An agent files while the user looks**: with a proposal open in the application, an agent's `file_finding`, `mark_nothing_found` and `propose` are taken. They are made against the case, which an agent reads (DL11), not the open proposal, so PP8's reason does not hold for them; they arrive in the Review tab, and the open proposal is not touched. The user's own filing waits as PP8 says. Amends PP8 and DL8: AF-MCP-015 is then only AU4's. The `state` an agent reads and files from is the case's revision, which the user's edits in the open proposal do not move (MF13). Decided by the user on 3 December 2026 | Looking at the agent's last proposal is what the user is meant to do; it should not stop the next one. With the revision of what the application shows as the state, each edit the user made in the proposal they were looking at would refuse the agent's next filing (AF-MCP-006) though the case had not changed |
+| AU6 | **A `state` a few revisions old**: `propose` from an earlier revision of the same opening is made against the case now by AU2's rule, from the change records of the revisions since. It is refused with AF-MCP-006 when the state is of another opening or answerer, when the history no longer holds those revisions, or when AU2 would hold it stale, with the reason. Findings and marks keep MF13 as it is: they cite a packet, which is of one revision. Amends MF13 for `propose`. **Built** (G4): as G1 built AU2, the change since is what libSACM's comparison finds between the case at that state and the case now, so the case's document at the state is what is needed: the one the history holds for it (`Session::document_at`), the state now, one undo returns to, or one redo returns to while it is not replaced. The commands are run on that document as `propose` runs them, then made again on the case now as the rebase makes a proposal made against it, and judged by the same rule (`Review::made_since`); the answer's `created` gives the ids they make now, and the proposal is filed with its commands naming them, as a rebased one is (AU3). With `after`, the commands name what the chain left of the case at that state, and are made again on what it leaves now, given its ids now, as AU4 makes one built on another. The reason is AF-MCP-006's third argument, after the state given and the state now, a word of `af_agent::since` with what it names: `answerer`, `opening` (a revision before this opening's: one counter runs over every opening of the application), `history`, `conflict` (the element and its identifier), `command` (the place, and the element it now reaches), `refused` (the place and the rule's code), `empty` or `after` (the proposal built on). Words rather than AU2's codes: those name a proposal, which a refused `propose` does not have. A command's place is the one the agent gave, though a command that changes nothing on the state is not kept. A preview from an earlier state answers as filing would. Built on a proposal whose own was accepted alone since, the chain as it is now does not run on the case then (it is built on none, AU4), so it is refused with `after`; the agent reads `review` and proposes from the state now. Putting back the proposals accepted since was left out: their commands may name ids of a case between | Each accept would otherwise send the agent back to read before its next proposal, for a case it has no reason to read again | Each accept would otherwise send the agent back to read before its next proposal, for a case it has no reason to read again |
+| AU7 | **Waiting for a decision**: a tool, `review_changes`, takes `since`, the review's place as an earlier answer gave it, and `wait`, in seconds, at most 50. It answers at once when something has changed since, else when something does or the time is up: proposals accepted, rejected with their notes, rebased with their ids now (AU3), stale with their reasons; findings resolved; questions the user answered (DL6, DL7); and the case's `state` now. af-mcp does the waiting and asks the application only whether anything has changed, so the application holds no lock while it waits; it is not listed among the client's requests, as `status` and `outcome` are not (`crates/af-desktop/src/link.rs:71`). On a file nothing changes but by the agent: it answers at once | The core has no clock (R2) and the desktop answers under one lock (DL2). 50 s keeps under af-mcp's 60 s for a reply on the link (`crates/af-link/src/lib.rs:40`). A tool call is what every agent can make; a notification reaches the client, which decides what its agent sees, and af-mcp declares none |
+| AU8 | **Why**: a proposal carries `why`, a text, optional, written by whoever proposed it, an agent or a person. It is shown in the proposal's detail and banner, written in the report (version 5: version 3 holds `after`, AU4, and version 4 the review requests, DL16) and the recovery copy (envelope version 8: version 5 holds a decided proposal's `decidedBy`, PP11, version 6 `after`, and version 7 the review requests), and in the Markdown export. `review` and `review_changes` give each proposal's `why`, and a rejected one's note and who rejected it | A review of the interface asked for it: an agent's proposal says what it changes, not why. A rejection's note is how the agent learns what to do instead. One record whoever made it (PP1) |
+| AU9 | **Evidence is cited as a person cites it**: a Solution under the goal it supports (W4), its statement saying what the file shows, and the file's path or URL as its location (W45). The agent reads the file; the application never does. An `Artifact`'s version and date are written in the text until a command for them is planned | The evidence register and the pre-checks read these (V1 to V4, V17 to V19); nothing new to map. Amended on 3 December 2026: `setEvidenceArtifact` gives the version and the date (W53, issue #671) |
+| AU10 | **A new case is the user's**: the user makes it with File ▸ New case and turns Agents (MCP) on; the agent builds in it. That case must hold an argument package for a top Goal to go into (W9, AF-EDIT-005): a point to check in that change, not to design here | DL11: what is open is the user's |
+| AU11 | **The Modular Extension comes later**, as a step with its own plan, reading first and writing second. The mapping record has its rows already: a Module is an `ArgumentPackage`, a contract an `ArgumentPackageBinding`, a module reference an `ArtifactReference`, an away goal, assumption or justification a `Claim` with `isCitation` and `citedElement`, an away solution an `ArtifactReference`; AwayContext is contested and preserved. What the view does now: a citation is drawn neutral (R12, AF-VIEW-004), an interface or binding is not drawn (R15, AF-VIEW-006), a Strategy's `structure` is not drawn (E12). v2.2's OCL disables `ArgumentPackageInterface`, which GSN v3's module interfaces need (gaps row 10). That plan says how each is drawn and written, with its evidence, before any code | Never invent a mapping (CLAUDE.md). A case of one package with ACP packages covers the trial; modules are their own work |
+| AU12 | **The trial**: a fixture folder, `testdata/authoring/`, with a small invented system: a description of it, its architecture, a hazard log, and six to ten evidence reports in plain text. A new case; a fresh Claude Code session with only af-mcp (`--strict-mcp-config`); the window driven as its user would, accepting or rejecting each proposal, rejecting at least one with a note. Measured as step 2's G4 was: turns, time and cost; proposals filed, accepted, rejected, rebased and held stale; the refusals met and whether their meanings were enough; and every time the user had to do something other than accept or reject. The method (AU1) is written as a prompt beside `review_node` and `review_case` (MF11) once the trial shows what it needs | A case is built by agents as a review is, with the same proof: the real client in the real window |
+
+### The codes
+
+| Code | When |
+|---|---|
+| AF-MCP-006 | As MF13, and for `propose` (AU6): another opening or answerer, revisions the history no longer holds, or a conflict, with the element. Built: the third argument is a word of `af_agent::since` |
+| AF-MCP-015 | `after` names the proposal the user has open (AU4); no longer for filing while one is open (AU5) |
+| AF-REVIEW-032 | A proposal accepted before the one it is after, or a list accepted as a chain that is not one: the proposal and the one it is after (AU4) |
+| AF-REVIEW-030 | A proposal held stale by a conflict: the node, line or element the change of the case and the proposal both touch, by its id and identifier; not the revision, which a comparison of the two cases does not give (AU2). An agent is given the id alone, an identifier being the case's text (MF10) |
+| AF-REVIEW-031 | A proposal held stale because a command does what it did not: its place, and the element it now changes or deletes; none when it now creates another number of elements or changes nothing (AU2). An agent is given the element's id, never its identifier (MF10) |
+| AF-REVIEW-033 | A proposal held stale because the one it is after is rejected, removed or stale, that one held so when an element of it cannot be told apart: the proposal and the one it is after (AU4) |
+| AF-REVIEW-034 | A proposal held stale because the user edited the one it is after since it was made: the proposal and the one it is after (AU4) |
+
+The codes are numbered when built, each with its English meaning in
+`af_agent::meanings` (MF15).
+
+## The pieces
+
+| Piece | Where |
+|---|---|
+| The rebase, `after`, the conflict and its reason, `why` | `af-review`, `af-session` (the change records) |
+| A proposal's `after`, `why`, `created` now and its reason in the vocabulary; `review_changes`; a `state` a few revisions old | `af-agent`, `af-api` |
+| The report's version 3 and the recovery copy's version 6 (`after`, AU4); version 4 and 7 (review requests, DL16 of [the desktop link](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)); version 5 and 8 (`why`, AU8) | `af-review::report`, `af-api` |
+| Waiting, and asking the application whether anything changed | `af-mcp`, `af-link`, `af-desktop` |
+| The reason a proposal is stale, "after P3", Why in the banner and detail, the offer to reject what is built on a rejected proposal, the Markdown export | `ui/` |
+| The fixture and the trial's script | `testdata/authoring/`, `ui/scripts/` |
+
+## The goals
+
+- [x] **G1.** The rebase (AU2, AU3) in the core: every open proposal made
+      again after each change of the case, a conflict (what a removal
+      reaches included) and a refusal shown with their reasons, the ids
+      now; the Review tab shows why one is
+      stale. Measured on the largest sample with fifty open proposals:
+      a change of the case takes about 0.4 s in a release build, against
+      2 ms with none, most of it each proposal's commands run again (see
+      What a rebase costs).
+- [ ] **G2.** `review_changes` (AU7), and the decisions in `review`: a
+      rejection's note, a stale proposal's reason, the ids now.
+- [ ] **G3.** `why` (AU8): the core, the report's version 5, the recovery
+      copy (version 8), the propose tool, the banner and detail, the Markdown export.
+- [x] **G4.** Filing while the user looks, and a `state` a few revisions
+      old (AU5, AU6): an agent's filing taken while the user has a proposal
+      open (#664), and a `propose` from an earlier state of the same
+      opening made against the case now by AU2's rule, or refused with
+      AF-MCP-006 and why.
+- [x] **G5.** Built on another (AU4): `after`, rebased parent first with
+      the ids carried down the chain, checked against the change of the
+      case alone, accepted in order or as a chain in one undo step, stale
+      with the one it is after, rejecting what is built on a rejected one;
+      the Review tab's "after P3", Accept P3 and the n after it, and the
+      preview showing P3's changes as P3's.
+- [ ] **G6.** The trial (AU12), on File ▸ New case, written up here.
+
+G1 is the main blocker and comes first. G6 waits on File ▸ New case and on
+G1 to G5. The Modular Extension (AU11) is planned after G6.
+
+## Open questions
+
+- **How strict a conflict is (AU2).** By element, an agent's Solution
+  under a Goal the user has just reworded is held stale: the evidence may
+  not support the new claim. But an add under an undeveloped Goal also
+  clears its mark (W11), which changes the Goal, so a second Solution
+  proposed under the same Goal is held stale by the first one's accept. A
+  rule by field (only a field both set) would let that through. The trial
+  says which happens more.
+- **What a rebase costs.** Each open proposal is a copy of the case
+  (`Proposal::against`) and its commands run again at each change. If
+  fifty proposals on the largest sample are too slow per keystroke, the
+  rebase runs at an accept and lazily as a proposal is shown. Measured
+  when G1 was built: about 8 ms a proposal on the largest sample
+  (`safety-case-sanitized-strict`), 0.4 s for fifty, at each change of
+  the case (a text is changed when it is committed, not per keystroke).
+  Each proposal's commands run twice, on the case it was made against and
+  on the case now, and each command copies the case for its undo. A
+  proposal held stale is worked out again at each change too, so that
+  undoing the change that held it, or one that undoes its effect, makes
+  it current again. The trial says whether that is felt.
+- **A proposal's sources.** Whether `why` is enough, or a proposal should
+  also list the files the agent read for it, which the location (W45) of
+  its Solutions partly says already.
+- **Accepting a run of proposals.** If the trial has the user accepting
+  dozens in a row, whether the Review tab offers to accept the current
+  proposals of one client in order, each one undo step.
+- **Waiting in other clients.** Whether 50 s is a wait every client lets a
+  tool call take. If one does not, `wait` is shorter there, and the
+  agent calls again.

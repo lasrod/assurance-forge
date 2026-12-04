@@ -1,0 +1,695 @@
+//! Proposals built on others (AU4 of `docs/roadmap/agent-authoring.md`): an
+//! agent's proposal `after` another runs on what that one leaves, is
+//! accepted with it or after it, is made again after it when the case
+//! changes, and is stale when that one is rejected or stale.
+
+use af_agent::{Answer, Request};
+use af_api::AgentContext;
+use af_api::contract::{
+    EditResult, ElementKind, OpenResult, ProposalState, ProposalStatus, ReviewProposal,
+    ReviewResult, TextField,
+};
+use af_api::{Core, RecoveryCopy};
+use af_layout::Style;
+
+const AT: f64 = 1_764_000_000_000.0;
+
+fn context() -> AgentContext<'static> {
+    AgentContext {
+        answerer: "app-1",
+        case: "prechecks.sacm.xmi",
+        client: Some("Claude Code"),
+        at: AT,
+        mode: af_agent::modes::APPLICATION,
+    }
+}
+
+fn sample() -> Vec<u8> {
+    let path = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+fn opened() -> Core {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&sample()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+fn state(core: &mut Core) -> String {
+    match core.answer(Request::CaseOverview, context()) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A proposal's id and what each of its commands created.
+type Filed = (String, Vec<Vec<String>>);
+/// A refusal's code and arguments.
+type Refused = (String, Vec<String>);
+
+/// An agent's proposal of `commands`, built on `after` if given: its id and
+/// what each command created, or the refusal's code and arguments.
+fn propose(
+    core: &mut Core,
+    commands: &serde_json::Value,
+    after: Option<&str>,
+) -> Result<Filed, Refused> {
+    let state = state(core);
+    let commands = commands
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|command| af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default()))
+        .collect();
+    match core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands,
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: after.map(str::to_owned),
+        }),
+        context(),
+    ) {
+        Ok(Answer::Proposed(proposed)) => Ok((
+            proposed.proposal.unwrap_or_else(|| panic!("filed")),
+            proposed.created,
+        )),
+        Ok(other) => panic!("{other:?}"),
+        Err(refusal) => Err((refusal.code, refusal.arguments)),
+    }
+}
+
+/// A Goal added under `parent` with `text` as its statement: its id.
+fn goal_under(core: &mut Core, parent: &str, text: &str) -> (String, String) {
+    let add =
+        serde_json::json!({ "command": "add", "parent": parent, "kind": "Goal", "package": null });
+    let state = state(core);
+    let preview = core
+        .answer(
+            Request::Propose(af_agent::ProposeRequest {
+                commands: vec![af_agent::ProposedCommand(
+                    add.as_object().cloned().unwrap_or_default(),
+                )],
+                answers: None,
+                state,
+                preview: Some(true),
+                reviewer: None,
+                after: None,
+            }),
+            context(),
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let Answer::Proposed(preview) = preview else {
+        panic!("preview");
+    };
+    let made = preview.created[0].clone();
+    let mut given = add;
+    given["created"] = serde_json::json!(made);
+    let goal = made[0].clone();
+    let (id, _) = propose(
+        core,
+        &serde_json::json!([given, { "command": "setText", "element": goal, "field": "Statement",
+            "text": text, "language": "en" }]),
+        None,
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    (id, goal)
+}
+
+/// A Solution under `goal`, built on `after`: the proposal's id and the
+/// Solution's.
+fn solution_under(core: &mut Core, goal: &str, text: &str, after: &str) -> (String, String) {
+    let add = serde_json::json!({ "command": "add", "parent": goal, "kind": "Solution", "package": null });
+    let (id, created) = propose(core, &serde_json::json!([add]), Some(after))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let solution = created[0][0].clone();
+    // Its statement, in a second proposal built on this one.
+    let (named, _) = propose(
+        core,
+        &serde_json::json!([{ "command": "setText", "element": solution, "field": "Statement",
+            "text": text, "language": "en" }]),
+        Some(&id),
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    (format!("{id} {named}"), solution)
+}
+
+fn of(core: &Core, id: &str) -> ReviewProposal {
+    core.review()
+        .and_then(|review| {
+            review
+                .proposals
+                .into_iter()
+                .find(|proposal| proposal.id == id)
+        })
+        .unwrap_or_else(|| panic!("no {id}"))
+}
+
+fn held(core: &Core, id: &str) -> (String, Vec<String>) {
+    let proposal = of(core, id);
+    assert_eq!(proposal.state, ProposalState::Stale, "{proposal:?}");
+    let held = proposal
+        .held
+        .unwrap_or_else(|| panic!("stale with no reason: {id}"));
+    (held.code, held.arguments)
+}
+
+fn refused(result: EditResult) -> String {
+    match result {
+        EditResult::Refused { code } => code,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+fn statement(core: &Core, id: &str) -> Option<String> {
+    core.element(id).and_then(|element| element.statement)
+}
+
+fn strings(list: &[&str]) -> Vec<String> {
+    list.iter().map(|each| (*each).to_owned()).collect()
+}
+
+#[test]
+fn au4_built_on_another_it_names_what_that_one_made_and_is_accepted_after_it() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    // A Solution under the Goal P1 proposes, which the case has not.
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    assert_eq!(
+        propose(&mut core, &solution, None).map(|(id, _)| id),
+        Err((
+            "AF-REVIEW-029".to_owned(),
+            vec!["1".to_owned(), goal.clone()]
+        ))
+    );
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    let built = of(&core, &p2);
+    assert_eq!(built.after.as_deref(), Some(p1.as_str()));
+    assert_eq!(built.state, ProposalState::Current);
+    assert_eq!(of(&core, &p1).chain, vec![p1.clone(), p2.clone()]);
+    assert_eq!(of(&core, &p1).built_on_it, vec![p2.clone()]);
+    // Not before the one it is built on.
+    assert_eq!(
+        refused(core.accept_proposal(&p2, None, None, AT)),
+        "AF-REVIEW-032"
+    );
+    // P1 accepted alone: the case is what P2 was made on, and P2 is current,
+    // built on none, and accepted in its turn.
+    assert!(!matches!(
+        core.accept_proposal(&p1, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    let now = of(&core, &p2);
+    assert_eq!((now.state, now.after), (ProposalState::Current, None));
+    assert!(!matches!(
+        core.accept_proposal(&p2, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(core.element(&goal).is_some());
+}
+
+#[test]
+fn au4_a_chain_is_accepted_as_one_undo_step_each_recorded_accepted() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let (pair, solution) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+    let ids: Vec<String> = std::iter::once(p1.clone())
+        .chain(pair.split(' ').map(str::to_owned))
+        .collect();
+    assert_eq!(of(&core, &p1).chain, ids);
+    // A list that is not the chain is refused: P1 and the last without the
+    // one between.
+    assert_eq!(
+        refused(core.accept_chain(&[ids[0].clone(), ids[2].clone()], &[None, None], None, AT)),
+        "AF-REVIEW-032"
+    );
+    assert_eq!(statement(&core, &goal), None);
+    assert!(!matches!(
+        core.accept_chain(&ids, &[None, None, None], Some("Bo"), AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(
+        statement(&core, &goal).as_deref(),
+        Some("Braking is commanded only by the driver.")
+    );
+    assert_eq!(
+        statement(&core, &solution).as_deref(),
+        Some("Brake pedal test report.")
+    );
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    for id in &ids {
+        let proposal = review
+            .proposals
+            .iter()
+            .find(|proposal| &proposal.id == id)
+            .unwrap_or_else(|| panic!("{id}"));
+        assert!(
+            matches!(&proposal.status, ProposalStatus::Accepted { by: Some(by), .. } if by == "Bo"),
+            "{proposal:?}"
+        );
+    }
+    // One undo step takes the whole chain back; the review stays.
+    assert!(!matches!(core.undo(), EditResult::Refused { .. }));
+    assert!(core.element(&goal).is_none());
+    assert!(matches!(
+        of(&core, &ids[2]).status,
+        ProposalStatus::Accepted { .. }
+    ));
+}
+
+#[test]
+fn au4_rejecting_the_one_built_on_leaves_those_after_it_stale_each_naming_its_own() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let (pair, _) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+    let after: Vec<&str> = pair.split(' ').collect();
+    assert_eq!(of(&core, &p1).built_on_it, strings(&after));
+    assert!(matches!(
+        core.reject_proposal(&p1, None, Some("Not this goal."), AT),
+        ReviewResult::Done { .. }
+    ));
+    assert_eq!(
+        held(&core, after[0]),
+        ("AF-REVIEW-033".to_owned(), strings(&[after[0], &p1]))
+    );
+    assert_eq!(
+        held(&core, after[1]),
+        ("AF-REVIEW-033".to_owned(), strings(&[after[1], after[0]]))
+    );
+    // A stale one is not opened, nor made again while the one it is built
+    // on is gone.
+    assert_eq!(refused(core.open_proposal(after[0])), "AF-REVIEW-013");
+    assert!(matches!(
+        core.remake_proposal(after[0], AT),
+        ReviewResult::Refused { code, .. } if code == "AF-REVIEW-033"
+    ));
+}
+
+#[test]
+fn au4_a_change_of_the_case_makes_the_one_built_on_again_first_and_gives_its_new_ids() {
+    let mut core = opened();
+    // The user's Goal under S1, made against the same case as the agent's
+    // P2: both give their Goal the same id.
+    let p1 = match core.start_proposal(None, None, AT) {
+        EditResult::Shown {
+            proposal: Some(id), ..
+        } => id,
+        other => panic!("{other:?}"),
+    };
+    let users = match core.add(Some("S1"), ElementKind::Goal, core.revision()) {
+        EditResult::Applied {
+            element: Some(element),
+            ..
+        } => element,
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(
+        core.set_text(&users, TextField::Statement, "The user's goal."),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    let (p2, goal) = goal_under(&mut core, "S1", "The agent's goal.");
+    assert_eq!(goal, users, "setup: the same id");
+    let (pair, solution) = solution_under(&mut core, &goal, "Brake pedal test report.", &p2);
+    let after: Vec<&str> = pair.split(' ').collect();
+    // The user's accepted: P2 is made again with its Goal another id, and
+    // those after it are given it, not checked against what P2 changes.
+    assert!(!matches!(
+        core.accept_proposal(&p1, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    let made = of(&core, &p2);
+    assert_eq!(made.state, ProposalState::Current, "{made:?}");
+    let now = made.changes[0].created[0].clone();
+    assert_ne!(now, goal);
+    let first = of(&core, after[0]);
+    assert_eq!(first.state, ProposalState::Current, "{first:?}");
+    assert_eq!(first.changes[0].elements[0].id, now, "{first:?}");
+    let second = of(&core, after[1]);
+    assert_eq!(second.state, ProposalState::Current, "{second:?}");
+    // The Solution keeps its id, as the Goal it is under was the only one
+    // renumbered, and the chain is accepted whole on the case as it is.
+    let ids = [p2.clone(), after[0].to_owned(), after[1].to_owned()];
+    assert!(!matches!(
+        core.accept_chain(&ids, &[None, None, None], None, AT),
+        EditResult::Refused { .. }
+    ));
+    let solution_now = second.changes[0].elements[0].id.clone();
+    assert_eq!(
+        statement(&core, &solution_now).as_deref(),
+        Some("Brake pedal test report.")
+    );
+    let _ = solution;
+    assert_eq!(statement(&core, &now).as_deref(), Some("The agent's goal."));
+}
+
+#[test]
+fn au4_the_one_built_on_held_stale_by_the_case_holds_those_after_it_stale() {
+    let mut core = opened();
+    // P1 adds a Goal under G3 and rewords G3; the user rewords G3 in the
+    // case: P1 meets the change.
+    let add =
+        serde_json::json!({ "command": "add", "parent": "G3", "kind": "Goal", "package": null });
+    let (p1, created) = propose(
+        &mut core,
+        &serde_json::json!([add, { "command": "setText", "element": "G3", "field": "Statement",
+            "text": "Reworded by the agent.", "language": "en" }]),
+        None,
+    )
+    .unwrap_or_else(|r| panic!("{r:?}"));
+    let goal = created[0][0].clone();
+    let (p2, _) = propose(
+        &mut core,
+        &serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]),
+        Some(&p1),
+    )
+    .unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(
+        core.set_text("G3", TextField::Statement, "Reworded by the user."),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(held(&core, &p1).0, "AF-REVIEW-030");
+    assert_eq!(
+        held(&core, &p2),
+        ("AF-REVIEW-033".to_owned(), strings(&[&p2, &p1]))
+    );
+    // Undone back, both are current again (PP2).
+    assert!(!matches!(core.undo(), EditResult::Refused { .. }));
+    assert_eq!(of(&core, &p2).state, ProposalState::Current);
+}
+
+#[test]
+fn au4_not_after_the_proposal_the_user_has_open() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    assert!(matches!(core.open_proposal(&p1), EditResult::Shown { .. }));
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    assert_eq!(
+        propose(&mut core, &solution, Some(&p1)).map(|(id, _)| id),
+        Err(("AF-MCP-015".to_owned(), vec![p1.clone()]))
+    );
+    // Opened, a proposal built on another shows that one's changes as its.
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(core.open_proposal(&p2), EditResult::Shown { .. }));
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    let theirs = proposing.after.unwrap_or_else(|| panic!("built on P1"));
+    assert_eq!(theirs.ids, vec![p1.clone()]);
+    assert!(theirs.added.contains(&goal), "{theirs:?}");
+    assert!(!proposing.added.contains(&goal), "{:?}", proposing.added);
+    assert!(!proposing.added.is_empty());
+}
+
+#[test]
+fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    // The recovery copy: version 6, which an earlier build sets aside.
+    let copy = match core.recovery_copy("case.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 6);
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    let restored = of(&again, &p2);
+    assert_eq!(restored.after.as_deref(), Some(p1.as_str()));
+    assert_eq!(restored.state, ProposalState::Current);
+    // A version 5 copy holding one is not read.
+    let as_five = copy.replace("\"version\":6", "\"version\":5");
+    let five = opened();
+    assert!(matches!(
+        five.read_recovery(as_five.as_bytes()),
+        af_api::FoundRecovery::Unreadable { .. }
+    ));
+    // The report: version 4, with requests (DL16).
+    let json = match core.write_review("case.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    let report: serde_json::Value =
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(report["version"], 4);
+    let mut read = opened();
+    assert!(matches!(
+        read.open_review(json.as_bytes(), AT),
+        af_api::contract::ReviewOpened::Opened { .. }
+    ));
+    let read_back = of(&read, &p2);
+    assert_eq!(read_back.after.as_deref(), Some(p1.as_str()));
+    assert_eq!(read_back.state, ProposalState::Current);
+    // A version 2 report has no `after`.
+    let as_two = json.replace("\"version\": 4", "\"version\": 2");
+    assert_ne!(as_two, json, "setup: {json}");
+    let mut two = opened();
+    assert!(matches!(
+        two.open_review(as_two.as_bytes(), AT),
+        af_api::contract::ReviewOpened::Refused { .. }
+    ));
+}
+
+/// The report the interface's tests open (`ui/e2e/fixtures`): P1 a Goal
+/// under G3, P2 a Solution under it built on P1, and P3 the Solution's
+/// statement built on P2. Written again with `AF_UPDATE_FIXTURES` set.
+#[test]
+fn au4_the_interface_fixture_is_a_chain_of_three() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let (pair, _) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+    assert_eq!(pair, "P2 P3");
+    let json = match core.write_review("prechecks.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    let path = format!(
+        "{}/../../ui/e2e/fixtures/chain.review.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("AF_UPDATE_FIXTURES").is_some() {
+        let _ = std::fs::create_dir_all(format!(
+            "{}/../../ui/e2e/fixtures",
+            env!("CARGO_MANIFEST_DIR")
+        ));
+        std::fs::write(&path, &json).unwrap_or_else(|error| panic!("{path}: {error}"));
+    }
+    let held = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    assert_eq!(
+        held.replace("\r\n", "\n"),
+        json,
+        "the fixture is the report"
+    );
+}
+
+#[test]
+fn au4_accepted_alone_those_built_on_it_and_on_them_are_current() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let (pair, _) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+    let after: Vec<&str> = pair.split(' ').collect();
+    assert!(!matches!(
+        core.accept_proposal(&p1, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    // P2 is built on none now; P3 is still built on P2, and both current.
+    let second = of(&core, after[0]);
+    assert_eq!((second.state, second.after), (ProposalState::Current, None));
+    let third = of(&core, after[1]);
+    assert_eq!(third.state, ProposalState::Current, "{third:?}");
+    assert_eq!(third.after.as_deref(), Some(after[0]));
+    assert_eq!(of(&core, after[0]).chain, strings(&after));
+}
+
+#[test]
+fn au4_the_one_built_on_edited_holds_those_after_it_stale_until_made_again() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let (pair, _) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+    let after: Vec<&str> = pair.split(' ').collect();
+    // The user rewords P1's Goal in P1.
+    assert!(matches!(core.open_proposal(&p1), EditResult::Shown { .. }));
+    assert!(matches!(
+        core.set_text(&goal, TextField::Statement, "Reworded in P1."),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert_eq!(
+        held(&core, after[0]),
+        ("AF-REVIEW-034".to_owned(), strings(&[after[0], &p1]))
+    );
+    assert_eq!(
+        held(&core, after[1]),
+        ("AF-REVIEW-034".to_owned(), strings(&[after[1], after[0]]))
+    );
+    // Made again on P1 as it is now, each in turn.
+    for id in &after {
+        assert!(
+            matches!(core.remake_proposal(id, AT), ReviewResult::Done { .. }),
+            "{id}"
+        );
+        assert_eq!(of(&core, id).state, ProposalState::Current, "{id}");
+    }
+}
+
+#[test]
+fn au4_a_chain_refused_leaves_the_proposal_open_shown_and_is_offered_only_while_current() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    // P2 also rewords G1, which the user then rewords in the case.
+    let (p2, _) = propose(
+        &mut core,
+        &serde_json::json!([
+            { "command": "add", "parent": goal, "kind": "Solution", "package": null },
+            { "command": "setText", "element": "G1", "field": "Statement",
+              "text": "Reworded by the agent.", "language": "en" }
+        ]),
+        Some(&p1),
+    )
+    .unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(
+        core.set_text("G1", TextField::Statement, "Reworded by the user."),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(of(&core, &p1).state, ProposalState::Current);
+    assert_eq!(held(&core, &p2).0, "AF-REVIEW-030");
+    assert!(of(&core, &p1).chain.is_empty());
+    assert!(matches!(core.open_proposal(&p1), EditResult::Shown { .. }));
+    assert_eq!(
+        refused(core.accept_chain(&[p1.clone(), p2], &[None, None], None, AT)),
+        "AF-REVIEW-013"
+    );
+    assert_eq!(core.proposing().map(|shown| shown.id), Some(p1));
+}
+
+#[test]
+fn au4_not_after_one_built_on_the_proposal_the_user_has_open() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(core.open_proposal(&p1), EditResult::Shown { .. }));
+    let more = serde_json::json!([{ "command": "setText", "element": "G1", "field": "Statement",
+        "text": "More.", "language": "en" }]);
+    assert_eq!(
+        propose(&mut core, &more, Some(&p2)).map(|(id, _)| id),
+        Err(("AF-MCP-015".to_owned(), vec![p1]))
+    );
+}
+
+#[test]
+fn au4_a_report_or_a_copy_built_on_itself_or_a_later_one_is_not_read() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    let json = match core.write_review("case.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    let mut report: serde_json::Value =
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    for (first, second) in [(p1.clone(), p1.clone()), (p2.clone(), p1.clone())] {
+        report["proposals"][0]["after"] = first.clone().into();
+        report["proposals"][1]["after"] = second.into();
+        let bytes = serde_json::to_vec(&report).unwrap_or_default();
+        let mut read = opened();
+        assert!(
+            matches!(
+                read.open_review(&bytes, AT),
+                af_api::contract::ReviewOpened::Refused { .. }
+            ),
+            "{first}"
+        );
+    }
+    let copy = match core.recovery_copy("case.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let looped = copy.replacen(
+        &format!("\"id\":\"{p1}\""),
+        &format!("\"id\":\"{p1}\",\"after\":\"{p2}\""),
+        1,
+    );
+    assert_ne!(looped, copy, "setup");
+    let again = opened();
+    assert!(matches!(
+        again.read_recovery(looped.as_bytes()),
+        af_api::FoundRecovery::Unreadable { .. }
+    ));
+}
+
+#[test]
+fn au4_one_stale_on_its_own_keeps_why_when_the_one_it_is_built_on_is_accepted() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    // P2, built on P1, also rewords G1, which the user then rewords: P1
+    // is current, P2 meets the change.
+    let (p2, _) = propose(
+        &mut core,
+        &serde_json::json!([
+            { "command": "add", "parent": goal, "kind": "Solution", "package": null },
+            { "command": "setText", "element": "G1", "field": "Statement",
+              "text": "Reworded by the agent.", "language": "en" }
+        ]),
+        Some(&p1),
+    )
+    .unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(
+        core.set_text("G1", TextField::Statement, "Reworded by the user."),
+        EditResult::Applied { .. }
+    ));
+    assert!(!matches!(
+        core.accept_proposal(&p1, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    // Still stale, with its own reason: not made current over the user's
+    // wording.
+    assert_eq!(held(&core, &p2).0, "AF-REVIEW-030");
+    assert_eq!(
+        statement(&core, "G1").as_deref(),
+        Some("Reworded by the user.")
+    );
+    // Made again by the user, it runs on the case P1 left, built on none.
+    assert!(matches!(
+        core.remake_proposal(&p2, AT),
+        ReviewResult::Done { .. }
+    ));
+    let made = of(&core, &p2);
+    assert_eq!((made.state, made.after), (ProposalState::Current, None));
+}
+
+#[test]
+fn au4_made_again_those_built_on_it_are_made_again_with_it() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let (pair, _) = solution_under(&mut core, &goal, "Brake pedal test report.", &p1);
+    let after: Vec<&str> = pair.split(' ').collect();
+    assert!(matches!(core.open_proposal(&p1), EditResult::Shown { .. }));
+    assert!(matches!(
+        core.set_text(&goal, TextField::Statement, "Reworded in P1."),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert_eq!(held(&core, after[1]).0, "AF-REVIEW-034");
+    // P2 made again: P3, built on it, with it.
+    assert!(matches!(
+        core.remake_proposal(after[0], AT),
+        ReviewResult::Done { .. }
+    ));
+    assert_eq!(of(&core, after[1]).state, ProposalState::Current);
+}

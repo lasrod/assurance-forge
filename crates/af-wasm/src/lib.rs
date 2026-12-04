@@ -58,6 +58,13 @@ impl WasmCore {
         json(&self.core.open(bytes))
     }
 
+    /// A new case (W51), named in the interface's words: `OpenResult` as
+    /// JSON.
+    #[wasm_bindgen(js_name = newCase)]
+    pub fn new_case(&mut self, case_name: &str, package_name: &str) -> Result<String, JsError> {
+        json(&self.core.new_case(case_name, package_name))
+    }
+
     /// `DiagramAt` as JSON, or `None` when nothing is open.
     pub fn diagram(&mut self) -> Result<Option<String>, JsError> {
         self.core.diagram_ref().map(|at| json(&at)).transpose()
@@ -370,6 +377,36 @@ impl WasmCore {
         json(&self.core.remove_mark(node, pass.as_deref()))
     }
 
+    /// Asks the user's own agent to review `nodes` (DL16): a review
+    /// request of `scope`, `element`, `branch` or `case`. `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = askReview)]
+    pub fn ask_review(
+        &mut self,
+        scope: &str,
+        nodes: Vec<String>,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let scope = serde_json::from_value(serde_json::Value::String(scope.to_owned()))
+            .map_err(|error| JsError::new(&error.to_string()))?;
+        json(&self.core.ask_review(scope, nodes, by.as_deref(), at))
+    }
+
+    /// Withdraws the active review request `id` (DL16). `ReviewResult` as
+    /// JSON.
+    #[wasm_bindgen(js_name = withdrawReviewRequest)]
+    pub fn withdraw_review_request(&mut self, id: &str, at: f64) -> Result<String, JsError> {
+        json(&self.core.withdraw_review_request(id, at))
+    }
+
+    /// Dismisses the active review request `id`, every node checked
+    /// (DL16). `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = dismissReviewRequest)]
+    pub fn dismiss_review_request(&mut self, id: &str, at: f64) -> Result<String, JsError> {
+        json(&self.core.dismiss_review_request(id, at))
+    }
+
     /// Starts a proposal and shows it (PP3). `EditResult` as JSON.
     #[wasm_bindgen(js_name = startProposal)]
     pub fn start_proposal(
@@ -412,6 +449,21 @@ impl WasmCore {
                 .core
                 .accept_proposal(id, resolve.as_deref(), by.as_deref(), at),
         )
+    }
+
+    /// Accepts the chain `ids` as one undo step (AU4), each finding answered
+    /// resolved with its note in `resolve` (a JSON array of strings or
+    /// nulls, in the same order). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = acceptChain)]
+    pub fn accept_chain(
+        &mut self,
+        ids: Vec<String>,
+        resolve: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let resolve: Vec<Option<String>> = serde_json::from_str(resolve)?;
+        json(&self.core.accept_chain(&ids, &resolve, by.as_deref(), at))
     }
 
     /// Rejects the proposal `id`. `ReviewResult` as JSON.
@@ -486,6 +538,38 @@ impl WasmCore {
         ))
     }
 
+    /// Sets the version or the date (`field`) of the `Artifact` `artifact`
+    /// the evidence `evidence` cites, or of the only one, or of a new one; an
+    /// artifact package made for it is named `new_package_name` (W53).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setEvidenceArtifact)]
+    pub fn set_evidence_artifact(
+        &mut self,
+        evidence: &str,
+        artifact: Option<String>,
+        new_package_name: &str,
+        field: &str,
+        text: &str,
+    ) -> Result<String, JsError> {
+        let field: af_api::contract::ArtifactField =
+            serde_json::from_value(serde_json::Value::String(field.to_owned()))
+                .map_err(|_| JsError::new("core-field"))?;
+        json(&self.core.set_evidence_artifact(
+            evidence,
+            artifact.as_deref(),
+            new_package_name,
+            field,
+            text,
+        ))
+    }
+
+    /// Removes the `Resource` `resource`, which nothing cites, as asked at
+    /// `revision` (W52). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeResource)]
+    pub fn remove_resource(&mut self, resource: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.remove_resource(resource, revision))
+    }
+
     /// Adds a term written `text`, named `name`, to the package `package`
     /// or the file's one; a package made for it is named `new_package_name`.
     /// `EditResult` as JSON.
@@ -558,6 +642,59 @@ impl WasmCore {
         json(&self.core.remove_category(id))
     }
 
+    /// Adds an empty argument package named `name` beside the argument
+    /// package `beside`, or where W57 puts one when it is null.
+    /// `EditResult` as JSON; its element is the package.
+    #[wasm_bindgen(js_name = addModule)]
+    pub fn add_module(&mut self, beside: Option<String>, name: &str) -> Result<String, JsError> {
+        json(&self.core.add_module(beside.as_deref(), name))
+    }
+
+    /// `AwayChoices` as JSON: the away elements the add menu offers under
+    /// the node `parent` (W60, W61); `None` when nothing is open.
+    #[wasm_bindgen(js_name = awayChoices)]
+    pub fn away_choices(&self, parent: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .away_choices(parent)
+            .map(|choices| json(&choices))
+            .transpose()
+    }
+
+    /// Adds an away element of `kind` (an `ElementKind`, such as `goal`)
+    /// under `parent`, citing `cites` (W60 to W62), from the add menu of
+    /// `revision`.
+    /// `EditResult` as JSON; its element is the away element.
+    #[wasm_bindgen(js_name = addAway)]
+    pub fn add_away(
+        &mut self,
+        parent: &str,
+        kind: &str,
+        cites: &str,
+        as_context: bool,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        let kind: ElementKind = serde_json::from_value(serde_json::Value::String(kind.to_owned()))
+            .map_err(|_| JsError::new("core-kind"))?;
+        json(
+            &self
+                .core
+                .add_away(parent, kind, cites, as_context, revision),
+        )
+    }
+
+    /// Renames the argument package `id` (W58). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = renameModule)]
+    pub fn rename_module(&mut self, id: &str, name: &str) -> Result<String, JsError> {
+        json(&self.core.rename_module(id, name))
+    }
+
+    /// Removes the argument package `id` (W59), as asked at `revision`.
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeModule)]
+    pub fn remove_module(&mut self, id: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.remove_module(id, revision))
+    }
+
     /// `TermUses` as JSON: where the statements use the terms; `None` when
     /// nothing is open.
     #[wasm_bindgen(js_name = termUses)]
@@ -603,6 +740,46 @@ impl WasmCore {
     #[wasm_bindgen(js_name = connectNode)]
     pub fn connect_node(&mut self, id: &str, to: &str, revision: u32) -> Result<String, JsError> {
         json(&self.core.connect_node(id, to, revision))
+    }
+
+    /// `MultiplicityChoices` as JSON for the line from `from` to `to` of
+    /// `relationship` (W55); `None` when nothing is open.
+    #[wasm_bindgen(js_name = multiplicityChoices)]
+    pub fn multiplicity_choices(
+        &self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Option<String>, JsError> {
+        self.core
+            .multiplicity_choices(relationship, from, to)
+            .map(|choices| json(&choices))
+            .transpose()
+    }
+
+    /// Sets the ball of the line from `from` to `to` of `relationship` to
+    /// `kind`, `many` or `optional`, or removes it when `kind` is null
+    /// (W55), as asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setMultiplicity)]
+    pub fn set_multiplicity(
+        &mut self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+        kind: Option<String>,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        let kind = match kind.as_deref() {
+            None => None,
+            Some("many") => Some(af_api::contract::MultiplicityKind::Many),
+            Some("optional") => Some(af_api::contract::MultiplicityKind::Optional),
+            Some(other) => return Err(JsError::new(&format!("no such ball: {other}"))),
+        };
+        json(
+            &self
+                .core
+                .set_multiplicity(relationship, from, to, kind, revision),
+        )
     }
 
     /// `AcpChoices` as JSON for the line from `from` to `to` of
@@ -683,6 +860,18 @@ impl WasmCore {
         revision: u32,
     ) -> Result<String, JsError> {
         json(&self.core.set_undeveloped(id, undeveloped, revision))
+    }
+
+    /// Marks the node `id` uninstantiated, or clears the mark (W54), as
+    /// asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setUninstantiated)]
+    pub fn set_uninstantiated(
+        &mut self,
+        id: &str,
+        uninstantiated: bool,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_uninstantiated(id, uninstantiated, revision))
     }
 
     /// Adds the term `term` as context of the node `node` (W44), as asked

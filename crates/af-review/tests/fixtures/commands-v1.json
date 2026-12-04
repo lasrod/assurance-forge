@@ -214,5 +214,74 @@
     "newPackageName": "Artifacts",
     "resource": null,
     "text": "r.pdf"
+  },
+  {
+    "command": "removeResource",
+    "created": [
+      "new24"
+    ],
+    "resource": "RES_old"
+  },
+  {
+    "artifact": null,
+    "command": "setEvidenceArtifact",
+    "created": [
+      "new25"
+    ],
+    "evidence": "Sn1",
+    "field": "Version",
+    "newPackageName": "Artifacts",
+    "text": "abc1234"
+  },
+  {
+    "command": "setUninstantiated",
+    "created": [
+      "new26"
+    ],
+    "element": "G2",
+    "uninstantiated": true
+  },
+  {
+    "command": "setMultiplicity",
+    "created": [
+      "new27"
+    ],
+    "from": "S1",
+    "multiplicity": "many",
+    "relationship": "AI1",
+    "to": "G2"
+  },
+  {
+    "beside": "AP1",
+    "command": "addModule",
+    "created": [
+      "new28"
+    ],
+    "name": "Module B"
+  },
+  {
+    "command": "renameModule",
+    "created": [
+      "new29"
+    ],
+    "element": "AP1",
+    "name": "Module A"
+  },
+  {
+    "command": "removeModule",
+    "created": [
+      "new30"
+    ],
+    "element": "AP1"
+  },
+  {
+    "asContext": true,
+    "cites": "G2",
+    "command": "addAway",
+    "created": [
+      "new31"
+    ],
+    "kind": "Goal",
+    "parent": "G1"
   }
 ]

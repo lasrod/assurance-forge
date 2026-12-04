@@ -38,6 +38,30 @@ export function isOpenShortcut(event: KeyboardEvent, mac = MAC): boolean {
   return modifier && o && !event.shiftKey && !event.altKey && !event.isComposing && !event.repeat;
 }
 
+/**
+ * File ▸ New Case's shortcut as the menu shows it: `⌘N` on macOS, `Ctrl+N`
+ * elsewhere. Only the desktop window takes it: a browser keeps Ctrl+N for a
+ * new window of its own and never hands it to the page, so the browser's
+ * menu shows none.
+ */
+export function newCaseShortcut(mac = MAC): string {
+  return mac ? '⌘N' : 'Ctrl+N';
+}
+
+/** The new case shortcut as `aria-keyshortcuts` says it. */
+export function newCaseKeyShortcuts(mac = MAC): string {
+  return mac ? 'Meta+N' : 'Control+N';
+}
+
+/**
+ * Whether `event` is the new case shortcut: ⌘N on macOS, Ctrl+N elsewhere.
+ * Not while an IME composes, and not a held key's repeats.
+ */
+export function isNewCaseShortcut(event: KeyboardEvent, mac = MAC): boolean {
+  const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return modifier && isLetter(event, 'n') && !event.shiftKey && !event.altKey && !event.isComposing && !event.repeat;
+}
+
 /** The key `letter` (lower case) by its letter, or by its place when the layout is not Latin. */
 function isLetter(event: KeyboardEvent, letter: string): boolean {
   const latin = /^[\x20-\x7e]$/.test(event.key);

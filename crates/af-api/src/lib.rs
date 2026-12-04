@@ -95,8 +95,9 @@ struct Open {
     /// The review of this case: its findings and proposals, not part of
     /// the file (FI6).
     review: af_review::Review,
-    /// The review's revision when it was last saved to a report or opened
-    /// from one (RR8): it has changes not saved while it is at another.
+    /// The review's kept revision when it was last saved to a report or
+    /// opened from one (RR8): it has changes not saved while it is at
+    /// another. Opening and closing a proposal unchanged is not one (RT9).
     review_saved: u32,
     /// Whether the review held nothing then: one that holds nothing now,
     /// such as one with a proposal started and not changed (PP11), has
@@ -120,7 +121,7 @@ impl Open {
     /// not at its saved revision, and it holds something that would be
     /// lost, or held something when saved.
     fn review_modified(&self) -> bool {
-        self.review.revision() != self.review_saved
+        self.review.kept_revision() != self.review_saved
             && !(self.review.is_empty() && self.review_saved_empty)
     }
 
@@ -245,12 +246,48 @@ impl Core {
             written: None,
             read,
             problems: Some(problems),
-            review_saved: review.revision(),
+            review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             review,
             proposed: None,
         });
         result
+    }
+
+    /// Opens a new case (W51): an `AssuranceCasePackage` named `case_name`
+    /// holding an `ArgumentPackage` named `package_name`, with one
+    /// top-level Goal, G1, that says nothing yet. The names are the
+    /// interface's words. The document is written by the checked write (S1)
+    /// and opened from those bytes as a file is, so what is open is what a
+    /// save of it writes, and it opens saved: nothing is lost until it is
+    /// changed. Where it is saved is the shell's: it has no file yet.
+    /// Refused with `AF-NEW-001`, and nothing open, if it could not be made;
+    /// its argument `cause` is the code of why: the edit's (AF-EDIT-045 for
+    /// a name a file cannot hold) or the write's (AF-SAVE-002, 003).
+    pub fn new_case(&mut self, case_name: &str, package_name: &str) -> OpenResult {
+        let xmi = match commands::new_case(case_name, package_name) {
+            Ok(made) => checked_xmi(&made.document),
+            Err(commands::AddError::Edit(error)) => Err(edit_code(&error)),
+            Err(commands::AddError::Refused(refusal)) => Err(refusal.code()),
+        };
+        match xmi {
+            Ok(xmi) => self.open(xmi.as_bytes()),
+            Err(cause) => {
+                self.close();
+                self.revision += 1;
+                self.layout += 1;
+                OpenResult::Refused(Refusal {
+                    code: NEW_CASE_NOT_MADE.to_owned(),
+                    template: String::new(),
+                    arguments: vec![MessageArgument {
+                        name: "cause".to_owned(),
+                        value: ArgumentValue::Text(cause.to_owned()),
+                    }],
+                    line: None,
+                    column: None,
+                })
+            }
+        }
     }
 
     /// Closes what is open, as a refused file does: nothing is open after.
@@ -350,6 +387,11 @@ impl Core {
         // A node, or a confidence Claim an ACP shows (R17).
         let described = view.descriptions.iter().find(|node| node.id == id);
         let node = view.nodes.iter().find(|node| node.id == id).or(described)?;
+        // The ball on the line into it (R18).
+        let ball = view
+            .edges
+            .iter()
+            .find_map(|edge| edge.multiplicity.as_ref().filter(|_| edge.to == id));
         Some(ElementDetails {
             package: view::argument_package_of(open.session.document(), id),
             acp_description: described.is_some(),
@@ -364,6 +406,17 @@ impl Core {
             )
             .err()
             .map(|refusal| refusal.code().to_owned()),
+            uninstantiated: node.uninstantiated,
+            uninstantiated_refusal: commands::uninstantiated_change(
+                open.session.document(),
+                view,
+                id,
+                !node.uninstantiated,
+            )
+            .err()
+            .map(|refusal| refusal.code().to_owned()),
+            multiplicity: ball.map(|ball| convert::multiplicity_kind(ball.kind)),
+            multiplicity_label: ball.and_then(|ball| ball.label.clone()),
             supported: view
                 .edges
                 .iter()
@@ -413,6 +466,11 @@ impl Core {
                         .and_then(|catalogue| af_sccg::profile_of(catalogue, role))
                         .map(|profile| profile.id.clone()),
                 }),
+            away: node.away.as_ref().map(|away| contract::ElementAway {
+                cites: away.cites.clone(),
+                module: away.module_name.clone(),
+                package: away.package.clone(),
+            }),
         })
     }
 
@@ -514,6 +572,13 @@ impl Core {
                     .and_then(|name| name.content())
                     .map(str::to_owned),
                 elements: count(held),
+                removal_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
+                    .then(|| {
+                        commands::module_removal(open.session.document(), element.id().as_str())
+                            .err()
+                            .map(|refusal| refusal.code().to_owned())
+                    })
+                    .flatten(),
             });
             let inner: Vec<_> = element
                 .children()
@@ -647,6 +712,106 @@ impl Core {
         })
     }
 
+    /// The balls the line from `from` to `to` of `relationship` may carry
+    /// (W55): none, a solid ball and a hollow ball, each with why it cannot
+    /// be chosen. `None` when nothing is open.
+    pub fn multiplicity_choices(
+        &self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+    ) -> Option<contract::MultiplicityChoices> {
+        let open = self.open.as_ref()?;
+        let view = &open.view;
+        let line = commands::Line {
+            relationship,
+            from,
+            to,
+        };
+        let identifier = view
+            .nodes
+            .iter()
+            .find(|node| node.id == to)
+            .map_or_else(|| to.to_owned(), |node| node.identifier.clone());
+        let code = |refusal: commands::Refusal| refusal.code().to_owned();
+        let choice = |kind: Option<view::MultiplicityKind>, refusal: Option<String>| {
+            contract::MultiplicityChoice {
+                kind: kind.map(convert::multiplicity_kind),
+                refusal,
+            }
+        };
+        Some(match commands::balls(open.session.document(), view, line) {
+            Ok(balls) => contract::MultiplicityChoices {
+                revision: self.revision,
+                element: balls.element,
+                identifier,
+                current: balls.current.map(convert::multiplicity_kind),
+                choices: balls
+                    .choices
+                    .into_iter()
+                    .map(|(kind, refusal)| choice(kind, refusal.map(code)))
+                    .collect(),
+                marks: balls.marks,
+                labelled: balls.labelled,
+            },
+            // No ball at all: each says why.
+            Err(refusal) => contract::MultiplicityChoices {
+                revision: self.revision,
+                element: to.to_owned(),
+                identifier,
+                current: view
+                    .edges
+                    .iter()
+                    .find(|edge| {
+                        edge.relationship == relationship && edge.from == from && edge.to == to
+                    })
+                    .and_then(|edge| edge.multiplicity.as_ref())
+                    .map(|ball| convert::multiplicity_kind(ball.kind)),
+                choices: commands::BALLS
+                    .iter()
+                    .map(|kind| choice(*kind, Some(code(refusal))))
+                    .collect(),
+                marks: false,
+                labelled: false,
+            },
+        })
+    }
+
+    /// Sets the ball of the line from `from` to `to` of `relationship` to
+    /// `kind`, or removes it for `None` (W55), as the menu of `revision`
+    /// offered: one asked for at another revision is refused (AF-EDIT-009).
+    /// `Unchanged` when it was that already.
+    pub fn set_multiplicity(
+        &mut self,
+        relationship: &str,
+        from: &str,
+        to: &str,
+        kind: Option<contract::MultiplicityKind>,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        let line = commands::Line {
+            relationship,
+            from,
+            to,
+        };
+        let kind = kind.map(|kind| match kind {
+            contract::MultiplicityKind::Many => view::MultiplicityKind::Many,
+            contract::MultiplicityKind::Optional => view::MultiplicityKind::Optional,
+        });
+        match open.session.set_multiplicity(&open.view, line, kind) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Why the node `id` cannot take an ACP (W33): `AF-EDIT-030` for a
     /// Solution or a Context, which comes with SACM 2.4; `AF-EDIT-029` for
     /// another kind. `None` when nothing is open.
@@ -755,7 +920,8 @@ impl Core {
     pub fn removal(&self, id: &str) -> Option<Removal> {
         let open = self.open.as_ref()?;
         let view = &open.view;
-        let (nodes, acps, refusal) = match commands::removal(open.session.document(), view, id) {
+        let document = open.session.document();
+        let (nodes, acps, refusal) = match commands::removal(document, view, id) {
             Ok(removal) => (
                 removal
                     .nodes
@@ -777,12 +943,112 @@ impl Core {
             ),
             Err(refusal) => (Vec::new(), Vec::new(), Some(refusal.code().to_owned())),
         };
+        // W63: the away elements that refuse it, by their identifier and
+        // the module they are in, which is not the cited element's.
+        let cited_by = if refusal.as_deref() == Some(commands::Refusal::CitedByAway.code()) {
+            commands::removal_citers(document, view, id)
+                .iter()
+                .filter_map(|citer| {
+                    let node = view.nodes.iter().find(|node| node.id == *citer)?;
+                    let package = view::argument_package_of(document, citer);
+                    Some(contract::RemovalCiter {
+                        id: node.id.clone(),
+                        kind: convert::node_kind(node.kind),
+                        identifier: node.identifier.clone(),
+                        module: package
+                            .as_deref()
+                            .and_then(|package| view::module_identifier(document, package))
+                            .or(package)
+                            .unwrap_or_else(|| node.id.clone()),
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Some(Removal {
             revision: self.revision,
             nodes,
             acps,
             refusal,
+            cited_by,
         })
+    }
+
+    /// The away goal, assumption and justification the add menu offers
+    /// under the node `parent`, and the elements of other modules each may
+    /// cite (W60, W61). `None` when nothing is open.
+    pub fn away_choices(&self, parent: &str) -> Option<contract::AwayChoices> {
+        let open = self.open.as_ref()?;
+        let view = &open.view;
+        let choices = commands::away_choices(open.session.document(), view, parent);
+        let code =
+            |refusal: Option<commands::Refusal>| refusal.map(|refusal| refusal.code().to_owned());
+        Some(contract::AwayChoices {
+            revision: self.revision,
+            kinds: choices
+                .kinds
+                .iter()
+                .filter_map(|choice| {
+                    Some(contract::AwayChoice {
+                        kind: convert::element_kind(choice.kind)?,
+                        refusal: code(choice.refusal),
+                        context_refusal: code(choice.context_refusal),
+                    })
+                })
+                .collect(),
+            modules: choices
+                .modules
+                .into_iter()
+                .map(|module| contract::AwayModule {
+                    elements: module
+                        .elements
+                        .iter()
+                        .filter_map(|id| view.nodes.iter().find(|node| node.id == *id))
+                        .map(|node| contract::AwayCandidate {
+                            id: node.id.clone(),
+                            kind: convert::node_kind(node.kind),
+                            identifier: node.identifier.clone(),
+                            name: node.name.clone(),
+                            statement: node.statement.clone(),
+                        })
+                        .collect(),
+                    id: module.package,
+                    identifier: module.identifier,
+                })
+                .collect(),
+        })
+    }
+
+    /// Adds an away element of `kind` under the node `parent`, citing the
+    /// element `cites` of another module (W60 to W62): an away goal joined
+    /// by support, or as context when `as_context`; an assumption or a
+    /// justification as context. `revision` is the one the add menu was
+    /// made for: another is refused (AF-EDIT-009). The away element is the
+    /// element answered.
+    pub fn add_away(
+        &mut self,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        let kind = convert::gsn_element_kind(kind);
+        match open
+            .session
+            .add_away(&open.view, parent, kind, cites, as_context)
+        {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
     }
 
     /// What removing the ACP that `relationship` carries for the Claim
@@ -840,11 +1106,12 @@ impl Core {
     pub fn move_targets(&self, id: &str) -> Option<MoveTargets> {
         let open = self.open.as_ref()?;
         let code = |refusal: commands::Refusal| refusal.code().to_owned();
-        let (refusal, canvas, nodes, lines) =
+        let (refusal, canvas, canvas_ball, nodes, lines) =
             match commands::move_targets(open.session.document(), &open.view, id) {
                 Ok(targets) => (
                     None,
                     targets.canvas.map(code),
+                    targets.canvas_ball.map(convert::ball_gone),
                     targets
                         .nodes
                         .into_iter()
@@ -865,13 +1132,14 @@ impl Core {
                         })
                         .collect(),
                 ),
-                Err(refusal) => (Some(code(refusal)), None, Vec::new(), Vec::new()),
+                Err(refusal) => (Some(code(refusal)), None, None, Vec::new(), Vec::new()),
             };
         Some(MoveTargets {
             revision: self.revision,
             id: id.to_owned(),
             refusal,
             canvas,
+            canvas_ball,
             nodes,
             lines,
         })
@@ -1025,26 +1293,29 @@ impl Core {
             from,
             to,
         };
-        let (acps, refusal) = match commands::line_removal(open.session.document(), view, line) {
-            Ok(removal) => (
-                removal
-                    .acps
-                    .iter()
-                    .filter_map(|(relationship, claim)| {
-                        view.acps
-                            .iter()
-                            .find(|acp| acp.relationship == *relationship && acp.claim == *claim)
-                    })
-                    .map(|acp| acp.label.clone())
-                    .collect(),
-                None,
-            ),
-            Err(refusal) => (Vec::new(), Some(refusal.code().to_owned())),
-        };
+        let (acps, ball, refusal) =
+            match commands::line_removal(open.session.document(), view, line) {
+                Ok(removal) => (
+                    removal
+                        .acps
+                        .iter()
+                        .filter_map(|(relationship, claim)| {
+                            view.acps.iter().find(|acp| {
+                                acp.relationship == *relationship && acp.claim == *claim
+                            })
+                        })
+                        .map(|acp| acp.label.clone())
+                        .collect(),
+                    removal.ball.map(convert::ball_gone),
+                    None,
+                ),
+                Err(refusal) => (Vec::new(), None, Some(refusal.code().to_owned())),
+            };
         Some(LineRemoval {
             revision: self.revision,
             acps,
             refusal,
+            ball,
         })
     }
 
@@ -1124,6 +1395,7 @@ impl Core {
             contract::TextField::Identifier => commands::TextField::Identifier,
             contract::TextField::Name => commands::TextField::Name,
             contract::TextField::Statement => commands::TextField::Statement,
+            contract::TextField::MultiplicityLabel => commands::TextField::MultiplicityLabel,
         };
         match open
             .session
@@ -1147,6 +1419,32 @@ impl Core {
             return refused(OUT_OF_DATE);
         }
         match open.session.set_undeveloped(&open.view, id, undeveloped) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Marks the node with SACM id `id` uninstantiated, or clears the mark
+    /// (W54), as asked at `revision`: asked at another, it is refused
+    /// (AF-EDIT-009). `Unchanged` when it was that already.
+    pub fn set_uninstantiated(
+        &mut self,
+        id: &str,
+        uninstantiated: bool,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open
+            .session
+            .set_uninstantiated(&open.view, id, uninstantiated)
+        {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
@@ -1284,7 +1582,7 @@ impl Core {
     pub fn mark_review_saved(&mut self, review_revision: u32) -> bool {
         match self.open.as_mut() {
             Some(open) if open.review.revision() == review_revision => {
-                open.review_saved = review_revision;
+                open.review_saved = open.review.kept_revision();
                 open.review_saved_empty = open.review.is_empty();
                 true
             }
@@ -1336,7 +1634,7 @@ impl Core {
         };
         let document = open.session.document().clone();
         open.review.replace(kept, &document);
-        open.review_saved = open.review.revision();
+        open.review_saved = open.review.kept_revision();
         open.review_saved_empty = open.review.is_empty();
         open.problems = None;
         let case = af_review::Case {
@@ -1480,6 +1778,10 @@ impl Core {
                     .review
                     .as_ref()
                     .map_or(0, |review| count(review.marks().len())),
+                requests: envelope
+                    .review
+                    .as_ref()
+                    .map_or(0, |review| count(review.requests().len())),
                 name: envelope.name,
                 written_at: envelope.written_at,
             },
@@ -1597,6 +1899,15 @@ impl Core {
                             shared_with: location.shared_with,
                         })
                         .collect(),
+                    artifacts: row
+                        .artifacts
+                        .into_iter()
+                        .map(|artifact| contract::EvidenceArtifact {
+                            artifact: artifact.artifact,
+                            version: artifact.version,
+                            date: artifact.date,
+                        })
+                        .collect(),
                 })
                 .collect();
         Some(contract::EvidenceRegister {
@@ -1631,6 +1942,58 @@ impl Core {
         {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Sets `field`, the version or the date, of the `Artifact` `artifact`
+    /// the evidence `evidence` cites, or with none named of the only one it
+    /// cites, or of a new one, placed in an artifact package named
+    /// `new_package_name` when the file has none (W53). An empty text clears
+    /// it. `Unchanged` when it was that already.
+    pub fn set_evidence_artifact(
+        &mut self,
+        evidence: &str,
+        artifact: Option<&str>,
+        new_package_name: &str,
+        field: contract::ArtifactField,
+        text: &str,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let place = af_registers::edit::ArtifactPlace {
+            artifact,
+            new_package_name,
+        };
+        let field = match field {
+            contract::ArtifactField::Version => af_registers::edit::ArtifactField::Version,
+            contract::ArtifactField::Date => af_registers::edit::ArtifactField::Date,
+        };
+        match open
+            .session
+            .set_evidence_artifact(&open.view, evidence, place, field, text)
+        {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the `Resource` `resource`, which nothing cites, with what it
+    /// holds (W52), as asked at `revision`: asked at another, it is refused
+    /// (AF-EDIT-009). The repair of its AF-REG-003 problem.
+    pub fn remove_resource(&mut self, resource: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_resource(resource) {
+            Ok(record) => self.changed(&record, None),
             Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
             Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
         }
@@ -1704,10 +2067,70 @@ impl Core {
             .proposed
             .as_ref()
             .map(|proposed| view::view(proposed.case.document(), &self.language));
-        let views: Vec<&View> = std::iter::once(&open.view)
-            .chain(case_view.as_ref())
-            .collect();
         let against = open.case().document();
+        // What the proposals others are built on leave, so an element one
+        // of those created is named in the changes of one built on it (AU4).
+        let mut bases: Vec<String> = open
+            .review
+            .proposals()
+            .iter()
+            .filter(|proposal| proposal.status == af_review::ProposalStatus::Open)
+            .filter_map(|proposal| proposal.after.clone())
+            .collect();
+        bases.sort();
+        bases.dedup();
+        let base_views: std::collections::HashMap<String, (View, sacm::model::Document)> = bases
+            .iter()
+            .filter_map(|after| {
+                let mut left = open.review.leaves(after, against, &self.language).ok()?;
+                let (_, document) = left.pop()?;
+                Some((
+                    after.clone(),
+                    (view::view(&document, &self.language), document),
+                ))
+            })
+            .collect();
+        // The case as it is, and the proposal shown, if one is.
+        let (shown, case_now) = match (&open.proposed, case_view.as_ref()) {
+            (Some(proposed), Some(case_now)) => (Some((&proposed.id, &open.view)), case_now),
+            _ => (None, &open.view),
+        };
+        // A proposal is named from its own preview, what the ones it is
+        // built on leave, then the case: never from another's.
+        let views_of = |proposal: &af_review::Proposal| -> Vec<&View> {
+            shown
+                .filter(|(id, _)| **id == proposal.id)
+                .map(|(_, view)| view)
+                .into_iter()
+                .chain(
+                    proposal
+                        .after
+                        .as_ref()
+                        .and_then(|after| base_views.get(after))
+                        .map(|(view, _)| view),
+                )
+                .chain(std::iter::once(case_now))
+                .collect()
+        };
+        // Its modules by their module identifier (MX5) as they were before
+        // it: from the case, what the ones it is built on leave, then its
+        // own preview, for a module it made itself.
+        let documents_of = |proposal: &af_review::Proposal| -> Vec<&sacm::model::Document> {
+            std::iter::once(against)
+                .chain(
+                    proposal
+                        .after
+                        .as_ref()
+                        .and_then(|after| base_views.get(after))
+                        .map(|(_, document)| document),
+                )
+                .chain(
+                    shown
+                        .filter(|(id, _)| **id == proposal.id)
+                        .map(|_| open.session.document()),
+                )
+                .collect()
+        };
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
@@ -1716,11 +2139,40 @@ impl Core {
                 .proposals()
                 .iter()
                 .map(|proposal| {
-                    convert::proposal(
+                    let mut made = convert::proposal(
                         proposal,
                         open.review.proposal_state(proposal, against),
-                        &views,
-                    )
+                        &views_of(proposal),
+                        &documents_of(proposal),
+                    );
+                    made.held = open.review.stale_reason(proposal, against).map(|held| {
+                        contract::ProposalHeld {
+                            code: held.code,
+                            arguments: held.arguments,
+                        }
+                    });
+                    if proposal.status == af_review::ProposalStatus::Open {
+                        if proposal.after.is_none() {
+                            // Offered only as far as each is current: a
+                            // stale one would refuse the accept.
+                            let chain: Vec<String> = open
+                                .review
+                                .chain(&proposal.id)
+                                .into_iter()
+                                .take_while(|id| {
+                                    open.review.proposal(id).is_some_and(|each| {
+                                        open.review.proposal_state(each, against)
+                                            == af_review::ProposalState::Current
+                                    })
+                                })
+                                .collect();
+                            if chain.len() > 1 {
+                                made.chain = chain;
+                            }
+                        }
+                        made.built_on_it = open.review.built_on(&proposal.id);
+                    }
+                    made
                 })
                 .collect(),
             open: open.review.open_proposal().map(str::to_owned),
@@ -1730,6 +2182,31 @@ impl Core {
                 .iter()
                 .map(|mark| convert::mark(mark, open.review.mark_state(case, mark), &open.view))
                 .collect(),
+            requests: open
+                .review
+                .requests()
+                .iter()
+                .map(|request| contract::ReviewRequestKept {
+                    id: request.id.clone(),
+                    scope: request.scope.into(),
+                    nodes: request.nodes.clone(),
+                    by: request.by.clone(),
+                    at: request.at,
+                    status: match request.status {
+                        af_review::RequestStatus::Active => contract::ReviewRequestStatus::Active,
+                        af_review::RequestStatus::Withdrawn { at } => {
+                            contract::ReviewRequestStatus::Withdrawn { at }
+                        }
+                        af_review::RequestStatus::Dismissed { at } => {
+                            contract::ReviewRequestStatus::Dismissed { at }
+                        }
+                        af_review::RequestStatus::Replaced { at } => {
+                            contract::ReviewRequestStatus::Replaced { at }
+                        }
+                    },
+                })
+                .collect(),
+            next_request: open.review.next_request(),
             findings: open
                 .review
                 .findings()
@@ -1878,6 +2355,42 @@ impl Core {
         self.reviewed(|review, _| review.remove_mark(node, pass).map(|_| None))
     }
 
+    /// Asks the user's own agent to review `nodes`, by `by`, at `at`
+    /// (DL16): a review request, replacing the one active. Its id is the
+    /// result's `finding`.
+    pub fn ask_review(
+        &mut self,
+        scope: contract::ReviewScope,
+        nodes: Vec<String>,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, case| {
+            review
+                .ask(case, scope.into(), nodes, by, at)
+                .map(|request| Some(request.id.clone()))
+        })
+    }
+
+    /// Withdraws the active review request `id` at `at` (DL16).
+    pub fn withdraw_review_request(&mut self, id: &str, at: f64) -> contract::ReviewResult {
+        self.reviewed(|review, _| {
+            review
+                .withdraw_request(id, at)
+                .map(|request| Some(request.id.clone()))
+        })
+    }
+
+    /// Dismisses the active review request `id` at `at`, every node checked
+    /// (DL16).
+    pub fn dismiss_review_request(&mut self, id: &str, at: f64) -> contract::ReviewResult {
+        self.reviewed(|review, _| {
+            review
+                .dismiss_request(id, at)
+                .map(|request| Some(request.id.clone()))
+        })
+    }
+
     /// Starts a proposal on the case, answering the finding `answers` if
     /// given, by `by`, at `at`, and shows it: the case as it leaves it,
     /// changing nothing yet. Every edit then goes into it (PP3, PP8).
@@ -1975,6 +2488,45 @@ impl Core {
         }
     }
 
+    /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
+    /// each built on the one before, as the user confirmed them, as one
+    /// change Undo takes back; each recorded accepted, and the finding each
+    /// answers resolved by `by` with its note in `resolve`, in the same
+    /// order. The proposal open is closed first.
+    pub fn accept_chain(
+        &mut self,
+        ids: &[String],
+        resolve: &[Option<String>],
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        let Some(open) = self.open.as_ref() else {
+            return refused(NOTHING_OPEN);
+        };
+        // What the accept would refuse, refused before the proposal open is
+        // closed, so a refusal leaves it shown.
+        if let Err(refusal) = open.review.chain_acceptable(ids, open.case().document()) {
+            return refused(refusal.code);
+        }
+        let open_one = open
+            .proposed
+            .as_ref()
+            .is_some_and(|proposed| ids.contains(&proposed.id));
+        if open_one && self.closed(at) {
+            self.show(None);
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open
+            .review
+            .accept_chain(ids, &mut open.session, &self.language, resolve, by, at)
+        {
+            Ok(record) => self.changed(&record, None),
+            Err(refusal) => refused(refusal.code),
+        }
+    }
+
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
     /// proposal open is refused (`AF-REVIEW-016`): the interface closes it
     /// first.
@@ -2029,9 +2581,43 @@ impl Core {
         let proposed = open.proposed.as_ref()?;
         let case = proposed.case.document();
         let shown = open.session.document();
-        let (added, changed, removed) =
-            proposal_changes(case, shown, &open.view, &view::view(case, &self.language));
         let proposal = open.review.proposal(&proposed.id);
+        // Built on others (AU4): their changes are theirs, against the case,
+        // and its own are against what they leave.
+        let built_on = proposal
+            .and_then(|proposal| proposal.after.as_deref())
+            .and_then(|after| open.review.leaves(after, case, &self.language).ok());
+        let case_view = view::view(case, &self.language);
+        let (added, changed, removed, after) = match built_on
+            .as_ref()
+            .and_then(|left| left.last().map(|(_, base)| (left, base)))
+        {
+            Some((left, base)) => {
+                let base_view = view::view(base, &self.language);
+                let (added, changed, removed) =
+                    proposal_changes(base, shown, &open.view, &base_view);
+                let (their_added, their_changed, their_removed) =
+                    proposal_changes(case, base, &base_view, &case_view);
+                // What it changes of theirs is its own change, drawn once.
+                let theirs = |list: Vec<String>| {
+                    list.into_iter()
+                        .filter(|id| !added.contains(id) && !changed.contains(id))
+                        .collect::<Vec<_>>()
+                };
+                let after = contract::ProposingAfter {
+                    ids: left.iter().map(|(id, _)| id.clone()).collect(),
+                    added: theirs(their_added),
+                    changed: theirs(their_changed),
+                    removed: their_removed,
+                };
+                (added, changed, removed, Some(after))
+            }
+            None => {
+                let (added, changed, removed) =
+                    proposal_changes(case, shown, &open.view, &case_view);
+                (added, changed, removed, None)
+            }
+        };
         Some(contract::Proposing {
             revision: self.revision,
             id: proposed.id.clone(),
@@ -2040,6 +2626,7 @@ impl Core {
             added,
             changed,
             removed,
+            after,
         })
     }
 
@@ -2360,6 +2947,51 @@ impl Core {
         }
     }
 
+    /// Adds an empty argument package named `name` beside the argument
+    /// package `beside`, or where W57 puts one when it is `None`. The
+    /// package made is the element answered, which the interface then shows.
+    pub fn add_module(&mut self, beside: Option<&str>, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.add_module(beside, name) {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Renames the argument package `id` (W58). `Unchanged` when it was
+    /// named that already.
+    pub fn rename_module(&mut self, id: &str, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.rename_module(id, name) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the argument package `id` (W59), as the Case Explorer of
+    /// `revision` offered it: one asked for at another revision is refused
+    /// (AF-EDIT-009). Shown, the whole case is shown after it.
+    pub fn remove_module(&mut self, id: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_module(id) {
+            Ok(record) => self.changed(&record, None),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Where the statements of the whole case's nodes, and of the ACP
     /// descriptions, use the glossary's terms (L3, L4), derived at the
     /// revision in the interface language; `None` when nothing is open.
@@ -2406,14 +3038,25 @@ impl Core {
     fn changed(&mut self, record: &ChangeRecord, element: Option<String>) -> EditResult {
         self.revision = record.revision;
         self.layout += 1;
+        if let Some(open) = self.open.as_mut() {
+            if open.proposed.is_some() {
+                // The proposal is its commands: an edit, an undo or a redo in
+                // it changes them (PP3). Its session holds only those it may.
+                let _ = open.review.record(open.session.steps());
+            } else {
+                // The case changed: every open proposal is made again on it,
+                // current with its ids now or stale with why (AU2, AU3).
+                let _ = open.review.rebase(open.session.document(), &self.language);
+            }
+        }
+        self.derive();
+        // An identifier the user changed in the proposal is the one its
+        // renamed element has now (AU3).
         if let Some(open) = self.open.as_mut()
             && open.proposed.is_some()
         {
-            // The proposal is its commands: an edit, an undo or a redo in it
-            // changes them (PP3). Its session holds only those it may.
-            let _ = open.review.record(open.session.steps());
+            open.review.identified(&open.view);
         }
-        self.derive();
         EditResult::Applied {
             revision: record.revision,
             element,
@@ -2498,12 +3141,22 @@ const UNREPRESENTABLE: &str = "AF-EDIT-045";
 /// cannot hold, which the user typed; AF-EDIT-010, a fault in the rules, for
 /// any other.
 fn not_made(error: &sacm::edit::BatchError) -> EditResult {
+    refused(edit_code(error))
+}
+
+/// The code of an operation libSACM refused: a character a file cannot
+/// hold, or a fault in the rules.
+fn edit_code(error: &sacm::edit::BatchError) -> &'static str {
     match error.error() {
-        sacm::edit::EditError::UnrepresentableCharacter { .. } => refused(UNREPRESENTABLE),
-        _ => refused(NOT_MADE),
+        sacm::edit::EditError::UnrepresentableCharacter { .. } => UNREPRESENTABLE,
+        _ => NOT_MADE,
     }
 }
 
+/// AF-NEW-001: a new case could not be made (W51): a name the interface
+/// gave holds a character a file cannot, or the document did not write and
+/// read back. A fault, not something the user did.
+const NEW_CASE_NOT_MADE: &str = "AF-NEW-001";
 /// AF-SAVE-001: nothing is open to save.
 const SAVE_NOTHING_OPEN: &str = "AF-SAVE-001";
 /// A review report is not opened: a proposal is open and cannot be closed
@@ -2716,12 +3369,23 @@ fn derive_problems(
                     nodes: problem.elements.clone(),
                     relationship: problem.relationship.clone(),
                 });
+            // W52: a Resource nothing cites is removed.
+            let uncited = (problem.source == af_problems::Source::Evidence
+                && problem.code == af_registers::problems::Rule::ResourceUncited.code())
+            .then(|| problem.elements.first().cloned())
+            .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
                 problem.repairs = commands::repairs(document, view, &finding)
                     .into_iter()
                     .map(|repair| convert::repair(repair, view))
                     .collect();
+            }
+            if let Some(resource) = uncited {
+                let refusal = af_registers::edit::resource_removal(document, &resource)
+                    .map(|refusal| refusal.code().to_owned());
+                problem.repairs =
+                    vec![contract::ProblemRepair::RemoveResource { resource, refusal }];
             }
             problem
         })

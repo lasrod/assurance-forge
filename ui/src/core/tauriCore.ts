@@ -9,6 +9,7 @@ import type {
   Agents,
   AcpChoices,
   AddChoices,
+  AwayChoices,
   Core,
   DiagramAt,
   EditResult,
@@ -25,6 +26,7 @@ import type {
   RelationshipDetails,
   ConnectTargets,
   MoveTargets,
+  MultiplicityChoices,
   Removal,
   AcpRemoval,
   LineRemoval,
@@ -78,6 +80,10 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     // the case by it (DL13).
     open: (bytes, name) =>
       invoke<OpenResult>('open', bytes, name ? { headers: { 'x-file-name': encodeURIComponent(name) } } : undefined),
+    // No path: the shell's Save is Save As… starting at `name`, and an
+    // agent's answers name the case by it (DL13).
+    newCase: (name, caseName, packageName) => invoke<OpenResult>('new_case', { name, caseName, packageName }),
+    newCaseShortcut: true,
     close: () => invoke('close'),
     diagram: () => invoke<DiagramAt | null>('diagram'),
     element: (id) => invoke<ElementDetails | null>('element', { id }),
@@ -101,10 +107,14 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     packet: (node, intent) => invoke<PacketResult>('packet', { node, intent }),
     markNothingFound: (node, pass, by, at) => invoke<ReviewResult>('mark_nothing_found', { node, pass, by, at }),
     removeMark: (node, pass) => invoke<ReviewResult>('remove_mark', { node, pass }),
+    askReview: (scope, nodes, by, at) => invoke<ReviewResult>('ask_review', { scope, nodes, by, at }),
+    withdrawReviewRequest: (id, at) => invoke<ReviewResult>('withdraw_review_request', { id, at }),
+    dismissReviewRequest: (id, at) => invoke<ReviewResult>('dismiss_review_request', { id, at }),
     startProposal: (answers, by, at) => invoke<EditResult>('start_proposal', { answers, by, at }),
     openProposal: (id) => invoke<EditResult>('open_proposal', { id }),
     closeProposal: (at) => invoke<EditResult>('close_proposal', { at }),
     acceptProposal: (id, resolve, by, at) => invoke<EditResult>('accept_proposal', { id, resolve, by, at }),
+    acceptChain: (ids, resolve, by, at) => invoke<EditResult>('accept_chain', { ids, resolve, by, at }),
     rejectProposal: (id, by, note, at) => invoke<ReviewResult>('reject_proposal', { id, by, note, at }),
     remakeProposal: (id, at) => invoke<ReviewResult>('remake_proposal', { id, at }),
     removeProposal: (id, at) => invoke<EditResult>('remove_proposal', { id, at }),
@@ -119,11 +129,18 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     addCategory: (packageId, newPackageName, name) => invoke<EditResult>('add_category', { package: packageId, newPackageName, name }),
     setCategoryName: (id, name) => invoke<EditResult>('set_category_name', { id, name }),
     removeCategory: (id) => invoke<EditResult>('remove_category', { id }),
+    addModule: (beside, name) => invoke<EditResult>('add_module', { beside, name }),
+    renameModule: (id, name) => invoke<EditResult>('rename_module', { id, name }),
+    removeModule: (id, revision) => invoke<EditResult>('remove_module', { id, revision }),
     problems: () => invoke<Problems | null>('problems'),
     addChoices: (parent) => invoke<AddChoices | null>('add_choices', { parent }),
     challengeChoices: (at, line) => invoke<AddChoices | null>('challenge_choices', { at, from: line?.from ?? null, to: line?.to ?? null }),
     challenge: (at, line, kind, revision) =>
       invoke<EditResult>('challenge', { at, from: line?.from ?? null, to: line?.to ?? null, kind, revision }),
+    multiplicityChoices: (relationship, line) =>
+      invoke<MultiplicityChoices | null>('multiplicity_choices', { relationship, from: line.from, to: line.to }),
+    setMultiplicity: (relationship, line, kind, revision) =>
+      invoke<EditResult>('set_multiplicity', { relationship, from: line.from, to: line.to, kind, revision }),
     acpChoices: (relationship, line) => invoke<AcpChoices | null>('acp_choices', { relationship, from: line.from, to: line.to }),
     acpNodeRefusal: (id) => invoke<string | null>('acp_node_refusal', { id }),
     addAcp: (relationship, line, kind, packageName, revision) =>
@@ -131,6 +148,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     linkAcp: (relationship, line, claim, revision) =>
       invoke<EditResult>('link_acp', { relationship, from: line.from, to: line.to, claim, revision }),
     add: (parent, kind, revision) => invoke<EditResult>('add', { parent, kind, revision }),
+    awayChoices: (parent) => invoke<AwayChoices | null>('away_choices', { parent }),
+    addAway: (parent, kind, cites, asContext, revision) => invoke<EditResult>('add_away', { parent, kind, cites, asContext, revision }),
     removal: (id) => invoke<Removal | null>('removal', { id }),
     remove: (id, revision) => invoke<EditResult>('remove', { id, revision }),
     acpRemoval: (relationship, claim) => invoke<AcpRemoval | null>('acp_removal', { relationship, claim }),
@@ -141,6 +160,9 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       invoke<EditResult>('remove_line', { relationship, from: line.from, to: line.to, revision }),
     renumber: (elements, revision) => invoke<EditResult>('renumber', { elements, revision }),
     foldStrategy: (id, revision) => invoke<EditResult>('fold_strategy', { id, revision }),
+    setEvidenceArtifact: (evidence, artifact, newPackageName, field, text) =>
+      invoke<EditResult>('set_evidence_artifact', { evidence, artifact, newPackageName, field, text }),
+    removeResource: (resource, revision) => invoke<EditResult>('remove_resource', { resource, revision }),
     moveTargets: (id) => invoke<MoveTargets | null>('move_targets', { id }),
     moveNode: (id, to, revision) => invoke<EditResult>('move_node', { id, to, revision }),
     connectTargets: (id) => invoke<ConnectTargets | null>('connect_targets', { id }),
@@ -149,6 +171,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     moveToLine: (id, line, revision) =>
       invoke<EditResult>('move_to_line', { id, relationship: line.relationship, from: line.from, to: line.to, revision }),
     setUndeveloped: (id, undeveloped, revision) => invoke<EditResult>('set_undeveloped', { id, undeveloped, revision }),
+    setUninstantiated: (id, uninstantiated, revision) => invoke<EditResult>('set_uninstantiated', { id, uninstantiated, revision }),
     addTermContext: (node, term, revision) => invoke<EditResult>('add_term_context', { node, term, revision }),
     repairJoin: (id, relationship, revision) => invoke<EditResult>('repair_join', { id, relationship, revision }),
     setText: (id, field, text) => invoke<EditResult>('set_text', { id, field, text }),
@@ -183,6 +206,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       state: () => invoke<Agents>('agents'),
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),
       answer: (id, answer) => invoke<Agents>('answer_agent', { id, answer }),
+      tell: (asked, selected) => invoke('tell_agents', { asked, selected }),
       listen: async (changed, filed) => {
         const stops = await Promise.all([
           listen('af-agents-changed', () => changed()),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ReviewFinding } from './core/Core';
-import { filedKey, madeKey, ordered } from './ReviewPanel';
+import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
+import { diagramFor, filedKey, madeKey, proposalOffers } from './ReviewPanel';
+import { queue } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id,
@@ -30,13 +31,17 @@ describe('the Review tab’s order (FI9)', () => {
   ];
   const nodes = ['G1', 'G2', 'G3'];
 
-  it('orders by node in the argument’s order, then as filed; hides the resolved and the orphaned', () => {
-    expect(ordered(all, 'node', { resolved: false, orphaned: false }, nodes).map((each) => each.id)).toEqual(['F2', 'F1']);
-    expect(ordered(all, 'node', { resolved: true, orphaned: true }, nodes).map((each) => each.id)).toEqual(['F2', 'F1', 'F3', 'F4']);
+  const review = { revision: 1, sccgVersion: '0.11.0', findings: all, proposals: [], open: null, marks: [], requests: [], nextRequest: 'R1' } as Review;
+  const ids = (showDone: boolean, order: 'node' | 'guideline') =>
+    queue(review, { filter: 'findings', showDone, order, nodeOrder: nodes, only: null }).map((row) => (row.kind === 'finding' ? row.finding : null));
+
+  it('orders by element in the argument’s order, then as filed; what is done after, when shown', () => {
+    expect(ids(false, 'node').map((each) => each?.id)).toEqual(['F2', 'F1']);
+    expect(ids(true, 'node').map((each) => each?.id)).toEqual(['F2', 'F1', 'F3', 'F4']);
   });
 
-  it('orders by guideline, numbers as numbers', () => {
-    expect(ordered(all, 'guideline', { resolved: true, orphaned: true }, nodes).map((each) => each.guidelines[0])).toEqual(['AR.1', 'CL.1', 'CL.2', 'CL.10']);
+  it('orders by guideline, numbers as numbers, what waits first', () => {
+    expect(ids(true, 'guideline').map((each) => each?.guidelines[0])).toEqual(['CL.2', 'CL.10', 'AR.1', 'CL.1']);
   });
 });
 
@@ -50,5 +55,76 @@ describe('who filed a finding or made a proposal (MF8, RA3)', () => {
     expect(madeKey('Ana', 'claude-code')).toBe('proposalMadeByAgentFor');
     expect(madeKey('Ana', null)).toBe('proposalMadeBy');
     expect(madeKey(null, null)).toBe('proposalMadeAnonymous');
+  });
+});
+
+const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewProposal =>
+  ({
+    id,
+    answers: null,
+    changes: [{}],
+    by: null,
+    client: null,
+    madeAt: 0,
+    editedAt: null,
+    status: { status: 'open' },
+    state: 'current',
+    held: null,
+    renamed: [],
+    after: null,
+    chain: [],
+    builtOnIt: [],
+    ...extra,
+  }) as ReviewProposal;
+
+describe('choosing an item shows it on the diagram or goes back to the case (RT9)', () => {
+  const proposals = [
+    proposal('P1'),
+    proposal('P2', { state: 'stale' }),
+    proposal('P3', { status: { status: 'accepted', at: 1, by: null, revision: 2 } }),
+    proposal('P4', { status: { status: 'rejected', at: 1, by: null, note: null } }),
+    proposal('P5', { after: 'P1' }),
+  ];
+  const reviewWith = (open: string | null) => ({ revision: 1, sccgVersion: '0.11.0', findings: [finding('F1', 'G1', 'CL.1')], proposals, open, marks: [], requests: [], nextRequest: 'R1' }) as Review;
+
+  it('previews a proposal that waits and applies, one built on another too', () => {
+    expect(diagramFor('proposal:P1', reviewWith(null))).toEqual({ preview: 'P1' });
+    expect(diagramFor('proposal:P5', reviewWith(null))).toEqual({ preview: 'P5' });
+    // Another shown is closed first, by the one who asks.
+    expect(diagramFor('proposal:P1', reviewWith('P5'))).toEqual({ preview: 'P1' });
+  });
+
+  it('leaves the diagram as it is for the one shown, and for anything else while none is', () => {
+    expect(diagramFor('proposal:P1', reviewWith('P1'))).toBeNull();
+    for (const key of ['proposal:P2', 'proposal:P3', 'proposal:P4', 'finding:F1', 'node:G1']) expect(diagramFor(key, reviewWith(null))).toBeNull();
+  });
+
+  it('goes back to the case for a stale, accepted or rejected proposal, a finding or a checked element', () => {
+    for (const key of ['proposal:P2', 'proposal:P3', 'proposal:P4', 'finding:F1', 'node:G1']) expect(diagramFor(key, reviewWith('P1'))).toBe('case');
+  });
+
+  it('asks for what is wanted whatever the review says, while an earlier choice is on its way', () => {
+    // The review read may not show the earlier choice yet.
+    expect(diagramFor('proposal:P1', reviewWith('P1'), true)).toEqual({ preview: 'P1' });
+    expect(diagramFor('finding:F1', reviewWith(null), true)).toBe('case');
+  });
+});
+
+describe('what the bar offers for a proposal (RT9)', () => {
+  it('offers Accept, Reject and Remove for one that waits, the chain for the first of one', () => {
+    expect(proposalOffers(proposal('P1'), null)).toEqual(['accept', 'reject', 'remove']);
+    expect(proposalOffers(proposal('P1', { chain: ['P1', 'P2'] }), null)).toEqual(['accept', 'acceptChain', 'reject', 'remove']);
+    // Previewed, the same: it is closed first.
+    expect(proposalOffers(proposal('P1'), 'P1')).toEqual(['accept', 'reject', 'remove']);
+  });
+
+  it('offers Check against the case now for a stale one, and nothing to undo an accept', () => {
+    expect(proposalOffers(proposal('P2', { state: 'stale' }), null)).toEqual(['remake', 'reject', 'remove']);
+    expect(proposalOffers(proposal('P3', { status: { status: 'accepted', at: 1, by: null, revision: 2 } }), null)).toEqual([]);
+    expect(proposalOffers(proposal('P4', { status: { status: 'rejected', at: 1, by: null, note: null } }), null)).toEqual(['remove']);
+  });
+
+  it('offers nothing while another is shown (PP8)', () => {
+    expect(proposalOffers(proposal('P1'), 'P2')).toEqual([]);
   });
 });

@@ -20,6 +20,7 @@ import type {
   GlossaryUses,
   TermUses,
   AddChoices,
+  AwayChoices,
   Core,
   DiagramAt,
   EditResult,
@@ -32,10 +33,12 @@ import type {
   RelationshipDetails,
   ConnectTargets,
   MoveTargets,
+  MultiplicityChoices,
   Removal,
   SaveResult,
   WriteResult,
 } from './Core';
+import { inOrder } from './inOrder';
 import { createWebRecent } from './webRecent';
 import { createWebRecovery, indexedDbRecovery } from './webRecovery';
 import { StartError, type FontBytes } from './start';
@@ -64,22 +67,39 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     const match = /font-unreadable:(\w+)/.exec(String(error));
     throw match ? new StartError('font-unreadable', match[1]) : new StartError('core');
   }
+  const slowTexts = import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get('slowTexts') ?? 0) || 0 : 0;
   const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : (JSON.parse(json) as T));
   const recovery = createWebRecovery(core, indexedDbRecovery);
+  // Opening, a new case and closing each give up the case open, waiting
+  // for its copy to go (R3), and then replace it in the core: one at a
+  // time, in the order asked, so a replacement asked first cannot reach
+  // the core last and leave it holding another case than the page shows.
+  const replacing = inOrder();
   // Opening a file gives up the one open, after the page asked about its
   // changes: their copy goes (R3).
-  const open = async (bytes: Uint8Array) => {
-    await recovery.giveUp();
-    return JSON.parse(core.open(bytes)) as OpenResult;
-  };
+  const open = (bytes: Uint8Array) =>
+    replacing(async () => {
+      await recovery.giveUp();
+      return JSON.parse(core.open(bytes)) as OpenResult;
+    });
   return {
     open,
+    // The browser keeps no file of it: Save downloads it as `name`. It
+    // has no recovery copy (NC3): every new case shares that name.
+    newCase: (_name, caseName, packageName) =>
+      replacing(async () => {
+        await recovery.giveUp();
+        recovery.unplaced();
+        return JSON.parse(core.newCase(caseName, packageName)) as OpenResult;
+      }),
+    newCaseShortcut: false,
     // The methods below throw `core-serialize` if the core's answer cannot be
     // written, which is the core's failure, not the file's.
-    close: async () => {
-      await recovery.giveUp();
-      core.close();
-    },
+    close: () =>
+      replacing(async () => {
+        await recovery.giveUp();
+        core.close();
+      }),
     diagram: async () => parse<DiagramAt>(core.diagram()),
     element: async (id) => parse<ElementDetails>(core.element(id)),
     relationship: async (id) => parse<RelationshipDetails>(core.relationship(id)),
@@ -103,10 +123,14 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     packet: async (node, intent) => JSON.parse(core.packet(node, intent ?? undefined)) as PacketResult,
     markNothingFound: async (node, pass, by, at) => JSON.parse(core.markNothingFound(node, pass ?? undefined, by ?? undefined, at)) as ReviewResult,
     removeMark: async (node, pass) => JSON.parse(core.removeMark(node, pass ?? undefined)) as ReviewResult,
+    askReview: async (scope, nodes, by, at) => JSON.parse(core.askReview(scope, nodes, by ?? undefined, at)) as ReviewResult,
+    withdrawReviewRequest: async (id, at) => JSON.parse(core.withdrawReviewRequest(id, at)) as ReviewResult,
+    dismissReviewRequest: async (id, at) => JSON.parse(core.dismissReviewRequest(id, at)) as ReviewResult,
     startProposal: async (answers, by, at) => JSON.parse(core.startProposal(answers ?? undefined, by ?? undefined, at)) as EditResult,
     openProposal: async (id) => JSON.parse(core.openProposal(id)) as EditResult,
     closeProposal: async (at) => JSON.parse(core.closeProposal(at)) as EditResult,
     acceptProposal: async (id, resolve, by, at) => JSON.parse(core.acceptProposal(id, resolve ?? undefined, by ?? undefined, at)) as EditResult,
+    acceptChain: async (ids, resolve, by, at) => JSON.parse(core.acceptChain(ids, JSON.stringify(resolve), by ?? undefined, at)) as EditResult,
     rejectProposal: async (id, by, note, at) => JSON.parse(core.rejectProposal(id, by ?? undefined, note ?? undefined, at)) as ReviewResult,
     remakeProposal: async (id, at) => JSON.parse(core.remakeProposal(id, at)) as ReviewResult,
     removeProposal: async (id, at) => JSON.parse(core.removeProposal(id, at)) as EditResult,
@@ -122,10 +146,16 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
       JSON.parse(core.addCategory(packageId ?? undefined, newPackageName, name)) as EditResult,
     setCategoryName: async (id, name) => JSON.parse(core.setCategoryName(id, name)) as EditResult,
     removeCategory: async (id) => JSON.parse(core.removeCategory(id)) as EditResult,
+    addModule: async (beside, name) => JSON.parse(core.addModule(beside ?? undefined, name)) as EditResult,
+    renameModule: async (id, name) => JSON.parse(core.renameModule(id, name)) as EditResult,
+    removeModule: async (id, revision) => JSON.parse(core.removeModule(id, revision)) as EditResult,
     problems: async () => parse<Problems>(core.problems()),
     addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
     challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),
     challenge: async (at, line, kind, revision) => JSON.parse(core.challenge(at, line?.from, line?.to, kind, revision)) as EditResult,
+    multiplicityChoices: async (relationship, line) => parse<MultiplicityChoices>(core.multiplicityChoices(relationship, line.from, line.to)),
+    setMultiplicity: async (relationship, line, kind, revision) =>
+      JSON.parse(core.setMultiplicity(relationship, line.from, line.to, kind ?? undefined, revision)) as EditResult,
     acpChoices: async (relationship, line) => parse<AcpChoices>(core.acpChoices(relationship, line.from, line.to)),
     acpNodeRefusal: async (id) => core.acpNodeRefusal(id) ?? null,
     addAcp: async (relationship, line, kind, packageName, revision) =>
@@ -133,6 +163,8 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     linkAcp: async (relationship, line, claim, revision) =>
       JSON.parse(core.linkAcp(relationship, line.from, line.to, claim, revision)) as EditResult,
     add: async (parent, kind, revision) => JSON.parse(core.add(parent ?? undefined, kind, revision)) as EditResult,
+    awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
+    addAway: async (parent, kind, cites, asContext, revision) => JSON.parse(core.addAway(parent, kind, cites, asContext, revision)) as EditResult,
     removal: async (id) => parse<Removal>(core.removal(id)),
     remove: async (id, revision) => JSON.parse(core.remove(id, revision)) as EditResult,
     acpRemoval: async (relationship, claim) => parse<AcpRemoval>(core.acpRemoval(relationship, claim)),
@@ -143,6 +175,9 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
       JSON.parse(core.removeLine(relationship, line.from, line.to, revision)) as EditResult,
     renumber: async (elements, revision) => JSON.parse(core.renumber(elements, revision)) as EditResult,
     foldStrategy: async (id, revision) => JSON.parse(core.foldStrategy(id, revision)) as EditResult,
+    setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text) =>
+      JSON.parse(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text)) as EditResult,
+    removeResource: async (resource, revision) => JSON.parse(core.removeResource(resource, revision)) as EditResult,
     moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),
     moveNode: async (id, to, revision) => JSON.parse(core.moveNode(id, to ?? undefined, revision)) as EditResult,
     connectTargets: async (id) => parse<ConnectTargets>(core.connectTargets(id)),
@@ -150,9 +185,16 @@ export async function createWasmCore(fonts: FontBytes, language: string): Promis
     showPackage: async (id) => core.showPackage(id ?? undefined),
     moveToLine: async (id, line, revision) => JSON.parse(core.moveToLine(id, line.relationship, line.from, line.to, revision)) as EditResult,
     setUndeveloped: async (id, undeveloped, revision) => JSON.parse(core.setUndeveloped(id, undeveloped, revision)) as EditResult,
+    setUninstantiated: async (id, uninstantiated, revision) => JSON.parse(core.setUninstantiated(id, uninstantiated, revision)) as EditResult,
     addTermContext: async (node, term, revision) => JSON.parse(core.addTermContext(node, term, revision)) as EditResult,
     repairJoin: async (id, relationship, revision) => JSON.parse(core.repairJoin(id, relationship, revision)) as EditResult,
-    setText: async (id, field, text) => JSON.parse(core.setText(id, field, text)) as EditResult,
+    setText: async (id, field, text) => {
+      const answer = JSON.parse(core.setText(id, field, text)) as EditResult;
+      // The browser tests stand in the desktop's slower answer, in a build
+      // made for them, to try what a click does while one is on its way.
+      if (slowTexts > 0) await new Promise((resolve) => setTimeout(resolve, slowTexts));
+      return answer;
+    },
     undo: async () => JSON.parse(core.undo()) as EditResult,
     redo: async () => JSON.parse(core.redo()) as EditResult,
     history: async () => JSON.parse(core.history()) as History,

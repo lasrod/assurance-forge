@@ -382,6 +382,9 @@ fn every_text_reads_back_as_set_on_every_sample() {
                                     TextField::Statement => {
                                         expected.statement = Some(text.to_owned());
                                     }
+                                    // Not set here: a ball's label is an
+                                    // edge's (tests/set_multiplicity.rs).
+                                    TextField::MultiplicityLabel => {}
                                 }
                             }
                             assert_eq!(*is, expected, "{what}");

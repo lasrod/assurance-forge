@@ -121,9 +121,25 @@ pub struct ElementDetails {
     pub kind: NodeKind,
     pub undeveloped: bool,
     /// Why the undeveloped mark cannot be changed to what it is not
-    /// (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported), or
+    /// (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported;
+    /// `AF-EDIT-067`: an away goal, which shows the cited goal's mark), or
     /// null when it can.
     pub undeveloped_refusal: Option<String>,
+    /// The uninstantiated decorator: the element is abstract (R13).
+    pub uninstantiated: bool,
+    /// Why the uninstantiated mark cannot be changed to what it is not
+    /// (`AF-EDIT-002`: a neutral node; `AF-EDIT-050`, `AF-EDIT-051`:
+    /// clearing it would leave an implementation constraint, or the
+    /// abstract form of another element, on a concrete element;
+    /// `AF-EDIT-052`: the element is an instance of a pattern element), or
+    /// null when it can (W54).
+    pub uninstantiated_refusal: Option<String>,
+    /// The ball on the line into it (R18), or null: what its line's menu
+    /// sets (W55).
+    pub multiplicity: Option<MultiplicityKind>,
+    /// A solid ball's label as drawn, in the interface language, or null:
+    /// what `MultiplicityLabel` sets (W56).
+    pub multiplicity_label: Option<String>,
     /// A `SupportedBy` line leaves the node: with `undeveloped`, the mark
     /// is out of date.
     pub supported: bool,
@@ -154,6 +170,27 @@ pub struct ElementDetails {
     /// 3, step 5; SG3, SG5); null for a node with no role, and for a
     /// confidence Claim shown as an ACP's description.
     pub sccg: Option<ElementSccg>,
+    /// An away goal, assumption or justification (R19): the element it
+    /// repeats and the module it names. Its identifier, name, statement and
+    /// undeveloped mark are that element's, changed there (W62,
+    /// `AF-EDIT-067`). Null for any other node.
+    pub away: Option<ElementAway>,
+}
+
+/// What an away element repeats (R19, MX4, MX5).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ElementAway {
+    /// The SACM id of the element repeated, read through interface
+    /// citations (R20).
+    pub cites: String,
+    /// The module identifier its compartment shows (MX5): the package that
+    /// holds the element, or the interface the citation goes through.
+    pub module: String,
+    /// The SACM id of the argument package that holds the element: "Open
+    /// in module" shows its diagram with `cites` selected (MX14).
+    pub package: String,
 }
 
 /// A node's SCCG element role, such as `claim`, and the id of the one
@@ -307,6 +344,12 @@ pub struct Package {
     /// How many elements it holds directly, utility elements (descriptions,
     /// notes, tagged values) aside.
     pub elements: u32,
+    /// For an argument package, why it cannot be removed (W59):
+    /// `AF-EDIT-061` when it holds elements, `AF-EDIT-062` when something
+    /// outside it refers to it or into it, `AF-EDIT-063` when it is all the
+    /// file holds; null when it can be. Null for
+    /// every other package, which is not removed from the Case Explorer.
+    pub removal_refusal: Option<String>,
 }
 
 // ===== The render model =====
@@ -350,6 +393,12 @@ pub enum Shape {
     Circle {
         rect: Rect,
     },
+    /// A semi-ellipse `dome` tall across the whole width, on a rectangle:
+    /// an away assumption or justification (GSN v3 Table 1:4-1).
+    Dome {
+        rect: Rect,
+        dome: f32,
+    },
     /// Drawn so it reads as no GSN element: dashed.
     Neutral {
         rect: Rect,
@@ -368,6 +417,10 @@ pub enum TextRole {
     Package,
     /// An assurance claim point's label.
     Acp,
+    /// A solid ball's label: multiplicity (E13).
+    Multiplicity,
+    /// The module identifier in an away element's compartment.
+    Module,
 }
 
 /// One line of text, drawn with the measured faces in their order:
@@ -410,6 +463,9 @@ pub struct TermMark {
 pub enum Decorator {
     /// A hollow diamond.
     Undeveloped { centre: Point, half: f32 },
+    /// A hollow triangle, apex up: the upper half of the diamond about the
+    /// same centre. Drawn after a diamond, the two are the combined mark.
+    Uninstantiated { centre: Point, half: f32 },
     /// The `A` or `J` of an Assumption or Justification.
     Letter {
         text: String,
@@ -434,8 +490,31 @@ pub struct DiagramNode {
     /// Where its statement uses terms, in text order.
     pub terms: Vec<TermMark>,
     pub decorators: Vec<Decorator>,
+    /// An away element's module compartment, or null (R19, MX14).
+    pub away: Option<AwayMark>,
     /// Everything drawn for the node. No two nodes' bounds overlap.
     pub bounds: Rect,
+}
+
+/// The lower compartment of an away goal, assumption or justification
+/// (GSN v3 Table 1:4-1): a line across the shape at `divider`, and below it
+/// the module symbol and the module identifier.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayMark {
+    /// The line across the shape, from its left side to its right.
+    pub divider: f32,
+    /// The module symbol's body, shaded, and the tab on its top left.
+    pub symbol: Rect,
+    pub tab: Rect,
+    /// The module identifier, wrapped: a click on it opens `package` with
+    /// `cites` selected.
+    pub label: Vec<TextLine>,
+    /// The SACM id of the element repeated.
+    pub cites: String,
+    /// The SACM id of the argument package that holds it.
+    pub package: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -495,6 +574,9 @@ pub struct DiagramEdge {
     /// The assurance claim points on the line, each a solid square with its
     /// label beside it; on a relationship's first edge only.
     pub acps: Vec<AcpMark>,
+    /// GSN's ball of multiplicity or optionality on the line, just before
+    /// the arrowhead, or null (E13).
+    pub multiplicity: Option<MultiplicityMark>,
     /// Everything drawn for the edge, for culling.
     pub bounds: Rect,
 }
@@ -531,6 +613,9 @@ pub enum TextField {
     Name,
     /// The statement: SACM's description.
     Statement,
+    /// The label of the solid ball on the line into the node (W56): an
+    /// implementation constraint of its element.
+    MultiplicityLabel,
 }
 
 /// One kind the add menu lists, and whether it can be chosen.
@@ -555,6 +640,78 @@ pub struct AddChoices {
     pub revision: u32,
     /// The six kinds, in the order the standard introduces them.
     pub choices: Vec<AddChoice>,
+}
+
+/// One away kind the add menu lists for a node (W60, W61).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayChoice {
+    /// `goal`, `assumption` or `justification`.
+    pub kind: ElementKind,
+    /// Why it cannot be added joined as its kind is (an away goal by
+    /// support, the others as context), or null: `AF-EDIT-001` to
+    /// `AF-EDIT-006` as an add, `AF-EDIT-011`, `AF-EDIT-064` (no other
+    /// module holds one), `AF-EDIT-066` (under an away element).
+    pub refusal: Option<String>,
+    /// For an away goal, why it cannot be added as context instead (GSN v3
+    /// §1:4.3.8), or null; for the others the same as `refusal`.
+    pub context_refusal: Option<String>,
+}
+
+/// An element an away element may repeat (MX7), as the dialog lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayCandidate {
+    /// The SACM id.
+    pub id: String,
+    /// `goal`, `assumption` or `justification`: which away kind repeats it.
+    pub kind: NodeKind,
+    pub identifier: String,
+    pub name: Option<String>,
+    /// In the interface language.
+    pub statement: Option<String>,
+}
+
+/// Another argument package of the file whose elements an away element may
+/// cite (MX6), with those elements in the order the diagram draws them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayModule {
+    /// The SACM id.
+    pub id: String,
+    /// Its module identifier (MX5).
+    pub identifier: String,
+    pub elements: Vec<AwayCandidate>,
+}
+
+/// The away elements the add menu offers under a node, at `revision`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayChoices {
+    pub revision: u32,
+    /// The away goal, assumption and justification, in that order.
+    pub kinds: Vec<AwayChoice>,
+    /// The modules with an element one of them may cite, in document order.
+    pub modules: Vec<AwayModule>,
+}
+
+/// An away element that cites what a removal would delete (W63, MX13).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalCiter {
+    /// The SACM id of the away element.
+    pub id: String,
+    pub kind: NodeKind,
+    /// Its identifier: the cited element's (MX4).
+    pub identifier: String,
+    /// The module identifier (MX5) of the argument package it is in, or its
+    /// id when it is in none.
+    pub module: String,
 }
 
 /// One node a removal deletes, as the confirmation lists it.
@@ -586,10 +743,14 @@ pub struct Removal {
     /// The labels of the assurance claim points it takes, such as
     /// `ACP2[Confidence]`, other than descriptions, which `nodes` lists.
     pub acps: Vec<String>,
-    /// Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`, or
+    /// Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`,
+    /// `AF-EDIT-068` when away elements cite what it would delete, or
     /// `AF-EDIT-005` when a Strategy kept has no package to hold the place
     /// of its next Goal), or null when it can. The frontend words it.
     pub refusal: Option<String>,
+    /// With `AF-EDIT-068`, the away elements that cite what it would
+    /// delete, in the order the diagram draws them (W63); empty otherwise.
+    pub cited_by: Vec<RemovalCiter>,
 }
 
 /// What removing an assurance claim point would delete, at `revision`
@@ -626,6 +787,22 @@ pub struct LineRemoval {
     /// Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
     /// to `AF-EDIT-039`), or null when it can. The frontend words it.
     pub refusal: Option<String>,
+    /// The ball on the line, which goes with it (W37, W55), or null.
+    pub ball: Option<BallGone>,
+}
+
+/// A ball of multiplicity or optionality that goes with its line, when the
+/// line is removed or its node moved to the top level (W37, W21): the
+/// node keeps its uninstantiated mark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct BallGone {
+    pub kind: MultiplicityKind,
+    /// Its label goes too.
+    pub labelled: bool,
+    /// The element is uninstantiated, and keeps its mark.
+    pub marked: bool,
 }
 
 /// A confidence argument in an argument package of its own, as the removal
@@ -765,6 +942,64 @@ pub struct AcpMark {
     pub label: TextLine,
 }
 
+/// Which ball (GSN v3 Table 1:3-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum MultiplicityKind {
+    /// A solid ball: multiple instantiations.
+    Many,
+    /// A hollow ball: optional instantiation.
+    Optional,
+}
+
+/// A ball on an edge (E13): a circle on the line just before the arrowhead,
+/// solid for multiplicity and hollow for optionality, and a solid ball's
+/// label beside it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MultiplicityMark {
+    pub kind: MultiplicityKind,
+    /// The circle's centre, on the line.
+    pub centre: Point,
+    pub radius: f32,
+    /// Beside a solid ball, when it has one; null on a hollow ball.
+    pub label: Option<TextLine>,
+}
+
+/// One ball a line's menu offers (W55): `kind` null for none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MultiplicityChoice {
+    pub kind: Option<MultiplicityKind>,
+    /// Why it cannot be chosen (`AF-EDIT-053`: no ball on such a line;
+    /// `AF-EDIT-054`: the node is under several; `AF-EDIT-052`: an instance
+    /// of a pattern element), or null when it can.
+    pub refusal: Option<String>,
+}
+
+/// The balls a line's menu offers, at `revision` (W55).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MultiplicityChoices {
+    pub revision: u32,
+    /// The SACM id of the node at the line's lower end, which holds the
+    /// ball, and its GSN identifier.
+    pub element: String,
+    pub identifier: String,
+    /// The ball the line carries, or null.
+    pub current: Option<MultiplicityKind>,
+    /// None, many and optional, in that order.
+    pub choices: Vec<MultiplicityChoice>,
+    /// A ball set marks the node uninstantiated too: it is not yet.
+    pub marks: bool,
+    /// The node has a label, which a hollow ball or none removes.
+    pub labelled: bool,
+}
+
 /// Where the node `id` may be moved, at `revision`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -781,6 +1016,9 @@ pub struct MoveTargets {
     /// `AF-EDIT-019`; and, from the operations the move would make,
     /// `AF-EDIT-005`, `AF-EDIT-015` or `AF-EDIT-017`), or null when it can.
     pub canvas: Option<String>,
+    /// The ball on the node's line, which goes with the line when the node
+    /// is moved to the top level (W21, W55), or null.
+    pub canvas_ball: Option<BallGone>,
     /// Every node of the diagram, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a counter goal or counter evidence, every line of the diagram, in
@@ -969,6 +1207,8 @@ pub enum FoundRecovery {
         proposals: u32,
         /// How many passes it carries as having found nothing (PK8).
         marks: u32,
+        /// How many review requests it carries (DL16).
+        requests: u32,
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), or SACM a strict read refuses
@@ -1070,6 +1310,25 @@ pub enum ProblemRepair {
         element: String,
         refusal: Option<String>,
     },
+    /// Mark `element`, below a ball, uninstantiated:
+    /// `Core::set_uninstantiated` (W54; pattern plan PT6).
+    #[serde(rename_all = "camelCase")]
+    MarkUninstantiated {
+        element: String,
+        refusal: Option<String>,
+    },
+    /// Remove the label of the hollow ball on the line from `from` to `to`
+    /// of `relationship`: `Core::set_multiplicity` with `optional` again,
+    /// as a hollow ball takes no label (W55). `marks`: that marks `to`
+    /// uninstantiated too, which it is not yet (PT6).
+    #[serde(rename_all = "camelCase")]
+    RemoveLabel {
+        relationship: String,
+        from: String,
+        to: String,
+        marks: bool,
+        refusal: Option<String>,
+    },
     /// Renumber `nodes`, which share one identifier, the first keeping it:
     /// `Core::renumber` with `nodes` (W38). `given` is each other node with
     /// the identifier it would get.
@@ -1089,6 +1348,13 @@ pub enum ProblemRepair {
         /// The Goal's identifier (T1), for the words: the problem names only
         /// the Strategy.
         goal_identifier: Option<String>,
+        refusal: Option<String>,
+    },
+    /// Remove the `Resource` `resource`, which nothing cites, with what it
+    /// holds: `Core::remove_resource` (W52).
+    #[serde(rename_all = "camelCase")]
+    RemoveResource {
+        resource: String,
         refusal: Option<String>,
     },
 }
@@ -1145,6 +1411,9 @@ pub struct EvidenceRow {
     pub hrefs: Vec<String>,
     /// The location of each `Resource` it cites directly (V4).
     pub locations: Vec<EvidenceLocation>,
+    /// Each `Artifact` it cites directly, once, in the order first cited,
+    /// with its version and date (§12.7, W53).
+    pub artifacts: Vec<EvidenceArtifact>,
 }
 
 /// A node of the diagram: its SACM id and GSN identifier.
@@ -1202,6 +1471,28 @@ pub struct EvidenceLocation {
     /// The GSN identifiers of the other evidence citing the same `Resource`
     /// (EV8).
     pub shared_with: Vec<String>,
+}
+
+/// An `Artifact` a piece of evidence cites, with its version and date as
+/// written (§12.7, W53): SACM gives a date no form.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceArtifact {
+    /// The SACM id of the `Artifact`.
+    pub artifact: String,
+    pub version: Option<String>,
+    pub date: Option<String>,
+}
+
+/// An attribute of the `Artifact` a piece of evidence cites that Element
+/// Properties sets (W53).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ArtifactField {
+    Version,
+    Date,
 }
 
 /// The CSE register: each pairing of a piece of evidence with a claim it
@@ -1456,7 +1747,9 @@ pub struct RenumberedNode {
 pub struct ProblemElement {
     /// The SACM id.
     pub id: String,
-    /// Its GSN identifier and kind, when the diagram draws it as a node.
+    /// Its GSN identifier and kind, when the diagram draws it as a node; a
+    /// module's identifier (MX5) for an argument package or an interface,
+    /// which has no kind.
     pub identifier: Option<String>,
     pub kind: Option<NodeKind>,
 }
@@ -1667,6 +1960,43 @@ pub struct Review {
     /// The passes marked as having found nothing (PK7), each with its state
     /// against the case as shown.
     pub marks: Vec<ReviewMark>,
+    /// The user's review requests, in the order asked; one active at most
+    /// (DL16).
+    pub requests: Vec<ReviewRequestKept>,
+    /// The id the next request will be given: `R1`, `R2`, ….
+    pub next_request: String,
+}
+
+/// A review request as the review keeps it (DL16): its nodes by SACM id,
+/// who asked and whether it is active.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewRequestKept {
+    pub id: String,
+    pub scope: ReviewScope,
+    pub nodes: Vec<String>,
+    pub by: Option<String>,
+    pub at: f64,
+    pub status: ReviewRequestStatus,
+}
+
+/// Whether a review request is active, and how it ended (DL16).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ReviewRequestStatus {
+    Active,
+    Withdrawn {
+        at: f64,
+    },
+    Dismissed {
+        at: f64,
+    },
+    /// The user asked again: the next request replaced it.
+    Replaced {
+        at: f64,
+    },
 }
 
 /// A pass of a node marked as having found nothing (PK7).
@@ -1807,6 +2137,48 @@ pub struct ReviewProposal {
     pub status: ProposalStatus,
     /// Against the case as it is (PP2), whatever its status.
     pub state: ProposalState,
+    /// Why the case's last change left it stale, when it did (AU2): a code
+    /// and its arguments, which the interface says in words.
+    pub held: Option<ProposalHeld>,
+    /// The elements it created that have another id or identifier now than
+    /// when it was filed (AU3).
+    pub renamed: Vec<ProposalRenamed>,
+    /// The proposal it is built on (AU4): it runs on the case as that one
+    /// leaves it, and is accepted with it or after it.
+    pub after: Option<String>,
+    /// Undecided and built on none, with others built on it in a line: it
+    /// and those, in order, as **Accept P3 and the n after it** accepts
+    /// them (AU4). Empty otherwise.
+    pub chain: Vec<String>,
+    /// The undecided proposals built on it, and on them, in the order they
+    /// were made: what rejecting it leaves stale (AU4).
+    pub built_on_it: Vec<String>,
+}
+
+/// Why a proposal is stale (AU2): `AF-REVIEW-014` (a command refused, by
+/// its place, and the rules' code), `AF-REVIEW-017` (it changes nothing on
+/// the case now), `AF-REVIEW-030` (the case touched an element it touches:
+/// the element's id and, for a node, its identifier) or `AF-REVIEW-031` (a
+/// command does what it did not: its place, and the element it now reaches
+/// with its identifier, if one). The proposal's id comes first.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalHeld {
+    pub code: String,
+    pub arguments: Vec<String>,
+}
+
+/// An element a proposal created, by its id and, for a node, identifier
+/// when filed and now (AU3).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalRenamed {
+    pub was: String,
+    pub is: String,
+    pub was_identifier: Option<String>,
+    pub is_identifier: Option<String>,
 }
 
 /// One command of a proposal (PP10).
@@ -1821,6 +2193,19 @@ pub struct ProposalChange {
     pub kind: Option<ElementKind>,
     /// The text a `setText` sets.
     pub field: Option<TextField>,
+    /// What a `setEvidenceArtifact` sets: the version or the date (W53).
+    pub artifact_field: Option<ArtifactField>,
+    /// The ball a `setMultiplicity` sets; null for one it removes (W55).
+    pub multiplicity: Option<MultiplicityKind>,
+    /// An `addAway` joins its away goal as context, not by support
+    /// (W60; GSN v3 §1:4.3.8). False for every other change.
+    pub as_context: bool,
+    /// The words it writes, for the change in words to quote, in the order
+    /// of the command's fields: a node's or a term's text set, a term's name
+    /// and text, a category's name, a location of evidence, the name of the
+    /// package a confidence argument goes into, a module's name. Empty for a
+    /// change that writes none.
+    pub texts: Vec<String>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the
     /// proposal open, draws one as a node. An add names its parent alone
@@ -1877,6 +2262,22 @@ pub struct Proposing {
     pub added: Vec<String>,
     pub changed: Vec<String>,
     /// The nodes it removes, as the case draws them.
+    pub removed: Vec<ProblemElement>,
+    /// Built on others (AU4): what they change, shown as theirs. Its own
+    /// changes above are against what they leave.
+    pub after: Option<ProposingAfter>,
+}
+
+/// What the proposals a proposal open is built on change (AU4), shown as
+/// theirs.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposingAfter {
+    /// The proposals, from the one built on none to the one it is built on.
+    pub ids: Vec<String>,
+    pub added: Vec<String>,
+    pub changed: Vec<String>,
     pub removed: Vec<ProblemElement>,
 }
 
@@ -2103,6 +2504,75 @@ pub struct AgentFiled {
     pub node: Option<String>,
 }
 
+/// What the user asked agents to review (milestone 5, step 2, DL16): the
+/// active request of the review, which the page hands to the shell and an
+/// agent reads with `review_request`. The review keeps it, and its report
+/// and recovery copy hold it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewAsk {
+    /// Its short id, `R1`, `R2`, …, as the Review tab shows it.
+    pub id: String,
+    pub scope: ReviewScope,
+    /// The SACM ids of the nodes to review, in the argument's order: for
+    /// an element and a branch, the element chosen first.
+    pub nodes: Vec<String>,
+    /// When the user asked, by the page's clock, in milliseconds since 1970.
+    pub at: f64,
+}
+
+impl From<af_review::RequestScope> for ReviewScope {
+    fn from(scope: af_review::RequestScope) -> Self {
+        match scope {
+            af_review::RequestScope::Element => Self::Element,
+            af_review::RequestScope::Branch => Self::Branch,
+            af_review::RequestScope::Case => Self::Case,
+        }
+    }
+}
+
+impl From<ReviewScope> for af_review::RequestScope {
+    fn from(scope: ReviewScope) -> Self {
+        match scope {
+            ReviewScope::Element => Self::Element,
+            ReviewScope::Branch => Self::Branch,
+            ReviewScope::Case => Self::Case,
+        }
+    }
+}
+
+/// What a review request covers (DL16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewScope {
+    /// The element chosen, alone.
+    Element,
+    /// The element and everything under it, as the Argument Navigator nests
+    /// them.
+    Branch,
+    /// Every node of the case.
+    Case,
+}
+
+impl From<&ReviewAsk> for af_agent::AskedReview {
+    fn from(asked: &ReviewAsk) -> Self {
+        Self {
+            id: asked.id.clone(),
+            scope: match asked.scope {
+                ReviewScope::Element => af_agent::scopes::ELEMENT,
+                ReviewScope::Branch => af_agent::scopes::BRANCH,
+                ReviewScope::Case => af_agent::scopes::CASE,
+            }
+            .to_owned(),
+            nodes: asked.nodes.clone(),
+            // A time the page gave: whole milliseconds, never before 1970.
+            at: asked.at.max(0.0) as u64,
+        }
+    }
+}
+
 /// The TypeScript declarations of every type above, in one module, as
 /// `bindings/api.ts` holds them.
 #[cfg(feature = "typescript")]
@@ -2144,13 +2614,19 @@ pub fn typescript() -> String {
         Shape::decl(&cfg),
         TextRole::decl(&cfg),
         AcpMark::decl(&cfg),
+        MultiplicityKind::decl(&cfg),
+        MultiplicityMark::decl(&cfg),
         AcpKind::decl(&cfg),
         AcpChoice::decl(&cfg),
         AcpGoal::decl(&cfg),
         AcpChoices::decl(&cfg),
+        MultiplicityChoice::decl(&cfg),
+        MultiplicityChoices::decl(&cfg),
+        BallGone::decl(&cfg),
         TextLine::decl(&cfg),
         TermMark::decl(&cfg),
         Decorator::decl(&cfg),
+        AwayMark::decl(&cfg),
         DiagramNode::decl(&cfg),
         EdgeKind::decl(&cfg),
         LineStyle::decl(&cfg),
@@ -2161,6 +2637,12 @@ pub fn typescript() -> String {
         TextField::decl(&cfg),
         AddChoice::decl(&cfg),
         AddChoices::decl(&cfg),
+        AwayChoice::decl(&cfg),
+        AwayCandidate::decl(&cfg),
+        AwayModule::decl(&cfg),
+        AwayChoices::decl(&cfg),
+        RemovalCiter::decl(&cfg),
+        ElementAway::decl(&cfg),
         RemovalNode::decl(&cfg),
         Removal::decl(&cfg),
         ConfidenceArgument::decl(&cfg),
@@ -2178,6 +2660,8 @@ pub fn typescript() -> String {
         EvidenceTarget::decl(&cfg),
         EvidenceCited::decl(&cfg),
         EvidenceLocation::decl(&cfg),
+        EvidenceArtifact::decl(&cfg),
+        ArtifactField::decl(&cfg),
         CseRegister::decl(&cfg),
         CsePairing::decl(&cfg),
         CseLine::decl(&cfg),
@@ -2230,13 +2714,20 @@ pub fn typescript() -> String {
         ProposalChange::decl(&cfg),
         ProposalStatus::decl(&cfg),
         ProposalState::decl(&cfg),
+        ProposalHeld::decl(&cfg),
+        ProposalRenamed::decl(&cfg),
         Proposing::decl(&cfg),
+        ProposingAfter::decl(&cfg),
         Agents::decl(&cfg),
         AgentAsk::decl(&cfg),
         AgentNeed::decl(&cfg),
         AgentClient::decl(&cfg),
         AgentRequest::decl(&cfg),
         AgentFiled::decl(&cfg),
+        ReviewAsk::decl(&cfg),
+        ReviewScope::decl(&cfg),
+        ReviewRequestKept::decl(&cfg),
+        ReviewRequestStatus::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

@@ -205,3 +205,32 @@ test('a repair whose question is cancelled can be asked for again', async ({ pag
   await trigger.click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(2);
 });
+
+test('a resource nothing cites is removed from its problem, and undo brings it back (W52)', async ({ page }) => {
+  await opened(page, 'problems-registers.sacm.xmi');
+  const old = rows(page).filter({ hasText: 'The resource “Old report” is cited by nothing.' });
+  await old.click();
+  await expect(offered(page)).toContainText('Remove the resource, with its location and what is written for it.');
+  await offered(page).getByRole('button', { name: 'Repair' }).click();
+
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect(status(page)).toHaveText('Resource “Old report” removed.');
+  await expect(old).toHaveCount(0);
+  // The other one nothing cites stays, and still offers its removal.
+  const unnamed = rows(page).filter({ hasText: 'A resource (RES_unnamed) is cited by nothing.' });
+  await expect(unnamed).toHaveCount(1);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(old).toHaveCount(1);
+});
+
+test('a resource nothing cites is removed in Japanese too', async ({ page }) => {
+  await opened(page, 'problems-registers.sacm.xmi', '&lang=ja');
+  const unnamed = page.getByRole('listbox', { name: '問題' }).getByRole('option').filter({ hasText: 'リソース（RES_unnamed）はどこからも引用されていません。' });
+  await unnamed.click();
+  await expect(offered(page)).toContainText('リソースを、その場所と記載内容ごと削除します。');
+  await offered(page).getByRole('button', { name: '修復' }).click();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect(status(page)).toHaveText('リソースを削除しました。');
+  await expect(unnamed).toHaveCount(0);
+});

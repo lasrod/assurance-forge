@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
+import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
+import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, ReviewAsk, ReviewScope } from './core/Core';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
-import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks } from './canvas/draw';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, kindName, refusalText } from './addMenu';
+import { AwayDialog, type AwayAsk } from './AwayDialog';
+import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
+import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
-import { ProblemsPanel, shown } from './ProblemsPanel';
+import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
@@ -30,6 +34,7 @@ import {
   ContextMenu,
   DatumRoot,
   MenuItem,
+  MenuSection,
   MenuSeparator,
   PanelLeftClose,
   PanelLeftOpen,
@@ -37,10 +42,12 @@ import {
   PanelRightOpen,
   Status,
   StatusBar,
+  Notice,
   StatusBarSpacer,
   Submenu,
   Tree,
   Workspace,
+  useContextMenu,
   type ContextMenuSource,
   type WorkspaceCopy,
   type TableSort,
@@ -50,8 +57,10 @@ import {
 } from './design';
 import { initialTheme, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
-import { loadLayout, loadOptional, loadProblemFilters, saveLayout, saveOptional, saveProblemFilters, type Optional, type ProblemFilters } from './layout';
-import { editShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
+import { keptLayout, loadDevelopment, loadLayout, loadOptional, loadProblemFilters, saveDevelopment, saveLayout, saveOptional, saveProblemFilters, shownLayout, type Optional, type ProblemFilters } from './layout';
+import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } from './reviewRequest';
+import { ReviewRequestStrip } from './ReviewRequestStrip';
+import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
 import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
@@ -60,7 +69,8 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
-import { ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
+import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
+import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { changeWords, proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
@@ -95,11 +105,30 @@ const MOVE_CANCEL = 'moveCancel';
 const CONNECT = 'connect';
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
 const UNDEVELOPED = 'undeveloped';
+/** The Case Explorer's menu items (W57 to W59). */
+const NEW_MODULE = 'new-module';
+const RENAME_MODULE = 'rename-module';
+const REMOVE_MODULE = 'remove-module';
+/** The menu item that marks a node uninstantiated, or clears the mark (W54). */
+const UNINSTANTIATED = 'uninstantiated';
+/** A line's ball (W55): the submenu, and its choices by this prefix and `none`, `many` or `optional`. */
+const MULTIPLICITY = 'multiplicity';
+const MULTIPLICITY_CHOICE = 'multiplicity:';
+/** The words of each ball in the menu. */
+const BALL_WORDS: Record<MultiplicityKind | 'none', MessageKey> = {
+  none: 'multiplicityNone',
+  many: 'multiplicityMany',
+  optional: 'multiplicityOptional',
+};
 /** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
 const CHALLENGE = 'challenge:';
+/** An away element of a kind, chosen in a dialog (W60). */
+const AWAY = 'away:';
 const ACP = 'acp:';
 /** A Solution's or Context's Add ACP, which says why it is not yet. */
 const ACP_NODE = 'acpNode';
+/** Ask an agent to review… (DL16). */
+const ASK_REVIEW = 'askReview';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -116,7 +145,47 @@ const TEXT_FIELDS: Record<TextField, MessageKey> = {
   identifier: 'propertyId',
   name: 'propertyName',
   statement: 'propertyStatement',
+  multiplicityLabel: 'propertyMultiplicityLabel',
 };
+
+/**
+ * A line's Multiplicity (W55, pattern plan PT9): a submenu of None, Many and
+ * Optional, the ball it carries checked, each refused one saying why. With
+ * every one refused, the item alone, saying why. A choice reaches
+ * `chooseMenu` through the menu's `onAction`, as every item does: the
+ * section's selection only shows the ball it carries.
+ */
+function multiplicityItem(offered: MultiplicityChoices, t: T) {
+  const key = (kind: MultiplicityKind | null) => kind ?? 'none';
+  const refused = offered.choices.find((choice) => choice.refusal !== null)?.refusal;
+  if (refused && offered.choices.every((choice) => choice.refusal !== null)) {
+    return (
+      <MenuItem id={MULTIPLICITY} unavailable note={refusalText(refused, null, t)}>
+        {t('multiplicity')}
+      </MenuItem>
+    );
+  }
+  return (
+    <Submenu id={MULTIPLICITY} label={t('multiplicity')}>
+      <MenuSection
+        label={t('multiplicity')}
+        selection="single"
+        selected={[`${MULTIPLICITY_CHOICE}${key(offered.current)}`]}
+      >
+        {offered.choices.map((choice) => (
+          <MenuItem
+            key={key(choice.kind)}
+            id={`${MULTIPLICITY_CHOICE}${key(choice.kind)}`}
+            disabled={choice.refusal !== null}
+            note={choice.refusal ? refusalText(choice.refusal, null, t) : undefined}
+          >
+            {t(BALL_WORDS[key(choice.kind)])}
+          </MenuItem>
+        ))}
+      </MenuSection>
+    </Submenu>
+  );
+}
 
 /** A field of Element Properties that an action leaves ready to type in. */
 type TypedField = 'name' | 'statement' | 'location';
@@ -141,6 +210,15 @@ function recoveryReason(code: string, t: T): string {
   return /^AF-RECOVER-00[1-4]$/.test(code) ? t(code as MessageKey) : code;
 }
 
+/** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
+function ballGone(ball: BallGone, identifier: string, t: T): string[] {
+  const said = [t(ball.kind === 'many' ? 'ballWentMany' : 'ballWentOptional', { identifier })];
+  // The mark is not the ball's (W54): said only where there is one.
+  if (ball.marked) said.push(t('ballWentMarked', { identifier }));
+  if (ball.labelled) said.push(t('multiplicityLabelRemoved'));
+  return said;
+}
+
 function message(state: DocumentState, t: T, language: Language): { text: string; tone?: 'error' } {
   switch (state.kind) {
     case 'starting':
@@ -158,24 +236,33 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'relayoutFailed':
       return { text: t('relayoutFailed'), tone: 'error' };
     case 'added':
-      return { text: t('added', { kind: kindName(state.added, t), identifier: state.identifier }) };
+      return state.module
+        ? { text: t('awayAdded', { kind: kindName(state.added, t), identifier: state.identifier, module: state.module }) }
+        : { text: t('added', { kind: kindName(state.added, t), identifier: state.identifier }) };
     case 'acpAdded':
       return { text: t('acpAdded', { identifier: state.identifier }) };
     case 'acpLinked':
       return { text: t('acpLinked', { label: state.label }) };
     case 'acpRemoved':
       return { text: t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }) };
-    case 'lineRemoved':
-      return {
-        text:
-          state.acps.length > 0
-            ? t('lineRemovedWithAcps', { from: state.from, to: state.to, acps: state.acps.join(', ') })
-            : t('lineRemoved', { from: state.from, to: state.to }),
-      };
+    case 'lineRemoved': {
+      const said = [
+        state.acps.length > 0
+          ? t('lineRemovedWithAcps', { from: state.from, to: state.to, acps: state.acps.join(', ') })
+          : t('lineRemoved', { from: state.from, to: state.to }),
+      ];
+      // The ball on it went with it, and its label (W37, W55).
+      if (state.ball) said.push(...ballGone(state.ball, state.to, t));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'challenged':
       return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
     case 'textChanged':
       return { text: t('textChanged', { field: t(TEXT_FIELDS[state.field]) }) };
+    case 'labelMarked':
+      return {
+        text: [t('textChanged', { field: t('propertyMultiplicityLabel') }), t('markedUninstantiated', { identifier: state.identifier })].join(t('sentenceJoin')),
+      };
     case 'removed':
       return {
         text:
@@ -183,19 +270,35 @@ function message(state: DocumentState, t: T, language: Language): { text: string
             ? t('removed', { kind: kindName(state.removed, t), identifier: state.identifier })
             : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, more: state.more }),
       };
-    case 'moved':
-      return {
-        text:
-          state.to === null
-            ? t('movedToTop', { kind: kindName(state.moved, t), identifier: state.identifier })
-            : t('moved', { kind: kindName(state.moved, t), identifier: state.identifier, to: state.to }),
-      };
+    case 'moved': {
+      const said = [
+        state.to === null
+          ? t('movedToTop', { kind: kindName(state.moved, t), identifier: state.identifier })
+          : t('moved', { kind: kindName(state.moved, t), identifier: state.identifier, to: state.to }),
+      ];
+      // To the top level, its line went, and the ball on it (W21, W55).
+      if (state.ball) said.push(...ballGone(state.ball, state.identifier, t));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'connected':
       return { text: t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to }) };
     case 'challengeMoved':
       return { text: t('challengeMoved', { identifier: state.identifier, to: state.to }) };
     case 'undevelopedSet':
       return { text: t(state.undeveloped ? 'markedUndeveloped' : 'clearedUndeveloped', { identifier: state.identifier }) };
+    case 'uninstantiatedSet':
+      return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
+    case 'multiplicitySet': {
+      // What the ball did, then what came with it: the mark (PT6), the label gone.
+      const said = [
+        t(state.multiplicity === null ? 'multiplicityCleared' : state.multiplicity === 'many' ? 'multiplicitySetMany' : 'multiplicitySetOptional', {
+          identifier: state.identifier,
+        }),
+      ];
+      if (state.marked) said.push(t('markedUninstantiated', { identifier: state.identifier }));
+      if (state.unlabelled) said.push(t('multiplicityLabelRemoved'));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
     case 'termAdded':
@@ -210,6 +313,16 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('glossaryChanged') };
     case 'locationChanged':
       return { text: t('locationChanged') };
+    case 'artifactChanged':
+      return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
+    case 'resourceRemoved':
+      return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
+    case 'moduleAdded':
+      return { text: t('moduleAdded', { name: state.name }) };
+    case 'moduleRenamed':
+      return { text: t('moduleRenamed', { name: state.name }) };
+    case 'moduleRemoved':
+      return { text: t('moduleRemoved', { name: state.name }) };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired':
@@ -220,7 +333,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('redone') };
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
-      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t);
+      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t, state.names);
       return { text: t('editRefused', { reason }), tone: 'error' };
     }
     case 'saved':
@@ -283,6 +396,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
               ? t('agentFiledProposal', { client: state.client, id: state.id })
               : t('agentFiledFinding', { client: state.client, id: state.id, node: state.node }),
       };
+    case 'reviewAsked':
+      return { text: t('reviewAskedStatus', { id: state.id }) };
+    case 'reviewWithdrawn':
+      return { text: t('reviewWithdrawnStatus', { id: state.id }) };
+    case 'reviewRequestRefused':
+      return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
     case 'recoverySetAside':
@@ -299,6 +418,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
           })}`,
         };
       }
+      // A new case not made had no file to open: its words say so alone.
+      if (result.code === 'AF-NEW-001') return { text: wordRefusal(result, language), tone: 'error' };
       return { text: t('notOpened', { reason: wordRefusal(result, language) }), tone: 'error' };
     }
   }
@@ -338,13 +459,39 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   // The review (milestone 4, step 1): read again with the document and with
   // the review's own revision, which the problem list carries (FI6).
-  const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null);
+  const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened);
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
   const [agents, setAgents] = useState<Agents | null>(null);
   const [agentsShown, setAgentsShown] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
+  // What an agent filed that the user has not been to see: the notice asks
+  // whether to show it (DL8). Another file, a report opened in place of the
+  // review or a recovery copy restored starts with none: their ids are
+  // another review's.
+  const [agentNews, setAgentNews] = useState<AgentNews[]>([]);
+  // What an agent filed that the user has not chosen in the Review tab yet:
+  // its row is marked new there.
+  const [agentUnseen, setAgentUnseen] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    setAgentNews([]);
+    setAgentUnseen(new Set());
+  }, [opened]);
+  useEffect(() => {
+    // A recovery copy restored over the same diagram says findingsRestored.
+    if (state.kind !== 'reviewOpened' && state.kind !== 'restored' && state.kind !== 'findingsRestored') return;
+    setAgentNews([]);
+    setAgentUnseen(new Set());
+  }, [state]);
+  // What the user has dealt with otherwise goes for good: reopened later, it
+  // is not news from the agent again.
+  useEffect(() => {
+    setAgentNews((before) => {
+      const next = unsettledNews(before, review);
+      return next.length === before.length ? before : next;
+    });
+  }, [review]);
   // The setting kept, handed to the shell as the page starts: what the user
   // changes after waits for it, so the hand-over cannot undo the change.
   const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
@@ -353,6 +500,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
     const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
     doc.say({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
+    setAgentNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
+    if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
+      const key = itemKey(what.kind, what.id);
+      setAgentUnseen((before) => new Set([...before, key]));
+    }
   };
   useEffect(() => {
     const link = core?.agents;
@@ -465,13 +617,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       problem,
     });
   };
-  // The reviewer's name (FI5): set in the Review tab, kept per user.
+  // The user's name for reviews (FI5, RT10): set in Edit ▸ Your name for
+  // reviews…, kept per user, and shown where it is recorded.
   const [reviewer, setReviewerName] = useState(loadReviewer);
+  const [naming, setNaming] = useState(false);
   const setReviewer = (name: string) => {
     setReviewerName(name);
     saveReviewer(name);
   };
   const named = reviewer.trim() === '' ? null : reviewer.trim();
+  const recordedAs = <RecordedAs name={named} t={t} onChange={() => setNaming(true)} />;
   // A pass of a profile in words: its name, or the whole profile (PK7).
   const passName = (profile: string | null | undefined, pass: string | null) => {
     if (pass === null) return t('packetOnePass');
@@ -508,6 +663,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     setPacketFor(null);
   }, [opened]);
+  // View ▸ Development mode (DL18): the review packet is shown only while it
+  // is on, and turning it off closes the packet's dialog.
+  const [development, setDevelopmentOn] = useState(loadDevelopment);
+  const setDevelopment = (on: boolean) => {
+    setDevelopmentOn(on);
+    saveDevelopment(on);
+    if (!on) setPacketFor(null);
+  };
   const openPacket = () => {
     if (!selectedElement) return;
     setPacketFor({
@@ -527,6 +690,86 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
     doc.say({ kind: on ? 'markSet' : 'markRemoved', node: name, pass: passName(profile, pass) });
     return null;
+  };
+  // Ask an agent to review… (DL16): offered while the user's own agents can
+  // reach the case (Agents (MCP) on, in the desktop). Asking is a change to
+  // the review, as filing is: the request is kept in it, and in its report
+  // and recovery copy, the next replacing it. The page shows the active one
+  // in the Review tab and on the diagram until it is withdrawn, and tells
+  // the shell it and the node selected, which an agent reads with
+  // `review_request` when the user asks it to in its chat. Nothing is
+  // copied: the user asks in their own words.
+  const agentsReach = !!core?.agents && agents?.on === true;
+  // Held with the file it was made on: one of an earlier file is none, from
+  // the render that shows the new file.
+  const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; of: typeof opened } | null>(null);
+  // File ▸ Close leaves `opened` as it was: with no case open there is no
+  // request either.
+  const caseOpen = diagram !== null;
+  const askingReview = caseOpen && askingFor?.of === opened ? askingFor.about : null;
+  useEffect(() => {
+    if (caseOpen) return;
+    setAskingFor(null);
+  }, [caseOpen]);
+  const setAskingReview = (about: AskReviewFor | null) => setAskingFor(about ? { about, of: opened } : null);
+  // The review's active request, as the shell is told it. The review is of
+  // the file open (`useReview`), so the shell is never told the last case's
+  // request after the case changed.
+  const activeRequest = caseOpen ? (review?.requests.find((request) => request.status.status === 'active') ?? null) : null;
+  const reviewAsk = useMemo<ReviewAsk | null>(
+    () => (activeRequest ? { id: activeRequest.id, scope: activeRequest.scope, nodes: activeRequest.nodes, at: activeRequest.at } : null),
+    // A new review read holds the same request again: told once, unless
+    // what it is changed (another report opened in place of the review).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeRequest?.id, activeRequest?.at, activeRequest?.scope, activeRequest?.nodes.join(' ')],
+  );
+  const selectedNode = selected !== null && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
+  useEffect(() => {
+    const link = core?.agents;
+    if (!link || !agentsReach) return;
+    link.tell(reviewAsk, selectedNode).catch(() => undefined);
+  }, [core, agentsReach, reviewAsk, selectedNode]);
+  const nodeName = (id: string) => {
+    const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
+    return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
+  };
+  const startAskReview = (id: string) => {
+    setAskingReview({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length });
+  };
+  const askReview = async (scope: ReviewScope) => {
+    const about = askingReview;
+    if (!about) return;
+    setAskingReview(null);
+    const result = await doc.changeReview((on) => on.askReview(scope, requestNodes(outline, about.node, scope), named, Date.now()));
+    if (result.result === 'refused') {
+      doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
+      return;
+    }
+    doc.say({ kind: 'reviewAsked', id: result.finding ?? '' });
+    // Where it is kept: the Review tab, with how to start it.
+    workspace.current?.showView('review');
+  };
+  // How far the request has come: a node is checked by a pass marked or a
+  // finding filed on it since it was asked, by anyone. A node no longer in
+  // the case, and a neutral node, which has no profile and so no packet,
+  // cannot be: they are left out, of the count and of the marks.
+  const reviewProgress = useMemo(() => {
+    if (!reviewAsk) return null;
+    const reviewable = new Set(outline.filter((row) => row.kind !== 'neutral').map((row) => row.id));
+    return requestProgress(reviewAsk, review, new Set(reviewAsk.nodes.filter((node) => !reviewable.has(node))));
+  }, [reviewAsk, review, outline]);
+  const requestedMarks = useMemo<RequestedMarks | null>(
+    () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked } : null),
+    [reviewProgress],
+  );
+  /** Ends the request: Withdraw, or Dismiss once it is done. The shell is then told none. */
+  const endReviewRequest = async () => {
+    if (!reviewAsk) return;
+    const id = reviewAsk.id;
+    const done = reviewProgress?.done === true;
+    const result = await doc.changeReview((on) => (done ? on.dismissReviewRequest(id, Date.now()) : on.withdrawReviewRequest(id, Date.now())));
+    if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
+    else if (!done) doc.say({ kind: 'reviewWithdrawn', id });
   };
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
@@ -559,8 +802,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // Set below, with the proposal open.
     propose: null,
     proposals: {
-      open: () => undefined,
+      preview: () => Promise.resolve(),
       accept: () => undefined,
+      acceptChain: () => undefined,
       reject: () => undefined,
       remake: () => Promise.resolve(null),
       remove: () => Promise.resolve(null),
@@ -571,12 +815,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // changes is marked on the diagram of the revision it was read at (PP4).
   const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
   const proposing = useProposing(core, diagram);
+  // What the proposal previewed changes, of the revision drawn.
+  const proposingShown = proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null;
   const proposedMarks = useMemo<ProposedMarks | null>(() => {
     if (!proposing || !diagram || proposing.revision !== diagram.revision) return null;
-    return { added: new Set(proposing.added), changed: new Set(proposing.changed) };
+    const theirs = proposing.after ? [...proposing.after.added, ...proposing.after.changed] : [];
+    return { added: new Set(proposing.added), changed: new Set(proposing.changed), theirs: new Set(theirs) };
   }, [proposing, diagram]);
+  // The node the Review tab asked to select once the proposal it chose is
+  // shown (RT9): on the diagram of that proposal, which may add it.
+  const wantedNode = useRef<{ node: string; proposal: string | null } | null>(null);
+  useEffect(() => {
+    const wanted = wantedNode.current;
+    if (!wanted || !diagram || proposalOpen !== wanted.proposal) return;
+    wantedNode.current = null;
+    showNode(wanted.node);
+    // Only once the proposal asked for is the one shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diagram, proposalOpen]);
   // Accept… or Reject… asked of a proposal.
-  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' } | null>(null);
+  const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' } | null>(null);
   useEffect(() => {
     setDeciding(null);
   }, [opened]);
@@ -600,7 +858,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const note = resolve ? t('proposalResolvedNote', { id }) : null;
     void proposal((on) => on.acceptProposal(id, note, named, Date.now()), { kind: 'proposalAccepted', id }, followEdit);
   };
-  const rejectProposal = async (id: string, note: string) => {
+  /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
+  const acceptChain = (id: string, resolve: boolean) => {
+    setDeciding(null);
+    const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
+    if (chain.length === 0) return;
+    const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
+    void proposal((on) => on.acceptChain(chain, notes, named, Date.now()), { kind: 'proposalAccepted', id: chain.join(', ') }, followEdit);
+  };
+  const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
     setDeciding(null);
     if (proposalOpen === id) {
       // One that changes nothing is dropped as it closes: nothing to reject.
@@ -609,8 +875,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
       if (closed !== 'applied' || empty) return;
     }
-    const result = await doc.changeReview((on) => on.rejectProposal(id, named, note.trim() === '' ? null : note, Date.now()));
-    doc.say(result.result === 'done' ? { kind: 'proposalRejected', id } : { kind: 'editRefused', code: result.code, about: null });
+    const why = note.trim() === '' ? null : note;
+    const result = await doc.changeReview((on) => on.rejectProposal(id, named, why, Date.now()));
+    if (result.result !== 'done') {
+      doc.say({ kind: 'editRefused', code: result.code, about: null });
+      return;
+    }
+    // Those built on it, when the user chose to reject them too (AU4):
+    // only those the core rejected are said so.
+    const rejected = [id];
+    for (const each of those) {
+      const also = await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
+      if (also.result === 'done') rejected.push(each);
+    }
+    doc.say({ kind: 'proposalRejected', id: rejected.join(', ') });
   };
   /** The open finding a proposal answers, which accepting it may resolve. */
   const answeredOpen = (id: string): string | null => {
@@ -619,7 +897,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     return finding && finding.status.status === 'open' ? finding.id : null;
   };
   reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
-  // A term or category named in a change, from the glossary shown (PP10).
+  // A term or category named in a change, from the glossary shown (PP10);
+  // a module, from the Case Explorer (W57 to W59).
   const termName: TermName = (id) => {
     for (const held of glossary?.packages ?? []) {
       const term = held.terms.find((each) => each.id === id);
@@ -629,10 +908,65 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     return null;
   };
-  // A proposal not open, from the Review tab's detail (PP6, PP7, PP9).
+  // What the Review tab asks to show (RT9): the proposal chosen, the one
+  // shown closed first, as the core opens none while one is open; or the
+  // case. Asked again before it is shown, only what was asked last is.
+  const previewWanted = useRef<{ id: string | null; node: string | null } | null>(null);
+  const previewRun = useRef<Promise<void> | null>(null);
+  const preview = (id: string | null, node: string | null): Promise<void> => {
+    previewWanted.current = { id, node };
+    if (previewRun.current) return previewRun.current;
+    const running = (async () => {
+      try {
+        for (let next = previewWanted.current; next !== null; next = previewWanted.current) {
+          previewWanted.current = null;
+          const on = core;
+          if (!on) return;
+          let shown: string | null;
+          try {
+            shown = (await on.history()).proposal ?? null;
+          } catch {
+            continue;
+          }
+          // Shown as asked already: its node selected now.
+          if (shown === next.id) {
+            if (next.node) showNodeLatest.current(next.node);
+            continue;
+          }
+          // Its node, selected once what was asked for is shown.
+          const wanted = next.node ? { node: next.node, proposal: next.id } : null;
+          wantedNode.current = wanted;
+          const forget = () => {
+            if (wantedNode.current === wanted) wantedNode.current = null;
+          };
+          if (shown !== null) {
+            const closed = await proposal((each) => each.closeProposal(Date.now()), { kind: 'proposalClosed', id: shown }, followEdit);
+            if (closed !== 'applied') {
+              forget();
+              continue;
+            }
+          }
+          // Asked for something else meanwhile: that, not this.
+          if (previewWanted.current !== null) {
+            forget();
+            continue;
+          }
+          if (next.id === null) continue;
+          const opened = await proposal((each) => each.openProposal(next.id ?? ''), undefined, followEdit);
+          if (opened !== 'applied') forget();
+        }
+      } finally {
+        previewRun.current = null;
+      }
+    })();
+    previewRun.current = running;
+    return running;
+  };
+  // A proposal from the Review tab (PP6, PP7, PP9, RT9).
   reviewActions.proposals = {
-    open: (id) => void proposal((on) => on.openProposal(id), undefined, followEdit),
+    preview,
     accept: (id) => setDeciding({ id, how: 'accept' }),
+    acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
     remake: async (id) => {
       const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
@@ -681,6 +1015,38 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   // As the tab's list shows them at first: open, their node there.
   const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
+  // What waits on the user in the review: open findings and undecided proposals.
+  const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
+  // The notice's View: what it names, chosen and shown in the Review tab. A
+  // proposal chosen there is previewed on the diagram, as any chosen in the
+  // tab (RT9); a finding goes back to the case, where the user files and
+  // resolves (PP8). An agent goes on filing against the case (AU5).
+  const shownNews = waitingNews(agentNews, review);
+  // What the Review tab says in words: checks by their published names,
+  // guidelines with their titles, a node's statement as it is now.
+  const reviewWords = {
+    passName: (profile: string | null, pass: string | null) => passName(profile, pass),
+    guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
+    statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
+    termName,
+  };
+  const viewAgentNews = () => {
+    const target = noticeTarget(shownNews);
+    setAgentNews([]);
+    if (!target) return;
+    setReviewReveal(target);
+    workspace.current?.showView('review');
+  };
+  const newsNames = {
+    client: (client: string) => clientName(client, t),
+    node: (id: string) => {
+      const row = outline.find((candidate) => candidate.id === id);
+      if (row) return elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language);
+      // An agent files against the case (AU5): while a proposal that
+      // removes the node is shown, it is named as it was filed against.
+      return review?.findings.find((finding) => finding.node.id === id)?.filedAgainst.identifier ?? id;
+    },
+  };
   const [glossaryMode, setGlossaryMode] = useState<GlossaryMode>('terms');
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
@@ -694,6 +1060,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
+    onArtifact: (id, artifact, field, text) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit),
   };
   // The Claims and evidence tab, off until the user turns it on (CS11): the
   // choice is the user's, kept as the layout is and never in a file. While it
@@ -728,11 +1095,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
-  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { awayChoices, addAway: addAwayWith } = doc;
+  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, repair: repairWith, renumber: renumberWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
-  const { foldStrategy: foldStrategyWith } = doc;
+  const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
+  const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
+  const { addModule: addModuleWith, renameModule: renameModuleWith, removeModule: removeModuleWith } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
@@ -740,9 +1110,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       setUndevelopedWith(id, undeveloped, revision, identifier, followEdit),
     [setUndevelopedWith, followEdit],
   );
+  /** The uninstantiated mark of a node set or cleared (W54); the view keeps the node in place. */
+  const setUninstantiated = useCallback(
+    (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null) =>
+      setUninstantiatedWith(id, uninstantiated, revision, identifier, about, followEdit),
+    [setUninstantiatedWith, followEdit],
+  );
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind) => setTextWith(id, field, text, about, followEdit),
+    (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => setTextWith(id, field, text, about, followEdit, marks),
     [setTextWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
@@ -760,10 +1136,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     choices: AddChoice[];
     /** For a Goal whose undeveloped mark can be changed: what it is now, and its identifier. */
     undeveloped?: { marked: boolean; identifier: string } | null;
+    /**
+     * For a node of a known kind: its uninstantiated mark now, and its
+     * identifier (W54). Choosing the item asks the core, which says why
+     * when the mark cannot be changed.
+     */
+    uninstantiated?: { marked: boolean; identifier: string } | null;
     /** A line's menu: the relationship its line is drawn for, and its ends. `parent` is then null. */
     line?: ({ relationship: string } & LineEnds) | null;
     /** The challengers that may challenge the node or the line. */
     challenges?: AddChoice[];
+    /** A node's away goal, assumption and justification (W60), with what each may cite. */
+    away?: AwayChoices | null;
     /** A line's ACPs, and the identifier the next one takes. */
     acps?: { identifier: string; choices: AcpChoice[]; goals: AcpGoal[] } | null;
     /** A Solution's or a Context's menu offers Add ACP, which says why not yet. */
@@ -772,6 +1156,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     acpsOn?: { claim: string; label: string }[];
     /** A support or context line's menu offers Remove Line, which says why when it cannot. */
     removable?: boolean;
+    /** A support or context line's balls (W55), each with why it cannot be chosen. */
+    multiplicity?: MultiplicityChoices | null;
   } | null>(null);
   const noDiagram = diagram === null;
   useEffect(() => {
@@ -994,7 +1380,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const request = ++menuRequest.current;
       // A node's menu also challenges it.
       const challengers = parent && !moving ? challengeChoices(parent, null) : Promise.resolve(null);
-      void Promise.all([addChoices(parent), challengers]).then(([answer, challenged]) => {
+      // And adds an away element under it, citing another module's (W60).
+      const aways = parent && !moving ? awayChoices(parent) : Promise.resolve(null);
+      void Promise.all([addChoices(parent), challengers, aways]).then(([answer, challenged, away]) => {
         if (!answer || request !== menuRequest.current) return;
         // While a move is chosen the selection stays the node moved, and
         // the menu opens even with nothing to add: it holds the move.
@@ -1015,13 +1403,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           source,
           choices: answer.choices,
           challenges,
+          // Away choices of another revision than the add choices are not offered.
+          away: away && away.revision === answer.revision ? away : null,
           acpNode: about === 'solution' || about === 'context',
         };
-        if (!parent || about !== 'goal' || !core) {
+        if (!parent || about === null || about === 'neutral' || !core) {
           setAddMenu(menu);
           return;
         }
-        // A Goal's menu also sets or clears its undeveloped mark, where it can be.
+        // A Goal's menu also sets or clears its undeveloped mark, where it
+        // can be; any GSN element's its uninstantiated mark (W54), saying
+        // why when it cannot be.
         void core.element(parent).then(
           (details) =>
             // Not if another menu was asked for, or a move began, meanwhile.
@@ -1029,7 +1421,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             !dragged.current &&
             setAddMenu({
               ...menu,
-              undeveloped: details && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
+              undeveloped:
+                details && about === 'goal' && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
+              uninstantiated:
+                details && details.uninstantiatedRefusal !== 'AF-EDIT-002' && details.uninstantiatedRefusal !== 'AF-EDIT-011'
+                  ? { marked: details.uninstantiated, identifier: details.identifier }
+                  : null,
             }),
           () => {
             if (request === menuRequest.current) setAddMenu(menu);
@@ -1037,7 +1434,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         );
       });
     },
-    [addChoices, challengeChoices, diagram, setSelected, moving, core],
+    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, core],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -1064,14 +1461,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       }
       setSelected(edgeKey(edge));
       const ends = { from: edge.from, to: edge.to };
-      void Promise.all([challengeChoices(edge.relationship, ends), acpChoices(edge.relationship, ends)]).then(([answer, acps]) => {
+      const removable = edge.kind === 'supportedBy' || edge.kind === 'inContextOf';
+      void Promise.all([
+        challengeChoices(edge.relationship, ends),
+        acpChoices(edge.relationship, ends),
+        // A ball goes only on a support or context line (W55).
+        removable ? multiplicityChoices(edge.relationship, ends) : Promise.resolve(null),
+      ]).then(([answer, acps, balls]) => {
         // A move begun meanwhile changed the request: the answer is dropped.
         if (!answer || request !== menuRequest.current) return;
         // ACPs of another revision than the challenges are not offered.
         const acpChoices = acps && acps.revision === answer.revision ? acps : null;
         const all = [...answer.choices, ...(acpChoices?.choices ?? [])];
         const acpsOn = edge.acps.map((acp) => ({ claim: acp.claim, label: acp.label.text }));
-        const removable = edge.kind === 'supportedBy' || edge.kind === 'inContextOf';
         // Nothing may go on it, and nothing to remove: no menu opens, and the
         // status says why. A line that may be removed offers that alone.
         const refused = all.find((choice) => choice.refusal !== null);
@@ -1091,14 +1493,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           acps: acpChoices && { identifier: acpChoices.identifier, choices: acpChoices.choices, goals: acpChoices.goals },
           acpsOn,
           removable,
+          multiplicity: balls && balls.revision === answer.revision ? balls : null,
         });
       });
     },
-    [challengeChoices, acpChoices, setSelected, moving, moveRefused],
+    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused],
   );
 
   // A removal that waits for the user: it deletes more than the node chosen.
   const [confirmRemoval, setConfirmRemoval] = useState<Removal | null>(null);
+  // An away element being chosen: a module, then an element of it (W60).
+  const [awayAsk, setAwayAsk] = useState<AwayAsk | null>(null);
+  // Its choices are of the revision the menu opened on: an edit, an undo or
+  // an accepted proposal since closes it, as a move chosen is dropped.
+  if (awayAsk && shownRevision !== null && awayAsk.revision !== shownRevision) setAwayAsk(null);
+  useEffect(() => {
+    setAwayAsk(null);
+  }, [opened]);
   useEffect(() => {
     setConfirmRemoval(null);
   }, [opened]);
@@ -1228,6 +1639,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (menu.parent) void startConnect(menu.parent);
       return;
     }
+    if (id === ASK_REVIEW) {
+      if (menu.parent) startAskReview(menu.parent);
+      return;
+    }
     if (id === MOVE_HERE) {
       if (menu.line) moveToLine(menu.line);
       else moveTo(menu.parent);
@@ -1254,12 +1669,38 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (menu.line) askRemoveLine(menu.line);
       return;
     }
+    if (id.startsWith(MULTIPLICITY_CHOICE)) {
+      const chosen = id.slice(MULTIPLICITY_CHOICE.length);
+      const offered = menu.multiplicity;
+      if (!menu.line || !offered) return;
+      const kind = chosen === 'none' ? null : (chosen as MultiplicityKind);
+      const choice = offered.choices.find((each) => each.kind === kind);
+      // The ball drawn may still need its mark, or a tag the view does not
+      // draw removed: the core says whether anything changes.
+      if (!choice) return;
+      if (choice.refusal) {
+        moveRefused(choice.refusal, null);
+        return;
+      }
+      const { relationship, ...ends } = menu.line;
+      void setMultiplicityWith(relationship, ends, kind, offered, followEdit);
+      return;
+    }
     if (id.startsWith(REMOVE_ACP)) {
       if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP.length), menu.line.from);
       return;
     }
     if (id === ACP_NODE) {
       if (menu.parent && core) void core.acpNodeRefusal(menu.parent).then((code) => code && moveRefused(code, null));
+      return;
+    }
+    if (id.startsWith(AWAY)) {
+      const kind = id.slice(AWAY.length) as ElementKind;
+      const choice = menu.away?.kinds.find((each) => each.kind === kind);
+      if (menu.parent && menu.away && choice) {
+        const parentIdentifier = outline.find((row) => row.id === menu.parent)?.identifier ?? menu.parent;
+        setAwayAsk({ parent: menu.parent, parentIdentifier, about: menu.about, kind, revision: menu.revision, choice, choices: menu.away });
+      }
       return;
     }
     if (id.startsWith(CHALLENGE)) {
@@ -1270,6 +1711,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === UNDEVELOPED) {
       if (menu.parent && menu.undeveloped) setUndeveloped(menu.parent, !menu.undeveloped.marked, menu.revision, menu.undeveloped.identifier);
+      return;
+    }
+    if (id === UNINSTANTIATED) {
+      // Sent at the menu's revision, whatever the details read after it
+      // said: the core refuses a change of another revision (AF-EDIT-009)
+      // and says why it cannot make one (AF-EDIT-050 to 052).
+      const mark = menu.uninstantiated;
+      if (menu.parent && mark) setUninstantiated(menu.parent, !mark.marked, menu.revision, mark.identifier, menu.about);
       return;
     }
     add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded());
@@ -1363,6 +1812,35 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (row === FILE_ROW) void showPackage(null);
     else if (row && packages.some((item) => item.id === row && item.kind === 'ArgumentPackage')) void showPackage(row);
   };
+  // The Case Explorer's menu (W57 to W59): a new module beside the row's
+  // argument package, or the one shown; an argument package's row renamed
+  // or removed. The row it opened on is not chosen: the diagram stays.
+  const [explorerMenuRow, setExplorerMenuRow] = useState<string>(FILE_ROW);
+  const explorerMenu = useContextMenu({
+    onOpen: (request) => {
+      const row = request.target.closest('[role="treeitem"]')?.getAttribute('data-value');
+      setExplorerMenuRow(row ?? FILE_ROW);
+      return true;
+    },
+  });
+  const menuModule = packages.find((item) => item.id === explorerMenuRow && item.kind === 'ArgumentPackage') ?? null;
+  const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
+  const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
+  const chooseExplorerMenu = (id: string) => {
+    if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: menuModule?.id ?? shownPackage, name: freshModuleName(t('newModuleName'), packages) });
+    else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '' });
+    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
+      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null));
+  };
+  /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
+  const moduleDone = async (ask: ModuleAsk, name: string): Promise<string | null> => {
+    const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
+    const answer = ask.mode === 'add' ? await addModuleWith(ask.beside, name, shownAfter) : await renameModuleWith(ask.id, name, shownAfter);
+    if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
+    setModuleAsk(null);
+    if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
+    return null;
+  };
   // An element asked for in another diagram than the one shown: that
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
@@ -1410,6 +1888,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     showIn(id, null);
   };
+  // The latest, for what is answered after the render that asked.
+  const showNodeLatest = useRef(showNode);
+  showNodeLatest.current = showNode;
   useEffect(() => {
     const asked = wanted.current;
     if (asked === null || shownPackage !== asked.package) return;
@@ -1620,14 +2101,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (!reviewModified) setLosing(null);
   }, [reviewModified]);
-  const guard = useCallback((then: () => void) => {
+  /** Asks about the review and then the case, as `reviewModified` and `modified` say, before `then`. */
+  const ask = useCallback((modified: boolean, reviewModified: boolean, then: () => void) => {
     const unsavedThen = () => {
-      if (modifiedNow.current) setUnsaved(() => then);
+      if (modified) setUnsaved(() => then);
       else then();
     };
-    if (findingsNow.current) setLosing(() => unsavedThen);
+    if (reviewModified) setLosing(() => unsavedThen);
     else unsavedThen();
   }, []);
+  const guard = useCallback((then: () => void) => ask(modifiedNow.current, findingsNow.current, then), [ask]);
+  // `guard`, once the edits on their way are answered: a text field left by
+  // the click that asked has sent its text, and is asked about.
+  const { settledHistory } = doc;
+  const guardSettled = useCallback(
+    (then: () => void) =>
+      void settledHistory().then(
+        (past) => (past ? ask(past.modified, past.reviewModified, then) : guard(then)),
+        () => guard(then),
+      ),
+    [ask, guard, settledHistory],
+  );
   const { save: saveWith } = doc;
   const save = useCallback(() => void saveWith(false), [saveWith]);
   const saveAs = useCallback(() => void saveWith(true), [saveWith]);
@@ -1707,6 +2201,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         const change = proposal.changes[index];
         return change ? changeWords(change, t, termName) : '';
       },
+      identifierOf: (id) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
       t,
     });
     void saveReviewMarkdown(text);
@@ -1717,6 +2212,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { chooseFile: chooseWith, editsPending } = doc;
   const chooseFile = useCallback(() => guard(() => chooseWith(() => input.current?.click())), [chooseWith, guard]);
   const openRecent = (id: string) => guard(() => doc.openRecent(id));
+  // File ▸ New Case and the welcome page's New case (W51): asked about
+  // first as opening another file is, once the edits on their way are
+  // answered. The file's and the packages' names
+  // are the interface's words, in its language.
+  const { newCase: newCaseWith } = doc;
+  const newCase = useCallback(
+    () => guardSettled(() => newCaseWith(t('newCaseFile'), t('newCaseName'), t('newCaseArgument'))),
+    [guardSettled, newCaseWith, t],
+  );
   const closeFile = () => guard(doc.closeFile);
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
@@ -1752,6 +2256,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         if (command === 'redo' && history?.canRedo) redo();
         return;
       }
+      // Ctrl+N (⌘N), as File ▸ New Case says, where the window hands it to the page.
+      if (core?.newCaseShortcut && isNewCaseShortcut(event)) {
+        event.preventDefault();
+        newCase();
+        return;
+      }
       if (!isOpenShortcut(event)) return;
       event.preventDefault();
       // As the File menu: nothing to open into until the core has started.
@@ -1759,7 +2269,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, core, history, undo, redo, editsPending, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, history, undo, redo, editsPending, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
@@ -1795,6 +2305,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         canOpen={core !== null}
         starting={state.kind === 'starting'}
         onOpen={chooseFile}
+        onNewCase={newCase}
+        newCaseShortcut={core?.newCaseShortcut ?? false}
         recent={recent}
         onRecent={openRecent}
         canClose={hasFile}
@@ -1808,6 +2320,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         history={hasFile ? history : null}
         onUndo={undo}
         onRedo={redo}
+        onReviewerName={() => setNaming(true)}
         panels={hasFile ? { all: panelNames, showing, onChange: setPanels } : null}
         optional={hasFile ? { all: optionalNames, on: optional.cse ? ['cse'] : [], onChange: setOptionalPanels } : null}
         theme={theme}
@@ -1815,6 +2328,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         language={language}
         onLanguageChange={setLanguage}
         onAgents={core?.agents ? showAgents : null}
+        development={development}
+        onDevelopmentChange={setDevelopment}
       />
       <input
         ref={reviewInput}
@@ -1834,7 +2349,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       <input
         ref={input}
         type="file"
-        accept=".xmi,.sacm,.xml"
+        accept=".sacm,.xmi,.xml"
         hidden
         data-testid="open-file"
         onChange={(event) => {
@@ -1849,6 +2364,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             language={language}
             ready={core !== null}
             onOpen={chooseFile}
+            onNewCase={newCase}
+            newCaseShortcut={core?.newCaseShortcut ?? false}
             onExample={doc.openExample}
             recent={recent}
             onRecent={doc.openRecent}
@@ -1862,8 +2379,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             centreLabel={t('diagram')}
             onCentreSize={onCentreSize}
             onMeasure={setMeasure}
-            layout={layout}
-            onLayoutChange={setLayout}
+            layout={shownLayout(layout, measure?.tier ?? null)}
+            onLayoutChange={(next) => setLayout((kept) => keptLayout(next, kept))}
             copy={copy}
             centreHeader={
               // Beside the zoom controls, not over the diagram: a prompt on
@@ -1873,12 +2390,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {proposalOpen && (
                   <ProposalBanner
                     id={proposalOpen}
-                    proposing={proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null}
+                    client={(() => {
+                      const client = review?.proposals.find((each) => each.id === proposalOpen)?.client ?? null;
+                      return client === null ? null : clientName(client, t);
+                    })()}
+                    proposing={proposingShown}
+                    marked={
+                      proposingShown
+                        ? [...proposingShown.added, ...proposingShown.changed].filter((id) => diagram?.diagram.nodes.some((node) => node.id === id))
+                        : []
+                    }
                     language={language}
                     t={t}
-                    onAccept={() => setDeciding({ id: proposalOpen, how: 'accept' })}
-                    onReject={() => setDeciding({ id: proposalOpen, how: 'reject' })}
                     onClose={() => closeProposal(proposalOpen)}
+                    onShowChanges={() => openProposalDetail(proposalOpen)}
+                    onStep={showNode}
                   />
                 )}
                 {moving && !moving.dragged && (
@@ -1911,14 +2437,38 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     packages.length === 0 && fileName === null ? (
                       empty('caseExplorerEmpty')
                     ) : (
-                      <Tree
-                        label={t('caseExplorer')}
-                        nodes={explorer}
-                        selected={explorerSelected}
-                        onSelect={chooseExplorerRow}
-                        expanded={explorerExpanded}
-                        onExpandedChange={setExplorerExpanded}
-                      />
+                      <>
+                        <div className="af-explorer" {...explorerMenu.triggerProps}>
+                          <Tree
+                            label={t('caseExplorer')}
+                            nodes={explorer}
+                            selected={explorerSelected}
+                            onSelect={chooseExplorerRow}
+                            expanded={explorerExpanded}
+                            onExpandedChange={setExplorerExpanded}
+                          />
+                        </div>
+                        {/* Beside the tree, not in it: the menu's keys must not reach the tree. */}
+                        <ContextMenu
+                          label={t('explorerMenu', { name: menuRow ? menuRow.name?.trim() || menuRow.id : (fileName ?? '') })}
+                          {...explorerMenu.menuProps}
+                          onAction={(id) => chooseExplorerMenu(String(id))}
+                        >
+                          <MenuItem id={NEW_MODULE}>{t('newModule')}</MenuItem>
+                          {menuModule && <MenuItem id={RENAME_MODULE}>{t('renameModule')}</MenuItem>}
+                          {menuModule && <MenuSeparator />}
+                          {menuModule && (
+                            <MenuItem
+                              id={REMOVE_MODULE}
+                              danger
+                              unavailable={menuModule.removalRefusal !== null}
+                              note={menuModule.removalRefusal ? refusalText(menuModule.removalRefusal, null, t) : undefined}
+                            >
+                              {t('removeModule')}
+                            </MenuItem>
+                          )}
+                        </ContextMenu>
+                      </>
                     ),
                 },
                 {
@@ -1952,6 +2502,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       t={t}
                       onText={setText}
                       onUndeveloped={setUndeveloped}
+                      onOpenAway={(cites, pkg) => showIn(cites, pkg)}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
                       guidelines={{
@@ -1965,7 +2516,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         onShowProposal: openProposalDetail,
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
-                        onPacket: openPacket,
+                        onPacket: development ? openPacket : null,
+                        // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).
+                        onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
                       }}
                       language={language}
                     />
@@ -2019,9 +2572,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           return foldStrategyWith(repair.strategy, revision, { strategy: name(repair.strategy), goal: repair.goalIdentifier ?? name(repair.goal ?? '') }, followEdit);
                         }
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
+                        if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
+                        if (repair.kind === 'removeLabel') {
+                          // W55: the hollow ball set again, which takes no label; the status says the label went.
+                          const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true };
+                          return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, 'optional', offered, followEdit);
+                        }
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);
                         const identifier = element?.identifier ?? repair.element;
                         if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
+                        // PT6: the node below a ball is uninstantiated.
+                        if (repair.kind === 'markUninstantiated') return setUninstantiatedWith(repair.element, true, revision, identifier, element?.kind ?? null, followEdit);
                         return repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);
                       }}
                     />
@@ -2090,7 +2652,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 },
                 {
                   id: 'review',
-                  label: openFindings > 0 ? t('reviewCount', { count: openFindings }) : t('review'),
+                  label: waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
                   nameInText: t('reviewInText'),
                   content: (
                     <ReviewPanel
@@ -2102,12 +2664,40 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
                       selected={selected}
                       onShow={showNode}
-                      reviewer={reviewer}
-                      onReviewer={setReviewer}
+                      reviewer={named}
+                      onName={() => setNaming(true)}
                       actions={reviewActions}
-                      termName={termName}
+                      words={reviewWords}
+                      unseen={agentUnseen}
+                      onSeen={(key) =>
+                        setAgentUnseen((before) => {
+                          const next = new Set(before);
+                          next.delete(key);
+                          return next;
+                        })
+                      }
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
+                      request={
+                        reviewAsk && reviewProgress ? (
+                          <ReviewRequestStrip
+                            request={{
+                              id: reviewAsk.id,
+                              what: requestWhat(reviewAsk, nodeName(reviewAsk.nodes[0] ?? ''), t),
+                              checked: reviewProgress.checked.size,
+                              total: reviewProgress.nodes.length,
+                              done: reviewProgress.done,
+                              reach: agentsReach,
+                              marked: !proposalOpen,
+                              // The review changes nothing while a proposal is open (PP8).
+                              canEnd: !proposalOpen,
+                            }}
+                            t={t}
+                            onWithdraw={() => void endReviewRequest()}
+                            onAgents={core?.agents ? showAgents : null}
+                          />
+                        ) : null
+                      }
                     />
                   ),
                 },
@@ -2140,6 +2730,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onMoveTo={moveTo}
               onMoveToLine={moveToLine}
               onOpenPackage={(id) => void showPackage(id)}
+              onOpenAway={(cites, pkg) => showIn(cites, pkg)}
               onAcp={openAcp}
               onMoveCancel={() => setMoving(null)}
               onDragStart={(id) => startMove(id, true)}
@@ -2148,6 +2739,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onTermClick={clickTerm}
               problems={problemMarks}
               proposed={proposalOpen ? proposedMarks : null}
+              requested={proposalOpen ? null : requestedMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
             />
@@ -2190,7 +2782,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onAction={(id) => chooseMenu(String(id))}
           >
             {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
-            {addMenu?.parent && !moving && addItems(addMenu.choices, t).length > 0 && <MenuSeparator />}
+            {addMenu?.parent &&
+              !moving &&
+              awayItems(addMenu.away?.kinds ?? [], t).map((item) => (
+                <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
+                  {item.label}
+                </MenuItem>
+              ))}
+            {addMenu?.parent && !moving && addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length > 0 && <MenuSeparator />}
             {addMenu &&
               !moving &&
               challengeItems(addMenu.challenges ?? [], t).map((item) => (
@@ -2217,8 +2816,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 ))}
               </Submenu>
             )}
+            {addMenu?.line && !moving && addMenu.multiplicity && (
+              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
+            ) && <MenuSeparator />}
+            {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t)}
             {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
-              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0
+              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
             ) && <MenuSeparator />}
             {addMenu?.line &&
               !moving &&
@@ -2231,7 +2834,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               !moving &&
               addMenu.removable &&
               (addMenu.acpsOn ?? []).length === 0 &&
-              (challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0) && <MenuSeparator />}
+              (challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity) && <MenuSeparator />}
             {addMenu?.line && !moving && addMenu.removable && (
               <MenuItem id={REMOVE_LINE} danger shortcut={t('removeKey')}>
                 {t('removeLine')}
@@ -2242,10 +2845,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {addMenu?.parent && !moving && addMenu.undeveloped && (
               <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
             )}
+            {addMenu?.parent && !moving && addMenu.uninstantiated && (
+              <MenuItem id={UNINSTANTIATED}>{t(addMenu.uninstantiated.marked ? 'clearUninstantiated' : 'markUninstantiated')}</MenuItem>
+            )}
             {addMenu?.parent && !moving && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
             {/* Offered only where W47 may allow it: not on a Strategy, a
                 node of no known kind, a challenger, or a node under none. */}
             {addMenu?.parent && !moving && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
+            {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
+            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && (
+              <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
+            )}
             {addMenu?.parent && !moving && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}
@@ -2290,19 +2900,42 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             key={deciding.id}
             id={deciding.id}
             finding={answeredOpen(deciding.id)}
+            changes={review?.proposals.find((each) => each.id === deciding.id)?.changes.length ?? 0}
             open
             t={t}
+            recorded={recordedAs}
             onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
             onCancel={() => setDeciding(null)}
           />
         )}
+        {hasFile &&
+          deciding?.how === 'acceptChain' &&
+          (() => {
+            const chain = review?.proposals.find((each) => each.id === deciding.id)?.chain ?? [];
+            return (
+              <AcceptProposalDialog
+                key={`chain-${deciding.id}`}
+                id={deciding.id}
+                chain={chain}
+                finding={chain.map(answeredOpen).find((each) => each !== null) ?? null}
+                changes={0}
+                open
+                t={t}
+                recorded={recordedAs}
+                onAccept={(resolve) => acceptChain(deciding.id, resolve)}
+                onCancel={() => setDeciding(null)}
+              />
+            );
+          })()}
         {hasFile && deciding?.how === 'reject' && (
           <RejectProposalDialog
             key={deciding.id}
             id={deciding.id}
+            builtOnIt={review?.proposals.find((each) => each.id === deciding.id)?.builtOnIt ?? []}
             open
             t={t}
-            onReject={(note) => void rejectProposal(deciding.id, note)}
+            recorded={recordedAs}
+            onReject={(note, those) => void rejectProposal(deciding.id, note, those)}
             onCancel={() => setDeciding(null)}
           />
         )}
@@ -2366,6 +2999,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onDiscard={doc.discardRecovery}
           />
         )}
+        {hasFile && <ModuleDialog ask={moduleAsk} t={t} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
+        {hasFile && (
+          <AwayDialog
+            ask={awayAsk}
+            t={t}
+            onCancel={() => setAwayAsk(null)}
+            onDone={async (ask, cites, asContext) => {
+              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded());
+              if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
+              setAwayAsk(null);
+              return null;
+            }}
+          />
+        )}
         {hasFile && (
           <AcpRemoveDialog
             removal={confirmAcp?.removal ?? null}
@@ -2392,7 +3039,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             }}
           />
         )}
-        {hasFile && packetFor && (
+        {hasFile && development && packetFor && (
           <PacketDialog
             key={packetFor.node}
             packetFor={packetFor}
@@ -2409,6 +3056,29 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
           />
         )}
+        {hasFile && askingReview && (
+          <AskReviewDialog
+            key={askingReview.node}
+            about={askingReview}
+            next={review?.nextRequest ?? 'R1'}
+            replacing={reviewAsk?.id ?? null}
+            t={t}
+            onAsk={(scope) => void askReview(scope)}
+            onClose={() => setAskingReview(null)}
+          />
+        )}
+        {naming && (
+          // Over the dialog its Change link was in, if one was: opened last.
+          <ReviewerNameDialog
+            name={reviewer}
+            t={t}
+            onSave={(name) => {
+              setReviewer(name);
+              setNaming(false);
+            }}
+            onCancel={() => setNaming(false)}
+          />
+        )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (
           <FindingDialog
             // A new filing is a new form: its first frame holds none of the last one's choices.
@@ -2416,6 +3086,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             filing={filing}
             catalogue={guidelines}
             t={t}
+            recorded={recordedAs}
             onCancel={() => setFiling(null)}
             onFile={fileFinding}
           />
@@ -2491,6 +3162,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           onClose={() => setAgentsShown(false)}
         />
       )}
+      <Notice
+        open={shownNews.length > 0}
+        data-testid="agent-notice"
+        onDismiss={() => setAgentNews([])}
+        actions={[
+          { label: t('agentNoticeLater'), onClick: () => setAgentNews([]), 'data-testid': 'agent-notice-later' },
+          { label: t('agentNoticeView'), onClick: viewAgentNews, primary: true, 'data-testid': 'agent-notice-view' },
+        ]}
+      >
+        {noticeText(shownNews, t, newsNames)}
+      </Notice>
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
     </DatumRoot>
   );

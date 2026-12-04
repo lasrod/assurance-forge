@@ -30,7 +30,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-003",
-        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it.",
+        "A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it. Nothing the file says is given.",
     ),
     (
         "AF-MCP-004",
@@ -42,7 +42,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-006",
-        "The case has changed, or another case or opening of it is open, since the state given: read again (for a finding, review_packet) and use the new state.",
+        "The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.",
     ),
     (
         "AF-MCP-007",
@@ -78,11 +78,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-015",
-        "The user has a proposal open in Assurance Forge, whose id is the argument: nothing is filed until they close it. Reading goes on.",
+        "The proposal named in after is the one the user has open in Assurance Forge, whose id is the argument, and may change as they look: a proposal is built on it once they close it. Filing findings, marks and other proposals goes on while it is open, against the case.",
     ),
     (
         "AF-MCP-016",
         "The review has findings or marks that are not saved: save_review first, or give discard_review: true to drop them.",
+    ),
+    (
+        "AF-MCP-017",
+        "Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save_review first: the next call goes to it.",
+    ),
+    (
+        "AF-MCP-018",
+        "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
     ),
     // The review (milestone 4).
     (
@@ -173,11 +181,43 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-028",
-        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second.",
+        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow.",
     ),
     (
         "AF-REVIEW-029",
         "A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, copy the creating command's created from a preview.",
+    ),
+    (
+        "AF-REVIEW-030",
+        "The case changed since the proposal (the first argument) was made, and the change touched a node, line or element the proposal names or changes: that element's id is the second argument (read it with element). The proposal is stale and is not made again by itself; the user may make it again, or file another proposal on the case as it is now.",
+    ),
+    (
+        "AF-REVIEW-031",
+        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
+    ),
+    (
+        "AF-REVIEW-032",
+        "The proposal (the first argument) is built on another not yet accepted (the second argument): it is accepted with that one, as a chain, or once that one is accepted.",
+    ),
+    (
+        "AF-REVIEW-033",
+        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal.",
+    ),
+    (
+        "AF-REVIEW-034",
+        "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again.",
+    ),
+    (
+        "AF-REVIEW-035",
+        "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-036",
+        "The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-037",
+        "A review request must name at least one node. Only the user asks for reviews, in Assurance Forge.",
     ),
     (
         "AF-REVIEW-101",
@@ -194,19 +234,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REPORT-002",
-        "The review report is of a version this server does not read; the version is the argument.",
+        "The review report is of a version this server does not read.",
     ),
     (
         "AF-REPORT-003",
-        "The review report is not valid JSON, or a field of it has the wrong type; the place is the argument.",
+        "The review report is not valid JSON, or a field of it has the wrong type or is left out.",
     ),
     (
         "AF-REPORT-004",
-        "The review report has a field this version does not know; its name and place are the arguments.",
+        "The review report has a field this version does not know.",
     ),
     (
         "AF-REPORT-005",
-        "The review report gives an id twice; the id is the argument.",
+        "The review report gives an id, or a mark of one pass, twice.",
     ),
     (
         "AF-REPORT-006",
@@ -270,6 +310,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-010",
         "The element is marked undeveloped but is supported: the mark or the support is out of date.",
     ),
+    // The Pattern Extension (pattern plan PT12).
+    (
+        "AF-GSN-011",
+        "The element is pattern notation: it is uninstantiated, or the line into it carries a multiplicity or optionality ball. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered, but the case may still be a pattern.",
+    ),
+    (
+        "AF-GSN-012",
+        "The line from the first element to the second carries a multiplicity or optionality ball, but the second element is not uninstantiated: the element below a ball stands for a class of instances, which the uninstantiated mark says.",
+    ),
+    (
+        "AF-GSN-013",
+        "The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -308,6 +361,127 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REG-004",
         "The Goal has no evidence and no argument under it, and is not marked undeveloped.",
     ),
+    // The uninstantiated mark refused (W54), as propose's refusal names it.
+    (
+        "AF-EDIT-050",
+        "The element has an implementation constraint, which only an abstract (uninstantiated) element may have, so its uninstantiated mark is not cleared.",
+    ),
+    (
+        "AF-EDIT-051",
+        "Another element names this one as its abstract form, which must stay abstract, so its uninstantiated mark is not cleared.",
+    ),
+    (
+        "AF-EDIT-052",
+        "The element names an abstract form: it is an instance of a pattern element, which is concrete, so it is not marked uninstantiated.",
+    ),
+    // A ball of multiplicity or optionality, or its label, refused (W47,
+    // W54 to W56), as propose's refusal names it.
+    (
+        "AF-EDIT-053",
+        "A multiplicity or optionality ball goes only on a SupportedBy or InContextOf line: not on a challenge, nor on a line drawn neutral, such as a cited one.",
+    ),
+    (
+        "AF-EDIT-054",
+        "The element at the line's lower end is under several parents, so a ball on it could not say which line it decorates.",
+    ),
+    (
+        "AF-EDIT-055",
+        "The element carries a multiplicity or optionality ball, which decorates its one line, so it is not given another parent.",
+    ),
+    (
+        "AF-EDIT-056",
+        "The line into the element carries a multiplicity or optionality ball, which needs the element uninstantiated, so its uninstantiated mark is not cleared.",
+    ),
+    (
+        "AF-EDIT-057",
+        "Only a solid ball (many) has a label, and the line into the element carries none.",
+    ),
+    // A module added, renamed or removed, refused (W57 to W59), as
+    // propose's refusal names it.
+    (
+        "AF-EDIT-058",
+        "A module's name cannot be empty: it is the module identifier GSN draws.",
+    ),
+    (
+        "AF-EDIT-059",
+        "Another argument package or interface of the file has that name, or that id, so the name would not identify the module.",
+    ),
+    (
+        "AF-EDIT-060",
+        "The element is not an argument package of the file, so it is not added beside, renamed or removed as a module.",
+    ),
+    (
+        "AF-EDIT-061",
+        "The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is.",
+    ),
+    (
+        "AF-EDIT-062",
+        "Something outside the module refers to it or into it, so it is not removed.",
+    ),
+    (
+        "AF-EDIT-063",
+        "The module is the only element at the top of the file, and a file cannot be written with none, so it is not removed.",
+    ),
+    // An away element added, or what it repeats changed or removed,
+    // refused (W60 to W63), as propose's refusal names it.
+    (
+        "AF-EDIT-064",
+        "An away element repeats an element of another module: the element named is in the same argument package as the place the away element would go, or in none, or no other argument package holds an element of that kind.",
+    ),
+    (
+        "AF-EDIT-065",
+        "The element named is not one an away element of that kind repeats: an away goal cites a goal, an away assumption an assumption, an away justification a justification; not a strategy, solution, context, counter goal, placeholder or neutral node, and not an away element or an interface's citation (cite the element itself). Only goals, assumptions and justifications are cited this way.",
+    ),
+    (
+        "AF-EDIT-066",
+        "Nothing goes under an away element: it is developed in the module it cites, so no support or context is added, moved or connected under it.",
+    ),
+    (
+        "AF-EDIT-067",
+        "An away element's identifier, name, statement and undeveloped mark are those of the element it cites, so they are changed there, not on the away element.",
+    ),
+    (
+        "AF-EDIT-068",
+        "Away elements in other modules cite the element, or an element its removal would delete, so it is not removed: remove those away elements first. A proposal's refusal names their ids after the code.",
+    ),
+    // A command of the evidence refused (W45, W46, W52, W53), as propose's
+    // refusal names it.
+    (
+        "AF-EVID-001",
+        "The element is not a node drawn as a Solution, so it has no location, version or date.",
+    ),
+    (
+        "AF-EVID-002",
+        "The resource named is not one the Solution cites directly.",
+    ),
+    (
+        "AF-EVID-003",
+        "The location's value is a term's expression, so it is not changed as text.",
+    ),
+    (
+        "AF-EVID-004",
+        "The Solution cites several resources: name the one whose location is set.",
+    ),
+    (
+        "AF-EVID-005",
+        "Something in the case refers to the location, or to a value a clear would remove, so it is not cleared.",
+    ),
+    (
+        "AF-EVID-006",
+        "The element is not a resource (a SACM Resource), so it is not removed as one.",
+    ),
+    (
+        "AF-EVID-007",
+        "Something in the case refers to the resource, or to something it holds, so it is not removed. Remove what refers to it first.",
+    ),
+    (
+        "AF-EVID-008",
+        "The artifact named is not one the Solution cites directly, so its version and date are not changed here.",
+    ),
+    (
+        "AF-EVID-009",
+        "The Solution cites several artifacts: name the one whose version or date is set.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",
@@ -328,7 +502,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-002",
-        "The element is declared defeated or as cited, which the diagram does not draw yet: it is drawn neutral.",
+        "The element is declared defeated, or as cited without being a citation, which the diagram does not draw yet: it is drawn neutral.",
     ),
     (
         "AF-VIEW-003",
@@ -336,11 +510,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-004",
-        "The element is a citation, which the diagram draws neutral until modules are drawn.",
+        "The element is a citation that is not an away element: it cites an element of its own argument package, or it is a cited relationship, or it is an away solution or context, which are not drawn yet. It is drawn neutral.",
     ),
     (
         "AF-VIEW-005",
-        "The element is abstract (uninstantiated), which the diagram does not mark yet.",
+        "The relationship is abstract (uninstantiated), which the diagram does not mark on its line; an abstract node is drawn with the uninstantiated mark and sends no code.",
     ),
     (
         "AF-VIEW-006",
@@ -374,6 +548,30 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-015",
         "The element is the confidence Claim an assurance claim point shows; it is not drawn as a node.",
+    ),
+    (
+        "AF-VIEW-016",
+        "The element's multiplicity tag is not drawn as a ball: its value is not many or optional, or no SupportedBy or InContextOf line reaches the element.",
+    ),
+    (
+        "AF-VIEW-017",
+        "The element's multiplicity tag is not drawn as a ball: several SupportedBy or InContextOf lines reach the element, and the tag cannot say which one it decorates.",
+    ),
+    (
+        "AF-VIEW-018",
+        "The element's multiplicity label is not drawn: there is no solid ball on the line into it, or the label tag names no one implementation constraint of the element with text to show.",
+    ),
+    (
+        "AF-VIEW-019",
+        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away goal, assumption or justification repeats, an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
+    ),
+    (
+        "AF-VIEW-020",
+        "The element cites an element of another file, which is not opened, so it is drawn neutral.",
+    ),
+    (
+        "AF-VIEW-021",
+        "The element is a citation whose declaration is neither asCited nor the kind of the element it cites, so it is drawn neutral rather than as an away element.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

@@ -8,7 +8,7 @@ describe('review refusals (FI3)', () => {
   it('words each code with what it names', () => {
     expect(reviewRefusal('AF-REVIEW-004', ['AR.3', 'AR.7', 'AR.6'], en)).toBe('AR.3 is retired: cite AR.7, AR.6 instead.');
     expect(reviewRefusal('AF-REVIEW-005', ['EV.4', 'claim_review'], en)).toBe('EV.4 is not a guideline of this node’s profile.');
-    expect(reviewRefusal('AF-REVIEW-006', ['structure', 'wording'], en)).toBe('A finding cites the guidelines of one pass.');
+    expect(reviewRefusal('AF-REVIEW-006', ['structure', 'wording'], en)).toBe('A finding cites the guidelines of one check.');
     expect(reviewRefusal('AF-REVIEW-008', [], en)).toBe('Say what is wrong.');
   });
 

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   editShortcut,
+  isNewCaseShortcut,
   isOpenShortcut,
+  newCaseKeyShortcuts,
+  newCaseShortcut,
   openKeyShortcuts,
   openShortcut,
   redoShortcut,
@@ -41,6 +44,26 @@ describe('the open shortcut', () => {
   it('ignores a held key and an IME that is composing', () => {
     expect(isOpenShortcut(key({ ctrlKey: true, key: 'o', code: 'KeyO', repeat: true }), false)).toBe(false);
     expect(isOpenShortcut(key({ ctrlKey: true, key: 'o', code: 'KeyO', isComposing: true }), false)).toBe(false);
+  });
+});
+
+describe('the new case shortcut', () => {
+  it('is Ctrl+N on Windows and Linux and ⌘N on macOS, as the menu says', () => {
+    expect([newCaseShortcut(false), newCaseKeyShortcuts(false)]).toEqual(['Ctrl+N', 'Control+N']);
+    expect([newCaseShortcut(true), newCaseKeyShortcuts(true)]).toEqual(['⌘N', 'Meta+N']);
+    expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'n', code: 'KeyN' }), false)).toBe(true);
+    expect(isNewCaseShortcut(key({ metaKey: true, key: 'n', code: 'KeyN' }), true)).toBe(true);
+    expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'n', code: 'KeyN' }), true)).toBe(false);
+    expect(isNewCaseShortcut(key({ metaKey: true, key: 'n', code: 'KeyN' }), false)).toBe(false);
+    expect(isNewCaseShortcut(key({ key: 'n', code: 'KeyN' }), false)).toBe(false);
+  });
+
+  it('is not Ctrl+Shift+N, a held key, an IME composing, or N moved on the layout', () => {
+    expect(isNewCaseShortcut(key({ ctrlKey: true, shiftKey: true, key: 'N', code: 'KeyN' }), false)).toBe(false);
+    expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'n', code: 'KeyN', repeat: true }), false)).toBe(false);
+    expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'n', code: 'KeyN', isComposing: true }), false)).toBe(false);
+    expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'т', code: 'KeyN' }), false)).toBe(true);
+    expect(isNewCaseShortcut(key({ ctrlKey: true, key: 'b', code: 'KeyN' }), false)).toBe(false);
   });
 });
 

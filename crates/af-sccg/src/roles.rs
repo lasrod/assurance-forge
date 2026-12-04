@@ -35,10 +35,11 @@ impl Role {
 /// The role of `node`, a node of `view` (SG3): a Goal is a claim, or a
 /// challenge when a challenge line leaves it (a counter goal); a Solution is
 /// evidence, counter evidence too; each other kind is its own. An
-/// undeveloped node keeps its role. A neutral node, and a node of another
-/// package drawn in this one, have none here.
+/// undeveloped node keeps its role. A neutral node, a node of another
+/// package drawn in this one, and an away element, have none here: an away
+/// element's role is the modular plan's MX20, not decided yet.
 pub fn role(view: &View, node: &Node) -> Option<Role> {
-    if node.elsewhere.is_some() {
+    if node.elsewhere.is_some() || node.away.is_some() {
         return None;
     }
     Some(match node.kind {

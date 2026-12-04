@@ -4,7 +4,7 @@
 // problem and the repair. A guideline chosen offers its published repair
 // statements to copy; the repair is the reviewer's, never applied (SCCG).
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { Guideline, GuidelineProfile, Guidelines } from './core/Core';
 import { Button, Checkbox, Dialog, Field } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -72,6 +72,11 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedMark');
     case 'AF-REVIEW-027':
       return t('reviewRefusedPassUnknown');
+    case 'AF-REVIEW-035':
+    case 'AF-REVIEW-036':
+      return t('reviewRefusedRequest', { id: args[0] ?? '' });
+    case 'AF-REVIEW-037':
+      return t('reviewRefusedRequestEmpty');
     default:
       return t('reviewRefusedUnavailable');
   }
@@ -98,6 +103,7 @@ export function FindingDialog({
   filing,
   catalogue,
   t,
+  recorded = null,
   onCancel,
   onFile,
 }: {
@@ -105,6 +111,8 @@ export function FindingDialog({
   filing: Filing | null;
   catalogue: Guidelines;
   t: T;
+  /** Who a finding filed is recorded as, and a way to change it (RT10); an edit keeps who filed it. */
+  recorded?: ReactNode;
   onCancel: () => void;
   /** Files it; answers why it was not filed, in words, or null. */
   onFile: (guidelines: string[], problem: string, repair: string) => Promise<string | null>;
@@ -266,6 +274,7 @@ export function FindingDialog({
             {refusal}
           </p>
         )}
+        {!filing.edit && recorded}
       </div>
     </Dialog>
   );

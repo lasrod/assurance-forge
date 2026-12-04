@@ -5,10 +5,14 @@
 
 import type {
   AgentFiled,
+  ArtifactField,
   Agents,
+  ReviewAsk,
+  ReviewScope,
   AcpChoices,
   AcpKind,
   AddChoices,
+  AwayChoices,
   DiagramAt,
   EditResult,
   ElementDetails,
@@ -17,6 +21,8 @@ import type {
   History,
   KeepResult,
   MoveTargets,
+  MultiplicityChoices,
+  MultiplicityKind,
   OpenedFile,
   OpenResult,
   Outline,
@@ -146,11 +152,25 @@ export interface AgentsLink {
   answer(id: string, answer: AgentAnswer): Promise<Agents>;
   /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
   listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
+  /** The user's active review request and the node selected now, for an agent's `review_request` (DL16). */
+  tell(asked: ReviewAsk | null, selected: string | null): Promise<void>;
 }
 
 export interface Core {
   /** Reads a SACM 2.3 XMI file. A refused file leaves nothing open. */
   open(bytes: Uint8Array, name?: string): Promise<OpenResult>;
+  /**
+   * Opens a new case (W51): an assurance case package named `caseName`
+   * holding an argument package named `packageName`, with one top-level
+   * Goal, G1, that says nothing yet. It has no file: it is `name` until it
+   * is saved, and Save asks where. It opens saved, as a file does.
+   */
+  newCase(name: string, caseName: string, packageName: string): Promise<OpenResult>;
+  /**
+   * Whether the window hands Ctrl+N (⌘N) to the page, so File ▸ New Case
+   * has it: the desktop's does; a browser keeps it for a window of its own.
+   */
+  readonly newCaseShortcut: boolean;
   /** Closes what is open: after it nothing is. */
   close(): Promise<void>;
   /** The diagram of what is open, or null. */
@@ -172,6 +192,18 @@ export interface Core {
    * none. An empty text clears it.
    */
   setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string): Promise<EditResult>;
+  /**
+   * Sets `field`, the version or the date, of the Artifact `artifact` the
+   * evidence `evidence` cites, or with none of the only one, or of a new one
+   * in an artifact package named `newPackageName` when the file has none
+   * (W53). An empty text clears it; a date is held as typed.
+   */
+  setEvidenceArtifact(evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string): Promise<EditResult>;
+  /**
+   * Removes the Resource `resource`, which nothing cites, with what it holds
+   * (W52), as asked at `revision`: the repair of its AF-REG-003 problem.
+   */
+  removeResource(resource: string, revision: number): Promise<EditResult>;
   /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */
@@ -209,6 +241,12 @@ export interface Core {
   markNothingFound(node: string, pass: string | null, by: string | null, at: number): Promise<ReviewResult>;
   /** Removes that mark. */
   removeMark(node: string, pass: string | null): Promise<ReviewResult>;
+  /** Asks the user's own agent to review `nodes` (DL16): a review request, replacing the one active; its id is the result's `finding`. */
+  askReview(scope: ReviewScope, nodes: string[], by: string | null, at: number): Promise<ReviewResult>;
+  /** Withdraws the active review request `id` (DL16). */
+  withdrawReviewRequest(id: string, at: number): Promise<ReviewResult>;
+  /** Dismisses the active review request `id`, every node checked (DL16). */
+  dismissReviewRequest(id: string, at: number): Promise<ReviewResult>;
   /**
    * Starts a proposal (milestone 4, step 2), answering the finding `answers`
    * if given, and shows it: every view is then of the case as it leaves it,
@@ -224,6 +262,8 @@ export interface Core {
    * is open; with `resolve`, the finding it answers is resolved with that note.
    */
   acceptProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<EditResult>;
+  /** Accepts the chain `ids` as one undo step (AU4), each answered finding resolved with its note in `resolve`, in order. */
+  acceptChain(ids: string[], resolve: (string | null)[], by: string | null, at: number): Promise<EditResult>;
   /** Rejects the proposal `id`, which is not open, with an optional note (PP6). */
   rejectProposal(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Makes the stale proposal `id` again on the case as it is (PP7). */
@@ -255,6 +295,18 @@ export interface Core {
   setCategoryName(id: string, name: string): Promise<EditResult>;
   /** Removes a category: refused (AF-TERM-009) while anything refers to it. */
   removeCategory(id: string): Promise<EditResult>;
+  /**
+   * Adds an empty argument package named `name` beside the argument package
+   * `beside`, or where W57 puts one for null; `element` is the package.
+   */
+  addModule(beside: string | null, name: string): Promise<EditResult>;
+  /** Renames the argument package `id` (W58). */
+  renameModule(id: string, name: string): Promise<EditResult>;
+  /**
+   * Removes the argument package `id`, which holds nothing and which nothing
+   * refers to or into (W59), as the Case Explorer of `revision` offered it.
+   */
+  removeModule(id: string, revision: number): Promise<EditResult>;
   /** The problem list at the revision: errors, then warnings, then information; null when nothing is open. */
   problems(): Promise<Problems | null>;
   /**
@@ -270,6 +322,21 @@ export interface Core {
    */
   add(parent: string | null, kind: ElementKind, revision: number): Promise<EditResult>;
   /**
+   * The away goal, assumption and justification the add menu offers under
+   * the node `parent`, each with the code of why it cannot be added, and
+   * the elements of other modules each may cite (W60, W61). Null when
+   * nothing is open.
+   */
+  awayChoices(parent: string): Promise<AwayChoices | null>;
+  /**
+   * Adds an away element of `kind` under the node `parent`, citing the
+   * element `cites` of another module (W60 to W62): an away goal by
+   * support, or as context when `asContext`; an assumption or a
+   * justification as context. From the add menu of `revision`: refused
+   * (AF-EDIT-009) when the document has changed since.
+   */
+  addAway(parent: string, kind: ElementKind, cites: string, asContext: boolean, revision: number): Promise<EditResult>;
+  /**
    * Which challengers, a Goal and a Solution, may challenge the node with
    * this SACM id, or with `line` the line between those two nodes of the
    * relationship with this id, each with the code of why it cannot. Null
@@ -284,6 +351,22 @@ export interface Core {
   challenge(at: string, line: LineEnds | null, kind: ElementKind, revision: number): Promise<EditResult>;
   /** The assurance claim points the line `line` of `relationship` may take, and the identifier the next one takes; null when nothing is open. */
   acpChoices(relationship: string, line: LineEnds): Promise<AcpChoices | null>;
+  /**
+   * The balls the line `line` of `relationship` may carry (W55): none, a
+   * solid ball and a hollow ball, each with why it cannot be chosen; null
+   * when nothing is open.
+   */
+  multiplicityChoices(relationship: string, line: LineEnds): Promise<MultiplicityChoices | null>;
+  /**
+   * Sets the ball of the line `line` of `relationship` to `kind`, or removes
+   * it for null (W55), from the menu of `revision`: refused (AF-EDIT-009)
+   * when the document has changed since. A ball set marks the node at the
+   * line's lower end uninstantiated too; a hollow ball or none removes a
+   * solid ball's label. Refused on a line that takes none (AF-EDIT-053), to a
+   * node under several (AF-EDIT-054), or on an instance of a pattern element
+   * (AF-EDIT-052).
+   */
+  setMultiplicity(relationship: string, line: LineEnds, kind: MultiplicityKind | null, revision: number): Promise<EditResult>;
   /** Why the node `id` cannot take an ACP: `AF-EDIT-030` for a Solution or a Context, `AF-EDIT-029` otherwise. */
   acpNodeRefusal(id: string): Promise<string | null>;
   /**
@@ -382,6 +465,15 @@ export interface Core {
    * (AF-EDIT-021) or is supported (AF-EDIT-022).
    */
   setUndeveloped(id: string, undeveloped: boolean, revision: number): Promise<EditResult>;
+  /**
+   * Marks the node with this SACM id uninstantiated, or clears the mark
+   * (W54). `unchanged` when it was that already; refused for a node of no
+   * known kind (AF-EDIT-002), and when clearing it would leave an
+   * implementation constraint (AF-EDIT-050) or another element's abstract
+   * form (AF-EDIT-051) concrete, or marking it would make an instance of a
+   * pattern element abstract (AF-EDIT-052).
+   */
+  setUninstantiated(id: string, uninstantiated: boolean, revision: number): Promise<EditResult>;
   /**
    * Adds the term with SACM id `term` as context of the node `node` (W44),
    * as asked at `revision`; the new context is the element answered.

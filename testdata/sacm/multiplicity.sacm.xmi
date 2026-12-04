@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- How the view reads multiplicity another tool may have written (R18, E13 of docs/standards/sacm-gsn-mapping.md): what it draws, and what it keeps and does not draw, with a code. Written by hand on 3 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_multiplicity">
+  <name content="MultiplicityCase" />
+  <argumentPackage xmi:id="argpkg_multiplicity">
+    <name content="MultiplicityArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="Top" />
+      <description xmi:id="d_G1"><content><value lang="en" content="Each hazard is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9">
+      <name content="OtherTop" />
+      <description xmi:id="d_G9"><content><value lang="en" content="Each interface is protected." /></content></description>
+    </argumentElement>
+    <!-- Drawn: a solid ball labelled by the constraint its label tag names, beside a constraint that is not the label. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Many" isAbstract="true">
+      <name content="HazardMitigated" />
+      <description xmi:id="d_Many"><content><value lang="en" content="{hazard} is mitigated." /></content></description>
+      <implementationConstraint xmi:id="ic_Many_rule">
+        <content><value lang="en" content="{hazard} is in the hazard log." /></content>
+      </implementationConstraint>
+      <implementationConstraint xmi:id="ic_Many_label">
+        <content><value lang="en" content="one per hazard" /><value lang="ja" content="ハザードごとに 1 つ" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Many"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Many_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Many_label" /></content></taggedValue>
+    </argumentElement>
+    <!-- Drawn: a solid ball with no label; no tag names its constraint as the label. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Unlabelled" isAbstract="true">
+      <name content="Unlabelled" />
+      <implementationConstraint xmi:id="ic_Unlabelled">
+        <content><value lang="en" content="one per interface" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Unlabelled"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <!-- Drawn: a hollow ball. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Optional" isAbstract="true">
+      <name content="MaybeMitigated" />
+      <taggedValue xmi:id="tv_Optional"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>
+    </argumentElement>
+    <!-- Drawn: the same value twice is one ball. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Twice" isAbstract="true">
+      <name content="Twice" />
+      <taggedValue xmi:id="tv_Twice_1"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Twice_2"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <!-- Drawn: a ball on an element that is not uninstantiated, as the file says. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Concrete">
+      <name content="Concrete" />
+      <taggedValue xmi:id="tv_Concrete"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <!-- Drawn: a solid ball on a line of context. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Context" isAbstract="true">
+      <name content="HazardLogEntry" />
+      <taggedValue xmi:id="tv_Context"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-016: a value that is neither many nor optional; and AF-VIEW-018: its label, with no ball to go beside. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Unknown" isAbstract="true">
+      <name content="Unknown" />
+      <implementationConstraint xmi:id="ic_Unknown">
+        <content><value lang="en" content="several per hazard" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Unknown"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="several" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Unknown_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Unknown" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-016: two values that disagree. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Disagree" isAbstract="true">
+      <name content="Disagree" />
+      <taggedValue xmi:id="tv_Disagree_1"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Disagree_2"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-016: no line reaches it. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Alone" isAbstract="true">
+      <name content="Alone" />
+      <taggedValue xmi:id="tv_Alone"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-016: only a line drawn neutral (a cited relationship) reaches it. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Cited" isAbstract="true">
+      <name content="Cited" />
+      <taggedValue xmi:id="tv_Cited"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-017: two lines reach it. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Shared" isAbstract="true">
+      <name content="Shared" />
+      <taggedValue xmi:id="tv_Shared"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-018: two label tags name two constraints; the ball is drawn without a label. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="TwoLabels" isAbstract="true">
+      <name content="TwoLabels" />
+      <implementationConstraint xmi:id="ic_TwoLabels_1">
+        <content><value lang="en" content="one per hazard" /></content>
+      </implementationConstraint>
+      <implementationConstraint xmi:id="ic_TwoLabels_2">
+        <content><value lang="en" content="one per cause" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_TwoLabels"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_TwoLabels_label_1"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_TwoLabels_1" /></content></taggedValue>
+      <taggedValue xmi:id="tv_TwoLabels_label_2"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_TwoLabels_2" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-018: a label on a hollow ball, which takes none. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="OptionalLabelled" isAbstract="true">
+      <name content="OptionalLabelled" />
+      <implementationConstraint xmi:id="ic_OptionalLabelled">
+        <content><value lang="en" content="at most one" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_OptionalLabelled"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>
+      <taggedValue xmi:id="tv_OptionalLabelled_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_OptionalLabelled" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-018: a label tag that names a constraint of another element. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Elsewhere" isAbstract="true">
+      <name content="Elsewhere" />
+      <implementationConstraint xmi:id="ic_Elsewhere">
+        <content><value lang="en" content="one per cause" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Elsewhere"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Elsewhere_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Many_label" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-018: a label where no ball is. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="NoBall" isAbstract="true">
+      <name content="NoBall" />
+      <implementationConstraint xmi:id="ic_NoBall">
+        <content><value lang="en" content="one per cause" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_NoBall_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_NoBall" /></content></taggedValue>
+    </argumentElement>
+    <!-- AF-VIEW-018: a label that names a constraint with no text; the ball is drawn without it. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Blank" isAbstract="true">
+      <name content="Blank" />
+      <implementationConstraint xmi:id="ic_Blank">
+        <content><value lang="en" content="  " /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Blank"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Blank_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Blank" /></content></taggedValue>
+    </argumentElement>
+    <!-- No multiplicity code: the confidence Claim an assurance claim point on X1 shows (R17), which is not drawn as a node and has its own code. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="Confidence">
+      <name content="HazardLogTrusted" />
+      <description xmi:id="d_Confidence"><content><value lang="en" content="The hazard log is complete." /></content></description>
+      <taggedValue xmi:id="tv_Confidence_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Confidence"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="Many Unlabelled Optional Twice Concrete Unknown Disagree Shared TwoLabels OptionalLabelled Elsewhere NoBall Blank" target="G1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="Shared" target="G9">
+      <name content="I9" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="Context" target="G1" metaClaim="Confidence">
+      <name content="X1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="Q1" source="Cited" target="G9" isCitation="true">
+      <name content="Q1" />
+    </argumentElement>
+    <!-- AF-VIEW-016: a tag on a relationship, which is no line's lower end. -->
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I8" source="G9" target="G1">
+      <name content="I8" />
+      <taggedValue xmi:id="tv_I8"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

@@ -100,6 +100,7 @@ because `ArgumentReasoning` extends `ArgumentAsset`.
 | **Choice** / ChoiceNode | *none — preserved* | [N] | See below |
 | **AwayContext** | *none — preserved* | [G] | Contested; see below |
 | Choice "m of n" cardinality | *none* | [G] | GSN v3 concept, no metamodel exists |
+| Multiplicity and optionality (v3 Table 1:3-1) | *no SACM feature*: the lower element, abstract, tagged `assuranceForge.gsn.multiplicity` = `many` or `optional`, its label an `ImplementationConstraint` of it (R18, E13) | [G] | Decided 3 December 2026, [pattern plan](../roadmap/pattern-multiplicity.md) PT2 to PT5; [below](#multiplicity-and-optionality-r18-e13) |
 | **Off-diagram decorator** (v3 §1:2.2.20) | *none — an SVG export split, not model data* | [N] | Decided 2026-09-19; see below |
 | ACP, Challenge, Defeated (v3) | partial — see gap report | [G] | v3 has no published metamodel. Challenge/Defeat/ACP work on `Claim` and `AssertedRelationship` (both are `Assertion`s) but **not** on `Solution`, `Context` or `Strategy`, which extend `ArgumentAsset` directly and so have neither `metaClaim` nor `assertionDeclaration`. SACM 2.4 is removing both. See `sacm-gsn-metamodel-gaps.md`. |
 
@@ -180,7 +181,7 @@ you lose them.**
 | `uninstantiated` | `isAbstract = true` |
 | `toBeSupportedByContract` | `needsSupport` + TaggedValue |
 | `isPublic` | TaggedValue |
-| `isMany`, `isOptional` | *no SACM feature* |
+| `isMany`, `isOptional` | *no SACM feature*. Assurance Forge writes a `TaggedValue` `assuranceForge.gsn.multiplicity` on the element at the line's lower end: `many` is v2.2's `isMany`, `optional` its `isOptional` (R18; pattern plan PT2, PT4) |
 
 ### `undeveloped` occupies the declaration, so it is confined to a Goal
 
@@ -288,8 +289,9 @@ counter-evidence, a Solution (R9). The target of a challenge is not reached by
 it, so a challenged Solution stays a Solution.
 
 **Order.** For a node: R14, R15 and R16 first, since what is not drawn is not
-drawn whatever else it says; then R12, since a citation is neutral; then R1, a
-recorded type; then R2 to R11, by the element's class and declaration. R13 adds
+drawn whatever else it says; then R12, since a citation is read as an away
+element (R19 to R23) or drawn neutral, once every other node is read; then R1,
+a recorded type; then R2 to R11, by the element's class and declaration. R13 adds
 its code to whatever kind those give. For a relationship: R15 and E10 first;
 then E5, since a challenge is drawn as a challenge even when it is also cited or
 defeated; then E5a or E9; then E1 to E4. Every code whose condition holds is
@@ -307,17 +309,23 @@ E10) carries only its own code.
 | R4 | `Claim`, declared `assumed` | Assumption | Decided | Mapping table |
 | R5 | `Claim`, declared `axiomatic`, however it is reached | Justification | Decided in #493 | [R5](#r5-an-axiomatic-claim-is-a-justification) below |
 | R6 | `Claim`, declared `asserted`, reached only by `AssertedContext` | Goal, by R2, with its `InContextOf` edge | Decided in #493 | [R6](#r6-a-goal-reached-as-context-stays-a-goal) below |
-| R7 | `Claim`, declared `defeated` or `asCited` | Neutral, code AF-VIEW-002 | Decided | The declaration has taken the one slot that tells Goal, Assumption and Justification apart, so the GSN type is unknown. Challenges and citations are later steps |
+| R7 | `Claim`, declared `defeated` or `asCited`, that is not a citation | Neutral, code AF-VIEW-002 | Decided; a citation declared `asCited` read by R19 since M1 of the modular plan (4 December 2026) | The declaration has taken the one slot that tells Goal, Assumption and Justification apart, so the GSN type is unknown. Challenges are a later step. A citation is read by R12 first, and an `asCited` one takes its kind from what it cites (R19, MX3) |
 | R8 | `ArgumentReasoning`, wherever it is: an inference's `reasoning`, the target of an `AssertedContext`, the source or target of an inference, or reached by nothing | Strategy | Decided | Mapping table; "Strategy is a node in GSN" above. A Strategy at an inference's end is drawn there, as the file says (D3), and well-formedness reports it |
 | R9 | `ArtifactReference` reached only as the source of `AssertedEvidence`, for or against (a counter `AssertedEvidence` the view draws, E5) | Solution | Decided; counter-evidence on 27 November 2026 | Mapping table. SACM 2.3 §11.15 allows only an `ArtifactReference` as that source. Counter-evidence: [R9: counter-evidence is a Solution](#r9-counter-evidence-is-a-solution) below |
 | R10 | `ArtifactReference` reached only as the source of `AssertedContext` | Context | Decided | v2.2 §2.1; "Context — undecidable by design" above |
 | R11 | `ArtifactReference` reached as both, as neither, or in any other way | Neutral, code AF-VIEW-003 | Decided in #493 | [R11](#r11-an-artifactreference-that-is-not-plainly-evidence-or-context) below |
-| R12 | Any node element with `isCitation` set | Neutral, code AF-VIEW-004 | Decided | Away elements (GSN3-MOD-003) come with modules |
-| R13 | Any element with `isAbstract` set, node or relationship | Its kind by the other rules, with code AF-VIEW-005: the uninstantiated decorator is not drawn yet | Decided | Attribute table above, `uninstantiated` ↔ `isAbstract`. Patterns are a later step, and the code keeps the omission visible |
+| R12 | Any node element with `isCitation` set | An away element by R19 to R23, or neutral with the code they give. Its own name, description and tags are kept, and not drawn | Decided; away elements read since M1 of the modular plan (4 December 2026), replacing "neutral, AF-VIEW-004" | [Away elements](#away-elements-r12-r19-to-r23) below; modular plan MX2 |
+| R13 | Any element with `isAbstract` set, node or relationship | A node: its kind by the other rules, with the uninstantiated decorator, a hollow triangle at the bottom centre; overlaid on the undeveloped diamond when R3 marks it too, the two drawn about one centre, the triangle the diamond's upper half. A node drawn neutral carries the mark too, as the file says, and sends the code its neutral shape sends; the editor does not change it there (W54). A relationship: its kind by the other rules, with code AF-VIEW-005, as GSN draws no mark on a line and SACM's dashed abstract line (Annex C, Figure C20) is not drawn | Decided; the node drawn on 3 December 2026 (pattern plan, G1, PT8) | Attribute table above, `uninstantiated` ↔ `isAbstract`. GSN v3 Table 1:3-2 (page 28): the decorator "can be applied to any GSN element type, and should be applied to the bottom centre of the element"; "decorators can be overlaid" with the undeveloped one, which the table draws as a diamond bisected by the triangle's base. A line leaving or entering the bottom centre starts or ends at the mark's lower edge, so it meets the mark rather than crossing it |
 | R14 | `ArgumentGroup`, and any kind of the Argumentation package that no other rule names | Not drawn, code AF-VIEW-006. A group's members are references, not contents, and are drawn by their own rules | Decided | Groups are not core GSN. A kind a later SACM or libSACM adds is kept in view by its code until a rule names it |
-| R15 | `ArgumentPackageInterface`, `ArgumentPackageBinding`, and the elements they contain at any depth; and the argument elements inside an `AssuranceCasePackageInterface` or `AssuranceCasePackageBinding` | Not drawn, code AF-VIEW-006 for each | Decided | Modules and contracts are a later step. An interface's elements stand for elements of another package, so drawing them now would draw those twice |
+| R15 | `ArgumentPackageInterface`, `ArgumentPackageBinding`, and the elements they contain at any depth; and the argument elements inside an `AssuranceCasePackageInterface` or `AssuranceCasePackageBinding` | Not drawn, code AF-VIEW-006 for each | Decided | Modules and contracts are a later step. An interface's elements stand for elements of another package, so drawing them now would draw those twice. A citation in an interface is still read through by an away element that cites it (R20) |
 | R16 | A `Claim` tagged `assuranceForge.gsn.placeholder` = `subGoal` that says nothing more: no other child, no name content, no description, declared `asserted` or not at all, not cited, not abstract, no `metaClaim`; whose one referrer is an `AssertedInference`, asserted and not a counter, cited or abstract, holding it as its only source, with a target, and with a drawn `ArgumentReasoning` as its `reasoning` | Not drawn, code AF-VIEW-014. The inference draws its target's line to the Strategy (E1) and nothing below it. A placeholder that says anything more is drawn as R2 says | Decided on 25 November 2026 | W2: the place a Strategy holds for its first Goal. Drawing anything that says more keeps every statement of the file in view |
 | R17 | A `Claim` tagged `assuranceForge.gsn.acp` = `description`, which W34 writes, declared asserted or not at all, and named only by `metaClaim` references, each of a relationship of its own argument package that E11 draws an ACP for (one that draws no edge draws none, and the Claim is then drawn as R2 says); not cited, not abstract, with no `metaClaim` of its own | Not drawn, code AF-VIEW-015: the ACP shows it, and its text is its description. Anything else that names it, a support or context line among them, makes it a Goal of the argument, drawn as R2 says | Decided (27 November 2026, ACP plan A3; the tag from a review, so that a confidence goal that loses its support is not taken for a description) | GSN v3 §1:5.2.3: the argument behind an ACP "could be located in a paragraph of accompanying text, a goal in the local argument, or a goal in a separate module": the text is the first, a Claim that is supported the second, a Claim of another package the third |
+| R18 | Any argument element with a `TaggedValue` `assuranceForge.gsn.multiplicity` | Its kind by the other rules. When the value is `many` or `optional` (the same value however often the key is given) and exactly one line drawn as `SupportedBy` or `InContextOf` reaches it, that line carries a ball (E13): solid for `many`, hollow for `optional`. A solid ball's label is the text, in the language shown (T3), of the one `ImplementationConstraint` of the element that a `TaggedValue` `assuranceForge.gsn.multiplicity.label` of the element names by its id; with no such tag the ball has no label. Not drawn, the file kept as it is: a value other than `many` or `optional`, or an element no such line reaches, code AF-VIEW-016; an element several such lines reach, code AF-VIEW-017, as the tag cannot say which line it decorates; a label tag where no solid ball is drawn (no multiplicity tag, or a hollow ball, which takes no label), or naming no one constraint of the element, or one with no text to show, code AF-VIEW-018, with the ball drawn without it. An element the view places as something else, a placeholder (R16) or an assurance claim point's description (R17), has its code already and gets none of these. A constraint no label tag names is the element's own rule and is not drawn, as no constraint is. A ball on an element that is not abstract is drawn as the file says | Decided (3 December 2026, pattern plan PT2 to PT5, PT11; the label tag's place from G2, [below](#multiplicity-and-optionality-r18-e13)) | GSN v3 §1:3.2.2: multiplicity and optionality are "decorators on all existing GSN relation types"; Table 1:3-1: a solid ball is "multiple instantiations", with an optional label giving the cardinality, and with none "any value from one upwards"; a hollow ball is "optional" and takes no label. SACM 2.3 has no feature for either; §8.8: an `ImplementationConstraint` is what "must be satisfied whenever a referencing ModelElement is to be converted from isAbstract = true to isAbstract = false", which a cardinality is. Never guessed: a constraint another tool wrote may say anything, so only a tag names the label (PT11) |
+| R19 | A `Claim` with `isCitation` whose `citedElement` names, directly or through interface citations (R20), a `Claim` the view draws as a Goal, an Assumption or a Justification, in another argument package than its own, that is not a counter goal (the source of a challenge, E5); declared as R23 allows | An **away goal, assumption or justification**: the kind the cited element is drawn as, with its identifier (T1), name (T2), statement (T3) and undeveloped mark (R3), read at every revision and in the language shown; its own uninstantiated mark (R13). The module compartment names the module (MX5 below): the package that holds the cited element, or the interface the citation goes through. Its lines are drawn as the file says, a line from it too | Decided by the user on 3 December 2026 (modular plan MX2 to MX4, MX7, MX14); the undeveloped mark decided with M1's drawings, 4 December 2026 | GSN v3 Table 1:4-1: an away element "repeats" one of another module, its identifier "the {element identifier} of the referenced element", its statement "an exact repetition of the text of the referenced element". SACM 2.3 §8.2 `isCitation`/`citedElement`; §11.8 `asCited`: the declaration "should be transitively derived from the value of the AssertionDeclaration of the cited Assertion". [Away elements](#away-elements-r12-r19-to-r23) below |
+| R20 | A citation whose `citedElement` names a citation held in an `ArgumentPackageInterface` | Read through to what that citation cites, through further interface citations, each once, to an element that is not a citation: R19 reads the away element by it. The module named is the first interface, the one the citation names. Every interface gone through must `implements` an argument package that holds the element, at any depth (its own module, or one it contains, §1:4.6.5); otherwise R22 | Decided by the user on 3 December 2026 (MX9) | GSN v3 §2:9.6.7: "the module identifier cited in the away goal should be" that of the interface that is visible. SACM 2.3 §11.6: an interface "refers to ArgumentationElements using isCitation=True that reside within the same ArgumentPackage", and "cites only a subset of those claims that are intended to be mapped / used … by other ArgumentPackages" |
+| R21 | A citation whose `citedElement`, or the `citedElement` of an interface citation it goes through, is an `href` into another file | Neutral, code AF-VIEW-020. The `href` is kept and written as read | Decided by the user on 3 December 2026 (MX10) | "One case is one SACM file" (Phase 0); libSACM resolves no `href` (ADR 0040) |
+| R22 | A citation R19, R20, R21 and R23 do not read: it names nothing, or no element; names an element the view does not draw (R14 to R17), a relationship, a group, or a citation not held in an interface (an ordinary away element, a signpost); a chain of interface citations that returns, or goes through an interface that implements no package holding the element; an element of its own argument package; a counter goal, a Strategy, a Solution, a Context or a node drawn neutral, cited by a `Claim`; any citing element but a `Claim` or an `ArtifactReference` | Neutral. An element of its own argument package, and an `ArtifactReference` that cites a Solution or a Context of another package (an away solution or context, read in M4 of the modular plan), code AF-VIEW-004; anything else, code AF-VIEW-019 | Decided by the user on 3 December 2026 (MX7, MX9; "The codes") | GSN v3 Table 1:4-1: an away element repeats an element "presented in another argument module". MX7: a counter goal challenges; repeated as support it would argue for what it argues against. The C++ application refused a citation of a citation (`DoesNotOfferACitationOfACitation`) |
+| R23 | A citation R19 would read whose declaration is neither `asCited` nor the cited element's kind: `asserted` (or none) for a Goal, `assumed` for an Assumption, `axiomatic` for a Justification | Neutral, code AF-VIEW-021. A type R1 records on the away `Claim` is checked against its own declaration, as R1 checks any: one that agrees draws nothing more, one that does not sends AF-VIEW-001, and the away element is read by R19 either way | Decided by the user on 3 December 2026 (MX3) | SACM 2.3 §11.8 `asCited`, which ACEditor writes. The C++ application wrote the cited element's declaration: none for a goal, `assumed`, and `axiomatic` with `assuranceForge.gsn.role` = `Justification` (MX3 b), which reads as an away element with no code |
 
 A recorded type agrees with the element when: Goal is a `Claim` declared
 `asserted` or `needsSupport`; Assumption, `assumed`; Justification, `axiomatic`;
@@ -347,6 +355,7 @@ Context [N]), and the C++ importer maps `gsn:Context` to no SACM type
 | E10 | `AssertedArtifactSupport`, `AssertedArtifactContext` | Not drawn, code AF-VIEW-010 | Decided | They relate artifacts to artifacts (§11.17, §11.18); GSN has no such edge |
 | E11 | `metaClaim` of an assertion | An **assurance claim point**: a `metaClaim` of a relationship drawn as `SupportedBy` or `InContextOf` (E1 to E4, not cited, defeated or a counter) that names a `Claim` is drawn as a solid square on the relationship's first edge, halfway along it, labelled with the Claim's identifier (T1), and with `[package name]` after it when the Claim is in another argument package than the relationship. An abstract relationship (uninstantiated, R13) carries one as any other, as a pattern may. A `metaClaim` of a challenge, of a line drawn neutral, of a relationship with no edge, of a Claim, or naming anything but a `Claim` the view draws or keeps as a description (R17), is not drawn, code AF-VIEW-012 on the assertion, naming the element it names. The Claims named are drawn by their own rules, R17 among them | Decided (27 November 2026, ACP plan A1, A2, A4) | GSN v3 Table 1:5-1: ACPs are "applied to 'SupportedBy' and 'InContextOf' relationships"; §1:5.3.3: an inference through a Strategy carries it as a whole, "the placement of an ACP on an individual 'SupportedBy' relationship below the strategy is ambiguous", so on its first edge; §1:5.2.3: "ACP1[Confidence]" when the argument is in a separate module; §1:5.3.2: the identifier "may be a reference to a goal". SACM 2.3 `Assertion.metaClaim` (gap row 5). Not on a Goal, Assumption or Justification, which GSN v3 does not define; not on a Solution or Context, which SACM 2.3 cannot hold (gap row 7) |
 | E12 | `structure` of an `ArgumentReasoning` | Not drawn, code AF-VIEW-013 on the Strategy | Decided | It names the package that details the reasoning (§11.12): modules, a later step |
+| E13 | The one line drawn as `SupportedBy` or `InContextOf` to an element R18 gives a ball | The ball on the line just before its arrowhead, near the lower element, a solid or a hollow circle; a solid ball's label beside it, to the side for a line that runs down or up there and above it for one that runs across, kept off every node. A line through a Strategy carries the ball of the element at its own lower end: the Strategy's, on the line into it, or a premise's, on the line from it | Decided (3 December 2026, pattern plan PT8) | GSN v3 Table 1:3-1 draws the ball on the line at the child's end, the label "next to the ball"; §2:8.1.6 places it "just prior to the sink". One geometry for the canvas and the SVG export (`af-layout`) |
 
 An element reached by several relationships is still one node, with an edge for
 each (D4). One `ArgumentReasoning` named by several inferences is one Strategy,
@@ -451,8 +460,8 @@ interface language. Each result is a candidate, listed as information.
 |---|---|---|---|---|
 | V15 | `check-explicit-strategy` (AR.2) | A claim (V10) with a `SupportedBy` line to a node drawn as a Goal: a sub-claim with no Strategy between. A claim supported directly by evidence does not fire | Decided by the user on 30 November 2026 | `fires_when` as published in SCCG 0.11.0, which narrowed 0.10.0's "supporting child element" to sub-claims ([SCCG issue #26](https://github.com/lasrod/safety-case-core-guidelines/issues/26)); evidence beside a sub-claim does not change the result |
 | V16 | `check-evidence-trace` (EV.1) | A claim not marked undeveloped from which no node drawn as a Solution is reached by `SupportedBy` lines, through Strategies and claims at any depth. Challenges and context are not support. A node drawn neutral below it counts as reached: its kind is not known. A claim whose only paths end in undeveloped claims fires: only the claim's own mark is read, as published | Decided | `fires_when` as published; undeveloped is R3; neutral is R11 |
-| V17 | `check-evidence-citation-precision` (EV.4) | Evidence that cites something (a `referencedArtifactElement` or an `href`), none of whose texts holds one of EV.4's `citation_precision_marker` terms as a word: its name (when it is not its identifier again), its statement, its `Resource`s' locations and its `href`s. V18 and V19 read the same texts. `cited_section` has no SACM carrier; the text stands for it | Decided (SG7) | `fires_when`; the markers are the catalogue's (no word list of our own) |
-| V18 | `check-evidence-control-attributes` (EV.7) | Evidence that cites something, and has no location (a cited `Resource`'s location, or an `href`), no cited `Artifact` with a `version` or a `date`, and none of EV.7's `control_attribute_marker` terms in its texts. Owner and status have no SACM carrier, and count as given only when the text states them. The candidate names all five fields as missing | Decided by the user on 30 November 2026 (SG7) | §12.4 `Artifact.version` and `date`; §12.10 `Resource.location` |
+| V17 | `check-evidence-citation-precision` (EV.4) | Evidence that cites something (a `referencedArtifactElement` or an `href`), none of whose texts holds one of EV.4's `citation_precision_marker` terms as a word: its name (when it is not its identifier again), its statement, its `Resource`s' locations and its `href`s. V18 and V19 read the same texts. `cited_section` has no SACM carrier; the text stands for it. Nor does it fire when it cites at least one located `Resource` and every one says where in it by a fragment (RFC 3986, 3.5): after the last `#`, something with no space that is not only a PDF viewer's open parameter (`zoom`, `view`, `toolbar`, …) or `top`; before it, a path or URL (a separator, a scheme or an extension), not a label in prose such as `Report#5`. So `tests/core.rs#L217`, `report.html#sec-6`, `vr-04.pdf#page=12`. An `href`'s fragment names an element of another file, not a part of it, and does not count; nor does an `Artifact`, which has no location | Decided (SG7); the fragment decided by the user on 3 December 2026 | `fires_when` ("identifies a section, clause, table, figure, dataset, or test identifier within it"); RFC 3986, 3.5: a fragment identifies a secondary resource, a part of the primary one. The markers are the catalogue's (no word list of our own); the fragment is a structure, not a word |
+| V18 | `check-evidence-control-attributes` (EV.7) | Evidence that cites something, and has no location (a cited `Resource`'s location, or an `href`), no cited `Artifact` with a `version` or a `date`, and none of EV.7's `control_attribute_marker` terms in its texts. Owner and status have no SACM carrier, and count as given only when the text states them. The candidate names all five fields as missing | Decided by the user on 30 November 2026 (SG7) | §12.7 `Artifact.version` and `date` (cited as §12.4, the package binding, until 3 December 2026); §12.10 `Resource.location` |
 | V19 | `check-evidence-state-fixed` (EV.8) | Evidence whose texts hold one of EV.8's `mutable_source_marker` terms and none of its `fixing_marker` terms, and that cites no `Artifact` with a `version` | Decided (SG7) | `fires_when`; an `Artifact`'s version is the fixed state the marker would say |
 
 ### SCCG data packages
@@ -613,6 +622,117 @@ that and puts the interface language first, so the Japanese text of
   reader sees, and the term it uses is defined as anywhere else. A term with
   a name of spaces only is drawn with its value, as one with none.
 
+### Multiplicity and optionality (R18, E13)
+
+Decided with the [pattern plan](../roadmap/pattern-multiplicity.md) (PT2 to
+PT5, PT8, PT11) and read and drawn since G2 (3 December 2026). The ball is
+stored on the element at the line's lower end (PT2), because below a Strategy
+one `AssertedInference` holds every premise, and a feature of the
+relationship could not say which line is repeated. The element is abstract,
+as GSN's uninstantiated mark (R13) says a class of instances is; the label is
+an `ImplementationConstraint` of it (PT5), what its instances must satisfy
+(§8.8); the tag says which ball, so a tool that ignores tagged values still
+reads a pattern element and its rule.
+
+**Where the label tag is.** The plan put the tag that marks the label on the
+constraint itself. SACM 2.3 does not allow it: an `ImplementationConstraint`
+is a `UtilityElement`, which extends `SACMElement`, not `ModelElement`, and
+only a `ModelElement` holds tagged values (§8.6, §8.7). libSACM keeps a
+`taggedValue` inside an `implementationConstraint` as preserved content and
+reports it as SACM-XMI-003, an Error that a strict write refuses. So the tag
+is on the element, beside the multiplicity tag, and names the constraint by
+its id: `assuranceForge.gsn.multiplicity.label` = the constraint's `xmi:id`.
+What the plan decided holds: the label is the constraint (PT5 a), drawn only
+where a tag says there is a solid ball, never guessed from a constraint
+another tool wrote, and the element's other constraints are kept and never
+drawn as the label. Found when G2 was built; accepted by the user on 4
+December 2026.
+
+**The checks** (pattern plan PT12, built in G4 on 4 December 2026), in
+`af-gsn` (`wellformed`), on what the view draws; nothing is reported at a
+node drawn neutral:
+
+| Code | Severity | Requirement | Reported |
+|---|---|---|---|
+| AF-GSN-011 | Information | GSN3-PAT-014 | A node that is uninstantiated (R13), or below a ball (R18): once per node. GSN v3 §1:3.1.3: pattern elements are "all removed, or instantiated, in the final, delivered, version of the argument"; the case may still be a pattern, so it is not an error. A choice (G5) is not yet read, and an abstract relationship is no GSN element (AF-VIEW-005) |
+| AF-GSN-012 | Warning | GSN3-PAT-001 | A ball on a line to a node that is not uninstantiated: the element below a ball is a class of instances, which the mark says (PT6). A file this editor does not write (W55 marks it); repaired by W54 |
+| AF-GSN-013 | Warning | GSN3-PAT-004 | A hollow ball whose element has a label tag naming one of its own implementation constraints: a hollow ball takes no label (Table 1:3-1). A label tag naming no constraint of the element is no label, and the view's AF-VIEW-018 reports it; a constraint no tag names is the element's own rule (PT5), and is not reported. Repaired by setting the hollow ball again (W55) |
+
+### Away elements (R12, R19 to R23)
+
+Decided with the [modular plan](../roadmap/modular-extension.md) (MX2 to MX5,
+MX7 to MX11, MX14) and read and drawn since its M1 (4 December 2026). An away
+goal, assumption or justification is a `Claim` of the citing module with
+`isCitation` and a `citedElement` naming the element of the other module
+(option A of the plan), declared `asCited` (§11.8), or as its kind, as the C++
+application wrote it. It holds no text of its own: what is drawn is the cited
+element's, read at every revision, so it is "an exact repetition" (Table
+1:4-1) by construction and never goes stale. A file that gives it text keeps
+it; the view does not draw it, and a GSN check will warn when it differs (M5).
+
+**What is repeated.** The cited element as the view draws it: an away goal is
+the cited `Claim` drawn as a Goal, an away assumption an Assumption, an away
+justification a Justification, whatever reaches them (R5, R6). A `Claim` the
+view does not draw as one of these is not repeated by a `Claim` (R22), and an
+`ArtifactReference` citing a Solution or a Context is an away solution or
+context, which M4 reads.
+
+**The undeveloped mark** (the plan's open question, chosen with M1's
+drawings and confirmed by the user on 4 December 2026). An away goal citing an undeveloped goal carries the diamond: with
+`asCited` its state is the cited goal's (§11.8), and a compartment with no
+mark would show the module's claim as supported when it is not. The away
+goal is never developed in its own module (§1:4.3.2), so the mark there says
+only what it says in the cited module. The uninstantiated mark is the away
+element's own (R13): it is a pattern element of the citing module.
+
+**Module identifiers** (MX5). The compartment of an away element, the A6 mark
+of a node of another package in a package's diagram, and the `[package]` of an
+assurance claim point's label (E11) name a module alike: its name, trimmed; its
+id when it has none, or when another `ArgumentPackage` or
+`ArgumentPackageInterface` of the file has the same name or has that name as
+its id (which it may be named by). "The module
+identifier must uniquely identify an argument module" (GSN v2 §2.5.2.6, which
+the C++ application cites for its `ArgumentPackageIdentifier`). Nothing is
+stored.
+
+**The compartment** (MX14) is drawn in `af-layout`'s one geometry, for the
+canvas and the SVG export: GSN v3 Table 1:4-1's shapes, a Goal's rectangle
+with a line across its lower part, and an Assumption's or a Justification's
+semi-ellipse on a rectangle with its letter at the top right; below the line,
+the miniature module symbol and the module identifier. The semi-ellipse is
+drawn as the table's figure draws it: a shallow arch a quarter as high as it
+is wide, its ends run straight down to the line (the "vertical extremes" the
+table allows), the text in the body below it with its first lines raised into
+the arch where it is wide enough, and the letter outside the arch at the top
+right. A semi-circle on a rectangle is an away solution's (M4). The symbol is
+a folder in a light shade, outlined, as the figure's. A click on the
+identifier opens the diagram of the package that holds the cited element,
+with that element selected. In the whole case the away element and the
+element it cites are two nodes: the file holds two elements.
+
+**Identifiers** (MX11). An away element carries the cited element's
+identifier, so AF-GSN-009 does not count it; identifiers stay unique in the
+whole file. Whether they should be unique per module (§1:4.2.2) is the plan's
+open question.
+
+**An away goal as context.** GSN v3 §1:4.3.8 and Table 1:4-2 let a goal be
+in the context of an away goal ("goal-to-away_goal" under InContextOf), in
+place of a justification, so AF-GSN-005 is not reported for an away goal
+reached as context. A local Goal reached as context still is.
+
+**What the editor does near one** (M3, "An away element added" below).
+It adds one from the add menu (W60), and keeps the citation's own
+declaration as it is (R19's mark is the cited goal's):
+
+- Nothing is added, moved or connected under it (W61, AF-EDIT-066), so W11
+  never develops it.
+- Its texts and W26's mark are refused (W62, AF-EDIT-067).
+- What it cites is not removed while it cites it (W63, AF-EDIT-068).
+- W38's renumbering leaves an away element out, as AF-GSN-009 does.
+
+SCCG gives an away element no role, so no profile, packet or pre-check,
+until the plan's MX20 is decided (M5).
+
 ### Codes
 
 Each carries the id of the element or relationship as an argument.
@@ -622,8 +742,8 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-001 | A recorded GSN type was not used: it disagrees with the element, or names a type this step does not draw |
 | AF-VIEW-002 | A Claim's declaration (`defeated`, `asCited`) leaves its GSN type unknown |
 | AF-VIEW-003 | An `ArtifactReference` is neither plainly evidence nor plainly context |
-| AF-VIEW-004 | A citation (an Away element or a cited relationship), drawn neutral until modules |
-| AF-VIEW-005 | The uninstantiated decorator is not drawn yet |
+| AF-VIEW-004 | A citation that is not an away element: of an element of its own argument package, or a cited relationship (E9); and, until away solutions and contexts are read (M4 of the modular plan), a citation of a Solution or a Context. Narrowed on 4 December 2026 from "a citation, drawn neutral until modules" |
+| AF-VIEW-005 | An abstract (uninstantiated) relationship, whose line the diagram does not mark (R13). Retired for nodes on 3 December 2026: a node's mark is drawn |
 | AF-VIEW-006 | An element kind this step does not draw |
 | AF-VIEW-007 | Retired on 21 November 2026, and no longer sent. It said a counter relationship was drawn neutral; a counter relationship is drawn as a challenge (E5) |
 | AF-VIEW-008 | A relationship's declaration is not drawn |
@@ -634,6 +754,12 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-013 | A Strategy's `structure` link is not drawn |
 | AF-VIEW-014 | The place a Strategy holds for its first Goal, which is not drawn (R16) |
 | AF-VIEW-015 | A confidence Claim that an ACP shows as its description, not drawn as a node (R17) |
+| AF-VIEW-016 | A multiplicity tag that is not drawn: its value is not `many` or `optional`, or no `SupportedBy` or `InContextOf` line reaches its element (R18) |
+| AF-VIEW-017 | A multiplicity tag on an element several `SupportedBy` or `InContextOf` lines reach: which line it decorates cannot be told, so no ball is drawn (R18) |
+| AF-VIEW-018 | A multiplicity label tag that is not drawn: no solid ball is drawn for the element, or the tag names no one implementation constraint of it with text to show (R18) |
+| AF-VIEW-019 | A citation that is no away element: it names nothing, an element the view does not draw, an element of a kind no away element repeats, an ordinary away element, or a chain of interface citations that returns or leaves the package it publishes (R22) |
+| AF-VIEW-020 | A citation of an element of another file, by `href`, which the view does not open (R21) |
+| AF-VIEW-021 | A citation whose declaration is neither `asCited` nor the kind of the element it cites (R23) |
 
 ## Writing GSN as SACM
 
@@ -751,7 +877,7 @@ step 4.
 |---|---|---|---|---|
 | W21 | Which node | A node of a known kind that the diagram draws under one node, by a `SupportedBy` or an `InContextOf` line, or under none. Under several, it is not moved (AF-EDIT-016): there is no one line to move. A second parent is given by connecting the node (W47), not by a move. A node that challenges something moves its challenge instead (W32). A node whose line is neutral (E5a, E9), and a relationship that names the node twice, are not moved (AF-EDIT-017). A Context, Assumption or Justification that the file joins by a `SupportedBy` line, which GSN does not allow, is moved with that line as it is: alone in its relationship, and to a Goal only (W23's `SetReferences`), and not to an undeveloped one (AF-EDIT-025), which the line kept would support; the move does not repair the line, which the problem list reports and where its repair belongs, and it develops no Goal (decided 26 November 2026). One of several sources of such a relationship is not moved (AF-EDIT-017): that would make a new line GSN does not allow. A Strategy moves with the one inference it is the `reasoning` of (AF-EDIT-004 otherwise); one that supports no Goal has no line to move it by (AF-EDIT-024) | Decided | The view: the line a node is drawn under is the relationship changed |
 | W22 | Where | What may be added where (W1 to W8), with the node's join kept: what is reached by `SupportedBy` goes where support may, and what is reached by `InContextOf` goes where context may, whatever its kind (R6: a Goal reached as context stays context). Not under itself or what is drawn under it, challenges included (AF-EDIT-018), not where it is (AF-EDIT-019), and not into another `ArgumentPackage` (AF-EDIT-020). To the top level: a Goal only (AF-EDIT-006) | Decided | GSN v3 Core's permitted connections, as W1 to W8; a relationship across packages is the Modular Extension's, which is not built |
-| W23 | The line it has | Where the node is the only `source` of its relationship and the new parent takes the same kind of relationship, the relationship is kept: `SetReferences` of its `target` to the new parent. A Strategy's inference is always kept so, with its Goals. Otherwise the node leaves the line: `RemoveReference` of it from the `source`, or, when it is the only source, `DeleteElement` of the relationship. A Goal that is the last under a Strategy leaves a placeholder behind, as W20 | Decided | The relationship's identity, name and `xmi:id` are kept where SACM can hold the result in the same element. An `AssertedInference` with a `reasoning` is a different shape from one without (E1, E2), so a Goal moving between a Goal and a Strategy changes relationship |
+| W23 | The line it has | Where the node is the only `source` of its relationship and the new parent takes the same kind of relationship, the relationship is kept: `SetReferences` of its `target` to the new parent. A Strategy's inference is always kept so, with its Goals. Otherwise the node leaves the line: `RemoveReference` of it from the `source`, or, when it is the only source, `DeleteElement` of the relationship. A Goal that is the last under a Strategy leaves a placeholder behind, as W20. A node moved to the top level loses its line, and the ball drawn on it goes too, as W37 takes it ([below](#a-ball-goes-with-its-line)); a node moved under another keeps its ball, which R18 draws on the new line | Decided | The relationship's identity, name and `xmi:id` are kept where SACM can hold the result in the same element. An `AssertedInference` with a `reasoning` is a different shape from one without (E1, E2), so a Goal moving between a Goal and a Strategy changes relationship |
 | W24 | The line it gets | Where W23 did not keep the relationship: as an add makes it. Under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, since the Goal moved has its own identity. Support moved under an undeveloped Goal develops it, as W11 | Decided | W1, W3 to W7, W11 |
 | W25 | What the diagram does not draw | Otherwise the move is refused (AF-EDIT-015). A source is added to, or taken out of, a relationship only when nothing makes a claim about it: nothing refers to it (a challenge of it, a group's membership) and it refers to no `metaClaim`. A relationship is given a new `target` only when, besides, it holds nothing but its name. It is deleted only when, besides, it is declared `asserted` (or not declared), is not abstract and is not a citation | Decided | "Never silently change an argument": a challenge of, or a claim about, "A and B support C" is not one of "A supports C"; a description of a line is not carried to another line unseen; and a relationship's declaration, abstractness and citation are not lost with it. A description of an inference that gains or loses a premise stays with it, as it does when a premise is added or removed. A relationship a move deletes takes its name with it, as one a removal deletes does (W18): the name is of the link that goes, and the line the node is joined by afterwards is its own (decided 27 November 2026, from a review; refusing it would refuse almost every such move, since the samples name nearly every inference). Widened on 26 November 2026, from a review: a source was taken out of a challenged relationship, and a declared one deleted. To be opened again when challenges are edited |
 
@@ -772,10 +898,60 @@ the ruling of 25 November 2026.
 
 | Rule | Connected | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W47 | Which node | A Context, Assumption or Justification, a Goal, or a Solution that the diagram draws under at least one node, by a `SupportedBy` or an `InContextOf` line, every one of them a line GSN allows: support of a Goal by a Goal or a Strategy, of a Solution by a Goal, and context of a Goal or a Strategy. Not a Strategy, nor a node that challenges something (AF-EDIT-048); not a node under none, which is moved instead (AF-EDIT-049). A node joined in a way GSN does not allow, such as a Context by a `SupportedBy` line, a Goal by an `InContextOf` line, or a node under a leaf, or by a neutral line (E5a, E9), is not connected (AF-EDIT-017): the repair is the Problems panel's | Decided | §1:2.2.2. A Strategy's second parent would be one `reasoning` on two inferences, which E1 does not draw as one node |
+| W47 | Which node | A Context, Assumption or Justification, a Goal, or a Solution that the diagram draws under at least one node, by a `SupportedBy` or an `InContextOf` line, every one of them a line GSN allows: support of a Goal by a Goal or a Strategy, of a Solution by a Goal, and context of a Goal or a Strategy. Not a Strategy, nor a node that challenges something (AF-EDIT-048); not a node that records a ball of multiplicity or optionality, which decorates its one line (AF-EDIT-055, W55); not a node under none, which is moved instead (AF-EDIT-049). A node joined in a way GSN does not allow, such as a Context by a `SupportedBy` line, a Goal by an `InContextOf` line, or a node under a leaf, or by a neutral line (E5a, E9), is not connected (AF-EDIT-017): the repair is the Problems panel's | Decided | §1:2.2.2. A Strategy's second parent would be one `reasoning` on two inferences, which E1 does not draw as one node. A node with a ball: pattern plan PT7, as R18 draws no ball on an element several lines reach (AF-VIEW-017) |
 | W48 | Where | As W22 places a move, with the node's join kept: a node reached by `SupportedBy` where support may go, one reached by `InContextOf` where context may go. Not under a node it is under already (AF-EDIT-019), not under itself or what is drawn under it, challenges included (AF-EDIT-018), not into another `ArgumentPackage` (AF-EDIT-020), not a Solution under a Strategy (AF-EDIT-003), and not a Goal under a Strategy that is the reasoning of no inference, or of several, that E1 draws (AF-EDIT-004); context goes under such a Strategy by a relationship of its own | Decided | GSN v3 Core's permitted connections (W1 to W8); §1:2.2.2 forbids a loop; a relationship across packages is the Modular Extension's |
 | W49 | The line it gets | As an add makes it (W24): under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal, with an empty name (W12). Context under a Strategy: `CreateAssertedContext` to the Strategy. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, as W24. Support connected under an undeveloped Goal develops it (W11) | Decided | W1, W3 to W7, W11, W24 |
 | W50 | What it keeps | Every relationship the node already has, unchanged; the node's text and what is under it. Adding the node to a Strategy's inference is refused when something makes a claim about that inference (AF-EDIT-015), as W25 refuses it: a challenge of it, or a `metaClaim` | Decided | "Never silently change an argument": a claim about "A and B support C" is not one about "A, B and D support C" |
+
+### A new case
+
+What File ▸ New Case and the welcome page's New case make: the smallest
+case the reading rules draw as a GSN argument with somewhere to build.
+`af-gsn` (`commands::new_case`) builds it with libSACM's operations on an
+empty document, and `af-api` (`Core::new_case`) writes it by the checked
+write (S1) and opens those bytes as a file is opened, with no path. Built on
+2 December 2026 from the rules below; nothing in it is a mapping of its own.
+
+| Rule | Made | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W51 | A new case | `CreateAssuranceCasePackage` as the one root; `CreateArgumentPackage` in it; then a top-level Goal as W8 adds one from the empty canvas into that package (W9): `CreateClaim` (asserted, by no declaration) reached by nothing, with `CreateTaggedValue` `assuranceForge.gsn.identifier` = `G1` (W10), an empty name and no `description` (W12). The two packages are named as the interface words them ("New assurance case", "Main argument"; in Japanese 「新しいアシュアランスケース」「主論証」), without a language, as W34 names a confidence argument's package. No `ArtifactPackage` or `TerminologyPackage`: W40 and W45 make one when it is first needed. The Goal is not marked undeveloped: it is what W8 makes, and the user marks it (W26) or builds under it (W1 to W7). Written and read back strictly, it reads with no diagnostic and writes the same bytes again; its one problem is SCCG's pre-check candidate of a claim with nothing below it (`check-evidence-trace`, information) | Decided | SACM 2.3 §9.2: `AssuranceCasePackage` holds `argumentPackage`, and is the package a case file starts with (`testdata/sacm`; libSACM refuses a file that starts with no package, SACM-XMI-001). Mapping table: a GSN Module is an `ArgumentPackage` and a Goal a `Claim` [M]. W8 to W10 and W12 for the Goal; W34, W40 and W45 for a package the editor names. `no-problems.sacm.xmi` holds the same shape, with a statement and an undeveloped mark the user would write |
+
+### A module added, renamed and removed
+
+How the Case Explorer adds an empty argument package, renames one and
+removes one that holds nothing: MX15 (a) of the
+[modular plan](../roadmap/modular-extension.md), built as its goal M2 on
+4 December 2026. `af-gsn` (`commands::add_module`, `rename_module`,
+`remove_module`, and `module_removal`, which the Case Explorer's menu asks)
+applies each as one `sacm::edit::batch`, one undo step; each is a session
+command, so an agent's `propose` takes it too. A GSN module is an
+`ArgumentPackage` (mapping table [M]): nothing here is a mapping of its own.
+The tests are `crates/af-gsn/tests/module.rs` and `ui/e2e/modules.spec.ts`.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W57 | A new module | `CreateArgumentPackage` with the name typed, without the space around it and without a language, as W34 and W51 name a package they make. It goes beside an argument package: the Case Explorer row's the menu opened on, else the one whose diagram is shown; as the last child of what holds that package, or at the top of the file when nothing does. With none, beside the first `ArgumentPackage` in document order; with no argument package, into the first `AssuranceCasePackage` at the top of the file; with none, at the top. It holds nothing. Its id is libSACM's generated one, unless another module has that as its name: then the next `argument_package_<n>` that libSACM accepts and no module has as its name, so the other keeps being drawn by its name. The interface shows it, and a Goal added from its empty canvas goes into it (W9). Refused for a name that is empty (AF-EDIT-058), or that another argument package or interface has as its name, without the space around it, or as its id (AF-EDIT-059); and beside what is not an argument package (AF-EDIT-060) | Decided (MX15 a); built (M2) | SACM 2.3 §11.1: "The packaging of structured arguments into 'modular' argument packages is enabled through ArgumentPackages"; §9.2, an `AssuranceCasePackage` holds `argumentPackage`. MX5: the name is the module identifier drawn, which "must uniquely identify an argument module" (GSN v2 §2.5.2.6). A name another module has, or is identified by, would make MX5 draw the id instead, so it is refused rather than drawn as something else |
+| W58 | A module's name | `SetName` as W16 sets a node's name: the value replaced and its language kept, without the space around it. Only an `ArgumentPackage` (AF-EDIT-060); refused as W57 refuses a name (AF-EDIT-058, AF-EDIT-059), and for a name that is an `ExpressionLangString` (AF-EDIT-014). Its own name or id is not another module's. Nothing else changes: an away element's compartment, the A6 mark and an ACP's `[package]` label read the new name at the next revision (MX5, MX4) | Decided (MX15 a); built (M2) | W16, W57 |
+| W59 | Removing a module | `DeleteElement` of the `ArgumentPackage` (`PackageDeletePolicy::DeleteRecursively`), with its own description, notes, implementation constraints and tagged values. Only an `ArgumentPackage` (AF-EDIT-060). Refused while it holds anything else (AF-EDIT-061): an argument element, an interface or a package, a link to an element of another file (a proxy), or content libSACM preserves without reading it; while anything outside it refers to it or to what it holds (AF-EDIT-062), by any reference libSACM indexes (`Document::referrers`), as W43 refuses a term: an `ArtifactReference` naming it (a module reference, MX17), an interface's `implements`, a citation; the deletion is also planned (`edit::check`), and a reference it is refused for is AF-EDIT-062; and while it is the only element at the top of the file (AF-EDIT-063), which libSACM does not write. When it is the package shown, the whole case is shown after it | Decided (MX15 a); built (M2) | MX15: "remove one that holds nothing". What it holds is an argument, removed node by node with what each removal takes (W18); what another element names would be left naming nothing (SACM-REF-001) |
+
+### An away element added
+
+How the add menu adds an away goal, assumption or justification under a
+node, and what the editor does near one: goal M3 of the
+[modular plan](../roadmap/modular-extension.md) (MX6 to MX8, MX13), built on
+4 December 2026. `af-gsn` (`commands::away_choices`, which the add menu
+asks, and `add_away`) applies it as one `sacm::edit::batch`, one undo step;
+it is a session command (`addAway`), so an agent's `propose` takes it too.
+What is written is what R19 reads (the section "Away elements" above):
+nothing here is a mapping of its own. The tests are
+`crates/af-gsn/tests/away_add.rs` and `ui/e2e/away-add.spec.ts`.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W60 | An away goal, assumption or justification under a Goal or a Strategy | `CreateClaim` in the parent's argument package with an empty name; `SetFlag` `isCitation`; `SetReferences` `citedElement` to the element chosen; `SetAssertionDeclaration` `asCited`. No description and no identifier of its own. Then joined as its kind is: an away goal by support, as W1 (`CreateAssertedInference`) under a Goal and W3 (`AddReference` to the Strategy's one inference's `source`) under a Strategy, with W11 when the Goal was undeveloped; an away assumption or justification as context, as W5 to W7 (`CreateAssertedContext`); an away goal as context when the user chooses it. Under a Strategy whose place for its first Goal is held (R16), the held place becomes the away goal, as it becomes a Goal (W3): its placeholder tag deleted and it cited. Where it may go is where its join may (W1 to W8, the same refusals). What may be cited: a node of another `ArgumentPackage` of the file that the view draws as the kind (MX7), a `Claim` that is not a citation, a held place or a counter goal; refused for an element of the parent's own package or of no package (AF-EDIT-064), and for anything else (AF-EDIT-065). Nor the parent or what it stands under, by support or context lines or through an away element repeating it in another module (AF-EDIT-018, as W22 refuses a move under itself): the argument would be circular, and the menu does not list it. The same element may be cited twice under one parent, as two Goals may say the same. The add menu lists a kind only where it can go and some other module holds one it may cite (AF-EDIT-064 otherwise) | Decided (MX2, MX3, MX6, MX7); built (M3) | MX2 to MX4; SACM 2.3 §11.8, `asCited`: "the assertion is cited from another context". GSN v3 §1:4.3.8 and Table 1:4-2 for an away goal as context. It reads back as written: R19, with no AF-VIEW code and no new diagnostic |
+| W61 | Nothing under an away element | An add, a move or a connection under an away element, and a term added as its context, are refused (AF-EDIT-066): it is developed in the module it cites, and its own declaration (`asCited`, MX3) would be changed by W11. A challenge of it is still added (W29): a counter goal or counter evidence is not its development | Decided (MX8 a); built (M3) | MX8: "it is a leaf, as a Solution is"; GSN v3 §1:4.3.2, an away goal is supported in the module it is defined in |
+| W62 | An away element's identifier, name, statement and undeveloped mark | Refused (AF-EDIT-067): they are the cited element's, drawn from it at every revision (MX4, R19), and set there. Element Properties shows them read-only, with the module and Open in module, which shows the package that holds the cited element with it selected. W26 refuses the mark of an away goal with AF-EDIT-067, where it refused it with AF-EDIT-021 before M3 | Decided (MX4 a); built (M3) | MX4; Table 1:4-1, an away element is "an exact repetition" of the element it cites |
+| W63 | Removing what an away element cites | Refused (AF-EDIT-068) when what W18 would delete holds an element that an away element not deleted with it cites, directly or through an interface's citation (MX9). The refusal names those away elements: each by the identifier it repeats and its module in the status line, from the core's `citedBy`; and by id after the code in a proposal's refusal (AF-REVIEW-028), which is what an agent reads. An away element itself is removed as any leaf is | Decided (MX13 a); built (M3) | MX13: refused "naming them"; a deletion would leave a `citedElement` naming nothing (SACM-REF-001), which R21 draws neutral |
 
 ### The undeveloped mark
 
@@ -786,7 +962,7 @@ milestone 2, step 5.
 
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. A Strategy is not marked: SACM 2.3 has no place for it (below) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN v3 Table 1:2-1 (page 18): the decorator "can apply to goals … and strategies" (below); GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
+| W26 | The undeveloped mark of a Goal | `SetAssertionDeclaration` on the Claim: `needsSupport` to mark it, `asserted` to clear the mark. Only a Claim drawn as a Goal whose declaration is `asserted` or `needsSupport` (AF-EDIT-021 otherwise; AF-EDIT-067 for an away goal, W62): the declaration is the one slot, and on an Assumption or a Justification it says what the element is. A Goal that a `SupportedBy` line leaves is not marked (AF-EDIT-022); clearing is always allowed, so a mark the file left on a supported Goal (AF-GSN-010) is cleared. A Strategy is not marked: SACM 2.3 has no place for it (below) | Decided | R3; "`undeveloped` occupies the declaration" above; GSN v3 Table 1:2-1 (page 18): the decorator "can apply to goals … and strategies" (below); GSN well-formedness: an undeveloped element has no `SupportedBy` children; W11 clears the mark the same way when support is added |
 
 **Which elements may be undeveloped.** GSN v3 Table 1:2-1 (page 18): the
 undeveloped decorator "indicates that a line of argument has not been
@@ -801,9 +977,9 @@ goal may be undeveloped too. Traced on 28 November 2026.
 This project reads that permission as the whole list: a Solution, a Context,
 an Assumption or a Justification is not given the mark, since none is a line
 of argument still to be developed. The standard says what the decorator can
-apply to, not what it cannot. The away goal and the elements of the modular
-extension (modules, contracts) are not covered here: they are not drawn yet,
-and are decided with modules.
+apply to, not what it cannot. An away goal shows the cited goal's mark
+and is not given its own (R19, W62); contracts are decided with the modular
+plan's later goals.
 
 **A Strategy is not marked undeveloped: SACM 2.3 cannot hold it.** GSN v3
 allows the mark on a Strategy (Table 1:2-1, above). Decided on 26 November
@@ -831,6 +1007,69 @@ file is not read from anything. The gap is row 15 of
 [`sacm-gsn-metamodel-gaps.md`](sacm-gsn-metamodel-gaps.md), with row 3
 (defeat on a Strategy), whose remedy would carry it too.
 
+### The uninstantiated mark
+
+How the editor marks a node uninstantiated and clears the mark: the inverse
+of R13. `af-gsn` (`commands::set_uninstantiated`) applies it as one
+`sacm::edit::batch`, one undo step, from the node's menu. Decided on
+3 December 2026 by the [pattern plan](../roadmap/pattern-multiplicity.md)
+(PT9), built as its goal G1.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W54 | The uninstantiated mark of a node | `SetFlag(isAbstract)` on the element the node draws: `true` to mark it, `false` to clear the mark. Any node of a known kind: a Goal, a Strategy, a Solution, a Context, an Assumption or a Justification, undeveloped or not; a node drawn neutral is not (AF-EDIT-002). Nothing else changes: the declaration, and with it the undeveloped mark (W26), is the user's to set apart. Refused when clearing it would leave the element concrete while it has an `ImplementationConstraint` (AF-EDIT-050) or another element names it as its `abstractForm` (AF-EDIT-051); and when marking an element that names an `abstractForm` of its own (AF-EDIT-052). Clearing is refused too while the element records a ball, `assuranceForge.gsn.multiplicity` = `many` or `optional`, and a `SupportedBy` or `InContextOf` line reaches it (AF-EDIT-056, W55); a tag no line reaches decorates nothing (AF-VIEW-016) and does not hold the mark, before the constraint a solid ball's label is | Decided (3 December 2026, pattern plan PT9); the ball's refusal built 4 December 2026 (G3) | The attribute table: `uninstantiated` ↔ `isAbstract` (SACM 2.3 §8.2: "to indicate whether an element is part of a pattern or template"). GSN v3 Table 1:3-2: "any GSN element type". §8.6: implementation constraints are specified only on an abstract element; §8.2: `abstractForm` is given to a concrete element, and names an abstract one. libSACM's validation reports each as SACM-ABS-001, so the editor refuses rather than write a file it would report. Pattern plan PT9: "clearing the uninstantiated mark while a ball or a constraint needs it is refused, naming the line"; the element below a ball is a class of instances (PT6) |
+
+### Multiplicity and optionality set
+
+How the editor sets a line's ball and a solid ball's label: the inverse of
+R18. `af-gsn` (`commands::set_ball`, and `commands::set_text` with
+`TextField::MultiplicityLabel`) applies each as one `sacm::edit::batch`, one
+undo step: the ball from the line's menu (Multiplicity: None, Many,
+Optional), the label from Element Properties of the node below. Decided on
+3 December 2026 by the [pattern plan](../roadmap/pattern-multiplicity.md)
+(PT2 to PT7, PT9), built as its goal G3 on 4 December 2026.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W55 | The ball of a line: many, optional, or none | On the element at the line's lower end (PT2): `SetTaggedValue(assuranceForge.gsn.multiplicity)` = `many` or `optional`, which sets the first tag with the key or makes one, and `DeleteElement` of any other tag with the key; with `SetFlag(isAbstract, true)` when the element is not abstract (PT6), so both decorators appear in one step. A hollow ball takes no label: set on an element with a label, the label tags (`assuranceForge.gsn.multiplicity.label`) and the implementation constraints of its own they name are deleted with it. None deletes every multiplicity tag, and the label with it; the mark stays, the user's to clear (W54), and the element's other constraints are never changed (PT5). Only on a line drawn as `SupportedBy` or `InContextOf`: not a challenge, nor a line drawn neutral, such as a cited one (AF-EDIT-053); a line the view does not draw is AF-EDIT-011, and a node drawn neutral AF-EDIT-002. A ball is refused when the element is reached by several such lines (AF-EDIT-054, PT7); None is offered there only to remove a multiplicity tag a file has (AF-VIEW-017), and with none to remove the item is refused; a ball is refused on an element that names an `abstractForm` and is not abstract, which the mark would make abstract (AF-EDIT-052). A ball set to what the file records, on an abstract element, changes nothing; so does None where no multiplicity tag is, a label tag left there (AF-VIEW-018) being the file's | Decided (3 December 2026, pattern plan PT2 to PT7, PT9); built 4 December 2026 (G3) | R18 and the section [Multiplicity and optionality](#multiplicity-and-optionality-r18-e13): what is written reads back as the ball chosen, with no code. GSN v3 Table 1:3-1: a hollow ball is "optional" and takes no label; §1:3.2.2: "decorators on all existing GSN relation types", which a challenge is not. SACM 2.3 §8.6: an `ImplementationConstraint` only on an abstract element (SACM-ABS-001), so the mark comes with the ball rather than leave a label on a concrete one. Removing the label with a hollow ball or none was chosen over refusing the change: the label is the ball's ("the optional label next to the ball", Table 1:3-1), the status says it went, and undo restores it |
+| W56 | A solid ball's label | Only where the line into the node draws a solid ball (AF-EDIT-057). The label is the constraint R18 draws: when every label tag of the element names the same `ImplementationConstraint` of its own, the value of that constraint T3 reads in the interface language is set by `SetContent`, the other values kept, as W17 sets a statement. Otherwise `CreateImplementationConstraint` on the element, its text tagged `en` as a first text is (W17), then `SetTaggedValue(assuranceForge.gsn.multiplicity.label)` = its `xmi:id`, which repoints a label tag naming no constraint of the element, and `DeleteElement` of any other label tag. The text is set without the space around it; an empty text deletes the label tags and the constraints of the element they name, in every language. An element that is not abstract is marked (`SetFlag(isAbstract, true)`), as W55 marks it, and an instance (`abstractForm`) is refused (AF-EDIT-052). A text that is a terminology expression's value is AF-EDIT-014 | Decided (3 December 2026, pattern plan PT5, PT9); built 4 December 2026 (G3) | PT5: the label is an `ImplementationConstraint` of the element (SACM 2.3 §8.8: what "must be satisfied whenever a referencing ModelElement is to be converted from isAbstract = true to isAbstract = false"), named by a tag on the element because §8.6 gives a constraint no tagged values (R18). The element's other constraints are its own rules: never drawn as the label, never changed by setting it. GSN v3 Table 1:3-1: "the optional label next to the ball indicates the cardinality" of a solid ball; a hollow ball has none |
+
+A second parent is refused for an element that records a ball (W47,
+AF-EDIT-055): the ball is the element's, and GSN means it on one line (PT7).
+#### A ball goes with its line
+
+A line removed (W37), or a node moved to the top level (W21, W23), takes the
+ball drawn on that line with it, in the same step: the element's
+multiplicity tags, its label tags and the implementation constraints of its
+own they name, as W55's None removes them. The element keeps its
+uninstantiated mark, the user's to clear (W54), and its other constraints.
+The status says what went ("The solid ball (many) on the line to G2 went
+with it. G2 keeps its uninstantiated mark. Its label is removed.", the mark
+named only where there is one), and undo restores it. Decided on 4 December 2026 with the pattern plan's checks (G4),
+over leaving the tag (as G3 did) for a check to report:
+
+- GSN puts the ball on the relationship (§1:3.2.2: "decorators on all
+  existing GSN relation types"); the element holds it only because one SACM
+  inference holds every premise of a Strategy (PT2). A relationship deleted
+  takes its decorators with it.
+- A tag left on an element no line reaches would decorate the next line made
+  to it: moved back under a node, the element would show a ball on a line
+  the user never gave one. That is a silent change of the argument, which
+  the status of the removal, said once, prevents better than a problem
+  reported later.
+- Nothing goes unseen: the status names the ball and its label, and undo
+  restores both. G3 made the same choice for a label removed with a solid
+  ball (W55).
+
+Only a ball the view draws goes. A tag the view does not draw (an unknown
+value or values that disagree, AF-VIEW-016; one on an element several lines
+reach, AF-VIEW-017) is the file's and stays: removing one of two lines to an
+element with a tag then leaves the one line R18 draws it on, as the file
+records it. A label tag naming no constraint of the element's own
+(AF-VIEW-018) is not drawn either, and stays when the ball goes. A move
+under another node keeps the ball, drawn on the new line. No GSN check reports a tag no line reaches: the view's AF-VIEW-016
+does, as information, for a file another tool wrote.
+
 ### Repairing a join
 
 How the editor repairs a Context, an Assumption or a Justification that the
@@ -849,7 +1088,12 @@ lines, and AF-GSN-002, 003, 005 and 006 the line reported, for removal by
 W37; AF-GSN-004 is joined as context by W27 where it can be, and otherwise
 loses its line by W37; AF-GSN-010 clears the mark by W26; and AF-GSN-009
 renumbers every node but the first by W38; and AF-GSN-007 makes the
-Strategy the reasoning of its relationship by W39. A repair that its rule
+Strategy the reasoning of its relationship by W39. AF-GSN-012 marks the node
+below the ball uninstantiated by W54 (pattern plan PT6), and AF-GSN-013 sets
+the hollow ball again by W55, which removes the label it cannot take, and
+marks the node uninstantiated as any ball set does where it is not yet
+(the repair says so before it is made);
+AF-GSN-011 has none, as instantiating would repair it (PT13). A repair that its rule
 refuses is not offered, and the problem says why.
 
 | Rule | Repaired | SACM operations | Status | Evidence |
@@ -932,7 +1176,7 @@ a line are this same command.
 
 | Rule | Where, and with what | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W37 | Removing a line | A `SupportedBy` or `InContextOf` line E1 to E4 draws, chosen by its relationship and its two ends; a challenge, a neutral line (E5a, E9) or no such line is refused (AF-EDIT-039). **The line from a Goal to its Strategy**, E1's first line, is refused (AF-EDIT-036): the Strategy is removed instead. **Any other line** names one `source` of the relationship, its lower end; a source named twice is refused (AF-EDIT-039). That source alone: `DeleteElement` of the relationship, with what it holds, which must be utility elements only, and with each description (R17) that only its `metaClaim` names; each ACP E11 draws on it goes with it and is listed, as W19 says, and a `metaClaim` E11 does not draw refuses (AF-EDIT-015). Alone under a Strategy: the inference stays with its Strategy, holding the place of the next Goal (W20), and only an inference R16 would hide the placeholder in does so (else AF-EDIT-015). One of several sources: `RemoveReference(relationship, Source, node)`, the relationship staying for the others. Both only when, as W25 asks before deleting a relationship, nothing refers to it, it has no `metaClaim`, it holds nothing but its name and it is declared asserted (or not declared), not abstract and not cited (else AF-EDIT-015): a description or a declaration of "A and B support C" is not carried to "B supports C" unseen. In every case: refused when anything refers to the relationship, a challenge of it (AF-EDIT-038) or anything else (AF-EDIT-015). And refused when a node would be drawn as another kind than it is (AF-EDIT-037), or would stop being drawn, or a new one would be drawn (AF-EDIT-015), which is checked on the result before it is kept: an `ArtifactReference` drawn as a Solution or a Context by its line alone (R9, R10) reads as neutral without it (R11). No node is removed: one left under nothing is drawn at the top level | Decided | SACM 2.3 §11.13: an asserted relationship has `source:ArgumentAsset[1..*]` and `target:ArgumentAsset[1]`, so the last source takes the relationship with it, and an inference cannot lose its target and keep its premises, which is what keeping a Strategy's Goals without its line would need. W25: taking a source out of "A and B support C" changes what a challenge of it, or an ACP on it, is about. "Never silently change an argument": a node's GSN kind is the meaning the user reads, so a removal that changes it is refused rather than made. The C++ application's AF-METH-011 made removing a relationship an edit of its own, and its removal detached a Strategy and everything under it with only the status message saying so; here no node goes |
+| W37 | Removing a line | A `SupportedBy` or `InContextOf` line E1 to E4 draws, chosen by its relationship and its two ends; a challenge, a neutral line (E5a, E9) or no such line is refused (AF-EDIT-039). **The line from a Goal to its Strategy**, E1's first line, is refused (AF-EDIT-036): the Strategy is removed instead. **Any other line** names one `source` of the relationship, its lower end; a source named twice is refused (AF-EDIT-039). That source alone: `DeleteElement` of the relationship, with what it holds, which must be utility elements only, and with each description (R17) that only its `metaClaim` names; each ACP E11 draws on it goes with it and is listed, as W19 says, and a `metaClaim` E11 does not draw refuses (AF-EDIT-015). Alone under a Strategy: the inference stays with its Strategy, holding the place of the next Goal (W20), and only an inference R16 would hide the placeholder in does so (else AF-EDIT-015). One of several sources: `RemoveReference(relationship, Source, node)`, the relationship staying for the others. Both only when, as W25 asks before deleting a relationship, nothing refers to it, it has no `metaClaim`, it holds nothing but its name and it is declared asserted (or not declared), not abstract and not cited (else AF-EDIT-015): a description or a declaration of "A and B support C" is not carried to "B supports C" unseen. In every case: refused when anything refers to the relationship, a challenge of it (AF-EDIT-038) or anything else (AF-EDIT-015). And refused when a node would be drawn as another kind than it is (AF-EDIT-037), or would stop being drawn, or a new one would be drawn (AF-EDIT-015), which is checked on the result before it is kept: an `ArtifactReference` drawn as a Solution or a Context by its line alone (R9, R10) reads as neutral without it (R11). No node is removed: one left under nothing is drawn at the top level. **A ball on the line** (R18, E13) goes with it, in the same batch: the multiplicity tags of the element at its lower end, its label tags and the implementation constraints of its own they name, as W55's None removes them; the element keeps its uninstantiated mark, where it has one, and its other constraints, and the status says what went (G4 of the pattern plan, [below](#a-ball-goes-with-its-line)) | Decided | SACM 2.3 §11.13: an asserted relationship has `source:ArgumentAsset[1..*]` and `target:ArgumentAsset[1]`, so the last source takes the relationship with it, and an inference cannot lose its target and keep its premises, which is what keeping a Strategy's Goals without its line would need. W25: taking a source out of "A and B support C" changes what a challenge of it, or an ACP on it, is about. "Never silently change an argument": a node's GSN kind is the meaning the user reads, so a removal that changes it is refused rather than made. The C++ application's AF-METH-011 made removing a relationship an edit of its own, and its removal detached a Strategy and everything under it with only the status message saying so; here no node goes |
 
 ### Renumbering a shared identifier
 
@@ -994,19 +1238,24 @@ recorded here with the other writing rules. The fixtures are
 | W42 | A new category, or a category's name | `CreateCategory`, placed as W40 places a term; `SetName` as W16. The name is written without the space around it, and must not be empty (AF-TERM-011) or the name of another category of the same package (AF-TERM-003) | Decided | §10.8. A category is shown and chosen by its name: two of one package named alike could not be told apart. In two packages, they are two categories |
 | W43 | Removing a term or a category | `DeleteElement`, with what it holds (its description among them). Refused while anything outside it refers to it or to what it holds (AF-TERM-009), by any reference libSACM indexes (`Document::referrers`): an `ExpressionLangString`, an `ArtifactReference`'s `referencedArtifactElement`, a `category`, an `Expression`'s `element`, a `Term`'s `origin`, a group's member, a citation. The refusal names each, by the nearest element that is not a description, note, constraint or tagged value: a node by its identifier, a term by its name | Decided | L9, decided by the user on 28 November 2026: "Never silently change an argument". A statement, context or group naming a term that is gone says something else; removing the references with it would change the argument unasked |
 
-### Giving evidence a location
+### Giving evidence a location, a version and a date
 
 How the editor gives a piece of evidence a location, changes it and clears
 it (milestone 3, step 2, G3; EV7 to EV9 of
-[the evidence plan](../roadmap/milestone-3-evidence.md)). `af-registers`
-(`edit::set_location`) applies each as one `sacm::edit::batch`, one undo
-step; V4 reads it back. The fixtures are `testdata/sacm/evidence.sacm.xmi`
-and those of `crates/af-registers/tests/edit.rs`.
+[the evidence plan](../roadmap/milestone-3-evidence.md)); removes a
+`Resource` nothing cites (W52); and gives the `Artifact` it cites a version
+and a date (W53). `af-registers` (`edit::set_location`,
+`edit::remove_resource`, `edit::set_artifact`) applies each as one
+`sacm::edit::batch`, one undo step; V4, V18, V19 and V26 read it back.
+The fixtures are `testdata/sacm/evidence.sacm.xmi` and those of
+`crates/af-registers/tests/edit.rs`, `remove.rs` and `artifact.rs`.
 
 | Rule | Where, and with what | SACM operations | Status | Evidence |
 |---|---|---|---|---|
 | W45 | A location, given or changed, on a node drawn as a Solution | In a `Resource` the reference cites directly, named by the caller, or, with none named, the only one it cites: `SetLocation`, the text without the space around it written as W17 writes a text, into the value T3 reads in the interface language, the other values, their languages and ids kept. With none named and none cited: `CreateResource` with no name (W12) and the text as its one value, tagged as W16 tags a text first written, in the `ArtifactPackage` holding the first `Artifact` the reference cites, else the file's first `ArtifactPackage`, else a new one (`CreateArtifactPackage`) in the first `AssuranceCasePackage` (a root when there is none), named as the interface says; then `AddReference(referencedArtifactElement)` on the reference, after what it cites already. Refused for a node that is no Solution (AF-EVID-001), a `Resource` it does not cite (AF-EVID-002), a value that is an `ExpressionLangString` (AF-EVID-003), and none named when it cites several (AF-EVID-004) | Decided (EV7) | §12.10: "location: Base::MultiLangString (composition) - the path or URL specifying the location of the Resource"; only a `Resource` has one, and §11.9 lets a reference cite it directly, so V4 reads it back with no convention. A `Resource` several references cite is one thing in the world, changed for all of them (EV8). A copied name would go stale (W12); a package is named by the frontend, as W40 names a glossary |
 | W46 | A location cleared | The value T3 reads in the interface language: with no other value that reads as a text, `SetLocation::remove`; else `SetLocation` without it when no value id would move (it is the last, or it and those after it have none); else `SetLocation` with it emptied where it is, as W17 clears a text. The `Resource` stays, cited, with its name, description and properties. Refused as W45 refuses, and when something refers to the location or a value it removes (AF-EVID-005) | Decided (EV9) | §12.10 makes the location optional (`[0..1]` in the text, absent from the machine-readable model). The `Resource` may hold what was written for it, so clearing never deletes it. A location of values that read as nothing names nothing, so it goes with the last one that does. libSACM 0.5.0 keeps a location's value ids by position and has no operation that removes one value, so removing one before another that has an id would give its id to that value, and anything naming it would silently name another path |
+| W52 | A `Resource` nothing cites removed (AF-REG-003; issue #674) | `DeleteElement` of the `Resource`, with everything it holds: its name and `location` with their values, and its descriptions, notes, implementation constraints, tagged values and `Property` elements (`PackageDeletePolicy::DeleteRecursively`; libSACM's default `RejectIfReferenced` for references). Nothing else changes: the `ArtifactPackage` holding it stays, even left empty, as do the other `Resource`s and `Artifact`s beside it, and no reference is scrubbed. One undo step. Refused for an id that is no `Resource` (AF-EVID-006), and while anything outside it refers to it or to anything it holds, by any reference libSACM indexes (`Document::referrers`, as W43 asks of a term: an evidence's `referencedArtifactElement`, an `ArtifactAssetRelationship`'s end, a group's member, a citation), in its package or another, something names the id of its name or of a value of its location, or XMI metadata names an id it holds (AF-EVID-007). The repair is offered from libSACM's index of references alone, read for the `Resource` and what it holds, so the problem list costs what each such `Resource` holds, not a whole-document check each; XMI metadata is read only when the removal is made, which then refuses with the same code. Offered as the repair of its AF-REG-003 problem, and an editor command (`removeResource`) a proposal may hold | Decided (W52; the user's issue #674) | §12.10: a `Resource` is an `ArtifactAsset` (§12.6) whose own content is its `location` and, as a `ModelElement` (§8.6), its descriptions, notes, constraints and tagged values, and `property:Property[0..*]` (§12.6, composition); composition means they have no being apart from it. §12.2: an `ArtifactPackage` may hold no element at all, so emptying one is valid and removing it would be a second change nobody asked for. EV9 keeps the `Resource` when a location is cleared because it may hold what was written for it; here the user, seeing that nothing cites it, removes it on purpose, and the repair says what goes with it. A `Resource` something still cites is evidence the argument relies on; removing it would change what that says, so it is refused rather than scrubbed ("Never silently change an argument") |
+| W53 | A version or a date, given, changed or cleared, on a node drawn as a Solution (issue #671) | In an `Artifact` the reference cites directly, named by the caller, or, with none named, the only one it cites: `SetVersion` or `SetDate` with the text without the space around it, held as typed; an empty text removes that attribute (`SetVersion::remove`, `SetDate::remove`), the other kept. With none named and none cited, and a text: `CreateArtifact` with no name (W12) and that one attribute, in the `ArtifactPackage` holding the first `Resource` the reference cites (where a location put it, W45), else the file's first `ArtifactPackage`, else a new one in the first `AssuranceCasePackage` (a root when there is none), named as the interface says, as W45 makes one; then `AddReference(referencedArtifactElement)` on the reference, after what it cites already. No `ArtifactAssetRelationship` is made between it and a `Resource`. An `Artifact` several pieces of evidence cite is changed for all of them (EV8). Clearing never removes the `Artifact`, one made by this rule included: it stays cited, with its name, description and properties (EV9). Refused for a node that is no Solution (AF-EVID-001), an `Artifact` it does not cite directly (AF-EVID-008), and none named when it cites several (AF-EVID-009) | Decided (issue #671) | §12.7: "version: String[0..1] - the version of the artifact"; "date: date[0..1] - the date on which the artifact was created". Only an `Artifact` has both (an `Event`'s date is the event's, §12.9), and §11.9 lets a reference cite it directly, so V18, V19 and V26 read them back with no convention. SACM 2.3 gives `date` no lexical form and its XML Schema types it `xsd:string`; libSACM 0.5.0 holds any string (D-DATE), so none is refused: a form imposed here would refuse what other tools write. The interface suggests ISO 8601 (`2026-12-03`). EV6: a relationship whose meaning is its name is not one to invent. EV9: a file does not say why an `Artifact` was made, so clearing removes only what was cleared |
 
 ### Codes
 
@@ -1064,6 +1313,25 @@ was refused. Nothing changes.
 | AF-EDIT-047 | The term is already a context of the node (W44) |
 | AF-EDIT-048 | A Strategy, a counter goal or counter evidence is not given another parent (W47) |
 | AF-EDIT-049 | The node is under no node: it is moved, not connected (W47) |
+| AF-EDIT-050 | The element has an implementation constraint, which only an abstract element has (SACM 2.3 §8.6): its uninstantiated mark is not cleared (W54) |
+| AF-EDIT-051 | Another element names the element as its abstract form, which is abstract (§8.2): its uninstantiated mark is not cleared (W54) |
+| AF-EDIT-052 | The element names an abstract form: it is an instance of a pattern element, concrete (§8.2), and is not marked uninstantiated (W54), nor given a ball or a label, which would mark it (W55, W56) |
+| AF-EDIT-053 | A ball of multiplicity or optionality goes only on a line drawn as `SupportedBy` or `InContextOf`: not on a challenge, nor on a line drawn neutral (W55) |
+| AF-EDIT-054 | The element at the line's lower end is drawn under several nodes, so a ball could not say which line it decorates (W55, PT7) |
+| AF-EDIT-055 | The node records a ball, which decorates its one line, so it is not given another parent (W47, PT7) |
+| AF-EDIT-056 | The element records a ball on a line into it, which needs it uninstantiated, so its uninstantiated mark is not cleared (W54, PT9) |
+| AF-EDIT-057 | Only a solid ball has a label: the line into the node carries none (W56) |
+| AF-EDIT-058 | A module's name is empty (W57, W58) |
+| AF-EDIT-059 | Another argument package or interface has the name, or that id, so it would not identify the module (W57, W58; MX5) |
+| AF-EDIT-060 | The element is not an argument package of the file (W57 to W59) |
+| AF-EDIT-061 | The module holds elements, a link to another file's element, or content not read: only an empty one is removed (W59) |
+| AF-EDIT-062 | Something outside the module refers to it or to what it holds (W59) |
+| AF-EDIT-063 | The module is the only element at the top of the file, which cannot be written with none (W59) |
+| AF-EDIT-064 | An away element cites an element of another module of the file: that one is in the parent's own module or in none, or no other module holds one of the kind (W60) |
+| AF-EDIT-065 | The element is not one an away element of the kind repeats: not a node drawn as that kind, or a citation, a held place or a counter goal (W60; MX7) |
+| AF-EDIT-066 | Nothing goes under an away element: no add, move, connection or term context (W61; MX8) |
+| AF-EDIT-067 | An away element's identifier, name, statement and undeveloped mark are the cited element's (W62; MX4) |
+| AF-EDIT-068 | Away elements cite what the removal would delete; the answer names them (W63; MX13) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.
@@ -1083,7 +1351,9 @@ was refused. Nothing changes.
 | AF-TERM-011 | A category's name is empty (W42) |
 
 `af-registers` sends its own codes for a location that was not given,
-changed or cleared (W45, W46). Nothing changes.
+changed or cleared (W45, W46), for a `Resource` not removed (W52), and
+for a version or a date not given, changed or cleared (W53).
+Nothing changes.
 
 | Code | Meaning |
 |---|---|
@@ -1092,3 +1362,7 @@ changed or cleared (W45, W46). Nothing changes.
 | AF-EVID-003 | The value is an `ExpressionLangString`, whose text is its term's (L8) |
 | AF-EVID-004 | No `Resource` was named, and the evidence cites several |
 | AF-EVID-005 | Something refers to the location, or to a value a clear removes (libSACM's `PartReference`, `MetadataReference`) |
+| AF-EVID-006 | The id is of no `Resource` (W52) |
+| AF-EVID-007 | Something refers to the `Resource`, or to something it holds (W52) |
+| AF-EVID-008 | The `Artifact` is not one the evidence cites directly (W53) |
+| AF-EVID-009 | No `Artifact` was named, and the evidence cites several (W53) |

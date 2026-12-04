@@ -137,10 +137,34 @@ export type ElementDetails = {
 id: string, kind: NodeKind, undeveloped: boolean, 
 /**
  * Why the undeveloped mark cannot be changed to what it is not
- * (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported), or
+ * (`AF-EDIT-021`: not a Goal; `AF-EDIT-022`: the Goal is supported;
+ * `AF-EDIT-067`: an away goal, which shows the cited goal's mark), or
  * null when it can.
  */
 undevelopedRefusal: string | null, 
+/**
+ * The uninstantiated decorator: the element is abstract (R13).
+ */
+uninstantiated: boolean, 
+/**
+ * Why the uninstantiated mark cannot be changed to what it is not
+ * (`AF-EDIT-002`: a neutral node; `AF-EDIT-050`, `AF-EDIT-051`:
+ * clearing it would leave an implementation constraint, or the
+ * abstract form of another element, on a concrete element;
+ * `AF-EDIT-052`: the element is an instance of a pattern element), or
+ * null when it can (W54).
+ */
+uninstantiatedRefusal: string | null, 
+/**
+ * The ball on the line into it (R18), or null: what its line's menu
+ * sets (W55).
+ */
+multiplicity: MultiplicityKind | null, 
+/**
+ * A solid ball's label as drawn, in the interface language, or null:
+ * what `MultiplicityLabel` sets (W56).
+ */
+multiplicityLabel: string | null, 
 /**
  * A `SupportedBy` line leaves the node: with `undeveloped`, the mark
  * is out of date.
@@ -189,7 +213,14 @@ termContexts: Array<TermContextOf>,
  * 3, step 5; SG3, SG5); null for a node with no role, and for a
  * confidence Claim shown as an ACP's description.
  */
-sccg: ElementSccg | null, };
+sccg: ElementSccg | null, 
+/**
+ * An away goal, assumption or justification (R19): the element it
+ * repeats and the module it names. Its identifier, name, statement and
+ * undeveloped mark are that element's, changed there (W62,
+ * `AF-EDIT-067`). Null for any other node.
+ */
+away: ElementAway | null, };
 
 export type ElementTerm = { 
 /**
@@ -322,15 +353,23 @@ kind: string, name: string | null,
  * How many elements it holds directly, utility elements (descriptions,
  * notes, tagged values) aside.
  */
-elements: number, };
+elements: number, 
+/**
+ * For an argument package, why it cannot be removed (W59):
+ * `AF-EDIT-061` when it holds elements, `AF-EDIT-062` when something
+ * outside it refers to it or into it, `AF-EDIT-063` when it is all the
+ * file holds; null when it can be. Null for
+ * every other package, which is not removed from the Case Explorer.
+ */
+removalRefusal: string | null, };
 
 export type Point = { x: number, y: number, };
 
 export type Rect = { x: number, y: number, width: number, height: number, };
 
-export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "neutral", rect: Rect, };
+export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "neutral", rect: Rect, };
 
-export type TextRole = "identifier" | "name" | "statement" | "package" | "acp";
+export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module";
 
 export type AcpMark = { 
 /**
@@ -346,6 +385,18 @@ package: string | null,
  * The square, centred on the line.
  */
 square: Rect, label: TextLine, };
+
+export type MultiplicityKind = "many" | "optional";
+
+export type MultiplicityMark = { kind: MultiplicityKind, 
+/**
+ * The circle's centre, on the line.
+ */
+centre: Point, radius: number, 
+/**
+ * Beside a solid ball, when it has one; null on a hollow ball.
+ */
+label: TextLine | null, };
 
 export type AcpKind = "description" | "argument";
 
@@ -382,6 +433,47 @@ identifier: string, choices: Array<AcpChoice>,
  */
 goals: Array<AcpGoal>, };
 
+export type MultiplicityChoice = { kind: MultiplicityKind | null, 
+/**
+ * Why it cannot be chosen (`AF-EDIT-053`: no ball on such a line;
+ * `AF-EDIT-054`: the node is under several; `AF-EDIT-052`: an instance
+ * of a pattern element), or null when it can.
+ */
+refusal: string | null, };
+
+export type MultiplicityChoices = { revision: number, 
+/**
+ * The SACM id of the node at the line's lower end, which holds the
+ * ball, and its GSN identifier.
+ */
+element: string, identifier: string, 
+/**
+ * The ball the line carries, or null.
+ */
+current: MultiplicityKind | null, 
+/**
+ * None, many and optional, in that order.
+ */
+choices: Array<MultiplicityChoice>, 
+/**
+ * A ball set marks the node uninstantiated too: it is not yet.
+ */
+marks: boolean, 
+/**
+ * The node has a label, which a hollow ball or none removes.
+ */
+labelled: boolean, };
+
+export type BallGone = { kind: MultiplicityKind, 
+/**
+ * Its label goes too.
+ */
+labelled: boolean, 
+/**
+ * The element is uninstantiated, and keeps its mark.
+ */
+marked: boolean, };
+
 export type TextLine = { text: string, role: TextRole, x: number, baseline: number, 
 /**
  * The measured width, which `measureText` should match.
@@ -402,7 +494,30 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
-export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, };
+export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, };
+
+export type AwayMark = { 
+/**
+ * The line across the shape, from its left side to its right.
+ */
+divider: number, 
+/**
+ * The module symbol's body, shaded, and the tab on its top left.
+ */
+symbol: Rect, tab: Rect, 
+/**
+ * The module identifier, wrapped: a click on it opens `package` with
+ * `cites` selected.
+ */
+label: Array<TextLine>, 
+/**
+ * The SACM id of the element repeated.
+ */
+cites: string, 
+/**
+ * The SACM id of the argument package that holds it.
+ */
+package: string, };
 
 export type DiagramNode = { 
 /**
@@ -418,6 +533,10 @@ package: string | null, kind: NodeKind, shape: Shape, text: Array<TextLine>,
  * Where its statement uses terms, in text order.
  */
 terms: Array<TermMark>, decorators: Array<Decorator>, 
+/**
+ * An away element's module compartment, or null (R19, MX14).
+ */
+away: AwayMark | null, 
 /**
  * Everything drawn for the node. No two nodes' bounds overlap.
  */
@@ -458,6 +577,11 @@ head: Array<Point>,
  */
 acps: Array<AcpMark>, 
 /**
+ * GSN's ball of multiplicity or optionality on the line, just before
+ * the arrowhead, or null (E13).
+ */
+multiplicity: MultiplicityMark | null, 
+/**
  * Everything drawn for the edge, for culling.
  */
 bounds: Rect, };
@@ -466,7 +590,7 @@ export type Diagram = { nodes: Array<DiagramNode>, edges: Array<DiagramEdge>, bo
 
 export type ElementKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification";
 
-export type TextField = "identifier" | "name" | "statement";
+export type TextField = "identifier" | "name" | "statement" | "multiplicityLabel";
 
 export type AddChoice = { kind: ElementKind, 
 /**
@@ -485,6 +609,90 @@ export type AddChoices = { revision: number,
  * The six kinds, in the order the standard introduces them.
  */
 choices: Array<AddChoice>, };
+
+export type AwayChoice = { 
+/**
+ * `goal`, `assumption` or `justification`.
+ */
+kind: ElementKind, 
+/**
+ * Why it cannot be added joined as its kind is (an away goal by
+ * support, the others as context), or null: `AF-EDIT-001` to
+ * `AF-EDIT-006` as an add, `AF-EDIT-011`, `AF-EDIT-064` (no other
+ * module holds one), `AF-EDIT-066` (under an away element).
+ */
+refusal: string | null, 
+/**
+ * For an away goal, why it cannot be added as context instead (GSN v3
+ * §1:4.3.8), or null; for the others the same as `refusal`.
+ */
+contextRefusal: string | null, };
+
+export type AwayCandidate = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * `goal`, `assumption` or `justification`: which away kind repeats it.
+ */
+kind: NodeKind, identifier: string, name: string | null, 
+/**
+ * In the interface language.
+ */
+statement: string | null, };
+
+export type AwayModule = { 
+/**
+ * The SACM id.
+ */
+id: string, 
+/**
+ * Its module identifier (MX5).
+ */
+identifier: string, elements: Array<AwayCandidate>, };
+
+export type AwayChoices = { revision: number, 
+/**
+ * The away goal, assumption and justification, in that order.
+ */
+kinds: Array<AwayChoice>, 
+/**
+ * The modules with an element one of them may cite, in document order.
+ */
+modules: Array<AwayModule>, };
+
+export type RemovalCiter = { 
+/**
+ * The SACM id of the away element.
+ */
+id: string, kind: NodeKind, 
+/**
+ * Its identifier: the cited element's (MX4).
+ */
+identifier: string, 
+/**
+ * The module identifier (MX5) of the argument package it is in, or its
+ * id when it is in none.
+ */
+module: string, };
+
+export type ElementAway = { 
+/**
+ * The SACM id of the element repeated, read through interface
+ * citations (R20).
+ */
+cites: string, 
+/**
+ * The module identifier its compartment shows (MX5): the package that
+ * holds the element, or the interface the citation goes through.
+ */
+module: string, 
+/**
+ * The SACM id of the argument package that holds the element: "Open
+ * in module" shows its diagram with `cites` selected (MX14).
+ */
+package: string, };
 
 export type RemovalNode = { 
 /**
@@ -513,11 +721,17 @@ nodes: Array<RemovalNode>,
  */
 acps: Array<string>, 
 /**
- * Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`, or
+ * Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`,
+ * `AF-EDIT-068` when away elements cite what it would delete, or
  * `AF-EDIT-005` when a Strategy kept has no package to hold the place
  * of its next Goal), or null when it can. The frontend words it.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * With `AF-EDIT-068`, the away elements that cite what it would
+ * delete, in the order the diagram draws them (W63); empty otherwise.
+ */
+citedBy: Array<RemovalCiter>, };
 
 export type ConfidenceArgument = { 
 /**
@@ -571,7 +785,11 @@ acps: Array<string>,
  * Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
  * to `AF-EDIT-039`), or null when it can. The frontend words it.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * The ball on the line, which goes with it (W37, W55), or null.
+ */
+ball: BallGone | null, };
 
 export type MoveTarget = { 
 /**
@@ -625,6 +843,11 @@ refusal: string | null,
  * `AF-EDIT-005`, `AF-EDIT-015` or `AF-EDIT-017`), or null when it can.
  */
 canvas: string | null, 
+/**
+ * The ball on the node's line, which goes with the line when the node
+ * is moved to the top level (W21, W55), or null.
+ */
+canvasBall: BallGone | null, 
 /**
  * Every node of the diagram, in its order.
  */
@@ -717,7 +940,12 @@ hrefs: Array<string>,
 /**
  * The location of each `Resource` it cites directly (V4).
  */
-locations: Array<EvidenceLocation>, };
+locations: Array<EvidenceLocation>, 
+/**
+ * Each `Artifact` it cites directly, once, in the order first cited,
+ * with its version and date (§12.7, W53).
+ */
+artifacts: Array<EvidenceArtifact>, };
 
 export type EvidenceNode = { id: string, identifier: string, };
 
@@ -752,6 +980,14 @@ text: string,
  * (EV8).
  */
 sharedWith: Array<string>, };
+
+export type EvidenceArtifact = { 
+/**
+ * The SACM id of the `Artifact`.
+ */
+artifact: string, version: string | null, date: string | null, };
+
+export type ArtifactField = "version" | "date";
 
 export type CseRegister = { revision: number, 
 /**
@@ -911,12 +1147,12 @@ node: string, uses: Array<TermUse>, };
 
 export type TermUse = { term: string, start: number, end: number, };
 
-export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.
  */
-goalIdentifier: string | null, refusal: string | null, };
+goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, };
 
 export type EditResult = { "result": "applied", revision: number, 
 /**
@@ -973,7 +1209,11 @@ proposals: number,
 /**
  * How many passes it carries as having found nothing (PK8).
  */
-marks: number, } | { "result": "unreadable", code: string, };
+marks: number, 
+/**
+ * How many review requests it carries (DL16).
+ */
+requests: number, } | { "result": "unreadable", code: string, };
 
 export type KeepResult = { "result": "kept" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
 
@@ -1029,7 +1269,9 @@ export type ProblemElement = {
  */
 id: string, 
 /**
- * Its GSN identifier and kind, when the diagram draws it as a node.
+ * Its GSN identifier and kind, when the diagram draws it as a node; a
+ * module's identifier (MX5) for an argument package or an interface,
+ * which has no kind.
  */
 identifier: string | null, kind: NodeKind | null, };
 
@@ -1059,7 +1301,16 @@ open: string | null,
  * The passes marked as having found nothing (PK7), each with its state
  * against the case as shown.
  */
-marks: Array<ReviewMark>, };
+marks: Array<ReviewMark>, 
+/**
+ * The user's review requests, in the order asked; one active at most
+ * (DL16).
+ */
+requests: Array<ReviewRequestKept>, 
+/**
+ * The id the next request will be given: `R1`, `R2`, ….
+ */
+nextRequest: string, };
 
 export type ReviewFinding = { 
 /**
@@ -1221,7 +1472,33 @@ madeAt: number, editedAt: number | null, status: ProposalStatus,
 /**
  * Against the case as it is (PP2), whatever its status.
  */
-state: ProposalState, };
+state: ProposalState, 
+/**
+ * Why the case's last change left it stale, when it did (AU2): a code
+ * and its arguments, which the interface says in words.
+ */
+held: ProposalHeld | null, 
+/**
+ * The elements it created that have another id or identifier now than
+ * when it was filed (AU3).
+ */
+renamed: Array<ProposalRenamed>, 
+/**
+ * The proposal it is built on (AU4): it runs on the case as that one
+ * leaves it, and is accepted with it or after it.
+ */
+after: string | null, 
+/**
+ * Undecided and built on none, with others built on it in a line: it
+ * and those, in order, as **Accept P3 and the n after it** accepts
+ * them (AU4). Empty otherwise.
+ */
+chain: Array<string>, 
+/**
+ * The undecided proposals built on it, and on them, in the order they
+ * were made: what rejecting it leaves stale (AU4).
+ */
+builtOnIt: Array<string>, };
 
 export type ProposalChange = { 
 /**
@@ -1237,6 +1514,27 @@ kind: ElementKind | null,
  * The text a `setText` sets.
  */
 field: TextField | null, 
+/**
+ * What a `setEvidenceArtifact` sets: the version or the date (W53).
+ */
+artifactField: ArtifactField | null, 
+/**
+ * The ball a `setMultiplicity` sets; null for one it removes (W55).
+ */
+multiplicity: MultiplicityKind | null, 
+/**
+ * An `addAway` joins its away goal as context, not by support
+ * (W60; GSN v3 §1:4.3.8). False for every other change.
+ */
+asContext: boolean, 
+/**
+ * The words it writes, for the change in words to quote, in the order
+ * of the command's fields: a node's or a term's text set, a term's name
+ * and text, a category's name, a location of evidence, the name of the
+ * package a confidence argument goes into, a module's name. Empty for a
+ * change that writes none.
+ */
+texts: Array<string>, 
 /**
  * The nodes, lines, terms and other elements it names, in the order of
  * its fields: with an identifier and kind where the case, or the
@@ -1254,6 +1552,10 @@ export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: 
 
 export type ProposalState = "current" | "stale";
 
+export type ProposalHeld = { code: string, arguments: Array<string>, };
+
+export type ProposalRenamed = { was: string, is: string, wasIdentifier: string | null, isIdentifier: string | null, };
+
 export type Proposing = { revision: number, id: string, answers: string | null, 
 /**
  * How many commands it holds.
@@ -1267,7 +1569,18 @@ added: Array<string>, changed: Array<string>,
 /**
  * The nodes it removes, as the case draws them.
  */
-removed: Array<ProblemElement>, };
+removed: Array<ProblemElement>, 
+/**
+ * Built on others (AU4): what they change, shown as theirs. Its own
+ * changes above are against what they leave.
+ */
+after: ProposingAfter | null, };
+
+export type ProposingAfter = { 
+/**
+ * The proposals, from the one built on none to the one it is built on.
+ */
+ids: Array<string>, added: Array<string>, changed: Array<string>, removed: Array<ProblemElement>, };
 
 export type Agents = { 
 /**
@@ -1358,3 +1671,24 @@ id: string | null,
  * The node it is on, by its SACM id; null for a proposal.
  */
 node: string | null, };
+
+export type ReviewAsk = { 
+/**
+ * Its short id, `R1`, `R2`, …, as the Review tab shows it.
+ */
+id: string, scope: ReviewScope, 
+/**
+ * The SACM ids of the nodes to review, in the argument's order: for
+ * an element and a branch, the element chosen first.
+ */
+nodes: Array<string>, 
+/**
+ * When the user asked, by the page's clock, in milliseconds since 1970.
+ */
+at: number, };
+
+export type ReviewScope = "element" | "branch" | "case";
+
+export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, };
+
+export type ReviewRequestStatus = { "status": "active" } | { "status": "withdrawn", at: number, } | { "status": "dismissed", at: number, } | { "status": "replaced", at: number, };

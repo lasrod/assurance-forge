@@ -529,20 +529,94 @@ fn r1_a_recorded_type_is_used_when_it_agrees() {
 }
 
 #[test]
-fn r12_and_r13_citations_are_neutral_and_abstract_elements_say_so() {
+fn r12_and_r13_citations_are_neutral_and_abstract_elements_are_uninstantiated() {
     let document = case(
         &[
             claim("target", ""),
             claim("away", r#" isCitation="true" citedElement="target""#),
             claim("pattern", r#" isAbstract="true""#),
+            claim("sub", ""),
+            inference(
+                "abstract_line",
+                r#" source="sub" target="target" isAbstract="true""#,
+            ),
         ]
         .concat(),
     );
     let view = view(&document, "en");
     assert_eq!(kind_of(&view, "away"), NodeKind::Neutral);
     assert_eq!(codes_of(&view, "away"), [Code::Citation]);
+    // A node's mark is drawn (R13): it is no longer a code.
     assert_eq!(kind_of(&view, "pattern"), NodeKind::Goal);
-    assert_eq!(codes_of(&view, "pattern"), [Code::UninstantiatedNotDrawn]);
+    assert!(codes_of(&view, "pattern").is_empty());
+    let uninstantiated = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(|node| node.uninstantiated)
+    };
+    assert_eq!(uninstantiated("pattern"), Some(true));
+    assert_eq!(uninstantiated("target"), Some(false));
+    assert_eq!(uninstantiated("away"), Some(false));
+    // A relationship's is not drawn, and says so (AF-VIEW-005).
+    assert_eq!(
+        codes_of(&view, "abstract_line"),
+        [Code::UninstantiatedNotDrawn]
+    );
+    assert!(
+        edges(&view).contains(&edge(
+            "target",
+            "sub",
+            EdgeKind::SupportedBy,
+            "abstract_line"
+        )),
+        "an abstract relationship is still drawn as its kind"
+    );
+}
+
+#[test]
+fn r13_every_kind_of_node_carries_the_uninstantiated_mark() {
+    let document = case(
+        &[
+            claim(
+                "goal",
+                r#" isAbstract="true" assertionDeclaration="needsSupport""#,
+            ),
+            claim("top", ""),
+            element("ArgumentReasoning", "strategy", r#" isAbstract="true""#, ""),
+            claim("premise", ""),
+            inference(
+                "via",
+                r#" source="premise" target="top" reasoning="strategy""#,
+            ),
+            element("ArtifactReference", "evidence", r#" isAbstract="true""#, ""),
+            element(
+                "AssertedEvidence",
+                "proves",
+                r#" source="evidence" target="premise""#,
+                "",
+            ),
+        ]
+        .concat(),
+    );
+    let view = view(&document, "en");
+    for (id, kind) in [
+        ("goal", NodeKind::Goal),
+        ("strategy", NodeKind::Strategy),
+        ("evidence", NodeKind::Solution),
+    ] {
+        let node = view.nodes.iter().find(|node| node.id == id).unwrap();
+        assert_eq!(node.kind, kind, "{id}");
+        assert!(node.uninstantiated, "{id}");
+        assert!(
+            codes_of(&view, id).is_empty(),
+            "{id}: {:?}",
+            codes_of(&view, id)
+        );
+    }
+    // Undeveloped and uninstantiated at once (Table 1:3-2's overlay).
+    let goal = view.nodes.iter().find(|node| node.id == "goal").unwrap();
+    assert!(goal.undeveloped && goal.uninstantiated);
 }
 
 #[test]
@@ -1175,7 +1249,7 @@ fn t3_an_exact_tag_beats_a_primary_subtag_and_empty_values_are_skipped() {
 fn findings_come_in_document_order() {
     let document = case(
         &[
-            claim("first", r#" isAbstract="true""#),
+            claim("first", r#" isCitation="true" citedElement="top""#),
             claim("top", ""),
             inference(
                 "later",

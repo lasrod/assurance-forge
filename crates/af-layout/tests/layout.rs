@@ -3,14 +3,15 @@
 //! on their nodes' outlines, children below their parent and context beside
 //! it.
 
-use af_gsn::view::{EdgeKind, NodeKind, View, view};
+use af_gsn::view::{EdgeKind, Multiplicity, MultiplicityKind, NodeKind, View, view};
 use af_layout::{
     Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, Engine, Font, Fonts, LineStyle,
     Placement, Point, Style, TextRole, Weight, check,
 };
 use sacm::xmi::{self, Mode, ReadOptions};
+use std::collections::HashMap;
 
-const SAMPLES: [&str; 12] = [
+const SAMPLES: [&str; 15] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -25,6 +26,12 @@ const SAMPLES: [&str; 12] = [
     "gallery-roots-and-cycle.sacm.xmi",
     // The welcome page's example.
     "assurance-forge-example.sacm.xmi",
+    // Multiplicity and optionality: the gallery's pattern, and another
+    // tool's file.
+    "pattern.sacm.xmi",
+    "multiplicity.sacm.xmi",
+    // Modules: away elements (the modular plan's M1).
+    "modular.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -356,6 +363,24 @@ fn no_two_nodes_overlap() {
     }
 }
 
+/// Whether `point` is on the node's outline, or, for a line leaving or
+/// entering the bottom centre where a mark is, on the mark's lower edge: the
+/// diamond's lower edges, or the triangle's base.
+fn on_outline_or_mark(node: &DiagramNode, point: Point) -> bool {
+    let below = |(centre, half): (Point, f32), diamond: bool| {
+        let across = (point.x - centre.x).abs();
+        let lowest = if diamond {
+            centre.y + half - across
+        } else {
+            centre.y
+        };
+        across <= half && (point.y - lowest).abs() < 0.05
+    };
+    node.shape.outline_distance(point) < 0.05
+        || mark(node, true).is_some_and(|m| below(m, true))
+        || mark(node, false).is_some_and(|m| below(m, false))
+}
+
 #[test]
 fn edges_start_and_end_on_their_nodes_outlines() {
     for name in SAMPLES {
@@ -365,7 +390,7 @@ fn edges_start_and_end_on_their_nodes_outlines() {
             let start = edge.points[0];
             let tip = edge.head[0];
             assert!(
-                from.shape.outline_distance(start) < 0.05,
+                on_outline_or_mark(from, start),
                 "{name}: {} starts off {}",
                 edge.relationship,
                 from.id
@@ -383,7 +408,7 @@ fn edges_start_and_end_on_their_nodes_outlines() {
             }
             let to = node(&diagram, &edge.to);
             assert!(
-                to.shape.outline_distance(tip) < 0.05,
+                on_outline_or_mark(to, tip),
                 "{name}: {} ends off {}",
                 edge.relationship,
                 to.id
@@ -1749,4 +1774,657 @@ fn sp10_a_routed_context_line_does_not_land_on_the_line_that_placed_the_context(
         (placed.x - routed.x).hypot(placed.y - routed.y) > 12.0,
         "{placed:?} {routed:?}"
     );
+}
+
+// ===== The uninstantiated mark =====
+
+/// The centre and half-width of the node's mark of `which` kind.
+fn mark(node: &DiagramNode, undeveloped: bool) -> Option<(Point, f32)> {
+    node.decorators
+        .iter()
+        .find_map(|decorator| match *decorator {
+            Decorator::Undeveloped { centre, half } if undeveloped => Some((centre, half)),
+            Decorator::Uninstantiated { centre, half } if !undeveloped => Some((centre, half)),
+            _ => None,
+        })
+}
+
+/// Whether `point` is inside the triangle about `centre`, apex up, by more
+/// than half a pixel.
+fn in_triangle(centre: Point, half: f32, point: Point) -> bool {
+    point.y < centre.y - 0.5 && point.y > centre.y - half + (point.x - centre.x).abs() + 0.5
+}
+
+#[test]
+fn an_uninstantiated_node_has_the_triangle_and_an_undeveloped_one_the_combined_mark() {
+    // GSN v3 Table 1:3-2: a hollow triangle at the bottom centre, overlaid
+    // on the undeveloped diamond where both apply. `top` is a pattern Goal
+    // supported through the abstract Strategy `s` by `sub`, which is
+    // undeveloped too, and by the abstract evidence `e`.
+    let diagram = engine().layout(&case_view(
+        &[
+            element("Claim", "top", r#" isAbstract="true""#),
+            element("ArgumentReasoning", "s", r#" isAbstract="true""#),
+            element(
+                "Claim",
+                "sub",
+                r#" isAbstract="true" assertionDeclaration="needsSupport""#,
+            ),
+            element("Claim", "other", ""),
+            element("ArtifactReference", "e", r#" isAbstract="true""#),
+            element(
+                "AssertedInference",
+                "i",
+                r#" source="sub other" target="top" reasoning="s""#,
+            ),
+            element("AssertedEvidence", "ie", r#" source="e" target="other""#),
+        ]
+        .concat(),
+    ));
+    for id in ["top", "s", "sub", "e"] {
+        let drawn = node(&diagram, id);
+        let rect = drawn.shape.rect;
+        let (centre, half) = mark(drawn, false).unwrap_or_else(|| panic!("{id}: no triangle"));
+        // At the bottom centre, its apex on the shape's bottom, inside the
+        // node's bounds.
+        assert!((centre.x - rect.centre().x).abs() < 0.01, "{id}");
+        assert!((centre.y - half - rect.bottom()).abs() < 0.01, "{id}");
+        assert!(drawn.bounds.bottom() >= centre.y - 0.01, "{id}");
+        assert!(drawn.bounds.x <= centre.x - half + 0.01, "{id}");
+        assert!(drawn.bounds.right() >= centre.x + half - 0.01, "{id}");
+    }
+    // Undeveloped and uninstantiated: the diamond and the triangle about one
+    // centre, the triangle its upper half.
+    let sub = node(&diagram, "sub");
+    assert_eq!(mark(sub, true), mark(sub, false));
+    assert!(mark(node(&diagram, "top"), true).is_none());
+    assert!(mark(node(&diagram, "other"), false).is_none());
+    // A line leaving the bottom centre starts at the triangle's base and
+    // does not cross it.
+    for (id, relationship) in [("top", "i"), ("s", "i")] {
+        let (centre, half) = mark(node(&diagram, id), false).unwrap_or_else(|| panic!("{id}"));
+        let leaving = diagram
+            .edges
+            .iter()
+            .find(|edge| edge.relationship == relationship && edge.from == id)
+            .unwrap_or_else(|| panic!("no line of {relationship} from {id}"));
+        let start = leaving.points[0];
+        assert!(
+            (start.y - centre.y).abs() < 0.05,
+            "{id}: starts at {start:?}"
+        );
+        assert!(
+            (start.x - centre.x).abs() <= half,
+            "{id}: starts at {start:?}"
+        );
+        assert!(
+            !along(leaving)
+                .iter()
+                .any(|point| in_triangle(centre, half, *point)),
+            "{id}: the line crosses the triangle"
+        );
+    }
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+}
+
+// ===== Multiplicity and optionality (E13) =====
+
+/// The box a label's text is drawn in, as the geometry check measures it.
+fn label_box(label: &af_layout::TextLine) -> af_layout::Rect {
+    af_layout::Rect {
+        x: label.x,
+        y: label.baseline - label.size,
+        width: label.width,
+        height: label.size * 1.25,
+    }
+}
+
+fn contains(rect: &af_layout::Rect, point: Point) -> bool {
+    point.x > rect.x && point.x < rect.right() && point.y > rect.y && point.y < rect.bottom()
+}
+
+#[test]
+fn e13_a_ball_sits_on_its_line_just_before_the_arrowhead() {
+    let diagram = engine().layout(&sample_view("pattern.sacm.xmi", "en"));
+    let mut balls: Vec<(&str, &str, MultiplicityKind, Option<&str>)> = diagram
+        .edges
+        .iter()
+        .filter_map(|edge| {
+            let ball = edge.multiplicity.as_ref()?;
+            Some((
+                edge.from.as_str(),
+                edge.to.as_str(),
+                ball.kind,
+                ball.label.as_ref().map(|label| label.text.as_str()),
+            ))
+        })
+        .collect();
+    balls.sort_by_key(|(from, to, _, _)| (*from, *to));
+    assert_eq!(
+        balls,
+        [
+            ("G2", "C2", MultiplicityKind::Many, Some("one per threat")),
+            ("G2", "G4", MultiplicityKind::Optional, None),
+            ("G3", "Sn1", MultiplicityKind::Many, None),
+            (
+                "S1",
+                "G2",
+                MultiplicityKind::Many,
+                Some("one per command (99)")
+            ),
+        ]
+    );
+    for edge in &diagram.edges {
+        let Some(ball) = &edge.multiplicity else {
+            continue;
+        };
+        let what = format!("{} {}->{}", edge.relationship, edge.from, edge.to);
+        // On the line.
+        assert!(distance_to_line(edge, ball.centre) < 0.01, "{what}");
+        // Just before the arrowhead's base, which the line ends at: closer
+        // to it than to anything else on the line, and clear of it.
+        let base = edge.points[edge.points.len() - 1];
+        let gap = (ball.centre.x - base.x).hypot(ball.centre.y - base.y);
+        assert!(
+            gap > ball.radius && gap < 2.0 * ball.radius + 4.0,
+            "{what}: {gap}"
+        );
+        // Its box is in the edge's bounds, and its label too.
+        let b = edge.bounds;
+        assert!(
+            ball.centre.x - ball.radius >= b.x - 0.01
+                && ball.centre.x + ball.radius <= b.right() + 0.01
+                && ball.centre.y - ball.radius >= b.y - 0.01
+                && ball.centre.y + ball.radius <= b.bottom() + 0.01,
+            "{what}"
+        );
+        if let Some(label) = &ball.label {
+            assert_eq!(label.role, TextRole::Multiplicity);
+            assert!(
+                label.x >= b.x - 0.01 && label.x + label.width <= b.right() + 0.01,
+                "{what}"
+            );
+        }
+    }
+    // A line down into a node: the ball on its straight run, above the
+    // arrowhead, even when the line comes across from its parent first.
+    for (from, to) in [("S1", "G2"), ("G2", "G4"), ("G3", "Sn1")] {
+        let edge = diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == from && edge.to == to)
+            .unwrap_or_else(|| panic!("no edge {from}->{to}"));
+        let ball = edge
+            .multiplicity
+            .as_ref()
+            .unwrap_or_else(|| panic!("no ball"));
+        assert!(
+            (ball.centre.x - edge.head[0].x).abs() < 0.01,
+            "{from}->{to}"
+        );
+        assert!(ball.centre.y < edge.head[0].y, "{from}->{to}");
+    }
+}
+
+#[test]
+fn e13_a_label_is_beside_a_line_down_and_above_a_line_across() {
+    let diagram = engine().layout(&sample_view("pattern.sacm.xmi", "en"));
+    let ball_of = |from: &str, to: &str| {
+        diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == from && edge.to == to)
+            .and_then(|edge| edge.multiplicity.clone())
+            .unwrap_or_else(|| panic!("no ball {from}->{to}"))
+    };
+    // Down from S1: to the right of the ball, level with it.
+    let ball = ball_of("S1", "G2");
+    let label = ball.label.unwrap_or_else(|| panic!("no label"));
+    let text = label_box(&label);
+    assert!(text.x > ball.centre.x + ball.radius, "{text:?}");
+    assert!(
+        text.y < ball.centre.y && text.bottom() > ball.centre.y,
+        "{text:?}"
+    );
+    // Across to the context C2, on G2's right: above the line, reaching
+    // back from the ball towards G2, and clear of G2.
+    let ball = ball_of("G2", "C2");
+    let label = ball.label.unwrap_or_else(|| panic!("no label"));
+    let text = label_box(&label);
+    assert!(text.bottom() < ball.centre.y, "{text:?}");
+    assert!(
+        text.right() <= ball.centre.x + ball.radius + 0.01,
+        "{text:?}"
+    );
+    assert!(!text.overlaps(&node(&diagram, "G2").bounds), "{text:?}");
+    // A hollow ball takes no label (GSN v3 Table 1:3-1).
+    assert!(ball_of("G2", "G4").label.is_none());
+}
+
+#[test]
+fn e13_no_ball_or_label_is_drawn_over_a_node_its_marks_or_its_own_line() {
+    for name in ["pattern.sacm.xmi", "multiplicity.sacm.xmi"] {
+        for language in ["en", "ja"] {
+            let diagram = engine().layout(&sample_view(name, language));
+            let report = check(&diagram);
+            assert!(report.is_valid(), "{name} {language}: {report:?}");
+            let mut seen = 0;
+            for edge in &diagram.edges {
+                let Some(ball) = &edge.multiplicity else {
+                    continue;
+                };
+                seen += 1;
+                let Some(label) = &ball.label else {
+                    continue;
+                };
+                let text = label_box(label);
+                // Not over a node, nor a mark at a node's bottom centre,
+                // which a node's bounds hold.
+                for node in &diagram.nodes {
+                    assert!(
+                        !text.overlaps(&node.bounds),
+                        "{name} {language}: {} over {}",
+                        label.text,
+                        node.id
+                    );
+                }
+                // Not across its own line.
+                assert!(
+                    along(edge).into_iter().all(|point| !contains(&text, point)),
+                    "{name} {language}: {} on its line",
+                    label.text
+                );
+            }
+            assert!(seen >= 4, "{name}: {seen} balls");
+        }
+    }
+}
+
+/// Every sample with a labelled ball on each line of support and context
+/// into a node that no other such line reaches, as the view draws one: the
+/// label of a line into a row clear of the node beside it, one into a lane
+/// clear of an assurance claim point on the line, and every ball on its
+/// line's straight end (E13).
+#[test]
+fn e13_a_label_on_every_line_of_every_sample_covers_no_node_or_claim_point() {
+    let mut labelled = 0;
+    for name in SAMPLES.into_iter().chain(["acps.sacm.xmi"]) {
+        let mut view = sample_view(name, "en");
+        // As the view draws a ball: only on the one line that reaches an
+        // element (R18).
+        let line = |edge: &af_gsn::view::Edge| {
+            !edge.to_relationship
+                && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+        };
+        let mut reached: HashMap<String, usize> = HashMap::new();
+        for edge in view.edges.iter().filter(|edge| line(edge)) {
+            *reached.entry(edge.to.clone()).or_default() += 1;
+        }
+        for edge in &mut view.edges {
+            if line(edge) && reached[&edge.to] == 1 {
+                edge.multiplicity = Some(Multiplicity {
+                    kind: MultiplicityKind::Many,
+                    label: Some("one per hazard of the system (99)".to_owned()),
+                });
+            }
+        }
+        let diagram = engine().layout(&view);
+        let report = check(&diagram);
+        assert!(
+            report.ball_overlaps.is_empty(),
+            "{name}: {:?}",
+            report.ball_overlaps
+        );
+        assert!(
+            report.node_overlaps.is_empty(),
+            "{name}: {:?}",
+            report.node_overlaps
+        );
+        for edge in &diagram.edges {
+            let Some(ball) = &edge.multiplicity else {
+                continue;
+            };
+            labelled += 1;
+            let n = edge.points.len();
+            let (a, base) = (edge.points[n - 2], edge.points[n - 1]);
+            let last = (base.x - a.x).hypot(base.y - a.y);
+            let back = (ball.centre.x - base.x).hypot(ball.centre.y - base.y);
+            assert!(
+                last >= back + ball.radius - 0.01,
+                "{name} {} {}->{}: the ball is on a bend ({last} < {back} + {})",
+                edge.relationship,
+                edge.from,
+                edge.to,
+                ball.radius
+            );
+        }
+    }
+    assert!(labelled > 300, "{labelled}");
+}
+
+/// A line of context with a labelled ball and an assurance claim point: the
+/// label clear of the point's square and label (E13, R17), and the geometry
+/// check says when one is not.
+#[test]
+fn e13_a_label_is_clear_of_an_assurance_claim_point_on_its_line() {
+    let mut view = sample_view("pattern.sacm.xmi", "en");
+    view.acps.push(af_gsn::view::Acp {
+        relationship: "X2".to_owned(),
+        from: "G2".to_owned(),
+        to: "C2".to_owned(),
+        claim: "G1".to_owned(),
+        label: "G1".to_owned(),
+        package: None,
+    });
+    let diagram = engine().layout(&view);
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let edge = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G2" && edge.to == "C2")
+        .unwrap_or_else(|| panic!("setup: no edge"));
+    assert_eq!(edge.acps.len(), 1, "setup: the point is on the line");
+    let ball = edge
+        .multiplicity
+        .as_ref()
+        .unwrap_or_else(|| panic!("no ball"));
+    let label = ball.label.as_ref().unwrap_or_else(|| panic!("no label"));
+    let text = label_box(label);
+    let acp = &edge.acps[0];
+    assert!(!text.overlaps(&acp.square), "{text:?}");
+    assert!(!text.overlaps(&label_box(&acp.label)), "{text:?}");
+
+    // The point's label moved onto the ball's.
+    let mut moved = diagram.clone();
+    let acp = moved
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "G2" && edge.to == "C2")
+        .and_then(|edge| edge.acps.first_mut())
+        .unwrap_or_else(|| panic!("setup: no point"));
+    acp.label.x = label.x;
+    acp.label.baseline = label.baseline;
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert_eq!(report.ball_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.ball_overlaps[0].node, "G1");
+}
+
+#[test]
+fn the_geometry_check_finds_a_ball_or_its_label_over_a_node() {
+    let valid = engine().layout(&sample_view("pattern.sacm.xmi", "en"));
+    assert!(check(&valid).ball_overlaps.is_empty());
+    let g1 = node(&valid, "G1").bounds;
+    // The ball moved onto G1.
+    let mut moved = valid.clone();
+    let edge = moved
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "G2" && edge.to == "G4")
+        .unwrap_or_else(|| panic!("setup: no edge"));
+    if let Some(ball) = edge.multiplicity.as_mut() {
+        ball.centre = g1.centre();
+    }
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert_eq!(report.ball_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.ball_overlaps[0].node, "G1");
+    // The label moved onto G1, the ball left where it was.
+    let mut moved = valid.clone();
+    let edge = moved
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "S1" && edge.to == "G2")
+        .unwrap_or_else(|| panic!("setup: no edge"));
+    if let Some(label) = edge
+        .multiplicity
+        .as_mut()
+        .and_then(|ball| ball.label.as_mut())
+    {
+        label.x = g1.x + 4.0;
+        label.baseline = g1.y + 20.0;
+    }
+    let report = check(&moved);
+    assert_eq!(report.ball_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.ball_overlaps[0].node, "G1");
+}
+
+// ===== Away elements (R19, MX14 of the modular plan) =====
+
+#[test]
+fn mx14_the_modular_fixture_is_held_by_the_geometry_check_in_both_languages() {
+    for language in ["en", "ja"] {
+        let diagram = engine().layout(&sample_view("modular.sacm.xmi", language));
+        let report = check(&diagram);
+        assert!(report.is_valid(), "{language}: {report:?}");
+        let away = diagram
+            .nodes
+            .iter()
+            .filter(|node| node.away.is_some())
+            .count();
+        assert_eq!(away, 7, "{language}");
+    }
+}
+
+#[test]
+fn mx14_an_away_goal_is_a_rectangle_with_the_module_in_a_compartment_below_its_text() {
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    let goal = node(&diagram, "away_goal_interface");
+    assert_eq!(goal.kind, NodeKind::Goal);
+    assert_eq!(goal.shape.kind, af_layout::ShapeKind::Rectangle);
+    let away = goal.away.as_ref().expect("a compartment");
+    let rect = goal.shape.rect;
+    assert!(away.divider > rect.y && away.divider < rect.bottom());
+    // The identifier, name and statement are above the line.
+    for line in &goal.text {
+        assert!(line.baseline < away.divider, "{line:?}");
+    }
+    let label: Vec<&str> = away.label.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(label, ["BrakingInterface"]);
+    assert!(away.label.iter().all(|line| line.role == TextRole::Module));
+    assert_eq!(
+        (away.cites.as_str(), away.package.as_str()),
+        ("BG2", "pkg_braking")
+    );
+    // The symbol is left of the identifier, its tab on its top left.
+    assert!(away.symbol.right() < away.label[0].x);
+    assert_eq!(away.tab.x, away.symbol.x);
+    assert!((away.tab.bottom() - away.symbol.y).abs() < 0.01);
+    // The cited goal is undeveloped: the diamond is below the compartment.
+    let diamond = goal
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            Decorator::Undeveloped { centre, .. } => Some(*centre),
+            _ => None,
+        })
+        .expect("the undeveloped mark");
+    assert!(diamond.y > rect.bottom());
+}
+
+#[test]
+fn mx14_an_away_assumption_is_a_shallow_arch_on_a_body_and_its_compartment_with_its_letter_at_the_top_right()
+ {
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    for (id, letter) in [
+        ("away_assumption_cited", 'A'),
+        ("away_justification_cited", 'J'),
+    ] {
+        let drawn = node(&diagram, id);
+        let af_layout::ShapeKind::Dome { height } = drawn.shape.kind else {
+            panic!("{id}: {:?}", drawn.shape.kind);
+        };
+        let rect = drawn.shape.rect;
+        let away = drawn.away.as_ref().expect("a compartment");
+        // Table 1:4-1's figure: an arch a quarter as high as it is wide, its
+        // ends run straight down to the compartment's line.
+        assert!((height - rect.width / 4.0).abs() < 0.01, "{id}: {height}");
+        assert!(
+            drawn.bounds.y >= rect.y - 0.01,
+            "{id}: the letter is below the top"
+        );
+        assert!(away.divider > rect.y + height + 1.0, "{id}");
+        // The text between the arch and the line, the statement in the body.
+        for line in &drawn.text {
+            assert!(line.baseline < away.divider, "{id}: {line:?}");
+            assert!(line.baseline - line.size > rect.y, "{id}: {line:?}");
+        }
+        let statement = drawn
+            .text
+            .iter()
+            .rfind(|line| line.role == TextRole::Statement)
+            .expect("a statement");
+        assert!(statement.baseline > rect.y + height, "{id}: {statement:?}");
+        // A line comes into the top of the dome, its middle.
+        let top = drawn.shape.outline_point(0.0, -1.0);
+        assert!((top.y - rect.y).abs() < 0.01, "{id}: {top:?}");
+        let (x, baseline) = drawn
+            .decorators
+            .iter()
+            .find_map(|decorator| match decorator {
+                Decorator::Letter {
+                    text, x, baseline, ..
+                } if *text == letter => Some((*x, *baseline)),
+                _ => None,
+            })
+            .expect("the letter");
+        assert!(x > rect.centre().x && baseline < rect.y + height, "{id}");
+        assert!(x < rect.right() && x > rect.right() - 20.0, "{id}: {x}");
+        assert!(
+            !inside(drawn, Point { x, y: baseline }),
+            "{id}: the letter is outside the dome"
+        );
+    }
+}
+
+#[test]
+fn mx14_a_narrow_dome_raises_its_arch_to_hold_its_letter_inside_the_node_s_top() {
+    // The narrowest away assumption, with short texts and module, at the
+    // default identifier size and a larger one.
+    let mut narrow = sample_view("modular.sacm.xmi", "en");
+    for node in &mut narrow.nodes {
+        if let Some(away) = node.away.as_mut() {
+            away.module_name = "B".into();
+            node.identifier = "A1".into();
+            node.name = None;
+            node.statement = Some("x".into());
+        }
+    }
+    for identifier_size in [12.0, 16.0] {
+        let style = Style {
+            identifier_size,
+            identifier_line_height: identifier_size * 4.0 / 3.0,
+            ..Style::default()
+        };
+        let diagram = Engine::new(fonts(), style).layout(&narrow);
+        assert!(check(&diagram).is_valid(), "{identifier_size}");
+        for id in ["away_assumption_cited", "away_justification_cited"] {
+            let drawn = node(&diagram, id);
+            let af_layout::ShapeKind::Dome { height } = drawn.shape.kind else {
+                panic!("{id}: {:?}", drawn.shape.kind);
+            };
+            let rect = drawn.shape.rect;
+            // The letter's footprint starts at the node's top or below it,
+            // and the arch is no lower than a quarter of the width.
+            assert!(
+                drawn.bounds.y >= rect.y - 0.01,
+                "{id} {identifier_size}: {:?} {rect:?}",
+                drawn.bounds
+            );
+            assert!(height >= rect.width / 4.0 - 0.01, "{id}");
+            let (x, baseline) = drawn
+                .decorators
+                .iter()
+                .find_map(|decorator| match decorator {
+                    Decorator::Letter { x, baseline, .. } => Some((*x, *baseline)),
+                    _ => None,
+                })
+                .expect("the letter");
+            assert!(!inside(drawn, Point { x, y: baseline }), "{id}");
+            assert!(x < rect.right(), "{id}");
+        }
+    }
+}
+
+#[test]
+fn mx14_a_dome_s_outline_meets_every_ray_on_its_curve_or_its_sides() {
+    let shape = af_layout::Shape {
+        kind: af_layout::ShapeKind::Dome { height: 40.0 },
+        rect: af_layout::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 120.0,
+            height: 70.0,
+        },
+    };
+    let c = shape.rect.centre();
+    for step in 0..72 {
+        let angle = step as f32 * std::f32::consts::TAU / 72.0;
+        let point = shape.outline_point(angle.cos(), angle.sin());
+        let (x, y) = (point.x, point.y);
+        let on_curve = y <= 40.0 + 0.01 && {
+            let (u, v) = ((x - 60.0) / 60.0, (y - 40.0) / 40.0);
+            (u * u + v * v - 1.0).abs() < 0.01
+        };
+        let on_sides = y >= 40.0 - 0.01
+            && ((x.abs() < 0.01 || (x - 120.0).abs() < 0.01) || (y - 70.0).abs() < 0.01);
+        assert!(on_curve || on_sides, "angle {angle}: {point:?} from {c:?}");
+    }
+}
+
+#[test]
+fn mx14_the_check_reports_text_on_the_wrong_side_of_the_compartment_s_line() {
+    let valid = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    let at = valid
+        .nodes
+        .iter()
+        .position(|node| node.id == "away_goal_cited")
+        .expect("the away goal");
+    // The module identifier moved above the line.
+    let mut diagram = valid.clone();
+    let away = diagram.nodes[at].away.as_mut().expect("a compartment");
+    let divider = away.divider;
+    away.label[0].baseline = divider - 2.0;
+    let report = check(&diagram);
+    assert!(!report.is_valid());
+    let texts = valid.nodes[at].text.len();
+    assert_eq!(report.text_escapes[0].line, texts);
+    // The statement moved below it.
+    let mut diagram = valid.clone();
+    let last = diagram.nodes[at].text.len() - 1;
+    diagram.nodes[at].text[last].baseline = divider + 4.0;
+    let report = check(&diagram);
+    assert_eq!(report.text_escapes.len(), 1);
+    assert_eq!(report.text_escapes[0].line, last);
+    // The symbol moved out of the compartment.
+    let mut diagram = valid.clone();
+    let away = diagram.nodes[at].away.as_mut().expect("a compartment");
+    away.symbol.y = divider - away.symbol.height;
+    assert!(!check(&diagram).is_valid());
+    // A dome's widest line raised into its arch, where the arch is
+    // narrower than the line: outside the shape, though inside its box.
+    let mut diagram = valid;
+    let dome = diagram
+        .nodes
+        .iter()
+        .position(|node| node.id == "away_assumption_cited")
+        .expect("the away assumption");
+    let af_layout::ShapeKind::Dome { height } = diagram.nodes[dome].shape.kind else {
+        panic!("setup: not a dome");
+    };
+    let rect = diagram.nodes[dome].shape.rect;
+    let widest = (0..diagram.nodes[dome].text.len())
+        .max_by(|a, b| {
+            let text = &diagram.nodes[dome].text;
+            text[*a].width.total_cmp(&text[*b].width)
+        })
+        .expect("setup: text");
+    let statement = &mut diagram.nodes[dome].text[widest];
+    assert!(statement.width > rect.width / 2.0, "setup: {statement:?}");
+    statement.baseline = rect.y + height / 3.0 + statement.size;
+    let report = check(&diagram);
+    assert_eq!(report.text_escapes.len(), 1, "{report:?}");
+    assert_eq!(report.text_escapes[0].line, widest);
 }

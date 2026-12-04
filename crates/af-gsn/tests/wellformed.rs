@@ -3,7 +3,7 @@
 //! about, and stays silent where nothing breaks it.
 
 use af_gsn::view::view;
-use af_gsn::wellformed::{Finding, Rule, check};
+use af_gsn::wellformed::{Finding, Rule, Severity, check};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -322,19 +322,35 @@ fn an_undeveloped_element_that_is_supported_is_reported_once() {
 #[test]
 fn every_rule_has_a_code_a_requirement_and_a_severity() {
     let codes: Vec<&str> = Rule::ALL.iter().map(|rule| rule.code()).collect();
-    let expected: Vec<String> = (1..=10).map(|n| format!("AF-GSN-{n:03}")).collect();
+    let expected: Vec<String> = (1..=13).map(|n| format!("AF-GSN-{n:03}")).collect();
     assert_eq!(codes, expected);
     for rule in Rule::ALL {
-        assert!(rule.requirement().starts_with("GSN3-CORE-"), "{rule:?}");
+        // Core GSN's, and the Pattern Extension's (PT12).
+        let family = if rule.code() > "AF-GSN-010" {
+            "GSN3-PAT-"
+        } else {
+            "GSN3-CORE-"
+        };
+        assert!(rule.requirement().starts_with(family), "{rule:?}");
+        assert_eq!(rule.is_error(), rule.severity() == Severity::Error);
     }
-    let warnings: Vec<Rule> = Rule::ALL
-        .into_iter()
-        .filter(|rule| !rule.is_error())
-        .collect();
+    let of = |severity: Severity| -> Vec<Rule> {
+        Rule::ALL
+            .into_iter()
+            .filter(|rule| rule.severity() == severity)
+            .collect()
+    };
     assert_eq!(
-        warnings,
-        [Rule::StrategyUnsupported, Rule::UndevelopedSupported]
+        of(Severity::Warning),
+        [
+            Rule::StrategyUnsupported,
+            Rule::UndevelopedSupported,
+            Rule::BallOnInstantiated,
+            Rule::LabelOnHollowBall,
+        ]
     );
+    // §1:3.1.3: a pattern is not wrong, only not yet delivered.
+    assert_eq!(of(Severity::Info), [Rule::PatternNotation]);
 }
 
 /// A rule and the nodes a sample breaks it at.
@@ -363,6 +379,18 @@ fn the_samples_break_what_they_break_and_nothing_else() {
         (
             "gallery-roots-and-cycle.sacm.xmi",
             &[(Rule::Cycle, &["Ca", "Cb", "Cc"]), (Rule::Cycle, &["Gs"])],
+        ),
+        (
+            // The 99-command pattern, as this editor writes it: each
+            // pattern element said once, as information (PT12).
+            "pattern.sacm.xmi",
+            &[
+                (Rule::PatternNotation, &["G2"]),
+                (Rule::PatternNotation, &["C2"]),
+                (Rule::PatternNotation, &["G3"]),
+                (Rule::PatternNotation, &["G4"]),
+                (Rule::PatternNotation, &["Sn1"]),
+            ],
         ),
         ("gallery-shared-support.sacm.xmi", &[]),
         ("gallery-attachments.sacm.xmi", &[]),
@@ -437,4 +465,291 @@ fn every_bad_premise_of_one_relationship_is_named() {
             finding(Rule::ContextualSupports, &["g", "j"], Some("i1")),
         ]
     );
+}
+
+/// An abstract element: GSN's uninstantiated mark (R13), with `tags` and
+/// `constraints`, each `(id, text or value)`: a constraint's text, a tag's
+/// key and value.
+fn pattern(
+    kind: &str,
+    id: &str,
+    abstract_: bool,
+    constraints: &[(&str, &str)],
+    tags: &[(&str, &str, &str)],
+) -> String {
+    let mut body = String::new();
+    for (constraint, text) in constraints {
+        body.push_str(&format!(
+            r#"<implementationConstraint xmi:id="{constraint}"><content><value lang="en" content="{text}"/></content></implementationConstraint>"#
+        ));
+    }
+    for (tag, key, value) in tags {
+        body.push_str(&format!(
+            r#"<taggedValue xmi:id="{tag}"><key><value content="{key}"/></key><content><value content="{value}"/></content></taggedValue>"#
+        ));
+    }
+    let attributes = if abstract_ {
+        r#" isAbstract="true""#
+    } else {
+        ""
+    };
+    element(kind, id, attributes, &body)
+}
+
+const BALL: &str = "assuranceForge.gsn.multiplicity";
+const LABEL: &str = "assuranceForge.gsn.multiplicity.label";
+
+#[test]
+fn a_file_without_pattern_notation_has_none_of_its_findings() {
+    // Every sample without an abstract element or a multiplicity tag: none
+    // of the Pattern Extension's checks fires there.
+    let pattern_rules = [
+        Rule::PatternNotation,
+        Rule::BallOnInstantiated,
+        Rule::LabelOnHollowBall,
+    ];
+    let folder = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&folder).unwrap_or_else(|error| panic!("{folder}: {error}")) {
+        let path = entry.unwrap_or_else(|error| panic!("{error}")).path();
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        if !name.ends_with(".sacm.xmi")
+            || text.contains("isAbstract=\"true\"")
+            || text.contains(BALL)
+        {
+            continue;
+        }
+        let document = sample(&name);
+        let found: Vec<Rule> = check(&document, &view(&document, "en"))
+            .into_iter()
+            .map(|finding| finding.rule)
+            .filter(|rule| pattern_rules.contains(rule))
+            .collect();
+        assert!(found.is_empty(), "{name}: {found:?}");
+        checked += 1;
+    }
+    assert!(checked > 10, "only {checked} samples");
+}
+
+#[test]
+fn an_uninstantiated_node_is_pattern_notation() {
+    let found = findings(&[
+        goal("g"),
+        pattern("Claim", "pt", true, &[], &[]),
+        inference("i", "pt", "g"),
+        // Concrete, with nothing of a pattern: nothing.
+        goal("plain"),
+        inference("i2", "plain", "g"),
+    ]);
+    assert_eq!(found, [finding(Rule::PatternNotation, &["pt"], None)]);
+}
+
+#[test]
+fn a_ball_on_an_uninstantiated_node_is_only_pattern_notation() {
+    // As this editor writes it (W55, W56): the element abstract, its label a
+    // constraint the label tag names. Once per node, mark and ball together.
+    let found = findings(&[
+        goal("g"),
+        pattern(
+            "Claim",
+            "pt",
+            true,
+            &[("ic_p", "one per hazard")],
+            &[("tv_p", BALL, "many"), ("tv_p_label", LABEL, "ic_p")],
+        ),
+        inference("i", "pt", "g"),
+        reference("ctx"),
+        pattern(
+            "ArtifactReference",
+            "o",
+            true,
+            &[],
+            &[("tv_o", BALL, "optional")],
+        ),
+        context("x", "o", "g"),
+    ]);
+    assert_eq!(
+        found,
+        [
+            finding(Rule::PatternNotation, &["pt"], None),
+            finding(Rule::PatternNotation, &["o"], None),
+        ]
+    );
+}
+
+#[test]
+fn a_ball_on_a_node_that_is_not_uninstantiated_is_reported() {
+    let found = findings(&[
+        goal("g"),
+        pattern("Claim", "solid", false, &[], &[("tv_s", BALL, "many")]),
+        pattern("Claim", "hollow", false, &[], &[("tv_h", BALL, "optional")]),
+        element(
+            "AssertedInference",
+            "i",
+            r#" source="solid hollow" target="g""#,
+            "",
+        ),
+        // A tag no line reaches draws no ball (AF-VIEW-016): no finding of
+        // a ball, nor any of pattern notation, as the element is concrete.
+        pattern("Claim", "alone", false, &[], &[("tv_a", BALL, "many")]),
+    ]);
+    assert_eq!(
+        found,
+        [
+            finding(Rule::PatternNotation, &["solid"], None),
+            finding(Rule::PatternNotation, &["hollow"], None),
+            finding(Rule::BallOnInstantiated, &["g", "solid"], Some("i")),
+            finding(Rule::BallOnInstantiated, &["g", "hollow"], Some("i")),
+        ]
+    );
+}
+
+#[test]
+fn a_label_on_a_hollow_ball_is_reported() {
+    let found = findings(&[
+        goal("g"),
+        pattern(
+            "Claim",
+            "hollow",
+            true,
+            &[("ic_h", "one per hazard")],
+            &[("tv_h", BALL, "optional"), ("tv_h_label", LABEL, "ic_h")],
+        ),
+        // The same label on a solid ball is its label.
+        pattern(
+            "Claim",
+            "solid",
+            true,
+            &[("ic_s", "one per hazard")],
+            &[("tv_s", BALL, "many"), ("tv_s_label", LABEL, "ic_s")],
+        ),
+        // A label tag naming no constraint of the element is no label: the
+        // view's AF-VIEW-018 says it is not drawn.
+        pattern(
+            "Claim",
+            "dangling",
+            true,
+            &[],
+            &[("tv_d", BALL, "optional"), ("tv_d_label", LABEL, "ic_s")],
+        ),
+        // A constraint no label tag names is the element's own rule (PT5).
+        pattern(
+            "Claim",
+            "ruled",
+            true,
+            &[("ic_r", "a rule of its own")],
+            &[("tv_r", BALL, "optional")],
+        ),
+        element(
+            "AssertedInference",
+            "i",
+            r#" source="hollow solid dangling ruled" target="g""#,
+            "",
+        ),
+    ]);
+    let pattern_notation: Vec<Finding> = ["hollow", "solid", "dangling", "ruled"]
+        .iter()
+        .map(|id| finding(Rule::PatternNotation, &[id], None))
+        .collect();
+    assert_eq!(found[..4], pattern_notation[..]);
+    assert_eq!(
+        found[4..],
+        [finding(
+            Rule::LabelOnHollowBall,
+            &["g", "hollow"],
+            Some("i")
+        )]
+    );
+}
+
+#[test]
+fn a_neutral_node_is_not_pattern_notation() {
+    // A cited Claim is drawn neutral (R12): nothing is reported there, even
+    // abstract, even with a ball.
+    let found = findings(&[
+        goal("g"),
+        element(
+            "Claim",
+            "cited",
+            r#" isAbstract="true" isCitation="true""#,
+            r#"<taggedValue xmi:id="tv_c"><key><value content="assuranceForge.gsn.multiplicity"/></key><content><value content="optional"/></content></taggedValue>"#,
+        ),
+        inference("i", "cited", "g"),
+    ]);
+    assert_eq!(found, []);
+}
+
+#[test]
+fn a_ball_below_a_neutral_node_is_still_checked() {
+    // The ball is on the lower end (PT2): a node of no known kind above it
+    // (a cited Claim, R12) does not keep a concrete Claim below from being
+    // reported, as AF-GSN-011 reports it.
+    let found = findings(&[
+        element("Claim", "cited", r#" isCitation="true""#, ""),
+        pattern("Claim", "concrete", false, &[], &[("tv", BALL, "many")]),
+        inference("i", "concrete", "cited"),
+    ]);
+    assert!(found.contains(&Finding {
+        rule: Rule::PatternNotation,
+        nodes: vec!["concrete".to_owned()],
+        relationship: None,
+    }));
+    assert!(
+        found.contains(&Finding {
+            rule: Rule::BallOnInstantiated,
+            nodes: vec!["cited".to_owned(), "concrete".to_owned()],
+            relationship: Some("i".to_owned()),
+        }),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn another_tools_multiplicity_is_reported_as_the_view_draws_it() {
+    // Each check against what the view draws of multiplicity another tool
+    // wrote (`multiplicity.sacm.xmi`, R18): a ball on a concrete element,
+    // and a label on a hollow ball, each a warning; every pattern element
+    // once. A tag the view does not draw is not a ball here.
+    let document = sample("multiplicity.sacm.xmi");
+    let found: Vec<(Rule, Vec<String>, Option<String>)> = check(&document, &view(&document, "en"))
+        .into_iter()
+        .map(|finding| (finding.rule, finding.nodes, finding.relationship))
+        .collect();
+    let owned = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    let mut wanted: Vec<(Rule, Vec<String>, Option<String>)> = [
+        "Many",
+        "Unlabelled",
+        "Optional",
+        "Twice",
+        "Concrete",
+        "Context",
+        "Unknown",
+        "Disagree",
+        "Alone",
+        "Cited",
+        "Shared",
+        "TwoLabels",
+        "OptionalLabelled",
+        "Elsewhere",
+        "NoBall",
+        "Blank",
+    ]
+    .iter()
+    .map(|id| (Rule::PatternNotation, owned(&[id]), None))
+    .collect();
+    wanted.push((
+        Rule::BallOnInstantiated,
+        owned(&["G1", "Concrete"]),
+        Some("I1".to_owned()),
+    ));
+    wanted.push((
+        Rule::LabelOnHollowBall,
+        owned(&["G1", "OptionalLabelled"]),
+        Some("I1".to_owned()),
+    ));
+    assert_eq!(found, wanted);
 }

@@ -241,6 +241,12 @@ pub struct Desktop {
 }
 
 impl Desktop {
+    /// The core, as the page's commands reach it: for tests, which act as
+    /// the user does in the window while an agent calls over the link.
+    pub fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+
     /// A core with no fonts yet, with `args.file` opened if there is one.
     /// Returns the log line for that file.
     pub fn start(args: &Args) -> (Self, Option<String>) {
@@ -485,6 +491,20 @@ impl Desktop {
         self.unplaced_name = name;
         self.agents_case_changed();
         self.core.open(bytes)
+    }
+
+    /// Opens a new case (W51) as a drop opens: with no path, so Save is
+    /// Save As… (S6), and named `name`, the name the page gives it, which
+    /// the save dialog starts with and an agent's answers give the case.
+    /// `case_name` and `package_name` are the interface's words for its
+    /// packages.
+    pub fn new_case(&mut self, name: String, case_name: &str, package_name: &str) -> OpenResult {
+        self.give_up_recovery();
+        self.file = None;
+        self.review_file = None;
+        self.unplaced_name = Some(name);
+        self.agents_case_changed();
+        self.core.new_case(case_name, package_name)
     }
 
     /// Closes what is open: nothing to save after.
@@ -801,6 +821,12 @@ pub fn percent_decoded(text: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// The extensions the open and save dialogs offer for a case (NC6). `sacm`
+/// is first: the Windows save dialog adds it to a name typed without one,
+/// and it is a new case's. `xmi` and `xml` stay, for the files named so
+/// before.
+pub const CASE_EXTENSIONS: [&str; 3] = ["sacm", "xmi", "xml"];
+
 /// Shows the system's open dialog and opens the file chosen, or answers
 /// `None` when the dialog is cancelled. Not on the main thread: the dialog
 /// blocks.
@@ -816,7 +842,7 @@ async fn open_dialog(
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("SACM", &["xmi", "sacm", "xml"])
+        .add_filter("SACM", &CASE_EXTENSIONS)
         .blocking_pick_file()
     else {
         return Ok(None);
@@ -866,6 +892,20 @@ fn packages(state: Shared<'_>) -> Result<Vec<af_api::contract::Package>, String>
     Ok(lock(&state)?.core.packages())
 }
 
+/// File ▸ New case (W51): a case with no file yet, named `name`.
+#[tauri::command]
+fn new_case(
+    app: tauri::AppHandle,
+    name: String,
+    case_name: String,
+    package_name: String,
+    state: Shared<'_>,
+) -> Result<OpenResult, String> {
+    telling_agents(&app, &state, |desktop| {
+        desktop.new_case(name, &case_name, &package_name)
+    })
+}
+
 #[tauri::command]
 fn close(app: tauri::AppHandle, state: Shared<'_>) -> Result<(), String> {
     telling_agents(&app, &state, Desktop::close)
@@ -881,7 +921,7 @@ fn choose_save_path(
     start: Option<PathBuf>,
     name: &str,
 ) -> Option<PathBuf> {
-    choose_path(app, window, start, name, ("SACM", &["xmi", "sacm", "xml"]))
+    choose_path(app, window, start, name, ("SACM", &CASE_EXTENSIONS))
 }
 
 /// The save dialog, for a file of the kind `filter` names, starting at
@@ -1259,6 +1299,32 @@ fn add(
 }
 
 #[tauri::command]
+fn multiplicity_choices(
+    relationship: String,
+    from: String,
+    to: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::MultiplicityChoices>, String> {
+    Ok(lock(&state)?
+        .core
+        .multiplicity_choices(&relationship, &from, &to))
+}
+
+#[tauri::command]
+fn set_multiplicity(
+    relationship: String,
+    from: String,
+    to: String,
+    kind: Option<af_api::contract::MultiplicityKind>,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_multiplicity(&relationship, &from, &to, kind, revision))
+}
+
+#[tauri::command]
 fn acp_choices(
     relationship: String,
     from: String,
@@ -1381,6 +1447,18 @@ fn set_undeveloped(
 }
 
 #[tauri::command]
+fn set_uninstantiated(
+    id: String,
+    uninstantiated: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_uninstantiated(&id, uninstantiated, revision))
+}
+
+#[tauri::command]
 fn add_term_context(
     node: String,
     term: String,
@@ -1472,6 +1550,18 @@ fn set_agents(
     };
     link::emit(&app, events);
     Ok(agents)
+}
+
+/// The user's active review request and the node selected now (DL16), as
+/// the page holds them: what an agent's `review_request` reads.
+#[tauri::command]
+fn tell_agents(
+    state: Shared<'_>,
+    asked: Option<af_api::contract::ReviewAsk>,
+    selected: Option<String>,
+) -> Result<(), String> {
+    lock(&state)?.tell_agents(asked.as_ref(), selected);
+    Ok(())
 }
 
 /// The user's answer to the question `id` (DL6, DL7).
@@ -1596,6 +1686,37 @@ fn remove_mark(
 }
 
 #[tauri::command]
+fn ask_review(
+    scope: af_api::contract::ReviewScope,
+    nodes: Vec<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .ask_review(scope, nodes, by.as_deref(), at))
+}
+
+#[tauri::command]
+fn withdraw_review_request(
+    id: String,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.withdraw_review_request(&id, at))
+}
+
+#[tauri::command]
+fn dismiss_review_request(
+    id: String,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.dismiss_review_request(&id, at))
+}
+
+#[tauri::command]
 fn start_proposal(
     answers: Option<String>,
     by: Option<String>,
@@ -1628,6 +1749,19 @@ fn accept_proposal(
     Ok(lock(&state)?
         .core
         .accept_proposal(&id, resolve.as_deref(), by.as_deref(), at))
+}
+
+#[tauri::command]
+fn accept_chain(
+    ids: Vec<String>,
+    resolve: Vec<Option<String>>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .accept_chain(&ids, &resolve, by.as_deref(), at))
 }
 
 #[tauri::command]
@@ -1697,6 +1831,33 @@ fn set_evidence_location(
 }
 
 #[tauri::command]
+fn set_evidence_artifact(
+    evidence: String,
+    artifact: Option<String>,
+    new_package_name: String,
+    field: af_api::contract::ArtifactField,
+    text: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_evidence_artifact(
+        &evidence,
+        artifact.as_deref(),
+        &new_package_name,
+        field,
+        &text,
+    ))
+}
+
+#[tauri::command]
+fn remove_resource(
+    resource: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_resource(&resource, revision))
+}
+
+#[tauri::command]
 fn add_term(
     package: Option<String>,
     new_package_name: String,
@@ -1757,6 +1918,55 @@ fn set_category_name(
 #[tauri::command]
 fn remove_category(id: String, state: Shared<'_>) -> Result<af_api::contract::EditResult, String> {
     Ok(lock(&state)?.core.remove_category(&id))
+}
+
+#[tauri::command]
+fn away_choices(
+    parent: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::AwayChoices>, String> {
+    Ok(lock(&state)?.core.away_choices(&parent))
+}
+
+#[tauri::command]
+fn add_away(
+    parent: String,
+    kind: af_api::contract::ElementKind,
+    cites: String,
+    as_context: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .add_away(&parent, kind, &cites, as_context, revision))
+}
+
+#[tauri::command]
+fn add_module(
+    beside: Option<String>,
+    name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.add_module(beside.as_deref(), &name))
+}
+
+#[tauri::command]
+fn rename_module(
+    id: String,
+    name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.rename_module(&id, &name))
+}
+
+#[tauri::command]
+fn remove_module(
+    id: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_module(&id, revision))
 }
 
 #[tauri::command]
@@ -1925,6 +2135,7 @@ pub fn run(args: Args) -> i32 {
             start,
             agents,
             set_agents,
+            tell_agents,
             answer_agent,
             review,
             file_finding,
@@ -1936,16 +2147,21 @@ pub fn run(args: Args) -> i32 {
             packet,
             mark_nothing_found,
             remove_mark,
+            ask_review,
+            withdraw_review_request,
+            dismiss_review_request,
             start_proposal,
             open_proposal,
             close_proposal,
             accept_proposal,
+            accept_chain,
             reject_proposal,
             remake_proposal,
             remove_proposal,
             proposing,
             initial_file,
             open,
+            new_case,
             open_dialog,
             recent_files,
             open_recent,
@@ -1973,6 +2189,7 @@ pub fn run(args: Args) -> i32 {
             connect_targets,
             connect_node,
             set_undeveloped,
+            set_uninstantiated,
             add_term_context,
             repair_join,
             challenge_choices,
@@ -1980,6 +2197,8 @@ pub fn run(args: Args) -> i32 {
             move_to_line,
             show_package,
             acp_choices,
+            multiplicity_choices,
+            set_multiplicity,
             acp_node_refusal,
             add_acp,
             link_acp,
@@ -1992,6 +2211,8 @@ pub fn run(args: Args) -> i32 {
             glossary,
             evidence,
             set_evidence_location,
+            set_evidence_artifact,
+            remove_resource,
             cse,
             glossary_uses,
             add_term,
@@ -2001,6 +2222,11 @@ pub fn run(args: Args) -> i32 {
             add_category,
             set_category_name,
             remove_category,
+            away_choices,
+            add_away,
+            add_module,
+            rename_module,
+            remove_module,
             term_uses,
             set_text,
             undo,
@@ -2142,6 +2368,56 @@ mod tests {
         if let Some(directory) = store.parent() {
             let _ = std::fs::remove_dir_all(directory);
         }
+    }
+
+    #[test]
+    fn the_dialogs_offer_sacm_first_and_still_open_the_older_names() {
+        // The save dialog's default extension is the first one (NC6).
+        assert_eq!(CASE_EXTENSIONS[0], "sacm");
+        for older in ["xmi", "xml"] {
+            assert!(CASE_EXTENSIONS.contains(&older), "{older}");
+        }
+    }
+
+    #[test]
+    fn a_sacm_file_named_at_start_opens_saves_under_its_name_and_has_its_review_beside() {
+        // As the system starts the application for a file associated with it.
+        let directory =
+            std::env::temp_dir().join(format!("af-desktop-sacm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(std::fs::create_dir_all(&directory).is_ok());
+        let case = directory.join("brake.sacm");
+        assert!(std::fs::copy(testdata("sacm/sacm_example_core_argument.sacm.xmi"), &case).is_ok());
+        let args = Args::parse([case.to_string_lossy().into_owned()]);
+        assert_eq!(args.file.as_deref(), Some(case.as_path()));
+        let (mut desktop, line) = Desktop::start(&args);
+        assert!(desktop.initial_opened(), "{line:?}");
+        let initial = desktop.initial.take();
+        assert_eq!(
+            initial.map(|opened| opened.name),
+            Some("brake.sacm".to_owned())
+        );
+        assert_eq!(desktop.save_path(), Some(case.as_path()));
+        assert_eq!(
+            desktop.beside("json"),
+            Some(directory.join("brake.review.json"))
+        );
+        assert_eq!(
+            desktop.beside("md"),
+            Some(directory.join("brake.review.md"))
+        );
+        change(&mut desktop);
+        let saved = save(&mut desktop, &case);
+        assert!(
+            matches!(saved, SaveResult::Saved { ref name, .. } if name == "brake.sacm"),
+            "{saved:?}"
+        );
+        assert!(strict(&std::fs::read(&case).unwrap_or_default()).is_some());
+        let left: Vec<_> = std::fs::read_dir(&directory)
+            .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
+            .unwrap_or_default();
+        assert_eq!(left, ["brake.sacm"]);
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

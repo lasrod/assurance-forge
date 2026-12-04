@@ -1,14 +1,14 @@
 // The menu bar, arranged as the C++ application's (plan decision D9): File,
-// Edit and View. File opens a file, a recent one, saves what is open (Save As…
+// Edit and View. File starts a new case, opens a file, a recent one, saves what is open (Save As…
 // where the shell has a save dialog), and closes it.
-// Edit undoes and redoes; adding is on the canvas's context menu. View holds the panels, which are DATUM Workspace's
-// views, the panels a user turns on (Claims and evidence, CS11), and Appearance ▸ Theme and Language, as in the C++
-// application.
+// Edit undoes and redoes, and sets the user's name for reviews (RT10); adding is on the canvas's context menu. View holds the panels, which are DATUM Workspace's
+// views, the panels a user turns on (Claims and evidence, CS11), Development mode (DL18), and Appearance ▸ Theme and
+// Language, as in the C++ application.
 
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
-import { openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
+import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
   id: string;
@@ -21,6 +21,10 @@ interface MenuBarProps {
   /** The core is still starting: why Open… is unavailable, if it is. */
   starting: boolean;
   onOpen: () => void;
+  /** File ▸ New Case (W51), available as Open… is. */
+  onNewCase: () => void;
+  /** Whether the window hands Ctrl+N (⌘N) to the page, so the menu shows it. */
+  newCaseShortcut: boolean;
   recent: readonly RecentFile[];
   onRecent: (id: string) => void;
   /** A file is open, so there is one to save and to close. */
@@ -39,6 +43,8 @@ interface MenuBarProps {
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
   onRedo: () => void;
+  /** Edit ▸ Your name for reviews… (RT10): the name what the user files and decides is recorded under. */
+  onReviewerName: () => void;
   /** The workspace's views, and the ones showing now; null while there is no workspace. */
   panels: { all: readonly PanelChoice[]; showing: readonly string[]; onChange: (showing: string[]) => void } | null;
   /** The panels a user turns on, off until then (CS11), and the ones on; null while there is no workspace. */
@@ -49,6 +55,9 @@ interface MenuBarProps {
   onLanguageChange: (language: Language) => void;
   /** View ▸ Agents (MCP)… (milestone 5, step 2, DL5); null where the shell has no link to agents. */
   onAgents: (() => void) | null;
+  /** View ▸ Development mode (DL18): what is for developing the review, such as the review packet, is shown only while it is on. */
+  development: boolean;
+  onDevelopmentChange: (on: boolean) => void;
 }
 
 export function MenuBar({
@@ -56,6 +65,8 @@ export function MenuBar({
   canOpen,
   starting,
   onOpen,
+  onNewCase,
+  newCaseShortcut,
   recent,
   onRecent,
   canClose,
@@ -69,6 +80,7 @@ export function MenuBar({
   history,
   onUndo,
   onRedo,
+  onReviewerName,
   panels,
   optional,
   theme,
@@ -76,10 +88,22 @@ export function MenuBar({
   language,
   onLanguageChange,
   onAgents,
+  development,
+  onDevelopmentChange,
 }: MenuBarProps) {
   return (
     <DatumMenuBar label={t('menu')}>
       <MenuBarMenu id="file" label={t('file')}>
+        <MenuItem
+          id="newCase"
+          shortcut={newCaseShortcut ? newCaseKey() : undefined}
+          textValue={t('newCaseMenu')}
+          unavailable={!canOpen}
+          note={!canOpen && starting ? t('starting') : undefined}
+          onAction={onNewCase}
+        >
+          {t('newCaseMenu')}
+        </MenuItem>
         <MenuItem
           id="open"
           shortcut={openShortcut()}
@@ -153,6 +177,10 @@ export function MenuBar({
         >
           {t('redo')}
         </MenuItem>
+        <MenuSeparator />
+        <MenuItem id="reviewerName" onAction={onReviewerName}>
+          {t('reviewerNameMenu')}
+        </MenuItem>
       </MenuBarMenu>
       <MenuBarMenu id="view" label={t('view')}>
         {panels && (
@@ -184,6 +212,14 @@ export function MenuBar({
             {t('agentsMenu')}
           </MenuItem>
         )}
+        <MenuSection
+          label={t('developmentMode')}
+          selection="multiple"
+          selected={development ? ['development'] : []}
+          onSelectionChange={(on) => onDevelopmentChange(on.includes('development'))}
+        >
+          <MenuItem id="development">{t('developmentMode')}</MenuItem>
+        </MenuSection>
         <Submenu id="appearance" label={t('appearance')}>
           <Submenu id="theme" label={t('theme')}>
             <MenuSection

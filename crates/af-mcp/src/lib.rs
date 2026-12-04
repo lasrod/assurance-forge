@@ -270,6 +270,9 @@ impl Server {
             Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
             // Nothing is asked on a file: no ask has an outcome here.
             Call::Outcome(_) => Err(Refusal::new(codes::ARGUMENT, vec!["request".to_owned()])),
+            // A selection and the user's review requests are the
+            // application's: a file has none (DL16).
+            Call::ReviewRequest(_) => Err(Refusal::new(codes::ONLY_IN_APPLICATION, Vec::new())),
             Call::Ask(request) => {
                 let context = AgentContext {
                     answerer: self.open.as_ref().map_or("", |open| &open.answerer),
@@ -435,19 +438,10 @@ impl Server {
         let mut core = Core::without_fonts(Style::default(), "en");
         let nodes = match core.open(&bytes) {
             OpenResult::Opened { nodes, .. } => nodes,
-            OpenResult::Refused(refusal) => {
-                let mut more = vec![refusal.code];
-                more.extend(
-                    refusal
-                        .arguments
-                        .iter()
-                        .map(|argument| match &argument.value {
-                            af_api::contract::ArgumentValue::Text(text) => text.clone(),
-                            af_api::contract::ArgumentValue::Count(count) => count.to_string(),
-                        }),
-                );
-                return Err(not_a_case(more));
-            }
+            // The reader's code alone: its arguments quote the file, such as
+            // a value it does not know, and a refusal carries ids and codes,
+            // never a case's text (MF10).
+            OpenResult::Refused(refusal) => return Err(not_a_case(vec![refusal.code])),
         };
         // Named and placed by the path given, as the desktop names and
         // places it: a link's report is beside the link (RR7).
@@ -465,8 +459,15 @@ impl Server {
                 let (_, beside) = self.resolve(&report, &shown(&report))?;
                 let bytes = std::fs::read(&beside)
                     .map_err(|_| Refusal::new(codes::NOT_A_CASE, vec![shown(&report)]))?;
-                if let ReviewOpened::Refused { code, arguments } = core.open_review(&bytes, at) {
-                    return Err(Refusal::new(&code, arguments));
+                // A report that does not read is refused as the case's: by
+                // its name and the reader's code, never what the reader
+                // quotes of it (MF10). Another reason is the core's own.
+                if let ReviewOpened::Refused { code, .. } = core.open_review(&bytes, at) {
+                    return Err(if code.starts_with("AF-REPORT-") {
+                        Refusal::new(codes::NOT_A_CASE, vec![shown(&report), code])
+                    } else {
+                        Refusal::new(&code, Vec::new())
+                    });
                 }
                 Some(bytes)
             }

@@ -124,7 +124,9 @@ sources that report through them):
 - AF-REG-002 counts an `href` as a location: it says where the evidence is,
   in another document.
 - AF-REG-003 is information because clearing a location keeps its `Resource`
-  (EV9), which may hold a description of its own.
+  (EV9), which may hold a description of its own. It offers the
+  `Resource`'s removal as its repair (W52, issue #674), refused while
+  anything refers to it or to what it holds.
 - AF-GLOS-003 is the C++ application's rule, but information, as a guess.
   Each word is reported once per node. A word that is the GSN identifier of
   a node of the case ("G1") is not an acronym. Full-width letters are not

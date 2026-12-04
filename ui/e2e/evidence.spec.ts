@@ -293,3 +293,72 @@ test('clearing one of two locations leaves the other, and the Resource cleared k
   await expect(cells(page, 'Sn6').nth(3)).toHaveText('safety/fta/esc-v2.fta; reviews/fta-esc.md');
   await expect(cells(page, 'Sn6').nth(2)).toHaveText('Resource “Fault tree”; Resource “Fault tree review”; standards.sacm.xmi#iso26262');
 });
+
+// The version and the date of what the evidence cites (W53; issue #671).
+const version = (page: Page) => page.getByTestId('element-version');
+const date = (page: Page) => page.getByTestId('element-date');
+
+test('a version and a date are given to the artifact the evidence cites, and Undo takes one back', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn1');
+  await expect(version(page)).toHaveValue('');
+  await expect(date(page)).toHaveValue('');
+  await expect(date(page)).toHaveAttribute('placeholder', 'YYYY-MM-DD');
+  // No other evidence cites ART_report (X1 is not evidence).
+  await expect(page.getByTestId('artifact-shared')).toHaveCount(0);
+  await version(page).fill('issue 3 (abc1234)');
+  await version(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Version changed.');
+  await date(page).fill('2026-12-03');
+  await date(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(status(page)).toHaveText('Date changed.');
+  // Nothing new is cited: both went into the Artifact it cites.
+  await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 3”; Resource “Report file”');
+  await expect(version(page)).toHaveCount(1);
+  await page.locator('canvas.af-canvas').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(date(page)).toHaveValue('');
+  await expect(version(page)).toHaveValue('issue 3 (abc1234)');
+});
+
+test('evidence citing no artifact is given one by its version, and the date typed meanwhile goes to it too', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn7');
+  await expect(page.getByTestId('element-cites')).toHaveText('Cites nothing');
+  await version(page).fill('rev C');
+  // Leaving the version for the date sets it, making the Artifact (EV7);
+  // the date field keeps the focus, and what is typed goes to that Artifact.
+  await date(page).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Artifact');
+  await expect(date(page)).toBeFocused();
+  await page.keyboard.type('2026-11-30');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Artifact');
+  await expect(version(page)).toHaveCount(1);
+  await expect(version(page)).toHaveValue('rev C');
+  await expect(date(page)).toHaveValue('2026-11-30');
+  // Cleared, the Artifact stays cited (EV9).
+  await version(page).fill('');
+  await version(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(version(page)).toHaveValue('');
+  await expect(date(page)).toHaveValue('2026-11-30');
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Artifact');
+});
+
+test('in Japanese, the version is labelled and said in Japanese', async ({ page }) => {
+  await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
+  await table(page, '証拠').locator('tbody tr[data-id="Sn1"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await table(page, '証拠').locator('tbody tr[data-id="Sn1"]').click();
+  await expect(page.getByText('版', { exact: true })).toBeVisible();
+  await version(page).fill('第3版');
+  await version(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('版を変更しました。');
+  await expect(version(page)).toHaveValue('第3版');
+});

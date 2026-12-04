@@ -58,6 +58,45 @@ fn an_add_makes_a_revision_and_one_record_of_it() {
 }
 
 #[test]
+fn a_strategys_placeholder_is_given_by_the_goal_add_that_takes_it() {
+    let mut session = Session::new(sample(), 0);
+    let now = view(session.document(), "en");
+    let (strategy, record) = match session.add(&now, Target::Node("cl_top"), ElementKind::Strategy)
+    {
+        Ok((added, record)) => (added.element, record),
+        Err(error) => panic!("{error}"),
+    };
+    // The placeholder for its first Goal is created (W2) but not drawn
+    // (R16): the record has it, and gives it no later command to name.
+    let now = view(session.document(), "en");
+    let placeholder = now
+        .unplaced
+        .iter()
+        .find(|item| item.code == af_gsn::view::Code::Placeholder)
+        .map(|item| item.id.clone())
+        .unwrap_or_else(|| panic!("setup: no placeholder"));
+    assert!(record.created.contains(&placeholder), "{record:?}");
+    assert!(!record.given.contains(&placeholder), "{record:?}");
+    assert_eq!(record.given[0], strategy);
+    assert_eq!(session.steps()[0].created, record.given);
+    // The Goal added next takes it (W3), and gives it first.
+    let (goal, record) = match session.add(&now, Target::Node(&strategy), ElementKind::Goal) {
+        Ok((added, record)) => (added.element, record),
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(goal, placeholder);
+    assert!(!record.created.contains(&goal), "{record:?}");
+    // Nothing the Strategy's add gave goes: not the placeholder's tag.
+    let given = &session.steps()[0].created;
+    assert!(
+        given.iter().all(|id| !record.deleted.contains(id)),
+        "{given:?} {record:?}"
+    );
+    assert_eq!(record.given[0], goal, "{record:?}");
+    assert_eq!(session.steps()[1].created, record.given);
+}
+
+#[test]
 fn a_refused_add_makes_no_revision_and_no_record() {
     let mut session = Session::new(sample(), 1);
     let before = session.document().clone();
@@ -182,6 +221,31 @@ fn a_new_command_after_an_undo_clears_redo() {
     add_solution(&mut session);
     assert_eq!(session.can_redo(), None);
     assert!(session.redo().is_none());
+}
+
+#[test]
+fn the_document_of_each_state_the_history_holds_is_given_back() {
+    let original = sample();
+    let mut session = Session::new(original.clone(), 4);
+    assert_eq!(session.opened(), 4);
+    add_solution(&mut session);
+    let first = session.document().clone();
+    let one = session.state();
+    add_solution(&mut session);
+    let second = session.document().clone();
+    let two = session.state();
+    assert_eq!(session.document_at(4), Some(&original));
+    assert_eq!(session.document_at(one), Some(&first));
+    assert_eq!(session.document_at(two), Some(&second));
+    // Undone, a state is held for redo; undo's own revision is no state.
+    assert!(session.undo().is_some());
+    assert_eq!(session.document_at(two), Some(&second));
+    assert_eq!(session.document_at(session.revision()), None);
+    // Replaced by a new command, it is held no more.
+    add_solution(&mut session);
+    assert_eq!(session.document_at(two), None);
+    assert_eq!(session.document_at(one), Some(&first));
+    assert_eq!(session.opened(), 4);
 }
 
 #[test]
@@ -412,4 +476,374 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
     );
     assert!(matches!(same, Ok(None)), "{same:?}");
     assert_eq!(session.records().len(), records);
+}
+
+fn registers_sample() -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/problems-registers.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn a_resource_removed_is_one_command_that_undo_restores_exactly() {
+    let original = registers_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let record = session
+        .remove_resource("RES_old")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::RemoveResource {
+            resource: "RES_old".to_owned()
+        }
+    );
+    assert_eq!(record.deleted, ["RES_old"]);
+    assert!(record.created.is_empty());
+    assert!(!session.document().contains("RES_old"));
+    // Undo gives back the very document, ids and all; redo takes it again.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    assert!(session.redo().is_some());
+    assert!(!session.document().contains("RES_old"));
+    // Run again from its record, as a proposal is: the same change.
+    let mut again = Session::new(original.clone(), 1);
+    let ran = again.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*again.document() == *session.document());
+
+    // A refusal records nothing: the Resource is gone now, and Sn1 is no
+    // Resource.
+    let records = session.records().len();
+    let gone = session.run(&record.command, "en");
+    assert_eq!(gone, Err(af_session::RunError::Refused("AF-EVID-006")));
+    assert!(session.remove_resource("Sn1").is_err());
+    assert_eq!(session.records().len(), records);
+}
+
+#[test]
+fn a_version_given_is_one_command_that_undo_restores_exactly() {
+    use af_registers::edit::ArtifactPlace;
+    use af_session::ArtifactField;
+    let original = evidence_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let place = ArtifactPlace {
+        artifact: None,
+        new_package_name: "Evidence",
+    };
+    // Sn7 cites nothing: a new Artifact, and the reference citing it.
+    let record =
+        match session.set_evidence_artifact(&now, "Sn7", place, ArtifactField::Version, "v1") {
+            Ok(Some(record)) => record,
+            other => panic!("{other:?}"),
+        };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(record.created.len(), 1);
+    assert!(record.changed.iter().any(|id| id == "Sn7"));
+    assert_eq!(
+        record.command,
+        Command::SetEvidenceArtifact {
+            evidence: "Sn7".to_owned(),
+            artifact: None,
+            new_package_name: "Evidence".to_owned(),
+            field: ArtifactField::Version,
+            text: "v1".to_owned(),
+        }
+    );
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // A refusal records nothing.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(
+        session
+            .set_evidence_artifact(&now, "G1", place, ArtifactField::Date, "x")
+            .is_err()
+    );
+    assert_eq!(session.records().len(), records);
+}
+
+#[test]
+fn the_uninstantiated_mark_is_one_command_that_undo_restores_exactly() {
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let record = match session.set_uninstantiated(&now, "cl_top", true) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert!(record.created.is_empty() && record.deleted.is_empty());
+    assert_eq!(record.changed, ["cl_top"]);
+    assert_eq!(
+        record.command,
+        Command::SetUninstantiated {
+            element: "cl_top".to_owned(),
+            uninstantiated: true,
+        }
+    );
+    assert!(
+        session
+            .document()
+            .get("cl_top")
+            .is_some_and(|element| element.is_abstract())
+    );
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // Set to what it is, nothing is recorded; a refusal records nothing.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(matches!(
+        session.set_uninstantiated(&now, "cl_top", true),
+        Ok(None)
+    ));
+    assert!(session.set_uninstantiated(&now, "nothing", true).is_err());
+    assert_eq!(session.records().len(), records);
+}
+
+#[test]
+fn a_ball_and_its_label_are_each_one_command_that_undo_restores_exactly() {
+    use af_gsn::commands::TextField;
+    use af_gsn::view::MultiplicityKind;
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    let line = Line {
+        relationship: "inf_1",
+        from: "ar_1",
+        to: "cl_sub_2",
+    };
+    let now = view(session.document(), "en");
+    // The ball and the uninstantiated mark it brings (PT6): one command.
+    let record = match session.set_multiplicity(&now, line, Some(MultiplicityKind::Many)) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::SetMultiplicity {
+            relationship: "inf_1".to_owned(),
+            from: "ar_1".to_owned(),
+            to: "cl_sub_2".to_owned(),
+            multiplicity: Some(MultiplicityKind::Many),
+        }
+    );
+    let balled = session.document().clone();
+    assert!(
+        balled
+            .get("cl_sub_2")
+            .is_some_and(|element| element.is_abstract())
+    );
+    // The label: one command more.
+    let now = view(session.document(), "en");
+    let labelled = match session.set_text(
+        &now,
+        "cl_sub_2",
+        TextField::MultiplicityLabel,
+        "one per hazard",
+        "en",
+    ) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 3);
+    let after = session.document().clone();
+    // Undo takes back one step each.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == balled, "undo of the label");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the ball");
+    // Run again from their records, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    let ran = session.run(&labelled.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // The command serializes as a proposal holds it.
+    let json = serde_json::to_value(&record.command).unwrap_or_default();
+    assert_eq!(json["command"], "setMultiplicity");
+    assert_eq!(json["multiplicity"], "many");
+    // Set to what it is, nothing is recorded; a refusal records nothing.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(matches!(
+        session.set_multiplicity(&now, line, Some(MultiplicityKind::Many)),
+        Ok(None)
+    ));
+    let unknown = Line {
+        relationship: "nothing",
+        from: "ar_1",
+        to: "cl_sub_2",
+    };
+    assert!(
+        session
+            .set_multiplicity(&now, unknown, Some(MultiplicityKind::Many))
+            .is_err()
+    );
+    assert_eq!(session.records().len(), records);
+}
+
+#[test]
+fn a_module_added_renamed_and_removed_is_each_one_command_that_undo_restores_exactly() {
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    // Added beside the sample's one argument package; recorded as written,
+    // without the space around the name.
+    let (added, record) = match session.add_module(Some("argpkg_braking"), " Steering  ") {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::AddModule {
+            beside: Some("argpkg_braking".to_owned()),
+            name: "Steering".to_owned(),
+        }
+    );
+    assert_eq!(record.given.first(), Some(&added.element));
+    let with_module = session.document().clone();
+    // Renamed: one command more.
+    let renamed = match session.rename_module(&added.element, "Chassis ") {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        renamed.command,
+        Command::RenameModule {
+            element: added.element.clone(),
+            name: "Chassis".to_owned(),
+        }
+    );
+    assert_eq!(session.revision(), 3);
+    let after_rename = session.document().clone();
+    // Removed: one command more.
+    let removed = match session.remove_module(&added.element) {
+        Ok(record) => record,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(session.revision(), 4);
+    assert!(*session.document() == original, "as before the add");
+    // Undo takes back one step each.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == after_rename, "undo of the removal");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == with_module, "undo of the rename");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the add");
+    // Run again from their records, as a proposal is: the same changes.
+    for command in [&record.command, &renamed.command, &removed.command] {
+        let ran = session.run(command, "en");
+        assert!(matches!(ran, Ok(Some(_))), "{command:?}: {ran:?}");
+    }
+    assert!(*session.document() == original);
+    // The commands serialize as a proposal holds them.
+    let json = |command: &Command| serde_json::to_value(command).unwrap_or_default();
+    assert_eq!(json(&record.command)["command"], "addModule");
+    assert_eq!(json(&record.command)["beside"], "argpkg_braking");
+    assert_eq!(json(&renamed.command)["command"], "renameModule");
+    assert_eq!(json(&removed.command)["command"], "removeModule");
+    // A refusal records nothing; a name it has already, nothing either.
+    let records = session.records().len();
+    assert!(session.add_module(None, " ").is_err());
+    assert!(session.add_module(None, "BrakingArgumentPackage").is_err());
+    assert!(session.rename_module("cl_top", "Steering").is_err());
+    assert!(session.remove_module("argpkg_braking").is_err());
+    assert!(matches!(
+        session.rename_module("argpkg_braking", "BrakingArgumentPackage"),
+        Ok(None)
+    ));
+    assert_eq!(session.records().len(), records);
+    assert!(*session.document() == original);
+}
+
+#[test]
+fn an_away_element_added_is_one_command_that_undo_restores_exactly() {
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let original = match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => output.document().clone(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    // An away goal as context of G1, citing BG1 of the braking module.
+    let (added, record) = match session.add_away(&now, "G1", ElementKind::Goal, "BG1", true) {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::AddAway {
+            parent: "G1".to_owned(),
+            kind: ElementKind::Goal,
+            cites: "BG1".to_owned(),
+            as_context: true,
+        }
+    );
+    assert_eq!(record.given.first(), Some(&added.element));
+    let with_away = session.document().clone();
+    // Undo takes it back exactly; redo puts it back.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the add");
+    assert!(session.redo().is_some());
+    assert!(*session.document() == with_away, "redo of the add");
+    assert!(session.undo().is_some());
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(compare::semantic_compare(&with_away, session.document()).is_empty());
+    // It serializes as a proposal holds it; an assumption is always context.
+    let json = serde_json::to_value(&record.command).unwrap_or_default();
+    assert_eq!(json["command"], "addAway");
+    assert_eq!(json["asContext"], true);
+    let now = view(session.document(), "en");
+    let (_, assumption) = match session.add_away(&now, "G1", ElementKind::Assumption, "BA1", true) {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    assert!(matches!(
+        assumption.command,
+        Command::AddAway {
+            as_context: false,
+            ..
+        }
+    ));
+    // A refusal records nothing and changes nothing.
+    let records = session.records().len();
+    let before = session.document().clone();
+    let now = view(session.document(), "en");
+    assert!(
+        session
+            .add_away(&now, "G1", ElementKind::Goal, "S1", false)
+            .is_err()
+    );
+    assert!(
+        session
+            .add_away(&now, "away_goal_cited", ElementKind::Goal, "BG1", false)
+            .is_err()
+    );
+    assert_eq!(session.records().len(), records);
+    assert!(*session.document() == before);
 }

@@ -5,7 +5,7 @@
 
 const SACM_EXTENSIONS = ['.sacm.xmi', '.sacm.xml', '.xmi', '.sacm', '.xml'];
 
-/** `brake.sacm.xmi` gives `brake.review.json` for `json`. */
+/** `brake.sacm` and `brake.sacm.xmi` give `brake.review.json` for `json`. */
 export function reviewName(caseName: string, extension: 'json' | 'md'): string {
   // The first extension it ends with; a name that is only the extension is kept whole.
   const lower = caseName.toLowerCase();

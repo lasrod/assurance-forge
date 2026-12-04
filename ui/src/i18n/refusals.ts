@@ -1,5 +1,5 @@
 // Why a file was not opened, worded from libSACM's refusal code and its
-// arguments. A per-template catalogue (libSACM's docs/sacm/diagnostics.md
+// arguments, or why a new case was not made (AF-NEW-001). A per-template catalogue (libSACM's docs/sacm/diagnostics.md
 // lists about 200 templates) is a later step; until then a refusal is worded
 // by its code, with the arguments that name what is wrong.
 
@@ -23,6 +23,7 @@ const en: Reasons = {
   'SACM-XMI-015': 'An XMI element is not in the XMI namespace.',
   'SACM-ID-001': 'An id is used for more than one element.',
   'SACM-ID-002': 'An id is not a valid XML name.',
+  'AF-NEW-001': 'The new case could not be made.',
 };
 
 const ja: Reasons = {
@@ -40,6 +41,7 @@ const ja: Reasons = {
   'SACM-XMI-015': 'XMI 要素が XMI の名前空間にありません。',
   'SACM-ID-001': '同じ id が複数の要素に使われています。',
   'SACM-ID-002': 'id が XML の名前として正しくありません。',
+  'AF-NEW-001': '新しいケースを作成できませんでした。',
 };
 
 const fallback: Record<Language, string> = {

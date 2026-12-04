@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from './core/Core';
-import { shown, sourceFilter, toggled } from './ProblemsPanel';
+import { translate } from './i18n/messages';
+import { problemName, repairText, shown, sourceFilter, toggled } from './ProblemsPanel';
 
 const problem = (fields: Partial<Problem>): Problem => ({
   source: 'gsn',
@@ -41,5 +42,45 @@ describe('the Problems panel filters (PL8)', () => {
     expect(off).toEqual({ severities: ['info'], sources: [] });
     expect(toggled(off, { severity: 'info' })).toEqual({ severities: [], sources: [] });
     expect(toggled(off, { source: 'evidence' })).toEqual({ severities: ['info'], sources: ['evidence'] });
+  });
+});
+
+describe('the repair of a resource nothing cites (W52)', () => {
+  const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+  const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+  const named = (id: string) => id;
+
+  it('is worded in both languages, saying what goes with it', () => {
+    const repair = { kind: 'removeResource', resource: 'RES_old', refusal: null } as const;
+    expect(repairText(repair, named, en)).toBe('Remove the resource, with its location and what is written for it.');
+    expect(repairText(repair, named, ja)).toBe('リソースを、その場所と記載内容ごと削除します。');
+  });
+
+  it('words the repairs of a pattern in both languages (PT6, W55)', () => {
+    const mark = { kind: 'markUninstantiated', element: 'G2', refusal: null } as const;
+    expect(repairText(mark, named, en)).toBe('Mark G2 as uninstantiated.');
+    expect(repairText(mark, named, ja)).toBe('G2 を未具体化にします。');
+    const unlabel = { kind: 'removeLabel', relationship: 'I2', from: 'G2', to: 'G4', marks: false, refusal: null } as const;
+    expect(repairText(unlabel, named, en)).toBe('Remove the label of the hollow ball on the line from G2 to G4.');
+    expect(repairText(unlabel, named, ja)).toBe('G2 から G4 への線の白丸のラベルを削除します。');
+    // Setting the hollow ball again marks a node not yet uninstantiated (PT6): the repair says so.
+    const marking = { ...unlabel, marks: true };
+    expect(repairText(marking, named, en)).toBe('Remove the label of the hollow ball on the line from G2 to G4, and mark G4 as uninstantiated.');
+    expect(repairText(marking, named, ja)).toBe('G2 から G4 への線の白丸のラベルを削除し、G4 を未具体化にします。');
+  });
+
+  it('names the resource for the status as its problem does, or not at all', () => {
+    const uncited = (name: string | null) =>
+      problem({
+        source: 'evidence',
+        severity: 'info',
+        code: 'AF-REG-003',
+        arguments: name === null ? [] : [{ name: 'name', value: { type: 'text', value: name } }],
+        elements: [{ id: 'RES_old', identifier: null, kind: null }],
+      });
+    expect(problemName(uncited('Old report'))).toBe('Old report');
+    expect(problemName(uncited(null))).toBeNull();
+    expect(problemName(uncited(''))).toBeNull();
+    expect(en('resourceRemoved', { name: 'Old report' })).toBe('Resource “Old report” removed.');
   });
 });

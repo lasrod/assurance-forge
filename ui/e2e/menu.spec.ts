@@ -42,11 +42,12 @@ test('View holds the panels and Appearance; File holds Open…, Open Recent, Sav
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
-  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Claims and evidence']);
+  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Claims and evidence', 'Development mode']);
   await expect(view.getByRole('menuitem')).toHaveText(['Appearance']);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'File' }).getByRole('menuitem')).toHaveText([
+    'New Case',
     /^Open…/,
     /^Open Recent/,
     /^Save/,

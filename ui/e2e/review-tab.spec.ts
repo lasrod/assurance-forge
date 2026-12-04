@@ -1,0 +1,205 @@
+// The Review tab as one list (FI9 and PP9 as amended, from a review of the
+// interface): what waits on the user first, a proposal under the finding it
+// answers, the done behind Show done; kind as a filter, From agents with what
+// is new marked; Selected element only; how far the review got; the review
+// paused while a proposal is previewed, and the banner that says so; a
+// finding's element as a link with its statement, and its guidelines' titles.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'prechecks.sacm.xmi';
+const PROPOSED = 'Unintended braking is detected within 50 ms.';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const panel = (page: Page) => page.getByTestId('review-panel');
+const rows = (page: Page) => panel(page).getByRole('listbox', { name: /^(Review|レビュー)$/ }).getByRole('option');
+const banner = (page: Page) => page.getByTestId('proposal-banner');
+
+async function opened(page: Page, query = '&lang=en') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+async function select(page: Page, name: RegExp, id: string) {
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+/** Files a finding on the node selected, citing `guideline`, from Element Properties. */
+async function file(page: Page, guideline: string, problem: string) {
+  await page.getByTestId('element-review').getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: new RegExp(`^${guideline.replace('.', '\\.')} `) }).check();
+  await page.getByTestId('finding-problem').fill(problem);
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+async function reviewTab(page: Page) {
+  const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
+  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await expect(panel(page)).toBeVisible();
+}
+
+/** F1 on G3 and F2 on G2; P1 answering F1, setting G3's statement; P2 on G1 answering none. */
+async function filled(page: Page) {
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await reviewTab(page);
+  await rows(page).filter({ hasText: 'F1 ·' }).click();
+  await page.getByTestId('review-propose').click();
+  await expect(banner(page)).toContainText('Previewing P1 · for finding F1');
+  await select(page, /\bG3$/, 'G3');
+  await page.getByTestId('element-statement').fill(PROPOSED);
+  await page.locator('canvas.af-canvas').focus();
+  await page.getByTestId('proposal-close').click();
+  await page.getByTestId('review-propose-new').click();
+  await select(page, /\bG1$/, 'G1');
+  await page.getByTestId('element-statement').fill('The brake is acceptably safe.');
+  await page.locator('canvas.af-canvas').focus();
+  await page.getByTestId('proposal-close').click();
+  await expect(banner(page)).toHaveCount(0);
+}
+
+/** Turns an option of the Review tab's View menu on or off. */
+async function viewOption(page: Page, name: RegExp) {
+  await page.getByTestId('review-view').click();
+  await page.getByRole('menuitemcheckbox', { name }).click();
+  if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+test('one list: proposals to decide first, a proposal under the finding it answers, kind as a filter', async ({ page }) => {
+  await opened(page);
+  await filled(page);
+  await expect(page.getByRole('tab', { name: 'Review (4)' })).toBeVisible();
+  await expect(rows(page)).toHaveText([/^P2 · /, /^F2 · Goal G2/, /^F1 · Goal G3/, /^P1 · /]);
+  // The filters count what waits.
+  const filter = panel(page);
+  for (const name of ['All 4', 'Proposals 2', 'Findings 2', 'From agents 0', 'Checked 2/12']) await expect(filter.getByRole('radio', { name, exact: true })).toBeVisible();
+  await filter.getByRole('radio', { name: 'Proposals 2' }).click();
+  await expect(rows(page)).toHaveText([/^P1 · .*for finding F1/, /^P2 · /]);
+  await filter.getByRole('radio', { name: 'Findings 2' }).click();
+  await expect(rows(page)).toHaveText([/^F2 · /, /^F1 · /]);
+  await filter.getByRole('radio', { name: 'From agents 0' }).click();
+  await expect(panel(page)).toContainText('Nothing waits here.');
+});
+
+test('Show done and Selected element only', async ({ page }) => {
+  await opened(page);
+  await filled(page);
+  // P2 rejected: done, hidden until asked for.
+  await rows(page).filter({ hasText: 'P2 ·' }).click();
+  await page.getByTestId('review-proposal-reject').click();
+  await page.getByTestId('proposal-reject-confirm').click();
+  await expect(rows(page)).toHaveCount(3);
+  await page.getByTestId('review-view').click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Show done (1)' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await viewOption(page, /^(Show done|完了も表示)/);
+  await expect(rows(page).last()).toContainText('rejected');
+  await viewOption(page, /^(Show done|完了も表示)/);
+  // On G3: F1, and P1 under it.
+  await select(page, /\bG3$/, 'G3');
+  await viewOption(page, /^(Selected element only|選択中の要素のみ)/);
+  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+  await select(page, /\bG2$/, 'G2');
+  await expect(rows(page)).toHaveText([/^F2 · /]);
+});
+
+test('while the list follows the selection, choosing a row leaves the selection where it is', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await reviewTab(page);
+  // P1 answers F1 on G2 and changes G5 alone.
+  await rows(page).first().click();
+  await page.getByTestId('review-propose').click();
+  await select(page, /\bG5$/, 'G5');
+  await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');
+  await page.locator('canvas.af-canvas').focus();
+  await page.getByTestId('proposal-close').click();
+  await select(page, /\bG2$/, 'G2');
+  await viewOption(page, /^Selected element only/);
+  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+  await rows(page).filter({ hasText: 'P1 ·' }).click();
+  await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');
+  expect((await hook(page)).selected).toBe('G2');
+  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+});
+
+test('how far the review got, and the Checked filter', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await reviewTab(page);
+  // The sample's argument has twelve elements.
+  // The Checked filter counts the elements looked at; it says how far the review got.
+  await panel(page).getByRole('radio', { name: 'Checked 1/12', exact: true }).click();
+  await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 1 of 12 elements · with findings: 1 · changed since: 0');
+  await expect(panel(page)).toContainText('No element has a check marked as having found nothing yet.');
+});
+
+test('a finding shows its element as a link, its statement as it is now, and its guidelines by title', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await select(page, /\bG1$/, 'G1');
+  await reviewTab(page);
+  await rows(page).first().click();
+  // Choosing the row selects the element; the link does too.
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await expect(page.getByTestId('review-finding-statement')).toHaveText('Unintended braking is mitigated.');
+  await expect(page.getByTestId('review-finding-guidelines').getByRole('listitem')).toHaveText([/^CL\.1 \S/]);
+  await select(page, /\bG1$/, 'G1');
+  await page.getByTestId('review-finding-node').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  // Resolve… asks for the note in place; Cancel leaves it open.
+  await page.getByTestId('review-resolve-start').click();
+  await expect(page.getByTestId('review-resolve-note')).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('review-resolve-start')).toBeVisible();
+});
+
+test('while a proposal is previewed the review says it is paused, and the banner steps through what it marks', async ({ page }) => {
+  await opened(page);
+  await filled(page);
+  // Choosing it previews it (RT9).
+  await rows(page).filter({ hasText: 'P1 ·' }).click();
+  await expect(banner(page)).toContainText('Previewing P1 · for finding F1');
+  // Accept and Reject are the tab's, beside the proposal, not the banner's.
+  await expect(banner(page).getByRole('button', { name: /^(Accept|Reject)/ })).toHaveCount(0);
+  await expect(page.getByTestId('proposal-edits-note')).toHaveText('Edits you make now go into the proposal.');
+  await expect(page.getByTestId('proposal-legend')).toHaveText(/added\s+changed/);
+  await expect(page.getByTestId('review-paused')).toHaveText(
+    'You cannot file or change findings while you preview P1. Agents still file against the case, and what they file appears here.',
+  );
+  await select(page, /\bG1$/, 'G1');
+  await page.getByTestId('proposal-step-next').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  // Its changes, shown in the Review tab.
+  await page.getByTestId('proposal-commands').click();
+  await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');
+  await expect(page.getByTestId('review-proposal-quote')).toHaveText([PROPOSED]);
+  await page.getByTestId('proposal-close').click();
+  await expect(page.getByTestId('review-paused')).toHaveCount(0);
+});
+
+test('in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', '曖昧。');
+  await reviewTab(page);
+  for (const name of ['すべて 1', '提案 0', '指摘 1', 'エージェントから 0', 'チェック済み 1/12']) await expect(panel(page).getByRole('radio', { name, exact: true })).toBeVisible();
+  await page.getByTestId('review-view').click();
+  await expect(page.getByRole('menuitemcheckbox', { name: '完了も表示 (0)' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('menuitem', { name: '編集', exact: true }).click();
+  await expect(page.getByRole('menu', { name: '編集' }).getByRole('menuitem', { name: 'レビューでの名前…' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await rows(page).first().click();
+  await expect(page.getByTestId('review-resolve-start')).toHaveText('解決…');
+  await expect(page.getByTestId('review-propose')).toHaveText('修正を提案…');
+});

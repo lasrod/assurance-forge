@@ -1,5 +1,5 @@
 //! The desktop's side of the link to af-mcp (milestone 5, step 2; "Agents
-//! over MCP on the desktop" in `ARCHITECTURE.md`, DL2, DL5 to DL16).
+//! over MCP on the desktop" in `ARCHITECTURE.md`, DL2, DL5 to DL17, DL19).
 //!
 //! The application answers af-mcp's calls on its own core, under the same
 //! lock as the page's commands, so the user's edits and an agent's are
@@ -11,7 +11,9 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use af_agent::grants::{Grants, Need};
-use af_agent::{Call as Tool, OutcomeAnswer, Refusal, Request, Status, codes, modes};
+use af_agent::{
+    Call as Tool, InApplication, OutcomeAnswer, Refusal, Request, Status, codes, modes,
+};
 use af_api::AgentContext;
 use af_api::contract::{AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, Agents};
 use af_link::{Call, Reply};
@@ -42,6 +44,9 @@ pub struct AgentLink {
     /// Each client's title, by its name, as it last gave one: what the
     /// page shows it as. Grants are kept by the name.
     titles: std::collections::BTreeMap<String, String>,
+    /// The user's active review request and the node selected, as the page
+    /// told them (DL16): what `review_request` answers.
+    held: InApplication,
 }
 
 impl Desktop {
@@ -120,6 +125,13 @@ impl Desktop {
             }
             Tool::Cases | Tool::OpenCase(_) | Tool::SaveReview => {
                 Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
+            }
+            // What the user asked to be reviewed, and the selection: of the
+            // case, so under the read grant (DL6, DL16).
+            Tool::ReviewRequest(which) => {
+                self.granted(&client, &session, false)?;
+                let held = self.agents.held.clone();
+                self.ask_core(instance, Request::ReviewRequest(held, which), call)
             }
             // A preview is a read: it files nothing, and the page is told
             // nothing.
@@ -228,10 +240,26 @@ impl Desktop {
             .or_else(|| self.initial.as_ref().map(|opened| opened.name.clone()))
     }
 
-    /// The case open changed: what was granted for it goes (DL6).
+    /// The case open changed: what was granted for it goes (DL6), and so
+    /// do the review request and the selection made on it (DL16).
     pub(crate) fn agents_case_changed(&mut self) {
         self.agents.grants.case_changed();
+        self.agents.held = InApplication::default();
         self.agents.events.push(AgentEvent::Changed);
+    }
+
+    /// The user's active review request and the node selected now, as the
+    /// page holds them (DL16): what an agent's `review_request` is
+    /// answered from. Each replaces what was told before.
+    pub fn tell_agents(
+        &mut self,
+        asked: Option<&af_api::contract::ReviewAsk>,
+        selected: Option<String>,
+    ) {
+        self.agents.held = InApplication {
+            asked: asked.map(af_agent::AskedReview::from),
+            selected,
+        };
     }
 
     /// The agents as the page shows them (DL5, DL10).

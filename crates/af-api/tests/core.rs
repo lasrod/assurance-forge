@@ -965,6 +965,107 @@ fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
 }
 
 #[test]
+fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
+    use af_api::contract::{Decorator, EditResult};
+    let mut core = core("en");
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", true, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    let triangles = |core: &mut Core, id: &str| {
+        core.diagram()
+            .and_then(|at| at.diagram.nodes.into_iter().find(|node| node.id == id))
+            .map(|node| {
+                node.decorators
+                    .iter()
+                    .filter(|decorator| matches!(decorator, Decorator::Uninstantiated { .. }))
+                    .count()
+            })
+    };
+    // Any GSN element; cl_sub_2 is undeveloped, so the marks are overlaid.
+    for id in ["cl_top", "ar_1", "ev_1", "ctx_1", "cl_sub_2"] {
+        let details = core.element(id).unwrap_or_else(|| panic!("{id}"));
+        assert!(!details.uninstantiated, "{id}");
+        assert_eq!(details.uninstantiated_refusal, None, "{id}");
+        assert_eq!(triangles(&mut core, id), Some(0), "{id}");
+    }
+    // Asked at another revision, it is refused.
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", true, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    let EditResult::Applied {
+        revision,
+        created,
+        deleted,
+        ..
+    } = core.set_uninstantiated("cl_top", true, 1)
+    else {
+        panic!("not marked");
+    };
+    assert_eq!(revision, 2);
+    assert!(created.is_empty() && deleted.is_empty());
+    assert!(
+        core.element("cl_top")
+            .is_some_and(|details| details.uninstantiated)
+    );
+    assert_eq!(triangles(&mut core, "cl_top"), Some(1));
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", true, 2),
+        EditResult::Unchanged
+    ));
+    assert!(matches!(
+        core.set_uninstantiated("cl_sub_2", true, 2),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    let diagram = core.diagram().map(|at| at.diagram);
+    let sub = diagram
+        .as_ref()
+        .and_then(|diagram| diagram.nodes.iter().find(|node| node.id == "cl_sub_2"));
+    let centres: Vec<_> = sub
+        .map(|node| {
+            node.decorators
+                .iter()
+                .filter_map(|decorator| match decorator {
+                    Decorator::Undeveloped { centre, .. }
+                    | Decorator::Uninstantiated { centre, .. } => Some((centre.x, centre.y)),
+                    Decorator::Letter { .. } => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(centres.len(), 2, "the diamond and the triangle");
+    assert_eq!(centres[0], centres[1], "about one centre");
+    // The view no longer codes a node's mark.
+    let codes = core
+        .element("cl_top")
+        .map(|details| details.codes)
+        .unwrap_or_default();
+    assert!(codes.is_empty(), "{codes:?}");
+    // Undo takes each back, one step each.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(triangles(&mut core, "cl_sub_2"), Some(0));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(triangles(&mut core, "cl_top"), Some(0));
+    assert!(
+        core.element("cl_top")
+            .is_some_and(|details| !details.uninstantiated)
+    );
+    assert!(matches!(core.redo(), EditResult::Applied { .. }));
+    assert_eq!(triangles(&mut core, "cl_top"), Some(1));
+    assert!(matches!(
+        core.set_uninstantiated("cl_top", false, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(triangles(&mut core, "cl_top"), Some(0));
+    assert!(matches!(
+        core.set_uninstantiated("nothing", true, core.revision()),
+        EditResult::Refused { ref code } if code == "AF-EDIT-011"
+    ));
+}
+
+#[test]
 fn the_undeveloped_mark_is_set_where_it_can_be_and_a_wrong_join_is_repaired() {
     use af_api::contract::EditResult;
     let mut core = core("en");
@@ -2517,4 +2618,562 @@ fn an_element_gives_its_sccg_role_and_profile() {
         "{acp:?}"
     );
     assert_eq!(acp.map(|details| details.sccg), Some(None));
+}
+
+// ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====
+
+#[test]
+fn the_diagram_carries_each_ball_and_its_label() {
+    let mut core = core("en");
+    let opened = core.open(&testdata("sacm/pattern.sacm.xmi"));
+    assert!(
+        matches!(opened, OpenResult::Opened { view_codes: 0, .. }),
+        "{opened:?}"
+    );
+    let Some(at) = core.diagram() else {
+        panic!("no diagram");
+    };
+    let mut balls: Vec<(String, String, String, Option<String>)> = at
+        .diagram
+        .edges
+        .iter()
+        .filter_map(|edge| {
+            let ball = edge.multiplicity.as_ref()?;
+            Some((
+                edge.from.clone(),
+                edge.to.clone(),
+                format!("{:?}", ball.kind),
+                ball.label.as_ref().map(|label| {
+                    assert_eq!(label.role, TextRole::Multiplicity);
+                    label.text.clone()
+                }),
+            ))
+        })
+        .collect();
+    balls.sort();
+    let expected = [
+        ("G2", "C2", "Many", Some("one per threat")),
+        ("G2", "G4", "Optional", None),
+        ("G3", "Sn1", "Many", None),
+        ("S1", "G2", "Many", Some("one per command (99)")),
+    ]
+    .map(|(from, to, kind, label)| {
+        (
+            from.to_owned(),
+            to.to_owned(),
+            kind.to_owned(),
+            label.map(str::to_owned),
+        )
+    });
+    assert_eq!(balls, expected);
+    // The pattern element carries its mark, and no code.
+    let g2 = core.element("G2").unwrap_or_else(|| panic!("no G2"));
+    assert!(g2.uninstantiated);
+    assert!(g2.codes.is_empty(), "{:?}", g2.codes);
+}
+
+#[test]
+fn an_elements_details_say_a_multiplicity_not_drawn() {
+    let mut core = core("en");
+    let opened = core.open(&testdata("sacm/multiplicity.sacm.xmi"));
+    let OpenResult::Opened { view_codes, .. } = opened else {
+        panic!("refused: {opened:?}");
+    };
+    // One for each element R18 does not draw as the file says, two for the
+    // one with neither its ball nor its label drawn, and the cited
+    // relationship's own (AF-VIEW-004).
+    assert_eq!(view_codes, 13);
+    for (id, expected) in [
+        ("Unknown", &["AF-VIEW-016", "AF-VIEW-018"][..]),
+        ("Alone", &["AF-VIEW-016"]),
+        ("I8", &["AF-VIEW-016"]),
+        ("Shared", &["AF-VIEW-017"]),
+        ("TwoLabels", &["AF-VIEW-018"]),
+        ("NoBall", &["AF-VIEW-018"]),
+        ("Blank", &["AF-VIEW-018"]),
+    ] {
+        let codes: Vec<String> = match core.element(id) {
+            Some(details) => details.codes.iter().map(|c| c.code.clone()).collect(),
+            None => core
+                .relationship(id)
+                .unwrap_or_else(|| panic!("no {id}"))
+                .codes
+                .iter()
+                .map(|c| c.code.clone())
+                .collect(),
+        };
+        assert_eq!(codes, expected, "{id}");
+    }
+}
+
+#[test]
+fn a_ball_and_its_label_are_set_from_the_line_and_element_properties() {
+    use af_api::contract::{EditResult, MultiplicityKind, TextField};
+    let mut core = core("en");
+    assert!(
+        core.multiplicity_choices("inf_1", "ar_1", "cl_sub_2")
+            .is_none()
+    );
+    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    let ball = |core: &mut Core| {
+        core.diagram()
+            .and_then(|at| {
+                at.diagram
+                    .edges
+                    .into_iter()
+                    .find(|edge| edge.from == "ar_1" && edge.to == "cl_sub_2")
+            })
+            .and_then(|edge| edge.multiplicity)
+            .map(|mark| (mark.kind, mark.label.map(|label| label.text)))
+    };
+    let choices = core
+        .multiplicity_choices("inf_1", "ar_1", "cl_sub_2")
+        .expect("open");
+    assert_eq!(choices.revision, 1);
+    assert_eq!(choices.element, "cl_sub_2");
+    assert_eq!(choices.current, None);
+    assert!(choices.marks && !choices.labelled);
+    let kinds: Vec<_> = choices.choices.iter().map(|choice| choice.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            None,
+            Some(MultiplicityKind::Many),
+            Some(MultiplicityKind::Optional)
+        ]
+    );
+    assert!(
+        choices
+            .choices
+            .iter()
+            .all(|choice| choice.refusal.is_none())
+    );
+    // Not on a line that does not take one: every choice says why.
+    let context = core
+        .multiplicity_choices("nothing", "ar_1", "cl_sub_2")
+        .expect("open");
+    assert!(
+        context
+            .choices
+            .iter()
+            .all(|choice| choice.refusal.as_deref() == Some("AF-EDIT-011"))
+    );
+    // Asked at another revision, it is refused.
+    assert!(matches!(
+        core.set_multiplicity("inf_1", "ar_1", "cl_sub_2", Some(MultiplicityKind::Many), 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.set_multiplicity("inf_1", "ar_1", "cl_sub_2", Some(MultiplicityKind::Many), 1),
+        EditResult::Applied { revision: 2, .. }
+    ));
+    assert_eq!(ball(&mut core), Some((MultiplicityKind::Many, None)));
+    let details = core.element("cl_sub_2").expect("drawn");
+    assert!(details.uninstantiated);
+    assert_eq!(details.multiplicity, Some(MultiplicityKind::Many));
+    assert_eq!(details.multiplicity_label, None);
+    // PT9: the mark the ball needs is not cleared.
+    assert_eq!(
+        details.uninstantiated_refusal.as_deref(),
+        Some("AF-EDIT-056")
+    );
+    // The label, from Element Properties.
+    assert!(matches!(
+        core.set_text("cl_sub_2", TextField::MultiplicityLabel, "one per hazard"),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    assert_eq!(
+        ball(&mut core),
+        Some((MultiplicityKind::Many, Some("one per hazard".to_owned())))
+    );
+    assert_eq!(
+        core.element("cl_sub_2")
+            .and_then(|details| details.multiplicity_label)
+            .as_deref(),
+        Some("one per hazard")
+    );
+    let choices = core
+        .multiplicity_choices("inf_1", "ar_1", "cl_sub_2")
+        .expect("open");
+    assert_eq!(choices.current, Some(MultiplicityKind::Many));
+    assert!(!choices.marks && choices.labelled);
+    // A hollow ball: the label goes with it, and none is given one.
+    assert!(matches!(
+        core.set_multiplicity(
+            "inf_1",
+            "ar_1",
+            "cl_sub_2",
+            Some(MultiplicityKind::Optional),
+            3
+        ),
+        EditResult::Applied { revision: 4, .. }
+    ));
+    assert_eq!(ball(&mut core), Some((MultiplicityKind::Optional, None)));
+    assert!(matches!(
+        core.set_text("cl_sub_2", TextField::MultiplicityLabel, "two"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-057"
+    ));
+    // One undo step each.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        ball(&mut core),
+        Some((MultiplicityKind::Many, Some("one per hazard".to_owned())))
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(ball(&mut core), Some((MultiplicityKind::Many, None)));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(ball(&mut core), None);
+    assert!(
+        core.element("cl_sub_2")
+            .is_some_and(|details| !details.uninstantiated)
+    );
+    // None removes the ball; set to what it is, nothing changes.
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_multiplicity("inf_1", "ar_1", "cl_sub_2", None, revision),
+        EditResult::Unchanged
+    ));
+    // The node with a ball takes no second parent (PT7).
+    assert!(matches!(
+        core.set_multiplicity(
+            "inf_1",
+            "ar_1",
+            "cl_sub_2",
+            Some(MultiplicityKind::Many),
+            revision
+        ),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        core.connect_targets("cl_sub_2")
+            .and_then(|targets| targets.refusal)
+            .as_deref(),
+        Some("AF-EDIT-055")
+    );
+}
+
+#[test]
+fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_their_codes() {
+    let mut core = core("en");
+    let opened = core.open(&testdata("sacm/modular.sacm.xmi"));
+    let OpenResult::Opened { view_codes, .. } = opened else {
+        panic!("refused: {opened:?}");
+    };
+    // The four neutral citations, and the interface and its citation (R15).
+    assert_eq!(view_codes, 6);
+    let at = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+    let away: Vec<(String, String, String, Vec<String>)> = at
+        .diagram
+        .nodes
+        .iter()
+        .filter_map(|node| {
+            let away = node.away.as_ref()?;
+            Some((
+                node.id.clone(),
+                away.cites.clone(),
+                away.package.clone(),
+                away.label
+                    .iter()
+                    .map(|line| {
+                        assert_eq!(line.role, TextRole::Module);
+                        line.text.clone()
+                    })
+                    .collect(),
+            ))
+        })
+        .collect();
+    let row = |id: &str, cites: &str, label: &str| {
+        (
+            id.to_owned(),
+            cites.to_owned(),
+            "pkg_braking".to_owned(),
+            vec![label.to_owned()],
+        )
+    };
+    assert_eq!(
+        away,
+        [
+            row("away_goal_cited", "BG1", "Braking"),
+            row("away_goal_asserted", "BG2", "Braking"),
+            row("away_goal_interface", "BG2", "BrakingInterface"),
+            row("away_assumption_cited", "BA1", "Braking"),
+            row("away_assumption_assumed", "BA1", "Braking"),
+            row("away_justification_cited", "BJ1", "Braking"),
+            row("away_justification_axiomatic", "BJ1", "Braking"),
+        ]
+    );
+    let dome = at
+        .diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == "away_assumption_cited")
+        .map(|node| node.shape);
+    assert!(matches!(dome, Some(Shape::Dome { .. })), "{dome:?}");
+    for (id, code) in [
+        ("cites_own", "AF-VIEW-004"),
+        ("names_nothing", "AF-VIEW-019"),
+        ("other_file", "AF-VIEW-020"),
+        ("declared_otherwise", "AF-VIEW-021"),
+    ] {
+        let details = core.element(id).unwrap_or_else(|| panic!("no {id}"));
+        let codes: Vec<&str> = details.codes.iter().map(|c| c.code.as_str()).collect();
+        assert_eq!(codes, [code], "{id}");
+    }
+}
+
+#[test]
+fn a_module_is_added_shown_renamed_and_removed_from_the_case_explorer() {
+    use af_api::contract::EditResult;
+    let mut core = core("en");
+    assert!(matches!(
+        core.add_module(None, "Steering"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+    let removal = |core: &Core, id: &str| {
+        core.packages()
+            .into_iter()
+            .find(|package| package.id == id)
+            .map(|package| package.removal_refusal)
+    };
+    // The sample's one argument package holds its argument; its case
+    // package is not removed from the Case Explorer at all.
+    assert_eq!(
+        removal(&core, "argpkg_braking"),
+        Some(Some("AF-EDIT-061".to_owned()))
+    );
+    assert_eq!(removal(&core, "acp_vehicle_braking"), Some(None));
+    // Added beside it: the package is the element answered.
+    let EditResult::Applied {
+        revision: 2,
+        element: Some(package),
+        ..
+    } = core.add_module(Some("argpkg_braking"), " Steering ")
+    else {
+        panic!("not added");
+    };
+    let listed = core
+        .packages()
+        .into_iter()
+        .find(|item| item.id == package)
+        .expect("in the Case Explorer");
+    assert_eq!(listed.kind, "ArgumentPackage");
+    assert_eq!(listed.name.as_deref(), Some("Steering"));
+    assert_eq!(listed.elements, 0);
+    assert_eq!(listed.removal_refusal, None);
+    // Shown, it draws nothing.
+    assert!(core.show_package(Some(&package)));
+    let diagram = core.diagram().expect("open");
+    assert_eq!(diagram.package.as_deref(), Some(package.as_str()));
+    assert!(diagram.diagram.nodes.is_empty());
+    // Renamed; a name another module has is refused.
+    assert!(matches!(
+        core.rename_module(&package, "BrakingArgumentPackage"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-059"
+    ));
+    assert!(matches!(
+        core.rename_module(&package, ""),
+        EditResult::Refused { ref code } if code == "AF-EDIT-058"
+    ));
+    assert!(matches!(
+        core.rename_module(&package, "Chassis"),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    assert!(matches!(
+        core.rename_module(&package, "Chassis"),
+        EditResult::Unchanged
+    ));
+    // Removed as the menu of its revision offered; the whole case is shown.
+    assert!(matches!(
+        core.remove_module(&package, 2),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.remove_module("argpkg_braking", 3),
+        EditResult::Refused { ref code } if code == "AF-EDIT-061"
+    ));
+    assert!(matches!(
+        core.remove_module(&package, 3),
+        EditResult::Applied { revision: 4, .. }
+    ));
+    assert!(removal(&core, &package).is_none());
+    assert_eq!(core.diagram().expect("open").package, None);
+    // One undo step each.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        core.packages()
+            .into_iter()
+            .find(|item| item.id == package)
+            .and_then(|item| item.name)
+            .as_deref(),
+        Some("Chassis")
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(removal(&core, &package).is_none());
+}
+
+#[test]
+fn the_only_module_of_a_file_is_not_removed_and_the_file_still_writes_and_recovers() {
+    use af_api::contract::{EditResult, RecoveryCopy, WriteResult};
+    let mut core = core("en");
+    let only = br#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:ArgumentPackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pkg_only">
+  <name content="Only" />
+</sacm:ArgumentPackage>
+"#;
+    core.open(only);
+    let listed = core
+        .packages()
+        .into_iter()
+        .find(|item| item.id == "pkg_only")
+        .expect("in the Case Explorer");
+    assert_eq!(listed.removal_refusal.as_deref(), Some("AF-EDIT-063"));
+    assert!(matches!(
+        core.remove_module("pkg_only", 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-063"
+    ));
+    assert!(matches!(
+        core.write(),
+        WriteResult::Written { revision: 1, .. }
+    ));
+    // A change, so a recovery copy is kept, and it is written.
+    assert!(matches!(
+        core.rename_module("pkg_only", "Alone"),
+        EditResult::Applied { revision: 2, .. }
+    ));
+    assert!(matches!(
+        core.recovery_copy("only.sacm.xmi", 0.0),
+        RecoveryCopy::Keep { revision: 2, .. }
+    ));
+}
+
+#[test]
+fn an_away_element_is_offered_added_shown_read_only_and_undone() {
+    use af_api::contract::{EditResult, ElementKind, NodeKind};
+    let mut core = core("en");
+    assert!(core.away_choices("G1").is_none(), "nothing open");
+    assert!(matches!(
+        core.add_away("G1", ElementKind::Goal, "BG1", false, 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/modular.sacm.xmi"));
+    let revision = core.revision();
+    // Under G1 of Vehicle: each kind, from Braking alone, its goals,
+    // assumption and justification (MX6, MX7).
+    let choices = core.away_choices("G1").expect("open");
+    assert_eq!(choices.revision, revision);
+    let kinds: Vec<(ElementKind, Option<String>)> = choices
+        .kinds
+        .iter()
+        .map(|choice| (choice.kind, choice.refusal.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (ElementKind::Goal, None),
+            (ElementKind::Assumption, None),
+            (ElementKind::Justification, None)
+        ]
+    );
+    assert_eq!(choices.modules.len(), 1);
+    assert_eq!(choices.modules[0].id, "pkg_braking");
+    assert_eq!(choices.modules[0].identifier, "Braking");
+    let offered: Vec<(&str, NodeKind)> = choices.modules[0]
+        .elements
+        .iter()
+        .map(|element| (element.id.as_str(), element.kind))
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("BG1", NodeKind::Goal),
+            ("BG2", NodeKind::Goal),
+            ("BA1", NodeKind::Assumption),
+            ("BJ1", NodeKind::Justification)
+        ]
+    );
+    assert_eq!(
+        choices.modules[0].elements[0].statement.as_deref(),
+        Some("The braking system is acceptably safe.")
+    );
+    // Under an away goal: nothing (MX8).
+    let under = core.away_choices("away_goal_cited").expect("open");
+    assert!(under.modules.is_empty());
+    assert!(
+        under
+            .kinds
+            .iter()
+            .all(|choice| choice.refusal.as_deref() == Some("AF-EDIT-066"))
+    );
+    // Added at the menu's revision only.
+    assert!(matches!(
+        core.add_away("G1", ElementKind::Goal, "BG1", false, revision + 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.add_away("G1", ElementKind::Goal, "S1", false, revision),
+        EditResult::Refused { ref code } if code == "AF-EDIT-064"
+    ));
+    let EditResult::Applied {
+        element: Some(away),
+        ..
+    } = core.add_away("G1", ElementKind::Justification, "BJ1", false, revision)
+    else {
+        panic!("not added");
+    };
+    // Its details: the cited texts, read-only, and where it comes from.
+    let details = core.element(&away).expect("drawn");
+    assert_eq!(details.kind, NodeKind::Justification);
+    assert_eq!(details.identifier, "BJ1");
+    assert_eq!(
+        details.statement.as_deref(),
+        Some("Brake wear stays within limits between services.")
+    );
+    let shown = details.away.expect("away");
+    assert_eq!(shown.cites, "BJ1");
+    assert_eq!(shown.module, "Braking");
+    assert_eq!(shown.package, "pkg_braking");
+    assert!(details.codes.is_empty(), "{:?}", details.codes);
+    assert!(matches!(
+        core.set_text(&away, af_api::contract::TextField::Name, "Mine"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-067"
+    ));
+    // Its compartment is drawn.
+    let diagram = core.diagram().expect("open");
+    let drawn = diagram
+        .diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == away)
+        .expect("drawn");
+    assert!(drawn.away.is_some());
+    // BJ1 is not removed while away elements cite it: the refusal names
+    // them, the fixture's two and the new one, each in its module (W63).
+    let removal = core.removal("BJ1").expect("open");
+    assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-068"));
+    let citers: Vec<(&str, &str, &str)> = removal
+        .cited_by
+        .iter()
+        .map(|citer| {
+            (
+                citer.id.as_str(),
+                citer.identifier.as_str(),
+                citer.module.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        citers,
+        [
+            ("away_justification_cited", "BJ1", "Vehicle"),
+            ("away_justification_axiomatic", "BJ1", "Vehicle"),
+            (away.as_str(), "BJ1", "Vehicle")
+        ]
+    );
+    // A removal that may be made names none.
+    assert!(core.removal(&away).expect("open").cited_by.is_empty());
+    // One undo step.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&away).is_none());
 }

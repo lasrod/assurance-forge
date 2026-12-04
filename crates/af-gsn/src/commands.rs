@@ -15,7 +15,16 @@
 //! [`acp_removal`] and [`remove_acp`] do the same for an ACP (W35), and
 //! [`line_removal`] and [`remove_line`] for one line (W37).
 //! [`connect_targets`] and [`connect_node`] give a node another parent
-//! (W47 to W50).
+//! (W47 to W50). [`new_case`] makes the document of a new case (W51).
+//! [`set_uninstantiated`] sets or clears a node's uninstantiated mark (W54).
+//! [`balls`] and [`set_ball`] set a line's ball of multiplicity or
+//! optionality (W55); [`set_text`] with [`TextField::MultiplicityLabel`] sets
+//! a solid ball's label (W56).
+//! [`add_module`], [`rename_module`] and [`remove_module`] add, rename and
+//! remove an empty argument package (W57 to W59); [`module_removal`] says
+//! whether one can be removed.
+//! [`away_choices`] and [`add_away`] add an away goal, assumption or
+//! justification citing an element of another module (W60 to W63).
 
 use std::fmt;
 
@@ -34,10 +43,14 @@ use crate::ElementKind;
 use crate::view::{Code, EdgeKind, NodeKind, PLACEHOLDER_KEY, PLACEHOLDER_VALUE, View};
 
 mod acp;
+mod away;
 mod challenge;
 mod connect;
 mod fold;
+mod module;
 mod move_node;
+mod multiplicity;
+mod new_case;
 mod remove;
 mod remove_acp;
 mod remove_line;
@@ -45,23 +58,29 @@ mod renumber;
 mod repair;
 mod repairs;
 mod term_context;
+mod uninstantiated;
 pub use acp::{
     ACP_KINDS, ACP_PREFIX, AcpChoices, AcpGoal, AcpKind, acp_choices, acp_node_refusal, add_acp,
     link_acp,
 };
+pub use away::{AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, away_choices};
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
+pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
-pub use remove::{Removal, Removed, removal, remove};
+pub use multiplicity::{BALLS, BallGone, Balls, balls, set_ball};
+pub use new_case::{NewCase, new_case};
+pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
 pub use renumber::{Renumbered, renumber, renumbering};
 pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
 pub use repairs::{Repair, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
+pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
 /// what an ACP goes on (W33), and what a line's removal takes (W37).
@@ -197,6 +216,76 @@ pub enum Refusal {
     /// AF-EDIT-049: the node is under no node: it is moved, not connected
     /// (W47).
     UnderNone,
+    /// AF-EDIT-050: the element has an implementation constraint, which
+    /// only an abstract element has (SACM 2.3 §8.6), so its uninstantiated
+    /// mark is not cleared (W54).
+    ConstraintNeedsMark,
+    /// AF-EDIT-051: another element names it as its abstract form, which
+    /// is abstract (§8.2), so its uninstantiated mark is not cleared (W54).
+    PatternOfInstance,
+    /// AF-EDIT-052: the element names an abstract form: it is an instance of
+    /// a pattern element, which is concrete (§8.2), so it is not marked
+    /// uninstantiated (W54).
+    InstanceOfPattern,
+    /// AF-EDIT-053: a ball of multiplicity or optionality goes only on a
+    /// line drawn as `SupportedBy` or `InContextOf`: not on a challenge, nor
+    /// on a line drawn neutral, such as a cited one (W55).
+    NotABallPlace,
+    /// AF-EDIT-054: the element at the line's lower end is drawn under
+    /// several nodes, so a ball on it could not say which line it decorates
+    /// (W55, pattern plan PT7).
+    BallOnSeveralParents,
+    /// AF-EDIT-055: the node carries a ball of multiplicity or optionality,
+    /// which decorates its one line, so it is not given another parent (W47,
+    /// pattern plan PT7).
+    BallHasOneParent,
+    /// AF-EDIT-056: the line into the element carries a ball, which stands
+    /// for a class of instances, so its uninstantiated mark is not cleared
+    /// (W54, pattern plan PT9).
+    BallNeedsMark,
+    /// AF-EDIT-057: only a solid ball has a label: the line into the element
+    /// carries none (W56, GSN v3 Table 1:3-1).
+    NoSolidBall,
+    /// AF-EDIT-058: a module's name cannot be empty (W57, W58; modular plan
+    /// MX5, MX15).
+    ModuleNameEmpty,
+    /// AF-EDIT-059: another argument package or interface of the file has
+    /// the name, or is identified by it, so the name would not identify the
+    /// module (W57, W58; MX5).
+    ModuleNameTaken,
+    /// AF-EDIT-060: the element is not an argument package of the file
+    /// (W57 to W59).
+    NotAModule,
+    /// AF-EDIT-061: the module holds elements, so it is not removed (W59,
+    /// MX15).
+    ModuleNotEmpty,
+    /// AF-EDIT-062: something outside the module refers to it, or into it,
+    /// so it is not removed (W59, MX15).
+    ModuleReferredTo,
+    /// AF-EDIT-063: the module is the only element at the top of the file,
+    /// which cannot be written with none, so it is not removed (W59).
+    ModuleIsTheFile,
+    /// AF-EDIT-064: the element an away element is to cite is not in another
+    /// argument package of the file than the one the away element goes
+    /// into, or no other argument package holds an element of the kind
+    /// (W60; modular plan MX6).
+    AwayNotElsewhere,
+    /// AF-EDIT-065: the element is not one an away element of the kind
+    /// repeats: not drawn as that kind, a counter goal, a placeholder, not a
+    /// `Claim`, or itself a citation; or the kind is not an away goal,
+    /// assumption or justification (W60; MX7, MX9).
+    AwayNotOfKind,
+    /// AF-EDIT-066: nothing goes under an away element: it is developed in
+    /// the module it cites (W61; MX8, GSN v3 §1:4.3.2).
+    UnderAway,
+    /// AF-EDIT-067: an away element's identifier, name, statement and
+    /// undeveloped mark are the cited element's, so they are changed there
+    /// (W62; MX4).
+    AwayRepeats,
+    /// AF-EDIT-068: away elements cite the element, or one a removal would
+    /// delete, directly or through interface citations, so it is not
+    /// removed; [`removal_citers`] names them (W63; MX13).
+    CitedByAway,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -250,6 +339,25 @@ impl Refusal {
             Refusal::AlreadyTermContext => "AF-EDIT-047",
             Refusal::NotConnectable => "AF-EDIT-048",
             Refusal::UnderNone => "AF-EDIT-049",
+            Refusal::ConstraintNeedsMark => "AF-EDIT-050",
+            Refusal::PatternOfInstance => "AF-EDIT-051",
+            Refusal::InstanceOfPattern => "AF-EDIT-052",
+            Refusal::NotABallPlace => "AF-EDIT-053",
+            Refusal::BallOnSeveralParents => "AF-EDIT-054",
+            Refusal::BallHasOneParent => "AF-EDIT-055",
+            Refusal::BallNeedsMark => "AF-EDIT-056",
+            Refusal::NoSolidBall => "AF-EDIT-057",
+            Refusal::ModuleNameEmpty => "AF-EDIT-058",
+            Refusal::ModuleNameTaken => "AF-EDIT-059",
+            Refusal::NotAModule => "AF-EDIT-060",
+            Refusal::ModuleNotEmpty => "AF-EDIT-061",
+            Refusal::ModuleReferredTo => "AF-EDIT-062",
+            Refusal::ModuleIsTheFile => "AF-EDIT-063",
+            Refusal::AwayNotElsewhere => "AF-EDIT-064",
+            Refusal::AwayNotOfKind => "AF-EDIT-065",
+            Refusal::UnderAway => "AF-EDIT-066",
+            Refusal::AwayRepeats => "AF-EDIT-067",
+            Refusal::CitedByAway => "AF-EDIT-068",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -323,6 +431,9 @@ pub enum TextField {
     Name,
     /// The statement (T3).
     Statement,
+    /// The label of the solid ball on the line into the node: an
+    /// implementation constraint of its element (R18, W56).
+    MultiplicityLabel,
 }
 
 /// What a change of text made.
@@ -360,6 +471,18 @@ pub fn set_text(
     {
         return Err(AddError::Refused(Refusal::NotANode));
     }
+    if field == TextField::MultiplicityLabel {
+        return multiplicity::set_label(document, view, id, text, language);
+    }
+    // W62 (MX4): an away element's texts are the cited element's, read at
+    // every revision; they are changed there.
+    if view
+        .nodes
+        .iter()
+        .any(|node| node.id == id && node.away.is_some())
+    {
+        return Err(AddError::Refused(Refusal::AwayRepeats));
+    }
     let element = document
         .get(id)
         .ok_or(AddError::Refused(Refusal::NotANode))?;
@@ -367,6 +490,7 @@ pub fn set_text(
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text)?,
         TextField::Statement => statement_operation(document, element, text, language)?,
+        TextField::MultiplicityLabel => unreachable!("set above"),
     };
     let Some(operation) = operation else {
         return Ok(TextSet::Unchanged);
@@ -758,6 +882,10 @@ fn plan(
         .iter()
         .find(|node| node.id == id)
         .ok_or(Refusal::KindUnknown)?;
+    // W61 (MX8): an away element is developed in the module it cites.
+    if node.away.is_some() {
+        return Err(Refusal::UnderAway);
+    }
     let element = document.get(id).ok_or(Refusal::KindUnknown)?;
     let supports = matches!(
         kind,

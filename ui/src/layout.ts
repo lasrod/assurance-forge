@@ -2,7 +2,9 @@
 // viewer's own convenience, kept in this browser only. The page works the
 // same without it. DATUM's Workspace changes it; the page only keeps it.
 
-import type { WorkspaceDockId, WorkspaceLayout } from './design';
+import type { WorkspaceDockId, WorkspaceLayout, WorkspaceMeasure } from './design';
+
+type WorkspaceTier = WorkspaceMeasure['tier'];
 
 const KEY = 'assurance-forge.workspace.v3';
 /** Earlier versions: the layout alone (v1), and the layout with a tab (v2). */
@@ -16,6 +18,36 @@ const DOCKS: readonly WorkspaceDockId[] = ['start', 'end', 'bottom'];
  * the user opens it, it stays open (the layout is kept).
  */
 export const DEFAULT_LAYOUT: WorkspaceLayout = { open: { start: true, end: true, bottom: false }, size: {} };
+
+/**
+ * The bottom dock's height, in rem, until the user drags it: tall enough for
+ * the Review tab's list beside its detail, with the bar above them. Not kept:
+ * the layout keeps only the user's own height, so a later default reaches
+ * those who never set one, and a reset is this height again.
+ */
+export const BOTTOM_HEIGHT = 18;
+
+/**
+ * The layout as the Workspace is given it: the bottom dock at
+ * {@link BOTTOM_HEIGHT} where the user set no height. Not at the narrow tier,
+ * where every view is in the bottom dock and DATUM sizes it.
+ */
+export function shownLayout(layout: WorkspaceLayout, tier: WorkspaceTier | null): WorkspaceLayout {
+  if (tier === 'narrow' || typeof layout.size.bottom === 'number') return layout;
+  return { ...layout, size: { ...layout.size, bottom: BOTTOM_HEIGHT } };
+}
+
+/**
+ * The layout to keep from a change the Workspace makes to the one it was
+ * shown: the default height it was given is not the user's, so it is kept
+ * as none until they drag the dock.
+ */
+export function keptLayout(next: WorkspaceLayout, kept: WorkspaceLayout): WorkspaceLayout {
+  if (typeof kept.size.bottom === 'number' || next.size.bottom !== BOTTOM_HEIGHT) return next;
+  const size = { ...next.size };
+  delete size.bottom;
+  return { ...next, size };
+}
 
 /** A size as DATUM takes it: rem above 0, or null for the default. Anything else is dropped. */
 function sizes(value: unknown): Record<string, number | null> {
@@ -100,6 +132,37 @@ export function loadOptional(): Optional {
 export function saveOptional(optional: Optional) {
   try {
     localStorage.setItem(OPTIONAL_KEY, JSON.stringify(optional));
+  } catch {
+    // Storage is a convenience.
+  }
+}
+
+/**
+ * View ▸ Development mode (DL18), kept as the registers a user turns on are:
+ * in this browser, the user's own, and never in a file. Off until the user
+ * turns it on: what it shows (the review packet, PK6) is for developing and
+ * checking the review, not for reviewing.
+ */
+const DEVELOPMENT_KEY = 'assurance-forge.development.v1';
+
+/** A stored choice, checked: anything but `true` is off. */
+export function readDevelopment(value: unknown): boolean {
+  return value === true;
+}
+
+export function loadDevelopment(): boolean {
+  try {
+    const stored = localStorage.getItem(DEVELOPMENT_KEY);
+    if (stored !== null) return readDevelopment(JSON.parse(stored));
+  } catch {
+    // No storage, or something unreadable in it: off.
+  }
+  return false;
+}
+
+export function saveDevelopment(on: boolean) {
+  try {
+    localStorage.setItem(DEVELOPMENT_KEY, JSON.stringify(on));
   } catch {
     // Storage is a convenience.
   }

@@ -28,15 +28,19 @@ use std::collections::BTreeSet;
 pub mod packet;
 pub mod proposal;
 pub mod report;
+pub mod request;
 pub use packet::{
     ANOTHER_VERSION, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS, NOT_THE_PACKETS_NODE,
     Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult, SEVERAL, Sources,
     check_from_packet, packet,
 };
 pub use proposal::{
-    COMMAND_REFUSED, ELEMENT_UNKNOWN, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE,
-    PROPOSAL_OPEN, PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState,
-    ProposalStatus,
+    COMMAND_REFUSED, ELEMENT_UNKNOWN, Held, NotSince, PROPOSAL_CONFLICT, PROPOSAL_DECIDED,
+    PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_REACHES, PROPOSAL_STALE,
+    PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState, ProposalStatus, Rebased, Renamed, Since,
+};
+pub use request::{
+    REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestStatus, Scope as RequestScope,
 };
 
 use af_gsn::view::{Node, View};
@@ -282,6 +286,13 @@ pub struct Review {
     /// marked. Not written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     marks: Vec<Mark>,
+    /// The user's review requests (DL16), in the order asked. Not written
+    /// when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    requests: Vec<Request>,
+    /// The number of the last request id given, as `last` is of findings.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    last_request: u32,
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
@@ -296,6 +307,10 @@ pub struct Review {
     /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,
+    /// How many of those went up for which proposal is open alone: one
+    /// opened, or closed with nothing in it changed (RT9). Not kept.
+    #[serde(skip)]
+    shown: u32,
 }
 
 fn is_zero(number: &u32) -> bool {
@@ -317,11 +332,14 @@ impl Review {
         self.findings.iter().find(|finding| finding.id == id)
     }
 
-    /// Whether it holds no finding and no proposal.
+    /// Whether it holds no finding, mark, request or proposal.
     /// A proposal started and not yet changed is not counted: closed, it
     /// is dropped, so nothing would be lost (PP8).
     pub fn is_empty(&self) -> bool {
-        self.findings.is_empty() && self.marks.is_empty() && self.held().next().is_none()
+        self.findings.is_empty()
+            && self.marks.is_empty()
+            && self.requests.is_empty()
+            && self.held().next().is_none()
     }
 
     /// The passes marked as having found nothing (PK7).
@@ -341,11 +359,13 @@ impl Review {
         by: Option<&str>,
         at: f64,
     ) -> Result<&Mark, Refusal> {
+        self.not_proposing(PROPOSING)?;
         self.mark_nothing_found_by(case, node, pass, by, None, at)
     }
 
     /// [`Review::mark_nothing_found`] for an agent: the mark names the MCP
-    /// `client` that made it (MF8).
+    /// `client` that made it (MF8). Taken while a proposal is open (AU5):
+    /// `case` is the case an agent reads (DL11), not the proposal shown.
     pub fn mark_nothing_found_by(
         &mut self,
         case: Case<'_>,
@@ -355,7 +375,6 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Mark, Refusal> {
-        self.not_proposing(PROPOSING)?;
         let at_node = case
             .node(node)
             .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
@@ -476,6 +495,15 @@ impl Review {
         self.revision
     }
 
+    /// Goes up with every change to the findings or the proposals, and not
+    /// with which proposal is open: a proposal opened and closed with
+    /// nothing in it changed leaves it as it was, so that choosing one in
+    /// the Review tab, which previews it (RT9), is not a change to save
+    /// (RR8).
+    pub fn kept_revision(&self) -> u32 {
+        self.revision - self.shown
+    }
+
     /// Takes the findings and proposals of `kept`, a review read back (the
     /// recovery copy, FI12, PP11), in place of these: a change, so the
     /// revision goes up from this review's, never back to the one `kept` was
@@ -485,6 +513,7 @@ impl Review {
     /// stale until made again. Nothing is open after it.
     pub fn restore(&mut self, mut kept: Review, case: &Document) {
         self.restore_proposals(&mut kept, case);
+        self.restore_requests(&mut kept);
         let highest = kept
             .findings
             .iter()
@@ -503,6 +532,7 @@ impl Review {
     pub fn replace(&mut self, kept: Review, case: &Document) {
         self.last = 0;
         self.last_proposal = 0;
+        self.last_request = 0;
         self.restore(kept, case);
     }
 
@@ -516,11 +546,14 @@ impl Review {
         reviewer: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        self.not_proposing(PROPOSING)?;
         self.file_by(case, node, content, reviewer, None, at)
     }
 
     /// [`Review::file`] for an agent: the finding names the MCP `client`
     /// that filed it (MF8), beside the reviewer's name if it gave one.
+    /// Taken while a proposal is open (AU5): `case` is the case an agent
+    /// reads (DL11), not the proposal shown.
     pub fn file_by(
         &mut self,
         case: Case<'_>,
@@ -530,7 +563,6 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
-        self.not_proposing(PROPOSING)?;
         let at_node = case
             .node(node)
             .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;

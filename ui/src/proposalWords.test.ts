@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
 import { translate } from './i18n/messages';
-import { changeWords, proposalSummary, proposalWords, touching } from './proposalWords';
+import { changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, touching, type ProposalLine } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -10,6 +10,10 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   command,
   kind: null,
   field: null,
+  artifactField: null,
+  multiplicity: null,
+  asContext: false,
+  texts: [],
   elements,
   created: [],
   ...extra,
@@ -26,6 +30,11 @@ const proposal = (id: string, changes: ProposalChange[], extra: Partial<ReviewPr
   editedAt: null,
   status: { status: 'open' },
   state: 'current',
+  held: null,
+  renamed: [],
+  after: null,
+  chain: [],
+  builtOnIt: [],
   ...extra,
 });
 
@@ -48,6 +57,17 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('challenge', [node('G2')], { kind: 'solution' }), en, noTerms)).toBe('Challenges G2 with a new Solution');
   });
 
+  it('says which ball a line is given, or that it loses it, and a label set (W55, W56)', () => {
+    const line = [node('I2', null), node('S1'), node('G2')];
+    expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), en, noTerms)).toBe('Puts a solid ball (many) on the line from S1 to G2');
+    expect(changeWords(change('setMultiplicity', line, { multiplicity: 'optional' }), en, noTerms)).toBe(
+      'Puts a hollow ball (optional) on the line from S1 to G2',
+    );
+    expect(changeWords(change('setMultiplicity', line), en, noTerms)).toBe('Removes the ball from the line from S1 to G2');
+    expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), ja, noTerms)).toBe('S1 から G2 への線に黒丸（複数）を付ける');
+    expect(changeWords(change('setText', [node('G2')], { field: 'multiplicityLabel' }), en, noTerms)).toBe('Sets the multiplicity label of G2');
+  });
+
   it('says a node the view does not draw is not in the case', () => {
     expect(changeWords(change('setText', [node('_x1', null)], { field: 'name' }), en, noTerms)).toBe('Sets the name of a node the case does not have');
   });
@@ -62,6 +82,24 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('removeTerm', [node('t1', null)]), en, terms)).toBe('Removes the term braking');
     expect(changeWords(change('removeTerm', [node('t2', null)]), en, terms)).toBe('Changes a term');
     expect(changeWords(change('addTermContext', [node('G3'), node('t1', null)]), en, terms)).toBe('Adds the term braking as context of G3');
+  });
+
+  it('names a resource removed by its id, which nothing draws (W52)', () => {
+    const removed = change('removeResource', [node('RES_old', null)]);
+    expect(changeWords(removed, en, noTerms)).toBe('Removes a resource nothing cites (RES_old)');
+    expect(changeWords(removed, ja, noTerms)).toBe('どこからも引用されていないリソース（RES_old）を削除');
+  });
+
+  it('says which of the version and the date of what the evidence cites is set (W53)', () => {
+    const version = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'version', texts: ['rev C'] });
+    const date = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'date', texts: ['2026-12-03'] });
+    expect(changeWords(version, en, noTerms)).toBe('Sets the version of what the evidence Sn2 cites');
+    expect(changeWords(date, en, noTerms)).toBe('Sets the date of what the evidence Sn2 cites');
+    expect(changeWords(date, ja, noTerms)).toBe('エビデンス Sn2 が引用するものの日付を設定');
+    // A first one makes the Artifact, which nothing draws: said.
+    const made = change('setEvidenceArtifact', [node('Sn7')], { artifactField: 'version', texts: ['rev C'], created: ['ART_new'] });
+    expect(changeWords(made, en, noTerms)).toBe('Gives the evidence Sn7 a new artifact, with a version');
+    expect(changeWords({ ...made, artifactField: 'date' }, ja, noTerms)).toBe('エビデンス Sn7 に新しいアーティファクトを日付付きで追加');
   });
 
   it('says a command it does not know as a change of the case', () => {
@@ -92,5 +130,141 @@ describe('the open proposals that touch a node (PP9)', () => {
   it('are those naming it or answering one of its findings, and only the open', () => {
     expect(touching([onG3, answering, elsewhere, rejected], [finding], 'G3').map((each) => each.id)).toEqual(['P1', 'P2']);
     expect(touching([onG3, answering, elsewhere, rejected], [finding], 'Sn1').map((each) => each.id)).toEqual(['P2', 'P3']);
+  });
+});
+
+describe('a proposal’s lines in its detail (PP10 as amended)', () => {
+  const said = (lines: ProposalLine[]) =>
+    lines.map((line) => ({ words: line.parts.map((part) => (typeof part === 'string' ? part : `[${part.label}]`)).join(''), quotes: line.quotes }));
+
+  it('makes a node it adds and the texts it sets on it one line, quoting them', () => {
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }),
+        change('setText', [node('claim_2', null)], { field: 'identifier', texts: ['G6'] }),
+        change('setText', [node('claim_2', null)], { field: 'statement', texts: ['The brake applies only on demand.'] }),
+        change('setText', [node('G1')], { field: 'statement', texts: ['The braking function is acceptably safe.'] }),
+        change('add', [node('claim_2', null)], { kind: 'solution', created: ['sn_1'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds a new Goal under [G3] (G6)', quotes: ['The brake applies only on demand.'] },
+      { words: 'Sets the statement of [G1]', quotes: ['The braking function is acceptably safe.'] },
+      { words: 'Adds a new Solution under G6 (new)', quotes: [] },
+    ]);
+  });
+
+  it('quotes a Goal added under a new Strategy under the Goal, not the Strategy', () => {
+    // Add Strategy makes the Strategy and a placeholder for its first Goal,
+    // which it does not give; the Goal added next takes the placeholder and
+    // gives it first (issue #669).
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G1')], { kind: 'strategy', created: ['s_new', 's_tag', 's_line'] }),
+        change('add', [node('s_new', null)], { kind: 'goal', created: ['g_placeholder', 'g_tag'] }),
+        change('setText', [node('s_new', null)], { field: 'statement', texts: ['Argument over each hazard.'] }),
+        change('setText', [node('g_placeholder', null)], { field: 'statement', texts: ['H1 is mitigated.'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds a new Strategy under [G1]', quotes: ['Argument over each hazard.'] },
+      { words: 'Adds a new Goal under a node this proposal adds', quotes: ['H1 is mitigated.'] },
+    ]);
+  });
+
+  it('links each node the case draws, by its id', () => {
+    const [line] = proposalLines(proposal('P1', [change('move', [node('sn', 'Sn1'), node('g', 'G2')])]), en, noTerms);
+    expect(line.parts).toEqual([
+      'Moves ',
+      { node: 'sn', label: 'Sn1' },
+      ' under ',
+      { node: 'g', label: 'G2' },
+    ]);
+  });
+
+  it('keeps a text set on what an ACP made as a line of its own, and quotes a term’s name and text', () => {
+    const lines = proposalLines(
+      proposal('P1', [
+        change('addAcp', [node('r1'), node('g', 'G2'), node('s', 'S1')], { created: ['acp_claim', 'tv'] }),
+        change('setText', [node('acp_claim', null)], { field: 'statement', texts: ['The split is complete.'] }),
+        change('addTerm', [], { texts: ['Hazard', 'A potential source of harm.'], created: ['term_1'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds an assurance claim point to the line from [G2] to [S1]', quotes: [] },
+      { words: 'Sets the statement of a node this proposal adds', quotes: ['The split is complete.'] },
+      { words: 'Adds a term', quotes: ['Hazard', 'A potential source of harm.'] },
+    ]);
+  });
+});
+
+describe('why a proposal is stale, and its ids now (AU2, AU3)', () => {
+  const held = (code: string, ...args: string[]) => proposal('P2', [], { state: 'stale', held: { code, arguments: ['P2', ...args] } });
+  it('names the node the case touched, by its identifier, else its id', () => {
+    expect(proposalHeldWords(held('AF-REVIEW-030', 'claim_3', 'G3'), en, noTerms)).toBe('G3 changed in the case after this was proposed, and this proposal changes it too.');
+    // A term by its name in the glossary; an element neither is, in words.
+    expect(proposalHeldWords(held('AF-REVIEW-030', 'term_1'), en, (id) => (id === 'term_1' ? 'Hazard' : null))).toContain('Hazard changed');
+    expect(proposalHeldWords(held('AF-REVIEW-030', 'resource_1'), en, noTerms)).toBe(
+      'An element changed in the case after this was proposed, and this proposal changes it too.',
+    );
+  });
+  it('says a command whose reach grew, or that now does something else', () => {
+    expect(proposalHeldWords(held('AF-REVIEW-031', '1', 'artifact_reference_2', 'Sn7'), en, noTerms)).toBe(
+      'Change 1 would now also change or remove Sn7, which it did not when it was proposed.',
+    );
+    expect(proposalHeldWords(held('AF-REVIEW-031', '2'), en, noTerms)).toBe('Change 2 would now do something other than when it was proposed.');
+    expect(proposalHeldWords(held('AF-REVIEW-014', '3', 'AF-EDIT-001'), en, noTerms)).toBe('Change 3 can no longer be made on the case.');
+    expect(proposalHeldWords(held('AF-REVIEW-017'), ja, noTerms)).toBe('この提案は、現在のケースでは何も変更しません。');
+    expect(proposalHeldWords(held('AF-REVIEW-033', 'P1'), en, noTerms)).toBe('It is built on P1, which is rejected, removed or stale.');
+    expect(proposalHeldWords(held('AF-REVIEW-034', 'P1'), en, noTerms)).toBe('It is built on P1, which was edited since: check it against P1 as it is now.');
+  });
+  it('says nothing without a reason, or for one it does not know', () => {
+    expect(proposalHeldWords(proposal('P1', []), en, noTerms)).toBeNull();
+    expect(proposalHeldWords(held('AF-REVIEW-999', 'x'), en, noTerms)).toBeNull();
+  });
+  it('says each node renumbered, and not the parts of one', () => {
+    const renamed = proposal('P2', [], {
+      renamed: [
+        { was: 'claim_1', is: 'claim_2', wasIdentifier: 'G6', isIdentifier: 'G7' },
+        { was: 'tagged_value_1', is: 'tagged_value_2', wasIdentifier: null, isIdentifier: null },
+      ],
+    });
+    expect(proposalRenamedWords(renamed, en)).toEqual(['Made again on the case as it is: G6 is now G7.']);
+  });
+});
+
+describe('a module added, renamed or removed in words (W57 to W59)', () => {
+  const pkg = (id: string, identifier: string | null = null): ProblemElement => ({ id, identifier, kind: null });
+  const noTerms = () => null;
+  it('names the module by the identifier the core gives, or by its id', () => {
+    expect(changeWords(change('addModule', [pkg('pkg_a', 'Vehicle')], { texts: ['Steering'] }), en, noTerms)).toBe('Adds a module');
+    expect(changeWords(change('addModule', [], { texts: ['Steering'] }), ja, noTerms)).toBe('モジュールを追加');
+    expect(changeWords(change('renameModule', [pkg('pkg_b', 'Braking')], { texts: ['Brakes'] }), en, noTerms)).toBe('Renames the module Braking');
+    expect(changeWords(change('removeModule', [pkg('pkg_b', 'Braking')]), ja, noTerms)).toBe('モジュール Braking を削除');
+    expect(changeWords(change('removeModule', [pkg('new3')]), en, noTerms)).toBe('Removes the module new3');
+  });
+});
+
+describe('an away element proposed (W60)', () => {
+  const at = (id: string, identifier: string, kind: ProblemElement['kind']): ProblemElement => ({ id, identifier, kind });
+  const noTerms = () => null;
+  it('names the node it goes under and the element it cites', () => {
+    const words = changeWords(change('addAway', [at('G1', 'G1', 'goal'), at('BA1', 'BA1', 'assumption')], { kind: 'assumption' }), en, noTerms);
+    expect(words).toContain('away Assumption');
+    expect(words).toContain('G1');
+    expect(words).toContain('BA1');
+    expect(changeWords(change('addAway', [at('G1', 'G1', 'goal'), at('BG1', 'BG1', 'goal')], { kind: 'goal' }), ja, noTerms)).toContain('外部ゴール');
+  });
+  it('says when an away goal is joined as context (§1:4.3.8)', () => {
+    const goal = (asContext: boolean) => change('addAway', [at('G1', 'G1', 'goal'), at('BG1', 'BG1', 'goal')], { kind: 'goal', asContext });
+    expect(changeWords(goal(true), en, noTerms)).toBe('Adds an away Goal as context of G1, citing BG1');
+    expect(changeWords(goal(false), en, noTerms)).toBe('Adds an away Goal under G1, citing BG1');
+    expect(changeWords(goal(true), ja, noTerms)).toBe('G1 のコンテキストとして外部ゴールを追加し、BG1 を引用');
   });
 });

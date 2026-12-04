@@ -1,12 +1,13 @@
 // The welcome page: what the window shows while no file is open. It starts
-// work in one click: open a file, open the example, or open a recent file
-// again. One block of panel on the frame, in DATUM's parts: the product's
-// name over a line, buttons for the actions, a list for the files.
+// work in one click: open a file, start a new case, open the example, or
+// open a recent file again. One block of panel on the frame, in DATUM's
+// parts: the product's name over a line, buttons for the actions, a list
+// for the files.
 
 import type { RecentFile } from './core/Core';
-import { Button, FileText, FolderOpen, ListBox } from './design';
+import { Button, FilePlus, FileText, FolderOpen, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
-import { openKeyShortcuts, openShortcut } from './shortcuts';
+import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
 // The application's mark (assets/icon.png), 96 px high: drawn at 48.
 import markUrl from './welcome-mark.png';
 
@@ -18,6 +19,10 @@ interface WelcomeProps {
   /** Nothing can be opened into until the core has started. */
   ready: boolean;
   onOpen: () => void;
+  /** A new case, with one Goal to build under (W51). */
+  onNewCase: () => void;
+  /** Whether the window hands Ctrl+N (⌘N) to the page, so the page shows it. */
+  newCaseShortcut: boolean;
   onExample: () => void;
   recent: readonly RecentFile[];
   onRecent: (id: string) => void;
@@ -31,7 +36,7 @@ export function openedOn(openedAt: number, language: Language): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(openedAt));
 }
 
-export function Welcome({ t, language, ready, onOpen, onExample, recent, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
+export function Welcome({ t, language, ready, onOpen, onNewCase, newCaseShortcut, onExample, recent, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
   return (
     <main className="af-welcome" aria-labelledby="af-welcome-title" data-testid="welcome">
       <div className="af-welcome-block">
@@ -66,6 +71,20 @@ export function Welcome({ t, language, ready, onOpen, onExample, recent, onRecen
                   <kbd className="af-welcome-shortcut">{openShortcut()}</kbd>
                 </div>
                 <p className="af-welcome-hint">{t('openFileHint')}</p>
+              </li>
+              <li>
+                <div className="af-welcome-action">
+                  <Button
+                    icon={<FilePlus aria-hidden="true" />}
+                    onClick={onNewCase}
+                    unavailable={!ready}
+                    aria-keyshortcuts={newCaseShortcut ? newCaseKeyShortcuts() : undefined}
+                  >
+                    {t('newCase')}
+                  </Button>
+                  {newCaseShortcut && <kbd className="af-welcome-shortcut">{newCaseKey()}</kbd>}
+                </div>
+                <p className="af-welcome-hint">{t('newCaseHint')}</p>
               </li>
               <li>
                 <div className="af-welcome-action">

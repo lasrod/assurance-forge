@@ -91,7 +91,8 @@ test('a review emptied since it was saved is still not saved, and closing asks',
   const name = /^Review( \(\d+\))?$/;
   await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('option').first().click();
-  await page.getByTestId('review-remove').click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
   await page.getByTestId('review-remove-confirm').click();
   await expect.poll(() => findingCount(page)).toBe(0);
   await expect(unsavedReview(page)).toHaveText('Review not saved');
@@ -119,7 +120,7 @@ test('Open Review… replaces the review, asking first when it has changes not s
   await page.getByRole('alertdialog').getByTestId('replace-review').click();
   await (await chooser).setFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report.text) });
   await expect.poll(() => findingCount(page)).toBe(1);
-  await expect(status(page)).toHaveText('Review opened: 1 findings, 0 passes found clean and 0 proposals.');
+  await expect(status(page)).toHaveText('Review opened: 1 findings, 0 checks that found nothing and 0 proposals.');
   await expect(unsavedReview(page)).toHaveCount(0);
 });
 
@@ -195,7 +196,7 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   const filed = json.findings[0];
   json.marks = [{ node: filed.node, pass: 'structure', by: null, at: 1, sccgVersion: json.sccgVersion, filedAgainst: filed.filedAgainst, client: 'claude-code' }];
   await openReport(page, JSON.stringify(json));
-  await expect(status(page)).toHaveText('Review opened: 1 findings, 1 passes found clean and 0 proposals.');
+  await expect(status(page)).toHaveText('Review opened: 1 findings, 1 checks that found nothing and 0 proposals.');
   // Element Properties: the finding and the pass say the agent (FI5).
   await expect(page.getByTestId('element-finding-agent')).toHaveText(' · by the agent claude-code');
   await expect(page.locator('[data-testid=element-review-pass][data-pass=structure]')).toContainText('Nothing found · by the agent claude-code');

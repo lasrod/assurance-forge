@@ -30,7 +30,9 @@ use af_gsn::commands::{
     self, AcpKind, AddError, Added, Challenged, Connected, Line, Moved, Removed, Repaired, Target,
     TextField, TextSet,
 };
-use af_gsn::view::{self as gsn_view, View};
+use af_gsn::view::{self as gsn_view, MultiplicityKind, View};
+/// The attribute `Command::SetEvidenceArtifact` sets.
+pub use af_registers::edit::ArtifactField;
 use af_registers::edit::{self as registers, LocationError};
 use af_terms::edit::{self as terms, Made, Place, TermError, TermField};
 use sacm::model::Document;
@@ -97,6 +99,20 @@ pub enum Command {
     },
     /// Mark the Goal `element` undeveloped, or clear the mark.
     SetUndeveloped { element: String, undeveloped: bool },
+    /// Mark the node `element` uninstantiated, or clear the mark (W54).
+    SetUninstantiated {
+        element: String,
+        uninstantiated: bool,
+    },
+    /// Set the ball of multiplicity (`many`) or optionality (`optional`) on
+    /// the line from `from` to `to` of `relationship`, or remove it when
+    /// `multiplicity` is null (W55). The ball is the element's at `to`.
+    SetMultiplicity {
+        relationship: String,
+        from: String,
+        to: String,
+        multiplicity: Option<MultiplicityKind>,
+    },
     /// Join the node `element` by context in place of the support line that
     /// `relationship` draws.
     RepairJoin {
@@ -199,6 +215,44 @@ pub enum Command {
         /// changed (W17).
         language: String,
     },
+    /// Remove the `Resource` `resource`, which nothing cites, with what it
+    /// holds (W52).
+    RemoveResource { resource: String },
+    /// Set the version or the date of the `Artifact` `artifact` the evidence
+    /// `evidence` cites, or of the only one it cites, or of a new one when
+    /// it cites none; an empty text clears it (W53).
+    SetEvidenceArtifact {
+        evidence: String,
+        artifact: Option<String>,
+        /// The name of the `ArtifactPackage` made when the file has none.
+        new_package_name: String,
+        field: registers::ArtifactField,
+        /// As typed, without the space around it: a date has no form
+        /// (`2026-12-03` is usual).
+        text: String,
+    },
+    /// Add an empty argument package named `name` beside the argument
+    /// package `beside`, or where W57 puts one when it is null.
+    AddModule {
+        beside: Option<String>,
+        name: String,
+    },
+    /// Rename the argument package `element` (W58).
+    RenameModule { element: String, name: String },
+    /// Remove the argument package `element`, which holds nothing and which
+    /// nothing refers to or into (W59).
+    RemoveModule { element: String },
+    /// Add an away goal, assumption or justification of `kind` under the
+    /// node `parent`, citing the element `cites` of another module (W60 to
+    /// W62): a goal joined by support, or as context when `asContext`; an
+    /// assumption or a justification always as context, recorded with
+    /// `asContext` false.
+    AddAway {
+        parent: String,
+        kind: ElementKind,
+        cites: String,
+        as_context: bool,
+    },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
@@ -250,11 +304,17 @@ impl Command {
             Command::SetText { element, .. }
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
+            | Command::SetUninstantiated { element, .. }
             | Command::FoldStrategy { element }
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
             | Command::SetCategoryName { element, .. }
-            | Command::RemoveCategory { element } => vec![element],
+            | Command::RemoveCategory { element }
+            | Command::RemoveResource { resource: element }
+            | Command::RenameModule { element, .. }
+            | Command::RemoveModule { element } => vec![element],
+            Command::AddAway { parent, cites, .. } => vec![parent, cites],
+            Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::Connect { element, to } => vec![element, to],
             Command::MoveToLine {
@@ -286,6 +346,12 @@ impl Command {
                 relationship,
                 from,
                 to,
+            }
+            | Command::SetMultiplicity {
+                relationship,
+                from,
+                to,
+                ..
             } => vec![relationship, from, to],
             Command::LinkAcp {
                 relationship,
@@ -309,6 +375,9 @@ impl Command {
             Command::SetEvidenceLocation {
                 evidence, resource, ..
             } => std::iter::once(evidence).chain(resource).collect(),
+            Command::SetEvidenceArtifact {
+                evidence, artifact, ..
+            } => std::iter::once(evidence).chain(artifact).collect(),
             Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
@@ -327,8 +396,8 @@ impl Command {
     }
 }
 
-/// One command of a list made again: the command, and the SACM ids it
-/// created, in the order libSACM gave them.
+/// One command of a list made again: the command, and the ids it created
+/// that a later command may name, its record's [`ChangeRecord::given`].
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
@@ -367,7 +436,31 @@ pub struct ChangeRecord {
     pub created: Vec<String>,
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
+    /// What it gives a later command of a list to name, a [`Step`]'s
+    /// `created`: the ids it created, in libSACM's order, but a placeholder
+    /// that holds a Strategy's place for its first Goal (W2), which the view
+    /// does not draw (R16), and its tag; and first, a placeholder that became
+    /// a node (W3). So an Add Strategy gives its placeholder to the Add Goal
+    /// that takes it, and a Goal added under a Strategy gives its Claim
+    /// either way (issue #669).
+    pub given: Vec<String>,
     pub origin: Origin,
+}
+
+impl ChangeRecord {
+    /// The ids of this record that the ids `step` gives stand for, in
+    /// order: [`ChangeRecord::given`], or for a step recorded before a
+    /// placeholder was given by the Goal that takes it, the ids it created,
+    /// which it then gave. `None` when neither is as many.
+    pub fn pairing(&self, step: &[String]) -> Option<&[String]> {
+        if self.given.len() == step.len() {
+            Some(&self.given)
+        } else if self.created.len() == step.len() {
+            Some(&self.created)
+        } else {
+            None
+        }
+    }
 }
 
 /// A command that can be undone: the document before it, and its record.
@@ -386,6 +479,9 @@ pub struct Session {
     /// The state of the document before the oldest command undo can take
     /// back: the revision of the command that made it.
     base: u32,
+    /// The revision it was opened at: every state of this opening is at or
+    /// after it.
+    opened: u32,
     /// The state last saved, or `None` when none is known to be on disk.
     saved: Option<u32>,
     /// How many commands undo can take back: [`HISTORY`], or every one for
@@ -404,6 +500,7 @@ impl Session {
             redo: Vec::new(),
             records: Vec::new(),
             base: revision,
+            opened: revision,
             saved: Some(revision),
             limit: Some(HISTORY),
         }
@@ -432,7 +529,7 @@ impl Session {
             .iter()
             .map(|step| Step {
                 command: step.record.command.clone(),
-                created: step.record.created.clone(),
+                created: step.record.given.clone(),
             })
             .collect()
     }
@@ -456,6 +553,12 @@ impl Session {
                 AddError::Refused(refusal) => RunError::Refused(refusal.code()),
                 AddError::Edit(error) => RunError::Edit(error.to_string()),
             })
+        }
+        fn location(error: LocationError) -> RunError {
+            match error {
+                LocationError::Refused(refusal) => RunError::Refused(refusal.code()),
+                LocationError::Edit(error) => RunError::Edit(error.to_string()),
+            }
         }
         fn term<T>(result: Result<T, TermError>) -> Result<T, RunError> {
             result.map_err(|error| match error {
@@ -495,6 +598,23 @@ impl Session {
                 element,
                 undeveloped,
             } => gsn(self.set_undeveloped(&view, element, *undeveloped))?,
+            Command::SetUninstantiated {
+                element,
+                uninstantiated,
+            } => gsn(self.set_uninstantiated(&view, element, *uninstantiated))?,
+            Command::SetMultiplicity {
+                relationship,
+                from,
+                to,
+                multiplicity,
+            } => {
+                let line = Line {
+                    relationship,
+                    from,
+                    to,
+                };
+                gsn(self.set_multiplicity(&view, line, *multiplicity))?
+            }
             Command::RepairJoin {
                 element,
                 relationship,
@@ -614,11 +734,36 @@ impl Session {
                     new_package_name,
                 };
                 self.set_evidence_location(&view, evidence, place, text, language)
-                    .map_err(|error| match error {
-                        LocationError::Refused(refusal) => RunError::Refused(refusal.code()),
-                        LocationError::Edit(error) => RunError::Edit(error.to_string()),
-                    })?
+                    .map_err(location)?
             }
+            Command::RemoveResource { resource } => {
+                Some(self.remove_resource(resource).map_err(location)?)
+            }
+            Command::SetEvidenceArtifact {
+                evidence,
+                artifact,
+                new_package_name,
+                field,
+                text,
+            } => {
+                let place = registers::ArtifactPlace {
+                    artifact: artifact.as_deref(),
+                    new_package_name,
+                };
+                self.set_evidence_artifact(&view, evidence, place, *field, text)
+                    .map_err(location)?
+            }
+            Command::AddModule { beside, name } => {
+                Some(gsn(self.add_module(beside.as_deref(), name))?.1)
+            }
+            Command::RenameModule { element, name } => gsn(self.rename_module(element, name))?,
+            Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
+            Command::AddAway {
+                parent,
+                kind,
+                cites,
+                as_context,
+            } => Some(gsn(self.add_away(&view, parent, *kind, cites, *as_context))?.1),
             Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
@@ -648,16 +793,57 @@ impl Session {
         steps: &[Step],
         language: &str,
     ) -> Result<Self, Replayed> {
+        Self::replayed_each(document, revision, steps, language).map(|(session, _)| session)
+    }
+
+    /// [`Session::replayed`], with what each of `steps` did this time, in
+    /// their order: its record, or `None` when it changed nothing. A review
+    /// proposal made again after the case changed is judged by them (AU2).
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::replayed`].
+    pub fn replayed_each(
+        document: Document,
+        revision: u32,
+        steps: &[Step],
+        language: &str,
+    ) -> Result<(Self, Vec<Option<ChangeRecord>>), Replayed> {
+        Self::replayed_given(document, revision, steps, language, &HashMap::new())
+    }
+
+    /// [`Session::replayed_each`] with `given`, ids an earlier list created
+    /// that now stand for others: a review proposal built on another names
+    /// what that one created, by the ids it had when this one was made
+    /// (AU4). Each id of `steps`, as written, is looked up once: an id of
+    /// the earlier list and one these steps create are never taken for one
+    /// another.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::replayed`].
+    pub fn replayed_given(
+        document: Document,
+        revision: u32,
+        steps: &[Step],
+        language: &str,
+        given: &HashMap<String, String>,
+    ) -> Result<(Self, Vec<Option<ChangeRecord>>), Replayed> {
         let mut session = Self::unbounded(document, revision);
-        let mut ids = HashMap::new();
+        let mut ids = given.clone();
+        let mut records = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             let command = step.command.with_ids(&ids);
             let record = session.run(&command, language).map_err(|error| Replayed {
                 index,
                 error: Some(error),
             })?;
-            let created = record.map(|record| record.created).unwrap_or_default();
-            if created.len() != step.created.len() {
+            let created = match &record {
+                Some(record) => record.pairing(&step.created).map(<[String]>::to_vec),
+                None => step.created.is_empty().then(Vec::new),
+            };
+            records.push(record);
+            let Some(created) = created else {
                 let named = steps[index + 1..]
                     .iter()
                     .any(|later| step.created.iter().any(|id| later.command.names(id)));
@@ -665,14 +851,14 @@ impl Session {
                     return Err(Replayed { index, error: None });
                 }
                 continue;
-            }
+            };
             for (was, is) in step.created.iter().zip(created) {
                 if *was != is {
                     ids.insert(was.clone(), is);
                 }
             }
         }
-        Ok(session)
+        Ok((session, records))
     }
 
     /// Replaces the document by `document`, the one the review proposal
@@ -713,6 +899,40 @@ impl Session {
         self.undo
             .last()
             .map_or(self.base, |step| step.record.revision)
+    }
+
+    /// The revision the session was opened at: a state before it is of
+    /// another opening.
+    pub fn opened(&self) -> u32 {
+        self.opened
+    }
+
+    /// The document as it was in `state`, while the history holds it: the
+    /// state now, one undo returns to, or one redo returns to. `None` for a
+    /// state the history no longer holds, as one more than [`HISTORY`]
+    /// commands back or one undone and then replaced by a new command, and
+    /// for a revision that was never a state of the document. An agent's
+    /// proposal from an earlier state is made against the case now from it
+    /// (AU6).
+    pub fn document_at(&self, state: u32) -> Option<&Document> {
+        if state == self.state() {
+            return Some(&self.document);
+        }
+        // The state before each step undo can take back is that step's
+        // `before`: the base before the first, then the state each step
+        // made before the next.
+        let mut before = self.base;
+        for step in &self.undo {
+            if before == state {
+                return Some(&step.before);
+            }
+            before = step.record.revision;
+        }
+        // A step undone keeps the document it made, for redo.
+        self.redo
+            .iter()
+            .find(|step| step.record.revision == state)
+            .map(|step| &step.before)
     }
 
     /// The document as it is now has been saved.
@@ -940,6 +1160,58 @@ impl Session {
         let command = Command::SetUndeveloped {
             element: element.to_owned(),
             undeveloped,
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Marks the node `element` uninstantiated, or clears the mark (W54).
+    /// `None` when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_uninstantiated`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_uninstantiated(
+        &mut self,
+        view: &View,
+        element: &str,
+        uninstantiated: bool,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_uninstantiated(&mut self.document, view, element, uninstantiated)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetUninstantiated {
+            element: element.to_owned(),
+            uninstantiated,
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Sets the ball of `line` to `multiplicity`, or removes it for `None`
+    /// (W55). `None` when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_ball`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn set_multiplicity(
+        &mut self,
+        view: &View,
+        line: Line<'_>,
+        multiplicity: Option<MultiplicityKind>,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_ball(&mut self.document, view, line, multiplicity)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetMultiplicity {
+            relationship: line.relationship.to_owned(),
+            from: line.from.to_owned(),
+            to: line.to.to_owned(),
+            multiplicity,
         };
         Ok(Some(self.made(before, command, &mutation)))
     }
@@ -1292,6 +1564,97 @@ impl Session {
         Ok(self.made(before, command, &mutation))
     }
 
+    /// Adds an empty argument package named `name` beside `beside` (W57).
+    /// The record's first created id is the package; it holds the name as
+    /// written, without the space around it.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_module`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn add_module(
+        &mut self,
+        beside: Option<&str>,
+        name: &str,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::add_module(&mut self.document, beside, name)?;
+        let command = Command::AddModule {
+            beside: beside.map(str::to_owned),
+            name: name.trim().to_owned(),
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
+    }
+
+    /// Renames the argument package `element` (W58). `None` when it was
+    /// named that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::rename_module`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn rename_module(
+        &mut self,
+        element: &str,
+        name: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::rename_module(&mut self.document, element, name)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::RenameModule {
+            element: element.to_owned(),
+            name: name.trim().to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Adds an away element of `kind` under the node `parent`, citing
+    /// `cites` (W60 to W62), where `view` is the whole case's view of the
+    /// document as it is. The record's first created id is the away
+    /// element's, unless it took a Strategy's held place (W3).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_away`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn add_away(
+        &mut self,
+        view: &View,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::add_away(&mut self.document, view, parent, kind, cites, as_context)?;
+        let command = Command::AddAway {
+            parent: parent.to_owned(),
+            kind,
+            cites: cites.to_owned(),
+            as_context: as_context && kind == ElementKind::Goal,
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
+    }
+
+    /// Removes the argument package `element` (W59).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::remove_module`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_module(&mut self, element: &str) -> Result<ChangeRecord, AddError> {
+        let before = self.document.clone();
+        let mutation = commands::remove_module(&mut self.document, element)?;
+        let command = Command::RemoveModule {
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation))
+    }
+
     /// Sets the location of the evidence `evidence` (W45, W46). `None` when
     /// it was that already: nothing is recorded.
     ///
@@ -1318,6 +1681,50 @@ impl Session {
             language: language.to_owned(),
         };
         Ok(set.map(|located| self.made(before, command, &located.mutation)))
+    }
+
+    /// Sets the version or the date of the `Artifact` the evidence
+    /// `evidence` cites (W53). `None` when it was that already: nothing is
+    /// recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`registers::set_artifact`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_evidence_artifact(
+        &mut self,
+        view: &View,
+        evidence: &str,
+        place: registers::ArtifactPlace<'_>,
+        field: registers::ArtifactField,
+        text: &str,
+    ) -> Result<Option<ChangeRecord>, LocationError> {
+        let before = self.document.clone();
+        let set = registers::set_artifact(&mut self.document, view, evidence, place, field, text)?;
+        let command = Command::SetEvidenceArtifact {
+            evidence: evidence.to_owned(),
+            artifact: place.artifact.map(str::to_owned),
+            new_package_name: place.new_package_name.to_owned(),
+            field,
+            text: text.to_owned(),
+        };
+        Ok(set.map(|dated| self.made(before, command, &dated.mutation)))
+    }
+
+    /// Removes the `Resource` `resource`, which nothing cites, with what it
+    /// holds (W52).
+    ///
+    /// # Errors
+    ///
+    /// What [`registers::remove_resource`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_resource(&mut self, resource: &str) -> Result<ChangeRecord, LocationError> {
+        let before = self.document.clone();
+        let mutation = registers::remove_resource(&mut self.document, resource)?;
+        let command = Command::RemoveResource {
+            resource: resource.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation))
     }
 
     /// Replaces the document by `document`, the one a recovery copy kept, as
@@ -1360,11 +1767,29 @@ impl Session {
                 .map(|id| id.as_str().to_owned())
                 .collect::<Vec<_>>()
         };
-        let record = self.record(
+        let created = ids(mutation.created_ids());
+        // R16: a placeholder is not drawn, so no command can name it, or its
+        // tag, until a Goal takes it (W3), whose Claim it then is.
+        let after = &self.document;
+        let held = |id: &str| {
+            after.get(id).is_some_and(|element| {
+                std::iter::once(element)
+                    .chain(element.parent())
+                    .any(|element| gsn_view::holds_place(after, element.id().as_str()))
+            })
+        };
+        let given = gsn_view::places_held(&before)
+            .into_iter()
+            .filter(|id| after.get(id).is_some() && !held(id))
+            .map(str::to_owned)
+            .chain(created.iter().filter(|id| !held(id)).cloned())
+            .collect();
+        let record = self.record_given(
             command,
-            ids(mutation.created_ids()),
+            created,
             ids(mutation.changed_ids()),
             ids(mutation.deleted_ids()),
+            given,
         );
         self.step(before, record)
     }
@@ -1445,10 +1870,24 @@ impl Session {
         changed: Vec<String>,
         deleted: Vec<String>,
     ) -> ChangeRecord {
+        let given = created.clone();
+        self.record_given(command, created, changed, deleted, given)
+    }
+
+    /// [`Session::record`], giving a later command `given` to name.
+    fn record_given(
+        &mut self,
+        command: Command,
+        created: Vec<String>,
+        changed: Vec<String>,
+        deleted: Vec<String>,
+        given: Vec<String>,
+    ) -> ChangeRecord {
         self.revision += 1;
         let record = ChangeRecord {
             revision: self.revision,
             command,
+            given,
             created,
             changed,
             deleted,

@@ -17,11 +17,11 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::f32::consts::SQRT_2;
 
-use af_gsn::view::{EdgeKind, Node, NodeKind, View};
+use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
 
 use crate::model::{
-    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, Placement, Point,
-    Rect, Shape, ShapeKind, TextLine, TextRole,
+    AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
+    MultiplicityMark, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
 use crate::route::{self, Dir, Port, Run};
 use crate::text::{Font, Line, Shaper};
@@ -47,6 +47,22 @@ const MIN_HEIGHT: f32 = 48.0;
 const MIN_ELLIPSE_WIDTH: f32 = 96.0;
 /// Between the identifier, the name and the statement.
 const GROUP_GAP: f32 = 4.0;
+/// Above and below an away element's compartment's content.
+const COMPARTMENT_PAD: f32 = 4.0;
+/// An away assumption's or justification's arch: its height to its width,
+/// as Table 1:4-1 draws it.
+const ARCH_RATIO: f32 = 0.25;
+/// Between a dome's letter and its arch.
+const LETTER_GAP: f32 = 2.0;
+/// The miniature module symbol's body (GSN v3 Table 1:4-1), and its tab.
+const SYMBOL_WIDTH: f32 = 14.0;
+const SYMBOL_HEIGHT: f32 = 8.0;
+const TAB_WIDTH: f32 = 6.0;
+const TAB_HEIGHT: f32 = 3.0;
+/// Between the module symbol and the module identifier.
+const SYMBOL_GAP: f32 = 5.0;
+/// Across a compartment, what is not the module identifier.
+const COMPARTMENT_INSET: f32 = 2.0 * PADDING + SYMBOL_WIDTH + SYMBOL_GAP;
 /// Half the diagonal of the undeveloped diamond. A quarter of the space
 /// between rows on each side of its centre: the mark says the argument stops
 /// here unfinished, so it is read at the zoom a whole branch is seen at.
@@ -95,6 +111,7 @@ struct Sized {
     shape: Shape,
     text: Vec<TextLine>,
     decorators: Vec<Decorator>,
+    away: Option<AwayMark>,
     /// Everything drawn, relative to the shape's origin.
     footprint: Rect,
 }
@@ -106,9 +123,10 @@ pub(crate) fn layout(view: &View, shaper: &Shaper<'_>, style: Style, cache: &mut
         .map(|node| size(node, shaper, style, cache))
         .collect();
     let links = links(view);
+    let room = ball_room(view, &links, sized.len(), shaper, style);
 
     let tree = Tree::new(view, &links, sized.len());
-    let placed = place(&tree, &sized);
+    let placed = place(&tree, &sized, &room);
 
     let nodes: Vec<DiagramNode> = view
         .nodes
@@ -153,6 +171,7 @@ pub(crate) fn layout(view: &View, shaper: &Shaper<'_>, style: Style, cache: &mut
         .collect();
 
     place_acps(view, &nodes, &mut diagram_edges, shaper, style);
+    place_balls(view, &links, &nodes, &mut diagram_edges, shaper, style);
 
     // Everything drawn: the nodes, and the edges, which a loop takes outside
     // its node.
@@ -212,7 +231,11 @@ fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
 
 fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
     match role {
-        TextRole::Identifier | TextRole::Package | TextRole::Acp => (
+        TextRole::Identifier
+        | TextRole::Package
+        | TextRole::Acp
+        | TextRole::Multiplicity
+        | TextRole::Module => (
             style.identifier_size,
             style.identifier_line_height,
             Font::Mono,
@@ -253,7 +276,49 @@ fn content(
     (lines, widest, height)
 }
 
+/// Where a dome's letter starts: its right edge `LETTER_GAP` inside the
+/// shape's.
+fn letter_left(width: f32, letter_width: f32) -> f32 {
+    width - letter_width - LETTER_GAP
+}
+
+/// How far below a dome's top its arch is at `x`, as a share of the arch's
+/// height: 0 at the middle, 1 at the ends.
+fn arch_depth(width: f32, x: f32) -> f32 {
+    let half = width / 2.0;
+    let along = ((x - half) / half).clamp(-1.0, 1.0);
+    1.0 - (1.0 - along * along).sqrt()
+}
+
+/// How far the text block of a dome `half` wide by `arch` high is raised
+/// into its arch: each line as far as the arch is wide enough for it with
+/// its padding at the line's top, and the block at most to `PADDING` below
+/// the arch's top.
+fn into_arch(lines: &Lines, half: f32, arch: f32, style: Style) -> f32 {
+    let mut raised = (arch - PADDING).max(0.0);
+    let mut offset = 0.0;
+    let mut previous: Option<TextRole> = None;
+    for (role, line) in lines {
+        if previous.is_some_and(|previous| previous != *role) {
+            offset += GROUP_GAP;
+        }
+        previous = Some(*role);
+        let need = (line.width / 2.0 + PADDING) / half;
+        // The height above the arch's base where the arch is `need` wide.
+        let room = if need >= 1.0 {
+            0.0
+        } else {
+            arch * (1.0 - need * need).sqrt()
+        };
+        raised = raised.min(room + offset);
+        offset += role_style(*role, style).1;
+    }
+    raised.max(0.0)
+}
+
 fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Sized {
+    let away = node.away.as_ref();
+    // `height` is the shape's above an away element's compartment.
     let (kind, width, height, lines, text_height) = match node.kind {
         NodeKind::Goal | NodeKind::Neutral | NodeKind::Strategy | NodeKind::Context => {
             let inset = match node.kind {
@@ -279,6 +344,46 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             };
             (kind, NODE_WIDTH, height, lines, text_height)
         }
+        NodeKind::Assumption | NodeKind::Justification if away.is_some() => {
+            // A semi-ellipse on a rectangle (Table 1:4-1), drawn as the
+            // standard's figure: a shallow arch, a quarter as high as it is
+            // wide, its ends run straight down to the compartment. The text
+            // is in the body below the arch, its first lines raised into the
+            // arch as far as the arch is wide enough for them; the
+            // compartment holds the identifier on one line while a Goal's
+            // width allows.
+            let (lines, widest, text_height) =
+                content(node, ELLIPSE_TEXT_WIDTH, shaper, style, cache);
+            let label = away.map_or(0.0, |away| {
+                shaper.width(&away.module_name, style.identifier_size, Font::Mono)
+            });
+            let width = (widest + 2.0 * PADDING)
+                .max(MIN_ELLIPSE_WIDTH)
+                .max((label + COMPARTMENT_INSET).min(NODE_WIDTH));
+            // The letter at the top right sits above the arch: on a
+            // narrow dome the arch is raised until the letter's ascent
+            // fits between the node's top and the curve.
+            let (ascent, _) = shaper.ascent_descent();
+            let size = style.identifier_size;
+            let letter = if node.kind == NodeKind::Assumption {
+                "A"
+            } else {
+                "J"
+            };
+            let left = letter_left(width, shaper.width(letter, size, Font::SemiBold));
+            let arch = (width * ARCH_RATIO)
+                .max((ascent * size + LETTER_GAP) / arch_depth(width, left).max(0.1));
+            let raised = into_arch(&lines, width / 2.0, arch, style).min(text_height);
+            // Above the compartment: the arch, then the text's body.
+            let upper = arch + text_height - raised + PADDING;
+            (
+                ShapeKind::Dome { height: arch },
+                width,
+                upper,
+                lines,
+                text_height,
+            )
+        }
         NodeKind::Assumption | NodeKind::Justification => {
             // The text fills the rectangle inscribed in the ellipse.
             let (lines, widest, text_height) =
@@ -303,6 +408,71 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         }
     };
 
+    let (ascent, descent) = shaper.ascent_descent();
+    let baseline_in = |top: f32, role: TextRole| {
+        let (size, line_height, _) = role_style(role, style);
+        top + (line_height - (ascent + descent) * size) / 2.0 + ascent * size
+    };
+
+    // An away element's compartment: below the line at `height`, the
+    // module symbol and the module identifier, the two centred together.
+    let mut away_mark = None;
+    let mut compartment = 0.0;
+    if let Some(away) = away {
+        let (size, line_height, font) = role_style(TextRole::Module, style);
+        let wrapped = cache
+            .entry((
+                away.module_name.clone(),
+                TextRole::Module,
+                (width - COMPARTMENT_INSET).to_bits(),
+            ))
+            .or_insert_with(|| {
+                shaper.wrap(&away.module_name, size, font, width - COMPARTMENT_INSET)
+            })
+            .clone();
+        let symbol_height = SYMBOL_HEIGHT + TAB_HEIGHT;
+        let content_height = (line_height * wrapped.len() as f32).max(symbol_height);
+        compartment = content_height + 2.0 * COMPARTMENT_PAD;
+        let top = height + COMPARTMENT_PAD;
+        let widest = wrapped.iter().map(|line| line.width).fold(0.0, f32::max);
+        let left = (width - (SYMBOL_WIDTH + SYMBOL_GAP + widest)) / 2.0;
+        let symbol_top = top + ((line_height - symbol_height) / 2.0).max(0.0);
+        let label_x = left + SYMBOL_WIDTH + SYMBOL_GAP;
+        let label = wrapped
+            .into_iter()
+            .enumerate()
+            .map(|(index, line)| TextLine {
+                x: label_x,
+                baseline: baseline_in(top + line_height * index as f32, TextRole::Module),
+                width: line.width,
+                text: line.text,
+                role: TextRole::Module,
+                size,
+                weight: font.weight(),
+            })
+            .collect();
+        away_mark = Some(AwayMark {
+            divider: height,
+            tab: Rect {
+                x: left,
+                y: symbol_top,
+                width: TAB_WIDTH,
+                height: TAB_HEIGHT,
+            },
+            symbol: Rect {
+                x: left,
+                y: symbol_top + TAB_HEIGHT,
+                width: SYMBOL_WIDTH,
+                height: SYMBOL_HEIGHT,
+            },
+            label,
+            cites: away.cites.clone(),
+            package: away.package.clone(),
+        });
+    }
+    let upper = height;
+    let height = height + compartment;
+
     let rect = Rect {
         x: 0.0,
         y: 0.0,
@@ -310,12 +480,15 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         height,
     };
     let shape = Shape { kind, rect };
-    let (ascent, descent) = shaper.ascent_descent();
     let centre = rect.centre();
 
-    // The text block, centred in the shape.
+    // The text block, centred in the shape, or above an away element's
+    // compartment: in a dome, raised into the arch as `into_arch` says.
     let mut text = Vec::with_capacity(lines.len());
-    let mut top = centre.y - text_height / 2.0;
+    let mut top = match kind {
+        ShapeKind::Dome { .. } => upper - PADDING - text_height,
+        _ => upper / 2.0 - text_height / 2.0,
+    };
     let mut previous: Option<TextRole> = None;
     for (role, line) in lines {
         if previous.is_some_and(|previous| previous != role) {
@@ -323,7 +496,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         }
         previous = Some(role);
         let (size, line_height, font) = role_style(role, style);
-        let baseline = top + (line_height - (ascent + descent) * size) / 2.0 + ascent * size;
+        let baseline = baseline_in(top, role);
         text.push(TextLine {
             x: centre.x - line.width / 2.0,
             baseline,
@@ -338,20 +511,36 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
 
     let mut decorators = Vec::new();
     let mut footprint = rect;
+    // Both marks sit at the bottom centre (GSN v3 Tables 1:2-1 and 1:3-2),
+    // about one point: the triangle is the diamond's upper half, so the two
+    // overlaid are the standard's combined mark, a diamond bisected by the
+    // triangle's base.
+    let mark = Point {
+        x: centre.x,
+        y: rect.bottom() + DIAMOND,
+    };
     if node.undeveloped {
-        let diamond = Point {
-            x: centre.x,
-            y: rect.bottom() + DIAMOND,
-        };
         decorators.push(Decorator::Undeveloped {
-            centre: diamond,
+            centre: mark,
             half: DIAMOND,
         });
         footprint = footprint.union(&Rect {
-            x: diamond.x - DIAMOND,
+            x: mark.x - DIAMOND,
             y: rect.bottom(),
             width: 2.0 * DIAMOND,
             height: 2.0 * DIAMOND,
+        });
+    }
+    if node.uninstantiated {
+        decorators.push(Decorator::Uninstantiated {
+            centre: mark,
+            half: DIAMOND,
+        });
+        footprint = footprint.union(&Rect {
+            x: mark.x - DIAMOND,
+            y: rect.bottom(),
+            width: 2.0 * DIAMOND,
+            height: DIAMOND,
         });
     }
     let letter = match node.kind {
@@ -362,8 +551,19 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
     if let Some(letter) = letter {
         let size = style.identifier_size;
         let letter_width = shaper.width(&letter.to_string(), size, Font::SemiBold);
-        let x = centre.x + width / 2.0 * 0.72;
-        let baseline = centre.y + height / 2.0 * 0.72 + size;
+        // Beside the ellipse at its lower right; at a dome's top right
+        // (Table 1:4-1), its right edge on the shape's and just above the
+        // arch where the letter starts.
+        let (x, baseline) = match kind {
+            ShapeKind::Dome { height: arch } => {
+                let x = letter_left(width, letter_width);
+                (x, arch * arch_depth(width, x) - LETTER_GAP)
+            }
+            _ => (
+                centre.x + width / 2.0 * 0.72,
+                centre.y + height / 2.0 * 0.72 + size,
+            ),
+        };
         decorators.push(Decorator::Letter {
             text: letter,
             x,
@@ -382,6 +582,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         shape,
         text,
         decorators,
+        away: away_mark,
         footprint,
     }
 }
@@ -424,6 +625,13 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                     },
                     half,
                 },
+                Decorator::Uninstantiated { centre, half } => Decorator::Uninstantiated {
+                    centre: Point {
+                        x: centre.x + origin.x,
+                        y: centre.y + origin.y,
+                    },
+                    half,
+                },
                 Decorator::Letter {
                     text,
                     x,
@@ -437,6 +645,22 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                 },
             })
             .collect(),
+        away: sized.away.as_ref().map(|away| AwayMark {
+            divider: away.divider + origin.y,
+            symbol: move_rect(away.symbol),
+            tab: move_rect(away.tab),
+            label: away
+                .label
+                .iter()
+                .map(|line| TextLine {
+                    x: line.x + origin.x,
+                    baseline: line.baseline + origin.y,
+                    ..line.clone()
+                })
+                .collect(),
+            cites: away.cites.clone(),
+            package: away.package.clone(),
+        }),
         bounds: move_rect(sized.footprint),
     }
 }
@@ -992,7 +1216,9 @@ struct Placed {
     band_top: Vec<f32>,
 }
 
-fn place(tree: &Tree, sized: &[Sized]) -> Placed {
+/// `room` is what the labels of the balls on the lines into the nodes need
+/// (E13); nothing for most.
+fn place(tree: &Tree, sized: &[Sized], room: &BallRoom) -> Placed {
     let count = sized.len();
     // What a node itself reaches, decorators included.
     let own = |n: usize| {
@@ -1038,6 +1264,7 @@ fn place(tree: &Tree, sized: &[Sized]) -> Placed {
             } else {
                 SIDE_GAP
             };
+            let gap = lane.iter().fold(gap, |gap, &item| gap.max(room.lane[item]));
             let edge = match side {
                 Side::Left => me.left,
                 Side::Right => me.right,
@@ -1101,22 +1328,27 @@ fn place(tree: &Tree, sized: &[Sized]) -> Placed {
             }
         }
 
-        // Below them, the row of children, centred under the node.
+        // Below them, the row of children, centred under the node. A ball's
+        // label beside the line into a child lies on one side or the other
+        // of it, by where the line comes from: the row keeps room for it on
+        // both, so it reaches no neighbour.
         let row = &tree.below[node];
         if let (Some(&first), Some(&last)) = (row.first(), row.last()) {
+            let left = |child: usize| reach[child].left.max(room.row[child]);
+            let right = |child: usize| reach[child].right.max(room.row[child]);
             let mut xs = Vec::with_capacity(row.len());
             let mut x = 0.0;
             for (k, &child) in row.iter().enumerate() {
                 if k > 0 {
-                    x += reach[row[k - 1]].right + H_GAP + reach[child].left;
+                    x += right(row[k - 1]) + H_GAP + left(child);
                 }
                 xs.push(x);
             }
             let mut shift = -x / 2.0;
             // Under a node that is beside another, the row stays off the
             // space between the two.
-            let row_left = shift - reach[first].left;
-            let row_right = x + shift + reach[last].right;
+            let row_left = shift - left(first);
+            let row_right = x + shift + right(last);
             match tree.parent[node].map(|(_, _, slot)| slot) {
                 Some(Slot::Lane(Side::Right) | Slot::Neck(Side::Right)) if row_left < -me.left => {
                     shift += -me.left - row_left;
@@ -1132,8 +1364,8 @@ fn place(tree: &Tree, sized: &[Sized]) -> Placed {
             for (&child, x) in row.iter().zip(&xs) {
                 offset[child] = Point { x: x + shift, y };
             }
-            all.left = all.left.max(reach[first].left - shift);
-            all.right = all.right.max(x + shift + reach[last].right);
+            all.left = all.left.max(left(first) - shift);
+            all.right = all.right.max(x + shift + right(last));
             all.down = all.down.max(y + row_down);
         }
         reach[node] = all;
@@ -1341,12 +1573,13 @@ fn curve(a: Point, c1: Point, c2: Point, b: Point, out: &mut Vec<Point>) {
 }
 
 /// The line from `top` down to `bottom`, in the row below it: straight down
-/// to the band between the rows, across inside it, and straight down again.
-fn vertical_path(top: &DiagramNode, bottom: &DiagramNode, band_top: f32) -> Vec<Point> {
-    let a = top.shape.outline_point(0.0, 1.0);
+/// to the band between the rows, across inside it, and straight down again,
+/// for at least `run` into `bottom`.
+fn vertical_path(top: &DiagramNode, bottom: &DiagramNode, band_top: f32, run: f32) -> Vec<Point> {
+    let a = below_mark(top, top.shape.outline_point(0.0, 1.0));
     let b = bottom.shape.outline_point(0.0, -1.0);
     let y1 = band_top.max(a.y + ARROW_RUN);
-    let y2 = (band_top + V_GAP).min(b.y - ARROW_RUN);
+    let y2 = (band_top + V_GAP).min(b.y - run);
     if (a.x - b.x).abs() < 0.5 || y2 - y1 < 1.0 {
         return vec![a, b];
     }
@@ -1367,7 +1600,13 @@ fn vertical_path(top: &DiagramNode, bottom: &DiagramNode, band_top: f32) -> Vec<
 /// The line from `host` out to `item` in its lane: level when the two are,
 /// and otherwise leaving the host's side as near the item's height as the
 /// side reaches.
-fn lane_path(host: &DiagramNode, item: &DiagramNode, side: Side, tip_at_host: bool) -> Vec<Point> {
+fn lane_path(
+    host: &DiagramNode,
+    item: &DiagramNode,
+    side: Side,
+    tip_at_host: bool,
+    run: f32,
+) -> Vec<Point> {
     let rect = host.shape.rect;
     let pad = LANE_PAD.min(rect.height / 2.0);
     let y = item
@@ -1386,13 +1625,13 @@ fn lane_path(host: &DiagramNode, item: &DiagramNode, side: Side, tip_at_host: bo
     // The arrowhead's end runs level.
     let (a, b) = if tip_at_host {
         let a = Point {
-            x: on_host.x + side.sign() * ARROW_RUN,
+            x: on_host.x + side.sign() * run,
             y: on_host.y,
         };
         (a, on_item)
     } else {
         let b = Point {
-            x: on_item.x - side.sign() * ARROW_RUN,
+            x: on_item.x - side.sign() * run,
             y: on_item.y,
         };
         (on_host, b)
@@ -1438,9 +1677,34 @@ fn midpoint(path: &[Point]) -> Point {
 fn straight_path(from: &DiagramNode, aim: Point) -> Vec<Point> {
     let centre = from.shape.rect.centre();
     vec![
-        from.shape.outline_point(aim.x - centre.x, aim.y - centre.y),
+        off_mark(
+            from,
+            from.shape.outline_point(aim.x - centre.x, aim.y - centre.y),
+        ),
         aim,
     ]
+}
+
+/// The straight line from `from` to `to`, for a line the router found no
+/// way for: from outline to outline, each end on the lower half below a
+/// mark moved to its lower edge.
+fn fallback_path(from: &DiagramNode, to: &DiagramNode) -> Vec<Point> {
+    let (a, b) = (from.shape.rect.centre(), to.shape.rect.centre());
+    vec![
+        off_mark(from, from.shape.outline_point(b.x - a.x, b.y - a.y)),
+        off_mark(to, to.shape.outline_point(a.x - b.x, a.y - b.y)),
+    ]
+}
+
+/// `at`, on `node`'s outline, moved to the lower edge of a mark at the
+/// bottom centre when it is on the lower half of the shape and the mark
+/// covers it: what [`below_mark`] does for a port that leaves downwards.
+fn off_mark(node: &DiagramNode, at: Point) -> Point {
+    if at.y > node.shape.rect.centre().y {
+        below_mark(node, at)
+    } else {
+        at
+    }
 }
 
 /// The ports a routed line may leave `from` by and enter `to` by, for an
@@ -1460,7 +1724,10 @@ fn ports(
     used: &mut HashMap<String, Used>,
 ) -> (Vec<Port>, Vec<Port>) {
     let port = |node: &DiagramNode, out: Dir, offset: f32, cost: f32| {
-        route::port(&node.shape, node.bounds, out, offset, cost)
+        below_marks(
+            node,
+            route::port(&node.shape, node.bounds, out, offset, cost),
+        )
     };
     let sides = |node: &DiagramNode, cost: f32| {
         [
@@ -1522,6 +1789,39 @@ fn ports(
             (all(from), all(to))
         }
     }
+}
+
+/// A port below `node` that a mark at its bottom centre covers moves to the
+/// mark's lower edge, so that a line leaving or entering there meets the
+/// mark and does not cross it: an uninstantiated Goal's support leaves from
+/// the triangle's base.
+fn below_marks(node: &DiagramNode, mut port: route::Port) -> route::Port {
+    if port.out == Dir::Down {
+        port.at = below_mark(node, port.at);
+    }
+    port
+}
+
+/// `at`, on the bottom of `node`'s shape, moved down to the lower edge of a
+/// mark at the bottom centre that covers it.
+fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
+    for decorator in &node.decorators {
+        let (centre, half, diamond) = match *decorator {
+            Decorator::Undeveloped { centre, half } => (centre, half, true),
+            Decorator::Uninstantiated { centre, half } => (centre, half, false),
+            Decorator::Letter { .. } => continue,
+        };
+        let across = (at.x - centre.x).abs();
+        if across <= half {
+            let lowest = if diamond {
+                centre.y + half - across
+            } else {
+                centre.y
+            };
+            at.y = at.y.max(lowest);
+        }
+    }
+    at
 }
 
 /// What `ports` counts for each node: the lines into the left and the right
@@ -1667,7 +1967,15 @@ fn paths(
                         _,
                         _,
                     ) => {
-                        let mut path = vertical_path(&nodes[top], &nodes[bottom], band_top[top]);
+                        // A ball sits on the straight run into the lower
+                        // node (E13).
+                        let run = if !tip_at_top && view.edges[link.edge].multiplicity.is_some() {
+                            BALL_RUN
+                        } else {
+                            ARROW_RUN
+                        };
+                        let mut path =
+                            vertical_path(&nodes[top], &nodes[bottom], band_top[top], run);
                         if tip_at_top {
                             path.reverse();
                         }
@@ -1683,7 +1991,13 @@ fn paths(
                         _,
                         _,
                     ) => {
-                        let mut path = lane_path(&nodes[host], &nodes[item], side, tip_at_host);
+                        let run = if view.edges[link.edge].multiplicity.is_some() {
+                            BALL_RUN
+                        } else {
+                            ARROW_RUN
+                        };
+                        let mut path =
+                            lane_path(&nodes[host], &nodes[item], side, tip_at_host, run);
                         if tip_at_host {
                             path.reverse();
                         }
@@ -1743,13 +2057,7 @@ fn paths(
                             area,
                             &mut runs,
                         )
-                        .unwrap_or_else(|| {
-                            let (a, b) = (from.shape.rect.centre(), nodes[to].shape.rect.centre());
-                            vec![
-                                from.shape.outline_point(b.x - a.x, b.y - a.y),
-                                nodes[to].shape.outline_point(a.x - b.x, a.y - b.y),
-                            ]
-                        });
+                        .unwrap_or_else(|| fallback_path(from, &nodes[to]));
                         // The side it entered is taken: the next context
                         // line into it goes beside this one.
                         if let (EdgeKind::InContextOf, Some(side)) = (kind, side_entered(&path)) {
@@ -1849,6 +2157,7 @@ fn edge_geometry(
         head,
         placement,
         acps: Vec::new(),
+        multiplicity: None,
         bounds,
     }
 }
@@ -1980,6 +2289,211 @@ fn place_acps(
     }
 }
 
+/// The radius of a ball of multiplicity or optionality.
+const BALL_RADIUS: f32 = 4.0;
+/// Between a ball and the base of the arrowhead after it.
+const BALL_GAP: f32 = 3.0;
+/// The straight run at the end of a line that carries a ball: the
+/// arrowhead's, then the ball with a gap on each side, so the ball is never
+/// on a bend.
+const BALL_RUN: f32 = ARROW_RUN + BALL_GAP + 2.0 * BALL_RADIUS + BALL_GAP;
+/// Between a ball and its label.
+const BALL_LABEL_GAP: f32 = 4.0;
+/// Between a ball's label and the node a line across leaves.
+const BALL_LABEL_MARGIN: f32 = 8.0;
+
+/// A ball's label as it is drawn: one line, its spaces collapsed.
+fn ball_label(view: &View, edge: usize) -> Option<String> {
+    let ball = view.edges[edge].multiplicity.as_ref()?;
+    let text = ball.label.as_deref()?;
+    (ball.kind == MultiplicityKind::Many)
+        .then(|| text.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// What the label of the ball on the line into each node needs (E13).
+struct BallRoom {
+    /// How far a node in a lane stands from the node it is beside: room
+    /// for the ball beside an assurance claim point at the line's middle,
+    /// and for a label the arrowhead, the ball, the label and a margin. A
+    /// line into a lane runs across, and its label lies along it, between
+    /// the two.
+    lane: Vec<f32>,
+    /// How far a node in a row reaches to each side of its centre, where
+    /// the line into it ends: the ball and the label beside it.
+    row: Vec<f32>,
+}
+
+fn ball_room(
+    view: &View,
+    links: &[Link],
+    count: usize,
+    shaper: &Shaper<'_>,
+    style: Style,
+) -> BallRoom {
+    let (size, _, font) = role_style(TextRole::Multiplicity, style);
+    let mut room = BallRoom {
+        lane: vec![0.0; count],
+        row: vec![0.0; count],
+    };
+    for link in links {
+        let Target::Node(to) = link.to else {
+            continue;
+        };
+        if view.edges[link.edge].multiplicity.is_none() {
+            continue;
+        }
+        // Any ball: the lane's usual gap and the ball's own run, so an
+        // assurance claim point at the line's midpoint stays clear of it.
+        room.lane[to] = room.lane[to].max(SIDE_GAP + BALL_GAP + 2.0 * BALL_RADIUS);
+        let Some(text) = ball_label(view, link.edge) else {
+            continue;
+        };
+        let width = shaper.width(&text, size, font);
+        room.lane[to] = room.lane[to]
+            .max(ARROW_LENGTH + BALL_GAP + 2.0 * BALL_RADIUS + width + BALL_LABEL_MARGIN);
+        room.row[to] = room.row[to].max(BALL_RADIUS + BALL_LABEL_GAP + width);
+    }
+    room
+}
+
+/// E13: each ball on its line, just before the arrowhead, and a solid
+/// ball's label beside it, on the side the line does not come from: beside
+/// a line that runs down or up there, above or below one that runs across,
+/// reaching back along it, away from the node the arrow points at.
+fn place_balls(
+    view: &View,
+    links: &[Link],
+    nodes: &[DiagramNode],
+    edges: &mut [DiagramEdge],
+    shaper: &Shaper<'_>,
+    style: Style,
+) {
+    let (size, _, font) = role_style(TextRole::Multiplicity, style);
+    let (ascent, descent) = shaper.ascent_descent();
+    for (link, edge) in links.iter().zip(edges.iter_mut()) {
+        let Some(ball) = &view.edges[link.edge].multiplicity else {
+            continue;
+        };
+        let Some(&start) = edge.points.first() else {
+            continue;
+        };
+        let (centre, (dx, dy)) = back_from_end(&edge.points, BALL_GAP + BALL_RADIUS);
+        let circle = Rect {
+            x: centre.x - BALL_RADIUS,
+            y: centre.y - BALL_RADIUS,
+            width: 2.0 * BALL_RADIUS,
+            height: 2.0 * BALL_RADIUS,
+        };
+        edge.bounds = edge.bounds.union(&circle);
+        let label = ball_label(view, link.edge).map(|text| {
+            let width = shaper.width(&text, size, font);
+            let height = (ascent + descent) * size;
+            // Where the label goes, and where it would go on the other side.
+            let [preferred, other] = if dy.abs() >= dx.abs() {
+                // Down or up: to the side the line does not come from.
+                let top = centre.y - height / 2.0;
+                let left = Rect {
+                    x: centre.x - BALL_RADIUS - BALL_LABEL_GAP - width,
+                    y: top,
+                    width,
+                    height,
+                };
+                let right = Rect {
+                    x: centre.x + BALL_RADIUS + BALL_LABEL_GAP,
+                    ..left
+                };
+                if start.x > centre.x + BALL_RADIUS {
+                    [left, right]
+                } else {
+                    [right, left]
+                }
+            } else {
+                // Across: above, or below a line that comes from above,
+                // reaching back from the ball.
+                let x = if dx > 0.0 {
+                    centre.x + BALL_RADIUS - width
+                } else {
+                    centre.x - BALL_RADIUS
+                };
+                let below = Rect {
+                    x,
+                    y: centre.y + BALL_RADIUS + BALL_LABEL_GAP,
+                    width,
+                    height,
+                };
+                let above = Rect {
+                    y: centre.y - BALL_RADIUS - BALL_LABEL_GAP - height,
+                    ..below
+                };
+                if start.y < centre.y - BALL_RADIUS {
+                    [below, above]
+                } else {
+                    [above, below]
+                }
+            };
+            // The other side when the first would cover a node or an
+            // assurance claim point on the line (placed before the balls).
+            let clear = |rect: &Rect| {
+                !nodes.iter().any(|node| rect.overlaps(&node.bounds))
+                    && !edge.acps.iter().any(|acp| {
+                        rect.overlaps(&acp.square) || rect.overlaps(&acp.label.rough_box())
+                    })
+            };
+            let rect = if clear(&preferred) || !clear(&other) {
+                preferred
+            } else {
+                other
+            };
+            edge.bounds = edge.bounds.union(&rect);
+            TextLine {
+                text,
+                role: TextRole::Multiplicity,
+                x: rect.x,
+                baseline: rect.y + ascent * size,
+                width,
+                size,
+                weight: font.weight(),
+            }
+        });
+        edge.multiplicity = Some(MultiplicityMark {
+            kind: ball.kind,
+            centre,
+            radius: BALL_RADIUS,
+            label,
+        });
+    }
+}
+
+/// The point `distance` back along a line from its end, kept on the line,
+/// and the line's direction there, towards its end, as a unit vector.
+fn back_from_end(points: &[Point], distance: f32) -> (Point, (f32, f32)) {
+    let mut left = distance;
+    let mut direction = (0.0, 1.0);
+    for pair in points.windows(2).rev() {
+        let (a, b) = (pair[0], pair[1]);
+        let step = (b.x - a.x).hypot(b.y - a.y);
+        if step <= 0.0 {
+            continue;
+        }
+        direction = ((b.x - a.x) / step, (b.y - a.y) / step);
+        if step >= left {
+            let t = left / step;
+            return (
+                Point {
+                    x: b.x - (b.x - a.x) * t,
+                    y: b.y - (b.y - a.y) * t,
+                },
+                direction,
+            );
+        }
+        left -= step;
+    }
+    (
+        points.first().copied().unwrap_or(Point { x: 0.0, y: 0.0 }),
+        direction,
+    )
+}
+
 /// The point `from_middle` along a line from its midpoint, by its length,
 /// kept on the line, and whether the line runs more across than down there.
 fn along(points: &[Point], from_middle: f32) -> (Point, bool) {
@@ -2009,4 +2523,122 @@ fn along(points: &[Point], from_middle: f32) -> (Point, bool) {
         points.last().copied().unwrap_or(Point { x: 0.0, y: 0.0 }),
         false,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Shape, ShapeKind};
+
+    fn line(role: TextRole, width: f32) -> (TextRole, Line) {
+        (
+            role,
+            Line {
+                text: String::new(),
+                width,
+            },
+        )
+    }
+
+    #[test]
+    fn a_dome_s_text_rises_into_its_arch_only_where_the_arch_is_wide_enough() {
+        let style = Style::default();
+        // A dome 200 wide: its arch 50 high.
+        let (half, arch) = (100.0, 50.0);
+        // A short identifier rises to `PADDING` below the arch's top.
+        let short = vec![line(TextRole::Identifier, 20.0)];
+        assert!((into_arch(&short, half, arch, style) - (arch - PADDING)).abs() < 0.01);
+        // A line as wide as the dome, with its padding, stays below the arch.
+        let wide = vec![line(TextRole::Statement, 2.0 * half - 2.0 * PADDING)];
+        assert!(into_arch(&wide, half, arch, style).abs() < 0.01);
+        // A wide line under a short one holds the block down: it may rise
+        // only by the short line's height.
+        let both = vec![
+            line(TextRole::Identifier, 20.0),
+            line(TextRole::Statement, 2.0 * half - 2.0 * PADDING),
+        ];
+        let first = role_style(TextRole::Identifier, style).1;
+        assert!((into_arch(&both, half, arch, style) - (first + GROUP_GAP)).abs() < 0.01);
+        // In between, the line's top is where the arch is as wide as it.
+        let middle = vec![line(TextRole::Statement, 100.0)];
+        let raised = into_arch(&middle, half, arch, style);
+        let chord = half * (1.0 - (raised / arch).powi(2)).sqrt();
+        assert!((chord - (50.0 + PADDING)).abs() < 0.01, "{raised} {chord}");
+    }
+
+    /// A Goal at `(x, y)`, 100 by 50, with the marks given.
+    fn goal(id: &str, x: f32, y: f32, undeveloped: bool, uninstantiated: bool) -> DiagramNode {
+        let rect = Rect {
+            x,
+            y,
+            width: 100.0,
+            height: 50.0,
+        };
+        let mark = Point {
+            x: x + 50.0,
+            y: rect.bottom() + DIAMOND,
+        };
+        let mut decorators = Vec::new();
+        if undeveloped {
+            decorators.push(Decorator::Undeveloped {
+                centre: mark,
+                half: DIAMOND,
+            });
+        }
+        if uninstantiated {
+            decorators.push(Decorator::Uninstantiated {
+                centre: mark,
+                half: DIAMOND,
+            });
+        }
+        DiagramNode {
+            id: id.to_owned(),
+            package: None,
+            kind: NodeKind::Goal,
+            shape: Shape {
+                kind: ShapeKind::Rectangle,
+                rect,
+            },
+            text: Vec::new(),
+            terms: Vec::new(),
+            decorators,
+            away: None,
+            bounds: rect,
+        }
+    }
+
+    #[test]
+    fn a_line_the_router_found_no_way_for_meets_the_mark_and_does_not_cross_it() {
+        // Straight below: the fallback leaves from the triangle's base and
+        // enters the lower node's top, which has no mark.
+        let top = goal("top", 0.0, 0.0, false, true);
+        let below = goal("below", 0.0, 300.0, false, true);
+        let path = fallback_path(&top, &below);
+        assert_eq!(path[0], Point { x: 50.0, y: 66.0 });
+        assert_eq!(path[1], Point { x: 50.0, y: 300.0 });
+        // Back up: the line enters at the triangle's base.
+        let path = fallback_path(&below, &top);
+        assert_eq!(path[1], Point { x: 50.0, y: 66.0 });
+        // The combined mark: the diamond's lower vertex.
+        let both = goal("both", 0.0, 0.0, true, true);
+        assert_eq!(
+            straight_path(&both, Point { x: 50.0, y: 400.0 })[0],
+            Point { x: 50.0, y: 82.0 }
+        );
+        // A line that leaves by the top or a side is not moved.
+        assert_eq!(
+            straight_path(&top, Point { x: 50.0, y: -200.0 })[0],
+            Point { x: 50.0, y: 0.0 }
+        );
+        assert_eq!(
+            straight_path(&top, Point { x: 400.0, y: 25.0 })[0],
+            Point { x: 100.0, y: 25.0 }
+        );
+        // With no mark, the outline.
+        let plain = goal("plain", 0.0, 0.0, false, false);
+        assert_eq!(
+            straight_path(&plain, Point { x: 50.0, y: 400.0 })[0],
+            Point { x: 50.0, y: 50.0 }
+        );
+    }
 }

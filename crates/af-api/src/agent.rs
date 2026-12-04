@@ -3,11 +3,13 @@
 //! the web page and af-mcp on a file give the same answer to the same case.
 
 use af_agent::{
-    Acp, Answer, Argument, Element, Filed, Finding, Guidelines, Line, Mark, NodeRef, Of, Overview,
-    Packet, Problem, Problems, Proposal, Proposed, Refusal, Request, Review, Tree, TreeRow, codes,
+    Acp, Answer, Argument, Element, Filed, Finding, Guidelines, InApplication, Line, Mark, NodeRef,
+    Of, Overview, Packet, Problem, Problems, Proposal, Proposed, Refusal, Request, Requested,
+    RequestedNode, Review, ReviewRequested, Tree, TreeRow, WhichRequest, codes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 
 use crate::{Core, contract, convert};
 
@@ -37,6 +39,18 @@ struct PacketRef {
     state: String,
 }
 
+/// The ball on a line as an agent reads it (R18, E13).
+fn multiplicity(ball: &af_gsn::view::Multiplicity) -> af_agent::Multiplicity {
+    af_agent::Multiplicity {
+        kind: match ball.kind {
+            af_gsn::view::MultiplicityKind::Many => "many",
+            af_gsn::view::MultiplicityKind::Optional => "optional",
+        }
+        .to_owned(),
+        label: ball.label.clone(),
+    }
+}
+
 /// A value of the contract in its one word, as its JSON says it.
 fn word<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
@@ -48,6 +62,22 @@ fn word<T: Serialize>(value: &T) -> String {
 
 fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
+}
+
+/// Refused when the request the agent names is not the active one the
+/// application holds (DL17): an id the user remembers from before they
+/// asked again would have the agent review what they did not ask for.
+fn the_active(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> {
+    let Some(named) = which.request else {
+        return Ok(());
+    };
+    let latest = held.asked.as_ref().map(|asked| asked.id.as_str());
+    if latest == Some(named.as_str()) {
+        return Ok(());
+    }
+    let mut arguments = vec![named];
+    arguments.extend(latest.map(str::to_owned));
+    Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments))
 }
 
 /// The rows of a page of `tool`: `limit` rows from the cursor, and the
@@ -67,6 +97,37 @@ fn page<T: Clone>(
     Ok((shown, next))
 }
 
+/// The word of [`af_agent::since`] for why a proposal made on an earlier
+/// state is stale now, from the code the rebase holds one with (AU2, AU6).
+fn since_word(code: &str) -> String {
+    use af_agent::since;
+    let word = match code {
+        af_review::PROPOSAL_CONFLICT => since::CONFLICT,
+        af_review::PROPOSAL_REACHES => since::COMMAND,
+        af_review::PROPOSAL_NOT_MADE => since::REFUSED,
+        af_review::PROPOSAL_EMPTY => since::EMPTY,
+        af_review::proposal::PROPOSAL_AFTER_GONE => since::AFTER,
+        other => other,
+    };
+    word.to_owned()
+}
+
+/// The arguments of why a proposal is stale as an agent is given them: ids,
+/// places and codes, never a node's identifier, which is the case's text
+/// (MF10). AF-REVIEW-030 names the element both touch, and AF-REVIEW-031
+/// the place of a command and the element it now reaches, each by its id
+/// and then, for a node, its identifier, which is left out. `first` is
+/// where they start: after the proposal's id, when it leads.
+fn ids_only(code: &str, mut arguments: Vec<String>, first: usize) -> Vec<String> {
+    let kept = match code {
+        af_review::PROPOSAL_CONFLICT => first + 1,
+        af_review::PROPOSAL_REACHES => first + 2,
+        _ => arguments.len(),
+    };
+    arguments.truncate(kept);
+    arguments
+}
+
 /// An argument's value as text: a text as it is, a count in digits.
 fn argument_value(value: &contract::ArgumentValue) -> String {
     match value {
@@ -77,9 +138,17 @@ fn argument_value(value: &contract::ArgumentValue) -> String {
 
 impl Core {
     /// The `state` of the open case for `answerer` (MF13): it changes when
-    /// the case changes or another is opened, not with the review.
+    /// the case changes or another is opened, not with the review. It is
+    /// the case's own state, the revision of the command that made its
+    /// document (`Session::state`), read with the case in view (DL11):
+    /// opening, editing or closing a proposal does not move it, so an
+    /// agent's packets and state stay good while the user looks (AU5).
     fn agent_state(&self, answerer: &str) -> String {
-        format!("{answerer}.{}", self.revision)
+        let revision = self
+            .open
+            .as_ref()
+            .map_or(self.revision, |open| open.session.state());
+        format!("{answerer}.{revision}")
     }
 
     /// Answers an agent's request on the open case (MF1, MF5).
@@ -92,15 +161,23 @@ impl Core {
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
         // While the user has a proposal open, the application shows the
         // case as it leaves it; an agent reads the case (DL11), and files
-        // nothing until it is closed (DL8). The catalogue needs no case.
+        // against it (AU5). The catalogue needs no case.
         let shown = if matches!(request, Request::Guidelines(_)) {
             None
         } else {
             self.case_in_view()
         };
+        let before = self.open.as_ref().map(|open| open.review.revision());
         let answer = self.answer_on(request, context);
         if let Some(shown) = shown {
             self.proposal_in_view(shown);
+            // The proposal's problem list holds the review's open findings
+            // (FI9): kept aside, it is made again once the review changed.
+            if let Some(open) = self.open.as_mut()
+                && Some(open.review.revision()) != before
+            {
+                open.problems = None;
+            }
         }
         answer
     }
@@ -168,32 +245,63 @@ impl Core {
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
-                self.not_proposing()?;
                 self.agent_file(of, asked, context)
             }
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
-                self.not_proposing()?;
                 self.agent_mark(of, asked, context)
             }
             Request::Propose(asked) => {
                 let of = self.of(&context)?;
-                self.not_proposing()?;
                 self.agent_propose(of, asked, context)
+            }
+            Request::ReviewRequest(held, which) => {
+                let of = self.of(&context)?;
+                the_active(&held, which)?;
+                Ok(Answer::ReviewRequested(self.agent_review_request(of, held)))
             }
         }
     }
 
-    /// Refused while the user has a proposal open: nothing is filed, by
-    /// the user or an agent, until it is closed (PP8, DL8).
-    fn not_proposing(&self) -> Result<(), Refusal> {
-        match self
-            .open
-            .as_ref()
-            .and_then(|open| open.review.open_proposal())
-        {
-            Some(open) => Err(refused(codes::PROPOSAL_IN_APP, vec![open.to_owned()])),
-            None => Ok(()),
+    /// What the user asked to be reviewed and the node selected (DL16), as
+    /// the shell holds them, each node read on the case: a node removed
+    /// since has no identifier, kind or profile. The view's nodes are
+    /// found by id once, as a whole case's request names every one.
+    fn agent_review_request(&self, of: Of, held: InApplication) -> ReviewRequested {
+        let view = self.open.as_ref().map(|open| &open.view);
+        let by_id: std::collections::HashMap<&str, &af_gsn::view::Node> = view
+            .map(|view| {
+                view.nodes
+                    .iter()
+                    .map(|node| (node.id.as_str(), node))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let catalogue = af_sccg::built_in().ok();
+        let requested = |id: &str| {
+            let node = by_id.get(id).copied();
+            RequestedNode {
+                id: id.to_owned(),
+                identifier: node.map(|node| node.identifier.clone()),
+                kind: node.map(|node| word(&convert::node_kind(node.kind))),
+                profile: node
+                    .zip(view)
+                    .and_then(|(node, view)| af_sccg::role(view, node))
+                    .zip(catalogue)
+                    .and_then(|(role, catalogue)| af_sccg::profile_of(catalogue, role))
+                    .map(|profile| profile.id.clone()),
+            }
+        };
+        let request = held.asked.map(|asked| Requested {
+            nodes: asked.nodes.iter().map(|id| requested(id)).collect(),
+            id: asked.id,
+            scope: asked.scope,
+            at: asked.at,
+        });
+        ReviewRequested {
+            of,
+            request,
+            selected: held.selected.map(|id| self.node_ref(&id)),
         }
     }
 
@@ -207,12 +315,9 @@ impl Core {
         asked: af_agent::ProposeRequest,
         context: Context<'_>,
     ) -> Result<Answer, Refusal> {
-        if asked.state != of.state {
-            return Err(refused(
-                codes::STATE_CHANGED,
-                vec![asked.state, of.state.clone()],
-            ));
-        }
+        // From an earlier state of this opening, made against the case now
+        // by AU2's rule (AU6).
+        let then = self.state_then(&asked.state, &of.state, context.answerer)?;
         let mut steps = Vec::with_capacity(asked.commands.len());
         for (index, af_agent::ProposedCommand(mut command)) in
             asked.commands.into_iter().enumerate()
@@ -246,11 +351,73 @@ impl Core {
                 .answerable(asked.answers.as_deref())
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
-            let (made, created) = af_review::Review::made(case, &steps, &language)
-                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+            // Built on another (AU4): on the case as that one leaves it. Not
+            // on the one the user has open, which may change as they look.
+            // The one named, or one it is built on, open in the application.
+            let open_in_chain = asked.after.as_deref().and_then(|after| {
+                let shown = open.review.open_proposal()?;
+                let mut at = Some(after.to_owned());
+                for _ in 0..=open.review.proposals().len() {
+                    let this = at?;
+                    if this == shown {
+                        return Some(this);
+                    }
+                    at = open.review.proposal(&this).and_then(|p| p.after.clone());
+                }
+                None
+            });
+            if open_in_chain.is_some() {
+                return Err(refused(
+                    codes::PROPOSAL_IN_APP,
+                    open_in_chain.into_iter().collect(),
+                ));
+            }
+            let review_refusal =
+                |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
+            let (made, base, created) = match then {
+                Some(then) => {
+                    let since = open
+                        .review
+                        .made_since(&steps, asked.after.as_deref(), &then, case, &language)
+                        .map_err(|not| match not {
+                            af_review::NotSince::Refused(refusal) => review_refusal(refusal),
+                            af_review::NotSince::Held(held) => {
+                                let mut arguments = vec![
+                                    asked.state.clone(),
+                                    of.state.clone(),
+                                    since_word(&held.code),
+                                ];
+                                arguments.extend(ids_only(&held.code, held.arguments, 0));
+                                refused(codes::STATE_CHANGED, arguments)
+                            }
+                        })?;
+                    (since.made, since.on, since.created)
+                }
+                None => {
+                    let base = match asked.after.as_deref() {
+                        Some(after) => open
+                            .review
+                            .leaves(after, case, &language)
+                            .map_err(review_refusal)?
+                            .pop()
+                            .map(|(_, document)| document),
+                        None => None,
+                    };
+                    let (made, created) =
+                        af_review::Review::made(base.as_ref().unwrap_or(case), &steps, &language)
+                            .map_err(review_refusal)?;
+                    (made, base, created)
+                }
+            };
+            let on = base.as_ref().unwrap_or(case);
+            let on_view = base.as_ref().map(|base| crate::view::view(base, &language));
             let shown_view = crate::view::view(made.document(), &language);
-            let (added, changed, removed) =
-                crate::proposal_changes(case, made.document(), &shown_view, &open.view);
+            let (added, changed, removed) = crate::proposal_changes(
+                on,
+                made.document(),
+                &shown_view,
+                on_view.as_ref().unwrap_or(&open.view),
+            );
             (made, added, changed, removed, created)
         };
         let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
@@ -266,6 +433,7 @@ impl Core {
         }
         let answers = asked.answers;
         let reviewer = asked.reviewer;
+        let after = asked.after;
         let result = self.reviewed(|review, case| {
             review
                 .propose(
@@ -274,6 +442,7 @@ impl Core {
                     answers.as_deref(),
                     reviewer.as_deref(),
                     context.client,
+                    after.as_deref(),
                     context.at,
                 )
                 .map(|proposal| Some(proposal.id.clone()))
@@ -289,6 +458,54 @@ impl Core {
             })),
             contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
+    }
+
+    /// The case as it was in `given`, the `state` a `propose` was made
+    /// from, when that is an earlier state of this opening than `now`
+    /// (AU6); `None` when it is the case now, or a state with the same
+    /// document.
+    ///
+    /// # Errors
+    ///
+    /// `AF-MCP-006` with the state given, the state now and why
+    /// ([`af_agent::since`]): another answerer, another opening, or a state
+    /// the history no longer holds.
+    fn state_then(
+        &self,
+        given: &str,
+        now: &str,
+        answerer: &str,
+    ) -> Result<Option<sacm::model::Document>, Refusal> {
+        if given == now {
+            return Ok(None);
+        }
+        let refuse = |why: &str| {
+            refused(
+                codes::STATE_CHANGED,
+                vec![given.to_owned(), now.to_owned(), why.to_owned()],
+            )
+        };
+        let session = &self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?
+            .session;
+        let revision = given
+            .strip_prefix(answerer)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .ok_or_else(|| refuse(af_agent::since::ANSWERER))?;
+        let revision: u32 = revision
+            .parse()
+            .map_err(|_| refuse(af_agent::since::HISTORY))?;
+        // One revision counter runs over every opening of this core: a
+        // state before this one's was made of another.
+        if revision < session.opened() {
+            return Err(refuse(af_agent::since::OPENING));
+        }
+        let then = session
+            .document_at(revision)
+            .ok_or_else(|| refuse(af_agent::since::HISTORY))?;
+        Ok((then != session.document()).then(|| then.clone()))
     }
 
     /// Which case an answer is of (MF13).
@@ -476,6 +693,7 @@ impl Core {
             kind: word(&convert::edge_kind(edge.kind)),
             node: self.node_ref(other),
             relationship: edge.relationship.clone(),
+            multiplicity: edge.multiplicity.as_ref().map(multiplicity),
         };
         let above = open
             .view
@@ -504,18 +722,51 @@ impl Core {
                 label: acp.label.clone(),
             })
             .collect();
+        // What a Solution cites, as the evidence register reads it.
+        let evidence = (node.kind == af_gsn::view::NodeKind::Solution)
+            .then(|| {
+                af_registers::evidence::evidence(
+                    open.session.document(),
+                    &open.view,
+                    &self.language,
+                )
+                .into_iter()
+                .find(|row| row.id == id)
+            })
+            .flatten()
+            .map(|row| af_agent::Cites {
+                resources: row
+                    .locations
+                    .into_iter()
+                    .map(|location| af_agent::CitedResource {
+                        id: location.resource,
+                        location: location.text,
+                    })
+                    .collect(),
+                artifacts: row
+                    .artifacts
+                    .into_iter()
+                    .map(|artifact| af_agent::CitedArtifact {
+                        id: artifact.artifact,
+                        version: artifact.version,
+                        date: artifact.date,
+                    })
+                    .collect(),
+            });
         Ok(Answer::Element(Box::new(Element {
             of,
             node: self.node_ref(id),
             name: node.name.clone(),
             statement: node.statement.clone(),
             undeveloped: node.undeveloped,
+            uninstantiated: node.uninstantiated,
             above,
             below,
             acps,
             problems,
             findings,
             marks,
+            evidence,
         })))
     }
 
@@ -541,6 +792,21 @@ impl Core {
                 (at, rows[at].level.saturating_sub(1))
             }
         };
+        // The marks the diagram draws on a node and on the line into it,
+        // looked up once for every row.
+        let view = self.open.as_ref().map(|open| &open.view);
+        let uninstantiated: HashSet<&str> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter(|node| node.uninstantiated)
+            .map(|node| node.id.as_str())
+            .collect();
+        let mut balls: HashMap<&str, &af_gsn::view::Multiplicity> = HashMap::new();
+        for edge in view.into_iter().flat_map(|view| &view.edges) {
+            if let (false, Some(ball)) = (edge.to_relationship, &edge.multiplicity) {
+                balls.entry(edge.to.as_str()).or_insert(ball);
+            }
+        }
         let mut chosen: Vec<TreeRow> = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(start) {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
@@ -564,6 +830,8 @@ impl Core {
                 text: said,
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
+                uninstantiated: uninstantiated.contains(row.id.as_str()),
+                multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
             });
         }
         let (rows, next) = page(
@@ -646,6 +914,30 @@ impl Core {
                     })
                     .collect(),
                 client: proposal.client.clone(),
+                created: proposal
+                    .steps
+                    .iter()
+                    .flat_map(|step| step.created.iter().cloned())
+                    .collect(),
+                renamed: proposal
+                    .renamed
+                    .iter()
+                    .map(|pair| af_agent::Renamed {
+                        was: pair.was.clone(),
+                        is: pair.is.clone(),
+                        was_identifier: pair.was_identifier.clone(),
+                        is_identifier: pair.is_identifier.clone(),
+                    })
+                    .collect(),
+                // Only while it holds: undone back, it is current (PP2).
+                stale_reason: open.review.stale_reason(proposal, case).map(|held| {
+                    af_agent::Reason {
+                        arguments: ids_only(&held.code, held.arguments, 1),
+                        code: held.code,
+                        meaning: None,
+                    }
+                }),
+                after: proposal.after.clone(),
             })
             .collect();
         // One sequence, findings then marks then proposals, paged together.

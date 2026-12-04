@@ -160,22 +160,56 @@ struct Plan {
     parent: Option<String>,
 }
 
-impl Plan {
-    fn of(document: &Document, view: &View, id: &str) -> Result<Plan, Refusal> {
-        if !view.nodes.iter().any(|node| node.id == id) {
-            return Err(Refusal::NotANode);
-        }
+/// The away elements that stay and cite a node the removal of `id` would
+/// delete, directly or through interface citations (W63; modular plan
+/// MX13), in the order the view draws them: what refuses the removal with
+/// [`Refusal::CitedByAway`]. Empty when there are none, or `id` is no node.
+pub fn removal_citers(document: &Document, view: &View, id: &str) -> Vec<String> {
+    if !view.nodes.iter().any(|node| node.id == id) {
+        return Vec::new();
+    }
+    let spread = Spread::of(document, view, id);
+    citers(view, &spread.going)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The away elements of `view` that are not in `going` and cite one that
+/// is: `Away::cites` is the element read through interface citations
+/// (R20), so a citation through an interface counts too.
+fn citers<'v>(view: &'v View, going: &HashSet<&str>) -> Vec<&'v str> {
+    view.nodes
+        .iter()
+        .filter(|node| {
+            !going.contains(node.id.as_str())
+                && node
+                    .away
+                    .as_ref()
+                    .is_some_and(|away| going.contains(away.cites.as_str()))
+        })
+        .map(|node| node.id.as_str())
+        .collect()
+}
+
+/// What a removal of a node takes, as W18 spreads it: the nodes that go
+/// and the relationships with them.
+struct Spread<'v> {
+    /// What each node is drawn under, with the relationship of the line.
+    parents: HashMap<&'v str, Vec<(&'v str, &'v str)>>,
+    /// The nodes that go, the one chosen first.
+    nodes: Vec<&'v str>,
+    going: HashSet<&'v str>,
+    relationships: Relationships,
+}
+
+impl<'v> Spread<'v> {
+    fn of(document: &Document, view: &'v View, id: &'v str) -> Self {
         let strategies: HashSet<&str> = view
             .nodes
             .iter()
             .filter(|node| node.kind == NodeKind::Strategy)
             .map(|node| node.id.as_str())
-            .collect();
-        let placeholders: HashSet<&str> = view
-            .unplaced
-            .iter()
-            .filter(|item| item.code == Code::Placeholder)
-            .map(|item| item.id.as_str())
             .collect();
 
         // What each node is drawn under: the node an edge leaves, or for a
@@ -231,6 +265,38 @@ impl Plan {
             }
             relationships = Relationships::of(document, &strategies, &going);
         }
+        Spread {
+            parents,
+            nodes,
+            going,
+            relationships,
+        }
+    }
+}
+
+impl Plan {
+    fn of(document: &Document, view: &View, id: &str) -> Result<Plan, Refusal> {
+        if !view.nodes.iter().any(|node| node.id == id) {
+            return Err(Refusal::NotANode);
+        }
+        let Spread {
+            parents,
+            nodes,
+            going,
+            relationships,
+        } = Spread::of(document, view, id);
+        // W63 (MX13): an away element that stays would cite nothing. It is
+        // another module's argument, which this removal does not change:
+        // the user removes it first.
+        if !citers(view, &going).is_empty() {
+            return Err(Refusal::CitedByAway);
+        }
+        let placeholders: HashSet<&str> = view
+            .unplaced
+            .iter()
+            .filter(|item| item.code == Code::Placeholder)
+            .map(|item| item.id.as_str())
+            .collect();
 
         // Listed from the node chosen down, each after a node it is drawn
         // under that also goes; one whose line went with its relationship

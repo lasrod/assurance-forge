@@ -38,6 +38,7 @@ export {
   Tooltip,
   Tree,
   Workspace,
+  useContextMenu,
 } from '@datum-ui/react';
 export type {
   ContextMenuSource,
@@ -56,12 +57,16 @@ export type {
 export { watchCanvasStyle, type CanvasStyle } from '@datum-ui/charts';
 // Until DATUM has a tooltip anchored at a rectangle: its stand-in.
 export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
+// Until DATUM has a notice at the window's corner: its stand-in.
+export { Notice, type NoticeAction } from './Notice';
 export {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
   CircleMinus,
   CircleX,
+  FilePlus,
   FileText,
   FolderOpen,
   Info,

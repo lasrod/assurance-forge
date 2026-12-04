@@ -41,7 +41,7 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await guideline(page, 'CL.1').check();
   await page.getByTestId('finding-search').fill('');
   // Once one is chosen, the other passes cannot be (FI2).
-  await expect(page.getByTestId('finding-pass').filter({ hasText: 'Another pass' })).toHaveCount(3);
+  await expect(page.getByTestId('finding-pass').filter({ hasText: 'Another check' })).toHaveCount(3);
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
   await expect(file).toBeEnabled();
   await file.click();

@@ -27,11 +27,11 @@ mod text;
 
 use std::collections::HashMap;
 
-pub use check::{Report, check};
+pub use check::{BallOverlap, Report, check};
 pub use layout::{OutlineRow, outline};
 pub use model::{
-    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, Placement, Point,
-    Rect, Shape, ShapeKind, TermMark, TextLine, TextRole,
+    AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
+    MultiplicityMark, Placement, Point, Rect, Shape, ShapeKind, TermMark, TextLine, TextRole,
 };
 pub use text::{FaceName, Font, FontError, Fonts, Line, Weight};
 

@@ -4,7 +4,7 @@
 // `?agents=fake`: a test asks and files through `window.__assuranceForgeAgents`,
 // as af-mcp would through the desktop, and the page answers as it would there.
 
-import type { AgentFiled, AgentNeed, Agents } from '../../../crates/af-api/bindings/api';
+import type { AgentFiled, AgentNeed, Agents, ReviewAsk } from '../../../crates/af-api/bindings/api';
 import type { AgentAnswer, AgentsLink } from './Core';
 
 export interface FakeAgentsHook {
@@ -20,6 +20,8 @@ export interface FakeAgentsHook {
   answered(id: string): AgentAnswer | null;
   /** What the page last set: on, and the clients always allowed to file. */
   setting(): { on: boolean; always: string[] };
+  /** What the page last told the shell for `review_request` (DL16): the active review request and the node selected. */
+  told(): { asked: ReviewAsk | null; selected: string | null };
 }
 
 declare global {
@@ -35,6 +37,7 @@ declare global {
 export function fakeAgents(): AgentsLink {
   const state: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [] };
   const answers = new Map<string, AgentAnswer>();
+  let told: { asked: ReviewAsk | null; selected: string | null } = { asked: null, selected: null };
   let next = 0;
   const changes = new Set<() => void>();
   const filings = new Set<(what: AgentFiled) => void>();
@@ -72,6 +75,7 @@ export function fakeAgents(): AgentsLink {
     },
     answered: (id) => answers.get(id) ?? null,
     setting: () => ({ on: state.on, always: [...state.always] }),
+    told: () => structuredClone(told),
   };
   return {
     state: async () => copy(),
@@ -100,6 +104,9 @@ export function fakeAgents(): AgentsLink {
       }
       if (answer === 'always' && ask.need === 'file' && !state.always.includes(ask.client)) state.always.push(ask.client);
       return copy();
+    },
+    tell: async (asked, selected) => {
+      told = { asked: asked ? structuredClone(asked) : null, selected };
     },
     listen: async (onChanged, onFiled) => {
       // The shell's listening is a round trip, as Tauri's is; a test may make it a slow one.

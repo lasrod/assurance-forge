@@ -82,13 +82,14 @@ test('a line is challenged by a Solution from its menu, by a right-click or the 
   await page.mouse.click(at.x, at.y, { button: 'right' });
   const menu = page.getByRole('menu', { name: 'Line' });
   await expect(menu).toBeVisible();
-  // A line's menu challenges it, adds an ACP, or removes it: nothing is
-  // added under a line.
+  // A line's menu challenges it, adds an ACP, sets its ball, or removes it:
+  // nothing is added under a line.
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Add Counter Goal',
     'Add Counter Evidence',
     'Add ACP with Description',
     'Add ACP with Confidence Argument',
+    'Multiplicity',
     /^Remove Line/,
   ]);
   expect((await hook(page)).selected).toBe(`${edge.relationship} ${edge.from} ${edge.to}`);
@@ -110,13 +111,13 @@ test('a line is challenged by a Solution from its menu, by a right-click or the 
   await page.keyboard.press('Escape');
 });
 
-test('a premise line under a Strategy is not challenged on its own: its menu only removes it', async ({ page }) => {
+test('a premise line under a Strategy is not challenged on its own: its menu only sets its ball or removes it', async ({ page }) => {
   await opened(page);
   // The inference from cl_sub_1 and cl_sub_2 to cl_top through ar_1 is one
   // relationship, challenged on its first line, into the Strategy.
   const { at } = await onLineTo(page, 'cl_sub_2');
   await page.mouse.click(at.x, at.y, { button: 'right' });
-  await expect(page.getByRole('menu', { name: 'Line' }).getByRole('menuitem')).toHaveText([/^Remove Line/]);
+  await expect(page.getByRole('menu', { name: 'Line' }).getByRole('menuitem')).toHaveText(['Multiplicity', /^Remove Line/]);
   // A menu that opens is no refusal: the status does not say one.
   await expect(status(page)).not.toHaveText(/^Nothing changed/);
   await page.keyboard.press('Escape');

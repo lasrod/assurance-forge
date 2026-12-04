@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
+use af_gsn::view::MultiplicityKind;
 use af_layout::{Arrowhead, Decorator, Diagram, LineStyle, Report, ShapeKind, TextRole, Weight};
 
 /// The measured faces' files, as `faces` names them.
@@ -135,6 +136,29 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                 );
             }
         }
+        // A ball of multiplicity (solid) or optionality (hollow), and a
+        // solid ball's label beside it (E13).
+        if let Some(ball) = &edge.multiplicity {
+            let fill = match ball.kind {
+                MultiplicityKind::Many => colour,
+                MultiplicityKind::Optional => "#fff",
+            };
+            let _ = writeln!(
+                svg,
+                r#"<circle cx="{}" cy="{}" r="{}" fill="{fill}" stroke="{colour}"/>"#,
+                ball.centre.x, ball.centre.y, ball.radius
+            );
+            if let Some(label) = &ball.label {
+                let _ = writeln!(
+                    svg,
+                    r##"<text x="{}" y="{}" font-size="{}" fill="#666" font-family="{mono}">{}</text>"##,
+                    label.x,
+                    label.baseline,
+                    label.size,
+                    escape(&label.text)
+                );
+            }
+        }
         // Assurance claim points: a solid square, its label beside it.
         for acp in &edge.acps {
             let square = acp.square;
@@ -195,6 +219,23 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                     r.height / 2.0
                 );
             }
+            ShapeKind::Dome { height } => {
+                // The semi-ellipse, then down the sides and across the bottom.
+                let _ = writeln!(
+                    svg,
+                    r#"<path d="M {} {} A {} {} 0 0 1 {} {} L {} {} L {} {} Z" {style}/>"#,
+                    r.x,
+                    r.y + height,
+                    r.width / 2.0,
+                    height,
+                    r.right(),
+                    r.y + height,
+                    r.right(),
+                    r.bottom(),
+                    r.x,
+                    r.bottom()
+                );
+            }
             ShapeKind::Parallelogram { .. } => {
                 let points: Vec<String> = node
                     .shape
@@ -221,6 +262,18 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                         centre.y
                     );
                 }
+                Decorator::Uninstantiated { centre, half } => {
+                    let _ = writeln!(
+                        svg,
+                        r##"<polygon points="{},{} {},{} {},{}" fill="#fff" stroke="#333"/>"##,
+                        centre.x,
+                        centre.y - half,
+                        centre.x + half,
+                        centre.y,
+                        centre.x - half,
+                        centre.y
+                    );
+                }
                 Decorator::Letter {
                     text,
                     x,
@@ -234,7 +287,28 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                 }
             }
         }
-        for line in &node.text {
+        if let Some(away) = &node.away {
+            // The compartment's line, the module symbol and its identifier.
+            let _ = writeln!(
+                svg,
+                r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="#333"/>"##,
+                r.x,
+                away.divider,
+                r.right(),
+                away.divider
+            );
+            // Table 1:4-1's folder: tab and body light grey, outlined in a
+            // mid grey.
+            for rect in [away.tab, away.symbol] {
+                let _ = writeln!(
+                    svg,
+                    r##"<rect x="{}" y="{}" width="{}" height="{}" fill="#d7d7d7" stroke="#707070"/>"##,
+                    rect.x, rect.y, rect.width, rect.height
+                );
+            }
+        }
+        let module = node.away.iter().flat_map(|away| &away.label);
+        for line in node.text.iter().chain(module) {
             let weight = if line.weight == Weight::SemiBold {
                 600
             } else {
@@ -242,7 +316,11 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
             };
             let (fill, family) = if matches!(
                 line.role,
-                TextRole::Identifier | TextRole::Package | TextRole::Acp
+                TextRole::Identifier
+                    | TextRole::Package
+                    | TextRole::Acp
+                    | TextRole::Multiplicity
+                    | TextRole::Module
             ) {
                 ("#666", format!(r#" font-family="{mono}""#))
             } else {

@@ -699,6 +699,7 @@ fn propose(
             state: state.to_owned(),
             preview: Some(preview),
             reviewer: None,
+            after: None,
         }),
         context(),
     )
@@ -967,6 +968,7 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
         state: state.clone(),
         preview: None,
         reviewer: None,
+        after: None,
     };
     assert_eq!(
         refusal(&mut core, Request::Propose(asked.clone())).code,
@@ -988,52 +990,126 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
 }
 
 #[test]
-fn nothing_is_filed_while_the_user_has_a_proposal_open() {
+fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
     let mut core = opened();
-    let state = state(&mut core);
-    let packet = packet_ref(&mut core, "G3");
+    let before = statement(&mut core, "G3");
     let (pass, ids) = claim_pass();
+    // The user opens a proposal and changes G3 in it (PP3).
     assert!(!matches!(
         core.start_proposal(None, None, AT),
         EditResult::Refused { .. }
     ));
-    let open = |result: Result<Answer, Refusal>| result.err().map(|refusal| refusal.code);
-    assert_eq!(
-        open(propose(
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            af_api::contract::TextField::Statement,
+            "Changed in the proposal."
+        ),
+        EditResult::Applied { .. }
+    ));
+    let shown_before = core.proposing();
+    let problems_before = core.problems().map(|problems| problems.review_revision);
+    // An agent reads the case and files against it (DL11, AU5): a
+    // finding on G3, a mark on G1, and a proposal.
+    let state = state(&mut core);
+    let packet = packet_ref(&mut core, "G3");
+    let Answer::Filed(filed) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet,
+            pass: Some(pass.clone()),
+            guidelines: ids[..1].to_vec(),
+            problem: "Vague.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("not filed");
+    };
+    assert_eq!(filed.finding.as_deref(), Some("F1"));
+    let packet = packet_ref(&mut core, "G1");
+    let g2 = packet_ref(&mut core, "G2");
+    assert!(matches!(
+        answer(
             &mut core,
-            serde_json::json!([{ "command": "remove", "element": "G3" }]),
-            true,
-            &state
-        )),
-        Some("AF-MCP-015".to_owned())
-    );
-    assert_eq!(
-        open(core.answer(
-            Request::FileFinding(FileFinding {
-                packet: packet.clone(),
-                pass: Some(pass.clone()),
-                guidelines: ids[..1].to_vec(),
-                problem: "Vague.".to_owned(),
-                repair: None,
-                reviewer: None,
-            }),
-            context()
-        )),
-        Some("AF-MCP-015".to_owned())
-    );
-    assert_eq!(
-        open(core.answer(
             Request::MarkNothingFound(MarkRequest {
                 packet,
-                pass: Some(pass),
+                pass: Some(pass.clone()),
                 reviewer: None,
             }),
-            context()
-        )),
-        Some("AF-MCP-015".to_owned())
+        ),
+        Answer::Filed(_)
+    ));
+    let proposing = propose(
+        &mut core,
+        serde_json::json!([{ "command": "setText", "element": "G1", "field": "Statement",
+            "text": "Proposed by the agent.", "language": "en" }]),
+        false,
+        &state,
     );
-    // Reading goes on.
-    assert!(core.answer(Request::CaseOverview, context()).is_ok());
+    let Ok(Answer::Proposed(proposed)) = proposing else {
+        panic!("not proposed: {proposing:?}");
+    };
+    assert_eq!(proposed.proposal.as_deref(), Some("P2"));
+    // The open proposal is not touched: still open, still showing its
+    // change, and the case is as it was.
+    assert_eq!(core.proposing(), shown_before);
+    assert_eq!(statement(&mut core, "G3"), before);
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(review.open.as_deref(), Some("P1"));
+    assert_eq!(review.findings.len(), 1);
+    assert_eq!(review.marks.len(), 1);
+    // The problem list the application shows has the agent's finding.
+    let problems = core.problems().unwrap_or_else(|| panic!("problems"));
+    assert_ne!(Some(problems.review_revision), problems_before);
+    assert_eq!(problems.review_revision, review.revision);
+    // The user's own filing waits until the proposal is closed (PP8).
+    assert!(matches!(
+        core.file_finding("G2", &ids[..1], "Mine.", None, None, AT),
+        af_api::contract::ReviewResult::Refused { code, .. } if code == "AF-REVIEW-018"
+    ));
+    assert!(matches!(
+        core.mark_nothing_found("G2", Some(&pass), None, AT),
+        af_api::contract::ReviewResult::Refused { code, .. } if code == "AF-REVIEW-018"
+    ));
+    // Closed, P1 keeps its change, and P2 was made against the case: both
+    // current, and P2 holds only the agent's change.
+    assert!(!matches!(
+        core.close_proposal(AT),
+        EditResult::Refused { .. }
+    ));
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    let states: Vec<(&str, af_api::contract::ProposalState)> = review
+        .proposals
+        .iter()
+        .map(|proposal| (proposal.id.as_str(), proposal.state))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("P1", af_api::contract::ProposalState::Current),
+            ("P2", af_api::contract::ProposalState::Current)
+        ]
+    );
+    let p2 = &review.proposals[1];
+    assert_eq!(p2.changes.len(), 1, "{:?}", p2.changes);
+    assert_eq!(p2.client.as_deref(), Some("Claude Code"));
+    // A packet read during the preview still files once it is closed: the
+    // case did not change, so neither did its state.
+    let Answer::Filed(after) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet: g2,
+            pass: Some(pass),
+            guidelines: ids[..1].to_vec(),
+            problem: "Read while the user looked.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("not filed after the close");
+    };
+    assert_eq!(after.finding.as_deref(), Some("F2"));
 }
 
 #[test]
@@ -1060,4 +1136,273 @@ fn an_agent_reads_the_case_while_the_user_has_a_proposal_open() {
         .and_then(|outline| outline.rows.into_iter().find(|row| row.id == "G3"))
         .and_then(|row| row.statement);
     assert_eq!(shown.as_deref(), Some("Changed in the proposal."));
+}
+
+fn review_request(asked: Option<af_agent::AskedReview>, selected: Option<&str>) -> Request {
+    Request::ReviewRequest(
+        af_agent::InApplication {
+            asked,
+            selected: selected.map(str::to_owned),
+        },
+        af_agent::WhichRequest::default(),
+    )
+}
+
+#[test]
+fn a_review_request_names_its_nodes_with_their_kinds_and_profiles() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    // Of a case: nothing open is said, as for every case tool.
+    assert_eq!(
+        refusal(&mut core, review_request(None, None)).code,
+        "AF-MCP-001"
+    );
+    let mut core = opened();
+    let Answer::ReviewRequested(none) = answer(&mut core, review_request(None, None)) else {
+        panic!("not a review request's answer");
+    };
+    assert_eq!(none.request, None);
+    assert_eq!(none.selected, None);
+    assert_eq!(none.of.case, "prechecks.sacm.xmi");
+    // The page's request, as the shell holds it, with a node since removed.
+    let asked = af_agent::AskedReview {
+        id: "R2".to_owned(),
+        scope: af_agent::scopes::CASE.to_owned(),
+        nodes: vec!["G1".to_owned(), "S1".to_owned(), "gone".to_owned()],
+        at: 1_764_000_000_000,
+    };
+    let Answer::ReviewRequested(read) = answer(&mut core, review_request(Some(asked), Some("Sn1")))
+    else {
+        panic!("not a review request's answer");
+    };
+    let request = read.request.unwrap_or_else(|| panic!("no request"));
+    assert_eq!(request.id, "R2");
+    assert_eq!(request.scope, "case");
+    // Each as `id identifier kind profile`, a dash for none.
+    let nodes: Vec<String> = request
+        .nodes
+        .iter()
+        .map(|node| {
+            [
+                Some(node.id.as_str()),
+                node.identifier.as_deref(),
+                node.kind.as_deref(),
+                node.profile.as_deref(),
+            ]
+            .map(|part| part.unwrap_or("-"))
+            .join(" ")
+        })
+        .collect();
+    assert_eq!(
+        nodes,
+        [
+            "G1 G1 goal claim_review",
+            "S1 S1 strategy strategy_review",
+            "gone - - -",
+        ]
+    );
+    let selected = read.selected.unwrap_or_else(|| panic!("no selection"));
+    assert_eq!(
+        (selected.identifier.as_deref(), selected.kind.as_deref()),
+        (Some("Sn1"), Some("solution"))
+    );
+}
+
+#[test]
+fn a_review_request_named_is_answered_only_while_it_is_active() {
+    // The user asked for R1, then asked again: R2. An agent told R1 after
+    // that must not review R2's nodes (DL17).
+    let mut core = opened();
+    let held = |id: Option<&str>| af_agent::InApplication {
+        asked: id.map(|id| af_agent::AskedReview {
+            id: id.to_owned(),
+            scope: af_agent::scopes::BRANCH.to_owned(),
+            nodes: vec!["G1".to_owned()],
+            at: 1_764_000_000_000,
+        }),
+        selected: None,
+    };
+    let named = |id: &str| af_agent::WhichRequest {
+        request: Some(id.to_owned()),
+    };
+    let replaced = refusal(
+        &mut core,
+        Request::ReviewRequest(held(Some("R2")), named("R1")),
+    );
+    assert_eq!(
+        (replaced.code.as_str(), replaced.arguments.as_slice()),
+        ("AF-MCP-018", ["R1".to_owned(), "R2".to_owned()].as_slice())
+    );
+    // Withdrawn, or dropped with the case opened or closed since: none is active.
+    let dropped = refusal(&mut core, Request::ReviewRequest(held(None), named("R1")));
+    assert_eq!(
+        (dropped.code.as_str(), dropped.arguments.as_slice()),
+        ("AF-MCP-018", ["R1".to_owned()].as_slice())
+    );
+    // The active one named, or none named, is answered.
+    for which in [named("R2"), af_agent::WhichRequest::default()] {
+        let Answer::ReviewRequested(read) =
+            answer(&mut core, Request::ReviewRequest(held(Some("R2")), which))
+        else {
+            panic!("not a review request's answer");
+        };
+        assert_eq!(
+            read.request.map(|request| request.id).as_deref(),
+            Some("R2")
+        );
+    }
+}
+
+#[test]
+fn an_element_says_whether_it_is_uninstantiated() {
+    // The view no longer codes an abstract node (AF-VIEW-005 is a
+    // relationship's): the element answer carries the mark (R13, W54).
+    let mut core = opened();
+    let element = |core: &mut Core| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G3".to_owned(),
+        }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    let before = element(&mut core);
+    assert!(!before.uninstantiated);
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_uninstantiated(&before.node.id, true, revision),
+        EditResult::Applied { .. }
+    ));
+    let after = element(&mut core);
+    assert!(after.uninstantiated);
+    assert!(
+        !after
+            .problems
+            .iter()
+            .any(|problem| problem.code == "AF-VIEW-005"),
+        "{:?}",
+        after.problems
+    );
+}
+
+// ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====
+
+fn opened_sample(name: &str) -> Core {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+#[test]
+fn an_element_and_the_tree_say_the_balls_the_diagram_draws() {
+    // MF15: an agent reads what the diagram shows, as data.
+    let mut core = opened_sample("pattern.sacm.xmi");
+    let element = |core: &mut Core, id: &str| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    let ball = |kind: &str, label: Option<&str>| {
+        Some(af_agent::Multiplicity {
+            kind: kind.to_owned(),
+            label: label.map(str::to_owned),
+        })
+    };
+    let g2 = element(&mut core, "G2");
+    assert!(g2.uninstantiated);
+    let above: Vec<_> = g2
+        .above
+        .iter()
+        .map(|line| (line.node.id.as_str(), line.multiplicity.clone()))
+        .collect();
+    assert_eq!(above, [("S1", ball("many", Some("one per command (99)")))]);
+    let mut below: Vec<_> = g2
+        .below
+        .iter()
+        .map(|line| (line.node.id.as_str(), line.multiplicity.clone()))
+        .collect();
+    below.sort_by_key(|(id, _)| *id);
+    assert_eq!(
+        below,
+        [
+            ("C2", ball("many", Some("one per threat"))),
+            ("G3", None),
+            ("G4", ball("optional", None)),
+        ]
+    );
+    // The line from the Strategy's side says the same.
+    let s1 = element(&mut core, "S1");
+    let to_g2 = s1
+        .below
+        .iter()
+        .find(|line| line.node.id == "G2")
+        .unwrap_or_else(|| panic!("{:?}", s1.below));
+    assert_eq!(
+        to_g2.multiplicity,
+        ball("many", Some("one per command (99)"))
+    );
+    // As JSON: the field is there only on a line with a ball, and a hollow
+    // ball has no label.
+    let json = serde_json::to_value(&g2).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        json["above"][0]["multiplicity"],
+        serde_json::json!({ "kind": "many", "label": "one per command (99)" })
+    );
+    let lines = json["below"].as_array().cloned().unwrap_or_default();
+    for line in &lines {
+        match line["node"]["id"].as_str() {
+            Some("G3") => assert!(line.get("multiplicity").is_none(), "{line}"),
+            Some("G4") => assert_eq!(
+                line["multiplicity"],
+                serde_json::json!({ "kind": "optional" })
+            ),
+            _ => {}
+        }
+    }
+
+    // The outline marks both: the uninstantiated mark and the ball into
+    // the node.
+    let Answer::Tree(tree) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            depth: Some(6),
+            ..TreeRequest::default()
+        }),
+    ) else {
+        panic!("tree");
+    };
+    let rows: Vec<_> = tree
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.node.id.as_str(),
+                row.uninstantiated,
+                row.multiplicity.clone(),
+            )
+        })
+        .collect();
+    for expected in [
+        ("G1", false, None),
+        ("S1", false, None),
+        ("G2", true, ball("many", Some("one per command (99)"))),
+        ("C2", true, ball("many", Some("one per threat"))),
+        ("G4", true, ball("optional", None)),
+        ("Sn1", true, ball("many", None)),
+    ] {
+        assert!(rows.contains(&expected), "{expected:?} in {rows:?}");
+    }
+    let json = serde_json::to_value(&tree).unwrap_or_else(|error| panic!("{error}"));
+    let top = &json["rows"][0];
+    assert!(
+        top.get("uninstantiated").is_none() && top.get("multiplicity").is_none(),
+        "{top}"
+    );
 }

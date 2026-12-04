@@ -26,13 +26,15 @@ use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
 use crate::proposal::ProposalStatus;
+use crate::request::{Request, RequestStatus, Scope};
 use crate::{Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status, Text};
 
 /// What a report's `format` is.
 pub const FORMAT: &str = "assurance-forge-review";
-/// The version this build writes. Version 1, which has no `client`, is
-/// still read.
-pub const VERSION: u32 = 2;
+/// The version this build writes. Version 1, which has no `client`,
+/// version 2, which has no proposal's `after` (AU4), and version 3, which
+/// has no review requests (DL16), are still read.
+pub const VERSION: u32 = 4;
 
 /// Not a review report: no `format`, or another one.
 pub const NOT_A_REPORT: &str = "AF-REPORT-001";
@@ -64,6 +66,9 @@ struct File {
     findings: Vec<FindingOut>,
     marks: Vec<MarkOut>,
     proposals: Vec<ProposalOut>,
+    /// Version 4: the user's review requests (DL16); absent before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requests: Option<Vec<RequestOut>>,
     next: Next,
 }
 
@@ -82,6 +87,29 @@ struct CaseOut {
 struct Next {
     finding: u32,
     proposal: u32,
+    /// Version 4: the number the next review request takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    request: Option<u32>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
+enum RequestStatusOut {
+    Active {},
+    Withdrawn { at: f64 },
+    Dismissed { at: f64 },
+    Replaced { at: f64 },
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RequestOut {
+    id: String,
+    scope: Scope,
+    nodes: Vec<String>,
+    by: Option<String>,
+    at: f64,
+    status: RequestStatusOut,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -179,6 +207,9 @@ struct ProposalOut {
     /// Version 2: the MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// Version 3: the proposal it is built on, absent for none (AU4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<String>,
 }
 
 /// The digest of `document`: SHA-256 of its strict XMI, so two equal
@@ -244,8 +275,8 @@ impl<'a> Digests<'a> {
 
 /// The name of a case's review report, or its Markdown, by the case's file
 /// name `case`: without its SACM extension, then `.review.` and `extension`
-/// (`brake.sacm.xmi` gives `brake.review.json`, RR7). The desktop and
-/// af-mcp look for the report beside the case by this name.
+/// (`brake.sacm` and `brake.sacm.xmi` give `brake.review.json`, RR7). The
+/// desktop and af-mcp look for the report beside the case by this name.
 pub fn name_beside(case: &str, extension: &str) -> String {
     let lower = case.to_ascii_lowercase();
     let stem = [".sacm.xmi", ".sacm.xml", ".xmi", ".sacm", ".xml"]
@@ -293,6 +324,9 @@ pub fn write(
             ProposalStatus::Open => {}
         }
     }
+    for request in &kept.requests {
+        name(&request.by);
+    }
     let file = File {
         format: FORMAT.to_owned(),
         version: VERSION,
@@ -310,9 +344,11 @@ pub fn write(
             .iter()
             .map(|proposal| proposal_out(proposal, &mut digests))
             .collect(),
+        requests: Some(kept.requests.iter().map(request_out).collect()),
         next: Next {
             finding: kept.last.saturating_add(1),
             proposal: kept.last_proposal.saturating_add(1),
+            request: Some(kept.last_request.saturating_add(1)),
         },
     };
     serde_json::to_vec_pretty(&file).unwrap_or_default()
@@ -335,7 +371,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     }
     let version = value.get("version").and_then(Value::as_u64);
     match value.get("version") {
-        Some(_) if version == Some(1) || version == Some(u64::from(VERSION)) => {}
+        Some(_) if version.is_some_and(|version| (1..=u64::from(VERSION)).contains(&version)) => {}
         Some(version) => return Err(Refusal::new(VERSION_UNKNOWN, vec![version.to_string()])),
         None => return Err(Refusal::new(VERSION_UNKNOWN, Vec::new())),
     }
@@ -370,6 +406,44 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["client".to_owned(), String::new()],
         ));
     }
+    // Versions 1 and 2 have no `after`: one there, even null, is a field
+    // they do not have.
+    let has_after = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| item.get("after").is_some()));
+    if version.is_some_and(|version| version < 3) && has_after {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["after".to_owned(), String::new()],
+        ));
+    }
+    // Versions 1 to 3 have no review requests: `requests`, or the next
+    // request's number, there is a field they do not have.
+    let has_requests = value.get("requests").is_some()
+        || value
+            .get("next")
+            .is_some_and(|next| next.get("request").is_some());
+    if version.is_some_and(|version| version < 4) && has_requests {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["requests".to_owned(), String::new()],
+        ));
+    }
+    // From version 4 they are written, empty or not: left out, or null,
+    // they are not read as none.
+    if version.is_some_and(|version| version >= 4) {
+        let absent = |field: Option<&Value>| field.is_none_or(Value::is_null);
+        if absent(value.get("requests")) {
+            return Err(Refusal::new(MALFORMED, vec!["/requests".to_owned()]));
+        }
+        if value
+            .get("next")
+            .is_some_and(|next| absent(next.get("request")))
+        {
+            return Err(Refusal::new(MALFORMED, vec!["/next/request".to_owned()]));
+        }
+    }
     // Every field is written, null where it holds nothing: one left out is
     // not read as empty (a proposal's commands are checked one by one).
     let again = serde_json::to_value(&file).map_err(|_| Refusal::new(MALFORMED, Vec::new()))?;
@@ -378,11 +452,13 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     }
 
     let mut ids = HashSet::new();
+    let requests = file.requests.unwrap_or_default();
     for id in file
         .findings
         .iter()
         .map(|finding| &finding.id)
         .chain(file.proposals.iter().map(|proposal| &proposal.id))
+        .chain(requests.iter().map(|request| &request.id))
     {
         if !ids.insert(id.as_str()) {
             return Err(Refusal::new(ID_TWICE, vec![id.clone()]));
@@ -449,6 +525,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             },
         );
         made.client = proposal.client;
+        made.after = proposal.after;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;
@@ -459,8 +536,24 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.proposals = proposals;
+    // A request names a node, as asking checks (AF-REVIEW-037); one no
+    // longer in the case is read, as a finding on it is (RR4).
+    if requests.iter().any(|request| request.nodes.is_empty()) {
+        return Err(Refusal::new(MALFORMED, vec!["requests.nodes".to_owned()]));
+    }
+    review.requests = requests.into_iter().map(request_in).collect();
+    // One request active at most (DL16): asking again replaces it.
+    if !review.one_request_active() {
+        return Err(Refusal::new(MALFORMED, vec!["requests.status".to_owned()]));
+    }
+    // Each built on one made before it (AU4): never on itself or a later
+    // one, which would be built on in a loop.
+    if !review.after_in_order() {
+        return Err(Refusal::new(MALFORMED, vec!["proposals.after".to_owned()]));
+    }
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
+    review.last_request = file.next.request.unwrap_or(1).saturating_sub(1);
     Ok(review)
 }
 
@@ -758,6 +851,38 @@ fn mark_in(mark: MarkOut) -> Mark {
     }
 }
 
+fn request_out(request: &Request) -> RequestOut {
+    RequestOut {
+        id: request.id.clone(),
+        scope: request.scope,
+        nodes: request.nodes.clone(),
+        by: request.by.clone(),
+        at: request.at,
+        status: match request.status {
+            RequestStatus::Active => RequestStatusOut::Active {},
+            RequestStatus::Withdrawn { at } => RequestStatusOut::Withdrawn { at },
+            RequestStatus::Dismissed { at } => RequestStatusOut::Dismissed { at },
+            RequestStatus::Replaced { at } => RequestStatusOut::Replaced { at },
+        },
+    }
+}
+
+fn request_in(request: RequestOut) -> Request {
+    Request {
+        id: request.id,
+        scope: request.scope,
+        nodes: request.nodes,
+        by: request.by,
+        at: request.at,
+        status: match request.status {
+            RequestStatusOut::Active {} => RequestStatus::Active,
+            RequestStatusOut::Withdrawn { at } => RequestStatus::Withdrawn { at },
+            RequestStatusOut::Dismissed { at } => RequestStatus::Dismissed { at },
+            RequestStatusOut::Replaced { at } => RequestStatus::Replaced { at },
+        },
+    }
+}
+
 fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> ProposalOut {
     let against = proposal
         .against
@@ -783,6 +908,7 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         },
         against,
         client: proposal.client.clone(),
+        after: proposal.after.clone(),
         commands: proposal
             .steps
             .iter()

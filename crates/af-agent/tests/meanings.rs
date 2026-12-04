@@ -8,9 +8,12 @@ use af_agent::{Refusal, explain, explain_with, meaning, refusal_meaning};
 use serde_json::{Value, json};
 
 /// The families of codes an agent meets: af-mcp's own, the review's and its
-/// report's, and the problems. Edits, glossary edits and recovery are the
+/// report's, the problems, and the evidence commands' refusals, which
+/// `propose` names. Other edits, glossary edits and recovery are the
 /// interface's alone. AF-VIEW-007 is no longer sent (af-gsn's `Code`).
-const FAMILIES: [&str; 7] = ["MCP", "REVIEW", "REPORT", "GSN", "REG", "GLOS", "VIEW"];
+const FAMILIES: [&str; 8] = [
+    "MCP", "REVIEW", "REPORT", "GSN", "REG", "GLOS", "VIEW", "EVID",
+];
 const RETIRED: [&str; 1] = ["AF-VIEW-007"];
 
 /// Every `AF-<family>-<number>` written in the crates' sources, with the
@@ -76,6 +79,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         ("AF-GSN-004", "af-gsn"),
         ("AF-REG-002", "af-registers"),
         ("AF-GLOS-001", "af-terms"),
+        ("AF-EVID-007", "af-registers"),
+        ("AF-EVID-009", "af-registers"),
     ] {
         assert!(
             codes
@@ -90,6 +95,34 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         .collect();
     assert!(without.is_empty(), "no meaning: {without:?}");
     assert!(meaning("AF-SAVE-005").is_some(), "af-mcp's save");
+    // The EDIT family is the interface's, but propose names the refusals
+    // of the uninstantiated mark (W54) an agent's command can meet.
+    // So do those of a ball and its label (W47, W54 to W56), and of a
+    // module added, renamed or removed (W57 to W59), and of an away element
+    // (W60 to W63).
+    for code in [
+        "AF-EDIT-050",
+        "AF-EDIT-051",
+        "AF-EDIT-052",
+        "AF-EDIT-053",
+        "AF-EDIT-054",
+        "AF-EDIT-055",
+        "AF-EDIT-056",
+        "AF-EDIT-057",
+        "AF-EDIT-058",
+        "AF-EDIT-059",
+        "AF-EDIT-060",
+        "AF-EDIT-061",
+        "AF-EDIT-062",
+        "AF-EDIT-063",
+        "AF-EDIT-064",
+        "AF-EDIT-065",
+        "AF-EDIT-066",
+        "AF-EDIT-067",
+        "AF-EDIT-068",
+    ] {
+        assert!(meaning(code).is_some(), "{code}");
+    }
     // Each is said once, as a sentence.
     for (index, (code, said)) in af_agent::meanings::MEANINGS.iter().enumerate() {
         assert!(

@@ -28,7 +28,7 @@ mod svg;
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 11] = [
+const FIXTURES: [(&str, &str, &str); 13] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -68,6 +68,16 @@ const FIXTURES: [(&str, &str, &str); 11] = [
         "acps.sacm.xmi",
         "en",
         "assurance claim points: a description, a confidence argument elsewhere, a local confidence goal",
+    ),
+    (
+        "pattern.sacm.xmi",
+        "en",
+        "a pattern: the 99-command example, with multiplicity, optionality and the uninstantiated mark",
+    ),
+    (
+        "modular.sacm.xmi",
+        "en",
+        "modules: away goals, assumptions and justifications, one through an interface, and citations drawn neutral",
     ),
     (
         "gallery-roots-and-cycle.sacm.xmi",
@@ -139,7 +149,7 @@ fn run() -> Result<(), String> {
     let mut table = String::new();
     let _ = writeln!(
         table,
-        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
         if faces.is_some() {
             "DATUM's measured faces"
         } else {
@@ -199,12 +209,13 @@ fn run() -> Result<(), String> {
             .collect();
         let _ = writeln!(
             json,
-            "  {{\"fixture\":{file:?},\"language\":{language:?},\"nodes\":{},\"edges\":{},\"nodeOverlaps\":{},\"edgeNodeIntersections\":[{}],\"textEscapes\":{},\"edgeCrossings\":{},\"unplacedEdges\":{},\"edgeLength\":{:.0},\"width\":{:.0},\"height\":{:.0},\"layoutColdMs\":{cold:.2},\"layoutWarmMs\":{warm:.2}}}{}\n",
+            "  {{\"fixture\":{file:?},\"language\":{language:?},\"nodes\":{},\"edges\":{},\"nodeOverlaps\":{},\"edgeNodeIntersections\":[{}],\"textEscapes\":{},\"ballOverlaps\":{},\"edgeCrossings\":{},\"unplacedEdges\":{},\"edgeLength\":{:.0},\"width\":{:.0},\"height\":{:.0},\"layoutColdMs\":{cold:.2},\"layoutWarmMs\":{warm:.2}}}{}\n",
             report.nodes,
             report.edges,
             report.node_overlaps.len(),
             through.join(","),
             report.text_escapes.len(),
+            report.ball_overlaps.len(),
             report.edge_crossings,
             report.unplaced_edges,
             report.edge_length,
@@ -214,12 +225,13 @@ fn run() -> Result<(), String> {
         );
         let _ = writeln!(
             table,
-            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} |",
+            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} |",
             report.nodes,
             report.edges,
             report.node_overlaps.len(),
             report.edge_node_intersections.len(),
             report.text_escapes.len(),
+            report.ball_overlaps.len(),
             report.edge_crossings,
             report.unplaced_edges,
             report.width,

@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// The port and the workers can be set from outside, as the nightly run does
+// (docs/testing/nightly.md): its own port, so a preview left on 4174 by
+// another checkout cannot stop it, and fewer workers, so the machine stays usable.
+const port = Number(process.env.AF_E2E_PORT) || 4174;
+
 // The browser checks run against the production build made with `--mode e2e`,
 // which adds the test hook (src/testHook.ts) and nothing else.
 export default defineConfig({
@@ -9,12 +14,12 @@ export default defineConfig({
   fullyParallel: true,
   // More workers made WebKit on Windows close its browser at page.goto, in a
   // different test each run.
-  workers: 4,
+  workers: Number(process.env.AF_E2E_WORKERS) || 4,
   reporter: 'list',
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
   // own folder: the capture run empties another.
   outputDir: 'test-results/e2e',
-  use: { baseURL: 'http://localhost:4174', trace: 'retain-on-failure' },
+  use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },
   // Chromium, Firefox and WebKit (the nearest stand-in for Tauri on macOS and Linux): plan decision D1.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
@@ -22,8 +27,8 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
-    command: 'pnpm exec vite preview --outDir dist-e2e --port 4174 --strictPort',
-    port: 4174,
+    command: `pnpm exec vite preview --outDir dist-e2e --port ${port} --strictPort`,
+    port,
     reuseExistingServer: false,
   },
 });
