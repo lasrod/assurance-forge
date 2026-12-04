@@ -1102,29 +1102,40 @@ pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
 /// for a view (MX5).
 struct ModuleNames {
     counts: HashMap<String, usize>,
+    /// Every module's id: a name that is another module's id is not used,
+    /// since that module may be named by its id.
+    ids: HashSet<String>,
 }
 
 impl ModuleNames {
     fn new(document: &Document) -> Self {
         let mut counts: HashMap<String, usize> = HashMap::new();
+        let mut ids = HashSet::new();
         for module in document
             .elements()
             .filter(|element| is_module(element.kind()))
         {
+            ids.insert(module.id().as_str().to_owned());
             if let Some(name) = module_name(module) {
                 *counts.entry(name.to_owned()).or_default() += 1;
             }
         }
-        ModuleNames { counts }
+        ModuleNames { counts, ids }
     }
 
-    /// The module identifier of `module` (MX5).
+    /// The module identifier of `module` (MX5): its name when no other
+    /// module has that name or is that id, else its id. Ids are unique, so
+    /// no two modules are named alike.
     fn of(&self, module: SacmElement<'_>) -> String {
+        let own = module.id().as_str();
         match module_name(module) {
-            Some(name) if self.counts.get(name).copied().unwrap_or_default() <= 1 => {
+            Some(name)
+                if self.counts.get(name).copied().unwrap_or_default() <= 1
+                    && (name == own || !self.ids.contains(name)) =>
+            {
                 name.to_owned()
             }
-            _ => module.id().as_str().to_owned(),
+            _ => own.to_owned(),
         }
     }
 }

@@ -689,7 +689,8 @@ element's own (R13): it is a pattern element of the citing module.
 of a node of another package in a package's diagram, and the `[package]` of an
 assurance claim point's label (E11) name a module alike: its name, trimmed; its
 id when it has none, or when another `ArgumentPackage` or
-`ArgumentPackageInterface` of the file has the same name. "The module
+`ArgumentPackageInterface` of the file has the same name or has that name as
+its id (which it may be named by). "The module
 identifier must uniquely identify an argument module" (GSN v2 §2.5.2.6, which
 the C++ application cites for its `ArgumentPackageIdentifier`). Nothing is
 stored.

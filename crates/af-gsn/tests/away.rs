@@ -723,6 +723,15 @@ fn mx5_a_module_is_named_by_its_name_else_its_id_and_by_its_id_when_another_has_
         node(&view(&document, "en"), "away").away,
         away("g", "api", "api", "b")
     );
+    // A name that is another module's id is not used: unnamed, `b` is named
+    // `b`, so `a`, named "b", is named by its id. A module's own id as its
+    // name is.
+    let document = modules_named("b", "", &claim("x", ""), &claim("g", ""));
+    assert_eq!(module_identifier(&document, "b").as_deref(), Some("b"));
+    assert_eq!(module_identifier(&document, "a").as_deref(), Some("a"));
+    let document = modules_named("a", "B", &claim("x", ""), &claim("g", ""));
+    assert_eq!(module_identifier(&document, "a").as_deref(), Some("a"));
+    assert_eq!(module_identifier(&document, "b").as_deref(), Some("B"));
 }
 
 #[test]
