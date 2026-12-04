@@ -298,29 +298,7 @@ impl Plan {
             .map(|item| item.id.as_str())
             .collect();
 
-        // Listed from the node chosen down, each after a node it is drawn
-        // under that also goes; one whose line went with its relationship
-        // and whose parents stay comes after them.
-        let mut ordered: Vec<&str> = vec![id];
-        let mut next = 0;
-        while next < ordered.len() {
-            let above = ordered[next];
-            next += 1;
-            for candidate in &nodes {
-                let under = parents
-                    .get(candidate)
-                    .is_some_and(|list| list.iter().any(|(parent, _)| *parent == above));
-                if under && !ordered.contains(candidate) {
-                    ordered.push(candidate);
-                }
-            }
-        }
-        for candidate in &nodes {
-            if !ordered.contains(candidate) {
-                ordered.push(candidate);
-            }
-        }
-        let nodes = ordered;
+        let nodes = ordered(id, &nodes, &parents);
 
         // The relationships in document order, then the nodes, then the
         // placeholders the deleted inferences held.
@@ -496,6 +474,87 @@ impl Plan {
     }
 }
 
+/// `nodes`, the nodes a removal of `id` takes, listed from the node chosen
+/// down, each after a node it is drawn under that also goes; one whose
+/// line went with its relationship and whose parents stay comes after
+/// them. `parents` is what each node is drawn under.
+fn ordered<'v>(
+    id: &'v str,
+    nodes: &[&'v str],
+    parents: &HashMap<&'v str, Vec<(&'v str, &'v str)>>,
+) -> Vec<&'v str> {
+    #[cfg(test)]
+    if super::reference::searching() {
+        return reference::ordered(id, nodes, parents);
+    }
+    // What each node that goes is drawn under, its children in the order
+    // of `nodes`: looked up, where each node listed searched every node
+    // that goes, which grew with the square of what goes (H4).
+    let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
+    for candidate in nodes {
+        for (parent, _) in parents.get(candidate).into_iter().flatten() {
+            let list = children.entry(*parent).or_default();
+            if list.last() != Some(candidate) {
+                list.push(candidate);
+            }
+        }
+    }
+    let mut ordered: Vec<&str> = vec![id];
+    let mut listed: HashSet<&str> = HashSet::from([id]);
+    let mut next = 0;
+    while next < ordered.len() {
+        let above = ordered[next];
+        next += 1;
+        for candidate in children.get(above).into_iter().flatten() {
+            if listed.insert(candidate) {
+                ordered.push(candidate);
+            }
+        }
+    }
+    for candidate in nodes {
+        if listed.insert(candidate) {
+            ordered.push(candidate);
+        }
+    }
+    ordered
+}
+
+/// The removal's lists as they were made before H4's indexes, kept to check
+/// that the answers are the same (P3 of `docs/roadmap/responsiveness.md`).
+#[cfg(test)]
+mod reference {
+    use std::collections::HashMap;
+
+    /// [`super::ordered`] as it was: each node listed searched every node
+    /// that goes.
+    pub(super) fn ordered<'v>(
+        id: &'v str,
+        nodes: &[&'v str],
+        parents: &HashMap<&'v str, Vec<(&'v str, &'v str)>>,
+    ) -> Vec<&'v str> {
+        let mut ordered: Vec<&str> = vec![id];
+        let mut next = 0;
+        while next < ordered.len() {
+            let above = ordered[next];
+            next += 1;
+            for candidate in nodes {
+                let under = parents
+                    .get(candidate)
+                    .is_some_and(|list| list.iter().any(|(parent, _)| *parent == above));
+                if under && !ordered.contains(candidate) {
+                    ordered.push(candidate);
+                }
+            }
+        }
+        for candidate in nodes {
+            if !ordered.contains(candidate) {
+                ordered.push(candidate);
+            }
+        }
+        ordered
+    }
+}
+
 /// The relationships a removal of `nodes` deletes, and those it keeps for
 /// their Strategy (W20).
 struct Relationships {
@@ -555,5 +614,28 @@ impl Relationships {
             }
         }
         Self { deleted, held }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{generated, reference};
+    use super::removal;
+    use crate::view::view;
+
+    #[test]
+    fn every_removal_lists_what_it_did_before_the_index() {
+        // H4: what goes with each node is listed in the order it was,
+        // refusals and all.
+        let mut cases = generated::samples();
+        cases.push(("generated".to_owned(), generated::case(300), "en"));
+        for (name, document, language) in &cases {
+            let shown = view(document, language);
+            for node in &shown.nodes {
+                let indexed = removal(document, &shown, &node.id);
+                let searched = reference::with(|| removal(document, &shown, &node.id));
+                assert_eq!(indexed, searched, "{name}: {}", node.id);
+            }
+        }
     }
 }

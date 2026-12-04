@@ -54,6 +54,14 @@ pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 mod agent;
 mod convert;
 mod recovery;
+#[cfg(test)]
+mod reference;
+#[cfg(test)]
+mod same_answers;
+// The bench's generator, which the tests of P3 make cases with, names this
+// crate as the examples do.
+#[cfg(test)]
+extern crate self as af_api;
 
 /// The open document and what is derived from it.
 pub struct Core {
@@ -963,11 +971,14 @@ impl Core {
         let document = open.session.document();
         let (nodes, acps, refusal) = match commands::removal(document, view, id) {
             Ok(removal) => (
-                removal
-                    .nodes
-                    .iter()
-                    .filter_map(|id| removal_node(view, id))
-                    .collect(),
+                {
+                    let listed = Listed::of(view);
+                    removal
+                        .nodes
+                        .iter()
+                        .filter_map(|id| listed.node(id))
+                        .collect()
+                },
                 // The ACPs it takes, by their labels.
                 removal
                     .acps
@@ -1116,12 +1127,11 @@ impl Core {
                 });
             }
         };
+        let listed = Listed::of(view);
         Some(AcpRemoval {
             revision: self.revision,
             label,
-            description: removal
-                .description
-                .and_then(|id| removal_node(view, id.as_str())),
+            description: removal.description.and_then(|id| listed.node(id.as_str())),
             argument: removal.argument.map(|argument| ConfidenceArgument {
                 name: document
                     .get(argument.package.as_str())
@@ -1132,7 +1142,7 @@ impl Core {
                 nodes: argument
                     .nodes
                     .iter()
-                    .filter_map(|id| removal_node(view, id))
+                    .filter_map(|id| listed.node(id))
                     .collect(),
                 refusal: argument.refusal.map(|refusal| refusal.code().to_owned()),
                 package: argument.package,
@@ -3149,24 +3159,53 @@ impl Core {
 const NOTHING_OPEN: &str = "AF-EDIT-007";
 /// AF-EDIT-008: there is nothing to undo, or nothing to redo.
 const NOTHING_TO_DO: &str = "AF-EDIT-008";
-/// A node, or an ACP's description, as a removal lists it.
-fn removal_node(view: &af_gsn::view::View, id: &str) -> Option<RemovalNode> {
-    let node = view
-        .nodes
-        .iter()
-        .chain(&view.descriptions)
-        .find(|node| node.id == id)?;
-    Some(RemovalNode {
-        acp_description: view
-            .descriptions
-            .iter()
-            .any(|described| described.id == node.id),
-        id: node.id.clone(),
-        kind: convert::node_kind(node.kind),
-        identifier: node.identifier.clone(),
-        name: node.name.clone(),
-        statement: node.statement.clone(),
-    })
+/// The nodes and the ACPs' descriptions of a view by SACM id, made once for
+/// a removal's list: a node listed is looked up, where each searched them
+/// all, which grew with the square of what a removal takes (H4).
+struct Listed<'v> {
+    /// The view, for the search the index replaced (`reference`).
+    #[cfg(test)]
+    view: &'v View,
+    /// The first node or description with each id, as a search in that
+    /// order finds it.
+    by_id: std::collections::HashMap<&'v str, &'v view::Node>,
+    descriptions: std::collections::HashSet<&'v str>,
+}
+
+impl<'v> Listed<'v> {
+    fn of(view: &'v View) -> Self {
+        let mut by_id = std::collections::HashMap::new();
+        for node in view.nodes.iter().chain(&view.descriptions) {
+            by_id.entry(node.id.as_str()).or_insert(node);
+        }
+        Self {
+            #[cfg(test)]
+            view,
+            by_id,
+            descriptions: view
+                .descriptions
+                .iter()
+                .map(|node| node.id.as_str())
+                .collect(),
+        }
+    }
+
+    /// A node, or an ACP's description, as a removal lists it.
+    fn node(&self, id: &str) -> Option<RemovalNode> {
+        #[cfg(test)]
+        if reference::searching() {
+            return reference::removal_node(self.view, id);
+        }
+        let node = self.by_id.get(id)?;
+        Some(RemovalNode {
+            acp_description: self.descriptions.contains(node.id.as_str()),
+            id: node.id.clone(),
+            kind: convert::node_kind(node.kind),
+            identifier: node.identifier.clone(),
+            name: node.name.clone(),
+            statement: node.statement.clone(),
+        })
+    }
 }
 
 /// AF-EDIT-009: the document changed after the add menu, or the removal
