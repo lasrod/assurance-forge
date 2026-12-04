@@ -8,7 +8,8 @@ Resets a checkout of its own to origin/<Ref>, then runs: rustfmt, clippy, the
 workspace's tests (af-mcp's stdio tests among them), the pure crates built for
 WebAssembly, cargo-deny, `pnpm --dir ui verify` (the WebAssembly core, the
 interface's checks, the browser tests in Chromium, Firefox and WebKit, the
-captures and the layout gallery), a real agent (Claude Code, headless)
+captures, the browser timings and the layout gallery), the timings
+checked against the responsiveness budgets, a real agent (Claude Code, headless)
 reviewing one node over af-mcp, and an OWASP ZAP baseline scan of the
 production web build. Each step has a time limit, and a failed step does not
 stop the steps that do not need it.
@@ -192,8 +193,12 @@ function Get-Steps {
         (New-Step 'wasm32' 'Pure crates for wasm32-unknown-unknown' 30 @() "cargo build $wasmCrates --target wasm32-unknown-unknown" $null $null $null),
         (New-Step 'deny' 'cargo deny check' 15 @() 'cargo deny check' { param($log) Get-DenySummary $log } $null `
             { if (-not (Test-Tool 'cargo-deny')) { 'not run: cargo-deny is not installed (cargo install --locked cargo-deny)' } }),
-        (New-Step 'verify' 'pnpm --dir ui verify (wasm, check, e2e x3, captures, gallery)' 150 @('ui-install') `
+        (New-Step 'verify' 'pnpm --dir ui verify (wasm, check, e2e x3, generated cases, captures and timings, gallery)' 150 @('ui-install') `
             ('pnpm --dir ui verify --out "' + (Join-Path $RunDir 'verify') + '"') $null $null $null),
+        (New-Step 'budgets' 'Responsiveness budgets: verify''s timings, each a median of 3' 2 @() `
+            ('node ui/scripts/budgets.mjs "' + (Join-Path $RunDir 'verify') + '" --out "' + (Join-Path $RunDir 'budgets.md') + '"') `
+            { param($log) Get-BudgetSummary $log } $null `
+            { if (-not (Test-Path (Join-Path (Join-Path $RunDir 'verify') 'report.json'))) { 'not run: verify wrote no report' } }),
         (New-Step 'af-mcp' 'af-mcp built' 15 @() 'cargo build -p af-mcp' $null $null $null),
         (New-Step 'agent' 'A real agent reviews one node over af-mcp' 25 @('af-mcp') `
             ('node scripts/nightly/agent-run.mjs --af-mcp "' + $AfMcp + '" --out "' + (Join-Path $RunDir 'agent') + '" --model ' + $AgentModel + ' --budget-usd ' + $AgentBudgetUsd) `
@@ -241,6 +246,14 @@ function Get-ClippySummary([string]$Log) {
 function Get-DenySummary([string]$Log) {
     $lines = @(Read-Lines $Log | Where-Object { $_ -match '^(advisories|bans|licenses|sources) (ok|FAILED)' })
     return ($lines -join ', ')
+}
+
+# The budget row's one line: the counts, and which regressed (over newly, worse
+# than the baseline, not measured).
+function Get-BudgetSummary([string]$Log) {
+    $line = @(Read-Lines $Log | Where-Object { $_ -match '^budgets: ' } | Select-Object -Last 1)
+    if ($line.Count -eq 0) { return 'no summary in the log' }
+    return ($line[0] -replace '^budgets: ', '')
 }
 
 function Get-AgentSummary {
@@ -598,6 +611,7 @@ $md += '## Where things are', '',
     '- `nightly.log`: what the run did, step by step',
     '- `logs/`: each step''s output',
     '- `verify/report.md` and `verify/index.html`: the verification report, with screenshots (private: DATUM is drawn in them)',
+    '- `budgets.md`: the browser''s timings beside the responsiveness budgets',
     '- `agent/`: the agent''s transcript (`transcript.jsonl`), its result and the review it saved',
     '- `zap/`: ZAP''s report (`zap.html`, `zap.md`, `zap.json`)', ''
 Write-Utf8 (Join-Path $RunDir 'summary.md') ($md -join "`r`n")

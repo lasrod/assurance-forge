@@ -26,9 +26,22 @@ export interface TestState {
   paints: number;
 }
 
+/**
+ * The case's revision each answer read after an edit is of, as shown: the
+ * browser's timings (e2e/capture, P2 of the responsiveness plan) wait for
+ * all of them to be of the revision on screen. Null where none is shown.
+ */
+export interface TestReads {
+  problems: number | null;
+  evidence: number | null;
+  glossary: number | null;
+  termUses: number | null;
+}
+
 declare global {
   interface Window {
     __assuranceForge?: TestState;
+    __assuranceForgeReads?: TestReads;
   }
 }
 
@@ -36,4 +49,8 @@ export function report(state: Omit<TestState, 'paints'>) {
   if (import.meta.env.MODE === 'e2e') {
     window.__assuranceForge = { ...state, paints: (window.__assuranceForge?.paints ?? 0) + 1 };
   }
+}
+
+export function reportReads(reads: TestReads) {
+  if (import.meta.env.MODE === 'e2e') window.__assuranceForgeReads = reads;
 }

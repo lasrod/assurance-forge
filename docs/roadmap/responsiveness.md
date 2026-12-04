@@ -7,8 +7,10 @@ which work runs in the foreground, which in the background, and what the
 user sees while either runs. Each decision below gives the options, the
 recommended answer and the reasons; the user decided all of them as
 recommended on 4 December 2026 ("go with the recommendations for the
-performance plan"). P1, the native bench, is built, and its first table is
-[below](#measured-by-the-native-bench-p1); nothing else is built yet.
+performance plan"). P1, the native bench, and P2, the browser's timings
+beside the budgets, are built; their first tables are
+[below](#measured-by-the-native-bench-p1) and
+[after it](#measured-in-the-browser-p2). Nothing else is built yet.
 What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -69,11 +71,13 @@ above 271 nodes has ever been opened in the application.
 | Canvas 2D at 1,496 and 7,496 nodes: frame interval while panning | at the display rate | [canvas spike](../spikes/canvas.md) |
 | A first layout at 7,496 nodes, WebAssembly (the spike's plain layout, not today's) | 0.8 to 1.5 s; after editing one node, 32 to 93 ms, most of it JSON | [canvas spike](../spikes/canvas.md) |
 
-`pnpm --dir ui verify` measures two things: opening three samples, and
-panning the large case, in Chromium (`ui/e2e/capture/capture.spec.ts`,
-`timing`). It does not time an edit, a menu, a save, the problem list, the
-registers, the review, the desktop application, Firefox or WebKit, or any
-case larger than 271 nodes.
+Before P2, `pnpm --dir ui verify` measured two things: opening three
+samples, and panning the large case, in Chromium. Since P2 it times the
+sequence of [Step one](#step-one-measure) on the samples and on generated
+cases of 2,000 and 5,000 nodes, and sets each time beside its budget
+([below](#measured-in-the-browser-p2)). It still does not time the review,
+the desktop application, Firefox or WebKit, the stress variants in the
+browser, or 10,000 nodes.
 
 ### Measured by the native bench (P1)
 
@@ -198,6 +202,97 @@ What the bench could not measure as planned:
 - **Five runs**: three at 2,000 and 5,000, one at 10,000; five for an
   edit and the page's reads at the samples and 2,000.
 
+### Measured in the browser (P2)
+
+`pnpm --dir ui verify` (`ui/e2e/capture/timing.spec.ts`), on 4 December
+2026 at `64131268`, in Playwright's headless Chromium, the production build
+made with `--mode e2e`, a window of 1440 × 900 at a display interval of
+16.7 ms, on the machine of P1's table, **under load**: another agent's
+Playwright run (Chromium and Firefox, four workers) went on through it,
+with a `cargo test` of libSACM and the user's development servers. The
+generated cases are the native bench's plain tree, made with the core's
+own commands. Each value is the median of three runs, in milliseconds; a
+time runs from the input event the page received to the first animation
+frame that shows the answer. Over its budget in bold.
+
+| Measure | Budget (RS1) | Large case, 271 nodes | 2,000 nodes | 5,000 nodes |
+|---|---|--:|--:|--:|
+| Open to first paint | 1.5 s; 3 s at 5,000 | 109 | **2,058** | **5,180** |
+| Open to the problem list and registers | (none: RS7 lets them come after) | 127 | 2,080 | 5,270 |
+| Panning: paint interval, mean (worst); run 2, at fit | the display interval, +10%; worst 50 | 17.2 (33) | 16.7 (17) | **18.5** (33) |
+| Zooming: the same | the same | 16.9 (33) | **19.6** (33) | **31.8** (50) |
+| Hover shown | the next frame | **2 frames**, 22 ms | **2 frames**, 44 ms | **2 frames**, 76 ms |
+| Selection shown | the next frame | 1 frame, 17 ms | 1 frame, 24 ms | 1 frame, 31 ms |
+| The node's menu (the add menu) | 100 | 18 | 42 | 87 |
+| Move… (its targets shown) | 100 | 18 | 39 | **132** |
+| Connect… | 100 | 28 | 80 | **185** |
+| Remove of a Goal with nodes under it (its question shown) | 100 | 24 | **102** | **240** |
+| A line's menu | 100 | 23 | 53 | **159** |
+| An edit to its diagram on screen: median of the fifteen (add, removal, undo, redo, text set) | 100; 300 at 5,000 (the 10,000's) | 40 | **104** | **342** |
+| An edit: the slowest step's median (the add) | 300, to 2,000 nodes | 53 | 167 | 533 (no budget) |
+| The problem list and registers current after an edit: the slowest step's median | 1 s; 3 s at 5,000 (the 10,000's) | 53 | 167 | 533 |
+| Save (a download in the browser) | 1 s | 43 | 161 | 424 |
+| The longest task on the main thread in an edit (checked from P5) | 50 | 0 | 163 | 529 |
+
+The samples alone opened in 35 ms (the core sample) and 82 ms
+(`oasc-ja`), and panned and zoomed at the display interval. In all, 13
+budgets were over and 44 within, the zoom at 5,000 nodes counted over. The zoom at 5,000 nodes is over by the
+display interval measured at rest (16.7 ms), as `verify` measures it now;
+this first run took the interval during the wheel events, which a slow
+paint lengthens (18.2 ms in one run), and called it within.
+
+Read from the table:
+
+- **Opening** is over at 2,000 and 5,000 nodes: 1.6 and 1.4 times the
+  native open and first diagram (1.26 and 3.57 s), and one task on the
+  main thread for nearly all of it (1.9 and 4.8 s): nothing is drawn and
+  no input handled meanwhile (H1; P5, P7).
+- **An edit** at 2,000 nodes is at its budget (a median of 104 ms against
+  100; 50 natively for an edit and the page's reads), and at 5,000 over
+  the 300 ms set for 10,000 nodes. Each edit is one task on the main thread
+  as long as itself (H3; P3, P5). The problem list and the registers are
+  current in the same frame as the diagram: the page reads them before it
+  next draws, so "current" waits for nothing more.
+- **The menus that ask the core** are within to 2,000 nodes but Remove,
+  and over at 5,000 nodes but the add menu: the lookups of H4, and
+  Remove's preview of what goes with the Goal.
+- **Hover** is drawn one frame late at every size, the large case too:
+  the pointer's move arrives at the start of a frame, and the page draws
+  its answer only in the frame after (by the code: React renders a
+  hover, a continuous event, after the frame it came in; a click is
+  drawn before the next frame). It is the page's own work, not the core's.
+- **Save** is within at every size; the recovery copy is not timed apart
+  (it is the same checked write, a second after each change, on the main
+  thread until P5).
+
+**Panning and zooming were measured again (run 2)** after the review
+found the first run's wrong: each run started where the last had left the
+view and moved it one way only, so the diagram went off the canvas, which
+does not draw what is off it, and later runs timed a canvas nearly empty.
+Now each run starts at fit (Shift+1), the whole case on screen, and moves
+one way and back by turns of a quarter of a second, staying near fit. The
+row above is run 2's, on the branch after the review, under more load than
+the first (the user's development server of another project busy
+throughout; the edit's median at 2,000 nodes was 160 ms, at 5,000 627).
+At fit the whole case is drawn each frame, so the figures rose: zooming
+over at 2,000 nodes, panning and zooming over at 5,000. Drawing was not
+counted a hot spot, on the spike's evidence (below the hot spots); these
+figures, taken under load, say it should be measured again on a quiet
+machine before P3 to P9 are ordered. The other rows are the first run's.
+
+Run again to see the noise (the numbers above are the first run's):
+`verify --quick` at `64131268`, under the same Playwright run, and the
+timings alone after it, under a `cargo test --workspace` of another
+session at up to 100% of the processor, with no other Playwright run (the
+5,000 nodes once more after a fix to bringing a node into view). Most
+medians were 10 to 45% higher (open at 5,000 nodes 7.3 and 7.5 s, an
+edit's median at 2,000 nodes 100 and 142 ms), and the same budgets were
+over but three near their line: the edit's median at 2,000 nodes (100 ms
+once, within), Move… at 5,000 nodes (92 ms once, within) and the add menu
+at 5,000 nodes (110 and 131 ms, over); Connect… at 2,000 nodes was 101 ms
+once, and hover took three frames at 5,000 nodes once. No quieter hour
+came while this was written: the machine was in use throughout.
+
 ### Where each operation runs, read from the code
 
 In the browser every core call is a synchronous WebAssembly call on the
@@ -238,10 +333,10 @@ are kept as their names (H1 to H10).
 | 1 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | 200 second parents beside their first: every layout 12.8 s at 2,000 nodes, 46 s at 5,000, 193 s at 10,000, against 12, 34 and 61 ms without. Ten lines across a 500-node diagram: 5.9 s | Measured, native only |
 | 2 | H2 | **The rebase of open proposals inside every edit** | 50 open proposals: every edit, undo and redo 6.1 s at 2,000 nodes, 17.5 s at 5,000, 38 s at 10,000 (120, 350 and 760 ms a proposal, against 8 ms at the large case). The review read 0.7, 3.0 and 6.4 s; the open with its report 0.3, 1.2 and 3.1 s | Measured, native only |
 | 3 | H9 | **Memory**: the undo history keeps a whole clone of the document an edit | 93 MB at the large case, 650 MB at 2,000 nodes, 1.6 GB at 5,000, 3.3 GB at 10,000; WebAssembly's memory ends at 4 GB. The review with 50 proposals holds one more copy (6, 16 and 32 MB) | Measured, native only |
-| 4 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively: a lower bound of the browser's, which P2 sets beside the budgets of 1.5 and 3 s; about 7 s at 10,000 inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native only; 10,000 inferred |
+| 4 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively; in the browser (P2) 2.1 and 5.2 s to first paint, over the budgets of 1.5 and 3 s, nearly all of it one task on the main thread; about 7 s at 10,000 natively, inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native and browser; 10,000 inferred |
 | 5 | H5 | **Term matching**, three times a revision | 500 terms: the term uses 166, 491 and 708 ms; every diagram after an edit 0.5, 1.4 and 2.7 s (12, 34 and 61 ms without); the problem list 190, 505 and 1,107 ms (16, 73 and 280). An edit and the page's reads: 0.9, 2.5 and 4.7 s | Measured, native only |
-| 6 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 50 ms at 2,000 nodes, and by the sum of its parts 178 at 5,000 and 485 at 10,000, natively; the browser's, beside the edit's budget, are P2's. The edit itself (a text set 12, 44 and 92 ms) clones the whole document and derives the view; the problem list (16, 73 and 280 ms) is the largest read; the diagram as JSON is 6, 15 and 29 ms, not most of the cost natively | Measured, native only |
-| 7 | H4 | **Lookups that grow with the square of the case** | Move… targets 6, 23 and 82 ms, Connect… 4, 20 and 87 ms: four times as long for a case twice the size, within the menu's 100 ms natively at 10,000 nodes but barely. Findings and duplicates: the problem list 52, 210 and 808 ms (16, 73 and 280) | Measured, native only |
+| 6 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 50 ms at 2,000 nodes, and by the sum of its parts 178 at 5,000 and 485 at 10,000, natively; in the browser (P2) an edit to its diagram on screen a median of 104 ms at 2,000 nodes and 342 at 5,000, against 100 and 300, each one task on the main thread. The edit itself (a text set 12, 44 and 92 ms) clones the whole document and derives the view; the problem list (16, 73 and 280 ms) is the largest read; the diagram as JSON is 6, 15 and 29 ms, not most of the cost natively | Measured, native and browser |
+| 7 | H4 | **Lookups that grow with the square of the case** | Move… targets 6, 23 and 82 ms, Connect… 4, 20 and 87 ms: four times as long for a case twice the size, within the menu's 100 ms natively at 10,000 nodes but barely. In the browser (P2) the menus are over 100 ms already at 5,000 nodes: Move… 132, Connect… 185, Remove 240 and a line's menu 159 ms (Remove 102 at 2,000). Findings and duplicates: the problem list 52, 210 and 808 ms (16, 73 and 280) | Measured, native and browser |
 | 8 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively, but on the browser's main thread a second after each pause | Measured, native only |
 | 9 | H8 | **The desktop's main thread and lock** | The code; the bench times the core alone | Inferred; never measured |
 | 10 | H10 | **Panels with thousands of rows** | Not known whether DATUM's `Tree` and `Table` render only what is in view | Unknown |
@@ -251,7 +346,8 @@ Not hot spots, on the evidence: validation and the view (under 1 ms at
 preview (11 ms), the outline and the registers (11 ms), all measured by
 P1; libSACM's lookups of what refers to an element (indexed);
 the problem list's repairs (checked by plan, not by a trial removal);
-drawing and panning (at the display rate to 7,496 nodes in the spike); a
+drawing and panning (at the display rate to 7,496 nodes in the spike,
+though not at fit from 2,000 nodes in P2's run 2, under load); a
 text edit (committed once, not at each keystroke).
 
 ## Budgets
@@ -320,10 +416,46 @@ thread (`PerformanceObserver`, `longtask`, which Chromium reports).
 `pnpm --dir ui verify` writes them into its report beside the budgets, each
 row passed or over.
 
+Built as P2 (`ui/e2e/capture/timing.spec.ts`): the plain generated cases
+of 2,000 and 5,000 nodes, made by the native bench (`--runs 0 --variants
+plain --reuse`) and kept between runs; the open, panning and zooming at
+every case, and at the large case, 2,000 and 5,000 nodes the sequence:
+hover and a selection, the node's menu and an add from it, the Solution
+added removed with Delete, undo and redo of that, a text set (the Goal's
+name), the menus Move…, Connect…, Remove (it asks first) and a line's, and
+Save. A time runs from the input event the page received to the first
+animation frame that shows the answer; "current" waits for the problem
+list, the evidence register, the glossary and the term uses to be of the
+revision on screen (the review carries its own revision, so it is not
+waited for). The stress variants are timed natively only: in the browser
+their edits run for seconds to minutes each (P1), which would make
+`verify` hours long.
+
 **Every night.** The nightly run (`scripts/nightly/run.ps1`, merged in #699)
 runs `verify`. It gets a row for the budgets, failed when a median is over
 its budget, and the native bench's table in its report folder. A budget is
 a median of three, so one slow run on a machine in use does not fail it.
+Built as P2: the `budgets` row. It fails on a **regression only**, the
+user's decision on 4 December 2026: a figure within its budget that goes
+over by more than a small allowance, a known over more than 50% worse than
+its baseline figure, or a case not measured. The allowance, the user's
+decision the same day, is one frame for hover and selection and 10% of
+the budget for a time (opening, the menus, an edit and the reads after it,
+Save, the paint intervals and worst frames of panning and zooming): a
+figure on its line, such as zooming's worst frame at 5,000 nodes (50 ms
+of 50), does not fail a night for a millisecond. The budgets stay as
+written: an over within the allowance is shown as "over, within the
+allowance". The known overs
+are named with their figures in `ui/scripts/budgets-baseline.json`, each
+the highest median of that day's runs; the report shows them all, marked
+known. A known over that comes within is named, and does not fail: the
+change with the fix that brought it within removes it, by hand (the
+baseline does not ratchet itself), so it only shrinks
+([the nightly run](../testing/nightly.md#the-budget-row) says why 50%).
+The native bench's table
+is not in the nightly run yet: the bench is run by hand (`CLAUDE.md`), and
+timing it each night would add about ten minutes; it is for the user to
+decide.
 
 ## Not blocking the interface
 
@@ -461,8 +593,8 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 | Piece | Where |
 |---|---|
 | The generated cases and the native bench | `crates/af-api/examples/bench.rs` |
-| The browser's timings and budgets | `ui/e2e/capture/capture.spec.ts`, `ui/scripts/verify.mjs` |
-| The nightly budget check | `scripts/nightly/run.ps1`, once #699 is merged |
+| The browser's timings and budgets | `ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`, `ui/scripts/verify.mjs`; the reads' revisions in the test hook (`ui/src/testHook.ts`) |
+| The nightly budget check | `scripts/nightly/run.ps1`, its `budgets` row ([the nightly run](../testing/nightly.md#the-budget-row)) |
 | The fixes of RS11 | `af-gsn` (`commands`), `af-sccg` (`prechecks`), `af-terms` (`Matcher`), `af-api` (caches, `convert`), `af-problems`, `ui/src/useDocument.ts` |
 | The worker and the lanes | `ui/src/core/` (a worker core beside `wasmCore.ts`), `crates/af-wasm` |
 | The desktop's threads | `crates/af-desktop` |
@@ -480,10 +612,33 @@ In order; each is small and checked on its own.
       recorded on this page, with the hot spots ranked again
       (`crates/af-api/examples/bench.rs`; 10,000 nodes partial, and run for
       major releases only).
-- [ ] **P2.** The browser's timings at size in `verify` and the budgets
+- [x] **P2.** The browser's timings at size in `verify` and the budgets
       beside them (RS1); and the nightly run's budget row, once #699 is
       merged. Checked by a budget made too small on purpose failing the
-      row, then restored.
+      row, then restored. Its first table is
+      [recorded above](#measured-in-the-browser-p2)
+      (`ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`; the
+      nightly run's `budgets` row). The break check, the row run as
+      `run.ps1` runs it: on the samples' timings alone it passed (10
+      within, 0 over); with the open's budget to 2,000 nodes set to 30 ms
+      it failed, naming the two opens over; restored, it passed again. (The
+      review then made a case missing from the timings fail the row, so the
+      samples alone fail it now.) On the whole first run it fails, 12 over;
+      with Save's budget to 2,000 nodes at 30 ms, 14, the two Saves named;
+      restored, 12. After the user's decision (regressions only, above),
+      checked again through the row as `run.ps1` runs it, on run 2's
+      timings with the baseline: it passed (17 known over, none new);
+      with Save at 2,000 nodes five times as long (1.32 s against 1 s) it
+      failed, "over newly"; with the open at 5,000 nodes 1.6 times as long
+      (10.6 s, baseline 7.47 s) it passed, within the margin, and 1.8
+      times (12.0 s) it failed, "worse than the baseline"; restored, it
+      passed. And a case made to fail (`oasc-ja` throwing at its start,
+      the samples run alone): the core sample's timings kept, `oasc-ja`
+      and the cases not run "not measured", the row failed naming them;
+      restored, both samples measured. The allowance, checked the same
+      way: Save at 5,000 nodes set to 1,095 ms passed (over, within the
+      allowance of 1,100) and to 1,105 ms failed, "past the allowance";
+      the large case's selection at 2 frames passed and at 3 failed.
 - [ ] **P3.** The fixes of RS11, each a commit with a test that its answer
       equals the old one, and P1's numbers before and after.
 - [ ] **P4.** The desktop's commands off the main thread (RS4). Checked in
@@ -528,7 +683,11 @@ In order; each is small and checked on its own.
   P1: not in the core. Natively `oasc-ja` opens in 6 ms and lays out in
   28, against 10 and 32 for the large case, and Japanese text adds 9 to
   24% to a first layout. What makes it slower in the browser is outside the
-  core (loading the Japanese faces, perhaps), for P2 to find.
+  core (loading the Japanese faces, perhaps), for P2 to find. P2: not
+  slower now. In the browser `oasc-ja` opened in 82 ms against the large
+  case's 109 (medians of three; 120 and 135 in a run under more load); the
+  first open of each, with the page just started, was the slowest (197 and
+  326 ms), which the median leaves out.
 - **DATUM's `Tree` and `Table` at thousands of rows.** If they render every
   row, that is a gap for DATUM, raised there, not worked around here.
 - **WebKit.** Tauri uses it on macOS and Linux; no measurement exists.

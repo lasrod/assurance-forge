@@ -240,7 +240,7 @@ test('11 the problems of the registers and the glossary', async ({ page }) => {
   await shot(page, 'app-11a-register-problems', `problems-registers.sacm.xmi: ${count} problems of the evidence register and the glossary; a term's problem chosen, offering Open in Glossary.`);
   await claimsAndEvidence(page);
   await page.getByRole('tab', { name: /^Problems/ }).click();
-  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence' }).click();
+  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence and no argument under it' }).click();
   await shot(page, 'app-11b-cse-problems', 'The same case with Claims and evidence turned on: its two problems listed, Goal G3 chosen and selected.');
 });
 
@@ -329,58 +329,3 @@ for (const [sample, language] of FIXTURES) {
     await shot(page, `fixture-${name}-100`, `${sample} at 100% on its first root.`, 'canvas');
   });
 }
-
-// Responsiveness in the browser, measured before anything is done about it:
-// a file chosen with the page already started, to its first paint; and the
-// interval between paints while the view is panned with the wheel.
-test('timing', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/?lang=en&theme=light');
-  await expect(page.getByRole('button', { name: /example/i }).first()).toBeVisible();
-  const timing: Record<string, unknown> = {};
-  for (const sample of ['sacm_example_core_argument.sacm.xmi', 'oasc-ja.sacm.xmi', 'safety-case-sanitized-strict.sacm.xmi']) {
-    const runs: number[] = [];
-    for (let run = 0; run < 3; run += 1) {
-      const before = await page.evaluate(() => ({ at: performance.now(), revision: window.__assuranceForge?.revision ?? 0 }));
-      await page.getByTestId('open-file').setInputFiles(`../testdata/sacm/${sample}`);
-      // The revision counts opens, so the next one names this file's.
-      await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision ?? 0)).toBeGreaterThan(before.revision ?? 0);
-      await expect.poll(() => page.evaluate(() => window.__assuranceForge?.drawn.nodes ?? 0)).toBeGreaterThan(0);
-      const after = await page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => done(performance.now()))));
-      runs.push(after - before.at);
-    }
-    runs.sort((a, b) => a - b);
-    timing[sample] = { openToFirstPaintMs: Math.round(runs[1]), runsMs: runs.map(Math.round) };
-  }
-  // Panning the large case: wheel events for about a second, paints counted.
-  const box = (await canvas(page).boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  const frames = await page.evaluate(
-    () =>
-      new Promise<{ frames: number; meanMs: number; worstMs: number; displayMs: number }>((done) => {
-        // When a new paint was first seen, and every display frame.
-        const stamps: number[] = [];
-        const display: number[] = [];
-        let lastPaints = -1;
-        const canvasElement = document.querySelector('canvas')!;
-        const start = performance.now();
-        const tick = (now: number) => {
-          display.push(now);
-          canvasElement.dispatchEvent(new WheelEvent('wheel', { deltaX: 12, deltaY: 6, bubbles: true, cancelable: true, clientX: 700, clientY: 400 }));
-          const paints = window.__assuranceForge?.paints ?? 0;
-          if (paints !== lastPaints) stamps.push(now);
-          lastPaints = paints;
-          if (now - start < 1000) requestAnimationFrame(tick);
-          else {
-            const gaps = stamps.slice(1).map((at, i) => at - stamps[i]);
-            const displayGaps = display.slice(1).map((at, i) => at - display[i]);
-            const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-            done({ frames: stamps.length, meanMs: Math.round(mean(gaps) * 10) / 10, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10, displayMs: Math.round(mean(displayGaps) * 10) / 10 });
-          }
-        };
-        requestAnimationFrame(tick);
-      }),
-  );
-  timing['safety-case-sanitized-strict.sacm.xmi pan'] = frames;
-  writeFileSync(resolve(OUT, 'timing.json'), `${JSON.stringify(timing, null, 2)}\n`);
-});

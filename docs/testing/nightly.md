@@ -30,7 +30,8 @@ that fails does not stop the steps that do not need it.
 | test | `cargo test --workspace`, af-mcp's stdio tests among them | 90 min |
 | wasm32 | The pure crates built for `wasm32-unknown-unknown`, as in `CLAUDE.md` | 30 min |
 | deny | `cargo deny check`, when cargo-deny is installed | 15 min |
-| verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the captures and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
+| verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the generated cases of 2,000 and 5,000 nodes, the captures with the browser's timings, and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
+| budgets | The browser's timings beside the responsiveness budgets (below), from verify's report | 2 min |
 | af-mcp, agent | af-mcp built, then a real agent's review (below) | 15, 25 min |
 | web-build, zap | The WebAssembly core and the production web build (`pnpm --dir ui wasm`, `pnpm --dir ui build`), served on `127.0.0.1` and scanned by the OWASP ZAP baseline in Docker (below) | 20, 40 min |
 
@@ -51,6 +52,63 @@ truncated the WebAssembly build without an error.
 
 Each night runs the steps of the commit it tests: when the reset changed
 `run.ps1`, the checkout's new copy runs the rest.
+
+### The budget row
+
+`node ui/scripts/budgets.mjs <the run's verify folder>` sets each of
+verify's timings beside its budget from
+[the responsiveness plan](../roadmap/responsiveness.md#budgets) (RS1),
+and writes `budgets.md` beside `summary.md`. The row fails on a
+**regression only**, the user's decision on 4 December 2026:
+
+- a figure within its budget goes over by more than the **allowance**: one
+  frame for hover and selection, 10% of the budget for a time (opening,
+  the menus, an edit and the reads after it, Save, and panning's and
+  zooming's paint intervals and worst frames), the user's decision the
+  same day;
+- a known over gets worse than its baseline figure by more than the
+  margin, 50%;
+- a case was not measured: its test failed, ran out of time or did not run
+  (each case is written as not measured before the timings start, and only
+  its own finished test replaces that).
+
+The known overs are those of 4 December 2026's runs
+([responsiveness, P2](../roadmap/responsiveness.md#measured-in-the-browser-p2)),
+eighteen, named in `ui/scripts/budgets-baseline.json`: opening, the edits,
+zooming and the menus that ask the core at 2,000 and 5,000 nodes, panning
+at 5,000, and hover at every size but the samples, which the plan's later
+goals (P3 to P9) are to bring within. Each figure there is the highest
+median any of that day's runs had, all on this machine in use. The report
+still shows every over, each known one marked known with its baseline
+figure. The margin is 50% because re-runs of the same commit came 10 to
+45% apart, and up to 80% under heavier use: on a baseline already the
+day's worst, a known over fails only on a step beyond that noise, such as
+half again its time. The row is skipped when verify wrote no report.
+
+A known over within its budget on a night is named among the "known overs
+within tonight", and does not fail the row. When a fix (P3 to P9) brought
+it there, the fix's change removes its entry, so the baseline only
+shrinks, by hand and reviewed; a quiet night alone is no reason to, as the
+baseline's figures are a loaded day's worst.
+It does not ratchet itself: the nightly run's checkout is not where the
+baseline is kept, and a figure at the edge of its budget would move in and
+out of the file from one night to the next. `node ui/scripts/budgets.mjs
+<verify folder> --record` writes a new baseline from a report's overs, for
+a deliberate new start only.
+
+The timings are noisy on a machine in use, so each is the **median of three
+runs**, as the plan decides: one slow run does not fail a budget. The
+plan's numbers are the budgets as written: a figure over one by no more
+than the allowance is shown as "over, within the allowance", and does not
+fail the row. Where a budget is "worst" (an edit's worst,
+the problem list current after an edit), it is the slowest step's median,
+not the slowest single run. The long task on the main thread is reported,
+not checked, until the core is off it (P5).
+
+The generated cases are made by the native bench (`--runs 0 --variants
+plain`) into `C:\development\af-nightly-target\responsiveness-cases`,
+outside the checkout, and reused while the generator is unchanged: the
+first night spends five to ten minutes making them.
 
 ### The real-agent run
 
@@ -122,6 +180,7 @@ checkout, the last 14 runs kept:
 | `nightly.log` | What the run did, step by step |
 | `logs/` | Each step's output |
 | `verify/` | `pnpm verify`'s report, `report.md` and `index.html` with the screenshots. Private: DATUM is drawn in them |
+| `budgets.md` | The browser's timings beside the responsiveness budgets: each within, over newly, a known over or worse than its baseline |
 | `agent/` | The agent's transcript, its result and the review it saved |
 | `zap/` | ZAP's report: `zap.html`, `zap.md`, `zap.json` |
 

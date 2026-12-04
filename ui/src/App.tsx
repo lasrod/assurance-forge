@@ -83,7 +83,7 @@ import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from 
 import { MenuBar } from './MenuBar';
 import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
-import { report } from './testHook';
+import { report, reportReads } from './testHook';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
@@ -1124,6 +1124,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const termUses = useTermUses(core, diagram);
+  // What the browser's timings wait for after an edit (e2e build only).
+  useEffect(
+    () => reportReads({ problems: doc.problems?.revision ?? null, evidence: evidence?.revision ?? null, glossary: glossary?.revision ?? null, termUses: termUses?.revision ?? null }),
+    [doc.problems, evidence, glossary, termUses],
+  );
   // The use of a term the pointer is on, whose definition shows; and one
   // just clicked, whose definition does not show again until the pointer
   // has left it.

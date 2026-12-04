@@ -2,17 +2,23 @@
 // was checked, against what, and what it showed. Public CI cannot do this,
 // because DATUM never enters it; the report is what goes in a pull request.
 //
-//   pnpm --dir ui verify [--quick] [--compare <earlier report folder>] [--out <folder>] [--trace]
+//   pnpm --dir ui verify [--quick] [--compare <earlier report folder>] [--out <folder>] [--trace] [--cases <folder>]
 //
 //   --quick     skip the browser tests in three browsers (the captures still run)
 //   --compare   put this run's images beside an earlier report's, in compare.html
 //   --out       where the report goes; default ui/verification/<commit>[-dirty]
 //   --trace     record a Playwright trace of every capture, not only of failures
+//   --cases     where the generated cases of 2,000 and 5,000 nodes are kept
+//               between runs; default <cargo's target folder>/responsiveness-cases
 //
 // Steps: the WebAssembly core is built again from the working tree (a stale
-// one would verify old code), then `pnpm check`, `pnpm e2e`, the captures of
-// the application (e2e/capture), and af-layout's gallery with DATUM's
-// measured faces. The report is report.md, report.json and index.html.
+// one would verify old code), then `pnpm check`, `pnpm e2e`, the generated
+// cases (made by the native bench, or taken from --cases when it made them
+// before), the captures of the application and the browser's timings
+// (e2e/capture), and af-layout's gallery with DATUM's measured faces. The
+// report is report.md, report.json and index.html; the timings are set
+// beside their budgets there (scripts/budgets.mjs), which do not fail
+// verify: the nightly run's budget row checks them.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -20,6 +26,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync,
 import os from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { check as checkBudgets, markdown as budgetTable, median, readBaseline, summary as budgetSummary } from './budgets.mjs';
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(ui, '..');
@@ -160,6 +167,7 @@ function check(name, command, commandArgs, options = {}) {
 }
 const lastLine = (pattern) => (output) => output.split('\n').filter((line) => pattern.test(line)).map((line) => line.trim()).join('; ');
 
+const cases = resolve(option('--cases') ?? process.env.AF_CASES_DIR ?? join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'responsiveness-cases'));
 const haveDatum = environment.datum.present && existsSync(join(ui, 'node_modules', '@datum-ui', 'react'));
 if (haveDatum) {
   check('WebAssembly core', 'pnpm', ['wasm']);
@@ -169,8 +177,14 @@ if (haveDatum) {
   } else {
     check('Production build for the browser', 'pnpm', ['build:e2e']);
   }
-  check('Captures of the application', 'pnpm', ['exec', 'playwright', 'test', '-c', 'playwright.capture.config.ts', ...(flag('--trace') ? ['--trace', 'on'] : [])], {
-    env: { AF_CAPTURE_DIR: join(out, 'screens') },
+  // The generated cases the timings open (P2 of the responsiveness plan):
+  // made by the native bench with the core's own commands, as P1 makes
+  // them, and kept, so only the first run (five to ten minutes) makes them.
+  check('Generated cases (2,000 and 5,000 nodes)', 'cargo', ['run', '--release', '-q', '-p', 'af-api', '--example', 'bench', '--', cases, '--runs', '0', '--sizes', '2000,5000', '--variants', 'plain', '--reuse'], {
+    cwd: root,
+  });
+  check('Captures of the application and the timings', 'pnpm', ['exec', 'playwright', 'test', '-c', 'playwright.capture.config.ts', ...(flag('--trace') ? ['--trace', 'on'] : [])], {
+    env: { AF_CAPTURE_DIR: join(out, 'screens'), AF_CASES_DIR: cases },
     summary: lastLine(/^\s*\d+ (passed|failed)/),
   });
 }
@@ -212,13 +226,17 @@ if (haveDatum && environment.datum.packages.some((entry) => !entry.tarballMatche
 if (flag('--quick')) limitations.push('--quick: the browser tests in three browsers did not run.');
 limitations.push('The desktop application (Tauri) is not driven by these checks; the browser build stands in for it. CI builds it on Windows and opens a sample over a placeholder page.');
 
-const report = { environment, checks, gallery, captures, timing, traces, limitations };
+const baseline = readBaseline();
+const budgets = timing ? checkBudgets(timing, baseline) : [];
+const budgetResult = budgetSummary(budgets, baseline);
+const report = { environment, checks, gallery, captures, timing, budgets: { rows: budgets, summary: budgetResult }, traces, limitations };
 writeFileSync(join(out, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
 
 const ok = checks.every((entry) => entry.ok);
 const md = [];
 md.push(`# Verification ${ok ? 'passed' : 'FAILED'}`, '');
 md.push(`${environment.date} · Assurance Forge \`${commit.slice(0, 8)}\` on \`${environment.assuranceForge.branch}\`, working tree ${environment.assuranceForge.workingTree}`, '');
+if (timing) md.push(`Budgets: ${budgetResult.text}.`, '');
 md.push('## Environment', '', '| | |', '|---|---|');
 if (environment.datum.present) {
   md.push(`| DATUM | ${environment.datum.version} at \`${environment.datum.commit.slice(0, 8)}\`${environment.datum.dirty ? ' (dirty)' : ''}; ui/datum.json records \`${environment.datum.recordedCommit.slice(0, 8)}\` |`);
@@ -239,10 +257,26 @@ if (gallery.length) {
   md.push('');
 }
 if (timing) {
-  md.push('## Responsiveness in Chromium', '', '| Measure | Value |', '|---|--:|');
-  for (const [name, value] of Object.entries(timing)) {
-    if (value.openToFirstPaintMs !== undefined) md.push(`| ${name}: open to first paint, median of 3 | ${value.openToFirstPaintMs} ms |`);
-    else md.push(`| ${name}: paint interval, mean (worst) | ${value.meanMs} ms (${value.worstMs} ms) at a display interval of ${value.displayMs} ms |`);
+  md.push(
+    '## Responsiveness in Chromium, beside the budgets',
+    '',
+    `Each value is the median of ${timing.runs} runs (the runs are listed), timed in the page from the input event to the first frame that shows the answer (\`e2e/capture/timing.spec.ts\`). The budgets are RS1's (\`docs/roadmap/responsiveness.md\`, \`scripts/budgets.mjs\`); an over the baseline names (\`scripts/budgets-baseline.json\`) is marked known, and the nightly run fails only on a regression. The generated cases are the native bench's plain tree, kept in \`${cases}\`.`,
+    '',
+    ...budgetTable(budgets),
+    '',
+  );
+  // What else was timed, with no budget of its own.
+  md.push('| Case | Open to the problem list and registers, median | Each edit to its diagram, median (to the problem list and registers current) | Longest task in an edit, median |', '|---|--:|---|--:|');
+  for (const [name, result] of Object.entries(timing.cases)) {
+    if (result.notMeasured) continue;
+    const med = (values) => {
+      const value = median(values ?? []);
+      return value === null ? '–' : Math.round(value);
+    };
+    const edits = result.edits ? Object.entries(result.edits).map(([edit, value]) => `${edit} ${med(value.diagramMs)} (${med(value.currentMs)})`).join(', ') : '–';
+    const longest = result.edits ? Object.values(result.edits).map((value) => median(value.longestTaskMs ?? [])).filter((value) => value !== null) : [];
+    const tasks = longest.length ? `${Math.round(Math.max(...longest))} ms` : '–';
+    md.push(`| ${name} | ${med(result.open?.currentMs)} ms | ${edits} | ${tasks} |`);
   }
   md.push('');
 }
