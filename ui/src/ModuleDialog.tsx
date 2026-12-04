@@ -2,7 +2,7 @@
 // Explorer, and when one is renamed. A refusal is shown on the field and the
 // dialog stays.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Package } from './core/Core';
 import { Button, Dialog, Field } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -29,7 +29,21 @@ export function freshModuleName(base: string, packages: readonly Package[]): str
   return `${base} ${n}`;
 }
 
-export function ModuleDialog({
+export function ModuleDialog(props: {
+  ask: ModuleAsk | null;
+  t: T;
+  onCancel: () => void;
+  /** Adds or renames it; answers why it was not, in words, or null. */
+  onDone: (ask: ModuleAsk, name: string) => Promise<string | null>;
+}) {
+  // A fresh body for each ask, so the name is there when the field takes the
+  // focus and selects it: typing replaces it.
+  const { ask } = props;
+  const key = ask ? `${ask.mode}|${ask.mode === 'add' ? (ask.beside ?? '') : ask.id}|${ask.name}` : 'closed';
+  return <ModuleDialogBody key={key} {...props} />;
+}
+
+function ModuleDialogBody({
   ask,
   t,
   onCancel,
@@ -38,18 +52,11 @@ export function ModuleDialog({
   ask: ModuleAsk | null;
   t: T;
   onCancel: () => void;
-  /** Adds or renames it; answers why it was not, in words, or null. */
   onDone: (ask: ModuleAsk, name: string) => Promise<string | null>;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(ask?.name ?? '');
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!ask) return;
-    setName(ask.name);
-    setRefusal(null);
-    setBusy(false);
-  }, [ask]);
   const ready = name.trim() !== '' && !busy;
   const done = () => {
     if (!ask || !ready) return;

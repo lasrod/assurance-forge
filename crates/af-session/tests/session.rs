@@ -704,8 +704,9 @@ fn a_ball_and_its_label_are_each_one_command_that_undo_restores_exactly() {
 fn a_module_added_renamed_and_removed_is_each_one_command_that_undo_restores_exactly() {
     let original = sample();
     let mut session = Session::new(original.clone(), 1);
-    // Added beside the sample's one argument package.
-    let (added, record) = match session.add_module(Some("argpkg_braking"), "Steering") {
+    // Added beside the sample's one argument package; recorded as written,
+    // without the space around the name.
+    let (added, record) = match session.add_module(Some("argpkg_braking"), " Steering  ") {
         Ok(made) => made,
         Err(error) => panic!("{error}"),
     };
@@ -720,10 +721,17 @@ fn a_module_added_renamed_and_removed_is_each_one_command_that_undo_restores_exa
     assert_eq!(record.given.first(), Some(&added.element));
     let with_module = session.document().clone();
     // Renamed: one command more.
-    let renamed = match session.rename_module(&added.element, "Chassis") {
+    let renamed = match session.rename_module(&added.element, "Chassis ") {
         Ok(Some(record)) => record,
         other => panic!("{other:?}"),
     };
+    assert_eq!(
+        renamed.command,
+        Command::RenameModule {
+            element: added.element.clone(),
+            name: "Chassis".to_owned(),
+        }
+    );
     assert_eq!(session.revision(), 3);
     let after_rename = session.document().clone();
     // Removed: one command more.

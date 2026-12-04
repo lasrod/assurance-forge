@@ -8,7 +8,8 @@
 use std::collections::HashSet;
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, CreateArgumentPackage, DeleteElement, PackageDeletePolicy,
+    self, BatchError, BatchMutation, CreateArgumentPackage, DeleteElement, EditError,
+    PackageDeletePolicy,
 };
 use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, LangString, SacmElement};
 
@@ -41,16 +42,15 @@ pub fn add_module(
         Some(parent) => CreateArgumentPackage::new(parent, LangString::new(name)),
         None => CreateArgumentPackage::root(LangString::new(name)),
     };
-    let mut made = None;
+    let mut made = String::new();
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let created = tx.apply(operation)?;
-        made = created.created_ids().first().cloned();
+        made = created.created_ids()[0].as_str().to_owned();
         Ok(())
     })
     .map_err(AddError::Edit)?;
-    let element = made.ok_or(AddError::Refused(Refusal::NotAModule))?;
     Ok(Added {
-        element: element.as_str().to_owned(),
+        element: made,
         mutation,
     })
 }
@@ -87,7 +87,9 @@ pub fn rename_module(
 
 /// W59: whether the argument package `package` can be removed: it holds
 /// nothing but its own description, notes, constraints and tagged values,
-/// and nothing outside it refers to it or to what it holds.
+/// and nothing outside it refers to it or to what it holds. The removal is
+/// also planned, without changing the document, so that a reference
+/// libSACM refuses it for is said here as the command would say it.
 ///
 /// # Errors
 ///
@@ -114,7 +116,19 @@ pub fn module_removal(document: &Document, package: &str) -> Result<(), Refusal>
     if referred {
         return Err(Refusal::ModuleReferredTo);
     }
-    Ok(())
+    match edit::check(document, &removal(package).into()) {
+        Err(EditError::PartReference { .. } | EditError::MetadataReference { .. }) => {
+            Err(Refusal::ModuleReferredTo)
+        }
+        // Any other refusal is a fault in these rules: the command says it.
+        _ => Ok(()),
+    }
+}
+
+/// The `DeleteElement` that removes the argument package `package` with what
+/// it holds.
+fn removal(package: &str) -> DeleteElement {
+    DeleteElement::new(package).with_package_policy(PackageDeletePolicy::DeleteRecursively)
 }
 
 /// W59: removes the argument package `package`, which [`module_removal`]
@@ -127,8 +141,7 @@ pub fn module_removal(document: &Document, package: &str) -> Result<(), Refusal>
 /// it, which is a fault in these rules. The document is then unchanged.
 pub fn remove_module(document: &mut Document, package: &str) -> Result<BatchMutation, AddError> {
     module_removal(document, package).map_err(AddError::Refused)?;
-    let operation =
-        DeleteElement::new(package).with_package_policy(PackageDeletePolicy::DeleteRecursively);
+    let operation = removal(package);
     edit::batch(document, |tx| -> Result<(), BatchError> {
         tx.apply(operation)?;
         Ok(())

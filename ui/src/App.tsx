@@ -901,8 +901,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const category = held.categories.find((each) => each.id === id);
       if (category) return category.name;
     }
-    const module = packages.find((each) => each.id === id && each.kind === 'ArgumentPackage');
-    if (module) return module.name?.trim() || module.id;
     return null;
   };
   // What the Review tab asks to show (RT9): the proposal chosen, the one
@@ -1802,8 +1800,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const chooseExplorerMenu = (id: string) => {
     if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: menuModule?.id ?? shownPackage, name: freshModuleName(t('newModuleName'), packages) });
     else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '' });
-    else if (id === REMOVE_MODULE && menuModule && diagram && menuModule.removalRefusal === null)
-      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, diagram.revision, (before, next) => followEdit(before, next, null, null));
+    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
+      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null));
   };
   /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
   const moduleDone = async (ask: ModuleAsk, name: string): Promise<string | null> => {

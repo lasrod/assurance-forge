@@ -578,6 +578,7 @@ pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
     views: &[&af_gsn::view::View],
+    documents: &[&sacm::model::Document],
 ) -> crate::contract::ReviewProposal {
     use crate::contract::{
         ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
@@ -590,8 +591,22 @@ pub(crate) fn proposal(
                 .chain(&view.descriptions)
                 .find(|node| node.id == id)
         });
+        // A module is no node: it is named by its module identifier (MX5),
+        // from the first of the documents that holds it.
+        let module = || {
+            documents.iter().find_map(|document| {
+                let element = document.get(&id)?;
+                matches!(
+                    element.kind(),
+                    sacm::model::ElementKind::ArgumentPackage
+                        | sacm::model::ElementKind::ArgumentPackageInterface
+                )
+                .then(|| af_gsn::view::module_identifier(document, &id))
+                .flatten()
+            })
+        };
         ProblemElement {
-            identifier: node.map(|node| node.identifier.clone()),
+            identifier: node.map(|node| node.identifier.clone()).or_else(module),
             kind: node.map(|node| node_kind(node.kind)),
             id,
         }

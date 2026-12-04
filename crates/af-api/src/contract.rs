@@ -1648,7 +1648,9 @@ pub struct RenumberedNode {
 pub struct ProblemElement {
     /// The SACM id.
     pub id: String,
-    /// Its GSN identifier and kind, when the diagram draws it as a node.
+    /// Its GSN identifier and kind, when the diagram draws it as a node; a
+    /// module's identifier (MX5) for an argument package or an interface,
+    /// which has no kind.
     pub identifier: Option<String>,
     pub kind: Option<NodeKind>,
 }

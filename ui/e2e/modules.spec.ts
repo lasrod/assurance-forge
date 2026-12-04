@@ -37,8 +37,11 @@ test('a new module is added beside the one shown, shown empty, and taken back by
   // A name no module has, ready to type over.
   const name = dialog(page).getByTestId('module-name');
   await expect(name).toHaveValue('New module');
-  await name.fill('  Steering ');
-  await name.press('Enter');
+  await expect(name).toBeFocused();
+  // Typed over the name, which is selected; the space around it is trimmed.
+  await page.keyboard.type('  Steering ');
+  await expect(name).toHaveValue('  Steering ');
+  await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Module Steering added.');
   await expect.poll(async () => (await hook(page)).revision).toBe(2);

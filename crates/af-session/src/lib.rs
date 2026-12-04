@@ -1547,7 +1547,8 @@ impl Session {
     }
 
     /// Adds an empty argument package named `name` beside `beside` (W57).
-    /// The record's first created id is the package.
+    /// The record's first created id is the package; it holds the name as
+    /// written, without the space around it.
     ///
     /// # Errors
     ///
@@ -1562,7 +1563,7 @@ impl Session {
         let added = commands::add_module(&mut self.document, beside, name)?;
         let command = Command::AddModule {
             beside: beside.map(str::to_owned),
-            name: name.to_owned(),
+            name: name.trim().to_owned(),
         };
         let record = self.made(before, command, &added.mutation);
         Ok((added, record))
@@ -1587,7 +1588,7 @@ impl Session {
         };
         let command = Command::RenameModule {
             element: element.to_owned(),
-            name: name.to_owned(),
+            name: name.trim().to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)))
     }

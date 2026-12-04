@@ -563,3 +563,33 @@ fn pp11_a_copy_with_proposals_decided_reads_back_with_who_made_and_who_decided_e
         ));
     }
 }
+
+#[test]
+fn a_module_a_proposal_renames_is_named_by_its_module_identifier_before_it() {
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = opened(&bytes);
+    let (_, proposal) = shown(core.start_proposal(None, Some("Ana"), AT));
+    assert_eq!(proposal.as_deref(), Some("P1"));
+    applied(&core.rename_module("pkg_braking", "Brakes"));
+    applied(&core.add_module(Some("pkg_vehicle"), "Steering"));
+    let review = core
+        .review()
+        .unwrap_or_else(|| panic!("a review of the open case"));
+    let changes = &review.proposals[0].changes;
+    let named = |command: &str| {
+        changes
+            .iter()
+            .find(|change| change.command == command)
+            .and_then(|change| change.elements.first())
+            .and_then(|element| element.identifier.clone())
+    };
+    // Shown, the proposal's preview names it Brakes already: the change
+    // says the module it renames, as the case has it (MX5).
+    assert_eq!(named("renameModule").as_deref(), Some("Braking"));
+    // A new module is named beside one, also by its identifier.
+    assert_eq!(named("addModule").as_deref(), Some("Vehicle"));
+}

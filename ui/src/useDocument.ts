@@ -1291,11 +1291,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
   /**
    * Removes the argument package `id`, named `name` in the status (W59), as
-   * the Case Explorer of `revision` offered it.
+   * the Case Explorer on screen offered it: at another revision the core
+   * refuses it as out of date.
    */
   const removeModule = useCallback(
-    (id: string, name: string, revision: number, onShown: EditShown) =>
-      moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name }),
+    (id: string, name: string, onShown: EditShown) => {
+      const revision = shown.current ?? 0;
+      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name });
+    },
     [moduleEdit, followingEdits],
   );
   /** What refers to a term or a category, at the revision on screen; null if it changed before the answer came. */

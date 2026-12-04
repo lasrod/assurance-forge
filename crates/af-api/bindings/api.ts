@@ -1170,7 +1170,9 @@ export type ProblemElement = {
  */
 id: string, 
 /**
- * Its GSN identifier and kind, when the diagram draws it as a node.
+ * Its GSN identifier and kind, when the diagram draws it as a node; a
+ * module's identifier (MX5) for an argument package or an interface,
+ * which has no kind.
  */
 identifier: string | null, kind: NodeKind | null, };
 

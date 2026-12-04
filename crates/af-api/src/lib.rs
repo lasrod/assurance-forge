@@ -1973,12 +1973,15 @@ impl Core {
             .collect();
         bases.sort();
         bases.dedup();
-        let base_views: std::collections::HashMap<String, View> = bases
+        let base_views: std::collections::HashMap<String, (View, sacm::model::Document)> = bases
             .iter()
             .filter_map(|after| {
-                let left = open.review.leaves(after, against, &self.language).ok()?;
-                left.last()
-                    .map(|(_, document)| (after.clone(), view::view(document, &self.language)))
+                let mut left = open.review.leaves(after, against, &self.language).ok()?;
+                let (_, document) = left.pop()?;
+                Some((
+                    after.clone(),
+                    (view::view(&document, &self.language), document),
+                ))
             })
             .collect();
         // The case as it is, and the proposal shown, if one is.
@@ -1997,9 +2000,29 @@ impl Core {
                     proposal
                         .after
                         .as_ref()
-                        .and_then(|after| base_views.get(after)),
+                        .and_then(|after| base_views.get(after))
+                        .map(|(view, _)| view),
                 )
                 .chain(std::iter::once(case_now))
+                .collect()
+        };
+        // Its modules by their module identifier (MX5) as they were before
+        // it: from the case, what the ones it is built on leave, then its
+        // own preview, for a module it made itself.
+        let documents_of = |proposal: &af_review::Proposal| -> Vec<&sacm::model::Document> {
+            std::iter::once(against)
+                .chain(
+                    proposal
+                        .after
+                        .as_ref()
+                        .and_then(|after| base_views.get(after))
+                        .map(|(_, document)| document),
+                )
+                .chain(
+                    shown
+                        .filter(|(id, _)| **id == proposal.id)
+                        .map(|_| open.session.document()),
+                )
                 .collect()
         };
         Some(contract::Review {
@@ -2014,6 +2037,7 @@ impl Core {
                         proposal,
                         open.review.proposal_state(proposal, against),
                         &views_of(proposal),
+                        &documents_of(proposal),
                     );
                     made.held = open.review.stale_reason(proposal, against).map(|held| {
                         contract::ProposalHeld {
