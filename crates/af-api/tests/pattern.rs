@@ -5,10 +5,10 @@
 //! commands refuse adding notation with AF-EDIT-069, and its problems are
 //! repaired by removing it.
 
+use af_api::Core;
 use af_api::contract::{
     EditResult, MultiplicityKind, OpenResult, PatternFile, ProblemRepair, TextField, WriteResult,
 };
-use af_api::Core;
 use af_layout::Style;
 
 fn testdata(name: &str) -> Vec<u8> {
@@ -81,7 +81,12 @@ fn codes(core: &mut Core) -> Vec<String> {
 #[test]
 fn a_new_pattern_opens_as_a_pattern_with_its_identifier_and_version() {
     let mut core = core();
-    let made = core.new_pattern("New pattern", "Main argument", "argument-over-each-item", "0.1");
+    let made = core.new_pattern(
+        "New pattern",
+        "Main argument",
+        "argument-over-each-item",
+        "0.1",
+    );
     let OpenResult::Opened {
         pattern,
         nodes,
@@ -109,7 +114,11 @@ fn a_new_pattern_opens_as_a_pattern_with_its_identifier_and_version() {
     };
     let mut again = Core::without_fonts(Style::default(), "en");
     assert_eq!(opened(&mut again, xmi.as_bytes()), pattern);
-    assert!(!codes(&mut again).iter().any(|code| code.starts_with("SACM-")));
+    assert!(
+        !codes(&mut again)
+            .iter()
+            .any(|code| code.starts_with("SACM-"))
+    );
     assert_eq!(revision, core.revision());
 }
 
@@ -139,7 +148,10 @@ fn a_case_refuses_adding_notation_and_offers_only_its_removal() {
     // The node's menu: marking is refused, as the core says it would be.
     let plain = core.element("plain").expect("plain");
     assert_eq!(plain.uninstantiated_refusal.as_deref(), Some("AF-EDIT-069"));
-    refused_with(core.set_uninstantiated("plain", true, revision), "AF-EDIT-069");
+    refused_with(
+        core.set_uninstantiated("plain", true, revision),
+        "AF-EDIT-069",
+    );
     // The line's menu: None alone, and only where there is a ball.
     let bare = core
         .multiplicity_choices("i_plain", "g", "plain")
@@ -230,12 +242,20 @@ fn a_pattern_file_takes_the_pattern_editors_commands_and_repairs() {
     let choices = core
         .multiplicity_choices("i_plain", "g", "plain")
         .expect("open");
-    assert!(choices.choices.iter().all(|choice| choice.refusal.is_none()));
+    assert!(
+        choices
+            .choices
+            .iter()
+            .all(|choice| choice.refusal.is_none())
+    );
     // AF-GSN-012 marks the node, AF-GSN-013 sets the hollow ball again.
     assert!(
         repairs(&mut core, "AF-GSN-012")
             .iter()
-            .all(|repair| matches!(repair, ProblemRepair::MarkUninstantiated { refusal: None, .. }))
+            .all(|repair| matches!(
+                repair,
+                ProblemRepair::MarkUninstantiated { refusal: None, .. }
+            ))
     );
     assert!(matches!(
         repairs(&mut core, "AF-GSN-013").as_slice(),
@@ -243,11 +263,19 @@ fn a_pattern_file_takes_the_pattern_editors_commands_and_repairs() {
     ));
     let revision = core.revision();
     assert!(matches!(
-        core.set_multiplicity("i_plain", "g", "plain", Some(MultiplicityKind::Many), revision),
+        core.set_multiplicity(
+            "i_plain",
+            "g",
+            "plain",
+            Some(MultiplicityKind::Many),
+            revision
+        ),
         EditResult::Applied { .. }
     ));
     assert_eq!(
-        core.element("plain").expect("plain").multiplicity_label_refusal,
+        core.element("plain")
+            .expect("plain")
+            .multiplicity_label_refusal,
         None
     );
     assert!(matches!(

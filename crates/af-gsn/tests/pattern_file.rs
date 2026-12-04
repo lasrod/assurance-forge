@@ -134,7 +134,11 @@ fn argument(root: fn(&str) -> Document) -> Document {
                 "Claim",
                 "hollow",
                 "",
-                &format!("{}{}", label("ic_h", "one per hazard"), ball("tv_h", "optional")),
+                &format!(
+                    "{}{}",
+                    label("ic_h", "one per hazard"),
+                    ball("tv_h", "optional")
+                ),
             ),
             element(
                 "AssertedInference",
@@ -517,7 +521,10 @@ fn a_hollow_balls_label_is_removed_by_an_empty_label_in_a_case() {
     let document = argument(case);
     let shown = view(&document, "en");
     assert_eq!(label_removal(&document, &shown, "hollow"), Ok(true));
-    assert_eq!(label_removal(&document, &shown, "plain"), Err(Refusal::NoSolidBall));
+    assert_eq!(
+        label_removal(&document, &shown, "plain"),
+        Err(Refusal::NoSolidBall)
+    );
     let mut edited = document.clone();
     changed(set_text(
         &mut edited,
@@ -529,7 +536,10 @@ fn a_hollow_balls_label_is_removed_by_an_empty_label_in_a_case() {
     ));
     assert!(edited.get("ic_h").is_none() && edited.get("ic_h_tag").is_none());
     assert!(edited.get("tv_h").is_some(), "the ball stays");
-    assert!(!edited.get("hollow").expect("node").is_abstract(), "no mark");
+    assert!(
+        !edited.get("hollow").expect("node").is_abstract(),
+        "no mark"
+    );
 }
 
 // --- In a pattern file, the pattern editor's commands (TP19) ---
@@ -577,12 +587,17 @@ fn a_pattern_file_takes_the_mark_a_ball_and_a_label() {
         Some((MultiplicityKind::Many, Some("one per item".to_owned())))
     );
     assert_eq!(ball("marked"), Some((MultiplicityKind::Optional, None)));
-    assert!(after.nodes.iter().any(|node| node.id == "g" && node.uninstantiated));
+    assert!(
+        after
+            .nodes
+            .iter()
+            .any(|node| node.id == "g" && node.uninstantiated)
+    );
     // Still a pattern, written and read back strictly.
     let again = strict(written(&edited).as_bytes());
     assert!(is_pattern(&again));
-    let offered = balls(&document, &view(&document, "en"), line("i_plain", "plain"))
-        .expect("balls");
+    let offered =
+        balls(&document, &view(&document, "en"), line("i_plain", "plain")).expect("balls");
     assert!(offered.choices.iter().all(|(_, refusal)| refusal.is_none()));
 }
 
@@ -677,9 +692,9 @@ fn a_labelled_hollow_ball_on_a_concrete_node_offers_both_repairs_and_adds_no_not
     let document = argument(case);
     let found = check(&document, &view(&document, "en"));
     let about_hollow = |rule: Rule| {
-        found
-            .iter()
-            .any(|finding| finding.rule == rule && finding.nodes.get(1).map(String::as_str) == Some("hollow"))
+        found.iter().any(|finding| {
+            finding.rule == rule && finding.nodes.get(1).map(String::as_str) == Some("hollow")
+        })
     };
     assert!(about_hollow(Rule::BallOnInstantiated));
     assert!(about_hollow(Rule::LabelOnHollowBall));
@@ -695,7 +710,10 @@ fn a_labelled_hollow_ball_on_a_concrete_node_offers_both_repairs_and_adds_no_not
         refusal: None,
     };
     assert!(offered(&document, Rule::BallOnInstantiated).contains(&remove_ball));
-    assert_eq!(offered(&document, Rule::LabelOnHollowBall), [clear_label.clone()]);
+    assert_eq!(
+        offered(&document, Rule::LabelOnHollowBall),
+        std::slice::from_ref(&clear_label)
+    );
     let (abstract_before, tags_before) = notation(&document);
 
     // Removing the ball takes the label with it.
@@ -703,7 +721,10 @@ fn a_labelled_hollow_ball_on_a_concrete_node_offers_both_repairs_and_adds_no_not
     make(&mut unballed, &remove_ball);
     let (abstract_after, tags_after) = notation(&unballed);
     assert_eq!(abstract_after, abstract_before, "no mark added");
-    assert!(tags_after.iter().all(|tag| tags_before.contains(tag)), "no tag added");
+    assert!(
+        tags_after.iter().all(|tag| tags_before.contains(tag)),
+        "no tag added"
+    );
     assert!(unballed.get("tv_h").is_none() && unballed.get("ic_h").is_none());
     let left = rules(&unballed);
     let shown = view(&unballed, "en");
@@ -720,11 +741,18 @@ fn a_labelled_hollow_ball_on_a_concrete_node_offers_both_repairs_and_adds_no_not
     make(&mut unlabelled, &clear_label);
     let (abstract_after, tags_after) = notation(&unlabelled);
     assert_eq!(abstract_after, abstract_before, "no mark added");
-    assert!(tags_after.iter().all(|tag| tags_before.contains(tag)), "no tag added");
+    assert!(
+        tags_after.iter().all(|tag| tags_before.contains(tag)),
+        "no tag added"
+    );
     assert!(unlabelled.get("tv_h").is_some(), "the hollow ball stays");
     assert!(unlabelled.get("ic_h").is_none(), "the label went");
     let after = check(&unlabelled, &view(&unlabelled, "en"));
-    assert!(!after.iter().any(|finding| finding.rule == Rule::LabelOnHollowBall));
+    assert!(
+        !after
+            .iter()
+            .any(|finding| finding.rule == Rule::LabelOnHollowBall)
+    );
     assert!(after.iter().any(|finding| {
         finding.rule == Rule::BallOnInstantiated
             && finding.nodes.get(1).map(String::as_str) == Some("hollow")

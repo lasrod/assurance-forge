@@ -73,9 +73,7 @@ pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connec
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
-pub use multiplicity::{
-    BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball,
-};
+pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};

@@ -2513,6 +2513,7 @@ mod tests {
             nodes: 1,
             edges: 0,
             view_codes: 0,
+            pattern: None,
         };
         desktop.recent.record(&directory, &opened, 1);
         let id = desktop.recent_files()[0].id.clone();

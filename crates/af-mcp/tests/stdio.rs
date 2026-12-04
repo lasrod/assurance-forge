@@ -860,13 +860,14 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
         json!([adding[1].clone()]),
         json!([{ "command": "setUninstantiated", "element": "G1", "uninstantiated": true }]),
     ] {
-        let (refused, said) = client.tool(
-            "propose",
-            json!({ "commands": commands, "state": state }),
-        );
+        let (refused, said) =
+            client.tool("propose", json!({ "commands": commands, "state": state }));
         assert!(refused, "{commands}: {said}");
         assert!(said.to_string().contains("AF-EDIT-069"), "{said}");
-        assert!(said.to_string().contains("only in a pattern file"), "{said}");
+        assert!(
+            said.to_string().contains("only in a pattern file"),
+            "{said}"
+        );
     }
     // Removing it is taken: the ball set to none.
     let filed = client.answered(

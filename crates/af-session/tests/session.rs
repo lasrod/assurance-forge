@@ -26,7 +26,11 @@ fn read_sample(name: &str, pattern: bool) -> Document {
         let root = r#"xmi:id="acp_vehicle_braking">"#;
         assert!(text.contains(root), "setup: the core sample's root");
         bytes = text
-            .replacen(root, r#"xmi:id="acp_vehicle_braking" isAbstract="true">"#, 1)
+            .replacen(
+                root,
+                r#"xmi:id="acp_vehicle_braking" isAbstract="true">"#,
+                1,
+            )
             .into_bytes();
     }
     match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
@@ -751,7 +755,13 @@ fn a_case_refuses_adding_pattern_notation_and_undo_restores_each_removal() {
     };
     refused(session.set_uninstantiated(&now, "G1", true));
     refused(session.set_multiplicity(&now, line, Some(MultiplicityKind::Optional)));
-    refused(session.set_text(&now, "G2", TextField::MultiplicityLabel, "one per item", "en"));
+    refused(session.set_text(
+        &now,
+        "G2",
+        TextField::MultiplicityLabel,
+        "one per item",
+        "en",
+    ));
     let commands = [
         Command::SetUninstantiated {
             element: "G1".to_owned(),

@@ -4,8 +4,8 @@
 //! leaves the file valid.
 
 use af_gsn::commands::{
-    AddError, Line, Refusal, Repair, fold_strategy, remove_line, renumber, repair_join, repairs,
-    TextField, set_ball, set_text, set_undeveloped, set_uninstantiated,
+    AddError, Line, Refusal, Repair, TextField, fold_strategy, remove_line, renumber, repair_join,
+    repairs, set_ball, set_text, set_undeveloped, set_uninstantiated,
 };
 use af_gsn::view::{MultiplicityKind, view};
 use af_gsn::wellformed::{Finding, Rule, check};

@@ -7,8 +7,7 @@
 //! and version (pattern templates plan, TP2, TP3).
 
 use sacm::edit::{
-    self, BatchError, CreateArgumentPackage, CreateAssuranceCasePackage, CreateTaggedValue,
-    SetFlag,
+    self, BatchError, CreateArgumentPackage, CreateAssuranceCasePackage, CreateTaggedValue, SetFlag,
 };
 use sacm::model::{Document, Flag, LangString};
 
