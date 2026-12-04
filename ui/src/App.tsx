@@ -3275,13 +3275,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           onClose={() => setAgentsShown(false)}
         />
       )}
+      {/* Mounted from the start, so its live region is in the page before
+          its text (DATUM decision 0033); F6 reaches its actions. */}
       <Notice
         open={shownNews.length > 0}
-        data-testid="agent-notice"
+        label={t('agentNoticeLabel')}
         onDismiss={() => setAgentNews([])}
         actions={[
-          { label: t('agentNoticeLater'), onClick: () => setAgentNews([]), 'data-testid': 'agent-notice-later' },
-          { label: t('agentNoticeView'), onClick: viewAgentNews, primary: true, 'data-testid': 'agent-notice-view' },
+          { label: t('agentNoticeLater'), onClick: () => setAgentNews([]) },
+          { label: t('agentNoticeView'), onClick: viewAgentNews, primary: true },
         ]}
       >
         {noticeText(shownNews, t, newsNames)}
