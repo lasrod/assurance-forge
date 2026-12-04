@@ -24,8 +24,8 @@ use sacm::model::{
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::{
-    AddError, Refusal, Target, argument_package, changeable, deletable, held_place, placeholder,
-    retargetable,
+    AddError, Nodes, Refusal, Target, argument_package, changeable, deletable, held_place,
+    placeholder, retargetable,
 };
 use crate::view::{EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -79,12 +79,13 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
     let mover = Mover::of(document, view, id)?;
     let under = mover.under(view);
     let strategies = Strategies::of(document, view);
+    let index = Nodes::of(view);
     // What a place is offered with is what the move would do: the steps are
     // worked out for it too, so a line W25 would not change, or a place W20
     // could not hold, is refused here and not only once the move is made.
     let answer = |target: Target<'_>| {
         mover
-            .onto(document, view, &under, &strategies, target)
+            .onto(document, &index, &under, &strategies, target)
             .and_then(|develops| {
                 mover
                     .steps(document, view, &strategies, target, develops)
@@ -143,7 +144,7 @@ pub fn move_node(
     let under = mover.under(view);
     let strategies = Strategies::of(document, view);
     let develops = mover
-        .onto(document, view, &under, &strategies, target)
+        .onto(document, &Nodes::of(view), &under, &strategies, target)
         .map_err(AddError::Refused)?;
     let steps = mover
         .steps(document, view, &strategies, target, develops)
@@ -352,7 +353,7 @@ impl Mover {
     fn onto(
         &self,
         document: &Document,
-        view: &View,
+        nodes: &Nodes<'_>,
         under: &HashSet<&str>,
         strategies: &Strategies,
         target: Target<'_>,
@@ -372,11 +373,9 @@ impl Mover {
         if self.parent.as_deref() == Some(to) {
             return Err(Refusal::AlreadyThere);
         }
-        let node = view
-            .nodes
-            .iter()
-            .find(|node| node.id == to)
-            .ok_or(Refusal::KindUnknown)?;
+        // Looked up, not searched for: a search of every node for each
+        // place made the menu grow with the square of the case (H4).
+        let node = nodes.get(to).ok_or(Refusal::KindUnknown)?;
         // W61 (MX8): nothing goes under an away element.
         if node.away.is_some() {
             return Err(Refusal::UnderAway);
@@ -672,5 +671,28 @@ pub(crate) fn below<'a>(view: &'a View, id: &'a str) -> Below<'a> {
     Below {
         nodes: under,
         hangs,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{generated, reference};
+    use super::move_targets;
+    use crate::view::view;
+
+    #[test]
+    fn every_node_may_be_moved_where_it_could_before_the_index() {
+        // H4: the places looked up give every node's Move… targets as the
+        // places searched for did, refusals and all.
+        let mut cases = generated::samples();
+        cases.push(("generated".to_owned(), generated::case(300), "en"));
+        for (name, document, language) in &cases {
+            let shown = view(document, language);
+            for node in &shown.nodes {
+                let indexed = move_targets(document, &shown, &node.id);
+                let searched = reference::with(|| move_targets(document, &shown, &node.id));
+                assert_eq!(indexed, searched, "{name}: {}", node.id);
+            }
+        }
     }
 }

@@ -49,10 +49,14 @@ mod away;
 mod challenge;
 mod connect;
 mod fold;
+#[cfg(test)]
+mod generated;
 mod module;
 mod move_node;
 mod multiplicity;
 mod new_case;
+#[cfg(test)]
+pub(crate) mod reference;
 mod remove;
 mod remove_acp;
 mod remove_line;
@@ -1035,6 +1039,39 @@ pub(crate) fn deletable(document: &Document, id: &ElementId) -> Result<(), Refus
         return Err(Refusal::Entangled);
     }
     Ok(())
+}
+
+/// The nodes of a view by their SACM id, made once for the many places a
+/// menu asks about (H4 of `docs/roadmap/responsiveness.md`): a lookup finds
+/// what a search of the nodes in their order finds, the first with the id.
+pub(crate) struct Nodes<'v> {
+    by_id: std::collections::HashMap<&'v str, &'v crate::view::Node>,
+    #[cfg(test)]
+    view: &'v View,
+}
+
+impl<'v> Nodes<'v> {
+    pub(crate) fn of(view: &'v View) -> Self {
+        let mut by_id = std::collections::HashMap::with_capacity(view.nodes.len());
+        for node in &view.nodes {
+            by_id.entry(node.id.as_str()).or_insert(node);
+        }
+        Self {
+            by_id,
+            #[cfg(test)]
+            view,
+        }
+    }
+
+    /// The first node with the SACM id `id`, as `view.nodes.iter().find`
+    /// gives it.
+    pub(crate) fn get(&self, id: &str) -> Option<&'v crate::view::Node> {
+        #[cfg(test)]
+        if reference::searching() {
+            return self.view.nodes.iter().find(|node| node.id == id);
+        }
+        self.by_id.get(id).copied()
+    }
 }
 
 /// The `ArgumentPackage` that holds `element`, at any depth (W9).

@@ -20,7 +20,7 @@ use sacm::edit::{
 use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
 
 use super::move_node::{Strategies, below};
-use super::{AddError, Refusal, argument_package, changeable, held_place};
+use super::{AddError, Nodes, Refusal, argument_package, changeable, held_place};
 use crate::view::{EdgeKind, NodeKind, View};
 
 /// Whether one node can take the node connected.
@@ -66,6 +66,7 @@ pub fn connect_targets(
     let connector = Connector::of(document, view, id)?;
     let under = below(view, id).nodes;
     let strategies = Strategies::of(document, view);
+    let index = Nodes::of(view);
     let nodes = view
         .nodes
         .iter()
@@ -74,7 +75,7 @@ pub fn connect_targets(
             // its steps are worked out too, so a place W50 refuses is refused
             // here and not only once the connection is made.
             let answer = connector
-                .onto(document, view, &under, &strategies, &node.id)
+                .onto(document, &index, &under, &strategies, &node.id)
                 .and_then(|develops| {
                     connector
                         .steps(document, view, &strategies, &node.id, develops)
@@ -109,7 +110,7 @@ pub fn connect_node(
     let under = below(view, id).nodes;
     let strategies = Strategies::of(document, view);
     let develops = connector
-        .onto(document, view, &under, &strategies, to)
+        .onto(document, &Nodes::of(view), &under, &strategies, to)
         .map_err(AddError::Refused)?;
     let steps = connector
         .steps(document, view, &strategies, to, develops)
@@ -230,7 +231,7 @@ impl Connector {
     fn onto(
         &self,
         document: &Document,
-        view: &View,
+        nodes: &Nodes<'_>,
         under: &HashSet<&str>,
         strategies: &Strategies,
         to: &str,
@@ -243,11 +244,9 @@ impl Connector {
         if self.parents.contains(to) {
             return Err(Refusal::AlreadyThere);
         }
-        let node = view
-            .nodes
-            .iter()
-            .find(|node| node.id == to)
-            .ok_or(Refusal::NotANode)?;
+        // Looked up, not searched for: a search of every node for each
+        // place made the menu grow with the square of the case (H4).
+        let node = nodes.get(to).ok_or(Refusal::NotANode)?;
         // W61 (MX8): nothing goes under an away element.
         if node.away.is_some() {
             return Err(Refusal::UnderAway);
@@ -330,5 +329,28 @@ impl Connector {
             steps.push(SetAssertionDeclaration::new(to, AssertionDeclaration::Asserted).into());
         }
         Ok(steps)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{generated, reference};
+    use super::connect_targets;
+    use crate::view::view;
+
+    #[test]
+    fn every_node_may_be_connected_where_it_could_before_the_index() {
+        // H4: the places looked up give every node's Connect… targets as
+        // the places searched for did, refusals and all.
+        let mut cases = generated::samples();
+        cases.push(("generated".to_owned(), generated::case(300), "en"));
+        for (name, document, language) in &cases {
+            let shown = view(document, language);
+            for node in &shown.nodes {
+                let indexed = connect_targets(document, &shown, &node.id);
+                let searched = reference::with(|| connect_targets(document, &shown, &node.id));
+                assert_eq!(indexed, searched, "{name}: {}", node.id);
+            }
+        }
     }
 }
