@@ -30,7 +30,8 @@ that fails does not stop the steps that do not need it.
 | test | `cargo test --workspace`, af-mcp's stdio tests among them | 90 min |
 | wasm32 | The pure crates built for `wasm32-unknown-unknown`, as in `CLAUDE.md` | 30 min |
 | deny | `cargo deny check`, when cargo-deny is installed | 15 min |
-| verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the captures and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
+| verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the generated cases of 2,000 and 5,000 nodes, the captures with the browser's timings, and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
+| budgets | The browser's timings beside the responsiveness budgets (below), from verify's report | 2 min |
 | af-mcp, agent | af-mcp built, then a real agent's review (below) | 15, 25 min |
 | web-build, zap | The WebAssembly core and the production web build (`pnpm --dir ui wasm`, `pnpm --dir ui build`), served on `127.0.0.1` and scanned by the OWASP ZAP baseline in Docker (below) | 20, 40 min |
 
@@ -51,6 +52,27 @@ truncated the WebAssembly build without an error.
 
 Each night runs the steps of the commit it tests: when the reset changed
 `run.ps1`, the checkout's new copy runs the rest.
+
+### The budget row
+
+`node ui/scripts/budgets.mjs <the run's verify folder>` sets each of
+verify's timings beside its budget from
+[the responsiveness plan](../roadmap/responsiveness.md#budgets) (RS1),
+and writes `budgets.md` beside `summary.md`. The row **fails** when a budget
+is over, or when a case was not measured; its detail names each budget over.
+It is skipped when verify wrote no report.
+
+The timings are noisy on a machine in use, so each is the **median of three
+runs**, as the plan decides: one slow run does not fail a budget. No margin
+is added to the plan's numbers. Where a budget is "worst" (an edit's worst,
+the problem list current after an edit), it is the slowest step's median,
+not the slowest single run. The long task on the main thread is reported,
+not checked, until the core is off it (P5).
+
+The generated cases are made by the native bench (`--runs 0 --variants
+plain`) into `C:\development\af-nightly-target\responsiveness-cases`,
+outside the checkout, and reused while the generator is unchanged: the
+first night spends five to ten minutes making them.
 
 ### The real-agent run
 
@@ -122,6 +144,7 @@ checkout, the last 14 runs kept:
 | `nightly.log` | What the run did, step by step |
 | `logs/` | Each step's output |
 | `verify/` | `pnpm verify`'s report, `report.md` and `index.html` with the screenshots. Private: DATUM is drawn in them |
+| `budgets.md` | The browser's timings beside the responsiveness budgets, each within or over |
 | `agent/` | The agent's transcript, its result and the review it saved |
 | `zap/` | ZAP's report: `zap.html`, `zap.md`, `zap.json` |
 

@@ -7,8 +7,10 @@ which work runs in the foreground, which in the background, and what the
 user sees while either runs. Each decision below gives the options, the
 recommended answer and the reasons; the user decided all of them as
 recommended on 4 December 2026 ("go with the recommendations for the
-performance plan"). P1, the native bench, is built, and its first table is
-[below](#measured-by-the-native-bench-p1); nothing else is built yet.
+performance plan"). P1, the native bench, and P2, the browser's timings
+beside the budgets, are built; their first tables are
+[below](#measured-by-the-native-bench-p1) and
+[after it](#measured-in-the-browser-p2). Nothing else is built yet.
 What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -69,11 +71,13 @@ above 271 nodes has ever been opened in the application.
 | Canvas 2D at 1,496 and 7,496 nodes: frame interval while panning | at the display rate | [canvas spike](../spikes/canvas.md) |
 | A first layout at 7,496 nodes, WebAssembly (the spike's plain layout, not today's) | 0.8 to 1.5 s; after editing one node, 32 to 93 ms, most of it JSON | [canvas spike](../spikes/canvas.md) |
 
-`pnpm --dir ui verify` measures two things: opening three samples, and
-panning the large case, in Chromium (`ui/e2e/capture/capture.spec.ts`,
-`timing`). It does not time an edit, a menu, a save, the problem list, the
-registers, the review, the desktop application, Firefox or WebKit, or any
-case larger than 271 nodes.
+Before P2, `pnpm --dir ui verify` measured two things: opening three
+samples, and panning the large case, in Chromium. Since P2 it times the
+sequence of [Step one](#step-one-measure) on the samples and on generated
+cases of 2,000 and 5,000 nodes, and sets each time beside its budget
+([below](#measured-in-the-browser-p2)). It still does not time the review,
+the desktop application, Firefox or WebKit, the stress variants in the
+browser, or 10,000 nodes.
 
 ### Measured by the native bench (P1)
 
@@ -461,8 +465,8 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 | Piece | Where |
 |---|---|
 | The generated cases and the native bench | `crates/af-api/examples/bench.rs` |
-| The browser's timings and budgets | `ui/e2e/capture/capture.spec.ts`, `ui/scripts/verify.mjs` |
-| The nightly budget check | `scripts/nightly/run.ps1`, once #699 is merged |
+| The browser's timings and budgets | `ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`, `ui/scripts/verify.mjs`; the reads' revisions in the test hook (`ui/src/testHook.ts`) |
+| The nightly budget check | `scripts/nightly/run.ps1`, its `budgets` row ([the nightly run](../testing/nightly.md#the-budget-row)) |
 | The fixes of RS11 | `af-gsn` (`commands`), `af-sccg` (`prechecks`), `af-terms` (`Matcher`), `af-api` (caches, `convert`), `af-problems`, `ui/src/useDocument.ts` |
 | The worker and the lanes | `ui/src/core/` (a worker core beside `wasmCore.ts`), `crates/af-wasm` |
 | The desktop's threads | `crates/af-desktop` |

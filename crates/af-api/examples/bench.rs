@@ -10,7 +10,7 @@
 //!
 //! ```text
 //! cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--runs <n>]
-//!     [--runs-large <n>] [--sizes <n,n,..>] [--release-sizes] [--reuse]
+//!     [--runs-large <n>] [--sizes <n,n,..>] [--variants <key,key,..>] [--release-sizes] [--reuse]
 //! ```
 //!
 //! It writes each generated case to `<out-dir>` (`<size>-<variant>.sacm.xmi`,
@@ -22,14 +22,18 @@
 //! subset. `--runs` is how many times each operation is timed (5; the
 //! median is reported; 0 makes the cases and measures nothing),
 //! `--runs-large` the runs at 5,000 nodes and more (1), and `--sizes` the
-//! generated sizes (2000,5000). `--release-sizes` adds 10,000 nodes, run
+//! generated sizes (2000,5000), `--variants` the variants made at each
+//! (all six: plain, glossary, second-parents, proposals,
+//! findings-duplicates, japanese). `--release-sizes` adds 10,000 nodes, run
 //! for major releases only (the user's decision of 4 December 2026): its
 //! cases take most of an hour to make, and its undo history over 3 GB.
 //!
 //! Making the cases is most of the time: every node is two commands, each
 //! made on the whole case as the editor makes it, so a case of 10,000
 //! nodes takes many minutes. `--reuse` takes the cases an earlier run wrote
-//! to `<out-dir>`, where it finds them.
+//! to `<out-dir>`, where it finds them. `pnpm --dir ui verify` makes its
+//! cases so (P2): `--runs 0 --variants plain --reuse`, into a folder it
+//! keeps between runs, and opens them in the browser.
 //!
 //! It runs on one thread. Memory is counted by a global allocator that
 //! keeps the bytes live (`cap`); the timings run under it too, each
@@ -451,11 +455,13 @@ struct Options {
     reuse: bool,
     /// The runs at 5,000 nodes and more.
     runs_large: usize,
+    /// The variants made at each size.
+    variants: Vec<Variant>,
 }
 
 fn options() -> Result<Options, String> {
     let usage =
-        "usage: bench <out-dir> [--fonts <dir>] [--runs <n>] [--sizes <n,n,..>] [--release-sizes] [--runs-large <n>] [--reuse]".to_owned();
+        "usage: bench <out-dir> [--fonts <dir>] [--runs <n>] [--sizes <n,n,..>] [--variants <key,key,..>] [--release-sizes] [--runs-large <n>] [--reuse]".to_owned();
     let mut args = std::env::args().skip(1);
     let mut options = Options {
         out: String::new(),
@@ -464,6 +470,7 @@ fn options() -> Result<Options, String> {
         sizes: vec![2_000, 5_000],
         reuse: false,
         runs_large: 1,
+        variants: Variant::ALL.to_vec(),
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -486,6 +493,19 @@ fn options() -> Result<Options, String> {
                     .next()
                     .and_then(|runs| runs.parse().ok())
                     .ok_or("--runs needs a number")?;
+            }
+            "--variants" => {
+                options.variants = args
+                    .next()
+                    .ok_or("--variants needs variants")?
+                    .split(',')
+                    .map(|key| {
+                        Variant::ALL
+                            .into_iter()
+                            .find(|variant| variant.key() == key.trim())
+                            .ok_or_else(|| format!("no variant {key}"))
+                    })
+                    .collect::<Result<_, _>>()?;
             }
             "--sizes" => {
                 options.sizes = args
@@ -615,8 +635,8 @@ fn run_all() -> Result<(), String> {
     // The probe of H6: lines to a second parent half the diagram away, on a
     // small case, where such a line is still routed (on a large one its
     // search gives up past `MAX_GRID` points). The variants' second parents
-    // are each beside their first.
-    {
+    // are each beside their first. Made only to be timed.
+    if options.runs > 0 {
         eprintln!(
             "[{:>6.1}s] generating the probe",
             started.elapsed().as_secs_f64()
@@ -640,7 +660,7 @@ fn run_all() -> Result<(), String> {
     }
     for &size in &options.sizes {
         let mut plain: Option<(String, f64)> = None;
-        for variant in Variant::ALL {
+        for &variant in &options.variants {
             let stem = format!("{out}/{size}-{}", variant.key());
             if options.reuse
                 && let Some(case) = reused(&stem, size, variant)?

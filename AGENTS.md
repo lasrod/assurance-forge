@@ -47,8 +47,12 @@ pnpm --dir ui verify     # all of the above against the real application, with s
 `verify` writes a report to `ui/verification/<commit>/` (`report.md`, and
 `index.html` with the images): the commit and DATUM it ran on, each check's
 result, the layout gallery's geometry (`af_layout::check`), screenshots of the
-application, and how long the large case takes to open and pan. Put its
-summary in the pull request. `--compare <earlier report>` sets the images
+application, and the browser's timings beside the responsiveness budgets:
+opening, panning, selecting, the menus that ask the core, an edit and the
+reads after it, and Save, on the samples and on generated cases of 2,000 and
+5,000 nodes, each the median of three (`scripts/budgets.mjs`; the first run
+spends five to ten minutes making the cases, kept in
+`target/responsiveness-cases`). Put its summary in the pull request. `--compare <earlier report>` sets the images
 beside an earlier run's, for a change to the layout or the look. The gallery
 alone needs no DATUM:
 
@@ -68,7 +72,7 @@ them from an earlier run's out-dir. `--release-sizes` adds 10,000 nodes, for
 major releases only: those cases take most of an hour to make.
 
 ```bash
-cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--reuse]   # not in verify or the nightly run
+cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--reuse]   # by hand; verify only makes its cases with it (--runs 0)
 ```
 
 The desktop application (`af-desktop`) loads the development server in a
