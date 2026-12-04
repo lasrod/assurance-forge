@@ -9,7 +9,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, challengeItems, kindName, refusalText } from './addMenu';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { ElementProperties, type EvidenceShown } from './ElementProperties';
@@ -201,6 +201,13 @@ function recoveryReason(code: string, t: T): string {
   return /^AF-RECOVER-00[1-4]$/.test(code) ? t(code as MessageKey) : code;
 }
 
+/** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
+function ballGone(ball: BallGone, identifier: string, t: T): string[] {
+  const said = [t(ball.kind === 'many' ? 'ballWentMany' : 'ballWentOptional', { identifier })];
+  if (ball.labelled) said.push(t('multiplicityLabelRemoved'));
+  return said;
+}
+
 function message(state: DocumentState, t: T, language: Language): { text: string; tone?: 'error' } {
   switch (state.kind) {
     case 'starting':
@@ -225,13 +232,16 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('acpLinked', { label: state.label }) };
     case 'acpRemoved':
       return { text: t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }) };
-    case 'lineRemoved':
-      return {
-        text:
-          state.acps.length > 0
-            ? t('lineRemovedWithAcps', { from: state.from, to: state.to, acps: state.acps.join(', ') })
-            : t('lineRemoved', { from: state.from, to: state.to }),
-      };
+    case 'lineRemoved': {
+      const said = [
+        state.acps.length > 0
+          ? t('lineRemovedWithAcps', { from: state.from, to: state.to, acps: state.acps.join(', ') })
+          : t('lineRemoved', { from: state.from, to: state.to }),
+      ];
+      // The ball on it went with it, and its label (W37, W55).
+      if (state.ball) said.push(...ballGone(state.ball, state.to, t));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'challenged':
       return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
     case 'textChanged':
@@ -247,13 +257,16 @@ function message(state: DocumentState, t: T, language: Language): { text: string
             ? t('removed', { kind: kindName(state.removed, t), identifier: state.identifier })
             : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, more: state.more }),
       };
-    case 'moved':
-      return {
-        text:
-          state.to === null
-            ? t('movedToTop', { kind: kindName(state.moved, t), identifier: state.identifier })
-            : t('moved', { kind: kindName(state.moved, t), identifier: state.identifier, to: state.to }),
-      };
+    case 'moved': {
+      const said = [
+        state.to === null
+          ? t('movedToTop', { kind: kindName(state.moved, t), identifier: state.identifier })
+          : t('moved', { kind: kindName(state.moved, t), identifier: state.identifier, to: state.to }),
+      ];
+      // To the top level, its line went, and the ball on it (W21, W55).
+      if (state.ball) said.push(...ballGone(state.ball, state.identifier, t));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'connected':
       return { text: t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to }) };
     case 'challengeMoved':
@@ -2461,9 +2474,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         }
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
                         if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
+                        if (repair.kind === 'removeLabel') {
+                          // W55: the hollow ball set again, which takes no label; the status says the label went.
+                          const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: false, labelled: true };
+                          return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, 'optional', offered, followEdit);
+                        }
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);
                         const identifier = element?.identifier ?? repair.element;
                         if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
+                        // PT6: the node below a ball is uninstantiated.
+                        if (repair.kind === 'markUninstantiated') return setUninstantiatedWith(repair.element, true, revision, identifier, element?.kind ?? null, followEdit);
                         return repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);
                       }}
                     />

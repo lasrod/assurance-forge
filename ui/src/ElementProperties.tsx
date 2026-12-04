@@ -41,7 +41,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  */
 export type Details =
   | { type: 'element'; element: ElementDetails; revision: number }
-  | { type: 'relationship'; relationship: RelationshipDetails; edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> };
+  | { type: 'relationship'; relationship: RelationshipDetails; edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> & Partial<Pick<DiagramEdge, 'multiplicity'>> };
 
 const KINDS: Record<NodeKind, MessageKey> = {
   goal: 'kindGoal',
@@ -716,6 +716,7 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
   const none = t('propertyNone');
   const details = selected.relationship;
   const { from, to } = lineEnds(selected, t);
+  const ball = selected.edge.multiplicity ?? null;
   const ends = (list: RelationshipEnd[]) => (list.length > 0 ? list.map((end) => endLabel(end, t)).join(', ') : null);
   return (
     <div data-testid="relationship-properties">
@@ -725,6 +726,10 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
           <PropertyRow label={t('propertyType')} value={t(RELATIONSHIPS[details.kind])} />
           <PropertyRow label={t('propertyFrom')} value={from} mono />
           <PropertyRow label={t('propertyTo')} value={to} mono />
+          {/* GSN's ball on the line (E13): the node below records it, and
+              its menu sets it (W55); the label is typed on that node. */}
+          {ball && <PropertyRow label={t('propertyMultiplicity')} value={t(ball.kind === 'many' ? 'multiplicityMany' : 'multiplicityOptional')} />}
+          {ball?.label && <PropertyRow label={t('propertyMultiplicityLabel')} value={ball.label.text} />}
         </PropertyGrid>
       </Section>
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.

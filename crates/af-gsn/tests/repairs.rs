@@ -5,14 +5,14 @@
 
 use af_gsn::commands::{
     AddError, Line, Refusal, Repair, fold_strategy, remove_line, renumber, repair_join, repairs,
-    set_undeveloped,
+    set_ball, set_undeveloped, set_uninstantiated,
 };
-use af_gsn::view::view;
+use af_gsn::view::{MultiplicityKind, view};
 use af_gsn::wellformed::{Finding, Rule, check};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
-const SAMPLES: [&str; 10] = [
+const SAMPLES: [&str; 12] = [
     "assurance-forge-example.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -23,6 +23,10 @@ const SAMPLES: [&str; 10] = [
     "acps.sacm.xmi",
     "gallery-roots-and-cycle.sacm.xmi",
     "gallery-shared-support.sacm.xmi",
+    // Patterns, and multiplicity as another tool may write it (AF-GSN-011
+    // to 013).
+    "pattern.sacm.xmi",
+    "multiplicity.sacm.xmi",
 ];
 
 fn read(bytes: &[u8]) -> Document {
@@ -112,6 +116,26 @@ fn make(document: &mut Document, repair: &Repair) {
             refusal: None,
             ..
         } => fold_strategy(document, &now, strategy).map(|_| ()),
+        Repair::MarkUninstantiated {
+            element,
+            refusal: None,
+        } => set_uninstantiated(document, &now, element, true).map(|_| ()),
+        Repair::RemoveLabel {
+            relationship,
+            from,
+            to,
+            refusal: None,
+        } => set_ball(
+            document,
+            &now,
+            Line {
+                relationship,
+                from,
+                to,
+            },
+            Some(MultiplicityKind::Optional),
+        )
+        .map(|_| ()),
         refused => panic!("{refused:?} is not offered"),
     };
     made.unwrap_or_else(|error| panic!("{repair:?}: {error}"));
@@ -315,6 +339,115 @@ fn af_gsn_010_a_stale_mark_is_cleared() {
             element: "g".to_owned(),
             refusal: None,
         }]
+    );
+}
+
+/// An element with `body` inside it, after its name.
+fn with_body(kind: &str, id: &str, attributes: &str, body: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{attributes}><name content="{id}"/>{body}</argumentElement>"#
+    )
+}
+
+/// A multiplicity tag `value` on an element, with id `tag`.
+fn ball(tag: &str, value: &str) -> String {
+    format!(
+        r#"<taggedValue xmi:id="{tag}"><key><value content="assuranceForge.gsn.multiplicity"/></key><content><value content="{value}"/></content></taggedValue>"#
+    )
+}
+
+#[test]
+fn af_gsn_011_pattern_notation_has_no_repair() {
+    // Instantiating would repair it, which no command does (PT13).
+    let document = case(&[
+        goal("g"),
+        element("Claim", "pattern", r#" isAbstract="true""#),
+        element("AssertedInference", "i", r#" source="pattern" target="g""#),
+    ]);
+    let reported = finding(&document, Rule::PatternNotation);
+    assert!(repairs(&document, &view(&document, "en"), &reported).is_empty());
+}
+
+#[test]
+fn af_gsn_012_the_node_below_a_ball_is_marked_uninstantiated() {
+    let document = case(&[
+        goal("g"),
+        with_body("Claim", "concrete", "", &ball("tv", "many")),
+        element("AssertedInference", "i", r#" source="concrete" target="g""#),
+    ]);
+    assert_eq!(
+        clears(&document, Rule::BallOnInstantiated),
+        [Repair::MarkUninstantiated {
+            element: "concrete".to_owned(),
+            refusal: None,
+        }]
+    );
+    // An instance of a pattern element is not marked (AF-EDIT-052): the
+    // repair is offered with why.
+    let instance = case(&[
+        goal("g"),
+        element("Claim", "form", r#" isAbstract="true""#),
+        with_body(
+            "Claim",
+            "instance",
+            r#" abstractForm="form""#,
+            &ball("tv", "many"),
+        ),
+        element("AssertedInference", "i", r#" source="instance" target="g""#),
+    ]);
+    let reported = finding(&instance, Rule::BallOnInstantiated);
+    assert_eq!(
+        repairs(&instance, &view(&instance, "en"), &reported),
+        [Repair::MarkUninstantiated {
+            element: "instance".to_owned(),
+            refusal: Some(Refusal::InstanceOfPattern),
+        }]
+    );
+}
+
+#[test]
+fn af_gsn_013_a_hollow_balls_label_is_removed() {
+    let body = format!(
+        r#"<implementationConstraint xmi:id="ic"><content><value lang="en" content="one per hazard"/></content></implementationConstraint>{}<taggedValue xmi:id="tv_label"><key><value content="assuranceForge.gsn.multiplicity.label"/></key><content><value content="ic"/></content></taggedValue>"#,
+        ball("tv", "optional")
+    );
+    let document = case(&[
+        goal("g"),
+        with_body("Claim", "hollow", r#" isAbstract="true""#, &body),
+        element("AssertedInference", "i", r#" source="hollow" target="g""#),
+    ]);
+    assert_eq!(
+        clears(&document, Rule::LabelOnHollowBall),
+        [Repair::RemoveLabel {
+            relationship: "i".to_owned(),
+            from: "g".to_owned(),
+            to: "hollow".to_owned(),
+            refusal: None,
+        }]
+    );
+    // The ball stays, and the element's mark: only the label went.
+    let mut repaired = document.clone();
+    make(
+        &mut repaired,
+        &Repair::RemoveLabel {
+            relationship: "i".to_owned(),
+            from: "g".to_owned(),
+            to: "hollow".to_owned(),
+            refusal: None,
+        },
+    );
+    let after = view(&repaired, "en");
+    let line = after.edges.iter().find(|edge| edge.to == "hollow");
+    assert_eq!(
+        line.and_then(|edge| edge.multiplicity.as_ref())
+            .map(|ball| (ball.kind, ball.label.clone())),
+        Some((MultiplicityKind::Optional, None))
+    );
+    assert!(repaired.get("ic").is_none());
+    assert!(
+        repaired
+            .get("hollow")
+            .is_some_and(|element| element.is_abstract())
     );
 }
 
@@ -522,7 +655,9 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
                     Repair::RemoveLine { refusal, .. }
                     | Repair::ClearUndeveloped { refusal, .. }
                     | Repair::Renumber { refusal, .. }
-                    | Repair::FoldStrategy { refusal, .. } => refusal.is_none(),
+                    | Repair::FoldStrategy { refusal, .. }
+                    | Repair::MarkUninstantiated { refusal, .. }
+                    | Repair::RemoveLabel { refusal, .. } => refusal.is_none(),
                     Repair::MakeContext { .. } => true,
                 };
                 if !offered {

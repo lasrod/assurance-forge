@@ -14,12 +14,18 @@
 //! whatever the nodes on it are. A node
 //! under more than one parent is not reported: GSN3-CORE-014 makes an
 //! argument a directed acyclic support graph, not a tree.
+//!
+//! The Pattern Extension's checks (AF-GSN-011 to 013, pattern plan PT12,
+//! `docs/roadmap/pattern-multiplicity.md`) say where the argument is a
+//! pattern, as information: by §1:3.1.3 a pattern element is removed or
+//! instantiated in the delivered argument, but the case may still be a
+//! pattern. The other two are files this editor would not write.
 
 use std::collections::{HashMap, HashSet};
 
 use sacm::model::{Document, ElementKind as SacmKind};
 
-use crate::view::{EdgeKind, NodeKind, View};
+use crate::view::{EdgeKind, MULTIPLICITY_LABEL_KEY, MultiplicityKind, NodeKind, View};
 
 /// A GSN rule this module checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -45,11 +51,33 @@ pub enum Rule {
     DuplicateIdentifier,
     /// AF-GSN-010: an undeveloped element is supported.
     UndevelopedSupported,
+    /// AF-GSN-011: a node is pattern notation: it is uninstantiated, or the
+    /// line into it carries a ball of multiplicity or optionality (GSN v3
+    /// §1:3.1.3). Information.
+    PatternNotation,
+    /// AF-GSN-012: a ball on a line to an element that is not
+    /// uninstantiated (pattern plan PT6): the element below a ball stands
+    /// for a class of instances.
+    BallOnInstantiated,
+    /// AF-GSN-013: a hollow ball with a label, which only a solid ball takes
+    /// (GSN v3 Table 1:3-1; pattern plan PT5).
+    LabelOnHollowBall,
+}
+
+/// How much a [`Finding`] of a [`Rule`] matters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Severity {
+    /// The argument is wrong.
+    Error,
+    /// Unfinished, stale, or written as this editor would not write it.
+    Warning,
+    /// Nothing is wrong: something the user should know.
+    Info,
 }
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 10] = [
+    pub const ALL: [Rule; 13] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -60,6 +88,9 @@ impl Rule {
         Rule::StrategyUnsupported,
         Rule::DuplicateIdentifier,
         Rule::UndevelopedSupported,
+        Rule::PatternNotation,
+        Rule::BallOnInstantiated,
+        Rule::LabelOnHollowBall,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -75,6 +106,9 @@ impl Rule {
             Rule::StrategyUnsupported => "AF-GSN-008",
             Rule::DuplicateIdentifier => "AF-GSN-009",
             Rule::UndevelopedSupported => "AF-GSN-010",
+            Rule::PatternNotation => "AF-GSN-011",
+            Rule::BallOnInstantiated => "AF-GSN-012",
+            Rule::LabelOnHollowBall => "AF-GSN-013",
         }
     }
 
@@ -91,15 +125,35 @@ impl Rule {
             Rule::StrategyAtEnd | Rule::StrategyUnsupported => "GSN3-CORE-002",
             Rule::DuplicateIdentifier => "GSN3-CORE-010",
             Rule::UndevelopedSupported => "GSN3-CORE-009",
+            // §1:3.1.3: the delivered argument holds no pattern element.
+            Rule::PatternNotation => "GSN3-PAT-014",
+            // Table 1:3-2: the element below a ball is uninstantiated.
+            Rule::BallOnInstantiated => "GSN3-PAT-001",
+            // Table 1:3-1: the hollow ball takes no label.
+            Rule::LabelOnHollowBall => "GSN3-PAT-004",
         }
     }
 
-    /// Whether it makes the argument wrong (an error), rather than unfinished
-    /// or stale (a warning): a Strategy with no Goal yet is how the editor
+    /// How much it matters. A Strategy with no Goal yet is how the editor
     /// adds one (W2), and an undeveloped decorator on a supported element is
-    /// stale.
+    /// stale: warnings. So are the two pattern files this editor would not
+    /// write (PT12). Pattern notation is information: §1:3.1.3 makes it a
+    /// finding in a delivered argument, not an error, as the case may still
+    /// be a pattern.
+    pub fn severity(self) -> Severity {
+        match self {
+            Rule::StrategyUnsupported
+            | Rule::UndevelopedSupported
+            | Rule::BallOnInstantiated
+            | Rule::LabelOnHollowBall => Severity::Warning,
+            Rule::PatternNotation => Severity::Info,
+            _ => Severity::Error,
+        }
+    }
+
+    /// Whether it makes the argument wrong: [`Severity::Error`].
     pub fn is_error(self) -> bool {
-        !matches!(self, Rule::StrategyUnsupported | Rule::UndevelopedSupported)
+        self.severity() == Severity::Error
     }
 }
 
@@ -116,7 +170,9 @@ pub struct Finding {
 }
 
 /// Where the argument `view` reads from `document` breaks the GSN rules: per
-/// relationship, then per node, then cycles, each in document order.
+/// relationship, then per node, then identifiers, then the Pattern
+/// Extension's (per node, then per line), then cycles, each in document
+/// order.
 pub fn check(document: &Document, view: &View) -> Vec<Finding> {
     let kinds: HashMap<&str, NodeKind> = view
         .nodes
@@ -261,6 +317,8 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
+    findings.extend(patterns(document, view));
+
     // AF-GSN-001: cycles of support (P4).
     findings.extend(cycles(view).into_iter().map(|nodes| Finding {
         rule: Rule::Cycle,
@@ -268,6 +326,88 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         relationship: None,
     }));
     findings
+}
+
+/// AF-GSN-011 to 013: the Pattern Extension (pattern plan PT12). Per node
+/// that is pattern notation, then per line with a ball that GSN would not
+/// draw so. A choice (G5) is not yet read, so not reported.
+fn patterns(document: &Document, view: &View) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let known = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .filter(|node| node.kind != NodeKind::Neutral)
+    };
+    // R18 draws a ball on one line only, the one line into its element.
+    let balled: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.multiplicity.is_some() && !edge.to_relationship)
+        .map(|edge| edge.to.as_str())
+        .collect();
+    // AF-GSN-011: once per node, mark or ball or both (§1:3.1.3). An
+    // abstract relationship is no GSN element (R13, AF-VIEW-005).
+    for node in &view.nodes {
+        if node.kind != NodeKind::Neutral
+            && (node.uninstantiated || balled.contains(node.id.as_str()))
+        {
+            findings.push(Finding {
+                rule: Rule::PatternNotation,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+    for edge in &view.edges {
+        let Some(ball) = edge.multiplicity.as_ref() else {
+            continue;
+        };
+        let (Some(_), Some(lower)) = (known(&edge.from), known(&edge.to)) else {
+            continue;
+        };
+        let line = || Finding {
+            rule: Rule::BallOnInstantiated,
+            nodes: vec![edge.from.clone(), edge.to.clone()],
+            relationship: Some(edge.relationship.clone()),
+        };
+        // AF-GSN-012 (PT6): the element below a ball is a class of instances.
+        if !lower.uninstantiated {
+            findings.push(line());
+        }
+        // AF-GSN-013 (PT5): a label tag naming a constraint of the element's
+        // own is a label; one naming none is the view's (AF-VIEW-018).
+        if ball.kind == MultiplicityKind::Optional
+            && document
+                .get(&edge.to)
+                .is_some_and(|element| labelled(element))
+        {
+            findings.push(Finding {
+                rule: Rule::LabelOnHollowBall,
+                ..line()
+            });
+        }
+    }
+    findings
+}
+
+/// Whether `element` has a label tag (R18) naming one of its own
+/// implementation constraints.
+fn labelled(element: sacm::model::SacmElement<'_>) -> bool {
+    let first = |text: Option<&sacm::model::MultiLangString>| {
+        text.and_then(|text| text.values().first())
+            .and_then(|value| value.content())
+            .map(str::to_owned)
+    };
+    element
+        .tagged_values()
+        .filter(|tag| first(tag.key()).as_deref() == Some(MULTIPLICITY_LABEL_KEY))
+        .filter_map(|tag| first(tag.content()))
+        .any(|named| {
+            element
+                .implementation_constraints()
+                .any(|constraint| constraint.id().as_str() == named)
+        })
 }
 
 /// A Solution, Context, Assumption or Justification: nothing goes under it.

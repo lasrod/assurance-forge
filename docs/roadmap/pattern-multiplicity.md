@@ -5,7 +5,7 @@ carries GSN's structural abstraction (multiplicity, optionality and choice)
 in a SACM 2.3 file, what the diagram draws, and what another tool reads.
 Each decision below gives the options, the recommended answer and the
 reasons; the user decided all of them as recommended on 3 December 2026
-("go with the recommendations for the pattern plan"). G1, the uninstantiated mark, G2, reading and drawing multiplicity and optionality, and G3, setting them, are built; the rest is not yet. Building G2 found that PT5's label tag cannot be on the constraint itself (below); the user accepted the tag on the element on 4 December 2026 ("accept G2").
+("go with the recommendations for the pattern plan"). G1, the uninstantiated mark, G2, reading and drawing multiplicity and optionality, G3, setting them, and G4, the checks and what an agent sees, are built; the rest is not yet. Building G2 found that PT5's label tag cannot be on the constraint itself (below); the user accepted the tag on the element on 4 December 2026 ("accept G2").
 The mapping record gets each row with the goal that builds it, and what this
 page decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -231,9 +231,9 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 | A view code | A multiplicity tag with a value other than `many` or `optional`, or on an element no `SupportedBy` or `InContextOf` line reaches (PT11) |
 | A view code | A multiplicity tag on an element several `SupportedBy` or `InContextOf` lines reach: which line it decorates cannot be told, so no ball is drawn and the content is kept (PT11; the editor never writes this, PT7) |
 | Edit codes | A ball on an element under several parents, or a second parent for one with a ball (PT7); the uninstantiated mark cleared while a ball or a constraint needs it (PT9); a ball on a line that is not `SupportedBy` or `InContextOf`, or on a challenge, a neutral or a cited line |
-| A GSN check | Pattern notation in the argument (§1:3.1.3), information (PT12) |
-| A GSN check | A ball on a line to an element that is not uninstantiated, warning (PT12) |
-| A GSN check | A label on a hollow ball, warning (PT5, PT12) |
+| AF-GSN-011 | Pattern notation in the argument (§1:3.1.3), information (PT12): once per node that is uninstantiated or below a ball |
+| AF-GSN-012 | A ball on a line to an element that is not uninstantiated, warning (PT12) |
+| AF-GSN-013 | A label on a hollow ball, warning (PT5, PT12): a label tag naming one of the element's own constraints |
 
 AF-VIEW-005 (abstract content not drawn) is retired for nodes when G1 draws
 the uninstantiated decorator. It stays for abstract relationships, which
@@ -292,8 +292,22 @@ As decided:
       A ball a file puts on a node under several parents (AF-VIEW-017) can
       be removed with None; a tag no line reaches does not hold the mark.
       Left for G4: a line removed or a node moved to the top level leaves
-      the tag on an element no line reaches (AF-VIEW-016).
-- [ ] **G4.** The GSN checks (PT12) and what an agent sees (PT14).
+      the tag on an element no line reaches (AF-VIEW-016); G4 makes the
+      ball go with its line.
+- [x] **G4.** The GSN checks (PT12) and what an agent sees (PT14). Built
+      on 4 December 2026 as AF-GSN-011 (pattern notation, information,
+      GSN3-PAT-014), AF-GSN-012 (a ball on a node that is not
+      uninstantiated, a warning repaired by marking it, W54) and
+      AF-GSN-013 (a label on a hollow ball, a warning repaired by setting
+      the hollow ball again, W55), each with its meaning for an agent. A
+      line removed (W37) or its node moved to the top level (W21) takes the
+      ball drawn on it, with its label, in the same step, the status saying
+      so and undo restoring it; the node keeps its mark. A tag the view
+      does not draw (AF-VIEW-016, 017) is the file's and stays. Element
+      Properties of a selected line shows its ball and label. An agent's
+      `element` and `argument_tree` carried both since G2, and `propose`
+      the commands since G3; G4 tests them over af-mcp. The review packet
+      says neither: its fields are the SCCG catalogue's.
 - [ ] **G5.** Choice (PT10), with its own mapping rows.
 - [ ] **G6.** The security case's 99-command argument drawn as a pattern
       in the application, and checked in it.

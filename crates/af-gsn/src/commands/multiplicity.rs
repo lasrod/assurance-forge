@@ -99,6 +99,57 @@ fn label_parts(element: SacmElement<'_>) -> (Vec<ElementId>, Vec<ElementId>) {
     (labels.into_iter().map(|(id, _)| id).collect(), constraints)
 }
 
+/// What None removes (W55): every multiplicity tag of the element, its
+/// label tags and the implementation constraints of its own they name.
+fn ball_parts(element: SacmElement<'_>) -> Vec<ElementId> {
+    let (labels, constraints) = label_parts(element);
+    tags(element, MULTIPLICITY_KEY)
+        .into_iter()
+        .map(|(tag, _)| tag)
+        .chain(labels)
+        .chain(constraints)
+        .collect()
+}
+
+/// W37 and W21: what goes with the line into the node `id` when that line
+/// goes, the node staying: the ball R18 draws on it, as None removes it
+/// (W55), and its label. A ball decorates its line (GSN v3 §1:3.2.2), and a
+/// tag left on an element no line reaches would decorate the next line made
+/// to it, which the user never chose. The uninstantiated mark stays, the
+/// user's to clear (W54). Empty where the line draws no ball: a tag the
+/// view does not draw (AF-VIEW-016, 017) is the file's, and stays.
+pub(super) fn going_with_line(document: &Document, view: &View, id: &str) -> Vec<ElementId> {
+    match document.get(id) {
+        Some(element) if ball_going(document, view, id).is_some() => ball_parts(element),
+        _ => Vec::new(),
+    }
+}
+
+/// A ball that goes with its line (W37, W21), for the interface to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BallGone {
+    pub kind: MultiplicityKind,
+    /// A label goes with it: a constraint of the element its label tag
+    /// names, as [`Balls::labelled`] says.
+    pub labelled: bool,
+}
+
+/// The ball that goes with the line into the node `id` when that line goes
+/// (W37, W21), or `None` where the line draws none.
+pub fn ball_going(document: &Document, view: &View, id: &str) -> Option<BallGone> {
+    let kind = view
+        .edges
+        .iter()
+        .filter(|edge| edge.to == id && !edge.to_relationship)
+        .find_map(|edge| edge.multiplicity.as_ref())?
+        .kind;
+    let element = document.get(id)?;
+    Some(BallGone {
+        kind,
+        labelled: !label_parts(element).1.is_empty(),
+    })
+}
+
 /// The tag `tag` of `element` set to `value`, or, with none, a tag `key` =
 /// `value` made on `element`.
 fn tagged(element: &ElementId, tag: Option<&ElementId>, key: &str, value: &str) -> edit::Operation {
@@ -279,10 +330,9 @@ pub fn set_ball(
             if balls.is_empty() {
                 return Ok(TextSet::Unchanged);
             }
-            for (tag, _) in &balls {
-                steps.push(DeleteElement::new(tag.clone()).into());
+            for part in ball_parts(element) {
+                steps.push(DeleteElement::new(part).into());
             }
-            unlabel(&mut steps);
         }
     }
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {

@@ -746,6 +746,133 @@ fn a_libsacm_problem_says_its_templates_words() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// What an agent reads of a pattern (pattern plan PT14, G4): each line's
+/// ball, with its label, and each node's uninstantiated mark, in `element`
+/// and the outline, as the diagram draws them; the Pattern Extension's
+/// problems, each with its meaning; and the commands that set them, which
+/// `propose` takes, and refuses as the editor does, saying why.
+#[test]
+fn a_pattern_reads_as_the_diagram_draws_it() {
+    let folder = scratch("pattern", &["pattern.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "pattern.sacm.xmi" }));
+
+    // The goal repeated once per command: a solid ball on the line into
+    // it, labelled; and below it, a labelled ball on a context line, a line
+    // with none, and a hollow ball, which has no label.
+    let g2 = client.answered("element", json!({ "id": "G2" }));
+    assert_eq!(g2["uninstantiated"], true, "{g2}");
+    assert_eq!(g2["above"].as_array().map(Vec::len), Some(1), "{g2}");
+    assert_eq!(g2["above"][0]["node"]["id"], "S1", "{g2}");
+    assert_eq!(
+        g2["above"][0]["multiplicity"],
+        json!({ "kind": "many", "label": "one per command (99)" }),
+        "{g2}"
+    );
+    let below = |id: &str| {
+        g2["below"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|line| line["node"]["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("no line to {id}: {g2}"))
+    };
+    assert_eq!(
+        below("C2")["multiplicity"],
+        json!({ "kind": "many", "label": "one per threat" })
+    );
+    assert_eq!(below("C2")["kind"], "inContextOf");
+    assert!(below("G3").get("multiplicity").is_none(), "{g2}");
+    assert_eq!(below("G4")["multiplicity"], json!({ "kind": "optional" }));
+    // A pattern element says so among its problems, as information.
+    let pattern_notation = g2["problems"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|problem| problem["code"] == "AF-GSN-011")
+        .cloned()
+        .unwrap_or_else(|| panic!("no AF-GSN-011: {g2}"));
+    assert_eq!(pattern_notation["severity"], "info");
+    assert!(
+        pattern_notation["meaning"]
+            .as_str()
+            .is_some_and(|said| said.contains("pattern")),
+        "{pattern_notation}"
+    );
+    // A node of the argument itself is not uninstantiated.
+    let g1 = client.answered("element", json!({ "id": "G1" }));
+    assert_eq!(g1["uninstantiated"], false, "{g1}");
+
+    // The outline marks both, on the row of the node below the ball.
+    let tree = client.answered("argument_tree", json!({ "depth": 6 }));
+    let row = |id: &str| {
+        tree["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|row| row["node"]["id"] == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("no row of {id}: {tree}"))
+    };
+    assert_eq!(row("G2")["uninstantiated"], true);
+    assert_eq!(
+        row("G2")["multiplicity"],
+        json!({ "kind": "many", "label": "one per command (99)" })
+    );
+    assert_eq!(row("G4")["multiplicity"], json!({ "kind": "optional" }));
+    assert!(row("G1").get("uninstantiated").is_none(), "{tree}");
+    assert!(row("G3").get("multiplicity").is_none(), "{tree}");
+
+    // Each pattern element once, as information, with what it means.
+    let problems = client.answered("problems", json!({ "source": ["gsn"] }));
+    let rows = problems["rows"].as_array().cloned().unwrap_or_default();
+    let named: Vec<&str> = rows
+        .iter()
+        .filter_map(|row| row["elements"][0].as_str())
+        .collect();
+    assert_eq!(named, ["G2", "C2", "G3", "G4", "Sn1"], "{problems}");
+    for row in &rows {
+        assert_eq!(row["code"], "AF-GSN-011", "{row}");
+        assert_eq!(row["severity"], "info", "{row}");
+        assert!(row["meaning"].is_string(), "{row}");
+    }
+
+    // The commands that set them reach propose, which needs the
+    // application: a ball and its label.
+    drop(client);
+    let dir = instances("pattern");
+    let _app = application(&dir, "pattern.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [
+                { "command": "setMultiplicity", "relationship": "I2", "from": "G2", "to": "G3",
+                  "multiplicity": "many" },
+                { "command": "setText", "element": "G3", "field": "MultiplicityLabel",
+                  "text": "one per argument", "language": "en" }
+            ],
+            "state": state
+        }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
+    // Clearing the mark a ball needs is refused, as in the editor, and the
+    // refusal says what its code means (AF-EDIT-056).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "setUninstantiated", "element": "G2", "uninstantiated": false }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-056"), "{said}");
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ===== The link to the open application (milestone 5, step 2, DL1 to DL4, DL11) =====
 
 /// How an application in the tests answers: as the desktop does

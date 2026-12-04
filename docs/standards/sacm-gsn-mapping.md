@@ -642,6 +642,16 @@ another tool wrote, and the element's other constraints are kept and never
 drawn as the label. Found when G2 was built; accepted by the user on 4
 December 2026.
 
+**The checks** (pattern plan PT12, built in G4 on 4 December 2026), in
+`af-gsn` (`wellformed`), on what the view draws; nothing is reported at a
+node drawn neutral:
+
+| Code | Severity | Requirement | Reported |
+|---|---|---|---|
+| AF-GSN-011 | Information | GSN3-PAT-014 | A node that is uninstantiated (R13), or below a ball (R18): once per node. GSN v3 §1:3.1.3: pattern elements are "all removed, or instantiated, in the final, delivered, version of the argument"; the case may still be a pattern, so it is not an error. A choice (G5) is not yet read, and an abstract relationship is no GSN element (AF-VIEW-005) |
+| AF-GSN-012 | Warning | GSN3-PAT-001 | A ball on a line to a node that is not uninstantiated: the element below a ball is a class of instances, which the mark says (PT6). A file this editor does not write (W55 marks it); repaired by W54 |
+| AF-GSN-013 | Warning | GSN3-PAT-004 | A hollow ball whose element has a label tag naming one of its own implementation constraints: a hollow ball takes no label (Table 1:3-1). A label tag naming no constraint of the element is no label, and the view's AF-VIEW-018 reports it; a constraint no tag names is the element's own rule (PT5), and is not reported. Repaired by setting the hollow ball again (W55) |
+
 ### Codes
 
 Each carries the id of the element or relationship as an argument.
@@ -783,7 +793,7 @@ step 4.
 |---|---|---|---|---|
 | W21 | Which node | A node of a known kind that the diagram draws under one node, by a `SupportedBy` or an `InContextOf` line, or under none. Under several, it is not moved (AF-EDIT-016): there is no one line to move. A second parent is given by connecting the node (W47), not by a move. A node that challenges something moves its challenge instead (W32). A node whose line is neutral (E5a, E9), and a relationship that names the node twice, are not moved (AF-EDIT-017). A Context, Assumption or Justification that the file joins by a `SupportedBy` line, which GSN does not allow, is moved with that line as it is: alone in its relationship, and to a Goal only (W23's `SetReferences`), and not to an undeveloped one (AF-EDIT-025), which the line kept would support; the move does not repair the line, which the problem list reports and where its repair belongs, and it develops no Goal (decided 26 November 2026). One of several sources of such a relationship is not moved (AF-EDIT-017): that would make a new line GSN does not allow. A Strategy moves with the one inference it is the `reasoning` of (AF-EDIT-004 otherwise); one that supports no Goal has no line to move it by (AF-EDIT-024) | Decided | The view: the line a node is drawn under is the relationship changed |
 | W22 | Where | What may be added where (W1 to W8), with the node's join kept: what is reached by `SupportedBy` goes where support may, and what is reached by `InContextOf` goes where context may, whatever its kind (R6: a Goal reached as context stays context). Not under itself or what is drawn under it, challenges included (AF-EDIT-018), not where it is (AF-EDIT-019), and not into another `ArgumentPackage` (AF-EDIT-020). To the top level: a Goal only (AF-EDIT-006) | Decided | GSN v3 Core's permitted connections, as W1 to W8; a relationship across packages is the Modular Extension's, which is not built |
-| W23 | The line it has | Where the node is the only `source` of its relationship and the new parent takes the same kind of relationship, the relationship is kept: `SetReferences` of its `target` to the new parent. A Strategy's inference is always kept so, with its Goals. Otherwise the node leaves the line: `RemoveReference` of it from the `source`, or, when it is the only source, `DeleteElement` of the relationship. A Goal that is the last under a Strategy leaves a placeholder behind, as W20 | Decided | The relationship's identity, name and `xmi:id` are kept where SACM can hold the result in the same element. An `AssertedInference` with a `reasoning` is a different shape from one without (E1, E2), so a Goal moving between a Goal and a Strategy changes relationship |
+| W23 | The line it has | Where the node is the only `source` of its relationship and the new parent takes the same kind of relationship, the relationship is kept: `SetReferences` of its `target` to the new parent. A Strategy's inference is always kept so, with its Goals. Otherwise the node leaves the line: `RemoveReference` of it from the `source`, or, when it is the only source, `DeleteElement` of the relationship. A Goal that is the last under a Strategy leaves a placeholder behind, as W20. A node moved to the top level loses its line, and the ball drawn on it goes too, as W37 takes it ([below](#a-ball-goes-with-its-line)); a node moved under another keeps its ball, which R18 draws on the new line | Decided | The relationship's identity, name and `xmi:id` are kept where SACM can hold the result in the same element. An `AssertedInference` with a `reasoning` is a different shape from one without (E1, E2), so a Goal moving between a Goal and a Strategy changes relationship |
 | W24 | The line it gets | Where W23 did not keep the relationship: as an add makes it. Under a Goal, `CreateAssertedInference` (a Goal), `CreateAssertedEvidence` (a Solution) or `CreateAssertedContext` (context), from the node to the Goal. A Goal under a Strategy: `AddReference` of it to the `source` of the Strategy's one inference; a placeholder held there (W2) is taken out and deleted, since the Goal moved has its own identity. Support moved under an undeveloped Goal develops it, as W11 | Decided | W1, W3 to W7, W11 |
 | W25 | What the diagram does not draw | Otherwise the move is refused (AF-EDIT-015). A source is added to, or taken out of, a relationship only when nothing makes a claim about it: nothing refers to it (a challenge of it, a group's membership) and it refers to no `metaClaim`. A relationship is given a new `target` only when, besides, it holds nothing but its name. It is deleted only when, besides, it is declared `asserted` (or not declared), is not abstract and is not a citation | Decided | "Never silently change an argument": a challenge of, or a claim about, "A and B support C" is not one of "A supports C"; a description of a line is not carried to another line unseen; and a relationship's declaration, abstractness and citation are not lost with it. A description of an inference that gains or loses a premise stays with it, as it does when a premise is added or removed. A relationship a move deletes takes its name with it, as one a removal deletes does (W18): the name is of the link that goes, and the line the node is joined by afterwards is its own (decided 27 November 2026, from a review; refusing it would refuse almost every such move, since the samples name nearly every inference). Widened on 26 November 2026, from a review: a source was taken out of a challenged relationship, and a declared one deleted. To be opened again when challenges are edited |
 
@@ -905,11 +915,38 @@ Optional), the label from Element Properties of the node below. Decided on
 
 A second parent is refused for an element that records a ball (W47,
 AF-EDIT-055): the ball is the element's, and GSN means it on one line (PT7).
-A line removed (W37) or a node moved to the top level (W21) leaves the tag on
-an element no line reaches, which the view reports as AF-VIEW-016 and keeps:
-neither command changes the tag, the tag no longer holds the uninstantiated
-mark (W54), and what the commands should do there is left to the problem
-list's checks (pattern plan G4).
+#### A ball goes with its line
+
+A line removed (W37), or a node moved to the top level (W21, W23), takes the
+ball drawn on that line with it, in the same step: the element's
+multiplicity tags, its label tags and the implementation constraints of its
+own they name, as W55's None removes them. The element keeps its
+uninstantiated mark, the user's to clear (W54), and its other constraints.
+The status says what went ("The solid ball (many) on the line to G2 went
+with it; G2 keeps its uninstantiated mark. Its label is removed."), and undo
+restores it. Decided on 4 December 2026 with the pattern plan's checks (G4),
+over leaving the tag (as G3 did) for a check to report:
+
+- GSN puts the ball on the relationship (§1:3.2.2: "decorators on all
+  existing GSN relation types"); the element holds it only because one SACM
+  inference holds every premise of a Strategy (PT2). A relationship deleted
+  takes its decorators with it.
+- A tag left on an element no line reaches would decorate the next line made
+  to it: moved back under a node, the element would show a ball on a line
+  the user never gave one. That is a silent change of the argument, which
+  the status of the removal, said once, prevents better than a problem
+  reported later.
+- Nothing goes unseen: the status names the ball and its label, and undo
+  restores both. G3 made the same choice for a label removed with a solid
+  ball (W55).
+
+Only a ball the view draws goes. A tag the view does not draw (an unknown
+value or values that disagree, AF-VIEW-016; one on an element several lines
+reach, AF-VIEW-017) is the file's and stays: removing one of two lines to an
+element with a tag then leaves the one line R18 draws it on, as the file
+records it. A move under another node keeps the ball, drawn on the new
+line. No GSN check reports a tag no line reaches: the view's AF-VIEW-016
+does, as information, for a file another tool wrote.
 
 ### Repairing a join
 
@@ -929,7 +966,10 @@ lines, and AF-GSN-002, 003, 005 and 006 the line reported, for removal by
 W37; AF-GSN-004 is joined as context by W27 where it can be, and otherwise
 loses its line by W37; AF-GSN-010 clears the mark by W26; and AF-GSN-009
 renumbers every node but the first by W38; and AF-GSN-007 makes the
-Strategy the reasoning of its relationship by W39. A repair that its rule
+Strategy the reasoning of its relationship by W39. AF-GSN-012 marks the node
+below the ball uninstantiated by W54 (pattern plan PT6), and AF-GSN-013 sets
+the hollow ball again by W55, which removes the label it cannot take;
+AF-GSN-011 has none, as instantiating would repair it (PT13). A repair that its rule
 refuses is not offered, and the problem says why.
 
 | Rule | Repaired | SACM operations | Status | Evidence |
@@ -1012,7 +1052,7 @@ a line are this same command.
 
 | Rule | Where, and with what | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W37 | Removing a line | A `SupportedBy` or `InContextOf` line E1 to E4 draws, chosen by its relationship and its two ends; a challenge, a neutral line (E5a, E9) or no such line is refused (AF-EDIT-039). **The line from a Goal to its Strategy**, E1's first line, is refused (AF-EDIT-036): the Strategy is removed instead. **Any other line** names one `source` of the relationship, its lower end; a source named twice is refused (AF-EDIT-039). That source alone: `DeleteElement` of the relationship, with what it holds, which must be utility elements only, and with each description (R17) that only its `metaClaim` names; each ACP E11 draws on it goes with it and is listed, as W19 says, and a `metaClaim` E11 does not draw refuses (AF-EDIT-015). Alone under a Strategy: the inference stays with its Strategy, holding the place of the next Goal (W20), and only an inference R16 would hide the placeholder in does so (else AF-EDIT-015). One of several sources: `RemoveReference(relationship, Source, node)`, the relationship staying for the others. Both only when, as W25 asks before deleting a relationship, nothing refers to it, it has no `metaClaim`, it holds nothing but its name and it is declared asserted (or not declared), not abstract and not cited (else AF-EDIT-015): a description or a declaration of "A and B support C" is not carried to "B supports C" unseen. In every case: refused when anything refers to the relationship, a challenge of it (AF-EDIT-038) or anything else (AF-EDIT-015). And refused when a node would be drawn as another kind than it is (AF-EDIT-037), or would stop being drawn, or a new one would be drawn (AF-EDIT-015), which is checked on the result before it is kept: an `ArtifactReference` drawn as a Solution or a Context by its line alone (R9, R10) reads as neutral without it (R11). No node is removed: one left under nothing is drawn at the top level | Decided | SACM 2.3 §11.13: an asserted relationship has `source:ArgumentAsset[1..*]` and `target:ArgumentAsset[1]`, so the last source takes the relationship with it, and an inference cannot lose its target and keep its premises, which is what keeping a Strategy's Goals without its line would need. W25: taking a source out of "A and B support C" changes what a challenge of it, or an ACP on it, is about. "Never silently change an argument": a node's GSN kind is the meaning the user reads, so a removal that changes it is refused rather than made. The C++ application's AF-METH-011 made removing a relationship an edit of its own, and its removal detached a Strategy and everything under it with only the status message saying so; here no node goes |
+| W37 | Removing a line | A `SupportedBy` or `InContextOf` line E1 to E4 draws, chosen by its relationship and its two ends; a challenge, a neutral line (E5a, E9) or no such line is refused (AF-EDIT-039). **The line from a Goal to its Strategy**, E1's first line, is refused (AF-EDIT-036): the Strategy is removed instead. **Any other line** names one `source` of the relationship, its lower end; a source named twice is refused (AF-EDIT-039). That source alone: `DeleteElement` of the relationship, with what it holds, which must be utility elements only, and with each description (R17) that only its `metaClaim` names; each ACP E11 draws on it goes with it and is listed, as W19 says, and a `metaClaim` E11 does not draw refuses (AF-EDIT-015). Alone under a Strategy: the inference stays with its Strategy, holding the place of the next Goal (W20), and only an inference R16 would hide the placeholder in does so (else AF-EDIT-015). One of several sources: `RemoveReference(relationship, Source, node)`, the relationship staying for the others. Both only when, as W25 asks before deleting a relationship, nothing refers to it, it has no `metaClaim`, it holds nothing but its name and it is declared asserted (or not declared), not abstract and not cited (else AF-EDIT-015): a description or a declaration of "A and B support C" is not carried to "B supports C" unseen. In every case: refused when anything refers to the relationship, a challenge of it (AF-EDIT-038) or anything else (AF-EDIT-015). And refused when a node would be drawn as another kind than it is (AF-EDIT-037), or would stop being drawn, or a new one would be drawn (AF-EDIT-015), which is checked on the result before it is kept: an `ArtifactReference` drawn as a Solution or a Context by its line alone (R9, R10) reads as neutral without it (R11). No node is removed: one left under nothing is drawn at the top level. **A ball on the line** (R18, E13) goes with it, in the same batch: the multiplicity tags of the element at its lower end, its label tags and the implementation constraints of its own they name, as W55's None removes them; the element keeps its uninstantiated mark and its other constraints, and the status says what went (G4 of the pattern plan, [below](#a-ball-goes-with-its-line)) | Decided | SACM 2.3 §11.13: an asserted relationship has `source:ArgumentAsset[1..*]` and `target:ArgumentAsset[1]`, so the last source takes the relationship with it, and an inference cannot lose its target and keep its premises, which is what keeping a Strategy's Goals without its line would need. W25: taking a source out of "A and B support C" changes what a challenge of it, or an ACP on it, is about. "Never silently change an argument": a node's GSN kind is the meaning the user reads, so a removal that changes it is refused rather than made. The C++ application's AF-METH-011 made removing a relationship an edit of its own, and its removal detached a Strategy and everything under it with only the status message saying so; here no node goes |
 
 ### Renumbering a shared identifier
 

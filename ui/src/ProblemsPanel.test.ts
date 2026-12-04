@@ -56,6 +56,15 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(repair, named, ja)).toBe('リソースを、その場所と記載内容ごと削除します。');
   });
 
+  it('words the repairs of a pattern in both languages (PT6, W55)', () => {
+    const mark = { kind: 'markUninstantiated', element: 'G2', refusal: null } as const;
+    expect(repairText(mark, named, en)).toBe('Mark G2 as uninstantiated.');
+    expect(repairText(mark, named, ja)).toBe('G2 を未具体化にします。');
+    const unlabel = { kind: 'removeLabel', relationship: 'I2', from: 'G2', to: 'G4', refusal: null } as const;
+    expect(repairText(unlabel, named, en)).toBe('Remove the label of the hollow ball on the line from G2 to G4.');
+    expect(repairText(unlabel, named, ja)).toBe('G2 から G4 への線の白丸のラベルを削除します。');
+  });
+
   it('names the resource for the status as its problem does, or not at all', () => {
     const uncited = (name: string | null) =>
       problem({

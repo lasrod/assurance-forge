@@ -11,7 +11,9 @@
 //! relationship goes, unless a Strategy keeps it (W20); one of several, it
 //! is taken out of the relationship. No node goes, and none is drawn as
 //! another kind than it was: that is checked on the result, which is rolled
-//! back otherwise.
+//! back otherwise. A ball of multiplicity or optionality on the line, which
+//! its lower end records (R18), goes with it, with its label (W55): the
+//! node keeps its uninstantiated mark.
 
 use std::collections::HashMap;
 
@@ -20,6 +22,7 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
+use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::{AddError, Line, Refusal, argument_package, deletable, placeholder};
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -33,6 +36,9 @@ pub struct LineRemoval {
     /// The descriptions (R17) that go with those ACPs: only the line's
     /// relationship names them.
     pub descriptions: Vec<String>,
+    /// The ball of multiplicity or optionality on the line, which goes with
+    /// it, with its label (W55).
+    pub ball: Option<BallGone>,
 }
 
 /// What a line's removal made.
@@ -60,6 +66,7 @@ pub fn line_removal(
     let mut trial = document.clone();
     match apply(&mut trial, &plan) {
         Ok(_) => Ok(LineRemoval {
+            ball: ball_going(document, view, line.to),
             acps: plan.acps,
             descriptions: plan
                 .descriptions
@@ -130,6 +137,8 @@ struct Plan {
     change: Change,
     acps: Vec<(String, String)>,
     descriptions: Vec<ElementId>,
+    /// The ball on the line and its label, recorded on its lower end (W55).
+    ball: Vec<ElementId>,
 }
 
 impl Plan {
@@ -200,6 +209,7 @@ impl Plan {
 
         let id = relationship.id().clone();
         let sole = relationship.sources().len() == 1;
+        let ball = going_with_line(document, view, line.to);
         if sole && reasoning == Some(line.from) {
             // W20: the Strategy keeps its inference, in which R16 hides the
             // placeholder; any other would draw it as a Goal nobody asked for.
@@ -218,6 +228,7 @@ impl Plan {
                 },
                 acps: Vec::new(),
                 descriptions: Vec::new(),
+                ball,
             });
         }
         if !sole {
@@ -230,6 +241,7 @@ impl Plan {
                 },
                 acps: Vec::new(),
                 descriptions: Vec::new(),
+                ball,
             });
         }
 
@@ -271,6 +283,7 @@ impl Plan {
             change: Change::Delete { relationship: id },
             acps,
             descriptions,
+            ball,
         })
     }
 }
@@ -329,6 +342,9 @@ fn apply(document: &mut Document, plan: &Plan) -> Result<BatchMutation, AddError
                     source.clone(),
                 ))?;
             }
+        }
+        for part in &plan.ball {
+            tx.apply(DeleteElement::new(part.clone()))?;
         }
         let after = kinds(&view::view(tx.document(), "en"));
         if after.len() != before.len() || after.keys().any(|id| !before.contains_key(id)) {
