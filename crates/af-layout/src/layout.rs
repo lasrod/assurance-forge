@@ -276,6 +276,20 @@ fn content(
     (lines, widest, height)
 }
 
+/// Where a dome's letter starts: its right edge `LETTER_GAP` inside the
+/// shape's.
+fn letter_left(width: f32, letter_width: f32) -> f32 {
+    width - letter_width - LETTER_GAP
+}
+
+/// How far below a dome's top its arch is at `x`, as a share of the arch's
+/// height: 0 at the middle, 1 at the ends.
+fn arch_depth(width: f32, x: f32) -> f32 {
+    let half = width / 2.0;
+    let along = ((x - half) / half).clamp(-1.0, 1.0);
+    1.0 - (1.0 - along * along).sqrt()
+}
+
 /// How far the text block of a dome `half` wide by `arch` high is raised
 /// into its arch: each line as far as the arch is wide enough for it with
 /// its padding at the line's top, and the block at most to `PADDING` below
@@ -346,7 +360,19 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             let width = (widest + 2.0 * PADDING)
                 .max(MIN_ELLIPSE_WIDTH)
                 .max((label + COMPARTMENT_INSET).min(NODE_WIDTH));
-            let arch = width * ARCH_RATIO;
+            // The letter at the top right sits above the arch: on a
+            // narrow dome the arch is raised until the letter's ascent
+            // fits between the node's top and the curve.
+            let (ascent, _) = shaper.ascent_descent();
+            let size = style.identifier_size;
+            let letter = if node.kind == NodeKind::Assumption {
+                "A"
+            } else {
+                "J"
+            };
+            let left = letter_left(width, shaper.width(letter, size, Font::SemiBold));
+            let arch = (width * ARCH_RATIO)
+                .max((ascent * size + LETTER_GAP) / arch_depth(width, left).max(0.1));
             let raised = into_arch(&lines, width / 2.0, arch, style).min(text_height);
             // Above the compartment: the arch, then the text's body.
             let upper = arch + text_height - raised + PADDING;
@@ -530,11 +556,8 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         // arch where the letter starts.
         let (x, baseline) = match kind {
             ShapeKind::Dome { height: arch } => {
-                let x = width - letter_width;
-                let half = width / 2.0;
-                let along = ((x - half) / half).clamp(-1.0, 1.0);
-                let curve = arch - arch * (1.0 - along * along).sqrt();
-                (x, curve - LETTER_GAP)
+                let x = letter_left(width, letter_width);
+                (x, arch * arch_depth(width, x) - LETTER_GAP)
             }
             _ => (
                 centre.x + width / 2.0 * 0.72,

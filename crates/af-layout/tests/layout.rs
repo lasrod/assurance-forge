@@ -2261,6 +2261,10 @@ fn mx14_an_away_assumption_is_a_shallow_arch_on_a_body_and_its_compartment_with_
         // Table 1:4-1's figure: an arch a quarter as high as it is wide, its
         // ends run straight down to the compartment's line.
         assert!((height - rect.width / 4.0).abs() < 0.01, "{id}: {height}");
+        assert!(
+            drawn.bounds.y >= rect.y - 0.01,
+            "{id}: the letter is below the top"
+        );
         assert!(away.divider > rect.y + height + 1.0, "{id}");
         // The text between the arch and the line, the statement in the body.
         for line in &drawn.text {
@@ -2292,6 +2296,55 @@ fn mx14_an_away_assumption_is_a_shallow_arch_on_a_body_and_its_compartment_with_
             !inside(drawn, Point { x, y: baseline }),
             "{id}: the letter is outside the dome"
         );
+    }
+}
+
+#[test]
+fn mx14_a_narrow_dome_raises_its_arch_to_hold_its_letter_inside_the_node_s_top() {
+    // The narrowest away assumption, with short texts and module, at the
+    // default identifier size and a larger one.
+    let mut narrow = sample_view("modular.sacm.xmi", "en");
+    for node in &mut narrow.nodes {
+        if let Some(away) = node.away.as_mut() {
+            away.module_name = "B".into();
+            node.identifier = "A1".into();
+            node.name = None;
+            node.statement = Some("x".into());
+        }
+    }
+    for identifier_size in [12.0, 16.0] {
+        let style = Style {
+            identifier_size,
+            identifier_line_height: identifier_size * 4.0 / 3.0,
+            ..Style::default()
+        };
+        let diagram = Engine::new(fonts(), style).layout(&narrow);
+        assert!(check(&diagram).is_valid(), "{identifier_size}");
+        for id in ["away_assumption_cited", "away_justification_cited"] {
+            let drawn = node(&diagram, id);
+            let af_layout::ShapeKind::Dome { height } = drawn.shape.kind else {
+                panic!("{id}: {:?}", drawn.shape.kind);
+            };
+            let rect = drawn.shape.rect;
+            // The letter's footprint starts at the node's top or below it,
+            // and the arch is no lower than a quarter of the width.
+            assert!(
+                drawn.bounds.y >= rect.y - 0.01,
+                "{id} {identifier_size}: {:?} {rect:?}",
+                drawn.bounds
+            );
+            assert!(height >= rect.width / 4.0 - 0.01, "{id}");
+            let (x, baseline) = drawn
+                .decorators
+                .iter()
+                .find_map(|decorator| match decorator {
+                    Decorator::Letter { x, baseline, .. } => Some((*x, *baseline)),
+                    _ => None,
+                })
+                .expect("the letter");
+            assert!(!inside(drawn, Point { x, y: baseline }), "{id}");
+            assert!(x < rect.right(), "{id}");
+        }
     }
 }
 

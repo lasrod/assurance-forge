@@ -22,7 +22,7 @@ export interface Palette {
   text: string;
   /** The identifier. */
   secondary: string;
-  /** The module symbol's light shade (GSN v3 Table 1:4-1). */
+  /** The module symbol's shade (GSN v3 Table 1:4-1). */
   module: string;
   /** The fill of the node under the pointer. */
   hover: string;
@@ -110,6 +110,17 @@ export function problemMarkSize(scale: number): number {
   return clamp(PROBLEM_MARK * 2 * scale, PROBLEM_MARK_SMALLEST, PROBLEM_MARK);
 }
 
+/** A dome's problem mark's height in diagram units: below its letter, and on the shape. */
+function domeMarkY(node: DiagramNode, dome: number, scale: number): number {
+  const { rect } = node.shape;
+  const half = problemMarkSize(scale) / 2 / scale;
+  const below = node.decorators.reduce(
+    (lowest, decorator) => (decorator.type === 'letter' ? Math.max(lowest, decorator.baseline + decorator.size * 0.25 + half + 2 / scale) : lowest),
+    rect.y + dome,
+  );
+  return Math.min(below, rect.y + rect.height);
+}
+
 /**
  * Where a node's problem mark is, in CSS px of the canvas: its centre on the
  * top right corner of the node's shape (PL4), where no line arrives (a line
@@ -120,10 +131,11 @@ export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point 
   const { rect } = node.shape;
   const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
   // A dome has its letter at the top right: the mark goes on its right
-  // shoulder, where the dome meets the compartment's sides.
+  // side, at the arch's foot or, on a narrow dome, low enough to clear the
+  // letter at the size the mark is drawn.
   const corner =
     node.shape.type === 'dome'
-      ? { x: rect.x + rect.width, y: rect.y + node.shape.dome }
+      ? { x: rect.x + rect.width, y: domeMarkY(node, node.shape.dome, viewport.scale) }
       : round
         ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
         : { x: rect.x + rect.width, y: rect.y };
@@ -888,8 +900,9 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
     { x: x + width, y: away.divider },
   ]);
   context.stroke();
-  // Table 1:4-1's folder: tab and body in a light shade, outlined in the
-  // secondary colour, as the SVG export draws it.
+  // Table 1:4-1's shaded folder: tab and body alike in the theme's module
+  // shade, outlined in the secondary colour. The gallery SVG, which has no
+  // theme, draws the figure's own greys.
   const stroke = context.strokeStyle;
   context.strokeStyle = palette.secondary;
   for (const rect of [away.tab, away.symbol]) {

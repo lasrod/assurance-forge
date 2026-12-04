@@ -643,6 +643,20 @@ describe('problem marks (PL4, PL5)', () => {
     // On a dome, at its right shoulder, clear of the letter at its top right.
     const dome = { ...diagram.nodes[0], shape: { type: 'dome' as const, rect: { x: 0, y: 0, width: 200, height: 80 }, dome: 30 } };
     expect(problemMarkCentre(dome, { scale: 1, offsetX: 0, offsetY: 0 })).toEqual({ x: 200, y: 30 });
+    // On a narrow dome the arch's foot is near its letter: the mark goes
+    // lower, clear of the letter at every zoom.
+    const narrow = {
+      ...diagram.nodes[0],
+      shape: { type: 'dome' as const, rect: { x: 0, y: 0, width: 96, height: 80 }, dome: 24 },
+      decorators: [{ type: 'letter' as const, text: 'A', x: 86, baseline: 9, size: 12 }],
+    };
+    for (const scale of [0.25, 0.5, 1, 2]) {
+      const at = problemMarkCentre(narrow, { scale, offsetX: 0, offsetY: 0 });
+      const half = problemMarkSize(scale) / 2;
+      expect(at.x).toBe(96 * scale);
+      expect(at.y - half).toBeGreaterThan((9 + 12 * 0.25) * scale);
+      expect(at.y).toBeLessThanOrEqual(80 * scale);
+    }
     expect(problemMarkSize(4)).toBe(16);
     expect(problemMarkSize(0.5)).toBe(16);
     expect(problemMarkSize(0.375)).toBe(12);

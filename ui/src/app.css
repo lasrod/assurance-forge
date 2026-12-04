@@ -63,7 +63,9 @@
     --af-diagram-line: #364250;
     --af-diagram-text: #161c23;
     --af-diagram-secondary: #4d5a69;
-    /* The module symbol's light shade, in either theme. */
+    /* The module symbol's shade (Table 1:4-1's shaded folder): DATUM's
+       pressed surface, a light grey in the light theme and, in the dark,
+       a step lighter than a node's fill. */
     --af-diagram-module: var(--datum-surface-pressed);
     --af-diagram-hover: #eef4fb;
     --af-diagram-selected-fill: #d9e8fb;
