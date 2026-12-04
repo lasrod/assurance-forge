@@ -290,6 +290,24 @@ fn sg3_counter_evidence_keeps_evidence_and_a_neutral_node_has_no_role() {
 }
 
 #[test]
+fn an_away_element_has_no_role_until_the_modular_plan_decides_one() {
+    // MX20: an away goal repeats a claim of another module, which is
+    // reviewed there; its own role is not decided yet. The module's own
+    // nodes keep theirs.
+    let modular = roles("modular.sacm.xmi");
+    for id in [
+        "away_goal_cited",
+        "away_goal_interface",
+        "away_assumption_cited",
+        "away_justification_axiomatic",
+    ] {
+        assert_eq!(role_of(&modular, id), None, "{id}");
+    }
+    assert_eq!(role_of(&modular, "G1"), Some(Role::Claim));
+    assert_eq!(role_of(&modular, "BA1"), Some(Role::Assumption));
+}
+
+#[test]
 fn sg2_the_c_plus_plus_loaders_other_refusals() {
     // A version whose parts are not all numbers.
     assert!(matches!(

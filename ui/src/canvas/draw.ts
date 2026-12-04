@@ -117,9 +117,14 @@ export function problemMarkSize(scale: number): number {
 export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point {
   const { rect } = node.shape;
   const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
-  const corner = round
-    ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
-    : { x: rect.x + rect.width, y: rect.y };
+  // A dome has its letter at the top right: the mark goes on its right
+  // shoulder, where the dome meets the compartment's sides.
+  const corner =
+    node.shape.type === 'dome'
+      ? { x: rect.x + rect.width, y: rect.y + node.shape.dome }
+      : round
+        ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
+        : { x: rect.x + rect.width, y: rect.y };
   return { x: corner.x * viewport.scale + viewport.offsetX, y: corner.y * viewport.scale + viewport.offsetY };
 }
 
@@ -405,10 +410,12 @@ export function hitAway(diagram: Diagram, viewport: Viewport, x: number, y: numb
   const point = toDiagram(viewport, x, y);
   const within = (rect: { x: number; y: number; width: number; height: number }) =>
     point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+  // Zoomed far out the label is not drawn, so only the symbol is a link.
+  const label = isFar(node!, viewport.scale) ? [] : away.label;
   const on =
     within(away.symbol) ||
     within(away.tab) ||
-    away.label.some((line) => within({ x: line.x, y: line.baseline - line.size, width: line.width, height: line.size * 1.3 }));
+    label.some((line) => within({ x: line.x, y: line.baseline - line.size, width: line.width, height: line.size * 1.3 }));
   return on ? { cites: away.cites, package: away.package } : null;
 }
 
@@ -882,7 +889,8 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
   for (const rect of [away.tab, away.symbol]) {
     context.beginPath();
     context.rect(rect.x, rect.y, rect.width, rect.height);
-    context.fillStyle = palette.secondary;
+    // GSN's folder: a light tab on a shaded body, as the SVG export draws it.
+    context.fillStyle = rect === away.tab ? palette.fill : palette.secondary;
     context.fill();
     context.stroke();
   }
@@ -922,8 +930,7 @@ function drawNode(
 
   // Zoomed far out the text is not drawn, the A and J included: only the
   // identifier, at metadata size (DATUM's canvas rule 5).
-  const sized = node.text.find((line) => line.role !== 'identifier' && line.role !== 'package') ?? node.text[0];
-  const far = sized !== undefined && sized.size * scale < SMALLEST_TEXT_PX;
+  const far = isFar(node, scale);
 
   for (const decorator of node.decorators) {
     if (decorator.type === 'undeveloped') {
@@ -1045,10 +1052,18 @@ export function fitIdentifier(text: string, room: number, measure: (text: string
  * start and an ellipsis. A node is never left blank while its identifier's
  * first characters fit.
  */
+/** Whether the node is drawn far out: its text too small to read, only its identifier drawn. */
+function isFar(node: DiagramNode, scale: number): boolean {
+  const sized = node.text.find((line) => line.role !== 'identifier' && line.role !== 'package') ?? node.text[0];
+  return sized !== undefined && sized.size * scale < SMALLEST_TEXT_PX;
+}
+
 function drawFarIdentifier(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, scale: number) {
   const identifier = node.text.find((line) => line.role === 'identifier');
   if (!identifier) return;
-  const rect = node.shape.rect;
+  // An away element's identifier stays above its compartment's line.
+  const outline = node.shape.rect;
+  const rect = node.away ? { ...outline, height: node.away.divider - outline.y } : outline;
   const room = rect.width * 0.9;
   const fontAt = (px: number) => `400 ${px / scale}px ${families.identifier}`;
   context.font = fontAt(FAR_IDENTIFIER_PX);

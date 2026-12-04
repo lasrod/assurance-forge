@@ -713,6 +713,19 @@ in the context of an away goal ("goal-to-away_goal" under InContextOf), in
 place of a justification, so AF-GSN-005 is not reported for an away goal
 reached as context. A local Goal reached as context still is.
 
+**Until M3 and M5.** The editor adds no away element yet (M3), and what
+it does near one keeps the citation's own declaration as it is (R19's mark
+is the cited goal's):
+
+- W11 does not develop an away goal when a node is added, connected or
+  moved under it.
+- W26 refuses to mark an away goal undeveloped or clear its mark
+  (AF-EDIT-021).
+- W38's renumbering leaves an away element out, as AF-GSN-009 does.
+
+SCCG gives an away element no role, so no profile, packet or pre-check,
+until the plan's MX20 is decided (M5).
+
 ### Codes
 
 Each carries the id of the element or relationship as an argument.

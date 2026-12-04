@@ -254,7 +254,8 @@ impl Connector {
             | NodeKind::Context
             | NodeKind::Assumption
             | NodeKind::Justification => return Err(Refusal::Leaf),
-            NodeKind::Goal => self.role == Role::Support && node.undeveloped,
+            // An away goal's mark is the cited goal's (R19).
+            NodeKind::Goal => self.role == Role::Support && node.undeveloped && node.away.is_none(),
             NodeKind::Strategy => {
                 if self.role == Role::Support {
                     // GSN: a Strategy is supported only by Goals.

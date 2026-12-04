@@ -22,7 +22,7 @@ use crate::view::{EdgeKind, NodeKind, View};
 /// # Errors
 ///
 /// [`Refusal::NotANode`]; [`Refusal::NotAGoal`] for anything but a Goal
-/// whose declaration is `asserted` or `needsSupport`;
+/// whose declaration is `asserted` or `needsSupport`, and for an away goal;
 /// [`Refusal::GoalSupported`] when a supported Goal would be marked.
 pub fn undeveloped_change(
     document: &Document,
@@ -43,7 +43,8 @@ pub fn undeveloped_change(
             element.assertion_declaration(),
             None | Some(AssertionDeclaration::Asserted | AssertionDeclaration::NeedsSupport)
         );
-    if node.kind != NodeKind::Goal || !free {
+    // An away goal shows the cited goal's mark (R19): it is set there.
+    if node.kind != NodeKind::Goal || !free || node.away.is_some() {
         return Err(Refusal::NotAGoal);
     }
     if node.undeveloped == undeveloped {

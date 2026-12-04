@@ -823,9 +823,11 @@ fn plan(
         NodeKind::Solution | NodeKind::Context | NodeKind::Assumption | NodeKind::Justification => {
             return Err(Refusal::Leaf);
         }
+        // An away goal's mark is the cited goal's: its own declaration is
+        // not the mark, and is not rewritten (R19).
         NodeKind::Goal => (
             Parent::Goal(element.id().clone()),
-            supports && node.undeveloped,
+            supports && node.undeveloped && node.away.is_none(),
         ),
         NodeKind::Strategy => match kind {
             // GSN: a Strategy is supported only by Goals.

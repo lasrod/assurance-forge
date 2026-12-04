@@ -389,7 +389,8 @@ impl Mover {
             NodeKind::Goal if self.role == Role::Misjoined && node.undeveloped => {
                 return Err(Refusal::WouldSupportUndeveloped);
             }
-            NodeKind::Goal => self.role == Role::Support && node.undeveloped,
+            // An away goal's mark is the cited goal's (R19).
+            NodeKind::Goal => self.role == Role::Support && node.undeveloped && node.away.is_none(),
             NodeKind::Strategy => {
                 // The line kept is a support line, which a Strategy takes
                 // only from a Goal.

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use af_gsn::view::{Away, Code, EdgeKind, NodeKind, View, module_identifier, of_package, view};
 use af_gsn::wellformed::{self, Rule};
-use sacm::model::{Document, ElementKind as SacmKind, MetamodelPackage};
+use sacm::model::{AssertionDeclaration, Document, ElementKind as SacmKind, MetamodelPackage};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 fn read(bytes: &[u8]) -> Document {
@@ -835,6 +835,53 @@ fn mx11_af_gsn_009_does_not_count_away_elements() {
         .map(|finding| finding.nodes)
         .collect();
     assert_eq!(shared, [vec!["x".to_owned(), "g".to_owned()]]);
+    // And its repair renumbers them, the away element left out as there.
+    let given = af_gsn::commands::renumbering(&document, &view, &shared[0])
+        .expect("the nodes AF-GSN-009 names are renumbered");
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0].0, "g");
+}
+
+// ===== Edits leave an away element's own declaration as it is =====
+
+#[test]
+fn a_child_added_under_an_away_goal_of_an_undeveloped_goal_leaves_its_declaration() {
+    // The mark is BG2's (R19): W11 develops a Goal of this module, never
+    // the citation, whose asCited stays.
+    let mut document = sample("modular.sacm.xmi");
+    let shown = view(&document, "en");
+    assert!(node(&shown, "away_goal_interface").undeveloped);
+    af_gsn::commands::add(
+        &mut document,
+        &shown,
+        af_gsn::commands::Target::Node("away_goal_interface"),
+        af_gsn::ElementKind::Goal,
+    )
+    .expect("a Goal is added under it");
+    let citation = document.get("away_goal_interface").expect("the citation");
+    assert_eq!(
+        citation.assertion_declaration(),
+        Some(AssertionDeclaration::AsCited)
+    );
+    let after = view(&document, "en");
+    assert!(node(&after, "away_goal_interface").away.is_some());
+}
+
+#[test]
+fn an_away_goal_is_not_marked_undeveloped_or_cleared() {
+    // Declared asserted, it would take needsSupport and stop being an away
+    // goal (R23); its mark is the cited goal's, set there.
+    let document = sample("modular.sacm.xmi");
+    let shown = view(&document, "en");
+    for id in ["away_goal_asserted", "away_goal_cited"] {
+        for mark in [true, false] {
+            assert_eq!(
+                af_gsn::commands::undeveloped_change(&document, &shown, id, mark),
+                Err(af_gsn::commands::Refusal::NotAGoal),
+                "{id} {mark}"
+            );
+        }
+    }
 }
 
 #[test]

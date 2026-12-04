@@ -235,8 +235,9 @@ describe('draw', () => {
     const far = recorder();
     draw(far.context, shown, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
     expect(far.texts).not.toContain('Braking');
-    // The shaded symbol and its tab are filled either way.
-    expect(far.fills.filter((style) => style === palette.secondary).length).toBeGreaterThanOrEqual(2);
+    // The symbol is drawn either way: a light tab on a shaded body, as the SVG draws it.
+    expect(far.fills.filter((style) => style === palette.secondary)).toHaveLength(1);
+    expect(far.fills.filter((style) => style === palette.fill)).toHaveLength(2);
   });
 
   it('draws identifiers in the identifier family, near and far, and the rest in the text family', () => {
@@ -310,6 +311,10 @@ describe('hit testing', () => {
     expect(hitAway(shown, viewport, 100, 30)).toBeNull();
     expect(hitAway(shown, viewport, 20, 68)).toBeNull();
     expect(hitAway(diagram, viewport, 100, 68)).toBeNull();
+    // Far out the label is not drawn, so it opens nothing; the symbol still does.
+    const far = { scale: 0.25, offsetX: 0, offsetY: 0 };
+    expect(hitAway(shown, far, 100 * 0.25, 68 * 0.25)).toBeNull();
+    expect(hitAway(shown, far, 65 * 0.25, 68 * 0.25)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
   });
 
   it('finds the node under a canvas point through the viewport', () => {
@@ -632,6 +637,9 @@ describe('problem marks (PL4, PL5)', () => {
     expect(((on.x - 100) / 100) ** 2 + ((on.y - 40) / 40) ** 2).toBeCloseTo(1);
     expect(on.x).toBeGreaterThan(150);
     expect(on.y).toBeLessThan(20);
+    // On a dome, at its right shoulder, clear of the letter at its top right.
+    const dome = { ...diagram.nodes[0], shape: { type: 'dome' as const, rect: { x: 0, y: 0, width: 200, height: 80 }, dome: 30 } };
+    expect(problemMarkCentre(dome, { scale: 1, offsetX: 0, offsetY: 0 })).toEqual({ x: 200, y: 30 });
     expect(problemMarkSize(4)).toBe(16);
     expect(problemMarkSize(0.5)).toBe(16);
     expect(problemMarkSize(0.375)).toBe(12);
