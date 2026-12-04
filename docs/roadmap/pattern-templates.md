@@ -8,7 +8,9 @@ reasons. The user approved the direction on 4 December 2026 ("Sounds good.
 Let's plan it") and decided TP1 to TP17 as recommended the same day ("Yes.
 The recommendations are good"), adding that patterns must be creatable over
 MCP too ("We also need to be able to create patterns over MCP"), which TP18
-answers. Nothing is built yet.
+answers. On 4 December 2026 the user also separated pattern editing from case
+editing ("We want a pattern editor and an assurance case editor"), and
+decided TP19 to TP21 as recommended the same day. Nothing is built yet.
 The [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -297,15 +299,33 @@ TP1 to TP17 decided by the user on 4 December 2026, each as its row recommends. 
 | TP17 | **A pattern drawn inside a case** (the pattern plan's G6, the 99 commands) | (a) Instantiate… on such a branch: the branch moved into a pattern package of the case, then used as TP10 to TP14 say; (b) instantiated in place, the abstract branch deleted; (c) not offered | (a), as a later goal | §1:3.1.3 asks the delivered argument to hold no pattern element. (a) keeps one mechanism and the pattern beside its use; (b) loses the pattern the instances conform to, leaving each `abstractForm` naming nothing |
 | TP18 | **Creating a pattern over MCP** | (a) an agent builds a pattern as it builds a case (AU10): the user makes the pattern (File ▸ New pattern), and the agent fills it by proposals; every command that edits a pattern (its identifier and version, its description, the uninstantiated mark, the balls and labels, the parameters and their definitions) is a session command `propose` accepts, and an agent reads a pattern as one: `case_overview` says the file is a pattern, with its identifier, version and description, and `element` carries a node's tokens (T3); (b) and an agent proposes a whole new pattern, from nothing or from a branch of the open case (TP17), as one `NewPattern` proposal carrying the pattern's file text; Accepted in the Review tab, the application opens it as a new, unsaved pattern, which the user saves where they choose; (c) an af-mcp tool that writes a new pattern file into a folder allowed it | (a) and (b); not (c). Every new code gets its English meaning in `af_agent::meanings` (MF15) | AU1 and AU10: an agent builds as proposals a person judges, in a file that is the user's (DL11). (b) lets an agent start a pattern without the user making the file first, and Save is where the user consents to where it goes, in the desktop and in the browser alike. (c) would write a file no person reviewed, and widen what af-mcp writes beyond the review file, against the folder rules of MF3 (and #693) |
 
+## Pattern editing apart from case editing
+
+Decided by the user on 4 December 2026, after G1 to G4 of the
+[pattern plan](pattern-multiplicity.md) had put the uninstantiated mark and
+the line's Multiplicity menu into the editor of every case: "Patterns need
+to be separated from the normal assurance creation … adding uninstantiated
+and multiplicity etc is pattern specific edits that should only be part of
+pattern editing … to not pollute the application with a lot of different
+options that are used for different reasons. We want a pattern editor and a
+assurance case editor." TP19 to TP21 were decided as recommended the same
+day. They amend the pattern plan's PT9 and TP8's checks below.
+
+| | Question | Options | Decided | Why |
+|---|---|---|---|---|
+| TP19 | **What decides the editor** | (a) the file: a pattern file (TP2) opens in the pattern editor and a case in the case editor, one application with one canvas, the window saying which; (b) a mode the user switches on any file from the View menu; (c) a pattern editor as an application or window of its own | (a). The pattern editor is the case editor with the pattern commands added: the uninstantiated mark, the balls and their labels (PT9), choice (G5), the pattern's description (T2) and parameters (T3). Everything else is the same in both | TP2 already says what a pattern file is, so no setting is needed. (b) would let a case take pattern notation again by a switch. (c) is a second application to build and keep in step |
+| TP20 | **Pattern notation a case already holds** (from another tool, or set in the case editor before T1) | (a) drawn and listed as now (R13, R18, AF-GSN-011 to 013), and the case editor offers only its removal: clearing the uninstantiated mark, the ball set to None, an empty label; (b) drawn and listed, with no pattern command at all | (a). The core refuses, with a code of its own, setting the uninstantiated mark, a ball to Many or Optional, or a label, in a case outside a pattern package, from the interface and from `propose` alike (TP18 takes them in a pattern file). AF-GSN-012 is repaired in a case by setting the ball to None, not by marking the node (W54), which stays the pattern editor's repair. AF-GSN-013's repair in a pattern (the hollow ball set again, W55) also marks a concrete node uninstantiated, so a case gets a repair of its own: the label alone removed, the hollow ball and the node's mark left as the file has them. A node with both problems, a labelled hollow ball on a concrete node, is offered both, and removing the ball takes its label with it. Instantiate… (TP17) stays a case command, as it takes notation out of the argument | "Never silently change an argument": what a file holds is drawn. §1:3.1.3 asks a delivered argument to hold no pattern element, so removal is the one change a case editor needs. The refusal is the core's, so an agent meets the same rule as the interface |
+| TP21 | **When** | (a) with T1: the commands leave the case editor in the change that brings the pattern editor, built right after the responsiveness plan's P2 and before its hot spots; (b) taken out of the case editor now, unavailable until T1 | (a) | No release goes out with neither editor offering pattern notation. February's 1.0 comes after T1 |
+
 ## The checks
 
-TP8 in full. Codes are numbered when built, each with its English meaning
+TP8 in full, with TP20's repair in a case. Codes are numbered when built, each with its English meaning
 in `af_agent::meanings`.
 
 | Check | In a pattern file | In a case | Severity, and why |
 |---|---|---|---|
 | AF-GSN-011, pattern notation | Not raised | Raised for the argument as now; not for a pattern package's nodes | §1:3.1.3 is about the delivered argument. A pattern, or the copy of one kept beside its use, is not that argument |
-| AF-GSN-012, AF-GSN-013 | Raised | Raised, in pattern packages too | A ball on a concrete element, or a label on a hollow ball, is wrong in a pattern as anywhere (Table 1:3-1, PT6) |
+| AF-GSN-012, AF-GSN-013 | Raised | Raised, in pattern packages too; AF-GSN-012 repaired by removing the ball, AF-GSN-013 by removing the label only (TP20) | A ball on a concrete element, or a label on a hollow ball, is wrong in a pattern as anywhere (Table 1:3-1, PT6) |
 | AF-GSN-009, identifiers | Raised within the pattern | Counted without the pattern packages; each package checked on its own | §1:3.5.4, TP13 |
 | A token that no parameter declares | Warning, repaired by declaring it | — | TP5 |
 | A parameter that no text uses | Warning, repaired by removing it | — | TP5 |
@@ -350,7 +370,15 @@ checked in the running application, and adds its mapping rows and codes.
       pattern, the window saying so, and AF-GSN-011 is not raised in it.
       Written and read back strictly with no diagnostic. Checked by a
       fixture in `testdata/sacm` read by another libSACM reader with no
-      diagnostic.
+      diagnostic. With it, the pattern editor (TP19 to TP21): the
+      uninstantiated mark, the balls and their labels offered only in a
+      pattern file; in a case, only their removal, the others refused by
+      the core with a code and its meaning, over `propose` too; AF-GSN-012
+      repaired in a case by removing the ball, and AF-GSN-013 by removing
+      the label alone, the node's mark left as it is. Tests of each refusal
+      leaving the document as it was, of a case's repairs adding no
+      notation, a labelled hollow ball on a concrete node among them, and
+      browser tests that a case's menus offer none of the adding commands.
 - [ ] **T2. The description.** Pattern Properties shows and edits the
       §1:3.4 topics (TP4), and an element's participant text in Element
       Properties, in English and Japanese.
