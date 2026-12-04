@@ -677,8 +677,8 @@ view does not draw as one of these is not repeated by a `Claim` (R22), and an
 `ArtifactReference` citing a Solution or a Context is an away solution or
 context, which M4 reads.
 
-**The undeveloped mark** (the plan's open question, decided with M1's
-drawings). An away goal citing an undeveloped goal carries the diamond: with
+**The undeveloped mark** (the plan's open question, chosen with M1's
+drawings, for the user to confirm). An away goal citing an undeveloped goal carries the diamond: with
 `asCited` its state is the cited goal's (§11.8), and a compartment with no
 mark would show the module's claim as supported when it is not. The away
 goal is never developed in its own module (§1:4.3.2), so the mark there says
