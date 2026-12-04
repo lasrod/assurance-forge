@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--runs <n>]
-//!     [--runs-10k <n>] [--sizes <n,n,..>] [--reuse]
+//!     [--runs-large <n>] [--sizes <n,n,..>] [--release-sizes] [--reuse]
 //! ```
 //!
 //! It writes each generated case to `<out-dir>` (`<size>-<variant>.sacm.xmi`,
@@ -17,8 +17,10 @@
 //! the test faces in `testdata/fonts` are used, whose Japanese is only a
 //! subset. `--runs` is how many times each operation is timed (5; the
 //! median is reported; 0 makes the cases and measures nothing),
-//! `--runs-10k` the runs at 10,000 nodes and more, and `--sizes` the
-//! generated sizes (2000,5000,10000).
+//! `--runs-large` the runs at 5,000 nodes and more (1), and `--sizes` the
+//! generated sizes (2000,5000). `--release-sizes` adds 10,000 nodes, run
+//! for major releases only (the user's decision of 4 December 2026): its
+//! cases take most of an hour to make, and its undo history over 3 GB.
 //!
 //! Making the cases is most of the time: every node is two commands, each
 //! made on the whole case as the editor makes it, so a case of 10,000
@@ -114,6 +116,9 @@ const EDIT_AND_READS: [&str; 9] = [
 /// The edits the memory of the undo history is measured after: as many as
 /// it keeps (`af_session::HISTORY`).
 const EDITS: usize = af_session::HISTORY;
+
+/// The size from which a case is timed `--runs-large` times.
+const LARGE: usize = 5_000;
 
 /// The probe of routing (H6): a case of 500 nodes with 10 second parents
 /// half the diagram away.
@@ -419,32 +424,32 @@ struct Options {
     sizes: Vec<usize>,
     /// Reuse the cases an earlier run wrote to the out-dir.
     reuse: bool,
-    /// The runs at 10,000 nodes and more, when fewer than `runs`.
-    runs_10k: Option<usize>,
+    /// The runs at 5,000 nodes and more.
+    runs_large: usize,
 }
 
 fn options() -> Result<Options, String> {
     let usage =
-        "usage: bench <out-dir> [--fonts <dir>] [--runs <n>] [--sizes <n,n,..>] [--runs-10k <n>] [--reuse]".to_owned();
+        "usage: bench <out-dir> [--fonts <dir>] [--runs <n>] [--sizes <n,n,..>] [--release-sizes] [--runs-large <n>] [--reuse]".to_owned();
     let mut args = std::env::args().skip(1);
     let mut options = Options {
         out: String::new(),
         faces: None,
         runs: 5,
-        sizes: vec![2_000, 5_000, 10_000],
+        sizes: vec![2_000, 5_000],
         reuse: false,
-        runs_10k: None,
+        runs_large: 1,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--reuse" => options.reuse = true,
-            "--runs-10k" => {
-                options.runs_10k = Some(
-                    args.next()
-                        .and_then(|runs| runs.parse().ok())
-                        .ok_or("--runs-10k needs a number")?,
-                );
+            "--runs-large" => {
+                options.runs_large = args
+                    .next()
+                    .and_then(|runs| runs.parse().ok())
+                    .ok_or("--runs-large needs a number")?;
             }
+            "--release-sizes" => options.sizes = vec![2_000, 5_000, 10_000],
             "--fonts" => options.faces = Some(args.next().ok_or("--fonts needs a folder")?),
             "--runs" => {
                 options.runs = args
@@ -655,9 +660,10 @@ fn run_all() -> Result<(), String> {
             case_name(case)
         );
         memory(&fonts, case, &mut measured, history)?;
-        let runs = match options.runs_10k {
-            Some(runs) if case.size.is_some_and(|size| size >= 10_000) => runs.max(1),
-            _ => options.runs,
+        let runs = if case.size.is_some_and(|size| size >= LARGE) {
+            options.runs_large.max(1)
+        } else {
+            options.runs
         };
         for index in 0..runs {
             run(&fonts, case, index, &mut measured)?;
@@ -678,7 +684,7 @@ fn run_all() -> Result<(), String> {
         "machine": machine,
         "fonts": fonts_used,
         "runs": options.runs,
-        "runs10k": options.runs_10k,
+        "runsLarge": options.runs_large,
         "seconds": elapsed,
         "operations": OPERATIONS.iter().map(|(name, call)| serde_json::json!({"name": name, "call": call})).collect::<Vec<_>>(),
         "cases": cases.iter().zip(&results).map(|(case, measured)| serde_json::json!({
@@ -719,10 +725,11 @@ fn run_all() -> Result<(), String> {
          Each time is the median of {} runs{}, in milliseconds, each run on a fresh core. \
          The machine may have been in use. Measuring took {:.0} s, after the cases were made.\n",
         options.runs,
-        options
-            .runs_10k
-            .map(|runs| format!(" ({runs} at 10,000 nodes and more)"))
-            .unwrap_or_default(),
+        if options.sizes.iter().any(|&size| size >= LARGE) {
+            format!(" ({} at 5,000 nodes and more)", options.runs_large)
+        } else {
+            String::new()
+        },
         elapsed
     );
     let _ = writeln!(md, "## The cases\n");

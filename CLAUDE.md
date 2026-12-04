@@ -57,9 +57,11 @@ cargo run --release -p af-layout --example gallery -- <out-dir>
 ```
 
 The native bench times every operation of the core on the samples and on
-cases of 2,000 to 10,000 nodes it makes with the core's own commands
-([responsiveness](docs/roadmap/responsiveness.md), P1). Making the cases
-takes most of an hour; `--reuse` takes them from an earlier run's out-dir:
+cases of 2,000 and 5,000 nodes it makes with the core's own commands
+([responsiveness](docs/roadmap/responsiveness.md), P1), in about 20
+minutes, half of it making the cases; `--reuse` takes them from an earlier
+run's out-dir. `--release-sizes` adds 10,000 nodes, for major releases
+only: those cases take most of an hour to make.
 
 ```bash
 cargo run --release -p af-api --example bench -- <out-dir> [--fonts <dir>] [--reuse]
