@@ -97,7 +97,3 @@ id = "GHSA-85c8-ppgw-ccpr"
 ignoreUntil = 2027-03-31
 reason = "tinypool 1, through vitest 3: a development dependency only. Upgrade to vitest 4: #688"
 
-[[IgnoredVulns]]
-id = "GHSA-ghv9-86vm-4v8m"
-ignoreUntil = 2027-03-31
-reason = "cross-spawn 7.0.6, through eslint 9: a development dependency only. Update: #689"
