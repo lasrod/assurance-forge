@@ -590,6 +590,13 @@ impl Core {
             findings_resolved: crate::count(findings.len() - open_findings),
             marks: crate::count(open.review.marks().len()),
             proposals: crate::count(open.review.proposals().len()),
+            pattern: af_gsn::pattern::pattern(open.session.document()).map(|file| {
+                af_agent::PatternSummary {
+                    name: file.name,
+                    identifier: file.identifier,
+                    version: file.version,
+                }
+            }),
         })
     }
 

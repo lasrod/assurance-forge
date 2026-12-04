@@ -499,6 +499,29 @@ pub struct Overview {
     pub findings_resolved: u32,
     pub marks: u32,
     pub proposals: u32,
+    /// Present when the file is a pattern, not a case: every package at its
+    /// top is an abstract `AssuranceCasePackage` (pattern templates plan,
+    /// TP2, TP18). Its pattern notation (the uninstantiated mark, the balls
+    /// and their labels) is then set by `propose`; in a case it is only
+    /// removed (AF-EDIT-069).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<PatternSummary>,
+}
+
+/// What a pattern file says of itself (TP3, TP4): its texts are the file's,
+/// data. Each is absent where the file has none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PatternSummary {
+    /// The name of its root package: the pattern's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its identifier, as a pattern catalogue knows it (GSN v3 1:3.4.1):
+    /// the tagged value `assuranceForge.pattern.identifier`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identifier: Option<String>,
+    /// Its version, the author's text: `assuranceForge.pattern.version`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 /// A node as an agent reads it: its texts are the case's, data.

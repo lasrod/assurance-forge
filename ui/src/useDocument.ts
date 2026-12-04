@@ -27,6 +27,7 @@ import type {
   LineRemoval,
   NodeKind,
   OpenedFile,
+  PatternFile,
   OpenResult,
   OutlineRow,
   Package,
@@ -194,6 +195,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const [asked, setAsked] = useState(false);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
+  // What the open file says of itself when it is a pattern (TP2): it is
+  // edited in the pattern editor (TP19). Null for a case, or nothing open.
+  const [pattern, setPattern] = useState<PatternFile | null>(null);
   // Counts the files opened: what resets for a new file (the view, the
   // selection, the tree's branches) does not reset for a new revision of it.
   const [opened, setOpened] = useState(0);
@@ -232,6 +236,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setFileName(null);
     setReading(false);
     setHistory(null);
+    setPattern(null);
     setRecovery(null);
   }, []);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
@@ -308,6 +313,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setHistory(past);
         setProblems(listed);
         setFileName(isOpen ? name : null);
+        setPattern(isOpen ? (result.pattern ?? null) : null);
         if (found?.result === 'found') {
           setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
         } else if (found?.result === 'unreadable') {
@@ -471,6 +477,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (!core) return;
       const request = begin();
       void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
+    },
+    [core, show],
+  );
+
+  /**
+   * File ▸ New pattern… (W64): a pattern with no file, `name` until it is
+   * saved, named `patternName` with `identifier` and `version`, its
+   * argument package `packageName`. Not a recent file, as a new case is not.
+   */
+  const newPattern = useCallback(
+    (name: string, patternName: string, packageName: string, identifier: string, version: string) => {
+      if (!core) return;
+      const request = begin();
+      void show(core, async () => ({ name, result: await core.newPattern(name, patternName, packageName, identifier, version) }), request);
     },
     [core, show],
   );
@@ -1698,6 +1718,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     openFile,
     openExample,
     newCase,
+    newPattern,
+    pattern,
     openRecent,
     clearRecent,
     closeFile,

@@ -6,7 +6,8 @@
 //! (W37), clearing the undeveloped mark (W26), renumbering a shared
 //! identifier (W38), making a Strategy at an end the reasoning of its
 //! relationship (W39), marking a node uninstantiated (W54) or removing a
-//! hollow ball's label (W55). [`repairs`] lists those a
+//! hollow ball's label (W55) in a pattern file, and in a case removing a
+//! ball (W55) or a label alone (W56), which add no notation (W65). [`repairs`] lists those a
 //! finding has, each with why it cannot be made here, so the problem list
 //! can offer those that can, and say why when none can. Nothing is changed.
 //!
@@ -20,7 +21,7 @@ use std::collections::HashSet;
 use sacm::model::Document;
 
 use super::{
-    Line, Refusal, balls, line_removable, renumbering, repairable, strategy_fold,
+    Line, Refusal, balls, label_removal, line_removable, renumbering, repairable, strategy_fold,
     undeveloped_change, uninstantiated_change,
 };
 use crate::view::{EdgeKind, MultiplicityKind, View};
@@ -73,12 +74,31 @@ pub enum Repair {
     /// Remove the label of the hollow ball on the line from `from` to `to`
     /// of `relationship`: the ball set to a hollow one again, which takes no
     /// label (W55), or why it cannot be. `marks`: setting it marks `to`
-    /// uninstantiated too, which it is not yet (PT6, [`Balls::marks`]).
+    /// uninstantiated too, which it is not yet (PT6, [`Balls::marks`]). The
+    /// pattern editor's repair of AF-GSN-013.
     RemoveLabel {
         relationship: String,
         from: String,
         to: String,
         marks: bool,
+        refusal: Option<Refusal>,
+    },
+    /// Remove the ball on the line from `from` to `to` of `relationship`,
+    /// with its label (W55, None), the node's mark left as it is, or why it
+    /// cannot be: AF-GSN-012's repair in a case, which adds no notation
+    /// (W65, TP20). `labelled`: a label goes with it.
+    RemoveBall {
+        relationship: String,
+        from: String,
+        to: String,
+        labelled: bool,
+        refusal: Option<Refusal>,
+    },
+    /// Remove the label of the ball on the line into `element`, alone: the
+    /// ball and the node's mark left as the file has them (W56 with an empty
+    /// text), or why it cannot be. AF-GSN-013's repair in a case (W65, TP20).
+    ClearLabel {
+        element: String,
         refusal: Option<Refusal>,
     },
 }
@@ -88,8 +108,12 @@ pub enum Repair {
 /// Empty for a Strategy with no Goal (AF-GSN-008), which has none: the file
 /// does not say which Goal it reasons for; and for pattern notation
 /// (AF-GSN-011), which instantiating would repair, and no command does yet
-/// (pattern plan PT13).
+/// (pattern plan PT13). A ball on a concrete node (AF-GSN-012) and a label on
+/// a hollow ball (AF-GSN-013) are repaired in a pattern file by adding the
+/// notation they lack, and in a case by removing what is wrong, the ball or
+/// the label alone, as a case adds no notation (W65, TP20).
 pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repair> {
+    let pattern = crate::pattern::is_pattern(document);
     let line = || match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
         (Some(relationship), [from, to]) => {
             Some(remove_line(document, view, relationship, from, to))
@@ -188,6 +212,40 @@ pub fn repairs(document: &Document, view: &View, finding: &Finding) -> Vec<Repai
             })
             .collect(),
         Rule::StrategyUnsupported | Rule::PatternNotation => Vec::new(),
+        // W65 (TP20): in a case, the ball goes, with its label.
+        Rule::BallOnInstantiated if !pattern => {
+            match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
+                (Some(relationship), [from, to]) => {
+                    let line = Line {
+                        relationship,
+                        from,
+                        to,
+                    };
+                    let (labelled, refusal) = match balls(document, view, line) {
+                        Ok(balls) => (balls.labelled, None),
+                        Err(refusal) => (false, Some(refusal)),
+                    };
+                    vec![Repair::RemoveBall {
+                        relationship: relationship.to_owned(),
+                        from: from.clone(),
+                        to: to.clone(),
+                        labelled,
+                        refusal,
+                    }]
+                }
+                _ => Vec::new(),
+            }
+        }
+        // W65 (TP20): in a case, the label alone goes.
+        Rule::LabelOnHollowBall if !pattern => finding
+            .nodes
+            .get(1)
+            .map(|element| Repair::ClearLabel {
+                element: element.clone(),
+                refusal: label_removal(document, view, element).err(),
+            })
+            .into_iter()
+            .collect(),
         // PT6: the element below a ball is uninstantiated.
         Rule::BallOnInstantiated => finding
             .nodes

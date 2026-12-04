@@ -9,11 +9,26 @@ use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
 fn sample() -> Document {
-    let path = format!(
-        "{}/../../testdata/sacm/sacm_example_core_argument.sacm.xmi",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    read_sample("sacm_example_core_argument.sacm.xmi", false)
+}
+
+/// The core sample as a pattern file (TP2): its root package abstract, so
+/// the pattern editor's commands are taken (W65).
+fn pattern_sample() -> Document {
+    read_sample("sacm_example_core_argument.sacm.xmi", true)
+}
+
+fn read_sample(name: &str, pattern: bool) -> Document {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let mut bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    if pattern {
+        let text = String::from_utf8(bytes).unwrap_or_default();
+        let root = r#"xmi:id="acp_vehicle_braking">"#;
+        assert!(text.contains(root), "setup: the core sample's root");
+        bytes = text
+            .replacen(root, r#"xmi:id="acp_vehicle_braking" isAbstract="true">"#, 1)
+            .into_bytes();
+    }
     match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
         Ok(output) => output.document().clone(),
         Err(error) => panic!("setup: {error:?}"),
@@ -577,7 +592,7 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
 
 #[test]
 fn the_uninstantiated_mark_is_one_command_that_undo_restores_exactly() {
-    let original = sample();
+    let original = pattern_sample();
     let mut session = Session::new(original.clone(), 1);
     let now = view(session.document(), "en");
     let record = match session.set_uninstantiated(&now, "cl_top", true) {
@@ -622,7 +637,7 @@ fn the_uninstantiated_mark_is_one_command_that_undo_restores_exactly() {
 fn a_ball_and_its_label_are_each_one_command_that_undo_restores_exactly() {
     use af_gsn::commands::TextField;
     use af_gsn::view::MultiplicityKind;
-    let original = sample();
+    let original = pattern_sample();
     let mut session = Session::new(original.clone(), 1);
     let line = Line {
         relationship: "inf_1",
@@ -698,6 +713,93 @@ fn a_ball_and_its_label_are_each_one_command_that_undo_restores_exactly() {
             .is_err()
     );
     assert_eq!(session.records().len(), records);
+}
+
+/// W65 (pattern templates plan, TP20): in a case, adding pattern notation
+/// is refused with AF-EDIT-069 and records nothing, from a call and from a
+/// command run again as a proposal runs it; removing it is one command that
+/// undo restores exactly.
+#[test]
+fn a_case_refuses_adding_pattern_notation_and_undo_restores_each_removal() {
+    use af_gsn::commands::{AddError, Refusal, TextField};
+    use af_gsn::view::MultiplicityKind;
+    let original = read_sample("pattern.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let ball_line = now
+        .edges
+        .iter()
+        .find(|edge| {
+            edge.to == "G2"
+                && edge
+                    .multiplicity
+                    .as_ref()
+                    .is_some_and(|ball| ball.label.is_some())
+        })
+        .expect("setup: G2's labelled ball")
+        .clone();
+    let line = Line {
+        relationship: &ball_line.relationship,
+        from: &ball_line.from,
+        to: &ball_line.to,
+    };
+    let refused = |result: Result<Option<af_session::ChangeRecord>, AddError>| {
+        assert!(
+            matches!(result, Err(AddError::Refused(Refusal::PatternOnly))),
+            "{result:?}"
+        );
+    };
+    refused(session.set_uninstantiated(&now, "G1", true));
+    refused(session.set_multiplicity(&now, line, Some(MultiplicityKind::Optional)));
+    refused(session.set_text(&now, "G2", TextField::MultiplicityLabel, "one per item", "en"));
+    let commands = [
+        Command::SetUninstantiated {
+            element: "G1".to_owned(),
+            uninstantiated: true,
+        },
+        Command::SetMultiplicity {
+            relationship: ball_line.relationship.clone(),
+            from: ball_line.from.clone(),
+            to: ball_line.to.clone(),
+            multiplicity: Some(MultiplicityKind::Many),
+        },
+    ];
+    for command in &commands {
+        assert!(session.run(command, "en").is_err(), "{command:?}");
+    }
+    assert_eq!(session.revision(), 1, "nothing made a revision");
+    assert!(session.records().is_empty(), "nothing recorded");
+    assert!(*session.document() == original);
+
+    // The label removed alone: one command, undone exactly.
+    let record = match session.set_text(&now, "G2", TextField::MultiplicityLabel, "", "en") {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert!(record.created.is_empty() && !record.deleted.is_empty());
+    let unlabelled = session.document().clone();
+    assert!(
+        unlabelled
+            .get("G2")
+            .is_some_and(|element| element.is_abstract()),
+        "the mark stays"
+    );
+    // Then the ball removed: one command more.
+    let now = view(session.document(), "en");
+    let removed = match session.set_multiplicity(&now, line, None) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 3);
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == unlabelled, "undo of the ball");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the label");
+    // Run again from their records, as a proposal is: the same change.
+    assert!(matches!(session.run(&record.command, "en"), Ok(Some(_))));
+    assert!(matches!(session.run(&removed.command, "en"), Ok(Some(_))));
+    assert!(*session.document() == after);
 }
 
 #[test]

@@ -17,6 +17,7 @@
 //! Rule ids in comments (R1, E5a, T3 and so on) are that section's.
 
 pub mod commands;
+pub mod pattern;
 pub mod view;
 pub mod wellformed;
 

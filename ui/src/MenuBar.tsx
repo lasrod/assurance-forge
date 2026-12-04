@@ -23,6 +23,8 @@ interface MenuBarProps {
   onOpen: () => void;
   /** File ▸ New Case (W51), available as Open… is. */
   onNewCase: () => void;
+  /** File ▸ New pattern… (W64). */
+  onNewPattern: () => void;
   /** Whether the window hands Ctrl+N (⌘N) to the page, so the menu shows it. */
   newCaseShortcut: boolean;
   recent: readonly RecentFile[];
@@ -68,6 +70,7 @@ export function MenuBar({
   starting,
   onOpen,
   onNewCase,
+  onNewPattern,
   newCaseShortcut,
   recent,
   onRecent,
@@ -104,6 +107,15 @@ export function MenuBar({
           onAction={onNewCase}
         >
           {t('newCaseMenu')}
+        </MenuItem>
+        <MenuItem
+          id="newPattern"
+          textValue={t('newPatternMenu')}
+          unavailable={!canOpen}
+          note={!canOpen && starting ? t('starting') : undefined}
+          onAction={onNewPattern}
+        >
+          {t('newPatternMenu')}
         </MenuItem>
         <MenuItem
           id="open"

@@ -839,21 +839,41 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
     }
 
     // The commands that set them reach propose, which needs the
-    // application: a ball and its label.
+    // application: a ball and its label. This file is a case, which only
+    // removes pattern notation (W65; templates plan, TP20): adding it is
+    // refused, and the refusal says what its code means (AF-EDIT-069).
     drop(client);
     let dir = instances("pattern");
-    let _app = application(&dir, "pattern.sacm.xmi", Fail::Never);
+    let app = application(&dir, "pattern.sacm.xmi", Fail::Never);
     let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
-    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let overview = client.answered("case_overview", json!({}));
+    assert!(overview.get("pattern").is_none(), "{overview}");
+    let state = overview["of"]["state"].clone();
+    let adding = json!([
+        { "command": "setMultiplicity", "relationship": "I2", "from": "G2", "to": "G3",
+          "multiplicity": "many" },
+        { "command": "setText", "element": "G3", "field": "MultiplicityLabel",
+          "text": "one per argument", "language": "en" }
+    ]);
+    for commands in [
+        json!([adding[0].clone()]),
+        json!([adding[1].clone()]),
+        json!([{ "command": "setUninstantiated", "element": "G1", "uninstantiated": true }]),
+    ] {
+        let (refused, said) = client.tool(
+            "propose",
+            json!({ "commands": commands, "state": state }),
+        );
+        assert!(refused, "{commands}: {said}");
+        assert!(said.to_string().contains("AF-EDIT-069"), "{said}");
+        assert!(said.to_string().contains("only in a pattern file"), "{said}");
+    }
+    // Removing it is taken: the ball set to none.
     let filed = client.answered(
         "propose",
         json!({
-            "commands": [
-                { "command": "setMultiplicity", "relationship": "I2", "from": "G2", "to": "G3",
-                  "multiplicity": "many" },
-                { "command": "setText", "element": "G3", "field": "MultiplicityLabel",
-                  "text": "one per argument", "language": "en" }
-            ],
+            "commands": [{ "command": "setMultiplicity", "relationship": "I2", "from": "G2",
+                           "to": "G4", "multiplicity": null }],
             "state": state
         }),
     );
@@ -869,8 +889,37 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-056"), "{said}");
+    drop(client);
+    drop(app);
+
+    // In a pattern file (TP2) they are taken, and case_overview says it is
+    // one, with its identifier and version (TP18 a).
+    let pattern_dir = instances("pattern-file");
+    let _app = application(&pattern_dir, "pattern-file.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&pattern_dir));
+    let overview = client.answered("case_overview", json!({}));
+    assert_eq!(
+        overview["pattern"],
+        json!({ "name": "Argument over each command",
+                "identifier": "argument-over-each-command", "version": "1.0" }),
+        "{overview}"
+    );
+    let filed = client.answered(
+        "propose",
+        json!({ "commands": adding, "state": overview["of"]["state"].clone() }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "setUninstantiated", "element": "G1", "uninstantiated": true }],
+            "state": overview["of"]["state"].clone()
+        }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
     let _ = std::fs::remove_dir_all(&folder);
     let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&pattern_dir);
 }
 
 #[test]

@@ -217,6 +217,7 @@ impl Core {
             &review,
         );
         let result = OpenResult::Opened {
+            pattern: af_gsn::pattern::pattern(&document).map(convert::pattern_file),
             revision: self.revision,
             diagnostics: problems.counts,
             nodes: count(view.nodes.len()),
@@ -265,7 +266,33 @@ impl Core {
     /// its argument `cause` is the code of why: the edit's (AF-EDIT-045 for
     /// a name a file cannot hold) or the write's (AF-SAVE-002, 003).
     pub fn new_case(&mut self, case_name: &str, package_name: &str) -> OpenResult {
-        let xmi = match commands::new_case(case_name, package_name) {
+        self.open_made(commands::new_case(case_name, package_name))
+    }
+
+    /// Opens a new pattern (W64; pattern templates plan, TP2, TP3): a new
+    /// case as `new_case` makes it, its root package named `pattern_name`
+    /// and abstract, with `identifier` and `version` as its tagged values
+    /// (a blank one not written). It opens in the pattern editor, as any
+    /// pattern file does. Refused with `AF-NEW-001` as `new_case` is.
+    pub fn new_pattern(
+        &mut self,
+        pattern_name: &str,
+        package_name: &str,
+        identifier: &str,
+        version: &str,
+    ) -> OpenResult {
+        let named = commands::PatternNamed {
+            identifier,
+            version,
+        };
+        let made = commands::new_pattern(pattern_name, package_name, named);
+        self.open_made(made)
+    }
+
+    /// What `new_case` and `new_pattern` made, written by the checked write
+    /// and opened from those bytes, or refused with `AF-NEW-001`.
+    fn open_made(&mut self, made: Result<commands::NewCase, commands::AddError>) -> OpenResult {
+        let xmi = match made {
             Ok(made) => checked_xmi(&made.document),
             Err(commands::AddError::Edit(error)) => Err(edit_code(&error)),
             Err(commands::AddError::Refused(refusal)) => Err(refusal.code()),
@@ -288,6 +315,14 @@ impl Core {
                 })
             }
         }
+    }
+
+    /// Whether the open document is a pattern file (TP2): the pattern
+    /// editor's commands are taken there (TP19).
+    pub fn is_pattern(&self) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| af_gsn::pattern::is_pattern(open.session.document()))
     }
 
     /// Closes what is open, as a refused file does: nothing is open after.
@@ -417,6 +452,9 @@ impl Core {
             .map(|refusal| refusal.code().to_owned()),
             multiplicity: ball.map(|ball| convert::multiplicity_kind(ball.kind)),
             multiplicity_label: ball.and_then(|ball| ball.label.clone()),
+            multiplicity_label_refusal: commands::label_settable(open.session.document(), view, id)
+                .err()
+                .map(|refusal| refusal.code().to_owned()),
             supported: view
                 .edges
                 .iter()
@@ -753,6 +791,7 @@ impl Core {
                     .collect(),
                 marks: balls.marks,
                 labelled: balls.labelled,
+                removable: balls.removable,
             },
             // No ball at all: each says why.
             Err(refusal) => contract::MultiplicityChoices {
@@ -773,6 +812,7 @@ impl Core {
                     .collect(),
                 marks: false,
                 labelled: false,
+                removable: false,
             },
         })
     }

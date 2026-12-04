@@ -540,6 +540,12 @@
     margin: 0;
   }
 
+  /* File ▸ New pattern… (W64): its name, identifier and version. */
+  .af-pattern-form {
+    display: grid;
+    gap: var(--datum-space-12);
+  }
+
   .af-finding-picker {
     max-block-size: 16rem;
     overflow-y: auto;

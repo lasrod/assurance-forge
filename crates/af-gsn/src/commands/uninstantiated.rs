@@ -19,7 +19,8 @@ use crate::view::{EdgeKind, NodeKind, View};
 ///
 /// [`Refusal::NotANode`]; [`Refusal::KindUnknown`] for a node drawn
 /// neutral, which is no GSN element; when marking,
-/// [`Refusal::InstanceOfPattern`] for an element that names an
+/// [`Refusal::PatternOnly`] in a case, which is not a pattern file (W65),
+/// and [`Refusal::InstanceOfPattern`] for an element that names an
 /// `abstractForm`; when clearing, [`Refusal::BallNeedsMark`] for an element
 /// that records a ball of multiplicity or optionality (W55) on a support or
 /// context line into it,
@@ -46,6 +47,10 @@ pub fn uninstantiated_change(
     }
     if element.is_abstract() == uninstantiated {
         return Ok(false);
+    }
+    // W65 (TP20): a case only clears the mark; it is set in a pattern file.
+    if uninstantiated && !crate::pattern::is_pattern(document) {
+        return Err(Refusal::PatternOnly);
     }
     // SACM 2.3 §8.2: `abstractForm` is given to a concrete element; one that
     // names it is an instance (SACM-ABS-001).

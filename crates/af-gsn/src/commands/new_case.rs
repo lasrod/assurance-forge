@@ -2,12 +2,19 @@
 //! `ArgumentPackage` with one top-level Goal, from which the user builds the
 //! argument. Built with libSACM's own operations on an empty document, the
 //! Goal as an add from the empty canvas makes one (W8 to W10, W12).
+//!
+//! A new pattern (W64) is the same, its root abstract with its identifier
+//! and version (pattern templates plan, TP2, TP3).
 
-use sacm::edit::{self, BatchError, CreateArgumentPackage, CreateAssuranceCasePackage};
-use sacm::model::{Document, LangString};
+use sacm::edit::{
+    self, BatchError, CreateArgumentPackage, CreateAssuranceCasePackage, CreateTaggedValue,
+    SetFlag,
+};
+use sacm::model::{Document, Flag, LangString};
 
 use super::{AddError, Target, add};
 use crate::ElementKind;
+use crate::pattern::{PATTERN_IDENTIFIER_KEY, PATTERN_VERSION_KEY};
 use crate::view::view;
 
 /// What [`new_case`] made: the document and the SACM id of its Goal.
@@ -31,10 +38,62 @@ pub struct NewCase {
 /// character a file cannot hold. [`AddError::Refused`] would be a fault in
 /// these rules.
 pub fn new_case(case_name: &str, package_name: &str) -> Result<NewCase, AddError> {
+    made(case_name, package_name, None)
+}
+
+/// What [`new_pattern`] writes of the pattern beside its packages (TP3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PatternNamed<'a> {
+    /// Its identifier, `assuranceForge.pattern.identifier`.
+    pub identifier: &'a str,
+    /// Its version, `assuranceForge.pattern.version`.
+    pub version: &'a str,
+}
+
+/// A new pattern (W64, TP2, TP3): a new case as W51 makes it, its root
+/// `AssuranceCasePackage` named `pattern_name` and abstract (`SetFlag`
+/// `isAbstract`), with its identifier and version as tagged values of that
+/// package, each written without the space around it; a blank one is not
+/// written. The Goal is concrete, as W8 adds one: whether it is
+/// uninstantiated is the author's to say (W54).
+///
+/// # Errors
+///
+/// As [`new_case`]: [`AddError::Edit`] for a text a file cannot hold.
+pub fn new_pattern(
+    pattern_name: &str,
+    package_name: &str,
+    named: PatternNamed<'_>,
+) -> Result<NewCase, AddError> {
+    made(pattern_name, package_name, Some(named))
+}
+
+/// W51, and with `pattern` W64: the root abstract and the pattern's tags.
+fn made(
+    case_name: &str,
+    package_name: &str,
+    pattern: Option<PatternNamed<'_>>,
+) -> Result<NewCase, AddError> {
     let mut document = Document::new();
     edit::batch(&mut document, |tx| -> Result<(), BatchError> {
         let case = tx.apply(CreateAssuranceCasePackage::root(LangString::new(case_name)))?;
         let case = case.created_ids()[0].clone();
+        if let Some(named) = pattern {
+            tx.apply(SetFlag::new(case.clone(), Flag::IsAbstract, true))?;
+            for (key, text) in [
+                (PATTERN_IDENTIFIER_KEY, named.identifier),
+                (PATTERN_VERSION_KEY, named.version),
+            ] {
+                let text = text.trim();
+                if !text.is_empty() {
+                    tx.apply(CreateTaggedValue::new(
+                        case.clone(),
+                        LangString::new(key),
+                        LangString::new(text),
+                    ))?;
+                }
+            }
+        }
         tx.apply(CreateArgumentPackage::new(
             case,
             LangString::new(package_name),
