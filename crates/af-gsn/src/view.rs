@@ -59,11 +59,23 @@ pub enum Code {
     /// AF-VIEW-015: a confidence Claim an ACP shows as its description, not
     /// drawn as a node (R17).
     AcpDescription,
+    /// AF-VIEW-016: a multiplicity tag that is not drawn: its value is not
+    /// `many` or `optional`, or no `SupportedBy` or `InContextOf` line
+    /// reaches its element (R18).
+    MultiplicityNotDrawn,
+    /// AF-VIEW-017: a multiplicity tag on an element several `SupportedBy`
+    /// or `InContextOf` lines reach, which cannot say which line it
+    /// decorates: no ball is drawn (R18).
+    MultiplicityAmbiguous,
+    /// AF-VIEW-018: a multiplicity label tag that is not drawn: the element
+    /// has no solid ball, or the tag names no one implementation constraint
+    /// of the element (R18).
+    MultiplicityLabelNotDrawn,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 15] = [
+    pub const ALL: [Code; 18] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -79,6 +91,9 @@ impl Code {
         Code::StructureNotDrawn,
         Code::Placeholder,
         Code::AcpDescription,
+        Code::MultiplicityNotDrawn,
+        Code::MultiplicityAmbiguous,
+        Code::MultiplicityLabelNotDrawn,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -99,6 +114,9 @@ impl Code {
             Code::StructureNotDrawn => "AF-VIEW-013",
             Code::Placeholder => "AF-VIEW-014",
             Code::AcpDescription => "AF-VIEW-015",
+            Code::MultiplicityNotDrawn => "AF-VIEW-016",
+            Code::MultiplicityAmbiguous => "AF-VIEW-017",
+            Code::MultiplicityLabelNotDrawn => "AF-VIEW-018",
         }
     }
 }
@@ -231,6 +249,30 @@ pub struct Edge {
     pub kind: EdgeKind,
     /// The SACM id of the relationship the edge draws.
     pub relationship: String,
+    /// GSN's multiplicity or optionality, a ball on the line near `to`: the
+    /// one `SupportedBy` or `InContextOf` line that reaches an element
+    /// tagged with it carries it (R18, E13). `None` on any other line.
+    pub multiplicity: Option<Multiplicity>,
+}
+
+/// A ball on a line: GSN's multiplicity or optionality (GSN v3 Table
+/// 1:3-1), which the lower element records (R18).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Multiplicity {
+    pub kind: MultiplicityKind,
+    /// The label beside a solid ball: the text of the lower element's
+    /// implementation constraint its label tag names. `None` when there is
+    /// none, and always on a hollow ball, which takes no label.
+    pub label: Option<String>,
+}
+
+/// Which ball.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MultiplicityKind {
+    /// A solid ball: multiple instantiations (GSN Metamodel v2.2 `isMany`).
+    Many,
+    /// A hollow ball: optional instantiation (v2.2 `isOptional`).
+    Optional,
 }
 
 /// An assurance claim point: a `metaClaim` of a relationship the view draws
@@ -299,6 +341,16 @@ pub(crate) const PLACEHOLDER_VALUE: &str = "subGoal";
 /// description (W34).
 pub const ACP_KEY: &str = "assuranceForge.gsn.acp";
 pub const ACP_DESCRIPTION: &str = "description";
+/// R18: the tag of an element at the lower end of a line with a ball, and
+/// its two values.
+pub const MULTIPLICITY_KEY: &str = "assuranceForge.gsn.multiplicity";
+pub const MULTIPLICITY_MANY: &str = "many";
+pub const MULTIPLICITY_OPTIONAL: &str = "optional";
+/// R18: the tag of the same element naming, by its id, the one of its
+/// implementation constraints whose text is a solid ball's label. SACM 2.3
+/// gives a constraint, a `UtilityElement`, no tagged values (§8.6), so the
+/// tag cannot be on the constraint itself.
+pub const MULTIPLICITY_LABEL_KEY: &str = "assuranceForge.gsn.multiplicity.label";
 /// The GSN namespaces a recorded type may name (mapping record, Namespaces).
 const GSN_NAMESPACES: [&str; 3] = [
     "http://scsc.acwg.gsn/2.0",
@@ -418,8 +470,114 @@ pub fn view(document: &Document, language: &str) -> View {
         }
     }
     acps(document, &mut builder);
+    // What the view places as something else, a placeholder (R16) or an
+    // assurance claim point's description (R17), already has its code: no
+    // line is drawn into it to decorate.
+    let elsewhere: HashSet<&str> = placeholders.union(&descriptions).copied().collect();
+    multiplicities(
+        document,
+        &elements,
+        &hidden,
+        &elsewhere,
+        language,
+        &mut builder,
+    );
 
     builder.finish(&order)
+}
+
+/// R18 and E13: the ball each element tagged with a multiplicity puts on
+/// the one `SupportedBy` or `InContextOf` line that reaches it, with its
+/// label. What cannot be drawn as the file records it is a code, and the
+/// file is kept as it is. `hidden` and `elsewhere` are not drawn as nodes.
+fn multiplicities(
+    document: &Document,
+    elements: &[SacmElement<'_>],
+    hidden: &HashSet<&str>,
+    elsewhere: &HashSet<&str>,
+    language: &str,
+    builder: &mut Builder,
+) {
+    for element in elements {
+        let id = element.id().as_str();
+        if hidden.contains(id) || elsewhere.contains(id) {
+            continue;
+        }
+        let values: Vec<Option<&str>> = element
+            .tagged_values()
+            .filter(|tag| first_content(tag.key()) == Some(MULTIPLICITY_KEY))
+            .map(|tag| first_content(tag.content()))
+            .collect();
+        let labels: Vec<Option<&str>> = element
+            .tagged_values()
+            .filter(|tag| first_content(tag.key()) == Some(MULTIPLICITY_LABEL_KEY))
+            .map(|tag| first_content(tag.content()))
+            .collect();
+        if values.is_empty() {
+            // A label where no ball is.
+            if !labels.is_empty() {
+                builder.finding(Code::MultiplicityLabelNotDrawn, id, None);
+            }
+            continue;
+        }
+        // One value, said once or the same each time.
+        let kind = match values[0] {
+            Some(MULTIPLICITY_MANY) => Some(MultiplicityKind::Many),
+            Some(MULTIPLICITY_OPTIONAL) => Some(MultiplicityKind::Optional),
+            _ => None,
+        }
+        .filter(|_| values.iter().all(|value| *value == values[0]));
+        let lines: Vec<usize> = builder
+            .edges
+            .iter()
+            .enumerate()
+            .filter(|(_, edge)| {
+                edge.to == id
+                    && !edge.to_relationship
+                    && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let (Some(kind), [line]) = (kind, lines.as_slice()) else {
+            let code = if kind.is_some() && lines.len() > 1 {
+                Code::MultiplicityAmbiguous
+            } else {
+                Code::MultiplicityNotDrawn
+            };
+            builder.finding(code, id, None);
+            // No ball, so no label either.
+            if !labels.is_empty() {
+                builder.finding(Code::MultiplicityLabelNotDrawn, id, None);
+            }
+            continue;
+        };
+        // The one constraint of its own the label tags name, said once or the
+        // same each time.
+        let named = labels
+            .first()
+            .copied()
+            .flatten()
+            .filter(|_| labels.iter().all(|label| *label == labels[0]))
+            .and_then(|named| {
+                element
+                    .implementation_constraints()
+                    .find(|constraint| constraint.id().as_str() == named)
+            });
+        // A constraint with no text to show is no label either.
+        let text = named
+            .and_then(|constraint| constraint.content())
+            .and_then(|content| af_terms::text::in_language(document, content.values(), language))
+            .filter(|text| !text.trim().is_empty());
+        let label = match (kind, text) {
+            _ if labels.is_empty() => None,
+            (MultiplicityKind::Many, Some(text)) => Some(text.to_owned()),
+            _ => {
+                builder.finding(Code::MultiplicityLabelNotDrawn, id, None);
+                None
+            }
+        };
+        builder.edges[*line].multiplicity = Some(Multiplicity { kind, label });
+    }
 }
 
 /// E11: each `metaClaim` of a drawn live relationship that names a `Claim`
@@ -607,6 +765,7 @@ impl Builder {
             to_relationship: false,
             kind,
             relationship: relationship.to_owned(),
+            multiplicity: None,
         });
     }
 

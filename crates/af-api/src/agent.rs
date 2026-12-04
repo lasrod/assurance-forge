@@ -9,6 +9,7 @@ use af_agent::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 
 use crate::{Core, contract, convert};
 
@@ -36,6 +37,18 @@ struct PacketRef {
     node: String,
     sccg_version: String,
     state: String,
+}
+
+/// The ball on a line as an agent reads it (R18, E13).
+fn multiplicity(ball: &af_gsn::view::Multiplicity) -> af_agent::Multiplicity {
+    af_agent::Multiplicity {
+        kind: match ball.kind {
+            af_gsn::view::MultiplicityKind::Many => "many",
+            af_gsn::view::MultiplicityKind::Optional => "optional",
+        }
+        .to_owned(),
+        label: ball.label.clone(),
+    }
 }
 
 /// A value of the contract in its one word, as its JSON says it.
@@ -680,6 +693,7 @@ impl Core {
             kind: word(&convert::edge_kind(edge.kind)),
             node: self.node_ref(other),
             relationship: edge.relationship.clone(),
+            multiplicity: edge.multiplicity.as_ref().map(multiplicity),
         };
         let above = open
             .view
@@ -778,6 +792,21 @@ impl Core {
                 (at, rows[at].level.saturating_sub(1))
             }
         };
+        // The marks the diagram draws on a node and on the line into it,
+        // looked up once for every row.
+        let view = self.open.as_ref().map(|open| &open.view);
+        let uninstantiated: HashSet<&str> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter(|node| node.uninstantiated)
+            .map(|node| node.id.as_str())
+            .collect();
+        let mut balls: HashMap<&str, &af_gsn::view::Multiplicity> = HashMap::new();
+        for edge in view.into_iter().flat_map(|view| &view.edges) {
+            if let (false, Some(ball)) = (edge.to_relationship, &edge.multiplicity) {
+                balls.entry(edge.to.as_str()).or_insert(ball);
+            }
+        }
         let mut chosen: Vec<TreeRow> = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(start) {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
@@ -801,6 +830,8 @@ impl Core {
                 text: said,
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
+                uninstantiated: uninstantiated.contains(row.id.as_str()),
+                multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
             });
         }
         let (rows, next) = page(

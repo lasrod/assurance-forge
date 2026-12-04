@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
+use af_gsn::view::MultiplicityKind;
 use af_layout::{Arrowhead, Decorator, Diagram, LineStyle, Report, ShapeKind, TextRole, Weight};
 
 /// The measured faces' files, as `faces` names them.
@@ -135,6 +136,29 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                 );
             }
         }
+        // A ball of multiplicity (solid) or optionality (hollow), and a
+        // solid ball's label beside it (E13).
+        if let Some(ball) = &edge.multiplicity {
+            let fill = match ball.kind {
+                MultiplicityKind::Many => colour,
+                MultiplicityKind::Optional => "#fff",
+            };
+            let _ = writeln!(
+                svg,
+                r#"<circle cx="{}" cy="{}" r="{}" fill="{fill}" stroke="{colour}"/>"#,
+                ball.centre.x, ball.centre.y, ball.radius
+            );
+            if let Some(label) = &ball.label {
+                let _ = writeln!(
+                    svg,
+                    r##"<text x="{}" y="{}" font-size="{}" fill="#666" font-family="{mono}">{}</text>"##,
+                    label.x,
+                    label.baseline,
+                    label.size,
+                    escape(&label.text)
+                );
+            }
+        }
         // Assurance claim points: a solid square, its label beside it.
         for acp in &edge.acps {
             let square = acp.square;
@@ -254,7 +278,7 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
             };
             let (fill, family) = if matches!(
                 line.role,
-                TextRole::Identifier | TextRole::Package | TextRole::Acp
+                TextRole::Identifier | TextRole::Package | TextRole::Acp | TextRole::Multiplicity
             ) {
                 ("#666", format!(r#" font-family="{mono}""#))
             } else {

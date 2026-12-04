@@ -1284,3 +1284,125 @@ fn an_element_says_whether_it_is_uninstantiated() {
         after.problems
     );
 }
+
+// ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====
+
+fn opened_sample(name: &str) -> Core {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+#[test]
+fn an_element_and_the_tree_say_the_balls_the_diagram_draws() {
+    // MF15: an agent reads what the diagram shows, as data.
+    let mut core = opened_sample("pattern.sacm.xmi");
+    let element = |core: &mut Core, id: &str| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    let ball = |kind: &str, label: Option<&str>| {
+        Some(af_agent::Multiplicity {
+            kind: kind.to_owned(),
+            label: label.map(str::to_owned),
+        })
+    };
+    let g2 = element(&mut core, "G2");
+    assert!(g2.uninstantiated);
+    let above: Vec<_> = g2
+        .above
+        .iter()
+        .map(|line| (line.node.id.as_str(), line.multiplicity.clone()))
+        .collect();
+    assert_eq!(above, [("S1", ball("many", Some("one per command (99)")))]);
+    let mut below: Vec<_> = g2
+        .below
+        .iter()
+        .map(|line| (line.node.id.as_str(), line.multiplicity.clone()))
+        .collect();
+    below.sort_by_key(|(id, _)| *id);
+    assert_eq!(
+        below,
+        [
+            ("C2", ball("many", Some("one per threat"))),
+            ("G3", None),
+            ("G4", ball("optional", None)),
+        ]
+    );
+    // The line from the Strategy's side says the same.
+    let s1 = element(&mut core, "S1");
+    let to_g2 = s1
+        .below
+        .iter()
+        .find(|line| line.node.id == "G2")
+        .unwrap_or_else(|| panic!("{:?}", s1.below));
+    assert_eq!(
+        to_g2.multiplicity,
+        ball("many", Some("one per command (99)"))
+    );
+    // As JSON: the field is there only on a line with a ball, and a hollow
+    // ball has no label.
+    let json = serde_json::to_value(&g2).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        json["above"][0]["multiplicity"],
+        serde_json::json!({ "kind": "many", "label": "one per command (99)" })
+    );
+    let lines = json["below"].as_array().cloned().unwrap_or_default();
+    for line in &lines {
+        match line["node"]["id"].as_str() {
+            Some("G3") => assert!(line.get("multiplicity").is_none(), "{line}"),
+            Some("G4") => assert_eq!(
+                line["multiplicity"],
+                serde_json::json!({ "kind": "optional" })
+            ),
+            _ => {}
+        }
+    }
+
+    // The outline marks both: the uninstantiated mark and the ball into
+    // the node.
+    let Answer::Tree(tree) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            depth: Some(6),
+            ..TreeRequest::default()
+        }),
+    ) else {
+        panic!("tree");
+    };
+    let rows: Vec<_> = tree
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.node.id.as_str(),
+                row.uninstantiated,
+                row.multiplicity.clone(),
+            )
+        })
+        .collect();
+    for expected in [
+        ("G1", false, None),
+        ("S1", false, None),
+        ("G2", true, ball("many", Some("one per command (99)"))),
+        ("C2", true, ball("many", Some("one per threat"))),
+        ("G4", true, ball("optional", None)),
+        ("Sn1", true, ball("many", None)),
+    ] {
+        assert!(rows.contains(&expected), "{expected:?} in {rows:?}");
+    }
+    let json = serde_json::to_value(&tree).unwrap_or_else(|error| panic!("{error}"));
+    let top = &json["rows"][0];
+    assert!(
+        top.get("uninstantiated").is_none() && top.get("multiplicity").is_none(),
+        "{top}"
+    );
+}

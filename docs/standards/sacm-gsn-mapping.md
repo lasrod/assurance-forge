@@ -100,6 +100,7 @@ because `ArgumentReasoning` extends `ArgumentAsset`.
 | **Choice** / ChoiceNode | *none — preserved* | [N] | See below |
 | **AwayContext** | *none — preserved* | [G] | Contested; see below |
 | Choice "m of n" cardinality | *none* | [G] | GSN v3 concept, no metamodel exists |
+| Multiplicity and optionality (v3 Table 1:3-1) | *no SACM feature*: the lower element, abstract, tagged `assuranceForge.gsn.multiplicity` = `many` or `optional`, its label an `ImplementationConstraint` of it (R18, E13) | [G] | Decided 3 December 2026, [pattern plan](../roadmap/pattern-multiplicity.md) PT2 to PT5; [below](#multiplicity-and-optionality-r18-e13) |
 | **Off-diagram decorator** (v3 §1:2.2.20) | *none — an SVG export split, not model data* | [N] | Decided 2026-09-19; see below |
 | ACP, Challenge, Defeated (v3) | partial — see gap report | [G] | v3 has no published metamodel. Challenge/Defeat/ACP work on `Claim` and `AssertedRelationship` (both are `Assertion`s) but **not** on `Solution`, `Context` or `Strategy`, which extend `ArgumentAsset` directly and so have neither `metaClaim` nor `assertionDeclaration`. SACM 2.4 is removing both. See `sacm-gsn-metamodel-gaps.md`. |
 
@@ -180,7 +181,7 @@ you lose them.**
 | `uninstantiated` | `isAbstract = true` |
 | `toBeSupportedByContract` | `needsSupport` + TaggedValue |
 | `isPublic` | TaggedValue |
-| `isMany`, `isOptional` | *no SACM feature* |
+| `isMany`, `isOptional` | *no SACM feature*. Assurance Forge writes a `TaggedValue` `assuranceForge.gsn.multiplicity` on the element at the line's lower end: `many` is v2.2's `isMany`, `optional` its `isOptional` (R18; pattern plan PT2, PT4) |
 
 ### `undeveloped` occupies the declaration, so it is confined to a Goal
 
@@ -318,6 +319,7 @@ E10) carries only its own code.
 | R15 | `ArgumentPackageInterface`, `ArgumentPackageBinding`, and the elements they contain at any depth; and the argument elements inside an `AssuranceCasePackageInterface` or `AssuranceCasePackageBinding` | Not drawn, code AF-VIEW-006 for each | Decided | Modules and contracts are a later step. An interface's elements stand for elements of another package, so drawing them now would draw those twice |
 | R16 | A `Claim` tagged `assuranceForge.gsn.placeholder` = `subGoal` that says nothing more: no other child, no name content, no description, declared `asserted` or not at all, not cited, not abstract, no `metaClaim`; whose one referrer is an `AssertedInference`, asserted and not a counter, cited or abstract, holding it as its only source, with a target, and with a drawn `ArgumentReasoning` as its `reasoning` | Not drawn, code AF-VIEW-014. The inference draws its target's line to the Strategy (E1) and nothing below it. A placeholder that says anything more is drawn as R2 says | Decided on 25 November 2026 | W2: the place a Strategy holds for its first Goal. Drawing anything that says more keeps every statement of the file in view |
 | R17 | A `Claim` tagged `assuranceForge.gsn.acp` = `description`, which W34 writes, declared asserted or not at all, and named only by `metaClaim` references, each of a relationship of its own argument package that E11 draws an ACP for (one that draws no edge draws none, and the Claim is then drawn as R2 says); not cited, not abstract, with no `metaClaim` of its own | Not drawn, code AF-VIEW-015: the ACP shows it, and its text is its description. Anything else that names it, a support or context line among them, makes it a Goal of the argument, drawn as R2 says | Decided (27 November 2026, ACP plan A3; the tag from a review, so that a confidence goal that loses its support is not taken for a description) | GSN v3 §1:5.2.3: the argument behind an ACP "could be located in a paragraph of accompanying text, a goal in the local argument, or a goal in a separate module": the text is the first, a Claim that is supported the second, a Claim of another package the third |
+| R18 | Any argument element with a `TaggedValue` `assuranceForge.gsn.multiplicity` | Its kind by the other rules. When the value is `many` or `optional` (the same value however often the key is given) and exactly one line drawn as `SupportedBy` or `InContextOf` reaches it, that line carries a ball (E13): solid for `many`, hollow for `optional`. A solid ball's label is the text, in the language shown (T3), of the one `ImplementationConstraint` of the element that a `TaggedValue` `assuranceForge.gsn.multiplicity.label` of the element names by its id; with no such tag the ball has no label. Not drawn, the file kept as it is: a value other than `many` or `optional`, or an element no such line reaches, code AF-VIEW-016; an element several such lines reach, code AF-VIEW-017, as the tag cannot say which line it decorates; a label tag where no solid ball is drawn (no multiplicity tag, or a hollow ball, which takes no label), or naming no one constraint of the element, or one with no text to show, code AF-VIEW-018, with the ball drawn without it. An element the view places as something else, a placeholder (R16) or an assurance claim point's description (R17), has its code already and gets none of these. A constraint no label tag names is the element's own rule and is not drawn, as no constraint is. A ball on an element that is not abstract is drawn as the file says | Decided (3 December 2026, pattern plan PT2 to PT5, PT11; the label tag's place from G2, [below](#multiplicity-and-optionality-r18-e13)) | GSN v3 §1:3.2.2: multiplicity and optionality are "decorators on all existing GSN relation types"; Table 1:3-1: a solid ball is "multiple instantiations", with an optional label giving the cardinality, and with none "any value from one upwards"; a hollow ball is "optional" and takes no label. SACM 2.3 has no feature for either; §8.8: an `ImplementationConstraint` is what "must be satisfied whenever a referencing ModelElement is to be converted from isAbstract = true to isAbstract = false", which a cardinality is. Never guessed: a constraint another tool wrote may say anything, so only a tag names the label (PT11) |
 
 A recorded type agrees with the element when: Goal is a `Claim` declared
 `asserted` or `needsSupport`; Assumption, `assumed`; Justification, `axiomatic`;
@@ -347,6 +349,7 @@ Context [N]), and the C++ importer maps `gsn:Context` to no SACM type
 | E10 | `AssertedArtifactSupport`, `AssertedArtifactContext` | Not drawn, code AF-VIEW-010 | Decided | They relate artifacts to artifacts (§11.17, §11.18); GSN has no such edge |
 | E11 | `metaClaim` of an assertion | An **assurance claim point**: a `metaClaim` of a relationship drawn as `SupportedBy` or `InContextOf` (E1 to E4, not cited, defeated or a counter) that names a `Claim` is drawn as a solid square on the relationship's first edge, halfway along it, labelled with the Claim's identifier (T1), and with `[package name]` after it when the Claim is in another argument package than the relationship. An abstract relationship (uninstantiated, R13) carries one as any other, as a pattern may. A `metaClaim` of a challenge, of a line drawn neutral, of a relationship with no edge, of a Claim, or naming anything but a `Claim` the view draws or keeps as a description (R17), is not drawn, code AF-VIEW-012 on the assertion, naming the element it names. The Claims named are drawn by their own rules, R17 among them | Decided (27 November 2026, ACP plan A1, A2, A4) | GSN v3 Table 1:5-1: ACPs are "applied to 'SupportedBy' and 'InContextOf' relationships"; §1:5.3.3: an inference through a Strategy carries it as a whole, "the placement of an ACP on an individual 'SupportedBy' relationship below the strategy is ambiguous", so on its first edge; §1:5.2.3: "ACP1[Confidence]" when the argument is in a separate module; §1:5.3.2: the identifier "may be a reference to a goal". SACM 2.3 `Assertion.metaClaim` (gap row 5). Not on a Goal, Assumption or Justification, which GSN v3 does not define; not on a Solution or Context, which SACM 2.3 cannot hold (gap row 7) |
 | E12 | `structure` of an `ArgumentReasoning` | Not drawn, code AF-VIEW-013 on the Strategy | Decided | It names the package that details the reasoning (§11.12): modules, a later step |
+| E13 | The one line drawn as `SupportedBy` or `InContextOf` to an element R18 gives a ball | The ball on the line just before its arrowhead, near the lower element, a solid or a hollow circle; a solid ball's label beside it, to the side for a line that runs down or up there and above it for one that runs across, kept off every node. A line through a Strategy carries the ball of the element at its own lower end: the Strategy's, on the line into it, or a premise's, on the line from it | Decided (3 December 2026, pattern plan PT8) | GSN v3 Table 1:3-1 draws the ball on the line at the child's end, the label "next to the ball"; §2:8.1.6 places it "just prior to the sink". One geometry for the canvas and the SVG export (`af-layout`) |
 
 An element reached by several relationships is still one node, with an edge for
 each (D4). One `ArgumentReasoning` named by several inferences is one Strategy,
@@ -613,6 +616,32 @@ that and puts the interface language first, so the Japanese text of
   reader sees, and the term it uses is defined as anywhere else. A term with
   a name of spaces only is drawn with its value, as one with none.
 
+### Multiplicity and optionality (R18, E13)
+
+Decided with the [pattern plan](../roadmap/pattern-multiplicity.md) (PT2 to
+PT5, PT8, PT11) and read and drawn since G2 (3 December 2026). The ball is
+stored on the element at the line's lower end (PT2), because below a Strategy
+one `AssertedInference` holds every premise, and a feature of the
+relationship could not say which line is repeated. The element is abstract,
+as GSN's uninstantiated mark (R13) says a class of instances is; the label is
+an `ImplementationConstraint` of it (PT5), what its instances must satisfy
+(§8.8); the tag says which ball, so a tool that ignores tagged values still
+reads a pattern element and its rule.
+
+**Where the label tag is.** The plan put the tag that marks the label on the
+constraint itself. SACM 2.3 does not allow it: an `ImplementationConstraint`
+is a `UtilityElement`, which extends `SACMElement`, not `ModelElement`, and
+only a `ModelElement` holds tagged values (§8.6, §8.7). libSACM keeps a
+`taggedValue` inside an `implementationConstraint` as preserved content and
+reports it as SACM-XMI-003, an Error that a strict write refuses. So the tag
+is on the element, beside the multiplicity tag, and names the constraint by
+its id: `assuranceForge.gsn.multiplicity.label` = the constraint's `xmi:id`.
+What the plan decided holds: the label is the constraint (PT5 a), drawn only
+where a tag says there is a solid ball, never guessed from a constraint
+another tool wrote, and the element's other constraints are kept and never
+drawn as the label. Found when G2 was built; accepted by the user on 4
+December 2026.
+
 ### Codes
 
 Each carries the id of the element or relationship as an argument.
@@ -634,6 +663,9 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-013 | A Strategy's `structure` link is not drawn |
 | AF-VIEW-014 | The place a Strategy holds for its first Goal, which is not drawn (R16) |
 | AF-VIEW-015 | A confidence Claim that an ACP shows as its description, not drawn as a node (R17) |
+| AF-VIEW-016 | A multiplicity tag that is not drawn: its value is not `many` or `optional`, or no `SupportedBy` or `InContextOf` line reaches its element (R18) |
+| AF-VIEW-017 | A multiplicity tag on an element several `SupportedBy` or `InContextOf` lines reach: which line it decorates cannot be told, so no ball is drawn (R18) |
+| AF-VIEW-018 | A multiplicity label tag that is not drawn: no solid ball is drawn for the element, or the tag names no one implementation constraint of it with text to show (R18) |
 
 ## Writing GSN as SACM
 

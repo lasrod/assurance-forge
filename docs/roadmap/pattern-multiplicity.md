@@ -5,7 +5,7 @@ carries GSN's structural abstraction (multiplicity, optionality and choice)
 in a SACM 2.3 file, what the diagram draws, and what another tool reads.
 Each decision below gives the options, the recommended answer and the
 reasons; the user decided all of them as recommended on 3 December 2026
-("go with the recommendations for the pattern plan"). G1, the uninstantiated mark, is built; the rest is not yet.
+("go with the recommendations for the pattern plan"). G1, the uninstantiated mark, and G2, reading and drawing multiplicity and optionality, are built; the rest is not yet. Building G2 found that PT5's label tag cannot be on the constraint itself (below); the user accepted the tag on the element on 4 December 2026 ("accept G2").
 The mapping record gets each row with the goal that builds it, and what this
 page decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -210,7 +210,7 @@ Decided by the user on 3 December 2026, each as its row recommends.
 | PT2 | **Where the ball is stored** | (a) on the lower element; (b) on the relationship, naming the premise by its id in the tag's text; (c) each decorated line made its own `AssertedInference`, with the same target and reasoning | (a) | Below a Strategy one inference holds every premise (E1, W3), so the relationship cannot say which line is repeated without (b)'s ids in text or (c)'s split, which draws two lines into the Strategy (E1: one Strategy named by several inferences gets each inference's edges). SACM attaches a pattern element's instantiation rules to the element itself (§8.2, §8.8). GSN puts it on the relationship (v2.2 Figure 2); on import from a GSN file, a `SupportedBy`'s `isMany` would be written on its lower element |
 | PT3 | **The carrier** | A, B, C or D above | D | Above |
 | PT4 | **The key and its values** | (a) one key `assuranceForge.gsn.multiplicity`, values `many` and `optional`; (b) two keys named as GSN Metamodel v2.2 names the booleans, `isMany` and `isOptional`, each `true` | (a), with the mapping record saying `many` is v2.2's `isMany` and `optional` its `isOptional` | One ball is drawn, and one key cannot say two contradictory things. The `assuranceForge.gsn.*` keys are the project's (identifier, placeholder, acp, role); bare v2.2 names could meet another tool's keys |
-| PT5 | **Where the label is** | (a) an `ImplementationConstraint` of the lower element, its text drawn beside the solid ball; (b) a second tagged value; (c) none: the ball alone | (a); the constraint that is the label is the one carrying the tagged value `assuranceForge.gsn.multiplicity.label`, written on the constraint itself. The element's other constraints are its own rules: kept, never drawn as the label, never changed by setting it | §8.8 is what a cardinality is: what must hold when the element is instantiated. Another tool reads it as SACM. The label is drawn only where the tag says there is a ball, never guessed from a constraint another tool wrote. A hollow ball takes no label (Table 1:3-1), so an `optional` with a constraint is a warning (PT12) |
+| PT5 | **Where the label is** | (a) an `ImplementationConstraint` of the lower element, its text drawn beside the solid ball; (b) a second tagged value; (c) none: the ball alone | (a); the constraint that is the label is the one carrying the tagged value `assuranceForge.gsn.multiplicity.label`, written on the constraint itself. *Found in G2: SACM 2.3 gives a constraint no tagged values (§8.6), so the tag is written on the element and names the constraint by its id (mapping record, R18); accepted by the user on 4 December 2026.* The element's other constraints are its own rules: kept, never drawn as the label, never changed by setting it | §8.8 is what a cardinality is: what must hold when the element is instantiated. Another tool reads it as SACM. The label is drawn only where the tag says there is a ball, never guessed from a constraint another tool wrote. A hollow ball takes no label (Table 1:3-1), so an `optional` with a constraint is a warning (PT12) |
 | PT6 | **A ball on a line to an element that is not uninstantiated** | (a) setting the ball marks the lower element uninstantiated in the same undo step, the decorator appearing with the ball; (b) refused with a code until the user marks it | (a) | Under B the constraint requires `isAbstract` (§8.6). The element below a ball is a class of instances, which is what the uninstantiated mark says. Nothing is hidden: both decorators appear. Clearing the ball leaves the mark, which the user clears separately |
 | PT7 | **An element under several parents** | (a) a ball is refused on an element with several parents, and a second parent refused for an element with a ball; (b) the ball is drawn on every line into it | (a) | Under PT2 (a) the ball belongs to the element, and GSN means it on one line. Second parents are allowed (§1:2.2.2, W47), so both ways in need a refusal, each with a code |
 | PT8 | **What the diagram draws** | GSN's notation: a solid ball or a hollow ball on the line just above the lower element's arrowhead, the label beside the solid ball; the uninstantiated decorator, a hollow triangle at the bottom centre (Table 1:3-2), and its overlay with the undeveloped decorator; later, the choice diamond with its "m of n" | As listed, in `af-layout`'s one geometry for the canvas and the SVG export. AF-VIEW-005 is retired for nodes once the triangle is drawn, and stays for abstract relationships, which are not drawn | Users work in GSN, so SACM's dashed abstract line (Annex C) is not drawn. §2:8.1.6 places the ball "just prior to the sink". One geometry, not a second renderer |
@@ -272,9 +272,15 @@ As decided:
       nodes; it stays for abstract relationships. Built on 3 December 2026
       as R13 and W54 of the mapping record, with codes AF-EDIT-050 to 052
       for a mark an implementation constraint or an abstract form needs.
-- [ ] **G2.** Reading and drawing multiplicity and optionality (PT2 to PT5,
+- [x] **G2.** Reading and drawing multiplicity and optionality (PT2 to PT5,
       PT8, PT11), with the gallery's `pattern` fixture: the 99-command
-      example.
+      example. Built on 3 December 2026 as R18 and E13 of the mapping
+      record, with codes AF-VIEW-016 to 018; an agent's `element` and
+      `argument_tree` carry each ball (MF15). The label tag is on the
+      element and names the constraint by its id: SACM 2.3 gives an
+      `ImplementationConstraint`, a `UtilityElement`, no tagged values
+      (§8.6), and libSACM refuses one there in a strict write
+      (SACM-XMI-003). For the user to confirm.
 - [ ] **G3.** Setting them from the line's menu and the label in Element
       Properties (PT6, PT7, PT9), one undo step each, browser tests in
       Chromium, Firefox and WebKit, desktop and web.

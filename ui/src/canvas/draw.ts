@@ -477,6 +477,7 @@ export function draw(
     if (move) context.globalAlpha = move.lines?.has(edgeKey(edge)) ? 1 : FAINT;
     drawEdge(context, edge, palette, scale, marks);
     drawAcps(context, edge, palette, families, scale, marks);
+    drawBallLabel(context, edge, palette, families, scale);
     drawn.edges += 1;
   }
   for (const node of diagram.nodes) {
@@ -780,7 +781,29 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
     context.fill();
     context.stroke();
   }
+  // GSN's ball, just before the arrowhead (E13): solid for multiplicity,
+  // hollow for optionality, in the line's colour and weight.
+  const ball = edge.multiplicity;
+  if (ball) {
+    context.beginPath();
+    context.arc(ball.centre.x, ball.centre.y, ball.radius, 0, 2 * Math.PI);
+    context.fillStyle = ball.kind === 'many' ? stroke : palette.ground;
+    context.fill();
+    context.stroke();
+  }
   context.lineWidth = 1 / scale;
+}
+
+/**
+ * A solid ball's label beside it (E13), as an ACP's label is drawn. Far
+ * out, the ball alone.
+ */
+function drawBallLabel(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, families: Families, scale: number) {
+  const label = edge.multiplicity?.label;
+  if (!label || label.size * scale < SMALLEST_TEXT_PX) return;
+  context.fillStyle = palette.secondary;
+  context.font = `${label.weight} ${label.size}px ${families.identifier}`;
+  context.fillText(label.text, label.x, label.baseline);
 }
 
 function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {

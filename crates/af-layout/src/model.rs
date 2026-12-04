@@ -2,7 +2,7 @@
 //! SVG export all draw from. Coordinates are CSS pixels at 100% zoom, with y
 //! growing downwards.
 
-use af_gsn::view::{EdgeKind, NodeKind};
+use af_gsn::view::{EdgeKind, MultiplicityKind, NodeKind};
 
 use crate::text::Weight;
 
@@ -215,6 +215,8 @@ pub enum TextRole {
     Package,
     /// An assurance claim point's label, beside its square, at metadata size.
     Acp,
+    /// A solid ball's label, beside it, at metadata size (E13).
+    Multiplicity,
 }
 
 /// One line of text, drawn with the measured faces in their order.
@@ -229,6 +231,19 @@ pub struct TextLine {
     pub width: f32,
     pub size: f32,
     pub weight: Weight,
+}
+
+impl TextLine {
+    /// The line's box: from a little above the cap height to below the
+    /// baseline, as the geometry check measures it.
+    pub(crate) fn rough_box(&self) -> Rect {
+        Rect {
+            x: self.x,
+            y: self.baseline - self.size,
+            width: self.width,
+            height: self.size * 1.25,
+        }
+    }
 }
 
 /// A stretch of a node's statement that uses a term, on one of its lines
@@ -346,8 +361,24 @@ pub struct DiagramEdge {
     /// The assurance claim points on the line (E11): on a relationship's
     /// first edge only.
     pub acps: Vec<AcpMark>,
-    /// Everything drawn for the edge: its line, arrowhead and ACPs.
+    /// GSN's ball of multiplicity or optionality on the line, near its
+    /// arrowhead (E13).
+    pub multiplicity: Option<MultiplicityMark>,
+    /// Everything drawn for the edge: its line, arrowhead, ACPs and ball.
     pub bounds: Rect,
+}
+
+/// A ball on an edge (GSN v3 Table 1:3-1): a circle on the line just before
+/// the arrowhead, solid for multiplicity and hollow for optionality, and a
+/// solid ball's label beside it (E13).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MultiplicityMark {
+    pub kind: MultiplicityKind,
+    /// The circle's centre, on the line.
+    pub centre: Point,
+    pub radius: f32,
+    /// Beside a solid ball, when it has one; never on a hollow ball.
+    pub label: Option<TextLine>,
 }
 
 /// An assurance claim point on an edge (GSN v3 Table 1:5-1): a solid square

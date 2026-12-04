@@ -2619,3 +2619,89 @@ fn an_element_gives_its_sccg_role_and_profile() {
     );
     assert_eq!(acp.map(|details| details.sccg), Some(None));
 }
+
+// ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====
+
+#[test]
+fn the_diagram_carries_each_ball_and_its_label() {
+    let mut core = core("en");
+    let opened = core.open(&testdata("sacm/pattern.sacm.xmi"));
+    assert!(
+        matches!(opened, OpenResult::Opened { view_codes: 0, .. }),
+        "{opened:?}"
+    );
+    let Some(at) = core.diagram() else {
+        panic!("no diagram");
+    };
+    let mut balls: Vec<(String, String, String, Option<String>)> = at
+        .diagram
+        .edges
+        .iter()
+        .filter_map(|edge| {
+            let ball = edge.multiplicity.as_ref()?;
+            Some((
+                edge.from.clone(),
+                edge.to.clone(),
+                format!("{:?}", ball.kind),
+                ball.label.as_ref().map(|label| {
+                    assert_eq!(label.role, TextRole::Multiplicity);
+                    label.text.clone()
+                }),
+            ))
+        })
+        .collect();
+    balls.sort();
+    let expected = [
+        ("G2", "C2", "Many", Some("one per threat")),
+        ("G2", "G4", "Optional", None),
+        ("G3", "Sn1", "Many", None),
+        ("S1", "G2", "Many", Some("one per command (99)")),
+    ]
+    .map(|(from, to, kind, label)| {
+        (
+            from.to_owned(),
+            to.to_owned(),
+            kind.to_owned(),
+            label.map(str::to_owned),
+        )
+    });
+    assert_eq!(balls, expected);
+    // The pattern element carries its mark, and no code.
+    let g2 = core.element("G2").unwrap_or_else(|| panic!("no G2"));
+    assert!(g2.uninstantiated);
+    assert!(g2.codes.is_empty(), "{:?}", g2.codes);
+}
+
+#[test]
+fn an_elements_details_say_a_multiplicity_not_drawn() {
+    let mut core = core("en");
+    let opened = core.open(&testdata("sacm/multiplicity.sacm.xmi"));
+    let OpenResult::Opened { view_codes, .. } = opened else {
+        panic!("refused: {opened:?}");
+    };
+    // One for each element R18 does not draw as the file says, two for the
+    // one with neither its ball nor its label drawn, and the cited
+    // relationship's own (AF-VIEW-004).
+    assert_eq!(view_codes, 13);
+    for (id, expected) in [
+        ("Unknown", &["AF-VIEW-016", "AF-VIEW-018"][..]),
+        ("Alone", &["AF-VIEW-016"]),
+        ("I8", &["AF-VIEW-016"]),
+        ("Shared", &["AF-VIEW-017"]),
+        ("TwoLabels", &["AF-VIEW-018"]),
+        ("NoBall", &["AF-VIEW-018"]),
+        ("Blank", &["AF-VIEW-018"]),
+    ] {
+        let codes: Vec<String> = match core.element(id) {
+            Some(details) => details.codes.iter().map(|c| c.code.clone()).collect(),
+            None => core
+                .relationship(id)
+                .unwrap_or_else(|| panic!("no {id}"))
+                .codes
+                .iter()
+                .map(|c| c.code.clone())
+                .collect(),
+        };
+        assert_eq!(codes, expected, "{id}");
+    }
+}

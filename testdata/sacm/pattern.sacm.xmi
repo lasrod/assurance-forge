@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The pattern plan's 99-command example (docs/roadmap/pattern-multiplicity.md): multiplicity, optionality and the uninstantiated mark, as R18 and E13 of docs/standards/sacm-gsn-mapping.md read them. Written by hand on 3 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_pattern">
+  <name content="PatternCase" />
+  <argumentPackage xmi:id="argpkg_pattern">
+    <name content="ShellArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="ShellChecksCommands" />
+      <description xmi:id="d_G1"><content><value lang="en" content="Every command the desktop shell offers its interface checks its arguments and acts only on the case the user opened." /><value lang="ja" content="デスクトップシェルがインターフェースに提供するすべてのコマンドは、引数を検査し、利用者が開いたケースだけに作用する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="OverCommands" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each command of the desktop shell." /><value lang="ja" content="デスクトップシェルの各コマンドについての議論。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="CommandList" />
+      <description xmi:id="d_C1"><content><value lang="en" content="The 99 commands: the functions marked as Tauri commands in the desktop shell." /><value lang="ja" content="99 個のコマンド：デスクトップシェルで Tauri のコマンドとして印を付けた関数。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" isAbstract="true">
+      <name content="CommandChecked" />
+      <description xmi:id="d_G2"><content><value lang="en" content="{command} checks its arguments and acts only on the open case." /><value lang="ja" content="{command} は引数を検査し、開いているケースだけに作用する。" /></content></description>
+      <implementationConstraint xmi:id="ic_G2_rule">
+        <content><value lang="en" content="{command} is one of the commands C1 lists." /><value lang="ja" content="{command} は C1 が挙げるコマンドの 1 つである。" /></content>
+      </implementationConstraint>
+      <implementationConstraint xmi:id="ic_G2_label">
+        <content><value lang="en" content="one per command (99)" /><value lang="ja" content="コマンドごとに 1 つ (99)" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_G2_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_G2_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_G2_label" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2" isAbstract="true">
+      <name content="ThreatEntry" />
+      <description xmi:id="d_C2"><content><value lang="en" content="The threat model's entry for {command}." /><value lang="ja" content="{command} の脅威モデルの項目。" /></content></description>
+      <implementationConstraint xmi:id="ic_C2_label">
+        <content><value lang="en" content="one per threat" /><value lang="ja" content="脅威ごとに 1 つ" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_C2_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_C2_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_C2_label" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" isAbstract="true">
+      <name content="ArgumentsChecked" />
+      <description xmi:id="d_G3"><content><value lang="en" content="{command} refuses an argument outside what it accepts." /><value lang="ja" content="{command} は受け付ける範囲の外の引数を拒否する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" isAbstract="true" assertionDeclaration="needsSupport">
+      <name content="FilesConfined" />
+      <description xmi:id="d_G4"><content><value lang="en" content="{command} reads and writes files only in the folder of the opened case." /><value lang="ja" content="{command} は開いたケースのフォルダの中だけでファイルを読み書きする。" /></content></description>
+      <taggedValue xmi:id="tv_G4_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" isAbstract="true">
+      <name content="RefusalTests" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Tests of the arguments {command} refuses." /><value lang="ja" content="{command} が拒否する引数の試験。" /></content></description>
+      <taggedValue xmi:id="tv_Sn1_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="S1">
+      <name content="X1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C2" target="G2">
+      <name content="X2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3 G4" target="G2">
+      <name content="I2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G3">
+      <name content="E1" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

@@ -377,6 +377,8 @@ pub enum TextRole {
     Package,
     /// An assurance claim point's label.
     Acp,
+    /// A solid ball's label: multiplicity (E13).
+    Multiplicity,
 }
 
 /// One line of text, drawn with the measured faces in their order:
@@ -507,6 +509,9 @@ pub struct DiagramEdge {
     /// The assurance claim points on the line, each a solid square with its
     /// label beside it; on a relationship's first edge only.
     pub acps: Vec<AcpMark>,
+    /// GSN's ball of multiplicity or optionality on the line, just before
+    /// the arrowhead, or null (E13).
+    pub multiplicity: Option<MultiplicityMark>,
     /// Everything drawn for the edge, for culling.
     pub bounds: Rect,
 }
@@ -775,6 +780,32 @@ pub struct AcpMark {
     /// The square, centred on the line.
     pub square: Rect,
     pub label: TextLine,
+}
+
+/// Which ball (GSN v3 Table 1:3-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum MultiplicityKind {
+    /// A solid ball: multiple instantiations.
+    Many,
+    /// A hollow ball: optional instantiation.
+    Optional,
+}
+
+/// A ball on an edge (E13): a circle on the line just before the arrowhead,
+/// solid for multiplicity and hollow for optionality, and a solid ball's
+/// label beside it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct MultiplicityMark {
+    pub kind: MultiplicityKind,
+    /// The circle's centre, on the line.
+    pub centre: Point,
+    pub radius: f32,
+    /// Beside a solid ball, when it has one; null on a hollow ball.
+    pub label: Option<TextLine>,
 }
 
 /// Where the node `id` may be moved, at `revision`.
@@ -2362,6 +2393,8 @@ pub fn typescript() -> String {
         Shape::decl(&cfg),
         TextRole::decl(&cfg),
         AcpMark::decl(&cfg),
+        MultiplicityKind::decl(&cfg),
+        MultiplicityMark::decl(&cfg),
         AcpKind::decl(&cfg),
         AcpChoice::decl(&cfg),
         AcpGoal::decl(&cfg),

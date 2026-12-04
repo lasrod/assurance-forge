@@ -4,7 +4,8 @@ use af_layout as layout;
 
 use crate::contract::{
     AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, EdgeKind, ElementKind,
-    LineStyle, NodeKind, Point, Rect, Shape, TextLine, TextRole,
+    LineStyle, MultiplicityKind, MultiplicityMark, NodeKind, Point, Rect, Shape, TextLine,
+    TextRole,
 };
 
 pub(crate) fn node_kind(kind: af_gsn::view::NodeKind) -> NodeKind {
@@ -96,6 +97,7 @@ fn text_line(line: &layout::TextLine) -> TextLine {
             layout::TextRole::Statement => TextRole::Statement,
             layout::TextRole::Package => TextRole::Package,
             layout::TextRole::Acp => TextRole::Acp,
+            layout::TextRole::Multiplicity => TextRole::Multiplicity,
         },
         x: line.x,
         baseline: line.baseline,
@@ -161,6 +163,15 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
                 label: text_line(&acp.label),
             })
             .collect(),
+        multiplicity: edge.multiplicity.as_ref().map(|ball| MultiplicityMark {
+            kind: match ball.kind {
+                af_gsn::view::MultiplicityKind::Many => MultiplicityKind::Many,
+                af_gsn::view::MultiplicityKind::Optional => MultiplicityKind::Optional,
+            },
+            centre: point(ball.centre),
+            radius: ball.radius,
+            label: ball.label.as_ref().map(text_line),
+        }),
         bounds: rect(edge.bounds),
     }
 }

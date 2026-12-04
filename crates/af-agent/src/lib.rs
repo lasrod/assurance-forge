@@ -517,6 +517,24 @@ pub struct Line {
     pub node: NodeRef,
     /// The SACM id of the relationship that draws it.
     pub relationship: String,
+    /// The ball the diagram draws on the line, near its lower end: GSN's
+    /// multiplicity or optionality (R18, E13). Absent on most lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiplicity: Option<Multiplicity>,
+}
+
+/// GSN's multiplicity or optionality on a line (Pattern Extension, Table
+/// 1:3-1): the element at its lower end stands for any number of instances,
+/// or for one that may not be there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Multiplicity {
+    /// `many` (a solid ball: one or more, or as many as the label says) or
+    /// `optional` (a hollow ball: zero or one).
+    pub kind: String,
+    /// What the solid ball's label says, such as how many: the case's text,
+    /// data. Absent when it has none, and on a hollow ball.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// A named argument of a problem's code: the value its template fills in.
@@ -699,6 +717,13 @@ pub struct TreeRow {
     pub statement: Option<String>,
     /// The node again under another parent (SP8).
     pub reference: bool,
+    /// The uninstantiated mark: the node is part of a pattern (R13).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uninstantiated: bool,
+    /// The ball on the line into the node: multiplicity or optionality
+    /// (R18, E13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiplicity: Option<Multiplicity>,
 }
 
 /// `argument_tree`.
