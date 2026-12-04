@@ -641,8 +641,11 @@ Nothing else in the planned shape below is started.
 
 What of GSN v3 is built, and what is not, is listed construct by construct in
 the [coverage inventory](docs/roadmap/gsn-coverage.md), with the plan that
-covers each and an order of work. Two plans cover the notation still to come:
-[patterns](docs/roadmap/pattern-multiplicity.md) (decided) and
+covers each and an order of work. Three plans cover the notation still to come:
+[patterns](docs/roadmap/pattern-multiplicity.md) (decided),
+[pattern templates](docs/roadmap/pattern-templates.md): patterns as files of
+their own, a library of them, and their use in a case (proposed, issue
+#709), and
 [modules, away elements first](docs/roadmap/modular-extension.md) (decided,
 issue #691).
 

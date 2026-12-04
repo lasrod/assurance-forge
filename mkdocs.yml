@@ -62,6 +62,7 @@ nav:
     - "Milestone 5, step 2: the desktop link": roadmap/milestone-5-desktop-link.md
     - "Milestone 5, step 6: a case built by an agent": roadmap/agent-authoring.md
     - "Patterns: multiplicity, optionality and choice (plan)": roadmap/pattern-multiplicity.md
+    - "Pattern templates: create, keep and use them (plan)": roadmap/pattern-templates.md
     - "Modules: away elements first (plan)": roadmap/modular-extension.md
     - "Responsiveness on large cases (plan)": roadmap/responsiveness.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
