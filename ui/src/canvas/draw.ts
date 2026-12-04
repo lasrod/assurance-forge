@@ -228,6 +228,13 @@ export function insideShape(node: DiagramNode, point: Point): boolean {
       const shift = shape.skew * (1 - (point.y - y) / height);
       return point.x >= x + shift && point.x <= x + width - shape.skew + shift;
     }
+    case 'dome': {
+      // Above the dome's base, inside its half ellipse; below it, the box.
+      if (point.y >= y + shape.dome) return true;
+      const dx = (point.x - (x + width / 2)) / (width / 2);
+      const dy = (point.y - (y + shape.dome)) / shape.dome;
+      return dx * dx + dy * dy <= 1;
+    }
     default:
       return true;
   }
@@ -384,6 +391,25 @@ export function hitPackage(diagram: Diagram, viewport: Viewport, x: number, y: n
       point.y <= line.baseline + line.size * 0.3,
   );
   return on ? node.package : null;
+}
+
+/**
+ * The away element whose module identifier or symbol is under the canvas
+ * point: a click there opens the module that holds the element it repeats,
+ * with that element selected (MX14). Null anywhere else.
+ */
+export function hitAway(diagram: Diagram, viewport: Viewport, x: number, y: number): { cites: string; package: string } | null {
+  const node = hitTest(diagram, viewport, x, y);
+  const away = node?.away;
+  if (!away) return null;
+  const point = toDiagram(viewport, x, y);
+  const within = (rect: { x: number; y: number; width: number; height: number }) =>
+    point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+  const on =
+    within(away.symbol) ||
+    within(away.tab) ||
+    away.label.some((line) => within({ x: line.x, y: line.baseline - line.size, width: line.width, height: line.size * 1.3 }));
+  return on ? { cites: away.cites, package: away.package } : null;
 }
 
 /**
@@ -829,6 +855,43 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
     case 'circle':
       context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
       break;
+    case 'dome':
+      // A semi-ellipse on a rectangle: an away assumption or justification.
+      context.ellipse(x + width / 2, y + shape.dome, width / 2, shape.dome, 0, Math.PI, Math.PI * 2);
+      context.lineTo(x + width, y + height);
+      context.lineTo(x, y + height);
+      context.closePath();
+      break;
+  }
+}
+
+/**
+ * An away element's compartment (GSN v3 Table 1:4-1): the line across the
+ * shape, the shaded module symbol and, near enough to read, the module
+ * identifier, drawn as a link, since a click on it opens the module.
+ */
+function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, scale: number, far: boolean) {
+  const away = node.away;
+  if (!away) return;
+  const { x, width } = node.shape.rect;
+  polyline(context, [
+    { x, y: away.divider },
+    { x: x + width, y: away.divider },
+  ]);
+  context.stroke();
+  for (const rect of [away.tab, away.symbol]) {
+    context.beginPath();
+    context.rect(rect.x, rect.y, rect.width, rect.height);
+    context.fillStyle = palette.secondary;
+    context.fill();
+    context.stroke();
+  }
+  if (far) return;
+  for (const line of away.label) {
+    context.fillStyle = palette.secondary;
+    context.font = `${line.weight} ${line.size}px ${families.identifier}`;
+    context.fillText(line.text, line.x, line.baseline);
+    context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
   }
 }
 
@@ -895,6 +958,7 @@ function drawNode(
     }
   }
 
+  drawAway(context, node, palette, families, scale, far);
   if (far) {
     drawFarIdentifier(context, node, palette, families, scale);
     return;

@@ -11,6 +11,7 @@ import {
   edgeKey,
   findEdge,
   fit,
+  hitAway,
   hitEdge,
   hitOneEdge,
   hitId,
@@ -140,6 +141,7 @@ function node(id: string, x: number): DiagramNode {
     ],
     terms: [],
     decorators: [],
+    away: null,
     bounds: rect,
   };
 }
@@ -211,6 +213,32 @@ describe('draw', () => {
     expect(far.texts).toEqual(['A1', 'G9']);
   });
 
+  it("draws an away element's module symbol always, and its identifier as a link only near enough to read", () => {
+    const away: DiagramNode = {
+      ...node('AG', 0),
+      away: {
+        divider: 56,
+        tab: { x: 60, y: 61, width: 6, height: 3 },
+        symbol: { x: 60, y: 64, width: 14, height: 8 },
+        label: [{ text: 'Braking', role: 'module', x: 79, baseline: 72, width: 50, size: 12, weight: 400 }],
+        cites: 'BG1',
+        package: 'pkg_braking',
+      },
+    };
+    const shown: Diagram = { nodes: [away], edges: [], bounds: away.bounds };
+    const near = recorder();
+    draw(near.context, shown, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
+    expect(near.texts).toContain('Braking');
+    expect(near.fonts[near.texts.indexOf('Braking')]).toContain('mono');
+    // Its underline, in the identifier's colour.
+    expect(near.rects).toContainEqual({ style: palette.secondary, x: 79, y: 74, width: 50, height: 1 });
+    const far = recorder();
+    draw(far.context, shown, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
+    expect(far.texts).not.toContain('Braking');
+    // The shaded symbol and its tab are filled either way.
+    expect(far.fills.filter((style) => style === palette.secondary).length).toBeGreaterThanOrEqual(2);
+  });
+
   it('draws identifiers in the identifier family, near and far, and the rest in the text family', () => {
     const near = recorder();
     draw(near.context, diagram, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
@@ -254,6 +282,34 @@ describe('hit testing', () => {
     expect(insideShape(parallelogram, { x: 5, y: 48 })).toBe(true);
     expect(insideShape(parallelogram, { x: 95, y: 48 })).toBe(false);
     expect(insideShape(shaped({ type: 'rectangle', rect }), { x: 101, y: 25 })).toBe(false);
+  });
+
+  it('follows a dome: its half ellipse above its base, its box below (an away assumption)', () => {
+    const dome = shaped({ type: 'dome', rect, dome: 30 });
+    expect(insideShape(dome, { x: 50, y: 1 })).toBe(true);
+    expect(insideShape(dome, { x: 3, y: 3 })).toBe(false);
+    expect(insideShape(dome, { x: 1, y: 45 })).toBe(true);
+  });
+
+  it("finds an away element's module, symbol or identifier, and nothing else of it", () => {
+    const away: DiagramNode = {
+      ...node('AG', 0),
+      away: {
+        divider: 56,
+        tab: { x: 60, y: 61, width: 6, height: 3 },
+        symbol: { x: 60, y: 64, width: 14, height: 8 },
+        label: [{ text: 'Braking', role: 'module', x: 79, baseline: 72, width: 50, size: 11, weight: 400 }],
+        cites: 'BG1',
+        package: 'pkg_braking',
+      },
+    };
+    const shown: Diagram = { nodes: [away], edges: [], bounds: away.bounds };
+    const viewport = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(hitAway(shown, viewport, 100, 68)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
+    expect(hitAway(shown, viewport, 65, 68)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
+    expect(hitAway(shown, viewport, 100, 30)).toBeNull();
+    expect(hitAway(shown, viewport, 20, 68)).toBeNull();
+    expect(hitAway(diagram, viewport, 100, 68)).toBeNull();
   });
 
   it('finds the node under a canvas point through the viewport', () => {

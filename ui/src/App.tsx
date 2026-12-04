@@ -2633,6 +2633,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onMoveTo={moveTo}
               onMoveToLine={moveToLine}
               onOpenPackage={(id) => void showPackage(id)}
+              onOpenAway={(cites, pkg) => showIn(cites, pkg)}
               onAcp={openAcp}
               onMoveCancel={() => setMoving(null)}
               onDragStart={(id) => startMove(id, true)}
