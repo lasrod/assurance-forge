@@ -1906,9 +1906,14 @@ export function useProposing(core: Core | null, diagram: DiagramAt | null) {
   return useRead<Proposing>(core, diagram, (at) => at.proposing());
 }
 
-/** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */
-export function useEvidence(core: Core | null, diagram: DiagramAt | null) {
-  return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence());
+/**
+ * The evidence register: each node drawn as a Solution (EV1), its locations
+ * in the interface language. Read only while `on`: while the register is
+ * shown or a Solution's locations are (RS11); while it is off the core is
+ * not asked, and it is null.
+ */
+export function useEvidence(core: Core | null, diagram: DiagramAt | null, on: boolean) {
+  return useRead<EvidenceRegister>(core, on ? diagram : null, (at) => at.evidence());
 }
 
 /**

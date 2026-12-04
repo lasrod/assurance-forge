@@ -174,6 +174,28 @@ test('a location is changed in Element Properties, the row follows, and Undo tak
   await expect(location(page)).toHaveValue('https://example.org/reports/brake-0412.pdf');
 });
 
+test('the register is read only while its tab shows or a Solution is selected (RS11)', async ({ page }) => {
+  const reads = () => page.evaluate(() => window.__assuranceForgeReads?.evidence ?? null);
+  await page.goto('/?sample=evidence.sacm.xmi');
+  await expect.poll(() => revision(page)).toBe(1);
+  // The dock starts closed and nothing is selected: the core is not asked.
+  await expect.poll(() => reads()).toBeNull();
+  // A Solution selected: Element Properties shows its location, from the register.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /BrakeTestReport/ }).click();
+  await expect.poll(() => selected(page)).toBe('Sn1');
+  await expect(location(page)).toHaveValue('https://example.org/reports/brake-0412.pdf');
+  await expect.poll(() => reads()).toBe(1);
+  // Another kind selected, the tab still closed: no longer read.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
+  await expect.poll(() => selected(page)).not.toBe('Sn1');
+  await expect.poll(() => reads()).toBeNull();
+  // The tab shown: read, and its rows there.
+  await page.getByRole('button', { name: 'Evidence', exact: true }).click();
+  await expect(page.getByTestId('evidence-panel')).toBeVisible();
+  await expect.poll(() => reads()).toBe(1);
+  await expect(rows(page)).toHaveCount(12);
+});
+
 test('evidence with no location is given one, and clearing it keeps what it cites', async ({ page }) => {
   await opened(page);
   await choose(page, 'Sn7');

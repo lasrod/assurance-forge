@@ -29,7 +29,8 @@ export interface TestState {
 /**
  * The case's revision each answer read after an edit is of, as shown: the
  * browser's timings (e2e/capture, P2 of the responsiveness plan) wait for
- * all of them to be of the revision on screen. Null where none is shown.
+ * all of them to be of the revision on screen. Null where none is shown or
+ * the page does not read it now (the Evidence register, RS11).
  */
 export interface TestReads {
   problems: number | null;

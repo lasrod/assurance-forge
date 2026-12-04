@@ -74,6 +74,7 @@ import {
   savePanels,
   saveProblemFilters,
   shownLayout,
+  viewShown,
   type PanelChoices,
   type PanelId,
   type ProblemFilters,
@@ -1094,9 +1095,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
   const forgetReveal = useCallback(() => setGlossaryReveal(null), []);
+  // What the Workspace shows now, as it last measured: its docks, and which
+  // views show (RS11 reads the Evidence register only while it is used).
+  const [measure, setMeasure] = useState<WorkspaceMeasure | null>(null);
   // The Evidence tab: the register, and the column it is sorted by, kept
-  // here so that it stays while the tab is not shown.
-  const evidence = useEvidence(core, diagram);
+  // here so that it stays while the tab is not shown. Read only while the
+  // tab shows or a Solution is selected, whose locations Element Properties
+  // edits: the register holds every Solution's, and was read again at every
+  // edit with neither shown (RS11).
+  const solutionSelected = details?.type === 'element' && details.element.kind === 'solution';
+  const evidence = useEvidence(core, diagram, viewShown(measure, 'evidence') || solutionSelected);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
@@ -1993,7 +2001,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // is one of the workspace's views, in its dock whether or not its tab is
   // chosen; a panel that is off is not given to the workspace at all.
   const workspace = useRef<WorkspaceHandle>(null);
-  const [measure, setMeasure] = useState<WorkspaceMeasure | null>(null);
   const panelNames = PANELS.map((id) => ({ id, name: t(PANEL_WORDS[id][0]) }));
   const panelsOn = PANELS.filter((id) => panelOn(panelChoices, id));
   // The choices now, for a panel shown from a handler made before the last change.
