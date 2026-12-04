@@ -63,9 +63,13 @@ export function awayModuleRows(modules: readonly AwayModuleRows[], moduleId: str
   return modules.find((module) => module.id === moduleId)?.rows ?? [];
 }
 
-/** Text as the filter compares it: full-width letters and digits as their ASCII, and case ignored. */
+/**
+ * Text as the filter compares it: full-width letters and digits as their
+ * ASCII, and case ignored the same way in every locale (a Turkish one would
+ * lower I to a dotless ı, and a typed i would not find it).
+ */
 function folded(text: string): string {
-  return text.normalize('NFKC').toLocaleLowerCase();
+  return text.normalize('NFKC').toLowerCase();
 }
 
 /** The rows whose identifier, name or statement holds `text`; all of them when it is blank. */
@@ -138,12 +142,22 @@ const rowId = (row: AwayRow) => row.element.id;
 /**
  * The table's columns. A name or a module identifier is one line, cut with
  * an ellipsis, as an identifier is: the table shows the whole text on hover
- * and on the row with keyboard focus. A statement wraps between words.
+ * and on the row with keyboard focus. A statement wraps between words. The
+ * radio mark, which says the rows are one choice, stands before the
+ * identifier: the row's selection is what a screen reader hears.
  */
 function columnsOf(t: T, everyModule: boolean): TableColumn<AwayRow>[] {
   return [
-    { id: 'pick', header: '', width: '1rem', cell: () => <span className="af-away-radio" aria-hidden="true" /> },
-    { id: 'identifier', header: t('awayIdentifier'), width: '7rem', cell: (row) => row.element.identifier, className: 'datum-mono', truncate: true, rowHeader: true },
+    {
+      id: 'identifier',
+      header: t('awayIdentifier'),
+      width: '8.5rem',
+      icon: () => <span className="af-away-radio" aria-hidden="true" />,
+      cell: (row) => row.element.identifier,
+      className: 'datum-mono',
+      truncate: true,
+      rowHeader: true,
+    },
     ...(everyModule ? [{ id: 'module', header: t('awayModule'), share: 2, minWidth: '6rem', cell: (row: AwayRow) => row.module.identifier, truncate: true }] : []),
     { id: 'name', header: t('awayName'), share: 2, minWidth: '7rem', cell: (row) => row.element.name?.trim() ?? '', truncate: true },
     {

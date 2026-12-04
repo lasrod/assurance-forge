@@ -65,7 +65,7 @@ async function chooseModule(page: Page, name: string) {
 /** Each row as its identifier, its module when the table has that column, its name and statement. */
 async function rowTexts(page: Page) {
   const texts: string[][] = [];
-  for (const row of await rows(page).all()) texts.push((await row.locator('.datum-table-cell-text').allTextContents()).slice(1));
+  for (const row of await rows(page).all()) texts.push(await row.locator('.datum-table-cell-text').allTextContents());
   return texts;
 }
 
@@ -106,7 +106,7 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   await expect(listbox(page)).toBeHidden();
   await expect(dialog(page)).toBeVisible();
   // A table of the module's goals, the first chosen, without a Module column.
-  await expect(headings(page)).toHaveText(['', 'Identifier', 'Name', 'Statement']);
+  await expect(headings(page)).toHaveText(['Identifier', 'Name', 'Statement']);
   expect(await rowTexts(page)).toEqual([
     ['BG1', 'BrakingSafe', 'The braking system is acceptably safe.'],
     ['BG2', 'EmergencyStop', 'Emergency braking stops the vehicle within the required distance.'],
@@ -188,7 +188,7 @@ test('All modules adds a Module column and filters every module; a module with n
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
   await expect(count(page)).toHaveText('2 goals');
   await chooseModule(page, 'All modules');
-  await expect(headings(page)).toHaveText(['', 'Identifier', 'Module', 'Name', 'Statement']);
+  await expect(headings(page)).toHaveText(['Identifier', 'Module', 'Name', 'Statement']);
   expect((await rowTexts(page)).map((row) => row.slice(0, 2))).toEqual([
     ['BG1', 'Braking'],
     ['BG2', 'Braking'],
@@ -205,7 +205,12 @@ test('All modules adds a Module column and filters every module; a module with n
   await expect.poll(async () => (await rowTexts(page)).map((row) => row[0])).toEqual(['BG1', 'BG2']);
   await expect(count(page)).toHaveText('2 of 3 goals');
   await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
-  const matching = [...['BG1', 'BG2'].filter((id) => id.includes(steering)).map((id) => [id, 'Braking']), [steering, 'Steering']];
+  // The braking goals whose identifier, name or statement holds it too.
+  const braking = [
+    ['BG1', 'BrakingSafe', 'The braking system is acceptably safe.'],
+    ['BG2', 'EmergencyStop', 'Emergency braking stops the vehicle within the required distance.'],
+  ];
+  const matching = [...braking.filter((texts) => texts.some((text) => text.toLowerCase().includes(steering.toLowerCase()))).map(([id]) => [id, 'Braking']), [steering, 'Steering']];
   await filter(page).fill(steering);
   await expect.poll(async () => (await rowTexts(page)).map((row) => row.slice(0, 2))).toEqual(matching);
   await expect(count(page)).toHaveText(`${matching.length} of 3 goals`);
@@ -245,7 +250,7 @@ test('with the keyboard alone, every module is chosen, then a row, and Enter add
   await page.keyboard.press('Enter');
   await expect(listbox(page)).toBeHidden();
   await expect(moduleField(page)).toBeFocused();
-  await expect(headings(page)).toHaveText(['', 'Identifier', 'Module', 'Name', 'Statement']);
+  await expect(headings(page)).toHaveText(['Identifier', 'Module', 'Name', 'Statement']);
   // Past the filter to the table, on the chosen row; Down chooses the next.
   await page.keyboard.press('Tab');
   await expect(filter(page)).toBeFocused();
@@ -307,13 +312,13 @@ test('an away justification is added in Japanese, and taken back by undo', async
   await expect(moduleField(page)).toHaveAccessibleName(/Braking.*モジュール/);
   await expect(filter(page)).toHaveAttribute('placeholder', '識別子、名前、記述');
   await expect(dialog(page).getByText('絞り込み', { exact: true })).toBeVisible();
-  await expect(headings(page)).toHaveText(['', '識別子', '名前', '記述']);
+  await expect(headings(page)).toHaveText(['識別子', '名前', '記述']);
   await expect(table(page)).toHaveAccessibleName('Braking から引用する正当化');
   await expect(count(page)).toHaveText('正当化 1 件');
   await moduleField(page).click();
   await expect(listbox(page).getByRole('option')).toHaveText([/^すべてのモジュール\s*正当化 1 件$/, /^Braking\s*正当化 1 件$/]);
   await listbox(page).getByRole('option', { name: 'すべてのモジュール' }).click();
-  await expect(headings(page)).toHaveText(['', '識別子', 'モジュール', '名前', '記述']);
+  await expect(headings(page)).toHaveText(['識別子', 'モジュール', '名前', '記述']);
   await filter(page).fill('該当なし');
   await expect(rows(page)).toHaveText(['「該当なし」に一致するものはありません。']);
   await expect(count(page)).toHaveText('正当化 1 件中 0 件');

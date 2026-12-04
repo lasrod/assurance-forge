@@ -962,9 +962,15 @@
     background: var(--datum-surface-raised);
   }
 
-  /* A row's radio mark: the rows are one choice. */
+  /* A row's radio mark, before its identifier: the rows are one choice.
+     The Identifier heading starts where the identifiers do. */
+  .af-away-table .datum-table-heading[data-column='identifier'] {
+    padding-inline-start: calc(0.875rem + var(--datum-space-8));
+  }
+
   .af-away-radio {
     display: block;
+    flex: none;
     inline-size: 0.875rem;
     block-size: 0.875rem;
     margin-block-start: 0.125rem;
