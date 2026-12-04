@@ -16,8 +16,9 @@
 //! It writes each generated case to `<out-dir>` (`<size>-<variant>.sacm.xmi`,
 //! with `.review.json` beside it when the variant has a review, and
 //! `.made.json`, what was made), the probe of routing when it times
-//! (`probe.sacm.xmi`), and `bench.json` and `bench.md`, the same as tables. `--fonts` names a folder with DATUM's measured faces, as the
-//! layout gallery takes it, so the layout is the application's; without it
+//! (`probe.sacm.xmi`), and `bench.json` and `bench.md`, the same as tables.
+//! `--fonts` names a folder with DATUM's measured faces, as the layout
+//! gallery takes it, so the layout is the application's; without it
 //! the test faces in `testdata/fonts` are used, whose Japanese is only a
 //! subset. `--runs` is how many times each operation is timed (5; the
 //! median is reported; 0 makes the cases and measures nothing),

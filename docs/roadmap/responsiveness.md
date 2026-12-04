@@ -169,7 +169,8 @@ outline away, lays out in 5.9 s, and every diagram after an edit takes as
 long. (Two hundred such lines on 500 nodes ran for more than 18 minutes
 and were stopped; on a larger case a line that long gives up its search
 past `MAX_GRID` points and is cheaper.) These are the times before H6's
-fix; after it the probe lays out in about 0.1 s, and the variant at 2,000
+fix; after it the probe lays out again after an edit in about 0.1 s (its
+first diagram, with every text measured, in 0.34 s), and the variant at 2,000
 and 5,000 nodes in 70 and 119 ms ([below](#the-fixes-measured-p3)).
 
 **Memory** (MB), the bytes live, counted by a global allocator:
@@ -390,7 +391,7 @@ first to seventh.
 | 4 | H5 | **Term matching**, three times a revision | 500 terms: the term uses 166, 491 and 708 ms; every diagram after an edit 0.5, 1.4 and 2.7 s (12, 34 and 61 ms without); the problem list 190, 505 and 1,107 ms (16, 73 and 280). An edit and the page's reads: 0.9, 2.5 and 4.7 s | Measured, native only |
 | 5 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 50 ms at 2,000 nodes, and by the sum of its parts 178 at 5,000 and 485 at 10,000, natively; in the browser (P2) an edit to its diagram on screen a median of 104 ms at 2,000 nodes and 342 at 5,000, against 100 and 300, each one task on the main thread. The edit itself (a text set 12, 44 and 92 ms) clones the whole document and derives the view; the problem list (16, 73 and 280 ms) is the largest read; the diagram as JSON is 6, 15 and 29 ms, not most of the cost natively | Measured, native and browser |
 | 6 | H4 | **Lookups that grow with the square of the case** | Move… targets 6, 23 and 82 ms, Connect… 4, 20 and 87 ms: four times as long for a case twice the size, within the menu's 100 ms natively at 10,000 nodes but barely. In the browser (P2) the menus are over 100 ms already at 5,000 nodes: Move… 132, Connect… 185, Remove 240 and a line's menu 159 ms (Remove 102 at 2,000). Findings and duplicates: the problem list 52, 210 and 808 ms (16, 73 and 280) | Measured, native and browser |
-| 7 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | Fixed in part (P3): the steps of a line's search read only what is near them. 200 second parents beside their first: every layout 70 ms at 2,000 nodes and 119 at 5,000, against 11 and 29 without (12.8 and 46 s before). Ten lines across a 500-node diagram: 0.1 s (5.9 s before). What is left is the search itself, about 0.3 ms a line nearby and 10 ms a line across | Measured, native only |
+| 7 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | Fixed in part (P3): the steps of a line's search read only what is near them. 200 second parents beside their first: every layout 70 ms at 2,000 nodes and 119 at 5,000, against 11 and 29 without (12.8 and 46 s before). Ten lines across a 500-node diagram: 0.1 s after an edit, 0.34 s for the first diagram (5.9 s before). What is left is the search itself, about 0.3 ms a line nearby and 10 ms a line across | Measured, native only |
 | 8 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively, but on the browser's main thread a second after each pause | Measured, native only |
 | 9 | H8 | **The desktop's main thread and lock** | The code; the bench times the core alone | Inferred; never measured |
 | 10 | H10 | **Panels with thousands of rows** | Not known whether DATUM's `Tree` and `Table` render only what is in view | Unknown |

@@ -58,7 +58,8 @@ fn run() -> Result<(), String> {
                 runs = args
                     .next()
                     .and_then(|n| n.parse().ok())
-                    .ok_or("--runs needs a number")?;
+                    .filter(|&n| n > 0)
+                    .ok_or("--runs needs a number above 0")?;
             }
             _ => files.push(arg),
         }

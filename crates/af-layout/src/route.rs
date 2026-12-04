@@ -383,6 +383,14 @@ impl Hasher for CellHasher {
     }
 }
 
+/// Whether the cells from `x0` to `x1` across and `y0` to `y1` down are few
+/// enough to file a box under or look it up in, one by one.
+fn within_cells(x0: i64, x1: i64, y0: i64, y1: i64) -> bool {
+    (x1 - x0 + 1)
+        .checked_mul(y1 - y0 + 1)
+        .is_some_and(|count| count <= MAX_CELLS)
+}
+
 /// Boxes, by id, filed under the cells of a uniform grid they cover, padded
 /// by [`PAD`]. A query gives every id whose box meets the box asked about,
 /// and perhaps some more, in ascending order: the order the ids were given
@@ -411,7 +419,7 @@ impl Buckets {
         let id = id as u32;
         let range = cells(lo.x - PAD, hi.x + PAD).zip(cells(lo.y - PAD, hi.y + PAD));
         match range {
-            Some(((x0, x1), (y0, y1))) if (x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS => {
+            Some(((x0, x1), (y0, y1))) if within_cells(x0, x1, y0, y1) => {
                 for x in x0..=x1 {
                     for y in y0..=y1 {
                         self.cells.entry((x as i32, y as i32)).or_default().push(id);
@@ -427,7 +435,7 @@ impl Buckets {
     fn query(&self, (lo, hi): (Point, Point), out: &mut Vec<u32>) {
         out.clear();
         match cells(lo.x, hi.x).zip(cells(lo.y, hi.y)) {
-            Some(((x0, x1), (y0, y1))) if (x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS => {
+            Some(((x0, x1), (y0, y1))) if within_cells(x0, x1, y0, y1) => {
                 out.extend_from_slice(&self.everywhere);
                 for x in x0..=x1 {
                     for y in y0..=y1 {
@@ -1178,6 +1186,9 @@ mod tests {
             (p(f32::NAN, 0.0), p(1.0, 1.0)),
             bounds(p(-200.0, -3.0), p(-130.0, -3.0)),
             bounds(p(-3.0, -3.0), p(-3.0, -3.0)),
+            // So far apart that the count of its cells overflows: read by
+            // every query.
+            bounds(p(-1e12, -1e12), p(1e12, 1e12)),
         ];
         let mut buckets = Buckets::default();
         for (id, b) in boxes.iter().enumerate() {
@@ -1214,6 +1225,6 @@ mod tests {
         buckets.query(queries[7], &mut near);
         assert_eq!(near, (0..boxes.len() as u32).collect::<Vec<_>>());
         buckets.query(queries[6], &mut near);
-        assert_eq!(near, [2, 4], "only those every query reads");
+        assert_eq!(near, [2, 4, 7], "only those every query reads");
     }
 }
