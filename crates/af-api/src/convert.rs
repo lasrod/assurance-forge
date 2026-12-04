@@ -84,6 +84,10 @@ fn shape(shape: layout::Shape) -> Shape {
         }
         layout::ShapeKind::Ellipse => Shape::Ellipse { rect: r },
         layout::ShapeKind::Circle => Shape::Circle { rect: r },
+        layout::ShapeKind::Dome { height } => Shape::Dome {
+            rect: r,
+            dome: height,
+        },
         layout::ShapeKind::Neutral => Shape::Neutral { rect: r },
     }
 }
@@ -98,6 +102,7 @@ fn text_line(line: &layout::TextLine) -> TextLine {
             layout::TextRole::Package => TextRole::Package,
             layout::TextRole::Acp => TextRole::Acp,
             layout::TextRole::Multiplicity => TextRole::Multiplicity,
+            layout::TextRole::Module => TextRole::Module,
         },
         x: line.x,
         baseline: line.baseline,
@@ -214,6 +219,14 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                     })
                     .collect(),
                 decorators: node.decorators.iter().map(decorator).collect(),
+                away: node.away.as_ref().map(|away| crate::contract::AwayMark {
+                    divider: away.divider,
+                    symbol: rect(away.symbol),
+                    tab: rect(away.tab),
+                    label: away.label.iter().map(text_line).collect(),
+                    cites: away.cites.clone(),
+                    package: away.package.clone(),
+                }),
                 bounds: rect(node.bounds),
             })
             .collect(),

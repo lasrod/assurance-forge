@@ -20,8 +20,8 @@ use std::f32::consts::SQRT_2;
 use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
 
 use crate::model::{
-    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, MultiplicityMark,
-    Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
+    AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
+    MultiplicityMark, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
 use crate::route::{self, Dir, Port, Run};
 use crate::text::{Font, Line, Shaper};
@@ -47,6 +47,22 @@ const MIN_HEIGHT: f32 = 48.0;
 const MIN_ELLIPSE_WIDTH: f32 = 96.0;
 /// Between the identifier, the name and the statement.
 const GROUP_GAP: f32 = 4.0;
+/// Above and below an away element's compartment's content.
+const COMPARTMENT_PAD: f32 = 4.0;
+/// An away assumption's or justification's arch: its height to its width,
+/// as Table 1:4-1 draws it.
+const ARCH_RATIO: f32 = 0.25;
+/// Between a dome's letter and its arch.
+const LETTER_GAP: f32 = 2.0;
+/// The miniature module symbol's body (GSN v3 Table 1:4-1), and its tab.
+const SYMBOL_WIDTH: f32 = 14.0;
+const SYMBOL_HEIGHT: f32 = 8.0;
+const TAB_WIDTH: f32 = 6.0;
+const TAB_HEIGHT: f32 = 3.0;
+/// Between the module symbol and the module identifier.
+const SYMBOL_GAP: f32 = 5.0;
+/// Across a compartment, what is not the module identifier.
+const COMPARTMENT_INSET: f32 = 2.0 * PADDING + SYMBOL_WIDTH + SYMBOL_GAP;
 /// Half the diagonal of the undeveloped diamond. A quarter of the space
 /// between rows on each side of its centre: the mark says the argument stops
 /// here unfinished, so it is read at the zoom a whole branch is seen at.
@@ -95,6 +111,7 @@ struct Sized {
     shape: Shape,
     text: Vec<TextLine>,
     decorators: Vec<Decorator>,
+    away: Option<AwayMark>,
     /// Everything drawn, relative to the shape's origin.
     footprint: Rect,
 }
@@ -214,7 +231,11 @@ fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
 
 fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
     match role {
-        TextRole::Identifier | TextRole::Package | TextRole::Acp | TextRole::Multiplicity => (
+        TextRole::Identifier
+        | TextRole::Package
+        | TextRole::Acp
+        | TextRole::Multiplicity
+        | TextRole::Module => (
             style.identifier_size,
             style.identifier_line_height,
             Font::Mono,
@@ -255,7 +276,49 @@ fn content(
     (lines, widest, height)
 }
 
+/// Where a dome's letter starts: its right edge `LETTER_GAP` inside the
+/// shape's.
+fn letter_left(width: f32, letter_width: f32) -> f32 {
+    width - letter_width - LETTER_GAP
+}
+
+/// How far below a dome's top its arch is at `x`, as a share of the arch's
+/// height: 0 at the middle, 1 at the ends.
+fn arch_depth(width: f32, x: f32) -> f32 {
+    let half = width / 2.0;
+    let along = ((x - half) / half).clamp(-1.0, 1.0);
+    1.0 - (1.0 - along * along).sqrt()
+}
+
+/// How far the text block of a dome `half` wide by `arch` high is raised
+/// into its arch: each line as far as the arch is wide enough for it with
+/// its padding at the line's top, and the block at most to `PADDING` below
+/// the arch's top.
+fn into_arch(lines: &Lines, half: f32, arch: f32, style: Style) -> f32 {
+    let mut raised = (arch - PADDING).max(0.0);
+    let mut offset = 0.0;
+    let mut previous: Option<TextRole> = None;
+    for (role, line) in lines {
+        if previous.is_some_and(|previous| previous != *role) {
+            offset += GROUP_GAP;
+        }
+        previous = Some(*role);
+        let need = (line.width / 2.0 + PADDING) / half;
+        // The height above the arch's base where the arch is `need` wide.
+        let room = if need >= 1.0 {
+            0.0
+        } else {
+            arch * (1.0 - need * need).sqrt()
+        };
+        raised = raised.min(room + offset);
+        offset += role_style(*role, style).1;
+    }
+    raised.max(0.0)
+}
+
 fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Sized {
+    let away = node.away.as_ref();
+    // `height` is the shape's above an away element's compartment.
     let (kind, width, height, lines, text_height) = match node.kind {
         NodeKind::Goal | NodeKind::Neutral | NodeKind::Strategy | NodeKind::Context => {
             let inset = match node.kind {
@@ -281,6 +344,46 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             };
             (kind, NODE_WIDTH, height, lines, text_height)
         }
+        NodeKind::Assumption | NodeKind::Justification if away.is_some() => {
+            // A semi-ellipse on a rectangle (Table 1:4-1), drawn as the
+            // standard's figure: a shallow arch, a quarter as high as it is
+            // wide, its ends run straight down to the compartment. The text
+            // is in the body below the arch, its first lines raised into the
+            // arch as far as the arch is wide enough for them; the
+            // compartment holds the identifier on one line while a Goal's
+            // width allows.
+            let (lines, widest, text_height) =
+                content(node, ELLIPSE_TEXT_WIDTH, shaper, style, cache);
+            let label = away.map_or(0.0, |away| {
+                shaper.width(&away.module_name, style.identifier_size, Font::Mono)
+            });
+            let width = (widest + 2.0 * PADDING)
+                .max(MIN_ELLIPSE_WIDTH)
+                .max((label + COMPARTMENT_INSET).min(NODE_WIDTH));
+            // The letter at the top right sits above the arch: on a
+            // narrow dome the arch is raised until the letter's ascent
+            // fits between the node's top and the curve.
+            let (ascent, _) = shaper.ascent_descent();
+            let size = style.identifier_size;
+            let letter = if node.kind == NodeKind::Assumption {
+                "A"
+            } else {
+                "J"
+            };
+            let left = letter_left(width, shaper.width(letter, size, Font::SemiBold));
+            let arch = (width * ARCH_RATIO)
+                .max((ascent * size + LETTER_GAP) / arch_depth(width, left).max(0.1));
+            let raised = into_arch(&lines, width / 2.0, arch, style).min(text_height);
+            // Above the compartment: the arch, then the text's body.
+            let upper = arch + text_height - raised + PADDING;
+            (
+                ShapeKind::Dome { height: arch },
+                width,
+                upper,
+                lines,
+                text_height,
+            )
+        }
         NodeKind::Assumption | NodeKind::Justification => {
             // The text fills the rectangle inscribed in the ellipse.
             let (lines, widest, text_height) =
@@ -305,6 +408,71 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         }
     };
 
+    let (ascent, descent) = shaper.ascent_descent();
+    let baseline_in = |top: f32, role: TextRole| {
+        let (size, line_height, _) = role_style(role, style);
+        top + (line_height - (ascent + descent) * size) / 2.0 + ascent * size
+    };
+
+    // An away element's compartment: below the line at `height`, the
+    // module symbol and the module identifier, the two centred together.
+    let mut away_mark = None;
+    let mut compartment = 0.0;
+    if let Some(away) = away {
+        let (size, line_height, font) = role_style(TextRole::Module, style);
+        let wrapped = cache
+            .entry((
+                away.module_name.clone(),
+                TextRole::Module,
+                (width - COMPARTMENT_INSET).to_bits(),
+            ))
+            .or_insert_with(|| {
+                shaper.wrap(&away.module_name, size, font, width - COMPARTMENT_INSET)
+            })
+            .clone();
+        let symbol_height = SYMBOL_HEIGHT + TAB_HEIGHT;
+        let content_height = (line_height * wrapped.len() as f32).max(symbol_height);
+        compartment = content_height + 2.0 * COMPARTMENT_PAD;
+        let top = height + COMPARTMENT_PAD;
+        let widest = wrapped.iter().map(|line| line.width).fold(0.0, f32::max);
+        let left = (width - (SYMBOL_WIDTH + SYMBOL_GAP + widest)) / 2.0;
+        let symbol_top = top + ((line_height - symbol_height) / 2.0).max(0.0);
+        let label_x = left + SYMBOL_WIDTH + SYMBOL_GAP;
+        let label = wrapped
+            .into_iter()
+            .enumerate()
+            .map(|(index, line)| TextLine {
+                x: label_x,
+                baseline: baseline_in(top + line_height * index as f32, TextRole::Module),
+                width: line.width,
+                text: line.text,
+                role: TextRole::Module,
+                size,
+                weight: font.weight(),
+            })
+            .collect();
+        away_mark = Some(AwayMark {
+            divider: height,
+            tab: Rect {
+                x: left,
+                y: symbol_top,
+                width: TAB_WIDTH,
+                height: TAB_HEIGHT,
+            },
+            symbol: Rect {
+                x: left,
+                y: symbol_top + TAB_HEIGHT,
+                width: SYMBOL_WIDTH,
+                height: SYMBOL_HEIGHT,
+            },
+            label,
+            cites: away.cites.clone(),
+            package: away.package.clone(),
+        });
+    }
+    let upper = height;
+    let height = height + compartment;
+
     let rect = Rect {
         x: 0.0,
         y: 0.0,
@@ -312,12 +480,15 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         height,
     };
     let shape = Shape { kind, rect };
-    let (ascent, descent) = shaper.ascent_descent();
     let centre = rect.centre();
 
-    // The text block, centred in the shape.
+    // The text block, centred in the shape, or above an away element's
+    // compartment: in a dome, raised into the arch as `into_arch` says.
     let mut text = Vec::with_capacity(lines.len());
-    let mut top = centre.y - text_height / 2.0;
+    let mut top = match kind {
+        ShapeKind::Dome { .. } => upper - PADDING - text_height,
+        _ => upper / 2.0 - text_height / 2.0,
+    };
     let mut previous: Option<TextRole> = None;
     for (role, line) in lines {
         if previous.is_some_and(|previous| previous != role) {
@@ -325,7 +496,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         }
         previous = Some(role);
         let (size, line_height, font) = role_style(role, style);
-        let baseline = top + (line_height - (ascent + descent) * size) / 2.0 + ascent * size;
+        let baseline = baseline_in(top, role);
         text.push(TextLine {
             x: centre.x - line.width / 2.0,
             baseline,
@@ -380,8 +551,19 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
     if let Some(letter) = letter {
         let size = style.identifier_size;
         let letter_width = shaper.width(&letter.to_string(), size, Font::SemiBold);
-        let x = centre.x + width / 2.0 * 0.72;
-        let baseline = centre.y + height / 2.0 * 0.72 + size;
+        // Beside the ellipse at its lower right; at a dome's top right
+        // (Table 1:4-1), its right edge on the shape's and just above the
+        // arch where the letter starts.
+        let (x, baseline) = match kind {
+            ShapeKind::Dome { height: arch } => {
+                let x = letter_left(width, letter_width);
+                (x, arch * arch_depth(width, x) - LETTER_GAP)
+            }
+            _ => (
+                centre.x + width / 2.0 * 0.72,
+                centre.y + height / 2.0 * 0.72 + size,
+            ),
+        };
         decorators.push(Decorator::Letter {
             text: letter,
             x,
@@ -400,6 +582,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         shape,
         text,
         decorators,
+        away: away_mark,
         footprint,
     }
 }
@@ -462,6 +645,22 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                 },
             })
             .collect(),
+        away: sized.away.as_ref().map(|away| AwayMark {
+            divider: away.divider + origin.y,
+            symbol: move_rect(away.symbol),
+            tab: move_rect(away.tab),
+            label: away
+                .label
+                .iter()
+                .map(|line| TextLine {
+                    x: line.x + origin.x,
+                    baseline: line.baseline + origin.y,
+                    ..line.clone()
+                })
+                .collect(),
+            cites: away.cites.clone(),
+            package: away.package.clone(),
+        }),
         bounds: move_rect(sized.footprint),
     }
 }
@@ -2331,6 +2530,42 @@ mod tests {
     use super::*;
     use crate::model::{Shape, ShapeKind};
 
+    fn line(role: TextRole, width: f32) -> (TextRole, Line) {
+        (
+            role,
+            Line {
+                text: String::new(),
+                width,
+            },
+        )
+    }
+
+    #[test]
+    fn a_dome_s_text_rises_into_its_arch_only_where_the_arch_is_wide_enough() {
+        let style = Style::default();
+        // A dome 200 wide: its arch 50 high.
+        let (half, arch) = (100.0, 50.0);
+        // A short identifier rises to `PADDING` below the arch's top.
+        let short = vec![line(TextRole::Identifier, 20.0)];
+        assert!((into_arch(&short, half, arch, style) - (arch - PADDING)).abs() < 0.01);
+        // A line as wide as the dome, with its padding, stays below the arch.
+        let wide = vec![line(TextRole::Statement, 2.0 * half - 2.0 * PADDING)];
+        assert!(into_arch(&wide, half, arch, style).abs() < 0.01);
+        // A wide line under a short one holds the block down: it may rise
+        // only by the short line's height.
+        let both = vec![
+            line(TextRole::Identifier, 20.0),
+            line(TextRole::Statement, 2.0 * half - 2.0 * PADDING),
+        ];
+        let first = role_style(TextRole::Identifier, style).1;
+        assert!((into_arch(&both, half, arch, style) - (first + GROUP_GAP)).abs() < 0.01);
+        // In between, the line's top is where the arch is as wide as it.
+        let middle = vec![line(TextRole::Statement, 100.0)];
+        let raised = into_arch(&middle, half, arch, style);
+        let chord = half * (1.0 - (raised / arch).powi(2)).sqrt();
+        assert!((chord - (50.0 + PADDING)).abs() < 0.01, "{raised} {chord}");
+    }
+
     /// A Goal at `(x, y)`, 100 by 50, with the marks given.
     fn goal(id: &str, x: f32, y: f32, undeveloped: bool, uninstantiated: bool) -> DiagramNode {
         let rect = Rect {
@@ -2367,6 +2602,7 @@ mod tests {
             text: Vec::new(),
             terms: Vec::new(),
             decorators,
+            away: None,
             bounds: rect,
         }
     }

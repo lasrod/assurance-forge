@@ -69,6 +69,9 @@ pub enum ShapeKind {
     Ellipse,
     /// Solution.
     Circle,
+    /// A semi-ellipse `height` tall across the whole width, sitting on a
+    /// rectangle: an away assumption or justification (GSN v3 Table 1:4-1).
+    Dome { height: f32 },
     /// A node the view drew neutral: a rectangle drawn so it reads as neither
     /// a Goal nor anything else (dashed).
     Neutral,
@@ -96,6 +99,20 @@ impl Shape {
             ShapeKind::Rectangle | ShapeKind::Neutral => rect_t(hw, hh, ux, uy),
             ShapeKind::Ellipse => 1.0 / ((ux / hw).powi(2) + (uy / hh).powi(2)).sqrt(),
             ShapeKind::Circle => hw.min(hh),
+            ShapeKind::Dome { height } => {
+                let t = rect_t(hw, hh, ux, uy);
+                // The dome's base, from the centre: above it the outline is
+                // the upper half of the ellipse centred on the base.
+                let base = height - hh;
+                if uy * t < base && height > 0.0 {
+                    let a = (ux / hw).powi(2) + (uy / height).powi(2);
+                    let b = -2.0 * uy * base / (height * height);
+                    let c = (base / height).powi(2) - 1.0;
+                    (-b + (b * b - 4.0 * a * c).max(0.0).sqrt()) / (2.0 * a)
+                } else {
+                    t
+                }
+            }
             ShapeKind::RoundedRectangle { radius } => {
                 let t = rect_t(hw, hh, ux, uy);
                 let (px, py) = (ux * t, uy * t);
@@ -217,6 +234,9 @@ pub enum TextRole {
     Acp,
     /// A solid ball's label, beside it, at metadata size (E13).
     Multiplicity,
+    /// The module identifier in an away element's compartment, at metadata
+    /// size.
+    Module,
 }
 
 /// One line of text, drawn with the measured faces in their order.
@@ -295,9 +315,32 @@ pub struct DiagramNode {
     /// [`crate::Engine::term_marks`] is asked.
     pub terms: Vec<TermMark>,
     pub decorators: Vec<Decorator>,
+    /// An away element's module compartment (GSN v3 Table 1:4-1): `None`
+    /// for any other node.
+    pub away: Option<AwayMark>,
     /// Everything drawn for the node, decorators included. No two nodes'
     /// bounds overlap.
     pub bounds: Rect,
+}
+
+/// The lower compartment of an away element (R19 of the mapping record,
+/// MX14 of the modular plan): a line across the shape, and below it the
+/// miniature module symbol and the module identifier.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AwayMark {
+    /// Where the line across the shape is, from its left side to its right:
+    /// the compartment is between it and the shape's bottom.
+    pub divider: f32,
+    /// The module symbol's body, which is shaded.
+    pub symbol: Rect,
+    /// The tab on the symbol's top left.
+    pub tab: Rect,
+    /// The module identifier, wrapped; a click on it opens `package`.
+    pub label: Vec<TextLine>,
+    /// The SACM id of the element repeated, selected when it opens.
+    pub cites: String,
+    /// The SACM id of the argument package that holds it.
+    pub package: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

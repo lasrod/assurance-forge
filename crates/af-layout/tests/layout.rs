@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 14] = [
+const SAMPLES: [&str; 15] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -30,6 +30,8 @@ const SAMPLES: [&str; 14] = [
     // tool's file.
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
+    // Modules: away elements (the modular plan's M1).
+    "modular.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -2187,4 +2189,242 @@ fn the_geometry_check_finds_a_ball_or_its_label_over_a_node() {
     let report = check(&moved);
     assert_eq!(report.ball_overlaps.len(), 1, "{report:?}");
     assert_eq!(report.ball_overlaps[0].node, "G1");
+}
+
+// ===== Away elements (R19, MX14 of the modular plan) =====
+
+#[test]
+fn mx14_the_modular_fixture_is_held_by_the_geometry_check_in_both_languages() {
+    for language in ["en", "ja"] {
+        let diagram = engine().layout(&sample_view("modular.sacm.xmi", language));
+        let report = check(&diagram);
+        assert!(report.is_valid(), "{language}: {report:?}");
+        let away = diagram
+            .nodes
+            .iter()
+            .filter(|node| node.away.is_some())
+            .count();
+        assert_eq!(away, 7, "{language}");
+    }
+}
+
+#[test]
+fn mx14_an_away_goal_is_a_rectangle_with_the_module_in_a_compartment_below_its_text() {
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    let goal = node(&diagram, "away_goal_interface");
+    assert_eq!(goal.kind, NodeKind::Goal);
+    assert_eq!(goal.shape.kind, af_layout::ShapeKind::Rectangle);
+    let away = goal.away.as_ref().expect("a compartment");
+    let rect = goal.shape.rect;
+    assert!(away.divider > rect.y && away.divider < rect.bottom());
+    // The identifier, name and statement are above the line.
+    for line in &goal.text {
+        assert!(line.baseline < away.divider, "{line:?}");
+    }
+    let label: Vec<&str> = away.label.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(label, ["BrakingInterface"]);
+    assert!(away.label.iter().all(|line| line.role == TextRole::Module));
+    assert_eq!(
+        (away.cites.as_str(), away.package.as_str()),
+        ("BG2", "pkg_braking")
+    );
+    // The symbol is left of the identifier, its tab on its top left.
+    assert!(away.symbol.right() < away.label[0].x);
+    assert_eq!(away.tab.x, away.symbol.x);
+    assert!((away.tab.bottom() - away.symbol.y).abs() < 0.01);
+    // The cited goal is undeveloped: the diamond is below the compartment.
+    let diamond = goal
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            Decorator::Undeveloped { centre, .. } => Some(*centre),
+            _ => None,
+        })
+        .expect("the undeveloped mark");
+    assert!(diamond.y > rect.bottom());
+}
+
+#[test]
+fn mx14_an_away_assumption_is_a_shallow_arch_on_a_body_and_its_compartment_with_its_letter_at_the_top_right()
+ {
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    for (id, letter) in [
+        ("away_assumption_cited", 'A'),
+        ("away_justification_cited", 'J'),
+    ] {
+        let drawn = node(&diagram, id);
+        let af_layout::ShapeKind::Dome { height } = drawn.shape.kind else {
+            panic!("{id}: {:?}", drawn.shape.kind);
+        };
+        let rect = drawn.shape.rect;
+        let away = drawn.away.as_ref().expect("a compartment");
+        // Table 1:4-1's figure: an arch a quarter as high as it is wide, its
+        // ends run straight down to the compartment's line.
+        assert!((height - rect.width / 4.0).abs() < 0.01, "{id}: {height}");
+        assert!(
+            drawn.bounds.y >= rect.y - 0.01,
+            "{id}: the letter is below the top"
+        );
+        assert!(away.divider > rect.y + height + 1.0, "{id}");
+        // The text between the arch and the line, the statement in the body.
+        for line in &drawn.text {
+            assert!(line.baseline < away.divider, "{id}: {line:?}");
+            assert!(line.baseline - line.size > rect.y, "{id}: {line:?}");
+        }
+        let statement = drawn
+            .text
+            .iter()
+            .rfind(|line| line.role == TextRole::Statement)
+            .expect("a statement");
+        assert!(statement.baseline > rect.y + height, "{id}: {statement:?}");
+        // A line comes into the top of the dome, its middle.
+        let top = drawn.shape.outline_point(0.0, -1.0);
+        assert!((top.y - rect.y).abs() < 0.01, "{id}: {top:?}");
+        let (x, baseline) = drawn
+            .decorators
+            .iter()
+            .find_map(|decorator| match decorator {
+                Decorator::Letter {
+                    text, x, baseline, ..
+                } if *text == letter => Some((*x, *baseline)),
+                _ => None,
+            })
+            .expect("the letter");
+        assert!(x > rect.centre().x && baseline < rect.y + height, "{id}");
+        assert!(x < rect.right() && x > rect.right() - 20.0, "{id}: {x}");
+        assert!(
+            !inside(drawn, Point { x, y: baseline }),
+            "{id}: the letter is outside the dome"
+        );
+    }
+}
+
+#[test]
+fn mx14_a_narrow_dome_raises_its_arch_to_hold_its_letter_inside_the_node_s_top() {
+    // The narrowest away assumption, with short texts and module, at the
+    // default identifier size and a larger one.
+    let mut narrow = sample_view("modular.sacm.xmi", "en");
+    for node in &mut narrow.nodes {
+        if let Some(away) = node.away.as_mut() {
+            away.module_name = "B".into();
+            node.identifier = "A1".into();
+            node.name = None;
+            node.statement = Some("x".into());
+        }
+    }
+    for identifier_size in [12.0, 16.0] {
+        let style = Style {
+            identifier_size,
+            identifier_line_height: identifier_size * 4.0 / 3.0,
+            ..Style::default()
+        };
+        let diagram = Engine::new(fonts(), style).layout(&narrow);
+        assert!(check(&diagram).is_valid(), "{identifier_size}");
+        for id in ["away_assumption_cited", "away_justification_cited"] {
+            let drawn = node(&diagram, id);
+            let af_layout::ShapeKind::Dome { height } = drawn.shape.kind else {
+                panic!("{id}: {:?}", drawn.shape.kind);
+            };
+            let rect = drawn.shape.rect;
+            // The letter's footprint starts at the node's top or below it,
+            // and the arch is no lower than a quarter of the width.
+            assert!(
+                drawn.bounds.y >= rect.y - 0.01,
+                "{id} {identifier_size}: {:?} {rect:?}",
+                drawn.bounds
+            );
+            assert!(height >= rect.width / 4.0 - 0.01, "{id}");
+            let (x, baseline) = drawn
+                .decorators
+                .iter()
+                .find_map(|decorator| match decorator {
+                    Decorator::Letter { x, baseline, .. } => Some((*x, *baseline)),
+                    _ => None,
+                })
+                .expect("the letter");
+            assert!(!inside(drawn, Point { x, y: baseline }), "{id}");
+            assert!(x < rect.right(), "{id}");
+        }
+    }
+}
+
+#[test]
+fn mx14_a_dome_s_outline_meets_every_ray_on_its_curve_or_its_sides() {
+    let shape = af_layout::Shape {
+        kind: af_layout::ShapeKind::Dome { height: 40.0 },
+        rect: af_layout::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 120.0,
+            height: 70.0,
+        },
+    };
+    let c = shape.rect.centre();
+    for step in 0..72 {
+        let angle = step as f32 * std::f32::consts::TAU / 72.0;
+        let point = shape.outline_point(angle.cos(), angle.sin());
+        let (x, y) = (point.x, point.y);
+        let on_curve = y <= 40.0 + 0.01 && {
+            let (u, v) = ((x - 60.0) / 60.0, (y - 40.0) / 40.0);
+            (u * u + v * v - 1.0).abs() < 0.01
+        };
+        let on_sides = y >= 40.0 - 0.01
+            && ((x.abs() < 0.01 || (x - 120.0).abs() < 0.01) || (y - 70.0).abs() < 0.01);
+        assert!(on_curve || on_sides, "angle {angle}: {point:?} from {c:?}");
+    }
+}
+
+#[test]
+fn mx14_the_check_reports_text_on_the_wrong_side_of_the_compartment_s_line() {
+    let valid = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    let at = valid
+        .nodes
+        .iter()
+        .position(|node| node.id == "away_goal_cited")
+        .expect("the away goal");
+    // The module identifier moved above the line.
+    let mut diagram = valid.clone();
+    let away = diagram.nodes[at].away.as_mut().expect("a compartment");
+    let divider = away.divider;
+    away.label[0].baseline = divider - 2.0;
+    let report = check(&diagram);
+    assert!(!report.is_valid());
+    let texts = valid.nodes[at].text.len();
+    assert_eq!(report.text_escapes[0].line, texts);
+    // The statement moved below it.
+    let mut diagram = valid.clone();
+    let last = diagram.nodes[at].text.len() - 1;
+    diagram.nodes[at].text[last].baseline = divider + 4.0;
+    let report = check(&diagram);
+    assert_eq!(report.text_escapes.len(), 1);
+    assert_eq!(report.text_escapes[0].line, last);
+    // The symbol moved out of the compartment.
+    let mut diagram = valid.clone();
+    let away = diagram.nodes[at].away.as_mut().expect("a compartment");
+    away.symbol.y = divider - away.symbol.height;
+    assert!(!check(&diagram).is_valid());
+    // A dome's widest line raised into its arch, where the arch is
+    // narrower than the line: outside the shape, though inside its box.
+    let mut diagram = valid;
+    let dome = diagram
+        .nodes
+        .iter()
+        .position(|node| node.id == "away_assumption_cited")
+        .expect("the away assumption");
+    let af_layout::ShapeKind::Dome { height } = diagram.nodes[dome].shape.kind else {
+        panic!("setup: not a dome");
+    };
+    let rect = diagram.nodes[dome].shape.rect;
+    let widest = (0..diagram.nodes[dome].text.len())
+        .max_by(|a, b| {
+            let text = &diagram.nodes[dome].text;
+            text[*a].width.total_cmp(&text[*b].width)
+        })
+        .expect("setup: text");
+    let statement = &mut diagram.nodes[dome].text[widest];
+    assert!(statement.width > rect.width / 2.0, "setup: {statement:?}");
+    statement.baseline = rect.y + height / 3.0 + statement.size;
+    let report = check(&diagram);
+    assert_eq!(report.text_escapes.len(), 1, "{report:?}");
+    assert_eq!(report.text_escapes[0].line, widest);
 }

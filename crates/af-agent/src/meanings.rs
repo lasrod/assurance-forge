@@ -454,7 +454,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-002",
-        "The element is declared defeated or as cited, which the diagram does not draw yet: it is drawn neutral.",
+        "The element is declared defeated, or as cited without being a citation, which the diagram does not draw yet: it is drawn neutral.",
     ),
     (
         "AF-VIEW-003",
@@ -462,7 +462,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-004",
-        "The element is a citation, which the diagram draws neutral until modules are drawn.",
+        "The element is a citation that is not an away element: it cites an element of its own argument package, or it is a cited relationship, or it is an away solution or context, which are not drawn yet. It is drawn neutral.",
     ),
     (
         "AF-VIEW-005",
@@ -512,6 +512,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-018",
         "The element's multiplicity label is not drawn: there is no solid ball on the line into it, or the label tag names no one implementation constraint of the element with text to show.",
+    ),
+    (
+        "AF-VIEW-019",
+        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away goal, assumption or justification repeats, an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
+    ),
+    (
+        "AF-VIEW-020",
+        "The element cites an element of another file, which is not opened, so it is drawn neutral.",
+    ),
+    (
+        "AF-VIEW-021",
+        "The element is a citation whose declaration is neither asCited nor the kind of the element it cites, so it is drawn neutral rather than as an away element.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

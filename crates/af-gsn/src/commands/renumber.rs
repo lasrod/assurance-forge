@@ -86,7 +86,11 @@ fn plan(
     let sharing: Vec<&str> = view
         .nodes
         .iter()
-        .filter(|node| node.kind != NodeKind::Neutral && node.identifier == first.identifier)
+        .filter(|node| {
+            node.kind != NodeKind::Neutral
+                && node.away.is_none()
+                && node.identifier == first.identifier
+        })
         .map(|node| node.id.as_str())
         .collect();
     if sharing.len() < 2 || sharing != nodes.iter().map(String::as_str).collect::<Vec<_>>() {

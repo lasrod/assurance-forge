@@ -289,8 +289,9 @@ counter-evidence, a Solution (R9). The target of a challenge is not reached by
 it, so a challenged Solution stays a Solution.
 
 **Order.** For a node: R14, R15 and R16 first, since what is not drawn is not
-drawn whatever else it says; then R12, since a citation is neutral; then R1, a
-recorded type; then R2 to R11, by the element's class and declaration. R13 adds
+drawn whatever else it says; then R12, since a citation is read as an away
+element (R19 to R23) or drawn neutral, once every other node is read; then R1,
+a recorded type; then R2 to R11, by the element's class and declaration. R13 adds
 its code to whatever kind those give. For a relationship: R15 and E10 first;
 then E5, since a challenge is drawn as a challenge even when it is also cited or
 defeated; then E5a or E9; then E1 to E4. Every code whose condition holds is
@@ -308,18 +309,23 @@ E10) carries only its own code.
 | R4 | `Claim`, declared `assumed` | Assumption | Decided | Mapping table |
 | R5 | `Claim`, declared `axiomatic`, however it is reached | Justification | Decided in #493 | [R5](#r5-an-axiomatic-claim-is-a-justification) below |
 | R6 | `Claim`, declared `asserted`, reached only by `AssertedContext` | Goal, by R2, with its `InContextOf` edge | Decided in #493 | [R6](#r6-a-goal-reached-as-context-stays-a-goal) below |
-| R7 | `Claim`, declared `defeated` or `asCited` | Neutral, code AF-VIEW-002 | Decided | The declaration has taken the one slot that tells Goal, Assumption and Justification apart, so the GSN type is unknown. Challenges and citations are later steps |
+| R7 | `Claim`, declared `defeated` or `asCited`, that is not a citation | Neutral, code AF-VIEW-002 | Decided; a citation declared `asCited` read by R19 since M1 of the modular plan (4 December 2026) | The declaration has taken the one slot that tells Goal, Assumption and Justification apart, so the GSN type is unknown. Challenges are a later step. A citation is read by R12 first, and an `asCited` one takes its kind from what it cites (R19, MX3) |
 | R8 | `ArgumentReasoning`, wherever it is: an inference's `reasoning`, the target of an `AssertedContext`, the source or target of an inference, or reached by nothing | Strategy | Decided | Mapping table; "Strategy is a node in GSN" above. A Strategy at an inference's end is drawn there, as the file says (D3), and well-formedness reports it |
 | R9 | `ArtifactReference` reached only as the source of `AssertedEvidence`, for or against (a counter `AssertedEvidence` the view draws, E5) | Solution | Decided; counter-evidence on 27 November 2026 | Mapping table. SACM 2.3 §11.15 allows only an `ArtifactReference` as that source. Counter-evidence: [R9: counter-evidence is a Solution](#r9-counter-evidence-is-a-solution) below |
 | R10 | `ArtifactReference` reached only as the source of `AssertedContext` | Context | Decided | v2.2 §2.1; "Context — undecidable by design" above |
 | R11 | `ArtifactReference` reached as both, as neither, or in any other way | Neutral, code AF-VIEW-003 | Decided in #493 | [R11](#r11-an-artifactreference-that-is-not-plainly-evidence-or-context) below |
-| R12 | Any node element with `isCitation` set | Neutral, code AF-VIEW-004 | Decided | Away elements (GSN3-MOD-003) come with modules |
+| R12 | Any node element with `isCitation` set | An away element by R19 to R23, or neutral with the code they give. Its own name, description and tags are kept, and not drawn | Decided; away elements read since M1 of the modular plan (4 December 2026), replacing "neutral, AF-VIEW-004" | [Away elements](#away-elements-r12-r19-to-r23) below; modular plan MX2 |
 | R13 | Any element with `isAbstract` set, node or relationship | A node: its kind by the other rules, with the uninstantiated decorator, a hollow triangle at the bottom centre; overlaid on the undeveloped diamond when R3 marks it too, the two drawn about one centre, the triangle the diamond's upper half. A node drawn neutral carries the mark too, as the file says, and sends the code its neutral shape sends; the editor does not change it there (W54). A relationship: its kind by the other rules, with code AF-VIEW-005, as GSN draws no mark on a line and SACM's dashed abstract line (Annex C, Figure C20) is not drawn | Decided; the node drawn on 3 December 2026 (pattern plan, G1, PT8) | Attribute table above, `uninstantiated` ↔ `isAbstract`. GSN v3 Table 1:3-2 (page 28): the decorator "can be applied to any GSN element type, and should be applied to the bottom centre of the element"; "decorators can be overlaid" with the undeveloped one, which the table draws as a diamond bisected by the triangle's base. A line leaving or entering the bottom centre starts or ends at the mark's lower edge, so it meets the mark rather than crossing it |
 | R14 | `ArgumentGroup`, and any kind of the Argumentation package that no other rule names | Not drawn, code AF-VIEW-006. A group's members are references, not contents, and are drawn by their own rules | Decided | Groups are not core GSN. A kind a later SACM or libSACM adds is kept in view by its code until a rule names it |
-| R15 | `ArgumentPackageInterface`, `ArgumentPackageBinding`, and the elements they contain at any depth; and the argument elements inside an `AssuranceCasePackageInterface` or `AssuranceCasePackageBinding` | Not drawn, code AF-VIEW-006 for each | Decided | Modules and contracts are a later step. An interface's elements stand for elements of another package, so drawing them now would draw those twice |
+| R15 | `ArgumentPackageInterface`, `ArgumentPackageBinding`, and the elements they contain at any depth; and the argument elements inside an `AssuranceCasePackageInterface` or `AssuranceCasePackageBinding` | Not drawn, code AF-VIEW-006 for each | Decided | Modules and contracts are a later step. An interface's elements stand for elements of another package, so drawing them now would draw those twice. A citation in an interface is still read through by an away element that cites it (R20) |
 | R16 | A `Claim` tagged `assuranceForge.gsn.placeholder` = `subGoal` that says nothing more: no other child, no name content, no description, declared `asserted` or not at all, not cited, not abstract, no `metaClaim`; whose one referrer is an `AssertedInference`, asserted and not a counter, cited or abstract, holding it as its only source, with a target, and with a drawn `ArgumentReasoning` as its `reasoning` | Not drawn, code AF-VIEW-014. The inference draws its target's line to the Strategy (E1) and nothing below it. A placeholder that says anything more is drawn as R2 says | Decided on 25 November 2026 | W2: the place a Strategy holds for its first Goal. Drawing anything that says more keeps every statement of the file in view |
 | R17 | A `Claim` tagged `assuranceForge.gsn.acp` = `description`, which W34 writes, declared asserted or not at all, and named only by `metaClaim` references, each of a relationship of its own argument package that E11 draws an ACP for (one that draws no edge draws none, and the Claim is then drawn as R2 says); not cited, not abstract, with no `metaClaim` of its own | Not drawn, code AF-VIEW-015: the ACP shows it, and its text is its description. Anything else that names it, a support or context line among them, makes it a Goal of the argument, drawn as R2 says | Decided (27 November 2026, ACP plan A3; the tag from a review, so that a confidence goal that loses its support is not taken for a description) | GSN v3 §1:5.2.3: the argument behind an ACP "could be located in a paragraph of accompanying text, a goal in the local argument, or a goal in a separate module": the text is the first, a Claim that is supported the second, a Claim of another package the third |
 | R18 | Any argument element with a `TaggedValue` `assuranceForge.gsn.multiplicity` | Its kind by the other rules. When the value is `many` or `optional` (the same value however often the key is given) and exactly one line drawn as `SupportedBy` or `InContextOf` reaches it, that line carries a ball (E13): solid for `many`, hollow for `optional`. A solid ball's label is the text, in the language shown (T3), of the one `ImplementationConstraint` of the element that a `TaggedValue` `assuranceForge.gsn.multiplicity.label` of the element names by its id; with no such tag the ball has no label. Not drawn, the file kept as it is: a value other than `many` or `optional`, or an element no such line reaches, code AF-VIEW-016; an element several such lines reach, code AF-VIEW-017, as the tag cannot say which line it decorates; a label tag where no solid ball is drawn (no multiplicity tag, or a hollow ball, which takes no label), or naming no one constraint of the element, or one with no text to show, code AF-VIEW-018, with the ball drawn without it. An element the view places as something else, a placeholder (R16) or an assurance claim point's description (R17), has its code already and gets none of these. A constraint no label tag names is the element's own rule and is not drawn, as no constraint is. A ball on an element that is not abstract is drawn as the file says | Decided (3 December 2026, pattern plan PT2 to PT5, PT11; the label tag's place from G2, [below](#multiplicity-and-optionality-r18-e13)) | GSN v3 §1:3.2.2: multiplicity and optionality are "decorators on all existing GSN relation types"; Table 1:3-1: a solid ball is "multiple instantiations", with an optional label giving the cardinality, and with none "any value from one upwards"; a hollow ball is "optional" and takes no label. SACM 2.3 has no feature for either; §8.8: an `ImplementationConstraint` is what "must be satisfied whenever a referencing ModelElement is to be converted from isAbstract = true to isAbstract = false", which a cardinality is. Never guessed: a constraint another tool wrote may say anything, so only a tag names the label (PT11) |
+| R19 | A `Claim` with `isCitation` whose `citedElement` names, directly or through interface citations (R20), a `Claim` the view draws as a Goal, an Assumption or a Justification, in another argument package than its own, that is not a counter goal (the source of a challenge, E5); declared as R23 allows | An **away goal, assumption or justification**: the kind the cited element is drawn as, with its identifier (T1), name (T2), statement (T3) and undeveloped mark (R3), read at every revision and in the language shown; its own uninstantiated mark (R13). The module compartment names the module (MX5 below): the package that holds the cited element, or the interface the citation goes through. Its lines are drawn as the file says, a line from it too | Decided by the user on 3 December 2026 (modular plan MX2 to MX4, MX7, MX14); the undeveloped mark decided with M1's drawings, 4 December 2026 | GSN v3 Table 1:4-1: an away element "repeats" one of another module, its identifier "the {element identifier} of the referenced element", its statement "an exact repetition of the text of the referenced element". SACM 2.3 §8.2 `isCitation`/`citedElement`; §11.8 `asCited`: the declaration "should be transitively derived from the value of the AssertionDeclaration of the cited Assertion". [Away elements](#away-elements-r12-r19-to-r23) below |
+| R20 | A citation whose `citedElement` names a citation held in an `ArgumentPackageInterface` | Read through to what that citation cites, through further interface citations, each once, to an element that is not a citation: R19 reads the away element by it. The module named is the first interface, the one the citation names. Every interface gone through must `implements` an argument package that holds the element, at any depth (its own module, or one it contains, §1:4.6.5); otherwise R22 | Decided by the user on 3 December 2026 (MX9) | GSN v3 §2:9.6.7: "the module identifier cited in the away goal should be" that of the interface that is visible. SACM 2.3 §11.6: an interface "refers to ArgumentationElements using isCitation=True that reside within the same ArgumentPackage", and "cites only a subset of those claims that are intended to be mapped / used … by other ArgumentPackages" |
+| R21 | A citation whose `citedElement`, or the `citedElement` of an interface citation it goes through, is an `href` into another file | Neutral, code AF-VIEW-020. The `href` is kept and written as read | Decided by the user on 3 December 2026 (MX10) | "One case is one SACM file" (Phase 0); libSACM resolves no `href` (ADR 0040) |
+| R22 | A citation R19, R20, R21 and R23 do not read: it names nothing, or no element; names an element the view does not draw (R14 to R17), a relationship, a group, or a citation not held in an interface (an ordinary away element, a signpost); a chain of interface citations that returns, or goes through an interface that implements no package holding the element; an element of its own argument package; a counter goal, a Strategy, a Solution, a Context or a node drawn neutral, cited by a `Claim`; any citing element but a `Claim` or an `ArtifactReference` | Neutral. An element of its own argument package, and an `ArtifactReference` that cites a Solution or a Context of another package (an away solution or context, read in M4 of the modular plan), code AF-VIEW-004; anything else, code AF-VIEW-019 | Decided by the user on 3 December 2026 (MX7, MX9; "The codes") | GSN v3 Table 1:4-1: an away element repeats an element "presented in another argument module". MX7: a counter goal challenges; repeated as support it would argue for what it argues against. The C++ application refused a citation of a citation (`DoesNotOfferACitationOfACitation`) |
+| R23 | A citation R19 would read whose declaration is neither `asCited` nor the cited element's kind: `asserted` (or none) for a Goal, `assumed` for an Assumption, `axiomatic` for a Justification | Neutral, code AF-VIEW-021. A type R1 records on the away `Claim` is checked against its own declaration, as R1 checks any: one that agrees draws nothing more, one that does not sends AF-VIEW-001, and the away element is read by R19 either way | Decided by the user on 3 December 2026 (MX3) | SACM 2.3 §11.8 `asCited`, which ACEditor writes. The C++ application wrote the cited element's declaration: none for a goal, `assumed`, and `axiomatic` with `assuranceForge.gsn.role` = `Justification` (MX3 b), which reads as an away element with no code |
 
 A recorded type agrees with the element when: Goal is a `Claim` declared
 `asserted` or `needsSupport`; Assumption, `assumed`; Justification, `axiomatic`;
@@ -652,6 +658,81 @@ node drawn neutral:
 | AF-GSN-012 | Warning | GSN3-PAT-001 | A ball on a line to a node that is not uninstantiated: the element below a ball is a class of instances, which the mark says (PT6). A file this editor does not write (W55 marks it); repaired by W54 |
 | AF-GSN-013 | Warning | GSN3-PAT-004 | A hollow ball whose element has a label tag naming one of its own implementation constraints: a hollow ball takes no label (Table 1:3-1). A label tag naming no constraint of the element is no label, and the view's AF-VIEW-018 reports it; a constraint no tag names is the element's own rule (PT5), and is not reported. Repaired by setting the hollow ball again (W55) |
 
+### Away elements (R12, R19 to R23)
+
+Decided with the [modular plan](../roadmap/modular-extension.md) (MX2 to MX5,
+MX7 to MX11, MX14) and read and drawn since its M1 (4 December 2026). An away
+goal, assumption or justification is a `Claim` of the citing module with
+`isCitation` and a `citedElement` naming the element of the other module
+(option A of the plan), declared `asCited` (§11.8), or as its kind, as the C++
+application wrote it. It holds no text of its own: what is drawn is the cited
+element's, read at every revision, so it is "an exact repetition" (Table
+1:4-1) by construction and never goes stale. A file that gives it text keeps
+it; the view does not draw it, and a GSN check will warn when it differs (M5).
+
+**What is repeated.** The cited element as the view draws it: an away goal is
+the cited `Claim` drawn as a Goal, an away assumption an Assumption, an away
+justification a Justification, whatever reaches them (R5, R6). A `Claim` the
+view does not draw as one of these is not repeated by a `Claim` (R22), and an
+`ArtifactReference` citing a Solution or a Context is an away solution or
+context, which M4 reads.
+
+**The undeveloped mark** (the plan's open question, chosen with M1's
+drawings and confirmed by the user on 4 December 2026). An away goal citing an undeveloped goal carries the diamond: with
+`asCited` its state is the cited goal's (§11.8), and a compartment with no
+mark would show the module's claim as supported when it is not. The away
+goal is never developed in its own module (§1:4.3.2), so the mark there says
+only what it says in the cited module. The uninstantiated mark is the away
+element's own (R13): it is a pattern element of the citing module.
+
+**Module identifiers** (MX5). The compartment of an away element, the A6 mark
+of a node of another package in a package's diagram, and the `[package]` of an
+assurance claim point's label (E11) name a module alike: its name, trimmed; its
+id when it has none, or when another `ArgumentPackage` or
+`ArgumentPackageInterface` of the file has the same name or has that name as
+its id (which it may be named by). "The module
+identifier must uniquely identify an argument module" (GSN v2 §2.5.2.6, which
+the C++ application cites for its `ArgumentPackageIdentifier`). Nothing is
+stored.
+
+**The compartment** (MX14) is drawn in `af-layout`'s one geometry, for the
+canvas and the SVG export: GSN v3 Table 1:4-1's shapes, a Goal's rectangle
+with a line across its lower part, and an Assumption's or a Justification's
+semi-ellipse on a rectangle with its letter at the top right; below the line,
+the miniature module symbol and the module identifier. The semi-ellipse is
+drawn as the table's figure draws it: a shallow arch a quarter as high as it
+is wide, its ends run straight down to the line (the "vertical extremes" the
+table allows), the text in the body below it with its first lines raised into
+the arch where it is wide enough, and the letter outside the arch at the top
+right. A semi-circle on a rectangle is an away solution's (M4). The symbol is
+a folder in a light shade, outlined, as the figure's. A click on the
+identifier opens the diagram of the package that holds the cited element,
+with that element selected. In the whole case the away element and the
+element it cites are two nodes: the file holds two elements.
+
+**Identifiers** (MX11). An away element carries the cited element's
+identifier, so AF-GSN-009 does not count it; identifiers stay unique in the
+whole file. Whether they should be unique per module (§1:4.2.2) is the plan's
+open question.
+
+**An away goal as context.** GSN v3 §1:4.3.8 and Table 1:4-2 let a goal be
+in the context of an away goal ("goal-to-away_goal" under InContextOf), in
+place of a justification, so AF-GSN-005 is not reported for an away goal
+reached as context. A local Goal reached as context still is.
+
+**Until M3 and M5.** The editor adds no away element yet (M3), and what
+it does near one keeps the citation's own declaration as it is (R19's mark
+is the cited goal's):
+
+- W11 does not develop an away goal when a node is added, connected or
+  moved under it.
+- W26 refuses to mark an away goal undeveloped or clear its mark
+  (AF-EDIT-021).
+- W38's renumbering leaves an away element out, as AF-GSN-009 does.
+
+SCCG gives an away element no role, so no profile, packet or pre-check,
+until the plan's MX20 is decided (M5).
+
 ### Codes
 
 Each carries the id of the element or relationship as an argument.
@@ -661,7 +742,7 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-001 | A recorded GSN type was not used: it disagrees with the element, or names a type this step does not draw |
 | AF-VIEW-002 | A Claim's declaration (`defeated`, `asCited`) leaves its GSN type unknown |
 | AF-VIEW-003 | An `ArtifactReference` is neither plainly evidence nor plainly context |
-| AF-VIEW-004 | A citation (an Away element or a cited relationship), drawn neutral until modules |
+| AF-VIEW-004 | A citation that is not an away element: of an element of its own argument package, or a cited relationship (E9); and, until away solutions and contexts are read (M4 of the modular plan), a citation of a Solution or a Context. Narrowed on 4 December 2026 from "a citation, drawn neutral until modules" |
 | AF-VIEW-005 | An abstract (uninstantiated) relationship, whose line the diagram does not mark (R13). Retired for nodes on 3 December 2026: a node's mark is drawn |
 | AF-VIEW-006 | An element kind this step does not draw |
 | AF-VIEW-007 | Retired on 21 November 2026, and no longer sent. It said a counter relationship was drawn neutral; a counter relationship is drawn as a challenge (E5) |
@@ -676,6 +757,9 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-016 | A multiplicity tag that is not drawn: its value is not `many` or `optional`, or no `SupportedBy` or `InContextOf` line reaches its element (R18) |
 | AF-VIEW-017 | A multiplicity tag on an element several `SupportedBy` or `InContextOf` lines reach: which line it decorates cannot be told, so no ball is drawn (R18) |
 | AF-VIEW-018 | A multiplicity label tag that is not drawn: no solid ball is drawn for the element, or the tag names no one implementation constraint of it with text to show (R18) |
+| AF-VIEW-019 | A citation that is no away element: it names nothing, an element the view does not draw, an element of a kind no away element repeats, an ordinary away element, or a chain of interface citations that returns or leaves the package it publishes (R22) |
+| AF-VIEW-020 | A citation of an element of another file, by `href`, which the view does not open (R21) |
+| AF-VIEW-021 | A citation whose declaration is neither `asCited` nor the kind of the element it cites (R23) |
 
 ## Writing GSN as SACM
 

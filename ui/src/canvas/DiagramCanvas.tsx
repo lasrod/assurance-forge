@@ -14,6 +14,7 @@ import {
   hitAcp,
   hitId,
   hitOneEdge,
+  hitAway,
   hitPackage,
   hitProblemMark,
   hitTerm,
@@ -64,6 +65,7 @@ function palette(element: Element, style: CanvasStyle): Palette {
     line: color('line', 'CanvasText'),
     text: color('text', 'CanvasText'),
     secondary: color('secondary', 'CanvasText'),
+    module: color('module', 'Canvas'),
     hover: color('hover', 'Canvas'),
     selectedFill: color('selected-fill', 'Canvas'),
     selectedLine: color('selected-line', 'Highlight'),
@@ -167,6 +169,7 @@ export function DiagramCanvas({
   onMoveTo,
   onMoveToLine,
   onOpenPackage,
+  onOpenAway,
   onAcp,
   onMoveCancel,
   onDragStart,
@@ -199,6 +202,11 @@ export function DiagramCanvas({
   onAcp?: (acp: AcpMark) => void;
   /** The name of another package was clicked, on a node of it: that package is to be shown. */
   onOpenPackage?: (id: string) => void;
+  /**
+   * The module of an away element was clicked: the package that holds the
+   * element it repeats is to be shown, with that element selected.
+   */
+  onOpenAway?: (cites: string, pkg: string) => void;
   /** A line was clicked while a challenge's move is chosen. */
   onMoveToLine?: (edge: DiagramEdge) => void;
   onMoveCancel?: () => void;
@@ -575,6 +583,12 @@ export function DiagramCanvas({
     const acp = hitTest(diagram.diagram, viewport, point.x, point.y) ? null : hitAcp(diagram.diagram, viewport, point.x, point.y);
     if (acp && onAcp) {
       onAcp(acp);
+      return;
+    }
+    // An away element's module opens it, at the element it repeats.
+    const away = onOpenAway ? hitAway(diagram.diagram, viewport, point.x, point.y) : null;
+    if (away && onOpenAway) {
+      onOpenAway(away.cites, away.package);
       return;
     }
     // A node of another package: its name opens that package.

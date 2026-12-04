@@ -2851,3 +2851,72 @@ fn a_ball_and_its_label_are_set_from_the_line_and_element_properties() {
         Some("AF-EDIT-055")
     );
 }
+
+#[test]
+fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_their_codes() {
+    let mut core = core("en");
+    let opened = core.open(&testdata("sacm/modular.sacm.xmi"));
+    let OpenResult::Opened { view_codes, .. } = opened else {
+        panic!("refused: {opened:?}");
+    };
+    // The four neutral citations, and the interface and its citation (R15).
+    assert_eq!(view_codes, 6);
+    let at = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+    let away: Vec<(String, String, String, Vec<String>)> = at
+        .diagram
+        .nodes
+        .iter()
+        .filter_map(|node| {
+            let away = node.away.as_ref()?;
+            Some((
+                node.id.clone(),
+                away.cites.clone(),
+                away.package.clone(),
+                away.label
+                    .iter()
+                    .map(|line| {
+                        assert_eq!(line.role, TextRole::Module);
+                        line.text.clone()
+                    })
+                    .collect(),
+            ))
+        })
+        .collect();
+    let row = |id: &str, cites: &str, label: &str| {
+        (
+            id.to_owned(),
+            cites.to_owned(),
+            "pkg_braking".to_owned(),
+            vec![label.to_owned()],
+        )
+    };
+    assert_eq!(
+        away,
+        [
+            row("away_goal_cited", "BG1", "Braking"),
+            row("away_goal_asserted", "BG2", "Braking"),
+            row("away_goal_interface", "BG2", "BrakingInterface"),
+            row("away_assumption_cited", "BA1", "Braking"),
+            row("away_assumption_assumed", "BA1", "Braking"),
+            row("away_justification_cited", "BJ1", "Braking"),
+            row("away_justification_axiomatic", "BJ1", "Braking"),
+        ]
+    );
+    let dome = at
+        .diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == "away_assumption_cited")
+        .map(|node| node.shape);
+    assert!(matches!(dome, Some(Shape::Dome { .. })), "{dome:?}");
+    for (id, code) in [
+        ("cites_own", "AF-VIEW-004"),
+        ("names_nothing", "AF-VIEW-019"),
+        ("other_file", "AF-VIEW-020"),
+        ("declared_otherwise", "AF-VIEW-021"),
+    ] {
+        let details = core.element(id).unwrap_or_else(|| panic!("no {id}"));
+        let codes: Vec<&str> = details.codes.iter().map(|c| c.code.as_str()).collect();
+        assert_eq!(codes, [code], "{id}");
+    }
+}

@@ -22,6 +22,8 @@ export interface Palette {
   text: string;
   /** The identifier. */
   secondary: string;
+  /** The module symbol's shade (GSN v3 Table 1:4-1). */
+  module: string;
   /** The fill of the node under the pointer. */
   hover: string;
   /** The selected node's fill. */
@@ -108,6 +110,17 @@ export function problemMarkSize(scale: number): number {
   return clamp(PROBLEM_MARK * 2 * scale, PROBLEM_MARK_SMALLEST, PROBLEM_MARK);
 }
 
+/** A dome's problem mark's height in diagram units: below its letter, and on the shape. */
+function domeMarkY(node: DiagramNode, dome: number, scale: number): number {
+  const { rect } = node.shape;
+  const half = problemMarkSize(scale) / 2 / scale;
+  const below = node.decorators.reduce(
+    (lowest, decorator) => (decorator.type === 'letter' ? Math.max(lowest, decorator.baseline + decorator.size * 0.25 + half + 2 / scale) : lowest),
+    rect.y + dome,
+  );
+  return Math.min(below, rect.y + rect.height);
+}
+
 /**
  * Where a node's problem mark is, in CSS px of the canvas: its centre on the
  * top right corner of the node's shape (PL4), where no line arrives (a line
@@ -117,9 +130,15 @@ export function problemMarkSize(scale: number): number {
 export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point {
   const { rect } = node.shape;
   const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
-  const corner = round
-    ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
-    : { x: rect.x + rect.width, y: rect.y };
+  // A dome has its letter at the top right: the mark goes on its right
+  // side, at the arch's foot or, on a narrow dome, low enough to clear the
+  // letter at the size the mark is drawn.
+  const corner =
+    node.shape.type === 'dome'
+      ? { x: rect.x + rect.width, y: domeMarkY(node, node.shape.dome, viewport.scale) }
+      : round
+        ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
+        : { x: rect.x + rect.width, y: rect.y };
   return { x: corner.x * viewport.scale + viewport.offsetX, y: corner.y * viewport.scale + viewport.offsetY };
 }
 
@@ -227,6 +246,13 @@ export function insideShape(node: DiagramNode, point: Point): boolean {
       // The left edge runs from (x + skew, y) down to (x, y + height); the right edge likewise.
       const shift = shape.skew * (1 - (point.y - y) / height);
       return point.x >= x + shift && point.x <= x + width - shape.skew + shift;
+    }
+    case 'dome': {
+      // Above the dome's base, inside its half ellipse; below it, the box.
+      if (point.y >= y + shape.dome) return true;
+      const dx = (point.x - (x + width / 2)) / (width / 2);
+      const dy = (point.y - (y + shape.dome)) / shape.dome;
+      return dx * dx + dy * dy <= 1;
     }
     default:
       return true;
@@ -384,6 +410,27 @@ export function hitPackage(diagram: Diagram, viewport: Viewport, x: number, y: n
       point.y <= line.baseline + line.size * 0.3,
   );
   return on ? node.package : null;
+}
+
+/**
+ * The away element whose module identifier or symbol is under the canvas
+ * point: a click there opens the module that holds the element it repeats,
+ * with that element selected (MX14). Null anywhere else.
+ */
+export function hitAway(diagram: Diagram, viewport: Viewport, x: number, y: number): { cites: string; package: string } | null {
+  const node = hitTest(diagram, viewport, x, y);
+  const away = node?.away;
+  if (!away) return null;
+  const point = toDiagram(viewport, x, y);
+  const within = (rect: { x: number; y: number; width: number; height: number }) =>
+    point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+  // Zoomed far out the label is not drawn, so only the symbol is a link.
+  const label = isFar(node!, viewport.scale) ? [] : away.label;
+  const on =
+    within(away.symbol) ||
+    within(away.tab) ||
+    label.some((line) => within({ x: line.x, y: line.baseline - line.size, width: line.width, height: line.size * 1.3 }));
+  return on ? { cites: away.cites, package: away.package } : null;
 }
 
 /**
@@ -829,6 +876,49 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
     case 'circle':
       context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
       break;
+    case 'dome':
+      // A semi-ellipse on a rectangle: an away assumption or justification.
+      context.ellipse(x + width / 2, y + shape.dome, width / 2, shape.dome, 0, Math.PI, Math.PI * 2);
+      context.lineTo(x + width, y + height);
+      context.lineTo(x, y + height);
+      context.closePath();
+      break;
+  }
+}
+
+/**
+ * An away element's compartment (GSN v3 Table 1:4-1): the line across the
+ * shape, the shaded module symbol and, near enough to read, the module
+ * identifier, drawn as a link, since a click on it opens the module.
+ */
+function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, scale: number, far: boolean) {
+  const away = node.away;
+  if (!away) return;
+  const { x, width } = node.shape.rect;
+  polyline(context, [
+    { x, y: away.divider },
+    { x: x + width, y: away.divider },
+  ]);
+  context.stroke();
+  // Table 1:4-1's shaded folder: tab and body alike in the theme's module
+  // shade, outlined in the secondary colour. The gallery SVG, which has no
+  // theme, draws the figure's own greys.
+  const stroke = context.strokeStyle;
+  context.strokeStyle = palette.secondary;
+  for (const rect of [away.tab, away.symbol]) {
+    context.beginPath();
+    context.rect(rect.x, rect.y, rect.width, rect.height);
+    context.fillStyle = palette.module;
+    context.fill();
+    context.stroke();
+  }
+  context.strokeStyle = stroke;
+  if (far) return;
+  for (const line of away.label) {
+    context.fillStyle = palette.secondary;
+    context.font = `${line.weight} ${line.size}px ${families.identifier}`;
+    context.fillText(line.text, line.x, line.baseline);
+    context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
   }
 }
 
@@ -859,8 +949,7 @@ function drawNode(
 
   // Zoomed far out the text is not drawn, the A and J included: only the
   // identifier, at metadata size (DATUM's canvas rule 5).
-  const sized = node.text.find((line) => line.role !== 'identifier' && line.role !== 'package') ?? node.text[0];
-  const far = sized !== undefined && sized.size * scale < SMALLEST_TEXT_PX;
+  const far = isFar(node, scale);
 
   for (const decorator of node.decorators) {
     if (decorator.type === 'undeveloped') {
@@ -895,6 +984,7 @@ function drawNode(
     }
   }
 
+  drawAway(context, node, palette, families, scale, far);
   if (far) {
     drawFarIdentifier(context, node, palette, families, scale);
     return;
@@ -981,10 +1071,18 @@ export function fitIdentifier(text: string, room: number, measure: (text: string
  * start and an ellipsis. A node is never left blank while its identifier's
  * first characters fit.
  */
+/** Whether the node is drawn far out: its text too small to read, only its identifier drawn. */
+function isFar(node: DiagramNode, scale: number): boolean {
+  const sized = node.text.find((line) => line.role !== 'identifier' && line.role !== 'package') ?? node.text[0];
+  return sized !== undefined && sized.size * scale < SMALLEST_TEXT_PX;
+}
+
 function drawFarIdentifier(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, scale: number) {
   const identifier = node.text.find((line) => line.role === 'identifier');
   if (!identifier) return;
-  const rect = node.shape.rect;
+  // An away element's identifier stays above its compartment's line.
+  const outline = node.shape.rect;
+  const rect = node.away ? { ...outline, height: node.away.divider - outline.y } : outline;
   const room = rect.width * 0.9;
   const fontAt = (px: number) => `400 ${px / scale}px ${families.identifier}`;
   context.font = fontAt(FAR_IDENTIFIER_PX);

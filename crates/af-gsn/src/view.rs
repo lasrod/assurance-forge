@@ -3,7 +3,7 @@
 //! [`view`] reads a [`Document`] and answers what the diagram draws: nodes,
 //! edges, the elements it does not place, and a code for everything it draws
 //! differently from the file or not at all. It follows the reading rules in
-//! `docs/standards/sacm-gsn-mapping.md`, whose ids (R1 to R15, E1 to E12, T1 to
+//! `docs/standards/sacm-gsn-mapping.md`, whose ids (R1 to R23, E1 to E13, T1 to
 //! T3) the comments here cite. It never changes the document.
 //!
 //! Every argument element appears in the view exactly once (plan decision D4):
@@ -29,7 +29,10 @@ pub enum Code {
     DeclarationHasNoShape,
     /// AF-VIEW-003: an ArtifactReference is neither plainly evidence nor plainly context (R11).
     ArtifactReferenceNotPlaced,
-    /// AF-VIEW-004: a citation, drawn neutral until modules (R12, E9).
+    /// AF-VIEW-004: a citation that is not an away element: of an element
+    /// of its own argument package, or a cited relationship; and, until
+    /// away solutions and contexts are read, a citation of a Solution or a
+    /// Context (R12, R22, E9).
     Citation,
     /// AF-VIEW-005: an abstract (uninstantiated) relationship, which the
     /// diagram does not mark (R13). A node's mark is drawn: a node sends no
@@ -71,11 +74,22 @@ pub enum Code {
     /// has no solid ball, or the tag names no one implementation constraint
     /// of the element (R18).
     MultiplicityLabelNotDrawn,
+    /// AF-VIEW-019: a citation that is no away element: it names nothing,
+    /// an element the view does not draw, an element of a kind no away
+    /// element repeats, an ordinary away element, or a chain of interface
+    /// citations that returns (R22).
+    NotAway,
+    /// AF-VIEW-020: a citation by `href` of an element of another file,
+    /// which the view does not open (R21).
+    CitesAnotherFile,
+    /// AF-VIEW-021: a citation whose declaration is neither `asCited` nor
+    /// the kind of the element it cites (R23).
+    AwayDeclaration,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 18] = [
+    pub const ALL: [Code; 21] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -94,6 +108,9 @@ impl Code {
         Code::MultiplicityNotDrawn,
         Code::MultiplicityAmbiguous,
         Code::MultiplicityLabelNotDrawn,
+        Code::NotAway,
+        Code::CitesAnotherFile,
+        Code::AwayDeclaration,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -117,6 +134,9 @@ impl Code {
             Code::MultiplicityNotDrawn => "AF-VIEW-016",
             Code::MultiplicityAmbiguous => "AF-VIEW-017",
             Code::MultiplicityLabelNotDrawn => "AF-VIEW-018",
+            Code::NotAway => "AF-VIEW-019",
+            Code::CitesAnotherFile => "AF-VIEW-020",
+            Code::AwayDeclaration => "AF-VIEW-021",
         }
     }
 }
@@ -197,6 +217,29 @@ pub struct Node {
     /// there belongs to (A6 of the ACP plan); `None` for a node of the
     /// package shown, and in the whole case.
     pub elsewhere: Option<Elsewhere>,
+    /// An away element (R19): the element it repeats and the module it
+    /// names. Its kind, identifier, name, statement and undeveloped mark
+    /// are then the cited element's (MX3, MX4). `None` for any other node.
+    pub away: Option<Away>,
+}
+
+/// What an away goal, assumption or justification repeats (GSN v3 Table
+/// 1:4-1; R19 and R20 of the mapping record).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Away {
+    /// The SACM id of the element repeated, read through interface
+    /// citations (R20).
+    pub cites: String,
+    /// The SACM id of the module the compartment names: the argument
+    /// package that holds the cited element, or the interface the citation
+    /// goes through (MX5, MX9).
+    pub module: String,
+    /// The module identifier drawn: [`module_identifier`] of `module`.
+    pub module_name: String,
+    /// The SACM id of the argument package that holds the cited element,
+    /// whose diagram the compartment opens with that element selected
+    /// (MX14).
+    pub package: String,
 }
 
 /// A term context (T4): a Context that names one term of the glossary.
@@ -216,7 +259,8 @@ pub struct TermContext {
 pub struct Elsewhere {
     /// Its SACM id.
     pub package: String,
-    /// Its name, or its id when it has none.
+    /// Its module identifier ([`module_identifier`]): its name, or its id
+    /// when it has none or another package has the same name.
     pub name: String,
 }
 
@@ -467,10 +511,15 @@ pub fn view(document: &Document, language: &str) -> View {
             builder.unplaced(id, Code::AcpDescription);
         }
     }
+    // R12: the citations, read once every other node is (R19 to R23).
+    let mut citations: Vec<usize> = Vec::new();
     for element in &elements {
         let id = element.id().as_str();
         if placeable.contains_key(id) && !descriptions.contains(id) {
             let reached = reach.get(id).copied().unwrap_or_default();
+            if element.is_citation() {
+                citations.push(builder.nodes.len());
+            }
             node(document, *element, reached, language, &mut builder);
         } else if descriptions.contains(id) {
             // R17: built as a Goal is, and kept apart, not drawn. What the
@@ -481,7 +530,11 @@ pub fn view(document: &Document, language: &str) -> View {
             }
         }
     }
-    acps(document, &mut builder);
+    let names = ModuleNames::new(document);
+    for index in citations {
+        away(document, &names, index, &mut builder);
+    }
+    acps(document, &names, &mut builder);
     // What the view places as something else, a placeholder (R16) or an
     // assurance claim point's description (R17), already has its code: no
     // line is drawn into it to decorate.
@@ -594,7 +647,7 @@ fn multiplicities(
 
 /// E11: each `metaClaim` of a drawn live relationship that names a `Claim`
 /// is an ACP; one naming anything else is not drawn.
-fn acps(document: &Document, builder: &mut Builder) {
+fn acps(document: &Document, names: &ModuleNames, builder: &mut Builder) {
     let mut unnamed: Vec<(String, String)> = Vec::new();
     for (relationship, claim) in std::mem::take(&mut builder.acp_links) {
         // A Claim the view draws, or keeps as a description; one it hides,
@@ -613,7 +666,7 @@ fn acps(document: &Document, builder: &mut Builder) {
             }
             continue;
         };
-        let (label, elsewhere) = label_of(document, &relationship, named);
+        let (label, elsewhere) = label_of(document, names, &relationship, named);
         let Some((from, to)) = builder
             .edges
             .iter()
@@ -638,6 +691,7 @@ fn acps(document: &Document, builder: &mut Builder) {
 /// Claim's GSN identifier, with `[package name]` then (GSN v3 §1:5.2.3).
 fn label_of<'d>(
     document: &'d Document,
+    names: &ModuleNames,
     relationship: &str,
     claim: SacmElement<'d>,
 ) -> (String, Option<SacmElement<'d>>) {
@@ -653,14 +707,7 @@ fn label_of<'d>(
         _ => None,
     };
     let label = match elsewhere {
-        Some(package) => {
-            let name = package
-                .name()
-                .and_then(|name| name.content())
-                .filter(|name| !name.trim().is_empty())
-                .unwrap_or(package.id().as_str());
-            format!("{identifier}[{name}]")
-        }
+        Some(package) => format!("{identifier}[{}]", names.of(package)),
         None => identifier.to_owned(),
     };
     (label, elsewhere)
@@ -672,7 +719,7 @@ fn label_of<'d>(
 pub fn acp_label(document: &Document, relationship: &str, claim: &str) -> Option<String> {
     document
         .get(claim)
-        .map(|named| label_of(document, relationship, named).0)
+        .map(|named| label_of(document, &ModuleNames::new(document), relationship, named).0)
 }
 
 /// R17: a `Claim` an ACP may show as its description, and the diagram not as
@@ -1041,6 +1088,232 @@ fn relationship<'a>(
     }
 }
 
+/// MX5: the module identifier GSN draws for an argument package or an
+/// interface: its name, or its id when it has no name, or when another
+/// argument package or interface of the document has the same name. "The
+/// module identifier must uniquely identify an argument module" (GSN v2
+/// §2.5.2.6). Nothing is stored.
+pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
+    let module = document.get(module)?;
+    Some(ModuleNames::new(document).of(module))
+}
+
+/// How many argument packages and interfaces have each name, counted once
+/// for a view (MX5).
+struct ModuleNames {
+    counts: HashMap<String, usize>,
+    /// Every module's id: a name that is another module's id is not used,
+    /// since that module may be named by its id.
+    ids: HashSet<String>,
+}
+
+impl ModuleNames {
+    fn new(document: &Document) -> Self {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        let mut ids = HashSet::new();
+        for module in document
+            .elements()
+            .filter(|element| is_module(element.kind()))
+        {
+            ids.insert(module.id().as_str().to_owned());
+            if let Some(name) = module_name(module) {
+                *counts.entry(name.to_owned()).or_default() += 1;
+            }
+        }
+        ModuleNames { counts, ids }
+    }
+
+    /// The module identifier of `module` (MX5): its name when no other
+    /// module has that name or is that id, else its id. Ids are unique, so
+    /// no two modules are named alike.
+    fn of(&self, module: SacmElement<'_>) -> String {
+        let own = module.id().as_str();
+        match module_name(module) {
+            Some(name)
+                if self.counts.get(name).copied().unwrap_or_default() <= 1
+                    && (name == own || !self.ids.contains(name)) =>
+            {
+                name.to_owned()
+            }
+            _ => own.to_owned(),
+        }
+    }
+}
+
+/// A module, for MX5: an argument package or an interface of one, which
+/// SACM 2.3 makes a kind of argument package (§11.6).
+fn is_module(kind: SacmKind) -> bool {
+    matches!(
+        kind,
+        SacmKind::ArgumentPackage | SacmKind::ArgumentPackageInterface
+    )
+}
+
+/// A module's name, trimmed, when it has one that is not blank.
+fn module_name(module: SacmElement<'_>) -> Option<&str> {
+    module
+        .name()
+        .and_then(|name| name.content())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+}
+
+/// R19 to R23: reads the citation drawn as `builder.nodes[index]`, which
+/// `node` drew neutral, as an away goal, assumption or justification, or
+/// leaves it neutral with its code. Every other node is drawn by now, so
+/// the cited element's kind and text are known.
+fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Builder) {
+    let id = builder.nodes[index].id.clone();
+    let Some(element) = document.get(id.as_str()) else {
+        return;
+    };
+    let (cited, interface) = match cited_through(document, element) {
+        Ok(found) => found,
+        Err(code) => {
+            builder.finding(code, &id, None);
+            return;
+        }
+    };
+    let cited_id = cited.id().as_str();
+    // The cited element as the view draws it; one it does not draw (a
+    // placeholder, a description, a hidden element) is no away element's.
+    let Some(repeated) = builder
+        .nodes
+        .iter()
+        .find(|node| node.id == cited_id)
+        .cloned()
+    else {
+        builder.finding(Code::NotAway, &id, None);
+        return;
+    };
+    // An element of its own argument package is not away (R22).
+    let Some(home) = package_of(cited) else {
+        builder.finding(Code::NotAway, &id, None);
+        return;
+    };
+    if package_of(element).map(|package| package.id().clone()) == Some(home.id().clone()) {
+        builder.finding(Code::Citation, &id, None);
+        return;
+    }
+    // MX7: which kinds repeat which. A counter goal challenges; repeated as
+    // support it would argue for what it argues against.
+    let counter = builder
+        .edges
+        .iter()
+        .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == cited_id);
+    let claimed = matches!(
+        repeated.kind,
+        NodeKind::Goal | NodeKind::Assumption | NodeKind::Justification
+    ) && cited.kind() == SacmKind::Claim;
+    match element.kind() {
+        SacmKind::Claim if claimed && !counter => {}
+        // An away solution or context: read when they are (M4).
+        SacmKind::ArtifactReference
+            if matches!(repeated.kind, NodeKind::Solution | NodeKind::Context) =>
+        {
+            builder.finding(Code::Citation, &id, None);
+            return;
+        }
+        _ => {
+            builder.finding(Code::NotAway, &id, None);
+            return;
+        }
+    }
+    // R23 (MX3): `asCited`, or the cited element's own kind.
+    let declaration = element.assertion_declaration();
+    let agrees = match declaration.unwrap_or(AssertionDeclaration::Asserted) {
+        AssertionDeclaration::AsCited => true,
+        AssertionDeclaration::Asserted => repeated.kind == NodeKind::Goal,
+        AssertionDeclaration::Assumed => repeated.kind == NodeKind::Assumption,
+        AssertionDeclaration::Axiomatic => repeated.kind == NodeKind::Justification,
+        _ => false,
+    };
+    if !agrees {
+        builder.finding(Code::AwayDeclaration, &id, None);
+        return;
+    }
+    // R1: a recorded type on the away Claim agrees with its own declaration,
+    // or is not used; the kind drawn is the cited element's either way.
+    match recorded_type(element) {
+        Recorded::None => {}
+        Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => {}
+        Recorded::Kind(_) | Recorded::Unusable => {
+            builder.finding(Code::RecordedTypeNotUsed, &id, None);
+        }
+    }
+    let module = interface.unwrap_or(home);
+    let node = &mut builder.nodes[index];
+    node.kind = repeated.kind;
+    node.undeveloped = repeated.undeveloped;
+    node.identifier = repeated.identifier;
+    node.name = repeated.name;
+    node.statement = repeated.statement;
+    node.term = None;
+    node.away = Some(Away {
+        cites: cited_id.to_owned(),
+        module: module.id().as_str().to_owned(),
+        module_name: names.of(module),
+        package: home.id().as_str().to_owned(),
+    });
+}
+
+/// R20, R21, R22: the element a citation repeats, read through citations
+/// in interfaces (MX9), and the first interface it goes through, which is
+/// the module it names. A code when it repeats none: an `href` into another
+/// file (AF-VIEW-020), or a citation that names nothing, a citation of a
+/// citation outside an interface, a chain that returns, or an interface
+/// that does not implement a package holding what it cites (AF-VIEW-019).
+fn cited_through<'d>(
+    document: &'d Document,
+    element: SacmElement<'d>,
+) -> Result<(SacmElement<'d>, Option<SacmElement<'d>>), Code> {
+    let mut visited: HashSet<&str> = HashSet::from([element.id().as_str()]);
+    let mut interfaces: Vec<SacmElement<'d>> = Vec::new();
+    let mut citing = element;
+    loop {
+        if !citing.hrefs(ReferenceEnd::CitedElement).is_empty() {
+            return Err(Code::CitesAnotherFile);
+        }
+        let cited = citing
+            .cited_element()
+            .and_then(|cited| document.get(cited.as_str()))
+            .ok_or(Code::NotAway)?;
+        if !visited.insert(cited.id().as_str()) {
+            return Err(Code::NotAway);
+        }
+        if !cited.is_citation() {
+            // Each interface implements a package that holds the element,
+            // at any depth: its own, or one it promotes from (§1:4.6.5).
+            let held = |interface: &SacmElement<'d>| {
+                interface.implements().is_some_and(|implemented| {
+                    let mut holder = cited.parent();
+                    while let Some(container) = holder {
+                        if container.id() == implemented
+                            && container.kind() == SacmKind::ArgumentPackage
+                        {
+                            return true;
+                        }
+                        holder = container.parent();
+                    }
+                    false
+                })
+            };
+            if !interfaces.iter().all(held) {
+                return Err(Code::NotAway);
+            }
+            return Ok((cited, interfaces.first().copied()));
+        }
+        // A citation is read through only in an interface (§11.6); any
+        // other is an ordinary away element, a signpost.
+        let interface = cited
+            .parent()
+            .filter(|parent| parent.kind() == SacmKind::ArgumentPackageInterface)
+            .ok_or(Code::NotAway)?;
+        interfaces.push(interface);
+        citing = cited;
+    }
+}
+
 /// Draws one node (R1 to R13) with its text (T1 to T3).
 fn node(
     document: &Document,
@@ -1052,14 +1325,14 @@ fn node(
     let id = element.id().as_str();
     let declaration = element.assertion_declaration();
 
-    // R12, then R1, then R2 to R11.
+    // R12, then R1, then R2 to R11. A citation is neutral until `away`
+    // reads it (R19 to R23), which sends its code.
     let (kind, undeveloped) = if element.is_citation() {
-        builder.finding(Code::Citation, id, None);
         (NodeKind::Neutral, false)
     } else {
         let recorded = match recorded_type(element) {
             Recorded::None => None,
-            Recorded::Kind(kind) if agrees(kind, element.kind(), declaration) => Some(kind),
+            Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => Some(kind),
             Recorded::Kind(_) | Recorded::Unusable => {
                 builder.finding(Code::RecordedTypeNotUsed, id, None);
                 None
@@ -1128,6 +1401,7 @@ fn node(
         name,
         statement,
         term,
+        away: None,
     });
 }
 
@@ -1256,7 +1530,11 @@ fn extension_type(value: &str) -> Option<Option<ElementKind>> {
 }
 
 /// Whether a recorded type agrees with the element (R1).
-fn agrees(kind: ElementKind, class: SacmKind, declaration: Option<AssertionDeclaration>) -> bool {
+fn agrees_with(
+    kind: ElementKind,
+    class: SacmKind,
+    declaration: Option<AssertionDeclaration>,
+) -> bool {
     use AssertionDeclaration as D;
     match kind {
         ElementKind::Goal => {
@@ -1467,6 +1745,7 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
         return None;
     }
     let holder = |id: &str| document.get(id).and_then(package_of);
+    let names = ModuleNames::new(document);
     let own: HashSet<&str> = whole
         .nodes
         .iter()
@@ -1554,12 +1833,7 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
             if !own.contains(node.id.as_str()) {
                 node.elsewhere = holder(&node.id).map(|found| Elsewhere {
                     package: found.id().as_str().to_owned(),
-                    name: found
-                        .name()
-                        .and_then(|name| name.content())
-                        .filter(|name| !name.trim().is_empty())
-                        .unwrap_or(found.id().as_str())
-                        .to_owned(),
+                    name: names.of(found),
                 });
             }
             node

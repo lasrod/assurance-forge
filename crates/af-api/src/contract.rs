@@ -365,6 +365,12 @@ pub enum Shape {
     Circle {
         rect: Rect,
     },
+    /// A semi-ellipse `dome` tall across the whole width, on a rectangle:
+    /// an away assumption or justification (GSN v3 Table 1:4-1).
+    Dome {
+        rect: Rect,
+        dome: f32,
+    },
     /// Drawn so it reads as no GSN element: dashed.
     Neutral {
         rect: Rect,
@@ -385,6 +391,8 @@ pub enum TextRole {
     Acp,
     /// A solid ball's label: multiplicity (E13).
     Multiplicity,
+    /// The module identifier in an away element's compartment.
+    Module,
 }
 
 /// One line of text, drawn with the measured faces in their order:
@@ -454,8 +462,31 @@ pub struct DiagramNode {
     /// Where its statement uses terms, in text order.
     pub terms: Vec<TermMark>,
     pub decorators: Vec<Decorator>,
+    /// An away element's module compartment, or null (R19, MX14).
+    pub away: Option<AwayMark>,
     /// Everything drawn for the node. No two nodes' bounds overlap.
     pub bounds: Rect,
+}
+
+/// The lower compartment of an away goal, assumption or justification
+/// (GSN v3 Table 1:4-1): a line across the shape at `divider`, and below it
+/// the module symbol and the module identifier.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AwayMark {
+    /// The line across the shape, from its left side to its right.
+    pub divider: f32,
+    /// The module symbol's body, shaded, and the tab on its top left.
+    pub symbol: Rect,
+    pub tab: Rect,
+    /// The module identifier, wrapped: a click on it opens `package` with
+    /// `cites` selected.
+    pub label: Vec<TextLine>,
+    /// The SACM id of the element repeated.
+    pub cites: String,
+    /// The SACM id of the argument package that holds it.
+    pub package: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -2486,6 +2517,7 @@ pub fn typescript() -> String {
         TextLine::decl(&cfg),
         TermMark::decl(&cfg),
         Decorator::decl(&cfg),
+        AwayMark::decl(&cfg),
         DiagramNode::decl(&cfg),
         EdgeKind::decl(&cfg),
         LineStyle::decl(&cfg),

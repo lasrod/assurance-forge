@@ -11,6 +11,7 @@ import {
   edgeKey,
   findEdge,
   fit,
+  hitAway,
   hitEdge,
   hitOneEdge,
   hitId,
@@ -114,6 +115,7 @@ const palette: Palette = {
   line: '#000',
   text: '#000',
   secondary: '#666',
+  module: '#d7d7d7',
   hover: '#eee',
   selectedFill: '#def',
   selectedLine: '#00f',
@@ -140,6 +142,7 @@ function node(id: string, x: number): DiagramNode {
     ],
     terms: [],
     decorators: [],
+    away: null,
     bounds: rect,
   };
 }
@@ -211,6 +214,35 @@ describe('draw', () => {
     expect(far.texts).toEqual(['A1', 'G9']);
   });
 
+  it("draws an away element's module symbol always, and its identifier as a link only near enough to read", () => {
+    const away: DiagramNode = {
+      ...node('AG', 0),
+      away: {
+        divider: 56,
+        tab: { x: 60, y: 61, width: 6, height: 3 },
+        symbol: { x: 60, y: 64, width: 14, height: 8 },
+        label: [{ text: 'Braking', role: 'module', x: 79, baseline: 72, width: 50, size: 12, weight: 400 }],
+        cites: 'BG1',
+        package: 'pkg_braking',
+      },
+    };
+    const shown: Diagram = { nodes: [away], edges: [], bounds: away.bounds };
+    const near = recorder();
+    draw(near.context, shown, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
+    expect(near.texts).toContain('Braking');
+    expect(near.fonts[near.texts.indexOf('Braking')]).toContain('mono');
+    // Its underline, in the identifier's colour.
+    expect(near.rects).toContainEqual({ style: palette.secondary, x: 79, y: 74, width: 50, height: 1 });
+    const far = recorder();
+    draw(far.context, shown, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
+    expect(far.texts).not.toContain('Braking');
+    // The symbol is drawn either way: tab and body in the module's light shade, as the SVG draws them.
+    expect(far.fills.filter((style) => style === palette.module)).toHaveLength(2);
+    // Outlined in the secondary colour, the node's own outline in its line colour.
+    expect(far.strokes.filter((style) => style === palette.secondary)).toHaveLength(2);
+    expect(far.strokes).toContain(palette.line);
+  });
+
   it('draws identifiers in the identifier family, near and far, and the rest in the text family', () => {
     const near = recorder();
     draw(near.context, diagram, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
@@ -254,6 +286,38 @@ describe('hit testing', () => {
     expect(insideShape(parallelogram, { x: 5, y: 48 })).toBe(true);
     expect(insideShape(parallelogram, { x: 95, y: 48 })).toBe(false);
     expect(insideShape(shaped({ type: 'rectangle', rect }), { x: 101, y: 25 })).toBe(false);
+  });
+
+  it('follows a dome: its half ellipse above its base, its box below (an away assumption)', () => {
+    const dome = shaped({ type: 'dome', rect, dome: 30 });
+    expect(insideShape(dome, { x: 50, y: 1 })).toBe(true);
+    expect(insideShape(dome, { x: 3, y: 3 })).toBe(false);
+    expect(insideShape(dome, { x: 1, y: 45 })).toBe(true);
+  });
+
+  it("finds an away element's module, symbol or identifier, and nothing else of it", () => {
+    const away: DiagramNode = {
+      ...node('AG', 0),
+      away: {
+        divider: 56,
+        tab: { x: 60, y: 61, width: 6, height: 3 },
+        symbol: { x: 60, y: 64, width: 14, height: 8 },
+        label: [{ text: 'Braking', role: 'module', x: 79, baseline: 72, width: 50, size: 11, weight: 400 }],
+        cites: 'BG1',
+        package: 'pkg_braking',
+      },
+    };
+    const shown: Diagram = { nodes: [away], edges: [], bounds: away.bounds };
+    const viewport = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(hitAway(shown, viewport, 100, 68)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
+    expect(hitAway(shown, viewport, 65, 68)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
+    expect(hitAway(shown, viewport, 100, 30)).toBeNull();
+    expect(hitAway(shown, viewport, 20, 68)).toBeNull();
+    expect(hitAway(diagram, viewport, 100, 68)).toBeNull();
+    // Far out the label is not drawn, so it opens nothing; the symbol still does.
+    const far = { scale: 0.25, offsetX: 0, offsetY: 0 };
+    expect(hitAway(shown, far, 100 * 0.25, 68 * 0.25)).toBeNull();
+    expect(hitAway(shown, far, 65 * 0.25, 68 * 0.25)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
   });
 
   it('finds the node under a canvas point through the viewport', () => {
@@ -576,6 +640,23 @@ describe('problem marks (PL4, PL5)', () => {
     expect(((on.x - 100) / 100) ** 2 + ((on.y - 40) / 40) ** 2).toBeCloseTo(1);
     expect(on.x).toBeGreaterThan(150);
     expect(on.y).toBeLessThan(20);
+    // On a dome, at its right shoulder, clear of the letter at its top right.
+    const dome = { ...diagram.nodes[0], shape: { type: 'dome' as const, rect: { x: 0, y: 0, width: 200, height: 80 }, dome: 30 } };
+    expect(problemMarkCentre(dome, { scale: 1, offsetX: 0, offsetY: 0 })).toEqual({ x: 200, y: 30 });
+    // On a narrow dome the arch's foot is near its letter: the mark goes
+    // lower, clear of the letter at every zoom.
+    const narrow = {
+      ...diagram.nodes[0],
+      shape: { type: 'dome' as const, rect: { x: 0, y: 0, width: 96, height: 80 }, dome: 24 },
+      decorators: [{ type: 'letter' as const, text: 'A', x: 86, baseline: 9, size: 12 }],
+    };
+    for (const scale of [0.25, 0.5, 1, 2]) {
+      const at = problemMarkCentre(narrow, { scale, offsetX: 0, offsetY: 0 });
+      const half = problemMarkSize(scale) / 2;
+      expect(at.x).toBe(96 * scale);
+      expect(at.y - half).toBeGreaterThan((9 + 12 * 0.25) * scale);
+      expect(at.y).toBeLessThanOrEqual(80 * scale);
+    }
     expect(problemMarkSize(4)).toBe(16);
     expect(problemMarkSize(0.5)).toBe(16);
     expect(problemMarkSize(0.375)).toBe(12);

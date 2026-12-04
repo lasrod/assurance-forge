@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_vehicle">
+  <name content="VehicleAssuranceCase" />
+  <description xmi:id="d_case"><content><value lang="en" content="Two modules: a vehicle argument that cites claims of the braking module as away goals, assumptions and justifications." /><value lang="ja" content="2 つのモジュール: 制動モジュールの主張を外部ゴール、外部前提、外部正当化として引用する車両の論証。" /></content></description>
+  <!-- The citing module. -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="OverSubsystems" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each subsystem module." /><value lang="ja" content="各サブシステムのモジュールについての論証。" /></content></description>
+    </argumentElement>
+    <!-- Away goals: asCited, declared as its kind, and through the braking interface. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_goal_cited" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_goal_asserted" isCitation="true" citedElement="BG2" assertionDeclaration="asserted">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_goal_interface" isCitation="true" citedElement="api_BG2" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- Not away elements: a citation of its own package, one declared as another kind, one that names nothing, one of another file. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="cites_own" isCitation="true" citedElement="G1" assertionDeclaration="asCited">
+      <name content="CitesItsOwnPackage" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="declared_otherwise" isCitation="true" citedElement="BG1" assertionDeclaration="assumed">
+      <name content="DeclaredAssumed" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="names_nothing" isCitation="true" assertionDeclaration="asCited">
+      <name content="NamesNothing" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="other_file" isCitation="true" assertionDeclaration="asCited">
+      <name content="InAnotherFile" />
+      <citedElement href="steering.sacm.xmi#SG1" />
+    </argumentElement>
+    <!-- Away assumptions and justifications: asCited, and declared as their kind. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_assumption_cited" isCitation="true" citedElement="BA1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_assumption_assumed" isCitation="true" citedElement="BA1" assertionDeclaration="assumed">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_justification_cited" isCitation="true" citedElement="BJ1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_justification_axiomatic" isCitation="true" citedElement="BJ1" assertionDeclaration="axiomatic">
+      <name content="" />
+      <taggedValue xmi:id="tv_role"><key><value content="assuranceForge.gsn.role" /></key><content><value content="Justification" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="away_goal_cited away_goal_asserted away_goal_interface cites_own declared_otherwise" target="G1" reasoning="S1">
+      <name content="inf_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_vehicle" source="away_assumption_cited away_assumption_assumed names_nothing other_file" target="G1">
+      <name content="ctx_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_strategy" source="away_justification_cited away_justification_axiomatic" target="S1">
+      <name content="ctx_strategy" />
+    </argumentElement>
+  </argumentPackage>
+  <!-- The cited module, with its interface. -->
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_BG1"><content><value lang="en" content="The braking system is acceptably safe." /><value lang="ja" content="制動システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG2" assertionDeclaration="needsSupport">
+      <name content="EmergencyStop" />
+      <description xmi:id="d_BG2"><content><value lang="en" content="Emergency braking stops the vehicle within the required distance." /><value lang="ja" content="緊急制動は、要求される距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BA1" assertionDeclaration="assumed">
+      <name content="DriverAttentive" />
+      <description xmi:id="d_BA1"><content><value lang="en" content="The driver can brake when warned." /><value lang="ja" content="運転者は警告を受けると制動できる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BJ1" assertionDeclaration="axiomatic">
+      <name content="ServiceInterval" />
+      <description xmi:id="d_BJ1"><content><value lang="en" content="Brake wear stays within limits between services." /><value lang="ja" content="ブレーキの摩耗は、点検の間、限度内にとどまる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_braking" source="BG2" target="BG1">
+      <name content="inf_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_braking" source="BSn1" target="BG1">
+      <name content="ev_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_braking" source="BA1 BJ1" target="BG1">
+      <name content="ctx_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG2" isCitation="true" citedElement="BG2" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

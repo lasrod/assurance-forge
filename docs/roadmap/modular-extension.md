@@ -6,7 +6,7 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. Nothing is built yet. The
+table included. M1 is built; the rest is not. The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what this page
 decides is folded into
@@ -270,7 +270,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 
 As decided:
 
-- [ ] **M1.** Away goals, assumptions and justifications read and drawn
+- [x] **M1.** Away goals, assumptions and justifications read and drawn
       (MX2 to MX5, MX7 to MX11, MX14), with a fixture
       `testdata/sacm/modular.sacm.xmi`: two modules, an away element of each
       kind declared `asCited` and declared as its kind, one declared
@@ -279,7 +279,11 @@ As decided:
       `crates/af-gsn/tests/away.rs`: each R and E row, D4 (every element
       once) on every sample, AF-GSN-009 not counting away elements; the
       gallery's `modular` fixture held by `af_layout::check`. AF-VIEW-004
-      narrowed.
+      narrowed. Built on 4 December 2026: R12 and R19 to R23 of the mapping
+      record, with AF-VIEW-019 to 021; the open question of the undeveloped
+      mark answered there and confirmed by the user on 4 December 2026 (the away goal shows the cited goal's); the
+      identifiers of MX5 used by the A6 mark and an ACP's label too; and an
+      away goal as context not reported as AF-GSN-005 (§1:4.3.8).
 - [ ] **M2.** A new module (MX15 a): add, rename and remove an empty
       argument package from the Case Explorer, each one undo step, with
       their refusals; the W rows; browser tests in Chromium, Firefox and
@@ -322,10 +326,12 @@ As decided:
   relationships real files have between packages. A repair could offer to
   replace one with an away goal in the target's module citing the source,
   but which module the away goal belongs in is the author's choice.
-- **The undeveloped mark of a cited goal.** With `asCited` the away goal's
-  state is the cited goal's, `needsSupport` included. Whether the away goal
-  shows the undeveloped decorator, or only the cited goal in its own module
-  does, is to be decided with M1's drawings.
+- **The undeveloped mark of a cited goal.** Chosen with M1's drawings and confirmed by
+  the user on 4 December 2026 ("Yes and yes"): the away goal shows it, as it shows the cited goal's
+  identifier and text. With `asCited` its state is the cited goal's,
+  `needsSupport` included, and without the mark the citing module would show
+  a supported claim that is not. Recorded in the mapping record's "Away
+  elements".
 - **`asCited` and libSACM.** SACM-CITE-002 warns on an `asCited` Assertion
   that is not a citation of an Assertion. An away solution or context is an
   `ArtifactReference`, which has no declaration, so the warning does not

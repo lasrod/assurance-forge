@@ -219,6 +219,23 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                     r.height / 2.0
                 );
             }
+            ShapeKind::Dome { height } => {
+                // The semi-ellipse, then down the sides and across the bottom.
+                let _ = writeln!(
+                    svg,
+                    r#"<path d="M {} {} A {} {} 0 0 1 {} {} L {} {} L {} {} Z" {style}/>"#,
+                    r.x,
+                    r.y + height,
+                    r.width / 2.0,
+                    height,
+                    r.right(),
+                    r.y + height,
+                    r.right(),
+                    r.bottom(),
+                    r.x,
+                    r.bottom()
+                );
+            }
             ShapeKind::Parallelogram { .. } => {
                 let points: Vec<String> = node
                     .shape
@@ -270,7 +287,28 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                 }
             }
         }
-        for line in &node.text {
+        if let Some(away) = &node.away {
+            // The compartment's line, the module symbol and its identifier.
+            let _ = writeln!(
+                svg,
+                r##"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="#333"/>"##,
+                r.x,
+                away.divider,
+                r.right(),
+                away.divider
+            );
+            // Table 1:4-1's folder: tab and body light grey, outlined in a
+            // mid grey.
+            for rect in [away.tab, away.symbol] {
+                let _ = writeln!(
+                    svg,
+                    r##"<rect x="{}" y="{}" width="{}" height="{}" fill="#d7d7d7" stroke="#707070"/>"##,
+                    rect.x, rect.y, rect.width, rect.height
+                );
+            }
+        }
+        let module = node.away.iter().flat_map(|away| &away.label);
+        for line in node.text.iter().chain(module) {
             let weight = if line.weight == Weight::SemiBold {
                 600
             } else {
@@ -278,7 +316,11 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
             };
             let (fill, family) = if matches!(
                 line.role,
-                TextRole::Identifier | TextRole::Package | TextRole::Acp | TextRole::Multiplicity
+                TextRole::Identifier
+                    | TextRole::Package
+                    | TextRole::Acp
+                    | TextRole::Multiplicity
+                    | TextRole::Module
             ) {
                 ("#666", format!(r#" font-family="{mono}""#))
             } else {

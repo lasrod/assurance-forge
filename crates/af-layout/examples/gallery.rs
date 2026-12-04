@@ -28,7 +28,7 @@ mod svg;
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 12] = [
+const FIXTURES: [(&str, &str, &str); 13] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -73,6 +73,11 @@ const FIXTURES: [(&str, &str, &str); 12] = [
         "pattern.sacm.xmi",
         "en",
         "a pattern: the 99-command example, with multiplicity, optionality and the uninstantiated mark",
+    ),
+    (
+        "modular.sacm.xmi",
+        "en",
+        "modules: away goals, assumptions and justifications, one through an interface, and citations drawn neutral",
     ),
     (
         "gallery-roots-and-cycle.sacm.xmi",

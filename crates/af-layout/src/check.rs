@@ -20,11 +20,14 @@ pub struct Intersection {
     pub node: String,
 }
 
-/// A line of a node's text that reaches outside the node's shape.
+/// A line of a node's text that reaches outside the node's shape, or out
+/// of its part of an away element: the text above the compartment's line,
+/// the module identifier below it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextEscape {
     pub node: String,
-    /// The line's index in [`DiagramNode::text`].
+    /// The line's index in [`DiagramNode::text`], or, from its length on,
+    /// in the module identifier's lines of [`DiagramNode::away`].
     pub line: usize,
 }
 
@@ -92,11 +95,35 @@ pub fn check(diagram: &Diagram) -> Report {
     }
 
     for node in &diagram.nodes {
+        // An away element's text is above its compartment's line, and its
+        // module identifier and symbol below it, inside the shape.
+        let divider = node.away.as_ref().map(|away| away.divider);
         for (index, line) in node.text.iter().enumerate() {
-            if !text_inside(node, line) {
+            let above = divider.is_none_or(|divider| line.baseline + line.size * 0.25 <= divider);
+            if !text_inside(node, line) || !above {
                 report.text_escapes.push(TextEscape {
                     node: node.id.clone(),
                     line: index,
+                });
+            }
+        }
+        let Some(away) = &node.away else {
+            continue;
+        };
+        let bottom = node.shape.rect.bottom();
+        let symbol = [away.tab, away.symbol].iter().all(|rect| {
+            rect.y >= away.divider
+                && rect.bottom() <= bottom
+                && rect.x >= node.shape.rect.x
+                && rect.right() <= node.shape.rect.right()
+        });
+        for (index, line) in away.label.iter().enumerate() {
+            let below = line.baseline - line.size >= away.divider
+                && line.baseline + line.size * 0.25 <= bottom;
+            if !text_inside(node, line) || !below || !symbol {
+                report.text_escapes.push(TextEscape {
+                    node: node.id.clone(),
+                    line: node.text.len() + index,
                 });
             }
         }
