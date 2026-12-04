@@ -627,11 +627,12 @@ fn the_add_menu_offers_the_kinds_and_the_elements_of_other_modules() {
     assert_eq!(braking.identifier, "Braking");
     assert_eq!(braking.elements, ["bg", "bg2", "ba", "bj"]);
     // From Braking, Vehicle's elements: not its away elements or the
-    // citation of its own package.
+    // citation of its own package; nor top, which bg stands under by its
+    // repetition a_away_goal (W60).
     let from_b = away_choices(&document, &shown, "bg");
     assert_eq!(from_b.modules.len(), 1);
     assert_eq!(from_b.modules[0].package, "a");
-    assert_eq!(from_b.modules[0].elements, ["top", "g2", "u"]);
+    assert_eq!(from_b.modules[0].elements, ["g2", "u"]);
     // Vehicle holds no Assumption or Justification of its own to cite.
     assert_eq!(from_b.kinds[1].refusal, Some(Refusal::AwayNotElsewhere));
     assert_eq!(from_b.kinds[2].refusal, Some(Refusal::AwayNotElsewhere));
@@ -824,4 +825,51 @@ fn an_away_element_is_cited_through_the_reference_end_libsacm_indexes() {
         .map(|referrer| referrer.end())
         .collect();
     assert_eq!(ends, [ReferenceEnd::CitedElement]);
+}
+
+/// W60: an away element does not repeat what its parent stands under, by
+/// lines or by a repetition of it in another module, or the argument would
+/// be circular. In the fixture BG1 stands under S1 of the vehicle module
+/// (away_goal_cited), so G1 is above BG2.
+#[test]
+fn w60_an_away_goal_repeating_what_its_parent_stands_under_is_refused() {
+    let mut document = sample("modular.sacm.xmi");
+    let shown = view(&document, "en");
+    let before = bytes(&document);
+    for parent in ["BG1", "BG2"] {
+        assert_eq!(
+            refused(add_away(
+                &mut document,
+                &shown,
+                parent,
+                ElementKind::Goal,
+                "G1",
+                false
+            )),
+            Refusal::UnderItself,
+            "{parent}"
+        );
+        assert_eq!(
+            refused(add_away(
+                &mut document,
+                &shown,
+                parent,
+                ElementKind::Goal,
+                "G1",
+                true
+            )),
+            Refusal::UnderItself,
+            "{parent} as context"
+        );
+        // Nor is it offered.
+        let choices = away_choices(&document, &shown, parent);
+        assert!(
+            choices
+                .modules
+                .iter()
+                .all(|module| !module.elements.iter().any(|id| id == "G1")),
+            "{parent}: {choices:?}"
+        );
+    }
+    assert_eq!(bytes(&document), before);
 }

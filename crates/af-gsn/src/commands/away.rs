@@ -20,6 +20,8 @@ use sacm::model::{
     ReferenceEnd, SacmElement,
 };
 
+use std::collections::{HashMap, HashSet};
+
 use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, plan};
 use crate::ElementKind;
 use crate::view::{EdgeKind, Node, NodeKind, PLACEHOLDER_KEY, View, module_identifier};
@@ -76,7 +78,7 @@ pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoic
         .ok()
         .map(|plan| plan.package);
     let modules: Vec<AwayModule> = match &home {
-        Some(home) => modules(document, view, home),
+        Some(home) => modules(document, view, home, &above(view, parent)),
         None => Vec::new(),
     };
     let offered = |kind: ElementKind| {
@@ -135,6 +137,10 @@ pub fn add_away(
     let plan =
         place(document, view, parent, join_kind(kind, context)).map_err(AddError::Refused)?;
     citable(document, view, &plan.package, cites, kind).map_err(AddError::Refused)?;
+    // W60: a repetition of what the parent supports would argue in a circle.
+    if above(view, parent).contains(cites) {
+        return Err(AddError::Refused(Refusal::UnderItself));
+    }
     let cited = ElementId::from(cites);
     let package = plan.package.clone();
     let mut made: Option<String> = None;
@@ -298,7 +304,49 @@ fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> bool {
 /// The argument packages other than `home` that hold a node an away
 /// element may repeat, each with those nodes (MX6: before interfaces are
 /// edited, any element of another package).
-fn modules(document: &Document, view: &View, home: &ElementId) -> Vec<AwayModule> {
+/// The node `node` and what it is under, by support or context, where a
+/// node stands also where an away element repeating it stands (R19): what
+/// an away element under `node` may not repeat (W60), or the argument
+/// would be circular, as W22 refuses a move under itself.
+fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
+    let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+    for edge in view.edges.iter().filter(|edge| {
+        !edge.to_relationship && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+    }) {
+        parents
+            .entry(edge.to.as_str())
+            .or_default()
+            .push(edge.from.as_str());
+    }
+    let mut repeated: HashMap<&str, Vec<&str>> = HashMap::new();
+    for repetition in &view.nodes {
+        if let Some(away) = &repetition.away {
+            repeated
+                .entry(away.cites.as_str())
+                .or_default()
+                .push(repetition.id.as_str());
+        }
+    }
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut stack = vec![node];
+    while let Some(id) = stack.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let stands = std::iter::once(id).chain(repeated.get(id).into_iter().flatten().copied());
+        for at in stands {
+            stack.extend(parents.get(at).into_iter().flatten().copied());
+        }
+    }
+    seen
+}
+
+fn modules(
+    document: &Document,
+    view: &View,
+    home: &ElementId,
+    above: &HashSet<&str>,
+) -> Vec<AwayModule> {
     let mut found: Vec<AwayModule> = Vec::new();
     for package in document
         .elements()
@@ -311,6 +359,7 @@ fn modules(document: &Document, view: &View, home: &ElementId) -> Vec<AwayModule
                 document.get(&node.id).is_some_and(|element| {
                     argument_package(element).as_ref() == Some(package.id())
                         && repeatable(view, element, node)
+                        && !above.contains(node.id.as_str())
                 })
             })
             .map(|node| node.id.clone())

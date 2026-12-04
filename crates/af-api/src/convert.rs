@@ -673,6 +673,13 @@ pub(crate) fn proposal(
                 field,
                 artifact_field,
                 multiplicity,
+                as_context: matches!(
+                    &step.command,
+                    Command::AddAway {
+                        as_context: true,
+                        ..
+                    }
+                ),
                 texts,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.

@@ -945,7 +945,7 @@ impl Core {
         };
         // W63: the away elements that refuse it, by their identifier and
         // the module they are in, which is not the cited element's.
-        let cited_by = if refusal.is_some() {
+        let cited_by = if refusal.as_deref() == Some(commands::Refusal::CitedByAway.code()) {
             commands::removal_citers(document, view, id)
                 .iter()
                 .filter_map(|citer| {

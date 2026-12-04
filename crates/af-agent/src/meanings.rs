@@ -181,7 +181,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-028",
-        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second.",
+        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow.",
     ),
     (
         "AF-REVIEW-029",
@@ -442,7 +442,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-068",
-        "Away elements in other modules cite the element, or an element its removal would delete, so it is not removed: remove those away elements first.",
+        "Away elements in other modules cite the element, or an element its removal would delete, so it is not removed: remove those away elements first. A proposal's refusal names their ids after the code.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

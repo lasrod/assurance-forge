@@ -12,6 +12,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   field: null,
   artifactField: null,
   multiplicity: null,
+  asContext: false,
   texts: [],
   elements,
   created: [],
@@ -259,5 +260,11 @@ describe('an away element proposed (W60)', () => {
     expect(words).toContain('G1');
     expect(words).toContain('BA1');
     expect(changeWords(change('addAway', [at('G1', 'G1', 'goal'), at('BG1', 'BG1', 'goal')], { kind: 'goal' }), ja, noTerms)).toContain('外部ゴール');
+  });
+  it('says when an away goal is joined as context (§1:4.3.8)', () => {
+    const goal = (asContext: boolean) => change('addAway', [at('G1', 'G1', 'goal'), at('BG1', 'BG1', 'goal')], { kind: 'goal', asContext });
+    expect(changeWords(goal(true), en, noTerms)).toBe('Adds an away Goal as context of G1, citing BG1');
+    expect(changeWords(goal(false), en, noTerms)).toBe('Adds an away Goal under G1, citing BG1');
+    expect(changeWords(goal(true), ja, noTerms)).toBe('G1 のコンテキストとして外部ゴールを追加し、BG1 を引用');
   });
 });

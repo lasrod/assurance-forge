@@ -1504,6 +1504,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [confirmRemoval, setConfirmRemoval] = useState<Removal | null>(null);
   // An away element being chosen: a module, then an element of it (W60).
   const [awayAsk, setAwayAsk] = useState<AwayAsk | null>(null);
+  // Its choices are of the revision the menu opened on: an edit, an undo or
+  // an accepted proposal since closes it, as a move chosen is dropped.
+  if (awayAsk && shownRevision !== null && awayAsk.revision !== shownRevision) setAwayAsk(null);
   useEffect(() => {
     setAwayAsk(null);
   }, [opened]);

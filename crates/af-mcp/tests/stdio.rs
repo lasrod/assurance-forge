@@ -929,7 +929,7 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
         }),
     );
     assert!(filed["proposal"].is_string(), "{filed}");
-    // A Strategy of Braking is no element an away goal repeats (MX7).
+    // S1 is of G1's own module: an away goal cites another's (MX6).
     let (refused, said) = client.tool(
         "propose",
         json!({
@@ -940,6 +940,16 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-064"), "{said}");
     assert!(said.to_string().contains("another module"), "{said}");
+    // A Solution of Braking is no element an away goal repeats (MX7).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "BSn1", "asContext": false }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-065"), "{said}");
     // What away elements cite is not removed (MX13).
     let (refused, said) = client.tool(
         "propose",
@@ -950,6 +960,10 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-068"), "{said}");
+    // Named after the code, so the agent knows what to remove first.
+    for citer in ["away_justification_cited", "away_justification_axiomatic"] {
+        assert!(said.to_string().contains(citer), "{citer}: {said}");
+    }
     assert!(
         said.to_string()
             .contains("remove those away elements first"),
