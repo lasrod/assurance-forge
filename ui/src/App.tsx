@@ -1146,6 +1146,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith } = doc;
+  // A pattern file (R24): the pattern editor's commands are offered (TP19).
+  const isPattern = doc.pattern !== null;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, repair: repairWith, renumber: renumberWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
@@ -1542,11 +1544,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           acpsOn,
           removable,
           // In a case, None alone where there is a ball to remove (W65).
-          multiplicity: balls && balls.revision === answer.revision ? ballsOffered(balls) : null,
+          multiplicity: balls && balls.revision === answer.revision ? ballsOffered(balls, isPattern) : null,
         });
       });
     },
-    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused],
+    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused, isPattern],
   );
 
   // A removal that waits for the user: it deletes more than the node chosen.
@@ -2300,19 +2302,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // File ▸ New pattern… and the welcome page's New pattern (W64): its name,
   // identifier and version asked for first, then made as a new case is.
   const [patternAsk, setPatternAsk] = useState<PatternAsked | null>(null);
-  const newPattern = useCallback(() => {
-    const name = t('newPatternName');
-    setPatternAsk({ name, identifier: patternIdentifier(name), version: t('newPatternVersion') });
-  }, [t]);
+  // The case open is asked about before the dialog, so what is typed in it
+  // is never lost to a cancelled question.
+  const newPattern = useCallback(
+    () =>
+      guardSettled(() => {
+        const name = t('newPatternName');
+        setPatternAsk({ name, identifier: patternIdentifier(name), version: t('newPatternVersion') });
+      }),
+    [guardSettled, t],
+  );
   const { newPattern: newPatternWith } = doc;
   const patternDone = useCallback(
     (asked: PatternAsked) => {
       setPatternAsk(null);
-      guardSettled(() =>
-        newPatternWith(patternFileName(asked.name, t('newPatternFile')), asked.name, t('newCaseArgument'), asked.identifier, asked.version),
-      );
+      newPatternWith(patternFileName(asked.name, t('newPatternFile')), asked.name, t('newCaseArgument'), asked.identifier, asked.version);
     },
-    [guardSettled, newPatternWith, t],
+    [newPatternWith, t],
   );
   const closeFile = () => guard(doc.closeFile);
 
@@ -2679,7 +2685,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         const identifier = element?.identifier ?? repair.element;
                         if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
                         // W65: in a case the label alone goes, as an empty label removes it.
-                        if (repair.kind === 'clearLabel') return setTextWith(repair.element, 'multiplicityLabel', '', element?.kind ?? null, followEdit);
+                        if (repair.kind === 'clearLabel') {
+                          // A text takes no revision: a problem of an earlier one is refused here, as the core refuses the others.
+                          if (revision !== shownRevision) return moveRefused('AF-EDIT-009', element?.kind ?? null);
+                          return setTextWith(repair.element, 'multiplicityLabel', '', element?.kind ?? null, followEdit);
+                        }
                         // PT6: the node below a ball is uninstantiated.
                         if (repair.kind === 'markUninstantiated') return setUninstantiatedWith(repair.element, true, revision, identifier, element?.kind ?? null, followEdit);
                         return repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);

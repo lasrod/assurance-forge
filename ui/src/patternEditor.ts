@@ -22,12 +22,14 @@ export function markOffered(details: Pick<ElementDetails, 'uninstantiated' | 'un
 }
 
 /**
- * A line's Multiplicity (W55): every ball in a pattern file; in a case None
- * alone, and only where the node records a ball to remove. Null where the
- * menu shows no Multiplicity at all.
+ * A line's Multiplicity (W55): every ball in a pattern file, those refused
+ * shown with why; in a case None alone, and only where the node records a
+ * ball to remove. Null where the menu shows no Multiplicity at all: in a
+ * case also where the core refuses the line outright (several parents, a
+ * challenge), since nothing would be removed there.
  */
-export function ballsOffered(offered: MultiplicityChoices): MultiplicityChoices | null {
-  if (!offered.choices.some((choice) => choice.refusal === PATTERN_ONLY)) return offered;
+export function ballsOffered(offered: MultiplicityChoices, pattern: boolean): MultiplicityChoices | null {
+  if (pattern) return offered;
   if (!offered.removable) return null;
   return { ...offered, choices: offered.choices.filter((choice) => choice.kind === null) };
 }

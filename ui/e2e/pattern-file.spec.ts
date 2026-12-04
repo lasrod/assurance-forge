@@ -225,3 +225,26 @@ test('a case’s removals are worded in Japanese', async ({ page }) => {
   await page.getByTestId('element-multiplicity-label-remove').click();
   await expect.poll(() => ball(page, 'G2')).toEqual({ kind: 'many', label: null });
 });
+
+/** `both` is under `g` and `sub`, with no ball: a case. */
+const SEVERAL = `<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="sub"><name content="sub"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="both"><name content="both"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="sub" target="g"/>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="both" target="g"/>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="both" target="sub"/>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>`;
+
+test('in a case, a line whose node is under several parents shows no Multiplicity, not even a disabled one', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('open-file').setInputFiles({ name: 'several.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(SEVERAL) });
+  await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
+  const menu = await lineMenu(page, 'i2', 'both');
+  await expect(menu.getByRole('menuitem', { name: 'Multiplicity' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: /^Remove Line/ })).toBeVisible();
+});

@@ -32,12 +32,14 @@ describe('the pattern editor and the case editor (TP19, TP20, W65)', () => {
 
   it('offers every ball in a pattern, and in a case None alone where there is a ball to remove', () => {
     const pattern = choices(null, false);
-    expect(ballsOffered(pattern)).toBe(pattern);
+    expect(ballsOffered(pattern, true)).toBe(pattern);
     // A pattern's own refusals (several parents, an instance) stay, disabled with their note.
     const several = choices('AF-EDIT-054', false);
-    expect(ballsOffered(several)).toBe(several);
-    expect(ballsOffered(choices('AF-EDIT-069', false))).toBeNull();
-    const removable = ballsOffered(choices('AF-EDIT-069', true, 'many'));
+    expect(ballsOffered(several, true)).toBe(several);
+    expect(ballsOffered(choices('AF-EDIT-069', false), false)).toBeNull();
+    // In a case a line the core refuses outright offers nothing either.
+    expect(ballsOffered(several, false)).toBeNull();
+    const removable = ballsOffered(choices('AF-EDIT-069', true, 'many'), false);
     expect(removable?.choices).toEqual([{ kind: null, refusal: null }]);
     expect(removable?.current).toBe('many');
   });

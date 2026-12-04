@@ -389,7 +389,16 @@ fn a_case_refuses_every_adding_command_and_is_left_byte_identical() {
                 };
                 set_ball(edited, shown, line, Some(kind))
             });
-            // Changing a ball the file has is setting one too.
+            // Changing a ball the file has is setting one too, and so is
+            // the ball it has on a concrete node, which the ball would
+            // mark; on an abstract one it changes nothing (W65).
+            let solid_marked = shown
+                .nodes
+                .iter()
+                .any(|node| node.id == solid.to && node.uninstantiated);
+            if kind == MultiplicityKind::Many && solid_marked {
+                continue;
+            }
             each("a ball on a line with one", &|edited, shown| {
                 let line = Line {
                     relationship: &solid.relationship,
@@ -779,5 +788,59 @@ fn a_pattern_file_keeps_the_pattern_editors_repairs() {
             marks: true,
             refusal: None,
         }]
+    );
+}
+
+#[test]
+fn a_case_answers_unchanged_for_the_ball_a_line_has_and_refuses_another() {
+    // In a case the ball a line already carries, on an abstract node, adds
+    // nothing, as marking a marked node adds nothing; another kind is
+    // refused (W65).
+    let document = sample("pattern.sacm.xmi");
+    let shown = view(&document, "en");
+    let solid = shown
+        .edges
+        .iter()
+        .find(|edge| {
+            edge.multiplicity
+                .as_ref()
+                .is_some_and(|ball| ball.kind == MultiplicityKind::Many)
+        })
+        .expect("a solid ball")
+        .clone();
+    let line = Line {
+        relationship: &solid.relationship,
+        from: &solid.from,
+        to: &solid.to,
+    };
+    let mut held = document.clone();
+    assert!(matches!(
+        set_ball(&mut held, &shown, line, Some(MultiplicityKind::Many)),
+        Ok(TextSet::Unchanged)
+    ));
+    assert_eq!(
+        refused(set_ball(
+            &mut held,
+            &shown,
+            line,
+            Some(MultiplicityKind::Optional)
+        )),
+        Refusal::PatternOnly
+    );
+    assert_eq!(written(&held), written(&document));
+}
+
+#[test]
+fn a_pattern_with_no_name_says_none() {
+    let document = file(&[&package("a", r#" isAbstract="true""#, "")
+        .replace(r#"<name content="a"/>"#, r#"<name content="  "/>"#)]);
+    assert!(is_pattern(&document));
+    assert_eq!(
+        pattern(&document),
+        Some(PatternFile {
+            name: None,
+            identifier: None,
+            version: None,
+        })
     );
 }

@@ -68,6 +68,8 @@ pub fn pattern(document: &Document) -> Option<PatternFile> {
             .next()
             .and_then(|root| root.name())
             .and_then(|name| name.content())
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
             .map(str::to_owned),
         identifier: tag(PATTERN_IDENTIFIER_KEY),
         version: tag(PATTERN_VERSION_KEY),

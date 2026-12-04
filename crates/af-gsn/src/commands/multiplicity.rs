@@ -330,7 +330,14 @@ pub fn set_ball(
         }
     };
     match kind {
-        Some(_) if !crate::pattern::is_pattern(document) => {
+        // W65 (TP20): a case only removes a ball. The ball a line already
+        // has, on an abstract element, changes nothing, as in a pattern.
+        Some(kind) if !crate::pattern::is_pattern(document) => {
+            let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));
+            let label_kept = kind == MultiplicityKind::Many || labels.is_empty();
+            if held && label_kept && element.is_abstract() {
+                return Ok(TextSet::Unchanged);
+            }
             return Err(AddError::Refused(Refusal::PatternOnly));
         }
         Some(_) if several => return Err(AddError::Refused(Refusal::BallOnSeveralParents)),

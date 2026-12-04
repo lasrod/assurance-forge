@@ -771,7 +771,8 @@ fn a_case_refuses_adding_pattern_notation_and_undo_restores_each_removal() {
             relationship: ball_line.relationship.clone(),
             from: ball_line.from.clone(),
             to: ball_line.to.clone(),
-            multiplicity: Some(MultiplicityKind::Many),
+            // A hollow ball where the file has a solid one.
+            multiplicity: Some(MultiplicityKind::Optional),
         },
     ];
     for command in &commands {
