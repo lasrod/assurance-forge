@@ -114,6 +114,18 @@ fn each_generated_case_opens_without_an_error_and_holds_what_its_variant_adds() 
             }
             Variant::Plain | Variant::SecondParents => {
                 assert!(review.findings.is_empty() && review.proposals.is_empty());
+                // No two statements alike, as in a real case: the layout
+                // measures a text once, and repeats would time less.
+                let rows = core
+                    .outline()
+                    .map(|outline| outline.rows)
+                    .unwrap_or_default();
+                let statements: std::collections::HashSet<_> = rows
+                    .iter()
+                    .filter(|row| !row.reference)
+                    .filter_map(|row| row.statement.as_deref())
+                    .collect();
+                assert_eq!(statements.len(), nodes, "{variant:?}");
             }
         }
         if variant != Variant::FindingsAndDuplicates {

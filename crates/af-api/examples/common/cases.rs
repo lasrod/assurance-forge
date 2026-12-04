@@ -209,40 +209,49 @@ pub fn phrase(index: usize, language: &str) -> String {
 }
 
 /// The statement of the `index`th node made, of `kind`: about the length
-/// of the large case's, naming two of the phrases.
+/// of the large case's, naming two of the phrases and a number of its own,
+/// so that no two statements are alike, as in a real case: the layout
+/// measures each text once and keeps it.
 fn statement(kind: ElementKind, index: usize, language: &str) -> String {
     let a = phrase(index, language);
     let b = phrase(index * 7 + 3, language);
+    let n = index;
     if language == "ja" {
         match kind {
             ElementKind::Goal => {
-                format!("{b}が意図どおりに動作するとき、{a}は許容可能な程度に安全である。")
+                format!(
+                    "{b}が意図どおりに動作するとき、{a}は運用モード{n}で許容可能な程度に安全である。"
+                )
             }
-            ElementKind::Strategy => format!("{a}と{b}の識別された各ハザードについての議論"),
-            ElementKind::Solution => format!("{b}を対象とする{a}の検証報告書"),
-            ElementKind::Context => format!("アイテム定義に定める{a}の運用状況"),
-            ElementKind::Assumption => format!("{a}は{b}の計画どおりに保守される。"),
+            ElementKind::Strategy => {
+                format!("{a}と{b}の識別された各ハザード（ハザードログ{n}）についての議論")
+            }
+            ElementKind::Solution => format!("{b}を対象とする{a}の検証報告書{n}"),
+            ElementKind::Context => format!("アイテム定義{n}に定める{a}の運用状況"),
+            ElementKind::Assumption => format!("{a}は{b}の保守計画{n}のとおりに保守される。"),
             ElementKind::Justification => {
-                format!("{a}のハザードは{b}のレビューによって識別された。")
+                format!("{a}のハザードは{b}のレビュー{n}によって識別された。")
             }
         }
     } else {
         match kind {
-            ElementKind::Goal => {
-                format!("The {a} is acceptably safe when the {b} is operating as intended.")
-            }
+            ElementKind::Goal => format!(
+                "The {a} is acceptably safe in operating mode {n} when the {b} is operating as intended."
+            ),
             ElementKind::Strategy => {
-                format!("Argument over each identified hazard of the {a} and the {b}.")
+                format!("Argument over each hazard of the {a} and the {b} in hazard log entry {n}.")
             }
-            ElementKind::Solution => format!("Verification report for the {a}, covering the {b}."),
+            ElementKind::Solution => {
+                format!("Verification report {n} for the {a}, covering the {b}.")
+            }
             ElementKind::Context => {
-                format!("Operating context of the {a} as defined in the item definition.")
+                format!("Operating context of the {a} as defined in item definition {n}.")
             }
             ElementKind::Assumption => {
-                format!("The {a} is maintained in accordance with the schedule of the {b}.")
+                format!("The {a} is maintained in accordance with maintenance plan {n} of the {b}.")
             }
             ElementKind::Justification => {
-                format!("The hazards of the {a} were identified by a review of the {b}.")
+                format!("The hazards of the {a} were identified by review {n} of the {b}.")
             }
         }
     }
