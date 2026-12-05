@@ -10,8 +10,8 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AddError, Refusal, TextSet, add_away, away_choices, public_change, public_citers, removal,
-    remove, set_public,
+    AddError, Narrowing, Refusal, TextSet, add_away, away_choices, public_change, public_citers,
+    public_narrowing, public_widening, removal, remove, set_public,
 };
 use af_gsn::view::{View, module_identifier, view};
 use af_gsn::wellformed::{self, Finding, Rule};
@@ -572,6 +572,189 @@ fn w67_clearing_it_keeps_a_citation_in_an_interface_that_does_not_publish_it() {
         document.contains("api_vehicle_bg"),
         "not Braking's to clear"
     );
+    reads_back(&document);
+}
+
+// ===== MX16: warn, and switch back (decided 6 December 2026) =====
+
+/// The away elements AF-GSN-016 reports.
+fn unpublished(document: &Document) -> Vec<String> {
+    let shown = view(document, "en");
+    wellformed::check(document, &shown)
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::AwayNotPublished)
+        .flat_map(|finding| finding.nodes)
+        .collect()
+}
+
+#[test]
+fn mx16_the_first_public_mark_names_the_away_elements_its_interface_narrows() {
+    let document = fixture();
+    let shown = view(&document, "en");
+    // Steering has no interface: making SSn1 public makes one, and Vehicle's
+    // away goal citing SG1 then cites what Steering does not publish.
+    assert_eq!(
+        public_narrowing(&document, &shown, "SSn1"),
+        Some(Narrowing {
+            package: "pkg_steering".to_owned(),
+            affected: vec!["away_steering".to_owned()],
+        })
+    );
+    // SG1 itself: the away goal cites what is then published.
+    assert_eq!(
+        public_narrowing(&document, &shown, "SG1"),
+        Some(Narrowing {
+            package: "pkg_steering".to_owned(),
+            affected: Vec::new(),
+        })
+    );
+    // Braking has an interface, and BG1 is public already: nothing narrows.
+    assert_eq!(public_narrowing(&document, &shown, "BG2"), None);
+    assert_eq!(public_narrowing(&document, &shown, "BG1"), None);
+    // What it names is what the check then reports anew.
+    let before = unpublished(&document);
+    let mut made = document.clone();
+    set_public(&mut made, &shown, "SSn1", true).expect("set");
+    let after: Vec<String> = unpublished(&made)
+        .into_iter()
+        .filter(|id| !before.contains(id))
+        .collect();
+    assert_eq!(after, ["away_steering"]);
+}
+
+#[test]
+fn mx16_it_names_only_what_the_new_interface_narrows() {
+    // Vehicle's away goals cite BG2, BG itself, DEEP2 in a module Braking
+    // holds, and SG in Steering. Making BG public narrows Braking and what
+    // it holds: the first and third, not BG itself or Steering's.
+    let away = |id: &str, cited: &str| {
+        format!(
+            r#"{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i_{id}" source="{id}" target="g"><name content="i_{id}"/></argumentElement>"#,
+            citation(id, cited)
+        )
+    };
+    let vehicle = format!(
+        "{}{}{}{}{}",
+        claim("g"),
+        away("away_a", "bg2"),
+        away("away_b", "bg"),
+        away("away_c", "deep2"),
+        away("away_d", "sg")
+    );
+    let inner = format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="inner"><name content="Inner"/>{}{}</argumentElement>"#,
+        claim("deep"),
+        claim("deep2")
+    );
+    let steering = format!(
+        r#"<argumentPackage xmi:id="steering"><name content="Steering"/>{}</argumentPackage>"#,
+        claim("sg")
+    );
+    let braking = format!("{}{}{inner}", claim("bg"), claim("bg2"));
+    let document = case(&vehicle, &braking, &steering);
+    let shown = view(&document, "en");
+    assert_eq!(
+        public_narrowing(&document, &shown, "bg"),
+        Some(Narrowing {
+            package: "braking".to_owned(),
+            affected: vec!["away_a".to_owned(), "away_c".to_owned()],
+        })
+    );
+    // With Braking's interface, Inner is narrowed already: making DEEP
+    // public gives Inner one, and names nothing.
+    let braking = format!(
+        "{}{}{inner}{}",
+        claim("bg"),
+        claim("bg2"),
+        interface("api_braking", "braking", &citation("api_bg", "bg"))
+    );
+    let document = case(&vehicle, &braking, &steering);
+    let shown = view(&document, "en");
+    assert_eq!(
+        public_narrowing(&document, &shown, "deep"),
+        Some(Narrowing {
+            package: "inner".to_owned(),
+            affected: Vec::new(),
+        })
+    );
+}
+
+#[test]
+fn mx16_clearing_the_last_mark_removes_the_interface_the_editor_made() {
+    let original = fixture();
+    let mut document = original.clone();
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "SSn1", true).expect("set");
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "SG1", true).expect("set");
+    // One of two cleared: the interface still publishes SG1, and stays.
+    let shown = view(&document, "en");
+    assert!(public_widening(&document, &shown, "SSn1").is_empty());
+    set_public(&mut document, &shown, "SSn1", false).expect("cleared");
+    assert!(document.contains("pkg_steering_interface"));
+    // The last cleared: the interface goes in the same step, and the file
+    // is as it was, Steering sharing everything again.
+    let shown = view(&document, "en");
+    assert_eq!(
+        public_widening(&document, &shown, "SG1"),
+        ["pkg_steering_interface"]
+    );
+    set_public(&mut document, &shown, "SG1", false).expect("cleared");
+    assert!(!document.contains("pkg_steering_interface"));
+    assert_eq!(bytes(&document), bytes(&original));
+    assert!(!unpublished(&document).contains(&"away_steering".to_owned()));
+    reads_back(&document);
+}
+
+#[test]
+fn mx16_clearing_the_last_mark_keeps_an_interface_the_file_gave() {
+    let unnamed = |id: &str, body: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="{id}" implements="braking"><name content=""/>{body}</argumentElement>"#
+        )
+    };
+    let described = r#"<description xmi:id="kept"><content><value lang="en" content="Kept."/></content></description>"#;
+    for (why, interface) in [
+        (
+            "named",
+            interface("braking_interface", "braking", &citation("api_bg", "bg")),
+        ),
+        (
+            "another id",
+            unnamed("api_braking", &citation("api_bg", "bg")),
+        ),
+        (
+            "holding something else",
+            unnamed(
+                "braking_interface",
+                &format!("{described}{}", citation("api_bg", "bg")),
+            ),
+        ),
+    ] {
+        let braking = format!("{}{interface}", claim("bg"));
+        let mut document = case(&claim("g"), &braking, "");
+        let interface_id = if why == "another id" {
+            "api_braking"
+        } else {
+            "braking_interface"
+        };
+        let shown = view(&document, "en");
+        assert!(public_widening(&document, &shown, "bg").is_empty(), "{why}");
+        set_public(&mut document, &shown, "bg", false).expect("cleared");
+        assert!(!document.contains("api_bg"), "{why}");
+        assert!(document.contains(interface_id), "{why}: kept");
+        reads_back(&document);
+    }
+    // The editor's id, unnamed, holding only the citation: it goes.
+    let braking = format!(
+        "{}{}",
+        claim("bg"),
+        unnamed("braking_interface_2", &citation("api_bg", "bg"))
+    );
+    let mut document = case(&claim("g"), &braking, "");
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "bg", false).expect("cleared");
+    assert!(!document.contains("braking_interface_2"));
     reads_back(&document);
 }
 

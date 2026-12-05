@@ -10,12 +10,13 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, kindName, publicOffered, refusalText, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
+import { PublicDialog } from './PublicDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
@@ -340,6 +341,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'uninstantiatedSet':
       return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
     case 'publicSet':
+      if (state.module !== undefined)
+        return { text: t(state.isPublic ? 'madePublicNarrowed' : 'clearedPublicShared', { identifier: state.identifier, module: state.module }) };
       return { text: t(state.isPublic ? 'madePublic' : 'clearedPublic', { identifier: state.identifier }) };
     case 'multiplicitySet': {
       // What the ball did, then what came with it: the mark (PT6), the label gone.
@@ -1222,10 +1225,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   );
   /** The public mark of a node set or cleared (W67, MX16); the view keeps the node in place. */
   const setPublic = useCallback(
-    (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null) =>
-      setPublicWith(id, isPublic, revision, identifier, about, followEdit),
+    (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string) =>
+      setPublicWith(id, isPublic, revision, identifier, about, followEdit, module),
     [setPublicWith, followEdit],
   );
+  // The first public mark of a module with no interface, waiting for the
+  // user: the away elements it narrows are listed first (MX16).
+  const [confirmPublic, setConfirmPublic] = useState<{
+    id: string;
+    revision: number;
+    identifier: string;
+    about: NodeKind | null;
+    narrowing: PublicNarrowing;
+  } | null>(null);
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
     (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => setTextWith(id, field, text, about, followEdit, marks),
@@ -1842,8 +1854,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (id === PUBLIC) {
       // Sent at the menu's revision: the core refuses a change of another
       // (AF-EDIT-009) and says why it cannot make one (AF-EDIT-070 to 072).
+      // MX16 (decided 6 December 2026): the first public mark of a module
+      // with no interface narrows it; asked first when away elements in
+      // other modules are affected, said in the status otherwise. Clearing
+      // the last mark of the interface the editor made shares it again.
       const mark = menu.public;
-      if (menu.parent && mark && mark.refusal === null) setPublic(menu.parent, !mark.isPublic, menu.revision, mark.identifier, menu.about);
+      if (!menu.parent || !mark || mark.refusal !== null) return;
+      if (!mark.isPublic && mark.narrowing && mark.narrowing.affected.length > 0) {
+        setConfirmPublic({ id: menu.parent, revision: menu.revision, identifier: mark.identifier, about: menu.about, narrowing: mark.narrowing });
+        return;
+      }
+      const module = mark.isPublic ? mark.widening : mark.narrowing?.module;
+      setPublic(menu.parent, !mark.isPublic, menu.revision, mark.identifier, menu.about, module ?? undefined);
       return;
     }
     add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded());
@@ -3252,6 +3274,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
               setAwayAsk(null);
               return null;
+            }}
+          />
+        )}
+        {hasFile && (
+          <PublicDialog
+            asked={confirmPublic}
+            t={t}
+            onCancel={() => setConfirmPublic(null)}
+            onConfirm={() => {
+              const asked = confirmPublic;
+              setConfirmPublic(null);
+              if (asked) setPublic(asked.id, true, asked.revision, asked.identifier, asked.about, asked.narrowing.module);
             }}
           />
         )}

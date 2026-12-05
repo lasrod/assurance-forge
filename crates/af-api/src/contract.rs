@@ -248,6 +248,28 @@ pub struct ElementDetails {
     /// interface citations clearing it would remove (MX16, MX13); empty
     /// otherwise.
     pub public_cited_by: Vec<RemovalCiter>,
+    /// When making it public gives its module its first interface (W67;
+    /// MX16, decided by the user on 6 December 2026): the module then
+    /// publishes only its public elements, and these away elements, which
+    /// cite another of its elements, then cite what it does not publish
+    /// (AF-GSN-016). Asked before it is made. Null otherwise.
+    pub public_narrowing: Option<PublicNarrowing>,
+    /// When clearing its mark removes the interface the editor made, left
+    /// holding nothing, so the module shares everything again (W67, MX16):
+    /// the module identifier (MX5). Null otherwise.
+    pub public_widening: Option<String>,
+}
+
+/// What making a node public does to a module with no interface (MX16).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PublicNarrowing {
+    /// The module identifier (MX5) of the module given an interface.
+    pub module: String,
+    /// The away elements in other modules that then cite what it does not
+    /// publish, in the order the diagram draws them.
+    pub affected: Vec<RemovalCiter>,
 }
 
 /// What an away element repeats (R19, MX4, MX5).
@@ -2900,6 +2922,7 @@ pub fn typescript() -> String {
         AwayModule::decl(&cfg),
         AwayChoices::decl(&cfg),
         RemovalCiter::decl(&cfg),
+        PublicNarrowing::decl(&cfg),
         ElementAway::decl(&cfg),
         RemovalNode::decl(&cfg),
         Removal::decl(&cfg),

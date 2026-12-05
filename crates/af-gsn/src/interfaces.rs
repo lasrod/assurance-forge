@@ -149,6 +149,49 @@ impl Interfaced {
     }
 }
 
+/// The interfaces that removing the interface citations `citations` would
+/// leave holding nothing, and that the editor made (W67): unnamed, with
+/// the id it gives one (`<package>_interface`, or `<package>_interface_<n>`),
+/// nothing else held and nothing naming them. Clearing the last public mark
+/// removes such an interface with it, so the module shares everything
+/// again (MX16, decided by the user on 6 December 2026). A named
+/// interface, or one with another id, is the file's: it stays.
+pub fn emptied_interfaces(document: &Document, citations: &[ElementId]) -> Vec<ElementId> {
+    let mut emptied: Vec<ElementId> = Vec::new();
+    for citation in citations {
+        let Some(interface) = document.get(citation.as_str()).and_then(interface_of) else {
+            continue;
+        };
+        if emptied.contains(interface.id()) {
+            continue;
+        }
+        let unnamed = interface
+            .name()
+            .and_then(sacm::model::LangString::content)
+            .is_none_or(|name| name.trim().is_empty());
+        let editors_id = interface.implements().is_some_and(|package| {
+            let base = format!("{}_interface", package.as_str());
+            let id = interface.id().as_str();
+            id == base
+                || id
+                    .strip_prefix(base.as_str())
+                    .and_then(|rest| rest.strip_prefix('_'))
+                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        });
+        let nothing_else = interface
+            .children()
+            .all(|child| citations.contains(child.id()));
+        if unnamed
+            && editors_id
+            && nothing_else
+            && document.referrers(interface.id().as_str()).is_empty()
+        {
+            emptied.push(interface.id().clone());
+        }
+    }
+    emptied
+}
+
 /// The interfaces that implement the argument package `package`, in
 /// document order: "the package's interface" that W67 writes into.
 pub fn package_interfaces(document: &Document, package: &str) -> Vec<ElementId> {

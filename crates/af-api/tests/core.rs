@@ -3255,6 +3255,38 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
 }
 
 #[test]
+fn the_details_say_what_a_public_mark_narrows_and_what_clearing_it_shares_again() {
+    // MX16 (decided 6 December 2026): before the first public mark of a
+    // module with no interface, the away elements it narrows; on the last
+    // mark of an interface the editor made, the module shared again.
+    use af_api::contract::EditResult;
+    let mut core = core("en");
+    core.open(&testdata("sacm/modular-public.sacm.xmi"));
+    let details = core.element("SSn1").expect("SSn1");
+    let narrowing = details.public_narrowing.expect("Steering has no interface");
+    assert_eq!(narrowing.module, "Steering");
+    let affected: Vec<(&str, &str)> = narrowing
+        .affected
+        .iter()
+        .map(|citer| (citer.id.as_str(), citer.module.as_str()))
+        .collect();
+    assert_eq!(affected, [("away_steering", "Vehicle")]);
+    assert_eq!(details.public_widening, None);
+    // Braking has an interface: nothing narrows, and its named interface
+    // stays when BG1's mark is cleared.
+    let details = core.element("BG2").expect("BG2");
+    assert_eq!(details.public_narrowing, None);
+    assert_eq!(core.element("BG1").expect("BG1").public_widening, None);
+    assert!(matches!(
+        core.set_public("SSn1", true, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    let details = core.element("SSn1").expect("SSn1");
+    assert_eq!(details.public_narrowing, None);
+    assert_eq!(details.public_widening.as_deref(), Some("Steering"));
+}
+
+#[test]
 fn the_public_mark_is_set_from_the_core_drawn_and_listed_with_a_removal() {
     // W67, R26, W18 (MX16): set, drawn, said in the details, refused where
     // the plan refuses it, and listed with the element's removal.

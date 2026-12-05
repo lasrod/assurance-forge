@@ -1729,3 +1729,30 @@ fn an_element_says_whether_it_is_public() {
     ));
     assert!(public(&mut core, "BG2"));
 }
+
+#[test]
+fn a_proposal_giving_a_module_its_first_interface_names_the_away_elements_it_narrows() {
+    // MX16 (decided 6 December 2026): the application asks the user before
+    // the first public mark of a module with no interface; an agent cannot
+    // be asked, so its answer names what that narrows.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let state = state(&mut core);
+    let narrowed = |core: &mut Core, element: &str| match propose(
+        core,
+        serde_json::json!([{ "command": "setPublic", "element": element, "public": true }]),
+        true,
+        &state,
+    ) {
+        Ok(Answer::Proposed(proposed)) => proposed.unpublished,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(narrowed(&mut core, "SSn1"), ["away_steering"]);
+    // Braking has an interface already: nothing is narrowed.
+    assert!(narrowed(&mut core, "BG2").is_empty());
+}

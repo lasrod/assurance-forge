@@ -70,8 +70,15 @@ describe('a node menu’s public item (W67, MX16)', () => {
   const citedBy: RemovalCiter[] = [{ id: 'away_through', kind: 'assumption', identifier: 'BA1', module: 'Vehicle' }];
 
   it('offers to make public what an away element may repeat, and to clear the mark of what is public', () => {
-    expect(publicOffered(details(false, null))).toEqual({ isPublic: false, identifier: 'BG1', refusal: null, citedBy: [] });
-    expect(publicOffered(details(true, null))).toEqual({ isPublic: true, identifier: 'BG1', refusal: null, citedBy: [] });
+    expect(publicOffered(details(false, null))).toEqual({ isPublic: false, identifier: 'BG1', refusal: null, citedBy: [], narrowing: null, widening: null });
+    expect(publicOffered(details(true, null))).toEqual({ isPublic: true, identifier: 'BG1', refusal: null, citedBy: [], narrowing: null, widening: null });
+  });
+
+  it('carries what the first mark narrows and what clearing the last shares again (MX16)', () => {
+    const narrowing = { module: 'Steering', affected: [{ id: 'away_steering', kind: 'goal', identifier: 'SG1', module: 'Vehicle' }] };
+    const offered = publicOffered({ ...details(false, null), publicNarrowing: narrowing } as ElementDetails);
+    expect(offered?.narrowing).toEqual(narrowing);
+    expect(publicOffered({ ...details(true, null), publicWidening: 'Steering' } as ElementDetails)?.widening).toBe('Steering');
   });
 
   it('offers nothing for what is not published at all, and says why where the user would ask', () => {

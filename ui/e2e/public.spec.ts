@@ -3,7 +3,8 @@
 // Element Properties, taken back by one undo; not cleared while an away
 // element cites it through the interface, the menu naming it; a removal
 // listing the citation that goes with it; and, with an interface, the add-away
-// dialog offering only what it publishes.
+// dialog offering only what it publishes; the first public mark of a module
+// with no interface asked first, and the last cleared sharing it again (MX16).
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -60,14 +61,17 @@ test('a goal is made public from its menu, drawn and said so, cleared again, and
   await showModule(page, 'Steering', 'pkg_steering');
   expect(await drawnPublic(page, 'SG1')).toBe(false);
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Make public' }).click();
-  await expect(status(page)).toHaveText('SG1 made public: its module’s interface cites it.');
+  // Steering had no interface: it has one now, and nothing cited of it is
+  // affected, so nothing was asked (MX16).
+  await expect(status(page)).toHaveText('SG1 made public. Steering now has an interface, and shares only its public elements.');
   await expect.poll(() => revision(page)).toBe(2);
   await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
   // Element Properties says it.
   await expect(page.getByTestId('element-public')).toContainText('Public');
   // Cleared from the same item, now its other words.
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Clear the public mark' }).click();
-  await expect(status(page)).toHaveText('Public mark of SG1 cleared: its module’s interface no longer cites it.');
+  // The last mark of the interface the editor made: it goes too (MX16).
+  await expect(status(page)).toHaveText('Public mark of SG1 cleared. Steering has no public element left, and its interface is removed: it shares all its elements again.');
   await expect.poll(() => drawnPublic(page, 'SG1')).toBe(false);
   await expect(page.getByTestId('element-public')).toHaveCount(0);
   // One undo step each.
@@ -97,6 +101,7 @@ test('removing a public element lists the citation in its interface that goes wi
   await opened(page);
   await showModule(page, 'Steering', 'pkg_steering');
   await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Make public' }).click();
+  await page.getByTestId('public-narrow-confirm').click();
   await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);
   await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Remove' }).click();
   const asked = page.getByRole('alertdialog');
@@ -105,6 +110,35 @@ test('removing a public element lists the citation in its interface that goes wi
   await asked.getByTestId('remove-confirm').click();
   await expect(asked).toBeHidden();
   await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === 'SSn1')).toBe(false);
+});
+
+test('the first public mark of a module with no interface asks first, naming the away elements it narrows', async ({ page }) => {
+  // MX16 (decided 6 December 2026): Vehicle's away goal cites SG1, which
+  // Steering would no longer publish once SSn1 is made public.
+  await opened(page);
+  await showModule(page, 'Steering', 'pkg_steering');
+  await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Make public' }).click();
+  const asked = page.getByRole('alertdialog');
+  await expect(asked).toBeVisible();
+  await expect(asked).toContainText('Make SSn1 public?');
+  await expect(asked).toContainText('Steering has no interface yet.');
+  await expect(asked.getByTestId('public-narrow-list')).toHaveText('Goal SG1 (Vehicle)');
+  // Cancelled: nothing made.
+  await asked.getByRole('button', { name: 'Cancel' }).click();
+  await expect(asked).toBeHidden();
+  expect(await revision(page)).toBe(1);
+  expect(await drawnPublic(page, 'SSn1')).toBe(false);
+  // Confirmed: made, and said so.
+  await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Make public' }).click();
+  await asked.getByTestId('public-narrow-confirm').click();
+  await expect(asked).toBeHidden();
+  await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);
+  await expect(status(page)).toHaveText('SSn1 made public. Steering now has an interface, and shares only its public elements.');
+  // Cleared again, Steering shares everything, and nothing is asked.
+  await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Clear the public mark' }).click();
+  await expect(status(page)).toHaveText('Public mark of SSn1 cleared. Steering has no public element left, and its interface is removed: it shares all its elements again.');
+  await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(false);
+  await expect(asked).toBeHidden();
 });
 
 test('with an interface, the add-away dialog offers only what it publishes, and says so', async ({ page }) => {
@@ -137,8 +171,15 @@ test('with an interface, the add-away dialog offers only what it publishes, and 
 test('the menu and the dialog speak Japanese', async ({ page }) => {
   await opened(page, 'ja');
   await showModule(page, 'Steering', 'pkg_steering');
+  // The question, in Japanese, then cancelled.
+  await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: '公開する' }).click();
+  const asked = page.getByRole('alertdialog');
+  await expect(asked).toContainText('SSn1 を公開しますか？');
+  await expect(asked).toContainText('Steering にはまだインターフェースがありません。');
+  await asked.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(asked).toBeHidden();
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: '公開する' }).click();
-  await expect(status(page)).toHaveText('SG1 を公開しました。モジュールのインターフェースが引用しています。');
+  await expect(status(page)).toHaveText('SG1 を公開しました。Steering にインターフェースができ、公開要素だけを共有します。');
   await showModule(page, 'Vehicle', 'pkg_vehicle');
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: '外部ゴールを追加…' }).click();
   await expect(dialog(page).getByTestId('away-published-hint')).toHaveText('このモジュールにはインターフェースがあるため、公開されている要素だけを表示しています。');

@@ -507,6 +507,28 @@ fn not_published(
         && interfaced.holds(document, &away.cites)
 }
 
+/// The away elements AF-GSN-016 reports in `document`, as `view` draws
+/// it, in the view's order: each cites what its module's interfaces do not
+/// publish. What a proposal that gives a module its first interface tells
+/// an agent it narrows (W67; MX16, decided 6 December 2026).
+pub fn unpublished(document: &Document, view: &View) -> Vec<String> {
+    let interfaced = crate::interfaces::Interfaced::of(document);
+    let public: HashMap<&str, bool> = view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.public))
+        .collect();
+    view.nodes
+        .iter()
+        .filter(|node| {
+            node.away
+                .as_ref()
+                .is_some_and(|away| not_published(&public, &interfaced, document, away))
+        })
+        .map(|node| node.id.clone())
+        .collect()
+}
+
 /// The module identifier (MX5) of the module whose interfaces do not
 /// publish what an AF-GSN-016 finding's away element cites: the nearest
 /// argument package holding it that an interface implements, which may

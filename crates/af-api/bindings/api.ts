@@ -250,7 +250,21 @@ publicRefusal: string | null,
  * interface citations clearing it would remove (MX16, MX13); empty
  * otherwise.
  */
-publicCitedBy: Array<RemovalCiter>, };
+publicCitedBy: Array<RemovalCiter>, 
+/**
+ * When making it public gives its module its first interface (W67;
+ * MX16, decided by the user on 6 December 2026): the module then
+ * publishes only its public elements, and these away elements, which
+ * cite another of its elements, then cite what it does not publish
+ * (AF-GSN-016). Asked before it is made. Null otherwise.
+ */
+publicNarrowing: PublicNarrowing | null, 
+/**
+ * When clearing its mark removes the interface the editor made, left
+ * holding nothing, so the module shares everything again (W67, MX16):
+ * the module identifier (MX5). Null otherwise.
+ */
+publicWidening: string | null, };
 
 export type ElementTerm = { 
 /**
@@ -725,6 +739,17 @@ identifier: string,
  * id when it is in none.
  */
 module: string, };
+
+export type PublicNarrowing = { 
+/**
+ * The module identifier (MX5) of the module given an interface.
+ */
+module: string, 
+/**
+ * The away elements in other modules that then cite what it does not
+ * publish, in the order the diagram draws them.
+ */
+affected: Array<RemovalCiter>, };
 
 export type ElementAway = { 
 /**

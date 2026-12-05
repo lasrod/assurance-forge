@@ -18,7 +18,7 @@ use sacm::model::{
 };
 
 use super::{AddError, Refusal, TextSet, argument_package};
-use crate::interfaces::{interface_citations, package_interfaces};
+use crate::interfaces::{Interfaced, emptied_interfaces, interface_citations, package_interfaces};
 use crate::view::{NodeKind, View, is_module};
 
 /// W67: why the public mark of the node `id` cannot be set to `public`, or
@@ -117,6 +117,73 @@ pub fn public_citers(document: &Document, view: &View, id: &str) -> Vec<String> 
         .collect()
 }
 
+/// MX16, decided by the user on 6 December 2026 ("warn, and switch
+/// back"): what making the node `id` public does to its module when the
+/// module has no interface. The interface made for it narrows the module
+/// (MX6 c, GSN v3 §2:9.6.7): from then on it publishes only its public
+/// elements, and each away element elsewhere that cites another of its
+/// elements then cites what it does not publish (AF-GSN-016).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Narrowing {
+    /// The argument package given an interface.
+    pub package: String,
+    /// The away elements that then cite what it does not publish, in the
+    /// order the view draws them.
+    pub affected: Vec<String>,
+}
+
+/// [`Narrowing`]: `None` when setting the mark of `id` makes no interface:
+/// it cannot be set, is set, or its module has an interface already.
+pub fn public_narrowing(document: &Document, view: &View, id: &str) -> Option<Narrowing> {
+    if public_change(document, view, id, true) != Ok(true) {
+        return None;
+    }
+    let package = argument_package(document.get(id)?)?;
+    if !package_interfaces(document, package.as_str()).is_empty() {
+        return None;
+    }
+    // An element already public, or held in a module an interface already
+    // narrows, is reported or not as before: only what this interface
+    // newly narrows is named.
+    let interfaced = Interfaced::of(document);
+    let within = |cited: &str| {
+        let mut holder = document.get(cited).and_then(SacmElement::parent);
+        while let Some(container) = holder {
+            if container.id() == &package {
+                return true;
+            }
+            holder = container.parent();
+        }
+        false
+    };
+    let affected = view
+        .nodes
+        .iter()
+        .filter(|node| {
+            node.away.as_ref().is_some_and(|away| {
+                let cited = away.cites.as_str();
+                cited != id && !interfaced.holds(document, cited) && within(cited)
+            })
+        })
+        .map(|node| node.id.clone())
+        .collect();
+    Some(Narrowing {
+        package: package.as_str().to_owned(),
+        affected,
+    })
+}
+
+/// MX16, decided by the user on 6 December 2026: the interfaces clearing
+/// the mark of `id` removes with it, those the editor made that it leaves
+/// holding nothing, so their modules share everything again. Empty when it
+/// cannot be cleared, or is not set.
+pub fn public_widening(document: &Document, view: &View, id: &str) -> Vec<ElementId> {
+    if public_change(document, view, id, false) != Ok(true) {
+        return Vec::new();
+    }
+    emptied_interfaces(document, &interface_citations(document, id))
+}
+
 /// W67: makes the node `id` public, or clears the mark. Setting it is
 /// `CreateClaim` (declared `asCited`) or `CreateArtifactReference`, of the
 /// element's own class, in the interface that implements its argument
@@ -126,9 +193,11 @@ pub fn public_citers(document: &Document, view: &View, id: &str) -> Vec<String> 
 /// has no interface, first `CreateArgumentPackageInterface` in it,
 /// implementing it, with no name and an id no module is named by, so that
 /// MX5 identifies every module as before. Clearing it is `DeleteElement` of
-/// each citation in an interface that reads through to it. An interface
-/// left with nothing stays: the file keeps it, and with it the module still
-/// has an interface (MX6, AF-GSN-016).
+/// each citation in an interface that reads through to it and publishes
+/// it; an interface the editor made, left with nothing, goes in the same
+/// step ([`public_widening`]), so the module shares everything again. Any
+/// other interface left with nothing stays: the file keeps it, and with it
+/// the module still has an interface (MX6, AF-GSN-016).
 ///
 /// # Errors
 ///
@@ -187,9 +256,15 @@ pub fn set_public(
         })
     } else {
         let citations = interface_citations(document, id);
+        let emptied = emptied_interfaces(document, &citations);
         edit::batch(document, |tx| -> Result<(), BatchError> {
             for citation in citations {
                 tx.apply(DeleteElement::new(citation))?;
+            }
+            // An interface the editor made, left with nothing: removed in
+            // the same step, so the module shares everything again (MX16).
+            for interface in emptied {
+                tx.apply(DeleteElement::new(interface))?;
             }
             Ok(())
         })

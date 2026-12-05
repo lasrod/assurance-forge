@@ -6,7 +6,7 @@
 import type {
   AcpChoice,
   AcpGoal,
-  AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, NodeKind, RemovalCiter } from './core/Core';
+  AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, NodeKind, PublicNarrowing, RemovalCiter } from './core/Core';
 import { isMessageKey, type MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -67,6 +67,10 @@ export interface PublicOffer {
   refusal: string | null;
   /** With AF-EDIT-072, the away elements that refuse it. */
   citedBy: RemovalCiter[];
+  /** Making it public gives its module its first interface: asked first when away elements are affected (MX16). */
+  narrowing: PublicNarrowing | null;
+  /** Clearing it removes the interface the editor made: the module, which shares everything again (MX16). */
+  widening: string | null;
 }
 
 /**
@@ -84,7 +88,14 @@ const NOT_PUBLISHED = new Set(['AF-EDIT-002', 'AF-EDIT-005', 'AF-EDIT-011', 'AF-
 export function publicOffered(details: ElementDetails | null): PublicOffer | null {
   if (!details || details.acpDescription) return null;
   if (!details.public && details.publicRefusal !== null && NOT_PUBLISHED.has(details.publicRefusal)) return null;
-  return { isPublic: details.public, identifier: details.identifier, refusal: details.publicRefusal, citedBy: details.publicCitedBy };
+  return {
+    isPublic: details.public,
+    identifier: details.identifier,
+    refusal: details.publicRefusal,
+    citedBy: details.publicCitedBy,
+    narrowing: details.publicNarrowing ?? null,
+    widening: details.publicWidening ?? null,
+  };
 }
 
 export function kindName(kind: ElementKind | NodeKind, t: T): string {

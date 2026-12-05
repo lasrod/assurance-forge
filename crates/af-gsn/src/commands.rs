@@ -82,7 +82,9 @@ pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
-pub use public::{public_change, public_citers, set_public};
+pub use public::{
+    Narrowing, public_change, public_citers, public_narrowing, public_widening, set_public,
+};
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};

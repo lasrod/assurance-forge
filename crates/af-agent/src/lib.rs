@@ -679,7 +679,12 @@ pub struct Element {
     pub uninstantiated: bool,
     /// The public decorator (GSN v3 Table 1:4-1; modular plan MX16): an
     /// interface of its module publishes it, so other modules may cite it.
-    /// `propose` sets and clears it with `setPublic`.
+    /// `propose` sets and clears it with `setPublic`. The first public
+    /// element of a module with no interface gives it one, and from then on
+    /// it publishes only its public elements: preview first, and the
+    /// answer's `unpublished` names the away elements that narrows. Clearing
+    /// the last public mark of an interface the application made removes
+    /// that interface too.
     #[serde(default)]
     pub public: bool,
     /// The lines that reach it: its parents.
@@ -874,6 +879,14 @@ pub struct Proposed {
     /// drawn and is not given by its add: the Goal added next under the
     /// Strategy takes it, and gives it.
     pub created: Vec<Vec<String>>,
+    /// The away elements that cite what their module does not publish
+    /// (AF-GSN-016) once it is made, and did not before: making the first
+    /// element of a module public gives the module an interface, and from
+    /// then on it publishes only its public elements (GSN v3 2:9.6.7;
+    /// `setPublic`, MX16). The application asks the user before it does
+    /// this; an agent is told here instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unpublished: Vec<String>,
 }
 
 /// `outcome`: the ask, and how it ended: `waiting` while the user has not

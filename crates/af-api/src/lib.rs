@@ -731,6 +731,31 @@ impl Core {
             } else {
                 Vec::new()
             },
+            public_narrowing: if described.is_some() || node.public {
+                None
+            } else {
+                let document = open.session.document();
+                commands::public_narrowing(document, view, id).map(|narrowing| {
+                    contract::PublicNarrowing {
+                        module: view::module_identifier(document, &narrowing.package)
+                            .unwrap_or(narrowing.package),
+                        affected: citers(document, view, &narrowing.affected),
+                    }
+                })
+            },
+            public_widening: if described.is_some() || !node.public {
+                None
+            } else {
+                let document = open.session.document();
+                commands::public_widening(document, view, id)
+                    .first()
+                    .and_then(|interface| document.get(interface.as_str()))
+                    .and_then(|interface| interface.implements())
+                    .map(|package| {
+                        view::module_identifier(document, package.as_str())
+                            .unwrap_or_else(|| package.as_str().to_owned())
+                    })
+            },
         })
     }
 
