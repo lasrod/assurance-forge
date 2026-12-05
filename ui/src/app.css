@@ -269,6 +269,21 @@
     padding: var(--datum-space-12);
   }
 
+  /* An answer being made again for a newer revision (RS10): kept, dimmed,
+     and headed "Checking…" once it has taken 300 ms. */
+  .af-checking {
+    opacity: 0.55;
+  }
+
+  .af-checking-note {
+    margin: 0;
+    padding: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  .af-glossary-bar > .af-checking-note {
+    padding: 0;
+  }
+
   /* The Glossary tab: a bar, then the list and the selected one's detail
      side by side; in a narrow dock, one of them at a time. The view's body
      scrolls, so each pane scrolls on its own within the tab's height. */

@@ -5,6 +5,8 @@ import { Button, CircleX, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, 
 import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
 import type { Language, MessageKey } from './i18n/messages';
 import { problemMeta, wordProblem } from './i18n/problems';
+import { actionable, type Freshness } from './checking';
+import { CheckingNote, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -80,6 +82,7 @@ export function ProblemsPanel({
   onRevealed,
   prechecks = null,
   onOpenFinding,
+  freshness = 'current',
 }: {
   problems: Problems | null;
   language: Language;
@@ -110,6 +113,8 @@ export function ProblemsPanel({
   prechecks?: { interpretation: (check: string) => string | null; onOpen: (guideline: string) => void } | null;
   /** Opens a review finding in the Review tab (FI10). */
   onOpenFinding?: (id: string) => void;
+  /** Whether the list is of the revision on screen: while it is made again, its repairs are unavailable (RS10). */
+  freshness?: Freshness;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -133,7 +138,12 @@ export function ProblemsPanel({
     return () => cancelAnimationFrame(frame);
   }, [reveal, onRevealed]);
   if (!problems || problems.problems.length === 0) {
-    return <p className="datum-meta af-dock-empty">{t('problemsNone')}</p>;
+    return (
+      <>
+        <CheckingNote freshness={freshness} t={t} />
+        <p className={checkingClass(freshness, 'datum-meta af-dock-empty')}>{t('problemsNone')}</p>
+      </>
+    );
   }
   const all = problems.problems;
   // Each row keeps its place in the whole list as its value.
@@ -157,8 +167,10 @@ export function ProblemsPanel({
   const named = (id: string) => picked?.elements.find((element) => element.id === id)?.identifier ?? id;
   // Off once asked, until the list of the repaired revision comes.
   const busy = repairing?.revision === problems.revision && repairing.row === value;
+  // A list being made again offers nothing to repair: it may be of an older revision.
+  const checking = freshness === 'checking';
   const make = (repair: ProblemRepair) => {
-    if (!picked || value === null) return;
+    if (!picked || value === null || !actionable(freshness)) return;
     const asked = { revision: problems.revision, row: value };
     setRepairing(asked);
     const done = onRepair(repair, problems.revision, picked);
@@ -188,6 +200,7 @@ export function ProblemsPanel({
   const filtered = items.length < all.length;
   return (
     <>
+      <CheckingNote freshness={freshness} t={t} />
       <Toolbar label={t('problemFilters')} className="af-problem-filters">
         <ToolbarGroup>
           {SEVERITY_FILTERS.map((severity) => {
@@ -242,7 +255,7 @@ export function ProblemsPanel({
       {picked && offered.length === 1 && (
         <div className="af-problem-repair" data-testid="problem-repair">
           <span>{repairText(offered[0].repair, named, t)}</span>
-          <Button disabled={busy} onClick={() => make(offered[0].repair)}>
+          <Button disabled={busy} unavailable={checking} onClick={() => make(offered[0].repair)}>
             {t('repair')}
           </Button>
         </div>
@@ -254,7 +267,11 @@ export function ProblemsPanel({
           <span>{t('repairChoose', { count: offered.length })}</span>
           <Menu
             label={t('repairs')}
-            trigger={<Button disabled={busy}>{t('repairMenu')}</Button>}
+            trigger={
+              <Button disabled={busy} unavailable={checking}>
+                {t('repairMenu')}
+              </Button>
+            }
             onAction={(id) => {
               const chosen = offered[Number(id)];
               if (chosen) make(chosen.repair);
@@ -278,7 +295,7 @@ export function ProblemsPanel({
       ) : (
         <ListBox
           label={t('problems')}
-          className="af-problems"
+          className={checkingClass(freshness, 'af-problems')}
           items={items}
           value={value}
           onChange={(row) => {

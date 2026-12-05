@@ -506,7 +506,10 @@ Until P5, in the browser every core call was a synchronous WebAssembly
 call on the page's main thread, wrapped in a promise: while it ran, nothing
 was drawn and no input was handled. Since P5 the core runs in a Web Worker
 of its own (`ui/src/core/wasm.worker.ts`), each call a message, started in
-the order the page sent them (`ui/src/core/wasmCore.ts`). In the desktop
+the order the page sent them (`ui/src/core/wasmCore.ts`). Since P6 the page
+sends them in two lanes, the same in both shells (`ui/src/core/lanes.ts`):
+the user's commands and their answers at once, the derived reads one at a
+time once none of those is on its way. In the desktop
 application the page calls Tauri commands (`ui/src/core/tauriCore.ts`).
 Until P4, 106 of `af-desktop`'s 113 commands were not `async`, and Tauri ran
 them on the application's main thread; the page waited on a promise and kept
@@ -722,14 +725,19 @@ Everything derived from the revision is in the background lane. Every
 answer carries a revision, but not always the same one: `Outline`,
 `History`, `Glossary`, `EvidenceRegister`, `CseRegister`, `TermUses` and
 `Proposing` carry the case's; `Review` carries the review's own, which goes
-up only when its findings or proposals change; `Problems` carries both. The
-page checks only some of them today: the diagram by `ui/src/freshness.ts`,
-the outline and the problem list in `ui/src/useDocument.ts`, against the
-revision on screen. The registers and the review are shown as the latest
-answer asked for (`useRead`), not checked against it. So the lanes are new
-work (P6): each background read is tagged with the case's revision and the
-review's when it is asked, dropped before it runs if either is behind, and
-shown only if both still match.
+up only when its findings or proposals change; `Problems` carries both.
+Before P6 the page checked only some of them: the diagram by
+`ui/src/freshness.ts`, the outline and the problem list in
+`ui/src/useDocument.ts`, against the revision on screen; the registers and
+the review were shown as the latest answer asked for (`useRead`). Built
+(P6): each derived read is asked with the case's revision on screen, and
+dropped before it is sent if another revision is on screen by its turn, or
+if its asker has asked again since: a change of the review asks the
+problem list and the review again, so the review's revision needs no tag
+of its own. The problem list is shown only if it is of the revision on
+screen, as before; a register or the review that comes of an older revision
+is shown, but stays marked as being checked until the answer of the
+revision on screen comes (RS10), so nothing in it can be acted on.
 
 An action taken from an older answer is refused by the core, but by two
 different guards. A repair, like every edit command, carries the case's
@@ -934,10 +942,83 @@ In order; each is small and checked on its own.
       editing, agents, pattern file, menu, ask review, drawing, review,
       interaction): 122 tests, all passed in Chromium, Firefox and WebKit
       (two skipped by design in Firefox and WebKit).
-- [ ] **P6.** The two lanes (RS5) and the answers being checked (RS10):
+- [x] **P6.** The two lanes (RS5) and the answers being checked (RS10):
       "Checking…" in the status bar and the panels, actions unavailable
       while it shows. Browser tests with a build that slows the background
       answers, as `slowTexts` slows a text's.
+      Built as two lanes the page schedules (`ui/src/core/lanes.ts`), in
+      front of `Core.ts` in both shells, so the desktop and the browser
+      behave alike and neither shell changed: the worker and the desktop's
+      commands' thread still run what they are sent one at a time, in
+      order, which keeps P4's lock and order and P5's poisoning, saves
+      tied to their opening and recovery copy as they were. The first lane
+      is every call but seven reads: sent at once, in the order made. The
+      second is the problem list, the evidence and CSE registers, the
+      glossary, the term uses, the proposal open and the review: one sent
+      at a time, in a task after the page's own work, so a command's
+      answers asked as soon as it is answered go first; a read is dropped
+      unsent once another revision is on screen or its asker has asked
+      again. An open's problem list, which the first paint waits for until
+      RS7 (b), is read in the first lane (`awaited`). The recovery copy and
+      Save stay in the first lane: they are writes, not answers; the copy
+      of a recent file the browser keeps is in neither, as no one waits
+      for it. While a derived answer is asked and not yet answered, or is
+      of an older revision, it is kept; once that has lasted 300 ms it is
+      dimmed and headed "Checking…" in its panel, its actions unavailable
+      and looking so (Problems: the repairs; Glossary: add, remove and a
+      term's categories, its texts still typed; Evidence: a row's
+      location opened from the register, the fields in Element
+      Properties still typed, as the glossary's; Claims and evidence;
+      Review: what its bar and its dialogs do to a finding or a proposal,
+      and a proposal's preview, a finding chosen still going back to the
+      case), and the status bar's counts say
+      "Checking…", in English and Japanese. Within those 300 ms an action
+      reaches the core, which refuses one of an older revision, as before:
+      a repair carries its revision (AF-EDIT-009), and Accept refuses a
+      stale proposal (AF-REVIEW-013). Made unavailable at once, every
+      button would flicker after every edit. A problem list that could not
+      be read again stays marked, as a register does. The review is
+      checked from the moment a change to it is answered, not only once
+      the problem list brings its new revision. A field's text follows a
+      newer answer even when the text is the same (`TextProperty`'s `of`),
+      and a text is compared with the one it will stand at, the one on its
+      way, else the one last applied, else the one shown (one written
+      again after another is sent is sent; the text before, typed back,
+      is), and Escape and a refused single line put that one back, since
+      the answer that held a text set and taken back at once may now be
+      dropped unseen.
+      Checked by `ui/src/core/lanes.test.ts` (order within the first lane,
+      one derived read at a time behind it, a command sent at once while a
+      read is on its way, reads dropped by revision and by asker, a failed
+      call freeing its lane) and `ui/e2e/lanes.spec.ts`, in a build whose
+      every derived read holds the worker for 1 s (`slowChecks`): an edit
+      made while revision 2's checks run waits only for the one read
+      already sent (about 1 s), and is on screen while revision 3's are
+      still being made; revision 2's other four reads are never sent; the
+      problem list is kept, dimmed and headed "Checking…", the status
+      bar's counts too, its repair unavailable and a click on it doing
+      nothing, and the repair is made once the list is current; a quick
+      check shows neither; a glossary text set and taken back at once
+      shows the text taken back; one set and typed back at once is
+      applied, and so is one written again after another is sent; Escape
+      and a refused single line over a text no answer shows yet put that
+      text back, and leaving the field then sends nothing; and a review
+      changed is said to be checked at once, a finding chosen while it is
+      closing the proposal open. In Chromium, Firefox and WebKit, the
+      first five run twice. Each was seen to fail with its part broken:
+      the lanes off (four reads of revision 2 sent before the second
+      edit), the drop off (two sent after it), the problem list's checking
+      ignored, its repair left available, "Checking…" shown at once, each
+      of the field's new rules taken out, the review not marked when it
+      changes, and a finding chosen while it is checked doing nothing.
+      The problem list kept after a read that failed has no browser test:
+      the build has no way to fail a read. The Chromium specs of the panels, the problems,
+      the registers, the glossary and the terms, the review, the findings
+      and proposals, editing, the agents, recovery, open, save and a new
+      case passed but four that fail on `main` as well (86d052e0): three
+      of `undeveloped-repair.spec.ts`, whose checkbox is read back before
+      its answer comes, and the long list's mark in
+      `problem-marks.spec.ts`.
 - [ ] **P7.** An open's phases, its progress and its Cancel (RS7 to RS9),
       in both shells and both languages. Browser tests with a slowed open;
       the desktop checked as P4 is.

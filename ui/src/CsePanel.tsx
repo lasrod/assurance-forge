@@ -13,6 +13,8 @@ import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
 import { sortedRows, targetText } from './EvidencePanel';
 import type { Language, MessageKey } from './i18n/messages';
 import { saidBeside } from './outline';
+import type { Freshness } from './checking';
+import { CheckingNote, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -119,6 +121,7 @@ export function CsePanel({
   onShow,
   sort,
   onSort,
+  freshness = 'current',
 }: {
   register: CseRegister | null;
   language: Language;
@@ -129,6 +132,8 @@ export function CsePanel({
   onShow: (key: string) => void;
   sort: TableSort | null;
   onSort: (sort: TableSort) => void;
+  /** Whether the register is of the revision on screen: marked while it is made again (RS10). */
+  freshness?: Freshness;
 }) {
   const all = useMemo(() => register?.rows ?? [], [register]);
   const columns = useMemo<TableColumn<CsePairing>[]>(
@@ -189,7 +194,9 @@ export function CsePanel({
   if (!register) return <div className="af-evidence" data-testid="cse-panel" />;
   return (
     <div className="af-evidence" data-testid="cse-panel">
+      <CheckingNote freshness={freshness} t={t} />
       <Table
+        className={checkingClass(freshness)}
         label={t('cse')}
         columns={columns}
         rows={rows}

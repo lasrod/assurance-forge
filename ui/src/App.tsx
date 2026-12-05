@@ -86,6 +86,7 @@ import { MenuBar } from './MenuBar';
 import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
+import { useFreshness } from './checking';
 import { ballsOffered, markOffered } from './patternEditor';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
@@ -483,7 +484,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     view;
   const details = useDetails(core, selected, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
-  const glossary = useGlossary(core, diagram);
+  const { value: glossary, checking: glossaryChecking } = useGlossary(core, diagram);
   // The Guidelines tab: the SCCG catalogue, its order, and the guideline
   // chosen, kept here so that another panel can open one (SG4, SG5).
   const guidelines = useGuidelines(core);
@@ -503,7 +504,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   // The review (milestone 4, step 1): read again with the document and with
   // the review's own revision, which the problem list carries (FI6).
-  const review = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened);
+  const { value: review, checking: reviewChecking } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened);
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -858,7 +859,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // it leaves it, and every edit goes into it (PP3). What it adds and
   // changes is marked on the diagram of the revision it was read at (PP4).
   const proposalOpen = diagram !== null ? (history?.proposal ?? null) : null;
-  const proposing = useProposing(core, diagram);
+  const { value: proposing } = useProposing(core, diagram);
   // What the proposal previewed changes, of the revision drawn.
   const proposingShown = proposing && proposing.id === proposalOpen && proposing.revision === diagram?.revision ? proposing : null;
   const proposedMarks = useMemo<ProposedMarks | null>(() => {
@@ -1105,12 +1106,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // edit with neither shown (RS11).
   const solutionSelected = details?.type === 'element' && details.element.kind === 'solution';
   const evidenceOn = viewShown(measure, 'evidence') || solutionSelected;
-  const evidence = useEvidence(core, diagram, evidenceOn);
+  const { value: evidence, checking: evidenceChecking } = useEvidence(core, diagram, evidenceOn);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
+    revision: evidence?.revision ?? null,
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
     onArtifact: (id, artifact, field, text) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit),
   };
@@ -1120,7 +1122,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // nothing names it.
   const [panelChoices, setPanelChoices] = useState<PanelChoices>(loadPanels);
   const cseOn = panelOn(panelChoices, 'cse');
-  const cse = useCse(core, diagram, cseOn);
+  const { value: cse, checking: cseChecking } = useCse(core, diagram, cseOn);
   const [cseSort, setCseSort] = useState<TableSort | null>(null);
   // The Problems panel's filters: the user's own, kept as the layout is (PL8).
   const [problemFilters, setProblemFilters] = useState<ProblemFilters>(loadProblemFilters);
@@ -1134,7 +1136,24 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => setCseProblems(cseOn), [setCseProblems, cseOn]);
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
-  const termUses = useTermUses(core, diagram);
+  const { value: termUses } = useTermUses(core, diagram);
+  // An answer derived from the revision is being made again (RS10): the
+  // last one stays, marked as being checked, and its actions are
+  // unavailable, so nothing from an older revision is acted on.
+  // Older only: a list newer than the diagram (an edit whose picture could not be read) is the case's.
+  const ofOlder = (answer: { revision: number } | null) => answer !== null && diagram !== null && answer.revision < diagram.revision;
+  // A list asked and not yet answered, or one kept of an older revision (one
+  // that could not be read again is not taken for the case's, as a
+  // register's is not).
+  const problemsFreshness = useFreshness(doc.problemsChecking || ofOlder(doc.problems));
+  const glossaryFreshness = useFreshness(glossaryChecking || ofOlder(glossary));
+  const evidenceFreshness = useFreshness(evidenceChecking || ofOlder(evidence));
+  const cseFreshness = useFreshness(cseChecking || ofOlder(cse));
+  // The review carries its own revision, not the case's: it is checked again
+  // whenever either changes, from the moment it changes (`reviewStale`)
+  // until the review of the problem list's review revision is read.
+  const reviewBehind = review !== null && doc.problems !== null && review.revision < doc.problems.reviewRevision;
+  const reviewFreshness = useFreshness(reviewChecking || doc.reviewStale || reviewBehind);
   // What the browser's timings wait for after an edit (e2e build only).
   useEffect(
     () => reportReads({ problems: doc.problems?.revision ?? null, evidence: evidenceOn ? (evidence?.revision ?? null) : null, glossary: glossary?.revision ?? null, termUses: termUses?.revision ?? null }),
@@ -2669,6 +2688,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           : null
                       }
                       onOpenFinding={openFinding}
+                      freshness={problemsFreshness}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question
@@ -2724,6 +2744,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       actions={glossaryActions}
                       reveal={glossaryReveal}
                       onRevealed={forgetReveal}
+                      freshness={glossaryFreshness}
                     />
                   ),
                 },
@@ -2741,6 +2762,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onEdit={editLocation}
                       sort={evidenceSort}
                       onSort={setEvidenceSort}
+                      freshness={evidenceFreshness}
                     />
                   ),
                 },
@@ -2797,6 +2819,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       }
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
+                      freshness={reviewFreshness}
                       request={
                         reviewAsk && reviewProgress ? (
                           <ReviewRequestStrip
@@ -2824,7 +2847,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   id: 'cse',
                   label: t('cse'),
                   nameInText: t('cseInText'),
-                  content: <CsePanel register={cse} language={language} t={t} selected={selected} onShow={showNode} sort={cseSort} onSort={setCseSort} />,
+                  content: <CsePanel register={cse} language={language} t={t} selected={selected} onShow={showNode} sort={cseSort} onSort={setCseSort} freshness={cseFreshness} />,
                 },
               ],
             })}
@@ -3019,6 +3042,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             open
             t={t}
             recorded={recordedAs}
+            checking={reviewFreshness === 'checking'}
             onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
             onCancel={() => setDeciding(null)}
           />
@@ -3037,6 +3061,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 open
                 t={t}
                 recorded={recordedAs}
+                checking={reviewFreshness === 'checking'}
                 onAccept={(resolve) => acceptChain(deciding.id, resolve)}
                 onCancel={() => setDeciding(null)}
               />
@@ -3050,6 +3075,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             open
             t={t}
             recorded={recordedAs}
+            checking={reviewFreshness === 'checking'}
             onReject={(note, those) => void rejectProposal(deciding.id, note, those)}
             onCancel={() => setDeciding(null)}
           />
@@ -3235,16 +3261,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {hasFile && doc.problems && (
           // The counts open the Problems panel (P8).
           <Status
-            tone={doc.problems.counts.errors > 0 ? 'error' : doc.problems.counts.warnings > 0 ? 'warning' : undefined}
+            tone={problemsFreshness === 'checking' ? undefined : doc.problems.counts.errors > 0 ? 'error' : doc.problems.counts.warnings > 0 ? 'warning' : undefined}
             data-testid="problem-counts"
           >
             <button
               type="button"
               className="af-status-button"
-              title={t('problemsShow')}
+              title={problemsFreshness === 'checking' ? t('checkingTip') : t('problemsShow')}
               onClick={() => showPanel('problems')}
             >
-              {t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
+              {/* The list being made again: its counts wait for it (RS10). */}
+              {problemsFreshness === 'checking' ? t('checking') : t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
             </button>
           </Status>
         )}

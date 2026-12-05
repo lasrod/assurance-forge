@@ -109,6 +109,7 @@ export function AcceptProposalDialog({
   open,
   t,
   recorded = null,
+  checking = false,
   onAccept,
   onCancel,
 }: {
@@ -123,6 +124,8 @@ export function AcceptProposalDialog({
   t: T;
   /** Who the accept is recorded as, and a way to change it (RT10). */
   recorded?: ReactNode;
+  /** The review is being checked: what the dialog shows may be an older revision's, so nothing is accepted from it (RS10). */
+  checking?: boolean;
   onAccept: (resolve: boolean) => void;
   onCancel: () => void;
 }) {
@@ -137,7 +140,7 @@ export function AcceptProposalDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" data-testid="proposal-accept-confirm" onClick={() => onAccept(finding !== null && resolve)}>
+          <Button variant="primary" unavailable={checking} data-testid="proposal-accept-confirm" onClick={() => !checking && onAccept(finding !== null && resolve)}>
             {t('proposalAcceptConfirm')}
           </Button>
         </>
@@ -177,6 +180,7 @@ export function RejectProposalDialog({
   open,
   t,
   recorded = null,
+  checking = false,
   onReject,
   onCancel,
 }: {
@@ -187,6 +191,8 @@ export function RejectProposalDialog({
   t: T;
   /** Who the rejection is recorded as, and a way to change it (RT10). */
   recorded?: ReactNode;
+  /** The review is being checked: nothing is rejected from what may be an older revision's (RS10). */
+  checking?: boolean;
   /** With `those`, the proposals built on it are rejected too, with the same note. */
   onReject: (note: string, those: readonly string[]) => void;
   onCancel: () => void;
@@ -203,7 +209,7 @@ export function RejectProposalDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="danger" data-testid="proposal-reject-confirm" onClick={() => onReject(note, those ? builtOnIt : [])}>
+          <Button variant="danger" unavailable={checking} data-testid="proposal-reject-confirm" onClick={() => !checking && onReject(note, those ? builtOnIt : [])}>
             {t('proposalRejectConfirm')}
           </Button>
         </>

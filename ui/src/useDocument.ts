@@ -51,6 +51,8 @@ import type {
   ReviewResult,
 } from './core/Core';
 import { StartError } from './core/start';
+import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, type Laned } from './core/lanes';
+import { reportSent } from './testHook';
 import type { Details } from './ElementProperties';
 import type { OfferedRecovery } from './RecoveryDialog';
 import { newerDiagram } from './freshness';
@@ -178,7 +180,9 @@ export type DocumentState =
 export type EditShown = (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => void;
 
 export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language) {
-  const [core, setCore] = useState<Core | null>(null);
+  // The core behind the two lanes (core/lanes.ts, RS5): the user's commands
+  // and their answers first, the answers derived from a revision after.
+  const [core, setCore] = useState<Laned | null>(null);
   const [state, setState] = useState<DocumentState>({ kind: 'starting' });
   const [diagram, setDiagram] = useState<DiagramAt | null>(null);
   // What the left panels show: the argument's tree and the file's packages.
@@ -186,6 +190,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const [packages, setPackages] = useState<Package[]>([]);
   // The problem list of the revision on screen; null while nothing is open.
   const [problems, setProblems] = useState<Problems | null>(null);
+  // The problem list is being made again (RS10): asked and not yet answered.
+  // Counted, so only the answer to the last asked ends it.
+  const [problemsChecking, setProblemsChecking] = useState(false);
+  const problemsAsked = useRef(0);
+  // The review changed and the problem list, which carries its revision and
+  // so asks for it again, is not yet read: the review shown is an older one.
+  const [reviewStale, setReviewStale] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [recent, setRecent] = useState<RecentFile[]>([]);
   // A file is being read, or the shell has not yet said whether it was started
@@ -222,7 +233,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     if (next && shown.current !== null && next.revision > shown.current) missed.current = true;
     setDiagram((current) => newerDiagram(current, next, shown.current));
   }, []);
-  const coreRef = useRef<Core | null>(null);
+  const coreRef = useRef<Laned | null>(null);
   coreRef.current = core;
   // The diagram on screen, for an edit to say what it replaced.
   const diagramRef = useRef(diagram);
@@ -234,6 +245,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setOutline([]);
     setPackages([]);
     setProblems(null);
+    problemsAsked.current += 1;
+    setProblemsChecking(false);
+    setReviewStale(false);
     setFileName(null);
     setReading(false);
     setHistory(null);
@@ -254,12 +268,30 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * of an edit's answers does not leave it at an older revision; shown only
    * if it is of the revision on screen.
    */
-  const readProblems = useCallback((on: Core, request: number) => {
-    on.problems().then(
+  const readProblems = useCallback((on: Laned, request: number) => {
+    const revision = shown.current;
+    if (revision === null) return;
+    problemsAsked.current += 1;
+    const asked = problemsAsked.current;
+    setProblemsChecking(true);
+    // Dropped unsent once another revision is on screen, another file is
+    // opened or the list is asked again: each of those asks for its own.
+    on.derived('problems', revision, () => request === latest.current && asked === problemsAsked.current).then(
       (listed) => {
-        if (request === latest.current && listed && listed.revision === shown.current) setProblems(listed);
+        // Dropped with nothing asked since (another open begun that came to
+        // nothing): the list shown is checked by its revision alone.
+        if (listed !== DROPPED && request === latest.current && listed && listed.revision === shown.current) setProblems(listed);
+        if (asked === problemsAsked.current) {
+          setProblemsChecking(false);
+          setReviewStale(false);
+        }
       },
-      () => undefined,
+      () => {
+        if (asked === problemsAsked.current) {
+          setProblemsChecking(false);
+          setReviewStale(false);
+        }
+      },
     );
   }, []);
   /**
@@ -287,7 +319,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * itself (a file named at start, or chosen in the desktop's open dialog).
    */
   const show = useCallback(
-    async (on: Core, opening: () => Promise<OpenedFile>, request: number) => {
+    async (on: Laned, opening: () => Promise<OpenedFile>, request: number) => {
       try {
         const { name, result } = await opening();
         const isOpen = result.result === 'opened';
@@ -299,7 +331,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               on.history(),
               // A copy that cannot be found is no copy: the file opens all the same.
               on.recovery.found(name).catch(() => null),
-              on.problems(),
+              // Waited for before the first paint, as a command's answer (RS7 (a) until P7).
+              on.awaited('problems'),
             ])
           : [null, null, [], null, null, null];
         if (request !== latest.current) return;
@@ -312,6 +345,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setPackages(held);
         setHistory(past);
         setProblems(listed);
+        problemsAsked.current += 1;
+        setProblemsChecking(false);
+        setReviewStale(false);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
           setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
@@ -376,7 +412,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           return;
         }
         started = core;
-        setCore(core);
+        setCore(withLanes(core, () => shown.current, reportSent));
         setState({ kind: 'empty' });
       },
       (error: unknown) => {
@@ -505,8 +541,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         }
         if (request !== latest.current) return;
         // No longer there: off the list, and said so. The core was not
-        // touched, so what was open stays open.
+        // touched, so what was open stays open, and its problem list, which
+        // this request dropped if it was on its way, is read again.
         refreshRecent(core);
+        readProblems(core, request);
         setReading(false);
         setState({ kind: 'recentGone' });
       },
@@ -1692,7 +1730,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // The shell or the core did not answer: not a refusal of the finding.
         return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       }
-      if (result.result === 'done' && request === latest.current) readProblems(on, request);
+      if (result.result === 'done' && request === latest.current) {
+        setReviewStale(true);
+        readProblems(on, request);
+      }
       return result;
     },
     [readProblems],
@@ -1707,6 +1748,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     outline,
     packages,
     problems,
+    /** Whether the problem list is being made again: its last answer is kept, and is not to be acted on (RS10). */
+    problemsChecking,
+    /**
+     * Whether the review has changed and is not yet asked for again: the
+     * one shown is older, and is not to be acted on (RS10). It is asked for
+     * once the problem list brings the review's new revision.
+     */
+    reviewStale,
     setCseProblems,
     fileName,
     recent,
@@ -1782,7 +1831,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
      */
     reviewChanged: () => {
       const on = coreRef.current;
-      if (on) readProblems(on, latest.current);
+      if (!on) return;
+      setReviewStale(true);
+      readProblems(on, latest.current);
     },
     save,
     saveReview,
@@ -1801,24 +1852,32 @@ export interface GlossaryAnswer {
   code: string | null;
 }
 
+/** A derived answer as the page holds it: the last one, and whether it is being made again (RS10). */
+export interface Derived<V> {
+  value: V | null;
+  /** Asked again and not yet answered: the value is kept, and is not to be acted on. */
+  checking: boolean;
+}
+
 /**
- * What the core reads of the case, read again whenever the diagram is: at
- * each revision, in the interface language after a change of it, and after a
- * layout. The answers are shown in the order they were asked, an older one
- * only before a newer: none is skipped, so a field that shows a text sees
- * each value it had (a text set, then taken back at once, is seen set and
- * then taken back).
+ * What the core derives from the case, read again whenever the diagram is:
+ * at each revision, in the interface language after a change of it, and
+ * after a layout. Each read waits in the second lane (core/lanes.ts) and is
+ * dropped unsent once a newer one is asked. The answers that come are shown
+ * in the order they were asked, an older one only before a newer, and the
+ * value is marked as being checked until the last one asked is answered.
  */
-function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: Core) => Promise<V | null>, on = true) {
+function useRead<K extends DerivedName>(core: Laned | null, diagram: DiagramAt | null, method: K, on = true): Derived<NonNullable<DerivedAnswer<K>>> {
+  type V = NonNullable<DerivedAnswer<K>>;
   const [value, setValue] = useState<V | null>(null);
+  const [checking, setChecking] = useState(false);
   const asked = useRef(0);
   const shown = useRef(0);
-  const latest = useRef(read);
-  latest.current = read;
   useEffect(() => {
     asked.current += 1;
     const request = asked.current;
     const show = (next: V | null) => {
+      if (request === asked.current) setChecking(false);
       if (request < shown.current) return;
       shown.current = request;
       setValue(next);
@@ -1828,10 +1887,23 @@ function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: C
       return;
     }
     // Not read while off: the last answer stays, to be read again when on.
-    if (!on) return;
-    latest.current(core).then(show, () => show(null));
-  }, [core, diagram, on]);
-  return value;
+    if (!on) {
+      setChecking(false);
+      return;
+    }
+    setChecking(true);
+    core.derived(method, diagram.revision, () => request === asked.current).then(
+      (next) => {
+        if (next !== DROPPED) show((next ?? null) as V | null);
+        // Dropped for another revision with nothing asked since (the
+        // diagram of an edit that could not be read): the value is checked
+        // by its revision alone.
+        else if (request === asked.current) setChecking(false);
+      },
+      () => show(null),
+    );
+  }, [core, diagram, method, on]);
+  return { value, checking };
 }
 
 /**
@@ -1864,48 +1936,56 @@ export function useGuidelines(core: Core | null) {
  * document changes, since a finding's state is against the case as it is,
  * and when the review does (`reviewRevision`, from the problem list).
  */
-export function useReview(core: Core | null, diagram: DiagramAt | null, reviewRevision: number | null, of = 0) {
+export function useReview(core: Laned | null, diagram: DiagramAt | null, reviewRevision: number | null, of = 0): Derived<Review> {
   // Held with the file it was read for (`of`, the count of files opened):
   // an earlier file's review is none, from the render that shows the new
   // file, so what it holds (the active review request, DL16) is never taken
   // for the new file's while the new one is read.
   const [review, setReview] = useState<{ found: Review | null; of: number }>({ found: null, of });
+  const [checking, setChecking] = useState(false);
   const asked = useRef(0);
   useEffect(() => {
     asked.current += 1;
     const request = asked.current;
     if (!core || !diagram) {
       setReview({ found: null, of });
+      setChecking(false);
       return;
     }
-    core.review().then(
+    setChecking(true);
+    // In the second lane, dropped unsent once a newer read is asked.
+    core.derived('review', diagram.revision, () => request === asked.current).then(
       (found) => {
-        if (request === asked.current) setReview({ found, of });
+        if (request !== asked.current) return;
+        if (found !== DROPPED) setReview({ found, of });
+        setChecking(false);
       },
       () => {
-        if (request === asked.current) setReview({ found: null, of });
+        if (request !== asked.current) return;
+        setReview({ found: null, of });
+        setChecking(false);
       },
     );
   }, [core, diagram, reviewRevision, of]);
-  return review.of === of ? review.found : null;
+  return { value: review.of === of ? review.found : null, checking: review.of === of && checking };
 }
 
 /** The case's glossary. */
-export function useGlossary(core: Core | null, diagram: DiagramAt | null) {
-  return useRead<Glossary>(core, diagram, (at) => at.glossary());
+export function useGlossary(core: Laned | null, diagram: DiagramAt | null): Derived<Glossary> {
+  return useRead(core, diagram, 'glossary');
 }
 
 /** Where the statements use the glossary's terms (L4). */
-export function useTermUses(core: Core | null, diagram: DiagramAt | null) {
-  return useRead<TermUses>(core, diagram, (at) => at.termUses());
+export function useTermUses(core: Laned | null, diagram: DiagramAt | null): Derived<TermUses> {
+  return useRead(core, diagram, 'termUses');
 }
 
 /**
  * The proposal open and what it adds, changes and removes (PP4), read at
  * each revision; null when none is open.
  */
-export function useProposing(core: Core | null, diagram: DiagramAt | null) {
-  return useRead<Proposing>(core, diagram, (at) => at.proposing());
+export function useProposing(core: Laned | null, diagram: DiagramAt | null): Derived<Proposing> {
+  return useRead(core, diagram, 'proposing');
 }
 
 /**
@@ -1915,16 +1995,16 @@ export function useProposing(core: Core | null, diagram: DiagramAt | null) {
  * not asked and the last answer stays, so the tab and Element Properties
  * show it until the read made when it is on again comes.
  */
-export function useEvidence(core: Core | null, diagram: DiagramAt | null, on: boolean) {
-  return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence(), on);
+export function useEvidence(core: Laned | null, diagram: DiagramAt | null, on: boolean): Derived<EvidenceRegister> {
+  return useRead(core, diagram, 'evidence', on);
 }
 
 /**
  * The CSE register: each pairing of evidence with a claim (CS1). Read only
  * while the user has it on (CS11); while it is off the core is not asked.
  */
-export function useCse(core: Core | null, diagram: DiagramAt | null, on: boolean) {
-  return useRead<CseRegister>(core, on ? diagram : null, (at) => at.cse());
+export function useCse(core: Laned | null, diagram: DiagramAt | null, on: boolean): Derived<CseRegister> {
+  return useRead(core, on ? diagram : null, 'cse');
 }
 
 /**

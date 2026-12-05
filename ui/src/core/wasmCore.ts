@@ -137,11 +137,14 @@ async function downloaded(written: Written, saved: (revision: number, opening: n
 
 /** Starts the browser's core in its worker, from `port` in the tests. */
 export async function createWasmCore(fonts: FontBytes, language: string, port?: Port): Promise<Core> {
-  const slowTexts = import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get('slowTexts') ?? 0) || 0 : 0;
+  // The browser tests' build slows a text's answer, or every derived read (P6), when the page asks.
+  const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
+  const slowTexts = slowed('slowTexts');
+  const slowChecks = slowed('slowChecks');
   const link = createLink(port ?? new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' }));
   try {
     // The fonts are copied to the worker: the page draws with the same bytes.
-    await link.call('start', [fonts, language, slowTexts]);
+    await link.call('start', [fonts, language, slowTexts, slowChecks]);
   } catch (error) {
     link.dispose();
     const match = /font-unreadable:(\w+)/.exec(String(error));

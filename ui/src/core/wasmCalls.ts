@@ -88,8 +88,14 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   recoveryKeep: Core['recovery']['keep'];
 }
 
-/** The calls on `core`, started; `slowTexts` delays a text's answer, in the browser tests' build only. */
-export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
+/**
+ * The calls on `core`, started. In the browser tests' build only,
+ * `slowTexts` delays a text's answer, and `slowChecks` makes each derived
+ * read (the problem list, the registers, the glossary, the term uses, the
+ * proposal open, the review) hold the worker that long first, as a long
+ * check holds the core (P6).
+ */
+export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 0): WasmCalls {
   // An answer the worker only passes on crosses to the page as the core's
   // JSON text, and the page parses it (wasmCore.ts): a string is copied at
   // once, where a large answer copied as objects (the diagram, the problem
@@ -97,6 +103,14 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
   const answered = <T>(json: string): T => new JsonText(json) as unknown as T;
   const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : answered<T>(json));
   const recovery = createWebRecovery(core, indexedDbRecovery);
+  // Holds the worker, as the core's own long work does: nothing else runs meanwhile.
+  const checked = <T>(read: () => T): T => {
+    if (slowChecks > 0) {
+      const until = performance.now() + slowChecks;
+      while (performance.now() < until);
+    }
+    return read();
+  };
   // Opening, a new case and closing each give up the case open, waiting
   // for its copy to go (R3), and then replace it in the core: one at a
   // time, in the order asked, so a replacement asked first cannot reach
@@ -146,13 +160,13 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
     relationship: async (id) => parse<RelationshipDetails>(core.relationship(id)),
     outline: async () => parse<Outline>(core.outline()),
     packages: async () => answered<Package[]>(core.packages()),
-    evidence: async () => parse<EvidenceRegister>(core.evidence()),
+    evidence: async () => checked(() => parse<EvidenceRegister>(core.evidence())),
     setEvidenceLocation: async (evidence, resource, newPackageName, text) =>
       answered<EditResult>(core.setEvidenceLocation(evidence, resource ?? undefined, newPackageName, text)),
-    cse: async () => parse<CseRegister>(core.cse()),
-    glossary: async () => parse<Glossary>(core.glossary()),
+    cse: async () => checked(() => parse<CseRegister>(core.cse())),
+    glossary: async () => checked(() => parse<Glossary>(core.glossary())),
     guidelines: async () => parse<Guidelines>(core.guidelines()),
-    review: async () => parse<Review>(core.review()),
+    review: async () => checked(() => parse<Review>(core.review())),
     fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
       answered<ReviewResult>(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)),
     editFinding: async (id, guidelines, problem, repair, at) =>
@@ -175,8 +189,8 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
     rejectProposal: async (id, by, note, at) => answered<ReviewResult>(core.rejectProposal(id, by ?? undefined, note ?? undefined, at)),
     remakeProposal: async (id, at) => answered<ReviewResult>(core.remakeProposal(id, at)),
     removeProposal: async (id, at) => answered<EditResult>(core.removeProposal(id, at)),
-    proposing: async () => parse<Proposing>(core.proposing()),
-    termUses: async () => parse<TermUses>(core.termUses()),
+    proposing: async () => checked(() => parse<Proposing>(core.proposing())),
+    termUses: async () => checked(() => parse<TermUses>(core.termUses())),
     glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),
     addTerm: async (packageId, newPackageName, name, text) =>
       answered<EditResult>(core.addTerm(packageId ?? undefined, newPackageName, name, text)),
@@ -190,7 +204,7 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
     addModule: async (beside, name) => answered<EditResult>(core.addModule(beside ?? undefined, name)),
     renameModule: async (id, name) => answered<EditResult>(core.renameModule(id, name)),
     removeModule: async (id, revision) => answered<EditResult>(core.removeModule(id, revision)),
-    problems: async () => parse<Problems>(core.problems()),
+    problems: async () => checked(() => parse<Problems>(core.problems())),
     addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
     challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),
     challenge: async (at, line, kind, revision) => answered<EditResult>(core.challenge(at, line?.from, line?.to, kind, revision)),

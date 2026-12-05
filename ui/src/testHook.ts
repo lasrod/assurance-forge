@@ -39,10 +39,17 @@ export interface TestReads {
   termUses: number | null;
 }
 
+/** A call to the core as the two lanes sent it (core/lanes.ts, RS5): its name and its lane, in the order sent. */
+export interface TestSent {
+  method: string;
+  lane: 'first' | 'second';
+}
+
 declare global {
   interface Window {
     __assuranceForge?: TestState;
     __assuranceForgeReads?: TestReads;
+    __assuranceForgeSent?: TestSent[];
   }
 }
 
@@ -54,4 +61,9 @@ export function report(state: Omit<TestState, 'paints'>) {
 
 export function reportReads(reads: TestReads) {
   if (import.meta.env.MODE === 'e2e') window.__assuranceForgeReads = reads;
+}
+
+/** Records a call as the lanes send it, in the browser tests' build only. */
+export function reportSent(method: string, lane: 'first' | 'second') {
+  if (import.meta.env.MODE === 'e2e') (window.__assuranceForgeSent ??= []).push({ method, lane });
 }

@@ -11,6 +11,8 @@ import { useMemo } from 'react';
 import type { EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
 import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
 import type { Language, MessageKey } from './i18n/messages';
+import { actionable, type Freshness } from './checking';
+import { CheckingNote, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -129,6 +131,7 @@ export function EvidencePanel({
   sort,
   onSort,
   onEdit,
+  freshness = 'current',
 }: {
   register: EvidenceRegister | null;
   language: Language;
@@ -141,6 +144,8 @@ export function EvidencePanel({
   onSort: (sort: TableSort) => void;
   /** Enter on a row, or a double click: its location, ready to type. */
   onEdit: (id: string) => void;
+  /** Whether the register is of the revision on screen: while it is made again, a row is not edited from it (RS10). */
+  freshness?: Freshness;
 }) {
   const columns = useMemo<TableColumn<EvidenceRow>[]>(
     () => [
@@ -182,7 +187,9 @@ export function EvidencePanel({
   if (!register) return <div className="af-evidence" data-testid="evidence-panel" />;
   return (
     <div className="af-evidence" data-testid="evidence-panel">
+      <CheckingNote freshness={freshness} t={t} />
       <Table
+        className={checkingClass(freshness)}
         label={t('evidence')}
         columns={columns}
         rows={rows}
@@ -191,7 +198,9 @@ export function EvidencePanel({
         onSelect={onShow}
         sort={sort}
         onSortChange={onSort}
-        onAction={onEdit}
+        onAction={(id) => {
+          if (actionable(freshness)) onEdit(id);
+        }}
         actionHint={t('evidenceActionHint')}
         emptyLabel={t('evidenceNone')}
         sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}

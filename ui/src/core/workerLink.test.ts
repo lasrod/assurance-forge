@@ -144,7 +144,7 @@ describe('the browser core on the page', () => {
     const worker = fakePort();
     const starting = createWasmCore(fonts, 'ja', worker.port);
     expect(worker.sent[0].method).toBe('start');
-    expect(worker.sent[0].args).toEqual([fonts, 'ja', 0]);
+    expect(worker.sent[0].args).toEqual([fonts, 'ja', 0, 0]);
     worker.answer({ id: worker.sent[0].id, ok: true, value: undefined });
     const core = await starting;
     void core.setText('G1', 'name', 'A name');

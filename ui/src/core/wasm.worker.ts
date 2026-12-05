@@ -53,17 +53,17 @@ function guarded(core: WasmCore): WasmCore {
   });
 }
 
-/** Starts the core with the page's fonts, in `language`; `slowTexts` as the browser tests' build sets it. */
-async function start(fonts: FontBytes, language: string, slowTexts: number): Promise<void> {
+/** Starts the core with the page's fonts, in `language`; `slowTexts` and `slowChecks` as the browser tests' build sets them. */
+async function start(fonts: FontBytes, language: string, slowTexts: number, slowChecks: number): Promise<void> {
   if (calls) throw new Error('core-started');
   await init();
   // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
   const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
-  calls = createWasmCalls(guarded(core), slowTexts);
+  calls = createWasmCalls(guarded(core), slowTexts, slowChecks);
 }
 
 async function run({ method, args }: Call): Promise<unknown> {
-  if (method === 'start') return start(...(args as [FontBytes, string, number]));
+  if (method === 'start') return start(...(args as [FontBytes, string, number, number]));
   if (!calls) throw new Error('core-not-started');
   if (poisoned) throw new Error(POISONED);
   // Only the calls' own names: nothing the page sends reaches anything else.

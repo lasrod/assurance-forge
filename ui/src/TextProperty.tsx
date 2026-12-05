@@ -5,12 +5,19 @@
 // is decided in textDraft.ts.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { afterAnswer, followValue, toSend, type TextOutcome } from './textDraft';
+import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 
 export interface TextPropertyProps {
   label: string;
   /** The element's text, as the core gave it. */
   value: string;
+  /**
+   * The answer `value` is of, such as its revision: when it changes the
+   * field follows `value` even if the text is the same, since an answer in
+   * between may have been dropped unseen (a text set, then taken back
+   * before the answer that held it was read; RS5).
+   */
+  of?: unknown;
   /** Applies the text, and answers what the core made of it. */
   onCommit: (text: string) => Promise<TextOutcome>;
   /** How it is applied and cancelled, for a screen reader. */
@@ -26,25 +33,31 @@ export interface TextPropertyProps {
   'data-testid'?: string;
 }
 
-export function TextProperty({ label, value, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, 'data-testid': testId }: TextPropertyProps) {
+export function TextProperty({ label, value, of, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
   const base = useRef(value);
   const pending = useRef<string | null>(null);
+  // The text last applied, until an answer after it comes: the element's
+  // text, whether or not an answer that holds it is ever shown.
+  const applied = useRef<string | null>(null);
   // Prose the core refused: it stays in the field, marked, until it is changed.
   const [refused, setRefused] = useState(false);
 
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
+  // A newer answer with the same text (`of`) is followed too, by its own rule.
   useEffect(() => {
     // Read now: React may run the update later, when `base` is already the
     // new text and the draft would look typed over.
     const from = base.current;
     const sent = pending.current;
-    setDraft((current) => followValue(current, from, sent, value));
+    const done = applied.current;
+    setDraft((current) => (value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done)));
     base.current = value;
-  }, [value]);
+    applied.current = null;
+  }, [value, of]);
   const latest = useRef(value);
   latest.current = value;
   // Escape leaves the field without applying what was typed.
@@ -56,14 +69,20 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
       cancelled.current = false;
       return;
     }
-    const text = toSend(draft, value, pending.current, multiline);
+    // Against the text as it will stand, not the one the answers still show:
+    // a text on its way or applied is not sent again, and the text before
+    // it, typed back, is.
+    const text = toSend(draft, standing(pending.current, applied.current, value), multiline);
     if (text === null) return;
     // A single line shows what is sent, without the space around it.
     if (!multiline) setDraft(text);
     pending.current = text;
     const answered = (outcome: TextOutcome) => {
       if (pending.current === text) pending.current = null;
-      setDraft((current) => afterAnswer(current, text, outcome, latest.current, multiline));
+      if (outcome === 'applied') applied.current = text;
+      // Refused, a single line shows the text as it stands, not an older answer's.
+      const now = standing(pending.current, applied.current, latest.current);
+      setDraft((current) => afterAnswer(current, text, outcome, now, multiline));
       if (multiline) setRefused(outcome === 'refused');
     };
     onCommit(text).then(answered, () => answered('refused'));
@@ -76,7 +95,8 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
       event.preventDefault();
       event.stopPropagation();
       cancelled.current = true;
-      setDraft(value);
+      // The text as it stands: one applied or on its way, not an older answer's.
+      setDraft(standing(pending.current, applied.current, value));
       setRefused(false);
       event.currentTarget.blur();
     } else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {
