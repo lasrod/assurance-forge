@@ -455,6 +455,16 @@ impl<'a> Builder<'a> {
         })
     }
 
+    /// An element as a package's own fields give it (`PARENT`,
+    /// `STRATEGY`): the three SCCG publishes, without an away element's
+    /// mark, which is no field of the package (PK2). A counter goal that
+    /// challenges an away goal has it as its parent.
+    fn fields_of(&self, node: &Node) -> Map<String, Value> {
+        let mut map = self.element(node).as_object().cloned().unwrap_or_default();
+        map.remove("away");
+        map
+    }
+
     fn type_of(&self, node: &Node) -> Value {
         role(self.case.view, node)
             .and_then(|found| element_type(self.case, found))
@@ -484,11 +494,7 @@ impl<'a> Builder<'a> {
             ]),
             [(parent, kind)] => match self.node(parent) {
                 Some(parent) => {
-                    let mut map = self
-                        .element(parent)
-                        .as_object()
-                        .cloned()
-                        .unwrap_or_default();
+                    let mut map = self.fields_of(parent);
                     map.insert("relationship_type".to_owned(), json!(kind));
                     Built::Fields(map)
                 }
@@ -640,11 +646,7 @@ impl<'a> Builder<'a> {
                 ("text", json!("")),
             ]),
             [strategy] => {
-                let mut map = self
-                    .element(strategy)
-                    .as_object()
-                    .cloned()
-                    .unwrap_or_default();
+                let mut map = self.fields_of(strategy);
                 let (contexts, assumptions, justifications) = self.context_of(&strategy.id);
                 let attached: Vec<Value> = contexts
                     .into_iter()

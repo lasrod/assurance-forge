@@ -458,13 +458,15 @@ As decided:
       kinds) reach `propose` with their schemas and descriptions, and
       `propose`'s description says to cite another module's element with
       `addAway` rather than copy it. Every code of M1 to M5 had its
-      meaning; the add menu's refusals an away element meets too
-      (AF-EDIT-001 to 005, 011, 015, 018) now have theirs. A review
+      meaning; the refusals of an add, a move and a connection, which an
+      away element meets too (AF-EDIT-001 to 006, 011, 015 to 020), now
+      have theirs. A review
       packet marks an away element in its lists (a claim's children, its
       context, its evidence path): typed as the element it repeats, with
       `away` beside SCCG's three fields, which name no away element
       (SCCG issue #29); its `EVIDENCE_PATH` goes on from the goal an away
-      goal cites, as V27 says V16 walks. `review_packet` on an away
+      goal cites, as V27 says V16 walks, so the glossary and history
+      of the packet cover the elements it reaches there (V28, V29). `review_packet` on an away
       element is refused with AF-REVIEW-021 and, after the node's id, the
       id of the element it repeats, where it is reviewed (V14). The agent
       reads no register, so the registers' away marks of M5 do not reach

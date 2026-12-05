@@ -1112,3 +1112,31 @@ fn pk1_an_away_element_has_no_packet_and_says_what_it_repeats() {
         assert!(held.packet(&Review::new(), cites, None).is_ok(), "{cites}");
     }
 }
+
+#[test]
+fn pk2_an_away_parent_gives_only_the_fields_sccg_publishes() {
+    // A counter goal challenging an away goal has it as its parent; the
+    // package's own fields are SCCG's three and the relationship, never
+    // the away mark, which is a list element's extra data.
+    let challenged = MODULAR.replace(
+        "    <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"inf_vehicle\"",
+        "    <argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"CG1\"><name content=\"Doubt\" /></argumentElement>\n    \
+         <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"k_doubt\" source=\"CG1\" target=\"away_goal_cited\" isCounter=\"true\"><name content=\"k_doubt\" /></argumentElement>\n    \
+         <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"inf_vehicle\"",
+    );
+    assert_ne!(challenged, MODULAR, "setup");
+    let held = Held::new(parse(&challenged), "en");
+    let cg1 = held.built("CG1");
+    assert_eq!(field(&cg1, "PARENT", "element_id"), "away_goal_cited");
+    assert_eq!(field(&cg1, "PARENT", "element_type"), "GSN Goal");
+    assert_eq!(field(&cg1, "PARENT", "relationship_type"), "Challenges");
+    let catalogue = catalogue();
+    for each in &cg1.data_packages {
+        let definition = catalogue
+            .data_package(&each.id)
+            .unwrap_or_else(|| panic!("{}", each.id));
+        for name in each.data.iter().flat_map(|data| data.keys()) {
+            assert!(definition.has_field(name), "{}: {name}", each.id);
+        }
+    }
+}
