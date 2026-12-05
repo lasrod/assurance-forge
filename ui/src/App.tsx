@@ -1104,7 +1104,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // edits: the register holds every Solution's, and was read again at every
   // edit with neither shown (RS11).
   const solutionSelected = details?.type === 'element' && details.element.kind === 'solution';
-  const evidence = useEvidence(core, diagram, viewShown(measure, 'evidence') || solutionSelected);
+  const evidenceOn = viewShown(measure, 'evidence') || solutionSelected;
+  const evidence = useEvidence(core, diagram, evidenceOn);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
@@ -1136,8 +1137,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const termUses = useTermUses(core, diagram);
   // What the browser's timings wait for after an edit (e2e build only).
   useEffect(
-    () => reportReads({ problems: doc.problems?.revision ?? null, evidence: evidence?.revision ?? null, glossary: glossary?.revision ?? null, termUses: termUses?.revision ?? null }),
-    [doc.problems, evidence, glossary, termUses],
+    () => reportReads({ problems: doc.problems?.revision ?? null, evidence: evidenceOn ? (evidence?.revision ?? null) : null, glossary: glossary?.revision ?? null, termUses: termUses?.revision ?? null }),
+    [doc.problems, evidence, evidenceOn, glossary, termUses],
   );
   // The use of a term the pointer is on, whose definition shows; and one
   // just clicked, whose definition does not show again until the pointer

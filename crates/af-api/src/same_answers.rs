@@ -274,7 +274,6 @@ fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
             let request = af_agent::Request::Problems(af_agent::ProblemsRequest::default());
             return (true, format!("{:#?}", core.answer(request, agent())));
         }
-        // The review changed while the proposal is shown.
         // The review changed while the proposal is shown: only an agent
         // can, on the case (AU5).
         11 => {

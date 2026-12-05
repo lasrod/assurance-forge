@@ -165,7 +165,7 @@ a shell too: the agent's, with no interface.
 | The GSN view | `af-api`, derived by `af-gsn` | open, language, each command |
 | The diagram (render model) | `af-api` caches what `af-layout` gives; laid out on first request | open, language, text sizes, fonts, the package shown, each command |
 | The registers, the glossary, the term uses, and the problem list's own problems (RS11) | `af-api`'s `Open` keeps each made on first request (`Kept`); the problem list joins the review's findings to the problems kept, so a change of the review alone does not check the document again | open, language, each command, a proposal shown, an agent's request while a proposal is shown; the problems kept, also the CSE register's turned on or off |
-| The widths of the term marks (L5) | `af-layout`'s `Engine`, by text, size and font | open, language, text sizes |
+| The widths of the term marks (L5) | `af-layout`'s `Engine`, by text, size and font, as the wrapped texts are | open, close, text sizes |
 | Layout generation (`DiagramAt.layout`) | `af-api` | each new layout of the same revision: language, text sizes, fonts, the package shown |
 | Fonts | the page loads DATUM's measured faces and hands their bytes to the core | start |
 | Text sizes | the frontend reads DATUM's type tokens and sends them (`setStyle`) | the user's text size |

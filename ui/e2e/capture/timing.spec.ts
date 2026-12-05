@@ -107,9 +107,9 @@ function clock() {
         const revision = state?.revision ?? 0;
         if (!reads || revision <= at.revision || reads.problems !== revision) return false;
         // Each answered, of the revision on screen: none still waited for.
-        // One the page does not read now, as the Evidence register while it
-        // is not shown (RS11), is null and waits for nothing.
-        return [reads.evidence, reads.glossary, reads.termUses].every((read) => read === null || read === revision);
+        // The Evidence register, while the page does not read it (RS11),
+        // is null and waits for nothing.
+        return (reads.evidence === null || reads.evidence === revision) && [reads.glossary, reads.termUses].every((read) => read === revision);
       }
       case 'shown':
         return visible(until.selector);

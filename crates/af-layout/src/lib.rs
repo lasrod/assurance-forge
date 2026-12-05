@@ -71,7 +71,9 @@ pub struct Engine {
 /// Wrapped lines by text, role and wrap width.
 pub(crate) type Cache = HashMap<(String, TextRole, u32), Vec<Line>>;
 
-/// The widths [`TermMarker`] measured, by text, size (its bits) and font.
+/// The widths [`TermMarker`] measured, by text, size (its bits) and font:
+/// kept as the wrapped texts are, until the cache is dropped, so they grow
+/// with the texts an editing session makes, as `Cache` does.
 type Widths = HashMap<(String, u32, Font), f32>;
 
 impl Engine {
@@ -119,8 +121,10 @@ impl Engine {
         layout::layout(view, &shaper, self.style, &mut self.cache)
     }
 
-    /// Drops every kept measurement. The core calls it when a document is
-    /// opened or the language changes, so the cache holds one document's text.
+    /// Drops every kept measurement: the wrapped texts and the term marks'
+    /// widths. The core calls it when a document is opened or closed, so
+    /// the caches hold one document's text (and the texts of every language
+    /// shown, and of every edit, until then).
     pub fn clear_cache(&mut self) {
         self.cache.clear();
         self.widths.clear();
