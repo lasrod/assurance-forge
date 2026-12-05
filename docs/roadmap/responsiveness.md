@@ -967,17 +967,20 @@ In order; each is small and checked on its own.
       dimmed and headed "Checking…" in its panel, its actions unavailable
       and looking so (Problems: the repairs; Glossary: add, remove and a
       term's categories, its texts still typed; Evidence: a row's
-      location; Claims and evidence; Review: what the bar does to a
-      finding or a proposal), and the status bar's counts say
+      location opened from the register, the fields in Element
+      Properties still typed, as the glossary's; Claims and evidence;
+      Review: what its bar and its dialogs do to a finding or a proposal,
+      and a proposal's preview), and the status bar's counts say
       "Checking…", in English and Japanese. Within those 300 ms an action
       reaches the core, which refuses one of an older revision, as before:
       a repair carries its revision (AF-EDIT-009), and Accept refuses a
       stale proposal (AF-REVIEW-013). Made unavailable at once, every
       button would flicker after every edit. A field's text follows a
       newer answer even when the text is the same (`TextProperty`'s `of`),
-      and a text applied is not sent again while the answers still show
-      the one before, since the answer that held a text set and taken back
-      at once may now be dropped unseen.
+      and a text is compared with the one last applied while the answers
+      still show the one before (it is not sent again, and the text
+      before, typed back, is), since the answer that held a text set and
+      taken back at once may now be dropped unseen.
       Checked by `ui/src/core/lanes.test.ts` (order within the first lane,
       one derived read at a time behind it, a command sent at once while a
       read is on its way, reads dropped by revision and by asker, a failed
@@ -989,13 +992,14 @@ In order; each is small and checked on its own.
       problem list is kept, dimmed and headed "Checking…", the status
       bar's counts too, its repair unavailable and a click on it doing
       nothing, and the repair is made once the list is current; a quick
-      check shows neither; and a glossary text set and taken back at once
-      shows the text taken back. In Chromium, Firefox and WebKit, each run
+      check shows neither; a glossary text set and taken back at once
+      shows the text taken back; and one set and typed back at once is
+      applied. In Chromium, Firefox and WebKit, each run
       twice. Each was seen to fail with its part broken: the lanes off
       (four reads of revision 2 sent before the second edit), the drop
       off (two sent after it), the problem list's checking ignored, its
       repair left available, "Checking…" shown at once, and the field's
-      new rule taken out. The Chromium specs of the panels, the problems,
+      new rules taken out. The Chromium specs of the panels, the problems,
       the registers, the glossary and the terms, the review, the findings
       and proposals, editing, the agents, recovery, open, save and a new
       case passed but four that fail on `main` as well (86d052e0): three

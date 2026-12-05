@@ -69,8 +69,9 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
       cancelled.current = false;
       return;
     }
-    // A text applied is not sent again while the answers still show the one before.
-    const text = toSend(draft, value, pending.current ?? applied.current, multiline);
+    // Against the text applied while the answers still show the one before:
+    // it is not sent again, and the text before, typed back, is.
+    const text = toSend(draft, applied.current ?? value, pending.current, multiline);
     if (text === null) return;
     // A single line shows what is sent, without the space around it.
     if (!multiline) setDraft(text);

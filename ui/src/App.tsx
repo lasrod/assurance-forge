@@ -1142,7 +1142,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // unavailable, so nothing from an older revision is acted on.
   // Older only: a list newer than the diagram (an edit whose picture could not be read) is the case's.
   const ofOlder = (answer: { revision: number } | null) => answer !== null && diagram !== null && answer.revision < diagram.revision;
-  const problemsFreshness = useFreshness(doc.problemsChecking || ofOlder(doc.problems));
+  // The list is shown only of the revision on screen: one asked and not yet
+  // answered is all there is to check (a list that could not be read stays
+  // as it was, and a repair from it is refused by its revision).
+  const problemsFreshness = useFreshness(doc.problemsChecking);
   const glossaryFreshness = useFreshness(glossaryChecking || ofOlder(glossary));
   const evidenceFreshness = useFreshness(evidenceChecking || ofOlder(evidence));
   const cseFreshness = useFreshness(cseChecking || ofOlder(cse));
@@ -3036,6 +3039,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             open
             t={t}
             recorded={recordedAs}
+            checking={reviewFreshness === 'checking'}
             onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
             onCancel={() => setDeciding(null)}
           />
@@ -3054,6 +3058,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 open
                 t={t}
                 recorded={recordedAs}
+                checking={reviewFreshness === 'checking'}
                 onAccept={(resolve) => acceptChain(deciding.id, resolve)}
                 onCancel={() => setDeciding(null)}
               />
@@ -3067,6 +3072,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             open
             t={t}
             recorded={recordedAs}
+            checking={reviewFreshness === 'checking'}
             onReject={(note, those) => void rejectProposal(deciding.id, note, those)}
             onCancel={() => setDeciding(null)}
           />

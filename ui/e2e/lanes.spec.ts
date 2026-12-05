@@ -154,3 +154,21 @@ test('a text set and taken back before the answer that held it was read shows th
   // Read at the open and at revision 3 only.
   expect(sent).toBe(2);
 });
+
+test('a text set and typed back before the answer that held it was read is applied', async ({ page }) => {
+  await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}`);
+  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await settled(page, 1);
+  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
+  const source = page.getByTestId('glossary-source');
+  await source.fill('ISO 21448');
+  await source.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  // The glossary still shows the text before: typed back, it is a change.
+  await source.fill('ISO 34503:2023');
+  await source.press('Enter');
+  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(3);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: 20 * SLOW }).toBe(3);
+  await expect(source).toHaveValue('ISO 34503:2023');
+});

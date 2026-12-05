@@ -316,7 +316,8 @@ export function ReviewPanel({
     if (unseen.has(key)) onSeen?.(key);
     const node = select ? nodeOf(key) : null;
     const shown = diagramFor(key, review, previewing.current > 0);
-    if (shown === null) {
+    // A review being checked previews nothing: the proposal may be gone.
+    if (shown === null || !acting) {
       if (node && node !== selected) onShow(node);
       return;
     }

@@ -644,6 +644,7 @@ function ElementSection({
           <TextProperty
             label={t('propertyId')}
             value={details.identifier}
+            of={revision}
             onCommit={set('identifier')}
             hint={away ? t('awayReadOnlyHint') : t('fieldHint')}
             readOnly={away !== null}
@@ -676,6 +677,7 @@ function ElementSection({
           <TextProperty
             label={t('propertyName')}
             value={details.name ?? ''}
+            of={revision}
             onCommit={set('name')}
             readOnly={away !== null}
             hint={away ? t('awayReadOnlyHint') : term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
@@ -685,6 +687,7 @@ function ElementSection({
           <TextProperty
             label={t('propertyStatement')}
             value={details.statement ?? ''}
+            of={revision}
             onCommit={set('statement')}
             readOnly={away !== null}
             hint={away ? t('awayReadOnlyHint') : term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
@@ -711,6 +714,7 @@ function ElementSection({
             <TextProperty
               label={t('propertyMultiplicityLabel')}
               value={details.multiplicityLabel ?? ''}
+              of={revision}
               onCommit={set('multiplicityLabel')}
               hint={t('multiplicityLabelHint')}
               data-testid="element-multiplicity-label"
