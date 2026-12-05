@@ -9,13 +9,39 @@
 
 import init, { WasmCore } from '../wasm/af_wasm';
 import { createWasmCalls, type WasmCalls } from './wasmCalls';
-import { JsonText, POISONED, crossing, type Answer, type Call } from './workerLink';
+import { JsonText, POISONED, crossing, type Answer, type Call, type Lost } from './workerLink';
 import type { FontBytes } from './start';
 
 let calls: WasmCalls | null = null;
-// Set once a call trapped in the WebAssembly (a Rust panic, memory run out):
-// the core may be part way through a change, so no call reaches it again.
+// Set once a call trapped in the WebAssembly (a Rust panic, memory run out,
+// its stack overflowed): the core may be part way through a change, so it
+// is not called again, not even by a call that started before and waits on
+// IndexedDB.
 let poisoned = false;
+
+/** Whether `error` means the WebAssembly stopped part way: a trap, or its stack run out (RangeError in V8, InternalError in Firefox). */
+export function trapped(error: unknown): boolean {
+  return error instanceof WebAssembly.RuntimeError || error instanceof RangeError || (error instanceof Error && error.name === 'InternalError');
+}
+
+/** `core`, every method of which refuses once it is poisoned, and poisons it when it traps. */
+function guarded(core: WasmCore): WasmCore {
+  return new Proxy(core, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        if (poisoned) throw new Error(POISONED);
+        try {
+          return (value as (...args: unknown[]) => unknown).apply(target, args);
+        } catch (error) {
+          if (trapped(error)) poisoned = true;
+          throw error;
+        }
+      };
+    },
+  });
+}
 
 /** Starts the core with the page's fonts, in `language`; `slowTexts` as the browser tests' build sets it. */
 async function start(fonts: FontBytes, language: string, slowTexts: number): Promise<void> {
@@ -23,7 +49,7 @@ async function start(fonts: FontBytes, language: string, slowTexts: number): Pro
   await init();
   // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
   const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
-  calls = createWasmCalls(core, slowTexts);
+  calls = createWasmCalls(guarded(core), slowTexts);
 }
 
 async function run({ method, args }: Call): Promise<unknown> {
@@ -49,9 +75,10 @@ self.onmessage = (event: MessageEvent<Call>) => {
   const call = event.data;
   run(call).then(
     (value) => answer(value instanceof JsonText ? { id: call.id, ok: true, json: value.text } : { id: call.id, ok: true, value }),
-    (error: unknown) => {
-      if (error instanceof WebAssembly.RuntimeError) poisoned = true;
-      answer({ id: call.id, ok: false, thrown: crossing(error) });
-    },
+    (error: unknown) => answer({ id: call.id, ok: false, thrown: crossing(error) }),
   );
 };
+
+// A call that cannot be read here is lost, and which one is unknown: the
+// page fails every call waiting rather than leave one to wait for ever.
+self.onmessageerror = () => self.postMessage({ lost: true } satisfies Lost);

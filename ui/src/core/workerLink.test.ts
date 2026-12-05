@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWasmCore } from './wasmCore';
 import { StartError, type FontBytes } from './start';
-import { WORKER_DISPOSED, POISONED, createLink, crossing, type Answer, type Call, type Port } from './workerLink';
+import { WORKER_DISPOSED, POISONED, createLink, crossing, type Answer, type Call, type Lost, type Port } from './workerLink';
 
 /** A worker in the test: it keeps the calls sent, answers when told, and can fail as a worker fails. */
 function fakePort() {
@@ -83,6 +83,15 @@ describe('the link to the worker', () => {
     const waiting = link.call('diagram', []);
     worker.port.onmessageerror?.({} as MessageEvent);
     expect(String(((await settled(waiting)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+  });
+
+  it('fails every call waiting when the worker says it could not read one', async () => {
+    const worker = fakePort();
+    const link = createLink(worker.port);
+    const waiting = link.call('diagram', []);
+    worker.port.onmessage?.({ data: { lost: true } } as MessageEvent<Lost>);
+    expect(String(((await settled(waiting)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(worker.terminated()).toBe(true);
   });
 
   it('fails only the call whose arguments cannot be copied', async () => {

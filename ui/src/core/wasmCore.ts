@@ -124,11 +124,15 @@ function forwarded(call: (method: string, args: unknown[]) => Promise<unknown>):
   return Object.fromEntries(Object.keys(FORWARDED).map((method) => [method, (...args: unknown[]) => call(method, args)])) as unknown as Pick<Core, Forwarded>;
 }
 
-/** A save the worker did, downloaded: the page says downloaded, not saved. */
-function downloaded(written: Written): SaveResult {
+/**
+ * A save in two calls to the worker: written and checked there, downloaded
+ * here, and only then marked saved there, its recovery copy removed. The
+ * page says downloaded, not saved.
+ */
+async function downloaded(written: Written, saved: (revision: number) => Promise<SaveResult>): Promise<SaveResult> {
   if (written.result === 'refused') return written;
   download(written.text, written.name);
-  return { result: 'saved', revision: written.revision, name: written.name };
+  return saved(written.revision);
 }
 
 /** Starts the browser's core in its worker, from `port` in the tests. */
@@ -149,9 +153,10 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   return {
     ...calls,
     newCaseShortcut: false,
-    save: async (name, revision) => downloaded(await worker('save')(name, revision)),
+    save: async (name, revision) => downloaded(await worker('write')(name, revision), (at) => worker('saved')(name, at)),
     saveAs: null,
-    saveReview: async (caseName, revision, reviewRevision, at) => downloaded(await worker('saveReview')(caseName, revision, reviewRevision, at)),
+    saveReview: async (caseName, revision, reviewRevision, at) =>
+      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review) => worker('reviewSaved')(caseName, review)),
     saveReviewAs: null,
     openReviewDialog: null,
     reviewBeside: null,

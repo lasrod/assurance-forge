@@ -481,26 +481,26 @@ for (const entry of CASE_LIST) {
       // The menus that ask the core: Move…, Connect… of a Solution, Remove of the Goal (it asks first), a line's menu.
       at = await inView(page, goal);
       await page.mouse.click(at.x, at.y, { button: 'right' });
-      await menu.waitFor();
+      await menu.waitFor({ timeout: 30_000 });
       menus['Move…'].push(await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '.af-move-banner' } } }, () => menu.getByRole('menuitem', { name: 'Move…' }).click()));
       await banner.getByRole('button', { name: /^Cancel/ }).click();
-      await banner.waitFor({ state: 'hidden' });
+      await banner.waitFor({ state: 'hidden', timeout: 30_000 });
       const evidence = await inView(page, solution);
       await page.mouse.click(evidence.x, evidence.y, { button: 'right' });
-      await menu.waitFor();
+      await menu.waitFor({ timeout: 30_000 });
       menus['Connect…'].push(
         await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '.af-move-banner' } } }, () =>
           menu.getByRole('menuitem', { name: 'Connect to another parent…' }).click(),
         ),
       );
       await banner.getByRole('button', { name: /^Cancel/ }).click();
-      await banner.waitFor({ state: 'hidden' });
+      await banner.waitFor({ state: 'hidden', timeout: 30_000 });
       at = await inView(page, goal);
       await page.mouse.click(at.x, at.y, { button: 'right' });
-      await menu.waitFor();
+      await menu.waitFor({ timeout: 30_000 });
       menus.Remove.push(await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '[role="alertdialog"]' } } }, () => menu.getByRole('menuitem', { name: 'Remove', exact: true }).click()));
       await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-      await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
+      await page.getByRole('alertdialog').waitFor({ state: 'hidden', timeout: 30_000 });
       // The line into the child, on the canvas: the child brought into view if it is not.
       await inView(page, goal);
       let line = await onLine(page, goal, child);
@@ -511,9 +511,9 @@ for (const entry of CASE_LIST) {
       if (!line.onCanvas) throw new Error(`the line from ${goal} to ${child} could not be brought into view`);
       menus['line menu'].push(await timed(page, { on: ['contextmenu'], until: { shown: { kind: 'shown', selector: '[role="menu"]' } } }, () => page.mouse.click(line.x, line.y, { button: 'right' })));
       // The line's own menu, not the canvas's: the click was on the line.
-      await page.getByRole('menu', { name: 'Line' }).waitFor();
+      await page.getByRole('menu', { name: 'Line' }).waitFor({ timeout: 30_000 });
       await page.keyboard.press('Escape');
-      await menu.waitFor({ state: 'hidden' });
+      await menu.waitFor({ state: 'hidden', timeout: 30_000 });
 
       // Save: in the browser a download; done when the case is no longer marked as changed.
       await canvas(page).focus();

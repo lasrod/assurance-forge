@@ -91,6 +91,8 @@ function textStyle(style: CanvasStyle): TextStyle {
 
 /** A press that moves less than this, in CSS px, is a click. */
 const DRAG_SLOP = 4;
+/** How long after the menu key a contextmenu event is taken as the key's own, in milliseconds. */
+const MENU_KEY_EVENT_MS = 1000;
 /** One press of + or −. */
 export const ZOOM_STEP = 1.25;
 
@@ -415,12 +417,13 @@ export function DiagramCanvas({
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<Gesture | null>(null);
-  // The menu key (or Shift+F10) asked for a menu: Windows sends the key's
-  // own contextmenu event after it, on its release. The core answers in its
-  // worker (P5), so that event can come before the key's menu has opened and
-  // taken focus; it must not ask for a pointer's menu in its place. Any
-  // press of a pointer ends it.
-  const menuKeyed = useRef(false);
+  // When the menu key (or Shift+F10) last asked for a menu: Windows sends
+  // the key's own contextmenu event after it, on its release. The core
+  // answers in its worker (P5), so that event can come before the key's menu
+  // has opened and taken focus; it must not ask for a pointer's menu in its
+  // place. Only the first such event within a second is the key's: a press
+  // of a pointer, or a later one (a screen reader's), asks as it should.
+  const menuKeyed = useRef<number | null>(null);
   const local = (event: PointerEvent<HTMLCanvasElement> | MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -431,7 +434,7 @@ export function DiagramCanvas({
   };
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    menuKeyed.current = false;
+    menuKeyed.current = null;
     if (!viewport || (event.button !== 0 && event.button !== 1)) return;
     // The middle button would start the browser's autoscroll.
     if (event.button === 1) event.preventDefault();
@@ -641,10 +644,9 @@ export function DiagramCanvas({
   const onContext = (event: MouseEvent<HTMLCanvasElement>) => {
     event.preventDefault();
     // The menu key's own event: its menu is on its way.
-    if (menuKeyed.current) {
-      menuKeyed.current = false;
-      return;
-    }
+    const keyed = menuKeyed.current;
+    menuKeyed.current = null;
+    if (keyed !== null && event.timeStamp - keyed < MENU_KEY_EVENT_MS) return;
     if (!diagram || !viewport) return;
     // A touch held on a node arms its drag before the browser's long press
     // opens a menu. While the node is dragged no menu opens; held still, the
@@ -688,7 +690,7 @@ export function DiagramCanvas({
     }
     if (isMenuKey(event) && diagram && viewport && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      menuKeyed.current = true;
+      menuKeyed.current = event.timeStamp;
       // The selected node's menu at its centre, or the selected line's at
       // the middle of its bounds; with nothing selected, the canvas's at the
       // canvas's centre.

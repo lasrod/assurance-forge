@@ -36,6 +36,7 @@ import type {
   MoveTargets,
   MultiplicityChoices,
   Removal,
+  SaveResult,
   WriteResult,
 } from './Core';
 import { reviewName } from '../reviewFile';
@@ -64,15 +65,19 @@ type OnThePage =
 /** The calls of `Core` the worker answers as `Core` names them, by the same name and arguments. */
 export type Forwarded = Exclude<keyof Core, OnThePage>;
 
-/** A save done in the worker: the page downloads `text` as `name`, or is told why not. */
-export type Written = { result: 'saved'; revision: number; name: string; text: string } | { result: 'refused'; code: string };
+/** A save's first half, in the worker: the text the page downloads as `name`, at `revision`, or why there is none. */
+export type Written = { result: 'written'; revision: number; name: string; text: string } | { result: 'refused'; code: string };
 
 /** What the worker answers, by name: the calls of `Core`, a save's two halves and the recovery copy's. */
 export interface WasmCalls extends Pick<Core, Forwarded> {
-  /** `Core.save` but the download: written, checked and marked saved, its copy gone (R3). */
-  save(name: string, revision: number): Promise<Written>;
-  /** `Core.saveReview` but the download. */
-  saveReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<Written>;
+  /** `Core.save`'s first half: the case written and checked, at `revision`; nothing is marked saved. */
+  write(name: string, revision: number): Promise<Written>;
+  /** Its second half, once the page has downloaded what was written at `revision`: marked saved, its copy gone (R3). */
+  saved(name: string, revision: number): Promise<SaveResult>;
+  /** `Core.saveReview`'s first half: the review written and checked; nothing is marked saved. */
+  writeReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<Written>;
+  /** Its second half, once the page has downloaded the report at `reviewRevision`. */
+  reviewSaved(caseName: string, reviewRevision: number): Promise<SaveResult>;
   recoveryFound: Core['recovery']['found'];
   recoveryRestore: Core['recovery']['restore'];
   recoveryDiscard: Core['recovery']['discard'];
@@ -222,30 +227,40 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
     redo: async () => answered<EditResult>(core.redo()),
     history: async () => answered<History>(core.history()),
     // The browser downloads what the core wrote and checked (plan decision
-    // S7). It is written, checked and marked saved here in one step, so no
-    // other call comes between; the page downloads it with the answer. It
-    // cannot tell whether the user kept the download: the page says it was
-    // downloaded, not saved.
-    save: async (name, revision): Promise<Written> => {
+    // S7), in two calls: written here, downloaded by the page, then marked
+    // saved here, its copy removed, only once the download is on its way.
+    // A change that came between is not marked saved (AF-SAVE-006): it is
+    // not in the download. The page cannot tell whether the user kept the
+    // download: it says downloaded, not saved.
+    write: async (name, revision): Promise<Written> => {
       const written = JSON.parse(core.write()) as WriteResult;
       if (written.result === 'refused') return written;
       if (written.revision !== revision) return { result: 'refused', code: 'AF-SAVE-006' };
-      if (!core.markSaved(written.revision)) return { result: 'refused', code: 'AF-SAVE-006' };
+      return { result: 'written', revision: written.revision, name, text: written.xmi };
+    },
+    saved: async (name, revision): Promise<SaveResult> => {
+      if (!core.markSaved(revision)) return { result: 'refused', code: 'AF-SAVE-006' };
       // The changes are in the download: their copy goes (R3).
       await recovery.saved(name);
-      return { result: 'saved', revision: written.revision, name, text: written.xmi };
+      return { result: 'saved', revision, name };
     },
     // A review report is downloaded beside wherever the browser keeps
-    // downloads (RR7): the page says downloaded, not saved.
-    saveReview: async (caseName, revision, reviewRevision, at): Promise<Written> => {
+    // downloads (RR7), in two calls as a case is: the page says downloaded,
+    // not saved.
+    writeReview: async (caseName, revision, reviewRevision, at): Promise<Written> => {
       const history = JSON.parse(core.history()) as History;
       const written = JSON.parse(core.writeReview(caseName, at)) as ReviewWrite;
       if (written.result === 'refused') return written;
       if (history.revision !== revision || written.reviewRevision !== reviewRevision) return { result: 'refused', code: 'AF-REPORT-009' };
-      if (!core.markReviewSaved(written.reviewRevision)) return { result: 'refused', code: 'AF-REPORT-009' };
+      return { result: 'written', revision: written.reviewRevision, name: reviewName(caseName, 'json'), text: written.json };
+    },
+    reviewSaved: async (caseName, reviewRevision): Promise<SaveResult> => {
+      const name = reviewName(caseName, 'json');
+      if (!core.markReviewSaved(reviewRevision)) return { result: 'refused', code: 'AF-REPORT-009' };
       // With the case saved too, nothing is left for a copy to keep (RR8).
+      const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);
-      return { result: 'saved', revision: written.reviewRevision, name: reviewName(caseName, 'json'), text: written.json };
+      return { result: 'saved', revision: reviewRevision, name };
     },
     openReviewBytes: async (bytes, at) => answered<ReviewOpened>(core.openReview(bytes, at)),
     setLanguage: async (language) => core.setLanguage(language),

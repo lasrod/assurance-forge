@@ -478,7 +478,10 @@ the core's: the diagram's JSON parsed on the page (about 40 ms at 5,000
 nodes, from a profile of one add) and React drawing the panels, the Case
 Explorer's tree with every one of its 5,000 rows in the page (H10: DATUM's
 `Tree` renders every row, not only those in view). They are left to H10
-and P9.
+and P9. The branch run again after the review's fixes (Save in two calls,
+the rebase onto P4), with the machine busier (every figure 20 to 30%
+slower, the open 6.3 s to first paint): every edit had a task of 58 to
+86 ms, the open one of 75 to 248, Save none.
 
 Two things in the spec counted Playwright's work as the page's, and both
 are off now. Its trace (`trace: 'retain-on-failure'` in the capture
@@ -907,18 +910,23 @@ In order; each is small and checked on its own.
       makes them, one queue as before (`workerLink.ts`), and keeps what
       only a page can do: the downloads, the recent files (their bytes are
       copied to the worker to open) and the agents' stand-in
-      (`wasmCore.ts`). Save is written, checked and marked saved in the
-      worker in one call, its copy removed, and the page downloads what it
-      wrote. A call that traps in the WebAssembly (a panic) poisons the
-      worker, and so does a worker that fails outside a call: every call
-      waiting and after is refused with `core-poisoned`, the desktop's
-      code (P4), none left to hang. The menu key's own contextmenu event,
+      (`wasmCore.ts`). Save is two calls, as before in order: written and
+      checked in the worker, downloaded by the page, then marked saved in
+      the worker and its copy removed; a change that came between is not
+      marked saved (AF-SAVE-006), as it is not in the download. A call that
+      traps in the WebAssembly (a panic, its stack run out) poisons the
+      core: no call reaches it again, not even one that started before and
+      waits on IndexedDB. A worker that fails outside a call, or cannot
+      read one, ends the link. Either way every call waiting and after is
+      refused with `core-poisoned`, the desktop's code (P4), none left to
+      hang. The menu key's own contextmenu event,
       which Windows sends on the key's release and which could now come
       before the key's menu had opened, no longer replaces it
       (`DiagramCanvas.tsx`). [Measured above](#the-core-in-a-worker-measured-p5):
       the open's task of 7.2 s and the edits' of 300 to 430 ms are gone;
-      12 of the fifteen edits still had a task of 50 to 64 ms, the page's
-      own parse and render, left to H10 and P9. Browser tests: the 14 specs that reach the core, the
+      12 of the fifteen edits still had a task of 50 to 64 ms (58 to 86
+      in a run on a busier machine), the page's own parse and render, left
+      to H10 and P9. Browser tests: the 14 specs that reach the core, the
       files, the recovery copy, the recent files, the agents' stand-in and
       the test hooks (open, save, recovery, welcome, new case, reports,
       editing, agents, pattern file, menu, ask review, drawing, review,

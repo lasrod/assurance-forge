@@ -24,6 +24,11 @@ export type Answer =
   | { id: number; ok: true; json: string }
   | { id: number; ok: false; thrown: Thrown };
 
+/** The worker could not read a call: which one is unknown, so the page ends the link. */
+export interface Lost {
+  lost: true;
+}
+
 /**
  * The core can no longer be trusted: a call trapped in the WebAssembly (a
  * panic), or the worker failed outside a call. Every call after is refused
@@ -53,7 +58,7 @@ export function crossing(error: unknown): Thrown {
 export interface Port {
   postMessage(message: Call): void;
   terminate(): void;
-  onmessage: ((event: MessageEvent<Answer>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   onmessageerror: ((event: MessageEvent) => void) | null;
 }
@@ -82,6 +87,10 @@ export function createLink(port: Port): Link {
   };
   port.onmessage = (event) => {
     const answer = event.data;
+    if ('lost' in answer) {
+      end(POISONED);
+      return;
+    }
     const caller = waiting.get(answer.id);
     if (!caller) return;
     waiting.delete(answer.id);
