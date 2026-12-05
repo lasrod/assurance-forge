@@ -1041,16 +1041,22 @@ In order; each is small and checked on its own.
       Accept (refused as stale, AF-REVIEW-013, if that run says so),
       Accept of a chain, Make again, an open, an agent's review and a
       proposal built on another; Save Review and af-mcp's save make every
-      one first. Until made again a proposal is shown as last judged, with
-      `checking`; once the rebase has lasted 300 ms each says "checking
+      one first. Until made again a proposal is shown as last judged, on
+      the case before the change that set it waiting while the session's
+      history holds it (`Session::state_before_last`), with `checking`,
+      one built on another naming what that one made as it last did; once the rebase has lasted 300 ms each says "checking
       against the case" in the Review tab, its detail "Checking against
       the case…", in English and Japanese, and its preview, Accept, Accept
       of a chain and Make again wait for it (Reject and Remove do not). The
-      review is read again once none waits. A core no shell asks (af-mcp
+      review is read again once none waits, and the recovery copy kept
+      again, as one kept while they waited records them as not current
+      (PP11). A core no shell asks (af-mcp
       on its own, the tests) makes them inside the change, as before. The
       review read compares each distinct case a proposal was made against
-      with the case once (`CaseNow`), not about three times a proposal,
-      and what a proposal leaves is kept only for those built on it.
+      with the case once (`CaseNow`), not about three times a proposal;
+      what a proposal leaves is kept only for those built on it; and a
+      slice borrows the case rather than copying it. The numbers below were
+      measured before that last change and the review's own fixes.
       Measured by the native bench, the medians in ms, before and after,
       the cases reused:
 
@@ -1088,10 +1094,17 @@ In order; each is small and checked on its own.
       again are refused as stale for the one on G3, and the other is made
       current first, previewed and accepted; and Save Review while they
       are made again saves them made again (the browser's Save no longer
-      refuses the review as changed when making them moves its revision).
-      In Chromium, Firefox and WebKit, run twice. Each was seen to fail
-      with its part broken: the slices off, the open's and Accept's run
-      first left out, and Save Review before its fix.
+      refuses the review as changed when making them moves its revision,
+      nor when it moved and the page has not yet read it); and the
+      recovery copy kept while they wait is kept again, each current, once
+      they are made. In Chromium, Firefox and WebKit, run twice. Each was
+      seen to fail with its part broken: the slices off, the open's and
+      Accept's run first left out, Save Review before its fix, and the
+      copy not kept again. In the core tests, each proposal is shown as
+      last judged after each of the six changes, and one built on another
+      names what that one made while both wait; each was seen to fail with
+      the case it was judged on not recorded, and with what the one built
+      on leaves read on the case as it is.
 - [ ] **P9.** Slices for any other background call P1 or P2 finds over
       50 ms at 10,000 nodes, and incremental work (RS12) where a budget is
       still missed. Only if needed; planned then.

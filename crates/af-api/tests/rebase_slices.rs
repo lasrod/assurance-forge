@@ -142,6 +142,20 @@ fn proposals(core: &Core) -> serde_json::Value {
     proposals
 }
 
+/// Each open proposal's state as the review shows it.
+fn states(core: &Core) -> Vec<(String, ProposalState)> {
+    core.review()
+        .map(|review| {
+            review
+                .proposals
+                .into_iter()
+                .filter(|proposal| proposal.status == af_api::contract::ProposalStatus::Open)
+                .map(|proposal| (proposal.id, proposal.state))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `proposals` with each one's renamed elements in the order of their ids.
 fn renamed_sorted(mut proposals: serde_json::Value) -> serde_json::Value {
     for proposal in proposals.as_array_mut().into_iter().flatten() {
@@ -229,10 +243,16 @@ fn rs6_the_slices_make_each_proposal_as_the_rebase_inside_the_change_made_it() {
     assert_eq!(proposed(&mut sliced), ids);
     assert_eq!(proposals(&sliced), proposals(&inside));
     for step in 0..CHANGES {
+        let judged = states(&sliced);
         change(&mut inside, step, &ids[0]);
         change(&mut sliced, step, &ids[0]);
         // Answered before any is made again: every open proposal waits, and
         // is shown as it was last judged, being checked.
+        for (id, state) in states(&sliced) {
+            if let Some((_, was)) = judged.iter().find(|(was, _)| *was == id) {
+                assert_eq!(&state, was, "step {step}: {id}");
+            }
+        }
         let open = sliced
             .review()
             .map(|review| {
@@ -310,7 +330,20 @@ fn rs6_a_change_between_slices_starts_them_again_and_makes_the_same() {
 fn rs6_a_proposal_built_on_another_is_taken_in_with_it() {
     let mut core = opened(true);
     let ids = proposed(&mut core);
+    let named = |core: &Core| {
+        of(core, &ids[5]).changes[0]
+            .elements
+            .iter()
+            .map(|element| element.identifier.clone())
+            .collect::<Vec<_>>()
+    };
+    let before = named(&core);
+    assert!(before.iter().all(Option::is_some), "{before:?}");
     applied(&core.set_text("G1", TextField::Name, "Top"));
+    // While they wait, the one built on another still names what that one
+    // made, as last judged (AU4).
+    assert!(of(&core, &ids[5]).checking);
+    assert_eq!(named(&core), before);
     // The first four are made again alone; the chain's first is made, and
     // waits for the two built on it before it is taken in.
     while of(&core, &ids[3]).checking {
@@ -500,4 +533,39 @@ fn rs6_the_interface_fixture_is_four_proposals_on_their_own() {
         json,
         "the fixture is the report"
     );
+}
+
+#[test]
+fn rs6_one_built_on_one_edited_since_is_not_offered_while_the_first_waits() {
+    let mut core = opened(true);
+    let add =
+        serde_json::json!([{ "command": "add", "parent": "G2", "kind": "Goal", "package": null }]);
+    let (first, created) = propose(&mut core, &add, None);
+    let goal = created[0][0].clone();
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    let (second, _) = propose(&mut core, &solution, Some(&first));
+    // The user rewords the first's Goal in it: the one built on it is
+    // stale until made again on it (AU4).
+    assert!(matches!(
+        core.open_proposal(&first),
+        EditResult::Shown { .. }
+    ));
+    applied(&core.set_text(&goal, TextField::Statement, "Reworded in it."));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    let judged = states(&core);
+    assert_eq!(
+        judged,
+        [
+            (first.clone(), ProposalState::Current),
+            (second.clone(), ProposalState::Stale)
+        ]
+    );
+    // A change elsewhere: until the first is made again both are shown as
+    // last judged, and its chain does not offer the second.
+    applied(&core.set_text("G1", TextField::Name, "Top"));
+    assert!(of(&core, &first).checking);
+    assert_eq!(states(&core), judged);
+    assert!(of(&core, &first).chain.is_empty());
+    slices(&mut core);
+    assert_eq!(states(&core), judged);
 }

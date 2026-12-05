@@ -954,6 +954,24 @@ impl Session {
         self.revision
     }
 
+    /// The state the document was in before its last change, while undo or
+    /// redo can still give it back ([`Session::document_at`]): what the
+    /// last command or redo changed it from, or for an undo, the state it
+    /// took back.
+    pub fn state_before_last(&self) -> Option<u32> {
+        match self.records.last()?.command {
+            Command::Undo { revision } => Some(revision),
+            _ => {
+                let steps = self.undo.len();
+                match steps {
+                    0 => None,
+                    1 => Some(self.base),
+                    _ => Some(self.undo[steps - 2].record.revision),
+                }
+            }
+        }
+    }
+
     /// Every accepted command, oldest first: the change stream.
     pub fn records(&self) -> &[ChangeRecord] {
         &self.records

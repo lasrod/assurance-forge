@@ -177,6 +177,16 @@ impl Open {
             .map_or(&self.session, |proposed| &proposed.case)
     }
 
+    /// The case's document and the review, borrowed apart: what the rebase
+    /// reads and what it changes (RS6), with no copy of the case.
+    fn case_and_review(&mut self) -> (&sacm::model::Document, &mut af_review::Review) {
+        let case = self
+            .proposed
+            .as_ref()
+            .map_or(&self.session, |proposed| &proposed.case);
+        (case.document(), &mut self.review)
+    }
+
     fn case_mut(&mut self) -> &mut Session {
         match self.proposed.as_mut() {
             Some(proposed) => &mut proposed.case,
@@ -236,8 +246,8 @@ impl Core {
         let waiting = if open.review.waiting() == 0 {
             0
         } else {
-            let case = open.case().document().clone();
-            open.review.rebase_next(&case, &language)
+            let (case, review) = open.case_and_review();
+            review.rebase_next(case, &language)
         };
         if open.review.revision() != before {
             open.problems = None;
@@ -260,8 +270,8 @@ impl Core {
             return;
         }
         let before = open.review.revision();
-        let case = open.case().document().clone();
-        open.review.settle_all(&case, &language);
+        let (case, review) = open.case_and_review();
+        review.settle_all(case, &language);
         if open.review.revision() != before {
             open.problems = None;
         }
@@ -278,8 +288,8 @@ impl Core {
             return;
         }
         let before = open.review.revision();
-        let case = open.case().document().clone();
-        open.review.settle(id, &case, &language);
+        let (case, review) = open.case_and_review();
+        review.settle(id, case, &language);
         if open.review.revision() != before {
             open.problems = None;
         }
@@ -2265,7 +2275,10 @@ impl Core {
         let base_views: std::collections::HashMap<String, (View, sacm::model::Document)> = bases
             .iter()
             .filter_map(|after| {
-                let mut left = open.review.leaves(after, against, &self.language).ok()?;
+                let mut left = open
+                    .review
+                    .leaves_shown(after, against, &self.language)
+                    .ok()?;
                 let (_, document) = left.pop()?;
                 Some((
                     after.clone(),
@@ -2316,9 +2329,14 @@ impl Core {
         };
         // Each case a proposal was made against compared with the case once.
         let now = open.review.case_now(against);
+        // Those that wait, shown as last judged, on the case before the
+        // change that set them waiting (RS6).
+        let judged = open
+            .review
+            .judged_now(&|state| open.case().document_at(state));
         let state_of = |proposal: &af_review::Proposal| {
             if open.review.waits(&proposal.id) {
-                open.review.judged_state(proposal)
+                open.review.judged_state(proposal, &judged)
             } else {
                 open.review.state_now(proposal, &now)
             }
@@ -3265,7 +3283,7 @@ impl Core {
             } else if self.rebase_in_slices {
                 // The case changed: every open proposal waits to be made
                 // again on it, after the change's answer (RS6, AU2).
-                open.review.case_changed();
+                open.review.case_changed(open.session.state_before_last());
             } else {
                 // The case changed: every open proposal is made again on it,
                 // current with its ids now or stale with why (AU2, AU3).

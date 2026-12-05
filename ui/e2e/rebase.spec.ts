@@ -51,6 +51,7 @@ async function opened(page: Page) {
   for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G3$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await expect(page.getByTestId('element-identifier')).toHaveValue('G3', { timeout: 10 * SLOW });
 }
 
 /** Sets the selected node's name, from Element Properties. */
@@ -171,4 +172,50 @@ test('Save Review while the proposals are made again saves them made again on th
   expect(proposal.P1.against).toBe(was);
   for (const id of ['P2', 'P3', 'P4']) expect([id, proposal[id].against]).toEqual([id, report.case.digest]);
   await expect(page.getByTestId('status')).toHaveText('Downloaded prechecks.review.json. The browser keeps it with your downloads.');
+});
+
+/** The proposals of the recovery copy the browser keeps of the sample, each with whether it was current. */
+const copied = (page: Page) =>
+  page.evaluate(
+    (name) =>
+      new Promise<{ id: string; current: boolean }[] | null>((resolve) => {
+        const opening = indexedDB.open('assurance-forge-recovery', 1);
+        opening.onerror = () => resolve(null);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          if (!db.objectStoreNames.contains('copies')) {
+            db.close();
+            resolve(null);
+            return;
+          }
+          const got = db.transaction('copies').objectStore('copies').get(name);
+          got.onsuccess = () => {
+            db.close();
+            const kept = got.result as { copy: string } | undefined;
+            if (!kept) return resolve(null);
+            // The copy holds the review as JSON among the case's text: its proposals, each with `current` when it was.
+            const review = (JSON.parse(kept.copy) as { review?: { proposals?: { id: string; current?: boolean }[] } }).review;
+            resolve((review?.proposals ?? []).map((each) => ({ id: each.id, current: each.current === true })));
+          };
+          got.onerror = () => resolve(null);
+        };
+      }),
+    SAMPLE,
+  );
+
+test('the recovery copy is kept again once the proposals are made again, each current', async ({ page }) => {
+  await opened(page);
+  // An edit none of them touches: once made again, none moves the review.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G1$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G1');
+  // Its details shown, read behind a slowed read: the name set is G1's.
+  await expect(page.getByTestId('element-identifier')).toHaveValue('G1', { timeout: 10 * SLOW });
+  await rename(page, 'Top');
+  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
+  await expect(row(page, 'P4')).toContainText('checking against the case');
+  // Kept a second after the edit, while they wait: none recorded current.
+  await expect.poll(() => copied(page), { timeout: 10 * SLOW }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: false })));
+  // Kept again once every one is made again.
+  await expect.poll(() => copied(page), { timeout: 30 * SLOW }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: true })));
+  for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
 });

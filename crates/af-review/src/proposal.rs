@@ -211,6 +211,15 @@ pub struct CaseNow<'a> {
     _review: std::marker::PhantomData<&'a Review>,
 }
 
+/// What [`Review::judged_now`] compared: for each case a proposal that
+/// waits, or one it is built on, was made against, and each case they were
+/// last judged on, whether the two are the same.
+#[derive(Debug, Default)]
+pub struct JudgedNow {
+    same: Vec<((*const Document, u32), bool)>,
+    known: Vec<u32>,
+}
+
 impl CaseNow<'_> {
     fn is(&self, against: &Option<Arc<Document>>) -> bool {
         against.as_ref().is_some_and(|against| {
@@ -1363,6 +1372,10 @@ pub(crate) struct Rebase {
     moved: bool,
     /// The case they are made on, made at the first slice that needs it.
     on: Option<On>,
+    /// The session's state of the case each one that waits was last judged
+    /// on, the case before the change that set it waiting: it is shown as
+    /// it was there until it is made again (RS6).
+    since: HashMap<String, u32>,
 }
 
 impl Clone for Rebase {
@@ -1376,6 +1389,7 @@ impl Clone for Rebase {
             made: Vec::new(),
             moved: self.moved,
             on: None,
+            since: self.since.clone(),
         }
     }
 }
@@ -1629,8 +1643,12 @@ impl Review {
     /// [`Review::rebase_next`] one at a time, or by the call that needs it
     /// first ([`Review::settle`]). What was made again for the case before
     /// and not yet taken in is made again for this one.
-    pub fn case_changed(&mut self) {
-        let waiting = self
+    ///
+    /// `was` is the session's state of the case before the change, if
+    /// known: one that did not wait yet is shown as it was judged there
+    /// until it is made again ([`Review::judged_now`]).
+    pub fn case_changed(&mut self, was: Option<u32>) {
+        let waiting: Vec<String> = self
             .proposals
             .iter()
             .filter(|proposal| {
@@ -1640,9 +1658,21 @@ impl Review {
             })
             .map(|proposal| proposal.id.clone())
             .collect();
+        let mut since = HashMap::new();
+        for id in &waiting {
+            let judged = if self.waits(id) {
+                self.rebasing.since.get(id).copied()
+            } else {
+                was
+            };
+            if let Some(state) = judged {
+                since.insert(id.clone(), state);
+            }
+        }
         self.rebasing = Rebase {
             waiting,
             moved: self.rebasing.moved,
+            since,
             ..Rebase::default()
         };
     }
@@ -1734,6 +1764,28 @@ impl Review {
         self.rebasing.waiting.len() + self.rebasing.made.len()
     }
 
+    /// What the chain ending in `id` leaves, as [`Review::leaves`] gives
+    /// it, for showing: while `id` waits to be made again (RS6), on the
+    /// case it was last made against, as it was last judged.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::leaves`].
+    pub fn leaves_shown(
+        &self,
+        id: &str,
+        case: &Document,
+        language: &str,
+    ) -> Result<Vec<(String, Document)>, Refusal> {
+        match self
+            .proposal(id)
+            .and_then(|proposal| proposal.against.clone())
+        {
+            Some(was) if self.waits(id) => self.leaves(id, &was, language),
+            _ => self.leaves(id, case, language),
+        }
+    }
+
     /// Whether proposal `id` waits to be made again on the case as it is:
     /// until it is, it is shown as it was last judged, being checked.
     pub fn waits(&self, id: &str) -> bool {
@@ -1743,18 +1795,84 @@ impl Review {
                 || self.rebasing.made.iter().any(|(made, _)| made == id))
     }
 
-    /// Proposal `proposal` as it was last judged, against the case it was
-    /// made against or held stale on (PP2, AU2): for one that waits to be
-    /// made again, until it is.
-    pub fn judged_state(&self, proposal: &Proposal) -> ProposalState {
+    /// The cases the proposals that wait were last judged on, each compared
+    /// once with each case they and those they are built on were made
+    /// against (RS6): for reading their states as last judged
+    /// ([`Review::judged_state`]). `document_at` gives the case at a
+    /// session's state while its history holds it.
+    pub fn judged_now<'d>(&self, document_at: &dyn Fn(u32) -> Option<&'d Document>) -> JudgedNow {
+        let mut judged = JudgedNow::default();
+        for proposal in &self.proposals {
+            let Some(&state) = self.rebasing.since.get(&proposal.id) else {
+                continue;
+            };
+            if !self.waits(&proposal.id) {
+                continue;
+            }
+            let Some(case) = document_at(state) else {
+                continue;
+            };
+            judged.known.push(state);
+            let mut at = proposal;
+            for _ in 0..=self.proposals.len() {
+                if let Some(against) = &at.against {
+                    let key = (Arc::as_ptr(against), state);
+                    if !judged.same.iter().any(|(known, _)| *known == key) {
+                        judged.same.push((key, **against == *case));
+                    }
+                }
+                match at.after.as_deref().and_then(|after| self.proposal(after)) {
+                    Some(after) => at = after,
+                    None => break,
+                }
+            }
+        }
+        judged
+    }
+
+    /// Proposal `proposal` as it was last judged: for one that waits to be
+    /// made again, until it is (RS6). On the case before the change that
+    /// set it waiting, while the session's history holds it (`judged`);
+    /// else from what it holds, against a case or held stale (PP2, AU2),
+    /// one built on another current only if made against the same case as
+    /// that one: not once that one was made again on its own (PP7).
+    pub fn judged_state(&self, proposal: &Proposal, judged: &JudgedNow) -> ProposalState {
+        if let Some(&state) = self.rebasing.since.get(&proposal.id)
+            && judged.known.contains(&state)
+        {
+            return self.state_with(proposal, &|against| {
+                against.as_ref().is_some_and(|against| {
+                    judged
+                        .same
+                        .iter()
+                        .any(|(key, same)| *key == (Arc::as_ptr(against), state) && *same)
+                })
+            });
+        }
+        self.state_by_itself(proposal)
+    }
+
+    /// [`Review::judged_state`] with no case to judge on: from what the
+    /// proposal and those it is built on hold.
+    fn state_by_itself(&self, proposal: &Proposal) -> ProposalState {
         let mut at = proposal;
         for _ in 0..=self.proposals.len() {
-            if at.against.is_none() || at.held.is_some() {
+            let Some(against) = at.against.as_ref() else {
+                return ProposalState::Stale;
+            };
+            if at.held.is_some() {
                 return ProposalState::Stale;
             }
             match at.after.as_deref().map(|after| self.proposal(after)) {
                 None => return ProposalState::Current,
-                Some(Some(after)) if after.status == ProposalStatus::Open => at = after,
+                Some(Some(after))
+                    if after.status == ProposalStatus::Open
+                        && after.against.as_ref().is_some_and(|theirs| {
+                            Arc::ptr_eq(theirs, against) || **theirs == **against
+                        }) =>
+                {
+                    at = after;
+                }
                 Some(_) => return ProposalState::Stale,
             }
         }

@@ -1527,7 +1527,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const request = latest.current;
       await Promise.allSettled([...inflight.current]);
       const revision = shown.current;
-      const reviewRevision = reviewRevisionNow.current;
+      // The review as the page shows it, or as the proposals made again in
+      // the background since left it, which the core saves (RS6).
+      const rebased = rebasedReview.current;
+      const reviewRevision = rebased?.request === request ? Math.max(reviewRevisionNow.current, rebased.revision) : reviewRevisionNow.current;
       if (revision === null) return false;
       const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
       let result: SaveResult;
@@ -1665,6 +1668,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const [rebasing, setRebasing] = useState(false);
   const [rebased, setRebased] = useState(0);
   const rebaseAsked = useRef(0);
+  // The review's revision the last rebase left, of the opening it was
+  // made in: Save Review saves it before the problem list brings it.
+  const rebasedReview = useRef<{ request: number; revision: number } | null>(null);
   useEffect(() => {
     rebaseAsked.current += 1;
     const mine = rebaseAsked.current;
@@ -1680,7 +1686,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const next = () => {
       on.derived('rebaseNext', revision, wanted).then(
         (made) => {
-          if (made === DROPPED || !wanted()) return;
+          // Dropped for a revision moved past with no history of its own
+          // (a layout that failed): no newer run asks, so none says so.
+          if (made === DROPPED) {
+            if (mine === rebaseAsked.current) setRebasing(false);
+            return;
+          }
+          if (!wanted()) return;
           if (made && made.waiting > 0) {
             next();
             return;
@@ -1690,6 +1702,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           // review is read again with it. Otherwise it is read again here,
           // no proposal being checked now.
           if (made && made.reviewRevision !== reviewRevisionNow.current) {
+            rebasedReview.current = { request, revision: made.reviewRevision };
             setReviewStale(true);
             readProblems(on, request);
           } else setRebased((count) => count + 1);
@@ -1722,7 +1735,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     }
     const timer = setTimeout(keep, RECOVERY_DELAY);
     return () => clearTimeout(timer);
-  }, [core, history, fileName, recovery, reviewRevision]);
+    // Kept again once the proposals are made again after a change (RS6):
+    // one kept while they waited records them as not current (PP11).
+  }, [core, history, fileName, recovery, reviewRevision, rebased]);
 
   // The diagram's text follows DATUM's type tokens, so the user's text size.
   const sentStyle = useRef('');
