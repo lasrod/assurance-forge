@@ -1,15 +1,19 @@
 # Security for 1.0 (plan)
 
-**Authority: plan, proposed.** This page says what security work Assurance
+**Authority: plan, decided but for SD20.** This page says what security work Assurance
 Forge does before release 1.0, planned for February 2027, in what order, and
 how each step is checked. The user decided its scope on 5 December 2026: "a
 plan page that extends owasp.md and takes only #712's Priority 1 list for
 1.0; Priority 2 comes after 1.0. #712 becomes that plan's tracking issue."
-Each decision below is marked **settled** (by a standard, an earlier decision
-or the code), **proposed** (recommended, waiting for the user's word) or
-**question** (no obvious answer; the user chooses). The user decided SD21
-and SD22 on 5 December 2026 ([decided by the user](#decided-by-the-user)).
-None of the steps is built.
+The same day the user decided SD21 and SD22, accepted every remaining
+proposal as a set (SD3's additions and SD4 to SD17), and decided SD18 and
+SD19 on a condition: DATUM is to become public under a licence tied to
+Assurance Forge, and until that change lands the repository's DATUM rules
+stand ([decided by the user](#decided-by-the-user)). SD20, whether the web
+application is in 1.0, is the one question left. Each decision below is
+marked **settled** (by a standard, an earlier decision or the code),
+**decided** (by the user, on the date given) or **question** (the user
+chooses). None of the steps is built.
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
 `2bdab3d8`. It builds on [OWASP: the plan and the self-assessment](../security/owasp.md)
@@ -81,7 +85,7 @@ are folded in where they belong and not repeated elsewhere.
 | 5 | **Data preservation and recovery verified**: the tests that hold it indexed (a file written whole or not at all, never over a file changed on disk, every sample written and read back as itself, the recovery copy restored), and the gaps closed: a file read whole only up to its cap, the review report and the recovery copy capped | V5.2.1, V2.3.3, V15.2.2 | "Refuse a file larger than the core reads … before reading it whole"; "a test … that a case with a DOCTYPE or an entity is refused" | SR4, SR11 |
 | 6 | **Static analysis, dependency scanning, memory safety**: CodeQL, cargo-deny, osv-scanner and gitleaks as now, required; every open finding triaged; the readers of untrusted input fuzzed under AddressSanitizer, which checks the dependencies' `unsafe` code they reach; first-party code, dependencies and the native boundary assessed apart, as [above](#what-712-says-checked-against-the-repository) | V15.1.1, V15.2.1, V1.4.1 to V1.4.3, V1.5.1, V5.2.1 | "Look at the first CodeQL and Scorecard results on `main` and file what they find"; "fuzz the readers"; #687, #688, #690 | SR1, SR6, SR7, SR8, SR9 |
 | 7 | **AI risks and limitations documented**: what an agent's findings are and are not (advisory, possibly wrong or incomplete, a person judges), prompt injection's residual risk (Assurance Forge keeps an agent to its tools; it cannot stop a case's text from misleading the agent), what leaves the machine through the user's agent (RA11), and that no model is evaluated by Assurance Forge for 1.0 | LLM01 to LLM10; V14.2.3 | | SR10, SR13 |
-| 8 | **A version-specific SBOM**: CycloneDX for each shipped artifact (each desktop package, af-mcp, the web build), made from the release commit and attached to the release, with SHA-256 checksums of the artifacts and a licence report for the interface's packages | V15.1.2; owasp.md evidence pack, "SBOM … not yet attached to a release" | The SBOM attached to each release (checksums with it; signing and provenance are Priority 2) | SR12 |
+| 8 | **A version-specific SBOM**: CycloneDX for each shipped artifact (each desktop package, af-mcp, the web build), made from the release commit and attached to the release, with SHA-256 checksums of the artifacts and a licence report for the interface's packages | V15.1.2; owasp.md evidence pack, "SBOM … not yet attached to a release" | The SBOM attached to each release (checksums with it; attestations once the build runs in CI, SD18; signing is Priority 2) | SR12 |
 | 9 | **The security assurance case**, built with Assurance Forge, its claims linked to evidence at the release commit, its unsupported claims and challenges shown | owasp.md, SAMM Architecture assessment | | SR14 |
 | 10 | **Critical and high issues fixed or accepted**: the open issues and exceptions below each removed or accepted in writing, by remediation time frames the project documents | V15.1.1, V15.2.1 | #687, #688, #690 | SR7, SR8, SR15 |
 | 11 | **The verification report and the release security statement**, one page per release: scope, methods, results tied to the release commit and its CI runs and nightly report, findings and residual risks; then the posture, supported configurations, limitations and unresolved findings | V15.1.1 | | SR15 |
@@ -133,26 +137,26 @@ checkpoint and named in the release statement (SD7).
 |---|---|---|---|---|
 | SD1 | **One plan page, apart from `owasp.md`** | settled | This page, in the roadmap; `owasp.md` points to it and is brought up to date by each step | The user, 5 December 2026; why a page of its own is said at the top of this page |
 | SD2 | **Scope** | settled | #712's Priority 1 list only. Priority 2 is listed [after 1.0](#after-10) and nothing of it is planned | The user, 5 December 2026 |
-| SD3 | **What is measured** | settled, extended | ASVS 5.0 Level 2, the OWASP Top 10 for LLM Applications (2025) and SAMM 2, as decided on 3 December 2026. #712's frameworks are added for 1.0 as follows: NIST SSDF by practice (it overlaps SAMM, and enterprise buyers ask for it); the OWASP MCP Top 10 by risk, in the version current when assessed, named with its date (af-mcp is an MCP server); the OWASP Top 10 for Agentic Applications, NIST AI RMF and NIST AI 600-1 as applicability statements only. *The additions are proposed* | Assurance Forge contains no model and is not an agent (RA1): the AI frameworks are about the user's agent, which is outside its boundary. A statement saying so, and what Assurance Forge does at the boundary (MF, DL, LLM table), is the honest assessment; a full mapping would assess the wrong system |
-| SD4 | **Where the requirement-level assessment goes** | proposed | A page of its own, `docs/security/asvs-5-l2.md`, one row per ASVS requirement at Level 1 or 2; `owasp.md` keeps its chapter table as the summary and links each chapter there. SSDF and the MCP Top 10 are sections of `owasp.md` | ASVS 5.0.0 has 253 requirements at Level 1 or 2: so many rows would bury `owasp.md`'s summary. #712 asks for no second document that conflicts: the summary is derived from the rows |
-| SD5 | **The threat model's form** | proposed | `docs/security/threat-model.md`: the security architecture first (components, data flows, trust boundaries, the inventories of item 1), then threats per trust boundary by STRIDE, then #712's ten threats each as a row pointing to the boundaries' rows. Markdown tables, no modelling tool. The MF and DL decisions stay in `ARCHITECTURE.md` and are cited, not copied. It is also #712's "Security Whitepaper": one page, not two | One maintainer keeps one page current; a tool's file is another format to keep. #712 §8: "avoid creating duplicate documents" |
-| SD6 | **What "critical or high" means, and who accepts** | proposed | The advisory's own severity (GHSA or CVSS), or CodeQL's `security-severity`; an "unmaintained" advisory with no known vulnerability is not high. The maintainer accepts in writing, in the release statement, each with its reach (as `osv-scanner.toml`'s reasons do), its issue and when it is looked at again | #712 asks for "documented release-risk acceptance"; ASVS V15.1.1 for documented time frames, which [SD22](#sd22-remediation-time-frames) sets |
-| SD7 | **The exceptions' dates** | proposed | Kept at 2027-03-31. The release checkpoint (SR15) reads every exception again whatever its date, and each still there is named in the release statement | The date is after 1.0, so the release, not the lapse, is when they are looked at anew; moving the dates earlier would fail CI on a date rather than on a decision |
-| SD8 | **`chrono` (RUSTSEC-2026-0543)** | proposed | An issue, as every other exception has, naming rmcp's optional `chrono` that af-mcp leaves out; and a step in the cargo-deny job that fails if `cargo tree -i chrono --target all -e all` prints anything. The exception's reason then names the check | `osv-scanner.toml`'s own rule: an exception names "the issue that removes it". The check turns "no crate enables it" from a statement into a gate |
-| SD9 | **#690 for 1.0** | proposed | The Linux desktop ships with #690 accepted in the release statement, after its reach is checked: whether Tauri, wry or tao call `VariantStrIter` | Upstream only: Tauri 2 builds on gtk-rs 0.18. Assurance Forge calls no `glib` API; `proc-macro-error` runs at build time only. The check is what turns "has not been checked" (#690) into a reason |
-| SD10 | **"Always allow filing" for a client named by its unauthenticated `clientInfo.name` (DL7)** | proposed | Kept, and recorded as a residual risk in the threat model: a process that names itself as an allowed client files under that name | Only a process of the same user holding the token reaches the link (owner-only pipe or a mode-700 folder). Such a process can already write the user's files, which SECURITY.md puts out of scope ("an already-compromised machine"). Filing does change something: a finding, a mark or a proposal is a change to the review at once, shown in the Review tab and kept in the review report when saved, with no Accept (DL8). What waits for the user is a change to the argument: a proposal is applied only when the user accepts it (DL9, RA5). So a forged name can misattribute and add review entries, which the user sees, judges and can remove, but cannot change the case. Binding the name to a binary's hash would break on every af-mcp update |
-| SD11 | **The token's comparison** | proposed | `subtle`'s `ConstantTimeEq` in `af_link::same`, replacing the XOR fold | ASVS V11.2.4 (constant time) is Level 3, and the fold already reads every byte. The crate is small and widely used, and it ends a question every reviewer asks |
-| SD12 | **Fuzzing** | proposed | `cargo-fuzz` targets in a `fuzz/` folder outside the workspace (it needs a nightly toolchain; the workspace stays on 1.85): libSACM's XMI reader as Assurance Forge calls it, the review report, the recovery copy's envelope, af-mcp's tool arguments, af-link's lines. Run for a fixed time per target in the weekly Security workflow on Linux, not on every change; each input that once failed kept as a regular test. The targets build with AddressSanitizer (`cargo-fuzz`'s default), so `unsafe` code in the dependencies they reach, libSACM's reader among them, runs under a sanitizer | ASVS V1.4.1 to V1.4.3, V1.5.1, V5.2.1, V15.2.2; #694. The nightly run is on Windows, where `cargo-fuzz` is not dependable; the weekly CI job needs no secret and no DATUM. Scorecard's Fuzzing check reads it |
-| SD13 | **Security events** | proposed | `af-desktop` appends each to a log in its data folder, one JSON line each, with UTC time, a code, the client's name and session, never a case's text: a link connection accepted, and one refused (wrong token, another user, too many), a grant given or refused, filing allowed or refused, agents turned on or off. Capped by size, oldest dropped. af-mcp logs to stderr as now (MF12). The web application keeps none until it has a link | ASVS V16.3.1, which asks for authentication that succeeds as well as that which fails (af-link's token is the one authenticator), V16.3.2, V16.2.1, V16.2.2, V16.4.1; #694. A file, not a new panel: agent data is for the user's own audit |
-| SD14 | **Size before and while reading** | proposed | Wherever `af-desktop`, `af-mcp` or af-link reads a file whole, it reads at most the cap plus one byte (`Read::take`) and refuses the file if it got more, with the code libSACM gives for a file over its 32 MiB; a length read first refuses a file that is plainly too large before anything is read. The review report and the recovery copy get caps of their own, refused the same way | ASVS V5.2.1; owasp.md V5. A length read first does not bound memory: the file can grow between the check and the read, and a pipe or a special file reports no useful length. The bounded read is the cap; the early check only spares reading a file already known to be too large |
-| SD15 | **The desktop's configuration** | proposed | The CSP adds `form-action 'none'`, `base-uri 'none'` and `frame-ancestors 'none'`, checked in the running application, then held by `.github/scripts/check_tauri_config.py`; a release build without `custom-protocol` fails to compile (`compile_error!` when `debug_assertions` is off and the feature is absent); devtools off in a release build checked once in the built application and recorded | owasp.md V3, V13; ASVS V13.4.2, V15.2.3. A build that cannot be made is surer than a start that refuses |
-| SD16 | **The web build's headers** | proposed | When the web application is deployed: the headers #562 lists (CSP with `script-src 'self' 'wasm-unsafe-eval'` and nothing off the origin, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, HSTS, a referrer policy), kept in one file that the hosting configuration is made from. Held three ways: a CI check of that file, as the desktop's is; the nightly ZAP baseline against a local server that serves the build with that same header file, whose header warnings then fail; and, before 1.0 is announced and after each release is deployed, a header check and a ZAP baseline against the HTTPS deployment itself, recorded in the release's verification report | ASVS V3.4.1, V3.4.3 to V3.4.6, V14.3.2. The nightly scan today targets Vite's preview over plain HTTP on `127.0.0.1`, which sends none of the release's headers and cannot send HSTS, so it cannot show what the deployment sends. Applies only if [Q3](#questions-for-the-user) puts the web application in 1.0 |
-| SD17 | **The verification evidence** | proposed | Each claim in the verification report names the test, the CI run (by its URL and the release commit) or the nightly report that holds it. Heavy runs (the workspace's tests, `pnpm --dir ui verify`, the nightly run with the agent and ZAP) run at the batch checkpoints and the release checkpoint, not per change | #712 §9: "every item must be associated with the software version tested"; the user's testing rule |
-| SD18 | **Where release artifacts are built** | question | [Q1](#questions-for-the-user) | |
-| SD19 | **The release SBOM and DATUM** | question | [Q2](#questions-for-the-user) | |
-| SD20 | **Whether the web application is in 1.0** | question | [Q3](#questions-for-the-user) | |
-| SD21 | **The security assurance case** | settled | Decided by the user on 5 December 2026: in this repository, `docs/assurance/security-1-0.sacm`; G1 and G1.1 to G1.8 developed as far as the evidence goes, the rest undeveloped, evidence at the release commit ([SD21](#sd21-the-security-assurance-case)) | |
-| SD22 | **Remediation time frames** | settled | Decided by the user on 5 December 2026: for what ships, critical 14 days, high 30, medium 90, low with the next release, an unmaintained dependency replaced within 6 months or accepted in writing; development-only dependencies best effort ([SD22](#sd22-remediation-time-frames)) | |
+| SD3 | **What is measured** | settled; the additions decided | ASVS 5.0 Level 2, the OWASP Top 10 for LLM Applications (2025) and SAMM 2, as decided on 3 December 2026. #712's frameworks are added for 1.0 as follows: NIST SSDF by practice (it overlaps SAMM, and enterprise buyers ask for it); the OWASP MCP Top 10 by risk, in the version current when assessed, named with its date (af-mcp is an MCP server); the OWASP Top 10 for Agentic Applications, NIST AI RMF and NIST AI 600-1 as applicability statements only. *The additions: decided by the user on 5 December 2026 (accepted as a set)* | Assurance Forge contains no model and is not an agent (RA1): the AI frameworks are about the user's agent, which is outside its boundary. A statement saying so, and what Assurance Forge does at the boundary (MF, DL, LLM table), is the honest assessment; a full mapping would assess the wrong system |
+| SD4 | **Where the requirement-level assessment goes** | decided | Decided by the user on 5 December 2026 (accepted as a set). A page of its own, `docs/security/asvs-5-l2.md`, one row per ASVS requirement at Level 1 or 2; `owasp.md` keeps its chapter table as the summary and links each chapter there. SSDF and the MCP Top 10 are sections of `owasp.md` | ASVS 5.0.0 has 253 requirements at Level 1 or 2: so many rows would bury `owasp.md`'s summary. #712 asks for no second document that conflicts: the summary is derived from the rows |
+| SD5 | **The threat model's form** | decided | Decided by the user on 5 December 2026 (accepted as a set). `docs/security/threat-model.md`: the security architecture first (components, data flows, trust boundaries, the inventories of item 1), then threats per trust boundary by STRIDE, then #712's ten threats each as a row pointing to the boundaries' rows. Markdown tables, no modelling tool. The MF and DL decisions stay in `ARCHITECTURE.md` and are cited, not copied. It is also #712's "Security Whitepaper": one page, not two | One maintainer keeps one page current; a tool's file is another format to keep. #712 §8: "avoid creating duplicate documents" |
+| SD6 | **What "critical or high" means, and who accepts** | decided | Decided by the user on 5 December 2026 (accepted as a set). The advisory's own severity (GHSA or CVSS), or CodeQL's `security-severity`; an "unmaintained" advisory with no known vulnerability is not high. The maintainer accepts in writing, in the release statement, each with its reach (as `osv-scanner.toml`'s reasons do), its issue and when it is looked at again | #712 asks for "documented release-risk acceptance"; ASVS V15.1.1 for documented time frames, which [SD22](#sd22-remediation-time-frames) sets |
+| SD7 | **The exceptions' dates** | decided | Decided by the user on 5 December 2026 (accepted as a set). Kept at 2027-03-31. The release checkpoint (SR15) reads every exception again whatever its date, and each still there is named in the release statement | The date is after 1.0, so the release, not the lapse, is when they are looked at anew; moving the dates earlier would fail CI on a date rather than on a decision |
+| SD8 | **`chrono` (RUSTSEC-2026-0543)** | decided | Decided by the user on 5 December 2026 (accepted as a set). An issue, as every other exception has, naming rmcp's optional `chrono` that af-mcp leaves out; and a step in the cargo-deny job that fails if `cargo tree -i chrono --target all -e all` prints anything. The exception's reason then names the check | `osv-scanner.toml`'s own rule: an exception names "the issue that removes it". The check turns "no crate enables it" from a statement into a gate |
+| SD9 | **#690 for 1.0** | decided | Decided by the user on 5 December 2026 (accepted as a set). The Linux desktop ships with #690 accepted in the release statement, after its reach is checked: whether Tauri, wry or tao call `VariantStrIter` | Upstream only: Tauri 2 builds on gtk-rs 0.18. Assurance Forge calls no `glib` API; `proc-macro-error` runs at build time only. The check is what turns "has not been checked" (#690) into a reason |
+| SD10 | **"Always allow filing" for a client named by its unauthenticated `clientInfo.name` (DL7)** | decided | Decided by the user on 5 December 2026 (accepted as a set). Kept, and recorded as a residual risk in the threat model: a process that names itself as an allowed client files under that name | Only a process of the same user holding the token reaches the link (owner-only pipe or a mode-700 folder). Such a process can already write the user's files, which SECURITY.md puts out of scope ("an already-compromised machine"). Filing does change something: a finding, a mark or a proposal is a change to the review at once, shown in the Review tab and kept in the review report when saved, with no Accept (DL8). What waits for the user is a change to the argument: a proposal is applied only when the user accepts it (DL9, RA5). So a forged name can misattribute and add review entries, which the user sees, judges and can remove, but cannot change the case. Binding the name to a binary's hash would break on every af-mcp update |
+| SD11 | **The token's comparison** | decided | Decided by the user on 5 December 2026 (accepted as a set). `subtle`'s `ConstantTimeEq` in `af_link::same`, replacing the XOR fold | ASVS V11.2.4 (constant time) is Level 3, and the fold already reads every byte. The crate is small and widely used, and it ends a question every reviewer asks |
+| SD12 | **Fuzzing** | decided | Decided by the user on 5 December 2026 (accepted as a set). `cargo-fuzz` targets in a `fuzz/` folder outside the workspace (it needs a nightly toolchain; the workspace stays on 1.85): libSACM's XMI reader as Assurance Forge calls it, the review report, the recovery copy's envelope, af-mcp's tool arguments, af-link's lines. Run for a fixed time per target in the weekly Security workflow on Linux, not on every change; each input that once failed kept as a regular test. The targets build with AddressSanitizer (`cargo-fuzz`'s default), so `unsafe` code in the dependencies they reach, libSACM's reader among them, runs under a sanitizer | ASVS V1.4.1 to V1.4.3, V1.5.1, V5.2.1, V15.2.2; #694. The nightly run is on Windows, where `cargo-fuzz` is not dependable; the weekly CI job needs no secret and no DATUM. Scorecard's Fuzzing check reads it |
+| SD13 | **Security events** | decided | Decided by the user on 5 December 2026 (accepted as a set). `af-desktop` appends each to a log in its data folder, one JSON line each, with UTC time, a code, the client's name and session, never a case's text: a link connection accepted, and one refused (wrong token, another user, too many), a grant given or refused, filing allowed or refused, agents turned on or off. Capped by size, oldest dropped. af-mcp logs to stderr as now (MF12). The web application keeps none until it has a link | ASVS V16.3.1, which asks for authentication that succeeds as well as that which fails (af-link's token is the one authenticator), V16.3.2, V16.2.1, V16.2.2, V16.4.1; #694. A file, not a new panel: agent data is for the user's own audit |
+| SD14 | **Size before and while reading** | decided | Decided by the user on 5 December 2026 (accepted as a set). Wherever `af-desktop`, `af-mcp` or af-link reads a file whole, it reads at most the cap plus one byte (`Read::take`) and refuses the file if it got more, with the code libSACM gives for a file over its 32 MiB; a length read first refuses a file that is plainly too large before anything is read. The review report and the recovery copy get caps of their own, refused the same way | ASVS V5.2.1; owasp.md V5. A length read first does not bound memory: the file can grow between the check and the read, and a pipe or a special file reports no useful length. The bounded read is the cap; the early check only spares reading a file already known to be too large |
+| SD15 | **The desktop's configuration** | decided | Decided by the user on 5 December 2026 (accepted as a set). The CSP adds `form-action 'none'`, `base-uri 'none'` and `frame-ancestors 'none'`, checked in the running application, then held by `.github/scripts/check_tauri_config.py`; a release build without `custom-protocol` fails to compile (`compile_error!` when `debug_assertions` is off and the feature is absent); devtools off in a release build checked once in the built application and recorded | owasp.md V3, V13; ASVS V13.4.2, V15.2.3. A build that cannot be made is surer than a start that refuses |
+| SD16 | **The web build's headers** | decided | Decided by the user on 5 December 2026 (accepted as a set). When the web application is deployed: the headers #562 lists (CSP with `script-src 'self' 'wasm-unsafe-eval'` and nothing off the origin, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, HSTS, a referrer policy), kept in one file that the hosting configuration is made from. Held three ways: a CI check of that file, as the desktop's is; the nightly ZAP baseline against a local server that serves the build with that same header file, whose header warnings then fail; and, before 1.0 is announced and after each release is deployed, a header check and a ZAP baseline against the HTTPS deployment itself, recorded in the release's verification report | ASVS V3.4.1, V3.4.3 to V3.4.6, V14.3.2. The nightly scan today targets Vite's preview over plain HTTP on `127.0.0.1`, which sends none of the release's headers and cannot send HSTS, so it cannot show what the deployment sends. Applies only if [Q3](#questions-for-the-user) puts the web application in 1.0 |
+| SD17 | **The verification evidence** | decided | Decided by the user on 5 December 2026 (accepted as a set). Each claim in the verification report names the test, the CI run (by its URL and the release commit) or the nightly report that holds it. Heavy runs (the workspace's tests, `pnpm --dir ui verify`, the nightly run with the agent and ZAP) run at the batch checkpoints and the release checkpoint, not per change | #712 §9: "every item must be associated with the software version tested"; the user's testing rule |
+| SD18 | **Where release artifacts are built** | decided | Decided by the user on 5 December 2026, on a condition: once DATUM is public, in CI from a clean checkout of the tag, with GitHub's artifact attestations; until then, on the maintainer's machine by a script ([SD18](#sd18-where-release-artifacts-are-built)) | |
+| SD19 | **The release SBOM and DATUM** | decided | Decided by the user on 5 December 2026, on a condition: once DATUM is public, its packages are named like any other dependency, by name, version and licence; until then, by name and version, with no download location, marked private ([SD19](#sd19-datum-in-the-release-sbom)) | |
+| SD20 | **Whether the web application is in 1.0** | question | [Q3](#questions-for-the-user), the one question left | |
+| SD21 | **The security assurance case** | decided | Decided by the user on 5 December 2026: in this repository, `docs/assurance/security-1-0.sacm`; G1 and G1.1 to G1.8 developed as far as the evidence goes, the rest undeveloped, evidence at the release commit ([SD21](#sd21-the-security-assurance-case)) | |
+| SD22 | **Remediation time frames** | decided | Decided by the user on 5 December 2026: for what ships, critical 14 days, high 30, medium 90, low with the next release, an unmaintained dependency replaced within 6 months or accepted in writing; development-only dependencies best effort ([SD22](#sd22-remediation-time-frames)) | |
 
 ## Steps
 
@@ -230,8 +234,9 @@ step ends with `owasp.md` brought up to date.
       case as it was (its text, its revision, and whether it is saved), and
       that only Accept applies it to the case, in Chromium alone per
       change, all three browsers at the checkpoint.
-- [ ] **SR12. The release build** (item 8, Q1, Q2): a script that builds
-      each artifact from a tagged commit and writes beside it its
+- [ ] **SR12. The release build** (item 8, SD18, SD19): a script that builds
+      each artifact from a clean checkout of a tag, on the maintainer's
+      machine until DATUM is public and in CI with attestations after, and writes beside it its
       CycloneDX SBOM, SHA-256 checksums, the interface's licence report and
       a manifest naming the commit, the toolchain and the DATUM version.
       *Checked:* run on a release-candidate tag; the checksums verified
@@ -280,41 +285,6 @@ these.
 
 ## Questions for the user
 
-### Q1. Where are 1.0's release artifacts built?
-
-The desktop package embeds the built interface, which needs DATUM, and DATUM
-never enters CI. #562 assumed a release workflow reading DATUM through a
-secret, which that rule forbids. The SBOM, the checksums and any later
-provenance depend on where the build runs.
-
-- (a) **The maintainer's machine**, by a script as the nightly run is: a
-  clean checkout of the tag, its own target folder, the SBOMs, checksums
-  and manifest written beside the artifacts, uploaded with `gh release`.
-  Provenance attestations (Priority 2) would then need another route.
-- (b) **CI**, with DATUM fetched through a secret: GitHub's artifact
-  attestations become possible, and the rule "DATUM stays out of CI"
-  changes.
-- (c) **Split**: CI builds af-mcp and the Rust parts with attestations; the
-  desktop packages and the web build are made locally.
-
-Recommended: (a) for 1.0. It keeps every rule as it is, and signing and
-provenance are Priority 2 anyway.
-
-### Q2. Does the release SBOM name DATUM's packages?
-
-The interface's SBOM is made from `ui/pnpm-lock.yaml`, where DATUM's
-packages are local tarballs. ASVS V15.1.2 asks for an inventory of every
-third-party library; DATUM's package names are already public in
-`osv-scanner.toml`.
-
-- (a) **By name and version**, with no download location, marked private.
-- (b) **Left out**, with a line in the SBOM's metadata that the interface
-  includes a private design system.
-- (c) **One component, "DATUM"**, with its version.
-
-Recommended: (a). It is complete, says nothing that is not already public,
-and DATUM's own dependencies are in the lockfile either way.
-
 ### Q3. Is the web application part of 1.0?
 
 ARCHITECTURE names the web link (RA9) and distribution as milestone 5's
@@ -334,8 +304,43 @@ its own plan and tests first.
 
 ## Decided by the user
 
-Decided by the user on 5 December 2026, from the two questions this plan
-first asked as Q4 and Q5.
+Decided by the user on 5 December 2026, from the questions this plan first
+asked as Q1, Q2, Q4 and Q5. On the same day the user decided that DATUM is
+to become public, under a licence tied to Assurance Forge. It is not public
+yet: until that change lands, DATUM stays out of CI and out of the
+repository, as `CLAUDE.md` says, and SD18 and SD19 take their interim
+answers.
+
+### SD18. Where release artifacts are built
+
+Decided: **once DATUM is public, in CI**, from a clean checkout of the tag,
+with GitHub's artifact attestations for each artifact. **Until then, on the
+maintainer's machine** by a script, as the nightly run is: a clean
+checkout of the tag, its own target folder, the SBOMs, checksums and
+manifest written beside the artifacts, and uploaded with `gh release`.
+
+The options were (a) the maintainer's machine, (b) CI with DATUM fetched
+through a secret, and (c) a split, with CI building af-mcp and the Rust
+parts. The desktop package embeds the built interface, which needs DATUM;
+while DATUM is private it never enters CI, and #562's release workflow,
+which read it through a secret, is not taken. Once DATUM is public, CI can
+build everything from the tag, and the attestations give the provenance
+that a local build cannot. SR12's script is written so that the same steps
+run in both places.
+
+### SD19. DATUM in the release SBOM
+
+Decided: **once DATUM is public**, its packages are named like any other
+dependency, by name, version and licence. **Until then**, by name and
+version, with no download location, marked private.
+
+The options were (a) the interim answer, (b) leaving them out with a note,
+and (c) one component, "DATUM". The interface's SBOM is made from
+`ui/pnpm-lock.yaml`, where DATUM's packages are local tarballs; ASVS V15.1.2
+asks for an inventory of every third-party library, and the package names
+are already public in `osv-scanner.toml`. Once DATUM is published, its
+`PackageOverrides` entries in `osv-scanner.toml`, which keep its names from
+osv.dev, can be looked at again.
 
 ### SD21. The security assurance case
 
