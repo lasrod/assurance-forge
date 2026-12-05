@@ -25,8 +25,9 @@
 //! [`add_module`], [`rename_module`] and [`remove_module`] add, rename and
 //! remove an empty argument package (W57 to W59); [`module_removal`] says
 //! whether one can be removed.
-//! [`away_choices`] and [`add_away`] add an away goal, assumption or
-//! justification citing an element of another module (W60 to W63).
+//! [`away_choices`] and [`add_away`] add an away goal, assumption,
+//! justification, solution or context citing an element of another module
+//! (W60 to W63, W66).
 
 use std::fmt;
 
@@ -277,9 +278,11 @@ pub enum Refusal {
     /// (W60; modular plan MX6).
     AwayNotElsewhere,
     /// AF-EDIT-065: the element is not one an away element of the kind
-    /// repeats: not drawn as that kind, a counter goal, a placeholder, not a
-    /// `Claim`, or itself a citation; or the kind is not an away goal,
-    /// assumption or justification (W60; MX7, MX9).
+    /// repeats: not drawn as that kind, a counter goal or counter evidence,
+    /// a placeholder, not of the citing element's class (a `Claim` for an
+    /// away goal, assumption or justification, an `ArtifactReference` for
+    /// an away solution or context), or itself a citation; or the kind is
+    /// no away kind, a Strategy (W60, W66; MX7, MX9).
     AwayNotOfKind,
     /// AF-EDIT-066: nothing goes under an away element: it is developed in
     /// the module it cites (W61; MX8, GSN v3 §1:4.3.2).

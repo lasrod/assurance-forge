@@ -219,6 +219,26 @@ pub fn svg(diagram: &Diagram, faces: Option<&str>, report: Option<&Report>) -> S
                     r.height / 2.0
                 );
             }
+            ShapeKind::RoundedTop { radius } => {
+                // Across the top with its corners rounded, then down the
+                // sides and across the square bottom.
+                let _ = writeln!(
+                    svg,
+                    r#"<path d="M {} {} A {radius} {radius} 0 0 1 {} {} L {} {} A {radius} {radius} 0 0 1 {} {} L {} {} L {} {} Z" {style}/>"#,
+                    r.x,
+                    r.y + radius,
+                    r.x + radius,
+                    r.y,
+                    r.right() - radius,
+                    r.y,
+                    r.right(),
+                    r.y + radius,
+                    r.right(),
+                    r.bottom(),
+                    r.x,
+                    r.bottom()
+                );
+            }
             ShapeKind::Dome { height } => {
                 // The semi-ellipse, then down the sides and across the bottom.
                 let _ = writeln!(

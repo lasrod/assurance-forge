@@ -70,8 +70,13 @@ pub enum ShapeKind {
     /// Solution.
     Circle,
     /// A semi-ellipse `height` tall across the whole width, sitting on a
-    /// rectangle: an away assumption or justification (GSN v3 Table 1:4-1).
+    /// rectangle: an away assumption or justification, and, `height` half
+    /// the width, a semi-circle, an away solution (GSN v3 Table 1:4-1).
     Dome { height: f32 },
+    /// A rectangle with its top corners rounded by `radius` and its bottom
+    /// corners square: an away context, the compartment below its text
+    /// (GSN v3 Table 1:4-1).
+    RoundedTop { radius: f32 },
     /// A node the view drew neutral: a rectangle drawn so it reads as neither
     /// a Goal nor anything else (dashed).
     Neutral,
@@ -113,10 +118,14 @@ impl Shape {
                     t
                 }
             }
-            ShapeKind::RoundedRectangle { radius } => {
+            ShapeKind::RoundedRectangle { radius } | ShapeKind::RoundedTop { radius } => {
                 let t = rect_t(hw, hh, ux, uy);
                 let (px, py) = (ux * t, uy * t);
-                if px.abs() > hw - radius && py.abs() > hh - radius {
+                let rounded = match self.kind {
+                    ShapeKind::RoundedTop { .. } => py < 0.0,
+                    _ => true,
+                };
+                if rounded && px.abs() > hw - radius && py.abs() > hh - radius {
                     // In a corner: the circle there.
                     let cx = (hw - radius) * ux.signum();
                     let cy = (hh - radius) * uy.signum();

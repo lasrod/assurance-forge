@@ -142,10 +142,12 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
     }
     let line = |relationship: &str| line(relationship, &first_line, &node_ref, 0);
 
+    // V1: a citation is no evidence, an away solution (R25) included: the
+    // evidence it repeats is listed where it is (modular plan MX20, M5).
     let solutions: Vec<_> = view
         .nodes
         .iter()
-        .filter(|node| node.kind == NodeKind::Solution)
+        .filter(|node| node.kind == NodeKind::Solution && node.away.is_none())
         .collect();
     // The Resources each piece of evidence cites, each once, in order, and
     // the evidence citing each Resource, for EV8.

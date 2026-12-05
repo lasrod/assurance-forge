@@ -2,9 +2,10 @@
 //! `docs/standards/sacm-gsn-mapping.md`; M3 of
 //! `docs/roadmap/modular-extension.md`, MX2 to MX9, MX13): a `Claim` of the
 //! parent's module citing an element of another, declared `asCited`, joined
-//! as its kind is joined. Each write reads back strictly with no diagnostic
-//! as the away element of its kind; each refusal leaves the document as it
-//! was, to the byte.
+//! as its kind is joined; and away solutions and contexts (W66; M4), an
+//! `ArtifactReference` citing one, with no declaration. Each write reads
+//! back strictly with no diagnostic as the away element of its kind; each
+//! refusal leaves the document as it was, to the byte.
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
@@ -65,13 +66,21 @@ fn citation(id: &str, cited: &str) -> String {
     )
 }
 
+/// An away solution or context, as W66 writes it.
+fn reference(id: &str, cited: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" isCitation="true" citedElement="{cited}"><name content=""/></argumentElement>"#
+    )
+}
+
 /// Two modules. In Vehicle (`a`): a top Goal under a Strategy with one
 /// Goal and its Solution; an undeveloped Goal; a Strategy holding the place
 /// of its first Goal (W2); a Strategy that is no inference's reasoning; an
-/// away justification and an away goal; a citation of its own package
-/// (neutral). In Braking (`b`): a Goal, an Assumption, a Justification, a
-/// Strategy, a Solution, a counter goal, a placeholder, and an away goal
-/// citing Vehicle's `g2`; and an interface citing `bg`.
+/// away justification, an away goal, an away solution and an away context;
+/// a citation of its own package (neutral). In Braking (`b`): a Goal, an
+/// Assumption, a Justification, a Strategy, a Solution, a Context, counter
+/// evidence, a counter goal, a placeholder, and an away goal citing
+/// Vehicle's `g2`; and an interface citing `bg` and `bsn`.
 fn case() -> Document {
     case_with("")
 }
@@ -91,6 +100,8 @@ fn case_with(more: &str) -> Document {
         citation("a_away", "bj"),
         citation("a_away_goal", "bg"),
         citation("a_away_api", "api_bg"),
+        reference("a_away_sn", "bsn"),
+        reference("a_away_c", "bc"),
         r#"<argumentElement xmi:type="sacm:Claim" xmi:id="own" isCitation="true" citedElement="g2" assertionDeclaration="asCited"><name content=""/></argumentElement>"#
             .to_owned(),
         element(
@@ -119,6 +130,18 @@ fn case_with(more: &str) -> Document {
             "",
         ),
         element("AssertedInference", "i_u", r#" source="u" target="top""#, ""),
+        element(
+            "AssertedEvidence",
+            "e_away",
+            r#" source="a_away_sn" target="top""#,
+            "",
+        ),
+        element(
+            "AssertedContext",
+            "c_away",
+            r#" source="a_away_c" target="top""#,
+            "",
+        ),
     ]
     .concat();
     let b = [
@@ -128,6 +151,8 @@ fn case_with(more: &str) -> Document {
         described("Claim", "bj", r#" assertionDeclaration="axiomatic""#, "Service."),
         element("ArgumentReasoning", "bs", "", ""),
         element("ArtifactReference", "bsn", "", ""),
+        described("ArtifactReference", "bc", "", "Dry roads."),
+        element("ArtifactReference", "bce", "", ""),
         described("Claim", "bcg", "", "Braking fades."),
         element("ArgumentReasoning", "bs2", "", ""),
         r#"<argumentElement xmi:type="sacm:Claim" xmi:id="bheld"><name content=""/><taggedValue xmi:id="tv_bheld"><key><value content="assuranceForge.gsn.placeholder"/></key><content><value content="subGoal"/></content></taggedValue></argumentElement>"#
@@ -140,7 +165,13 @@ fn case_with(more: &str) -> Document {
             "",
         ),
         element("AssertedEvidence", "e_b", r#" source="bsn" target="bg2""#, ""),
-        element("AssertedContext", "c_b", r#" source="ba bj" target="bg""#, ""),
+        element("AssertedContext", "c_b", r#" source="ba bj bc" target="bg""#, ""),
+        element(
+            "AssertedEvidence",
+            "k_be",
+            r#" source="bce" target="bg" isCounter="true""#,
+            "",
+        ),
         element(
             "AssertedInference",
             "k_b",
@@ -156,6 +187,7 @@ fn case_with(more: &str) -> Document {
         element("AssertedInference", "i_bway", r#" source="b_away" target="bg2""#, ""),
         r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_b" implements="b"><name content="BrakingApi"/>"#.to_owned(),
         citation("api_bg", "bg"),
+        reference("api_bsn", "bsn"),
         "</argumentElement>".to_owned(),
     ]
     .concat();
@@ -215,6 +247,11 @@ fn the_setup_reads_as_described() {
     assert_eq!(node(&shown, "b_away").kind, NodeKind::Goal);
     assert_eq!(node(&shown, "own").kind, NodeKind::Neutral);
     assert_eq!(node(&shown, "bsn").kind, NodeKind::Solution);
+    assert_eq!(node(&shown, "bc").kind, NodeKind::Context);
+    assert_eq!(node(&shown, "a_away_sn").kind, NodeKind::Solution);
+    assert!(node(&shown, "a_away_sn").away.is_some());
+    assert_eq!(node(&shown, "a_away_c").kind, NodeKind::Context);
+    assert!(node(&shown, "a_away_c").away.is_some());
     assert_eq!(node(&shown, "bs").kind, NodeKind::Strategy);
     assert!(node(&shown, "u").undeveloped);
     assert!(
@@ -228,6 +265,12 @@ fn the_setup_reads_as_described() {
             .edges
             .iter()
             .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == "bcg")
+    );
+    assert!(
+        shown
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == "bce")
     );
 }
 
@@ -315,6 +358,41 @@ fn w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element(
             drawn: NodeKind::Justification,
             line: EdgeKind::InContextOf,
         },
+        // W66: an away solution is evidence of a Goal (W4), an away context
+        // context of a Goal or a Strategy (W5).
+        Case {
+            parent: "top",
+            kind: ElementKind::Solution,
+            cites: "bsn",
+            // Ignored: a solution is always evidence.
+            as_context: true,
+            drawn: NodeKind::Solution,
+            line: EdgeKind::SupportedBy,
+        },
+        Case {
+            parent: "g2",
+            kind: ElementKind::Solution,
+            cites: "bsn",
+            as_context: false,
+            drawn: NodeKind::Solution,
+            line: EdgeKind::SupportedBy,
+        },
+        Case {
+            parent: "top",
+            kind: ElementKind::Context,
+            cites: "bc",
+            as_context: false,
+            drawn: NodeKind::Context,
+            line: EdgeKind::InContextOf,
+        },
+        Case {
+            parent: "s3",
+            kind: ElementKind::Context,
+            cites: "bc",
+            as_context: false,
+            drawn: NodeKind::Context,
+            line: EdgeKind::InContextOf,
+        },
     ];
     for case_ in cases {
         let label = format!("{} {:?} {}", case_.parent, case_.kind, case_.cites);
@@ -332,9 +410,19 @@ fn w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element(
         .unwrap_or_else(|error| panic!("{label}: {error}"));
         let id = added.element.as_str();
         // MX2 to MX4, MX11: a Claim of the parent's module, citing, asCited,
-        // with no text and no identifier of its own.
+        // with no text and no identifier of its own; for a solution or a
+        // context an ArtifactReference, which has no declaration (W66).
         let made = document.get(id).expect("made");
-        assert_eq!(made.kind(), sacm::model::ElementKind::Claim, "{label}");
+        let reference = matches!(case_.kind, ElementKind::Solution | ElementKind::Context);
+        assert_eq!(
+            made.kind(),
+            if reference {
+                sacm::model::ElementKind::ArtifactReference
+            } else {
+                sacm::model::ElementKind::Claim
+            },
+            "{label}"
+        );
         assert!(made.is_citation(), "{label}");
         assert_eq!(
             made.cited_element().map(|cited| cited.as_str()),
@@ -343,8 +431,13 @@ fn w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element(
         );
         assert_eq!(
             made.assertion_declaration(),
-            Some(AssertionDeclaration::AsCited),
+            (!reference).then_some(AssertionDeclaration::AsCited),
             "{label}"
+        );
+        assert!(
+            made.references(ReferenceEnd::ReferencedArtifactElement)
+                .is_empty(),
+            "{label}: it cites no artifact of its own"
         );
         assert_eq!(
             made.name()
@@ -445,10 +538,44 @@ fn w11_an_away_goal_supporting_an_undeveloped_goal_develops_it_and_as_context_do
 }
 
 #[test]
+fn w11_an_away_solution_develops_an_undeveloped_goal_and_an_away_context_does_not() {
+    let mut document = case();
+    let shown = view(&document, "en");
+    add_away(
+        &mut document,
+        &shown,
+        "u",
+        ElementKind::Context,
+        "bc",
+        false,
+    )
+    .expect("context");
+    assert!(node(&view(&document, "en"), "u").undeveloped);
+    let shown = view(&document, "en");
+    let added = add_away(
+        &mut document,
+        &shown,
+        "u",
+        ElementKind::Solution,
+        "bsn",
+        false,
+    )
+    .expect("evidence");
+    let after = view(&document, "en");
+    assert!(!node(&after, "u").undeveloped);
+    assert!(after.edges.iter().any(|edge| edge.from == "u"
+        && edge.to == added.element
+        && edge.kind == EdgeKind::SupportedBy));
+    reads_back(&document);
+}
+
+#[test]
 fn the_fixture_takes_an_away_goal_of_each_kind_from_the_braking_module() {
     let mut document = sample("modular.sacm.xmi");
     for (kind, cites) in [
         (ElementKind::Goal, "BG1"),
+        (ElementKind::Solution, "BSn1"),
+        (ElementKind::Context, "BC1"),
         (ElementKind::Assumption, "BA1"),
         (ElementKind::Justification, "BJ1"),
     ] {
@@ -470,7 +597,7 @@ fn the_fixture_takes_an_away_goal_of_each_kind_from_the_braking_module() {
 /// Every refusal, and the document as it was, to the byte.
 #[test]
 fn w60_w61_each_refusal_leaves_the_document_as_it_was() {
-    let cases: [(&str, ElementKind, &str, bool, Refusal); 17] = [
+    let cases: [(&str, ElementKind, &str, bool, Refusal); 30] = [
         // MX6: an element of its own module, or of no argument package.
         (
             "top",
@@ -540,11 +667,76 @@ fn w60_w61_each_refusal_leaves_the_document_as_it_was() {
         (
             "top",
             ElementKind::Solution,
+            "bg",
+            false,
+            Refusal::AwayNotOfKind,
+        ),
+        (
+            "top",
+            ElementKind::Context,
             "bsn",
             false,
             Refusal::AwayNotOfKind,
         ),
+        (
+            "top",
+            ElementKind::Solution,
+            "bc",
+            false,
+            Refusal::AwayNotOfKind,
+        ),
+        (
+            "top",
+            ElementKind::Context,
+            "ba",
+            false,
+            Refusal::AwayNotOfKind,
+        ),
+        // W66 (MX7): counter evidence challenges, a Strategy is no away kind.
+        (
+            "top",
+            ElementKind::Solution,
+            "bce",
+            false,
+            Refusal::AwayNotOfKind,
+        ),
+        (
+            "top",
+            ElementKind::Strategy,
+            "bs",
+            false,
+            Refusal::AwayNotOfKind,
+        ),
+        // MX6: a Solution or Context of its own module.
+        (
+            "top",
+            ElementKind::Solution,
+            "sn",
+            false,
+            Refusal::AwayNotElsewhere,
+        ),
         // MX9: an away element, or an interface's citation: cite the element.
+        (
+            "top",
+            ElementKind::Solution,
+            "a_away_sn",
+            false,
+            Refusal::AwayNotElsewhere,
+        ),
+        (
+            "bg",
+            ElementKind::Solution,
+            "a_away_sn",
+            false,
+            Refusal::AwayNotOfKind,
+        ),
+        (
+            "top",
+            ElementKind::Solution,
+            "api_bsn",
+            false,
+            Refusal::AwayNotOfKind,
+        ),
         (
             "top",
             ElementKind::Goal,
@@ -570,11 +762,35 @@ fn w60_w61_each_refusal_leaves_the_document_as_it_was() {
             false,
             Refusal::NoOneInference,
         ),
+        // W4: a Solution goes under a Goal, not a Strategy (GSN v3 Table
+        // 1:2-2), nor under a leaf.
+        (
+            "s",
+            ElementKind::Solution,
+            "bsn",
+            false,
+            Refusal::NotUnderStrategy,
+        ),
+        ("sn", ElementKind::Context, "bc", false, Refusal::Leaf),
         // MX8: nothing goes under an away element.
         (
             "a_away_goal",
             ElementKind::Goal,
             "bg",
+            false,
+            Refusal::UnderAway,
+        ),
+        (
+            "a_away_goal",
+            ElementKind::Solution,
+            "bsn",
+            false,
+            Refusal::UnderAway,
+        ),
+        (
+            "a_away_sn",
+            ElementKind::Context,
+            "bc",
             false,
             Refusal::UnderAway,
         ),
@@ -604,53 +820,61 @@ fn the_add_menu_offers_the_kinds_and_the_elements_of_other_modules() {
     let document = case();
     let shown = view(&document, "en");
     let choices = away_choices(&document, &shown, "top");
+    // GSN v3 Table 1:4-1's order, which is the add menu's own.
+    let offered = |kind: ElementKind| AwayChoice {
+        kind,
+        refusal: None,
+        context_refusal: None,
+    };
     assert_eq!(
         choices.kinds,
         [
-            AwayChoice {
-                kind: ElementKind::Goal,
-                refusal: None,
-                context_refusal: None
-            },
-            AwayChoice {
-                kind: ElementKind::Assumption,
-                refusal: None,
-                context_refusal: None
-            },
-            AwayChoice {
-                kind: ElementKind::Justification,
-                refusal: None,
-                context_refusal: None
-            },
+            offered(ElementKind::Goal),
+            offered(ElementKind::Solution),
+            offered(ElementKind::Context),
+            offered(ElementKind::Assumption),
+            offered(ElementKind::Justification),
         ]
     );
-    // Braking alone, with what may be cited: not its Strategy, Solution,
-    // counter goal, placeholder or away goal (MX7, MX9).
+    // Braking alone, with what may be cited: not its Strategy, counter
+    // goal, counter evidence, placeholder or away goal (MX7, MX9).
     assert_eq!(choices.modules.len(), 1);
     let braking = &choices.modules[0];
     assert_eq!(braking.package, "b");
     assert_eq!(braking.identifier, "Braking");
-    assert_eq!(braking.elements, ["bg", "bg2", "ba", "bj"]);
+    assert_eq!(braking.elements, ["bg", "bg2", "ba", "bj", "bsn", "bc"]);
     // From Braking, Vehicle's elements: not its away elements or the
     // citation of its own package; nor top, which bg stands under by its
     // repetition a_away_goal (W60).
     let from_b = away_choices(&document, &shown, "bg");
     assert_eq!(from_b.modules.len(), 1);
     assert_eq!(from_b.modules[0].package, "a");
-    assert_eq!(from_b.modules[0].elements, ["g2", "u"]);
-    // Vehicle holds no Assumption or Justification of its own to cite.
-    assert_eq!(from_b.kinds[1].refusal, Some(Refusal::AwayNotElsewhere));
-    assert_eq!(from_b.kinds[2].refusal, Some(Refusal::AwayNotElsewhere));
+    assert_eq!(from_b.modules[0].elements, ["g2", "sn", "u"]);
+    // Vehicle holds a Solution, and no Context, Assumption or Justification
+    // of its own to cite.
+    assert_eq!(from_b.kinds[1].refusal, None);
+    for kind in &from_b.kinds[2..] {
+        assert_eq!(kind.refusal, Some(Refusal::AwayNotElsewhere), "{kind:?}");
+    }
     // A Strategy that is no inference's reasoning: an away goal only as
     // context.
     let s3 = away_choices(&document, &shown, "s3");
     assert_eq!(s3.kinds[0].refusal, Some(Refusal::NoOneInference));
     assert_eq!(s3.kinds[0].context_refusal, None);
+    // Under a Strategy: no away solution (W4), an away context (W5).
+    let s = away_choices(&document, &shown, "s");
+    assert_eq!(s.kinds[1].kind, ElementKind::Solution);
+    assert_eq!(s.kinds[1].refusal, Some(Refusal::NotUnderStrategy));
+    assert_eq!(s.kinds[1].context_refusal, Some(Refusal::NotUnderStrategy));
+    assert_eq!(s.kinds[2].kind, ElementKind::Context);
+    assert_eq!(s.kinds[2].refusal, None);
     // Under a leaf, a neutral node or an away element: nothing.
     for (parent, refusal) in [
         ("sn", Refusal::Leaf),
         ("own", Refusal::KindUnknown),
         ("a_away_goal", Refusal::UnderAway),
+        ("a_away_sn", Refusal::UnderAway),
+        ("a_away_c", Refusal::UnderAway),
         ("nothing", Refusal::NotANode),
     ] {
         let choices = away_choices(&document, &shown, parent);
@@ -688,7 +912,7 @@ fn a_module_with_nothing_to_cite_is_listed_with_nothing() {
         .collect();
     assert_eq!(
         listed,
-        [("b", "Braking", 4), ("e", "Empty", 0), ("v", "Evidence", 0)]
+        [("b", "Braking", 6), ("e", "Empty", 0), ("v", "Evidence", 0)]
     );
     assert_eq!(choices.kinds, before.kinds);
     // From Braking, Vehicle and the two: never the parent's own module.
@@ -699,7 +923,7 @@ fn a_module_with_nothing_to_cite_is_listed_with_nothing() {
         .map(|module| module.package.as_str())
         .collect();
     assert_eq!(packages, ["a", "e", "v"]);
-    assert_eq!(from_b.modules[0].elements, ["g2", "u"]);
+    assert_eq!(from_b.modules[0].elements, ["g2", "sn", "u"]);
 }
 
 #[test]
@@ -775,6 +999,31 @@ fn w61_nothing_is_added_moved_or_connected_under_an_away_element() {
         .find(|target| target.node == "a_away_goal")
         .expect("listed");
     assert_eq!(to_away.refusal, Some(Refusal::UnderAway));
+    // An away solution or context (W66) is a leaf that says why: it is away.
+    for away in ["a_away_sn", "a_away_c"] {
+        for kind in ElementKind::ALL {
+            assert_eq!(
+                refused(add(&mut document, &shown, Target::Node(away), kind)),
+                Refusal::UnderAway,
+                "{away} {kind:?}"
+            );
+        }
+        assert_eq!(
+            term_context_refusal(&document, &shown, away),
+            Some(Refusal::UnderAway),
+            "{away}"
+        );
+        let moves = move_targets(&document, &shown, "sn").expect("sn moves");
+        assert_eq!(
+            moves
+                .nodes
+                .iter()
+                .find(|target| target.node == away)
+                .and_then(|target| target.refusal),
+            Some(Refusal::UnderAway),
+            "{away}"
+        );
+    }
     assert_eq!(bytes(&document), written);
 }
 
@@ -783,7 +1032,13 @@ fn w62_an_away_element_s_texts_and_mark_are_the_cited_element_s() {
     let mut document = case();
     let written = bytes(&document);
     let shown = view(&document, "en");
-    for id in ["a_away", "a_away_goal", "a_away_api"] {
+    for id in [
+        "a_away",
+        "a_away_goal",
+        "a_away_api",
+        "a_away_sn",
+        "a_away_c",
+    ] {
         for field in [TextField::Identifier, TextField::Name, TextField::Statement] {
             assert_eq!(
                 refused(set_text(&mut document, &shown, id, field, "Other", "en")),
@@ -798,11 +1053,14 @@ fn w62_an_away_element_s_texts_and_mark_are_the_cited_element_s() {
             Err(Refusal::AwayRepeats)
         );
     }
-    // An away justification is no Goal: as any Justification.
-    assert_eq!(
-        undeveloped_change(&document, &shown, "a_away", true),
-        Err(Refusal::NotAGoal)
-    );
+    // An away justification, solution or context is no Goal: as any.
+    for id in ["a_away", "a_away_sn", "a_away_c"] {
+        assert_eq!(
+            undeveloped_change(&document, &shown, id, true),
+            Err(Refusal::NotAGoal),
+            "{id}"
+        );
+    }
     assert_eq!(bytes(&document), written);
 }
 
@@ -814,18 +1072,30 @@ fn w63_removing_what_away_elements_cite_is_refused_naming_them() {
     // Directly: bj by a_away.
     assert_eq!(removal(&document, &shown, "bj"), Err(Refusal::CitedByAway));
     assert_eq!(removal_citers(&document, &shown, "bj"), ["a_away"]);
+    // An away solution and an away context (W66): bsn by a_away_sn, bc by
+    // a_away_c.
+    assert_eq!(removal(&document, &shown, "bsn"), Err(Refusal::CitedByAway));
+    assert_eq!(removal_citers(&document, &shown, "bsn"), ["a_away_sn"]);
+    assert_eq!(removal(&document, &shown, "bc"), Err(Refusal::CitedByAway));
+    assert_eq!(removal_citers(&document, &shown, "bc"), ["a_away_c"]);
     // Through the interface too: bg by a_away_goal and a_away_api, and
-    // what goes with it, bj, by a_away.
+    // what goes with it: bj by a_away, bsn by a_away_sn, bc by a_away_c.
     assert_eq!(removal(&document, &shown, "bg"), Err(Refusal::CitedByAway));
     assert_eq!(
         removal_citers(&document, &shown, "bg"),
-        ["a_away", "a_away_goal", "a_away_api"]
+        [
+            "a_away",
+            "a_away_goal",
+            "a_away_api",
+            "a_away_sn",
+            "a_away_c"
+        ]
     );
     // What goes with a removal: top takes g2, which b_away, in Braking,
     // cites; top's own away elements go with it and do not count.
     assert_eq!(removal(&document, &shown, "top"), Err(Refusal::CitedByAway));
     assert_eq!(removal_citers(&document, &shown, "top"), ["b_away"]);
-    for id in ["bj", "bg", "top"] {
+    for id in ["bj", "bsn", "bc", "bg", "top"] {
         assert_eq!(
             refused(remove(&mut document, &shown, id)),
             Refusal::CitedByAway
@@ -843,6 +1113,17 @@ fn w63_removing_what_away_elements_cite_is_refused_naming_them() {
     let shown = view(&document, "en");
     assert!(removal_citers(&document, &shown, "bj").is_empty());
     remove(&mut document, &shown, "bj").expect("then bj");
+    let shown = view(&document, "en");
+    remove(&mut document, &shown, "a_away_c").expect("an away context is removed");
+    let shown = view(&document, "en");
+    assert!(removal_citers(&document, &shown, "bc").is_empty());
+    remove(&mut document, &shown, "bc").expect("then bc");
+    // bsn is published by the interface too, whose citation W19 keeps.
+    let shown = view(&document, "en");
+    remove(&mut document, &shown, "a_away_sn").expect("an away solution is removed");
+    let shown = view(&document, "en");
+    assert!(removal_citers(&document, &shown, "bsn").is_empty());
+    assert_eq!(removal(&document, &shown, "bsn"), Err(Refusal::Entangled));
     reads_back(&document);
 }
 

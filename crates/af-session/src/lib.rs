@@ -242,11 +242,12 @@ pub enum Command {
     /// Remove the argument package `element`, which holds nothing and which
     /// nothing refers to or into (W59).
     RemoveModule { element: String },
-    /// Add an away goal, assumption or justification of `kind` under the
-    /// node `parent`, citing the element `cites` of another module (W60 to
-    /// W62): a goal joined by support, or as context when `asContext`; an
-    /// assumption or a justification always as context, recorded with
-    /// `asContext` false.
+    /// Add an away goal, solution, context, assumption or justification of
+    /// `kind` under the node `parent`, citing the element `cites` of
+    /// another module (W60 to W62, W66): a goal joined by support, or as
+    /// context when `asContext`; a solution always by support; a context,
+    /// an assumption or a justification always as context; any but a goal
+    /// recorded with `asContext` false.
     AddAway {
         parent: String,
         kind: ElementKind,

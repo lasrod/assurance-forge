@@ -30,9 +30,7 @@ pub enum Code {
     /// AF-VIEW-003: an ArtifactReference is neither plainly evidence nor plainly context (R11).
     ArtifactReferenceNotPlaced,
     /// AF-VIEW-004: a citation that is not an away element: of an element
-    /// of its own argument package, or a cited relationship; and, until
-    /// away solutions and contexts are read, a citation of a Solution or a
-    /// Context (R12, R22, E9).
+    /// of its own argument package, or a cited relationship (R12, R22, E9).
     Citation,
     /// AF-VIEW-005: an abstract (uninstantiated) relationship, which the
     /// diagram does not mark (R13). A node's mark is drawn: a node sends no
@@ -217,14 +215,14 @@ pub struct Node {
     /// there belongs to (A6 of the ACP plan); `None` for a node of the
     /// package shown, and in the whole case.
     pub elsewhere: Option<Elsewhere>,
-    /// An away element (R19): the element it repeats and the module it
+    /// An away element (R19, R25): the element it repeats and the module it
     /// names. Its kind, identifier, name, statement and undeveloped mark
     /// are then the cited element's (MX3, MX4). `None` for any other node.
     pub away: Option<Away>,
 }
 
-/// What an away goal, assumption or justification repeats (GSN v3 Table
-/// 1:4-1; R19 and R20 of the mapping record).
+/// What an away goal, assumption, justification, solution or context
+/// repeats (GSN v3 Table 1:4-1; R19, R20 and R25 of the mapping record).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Away {
     /// The SACM id of the element repeated, read through interface
@@ -1158,8 +1156,9 @@ fn module_name(module: SacmElement<'_>) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
-/// R19 to R23: reads the citation drawn as `builder.nodes[index]`, which
-/// `node` drew neutral, as an away goal, assumption or justification, or
+/// R19 to R23 and R25: reads the citation drawn as `builder.nodes[index]`,
+/// which `node` drew neutral, as an away goal, assumption or justification
+/// (a `Claim`), or an away solution or context (an `ArtifactReference`), or
 /// leaves it neutral with its code. Every other node is drawn by now, so
 /// the cited element's kind and text are known.
 fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Builder) {
@@ -1195,8 +1194,9 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
         builder.finding(Code::Citation, &id, None);
         return;
     }
-    // MX7: which kinds repeat which. A counter goal challenges; repeated as
-    // support it would argue for what it argues against.
+    // MX7: which kinds repeat which. A counter goal or counter evidence
+    // challenges; repeated as support it would argue for what it argues
+    // against.
     let counter = builder
         .edges
         .iter()
@@ -1205,35 +1205,38 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
         repeated.kind,
         NodeKind::Goal | NodeKind::Assumption | NodeKind::Justification
     ) && cited.kind() == SacmKind::Claim;
+    // R25: an away solution or context repeats a Solution or a Context, an
+    // `ArtifactReference` as the citing one is.
+    let referenced = matches!(repeated.kind, NodeKind::Solution | NodeKind::Context)
+        && cited.kind() == SacmKind::ArtifactReference;
+    let declaration = element.assertion_declaration();
     match element.kind() {
-        SacmKind::Claim if claimed && !counter => {}
-        // An away solution or context: read when they are (M4).
-        SacmKind::ArtifactReference
-            if matches!(repeated.kind, NodeKind::Solution | NodeKind::Context) =>
-        {
-            builder.finding(Code::Citation, &id, None);
-            return;
+        SacmKind::Claim if claimed && !counter => {
+            // R23 (MX3): `asCited`, or the cited element's own kind.
+            let agrees = match declaration.unwrap_or(AssertionDeclaration::Asserted) {
+                AssertionDeclaration::AsCited => true,
+                AssertionDeclaration::Asserted => repeated.kind == NodeKind::Goal,
+                AssertionDeclaration::Assumed => repeated.kind == NodeKind::Assumption,
+                AssertionDeclaration::Axiomatic => repeated.kind == NodeKind::Justification,
+                _ => false,
+            };
+            if !agrees {
+                builder.finding(Code::AwayDeclaration, &id, None);
+                return;
+            }
         }
+        // An `ArtifactReference` has no declaration (SACM 2.3 §11.7, §11.9:
+        // an `ArgumentAsset`, not an `Assertion`), so R23 has nothing to
+        // read.
+        SacmKind::ArtifactReference if referenced && !counter => {}
         _ => {
             builder.finding(Code::NotAway, &id, None);
             return;
         }
     }
-    // R23 (MX3): `asCited`, or the cited element's own kind.
-    let declaration = element.assertion_declaration();
-    let agrees = match declaration.unwrap_or(AssertionDeclaration::Asserted) {
-        AssertionDeclaration::AsCited => true,
-        AssertionDeclaration::Asserted => repeated.kind == NodeKind::Goal,
-        AssertionDeclaration::Assumed => repeated.kind == NodeKind::Assumption,
-        AssertionDeclaration::Axiomatic => repeated.kind == NodeKind::Justification,
-        _ => false,
-    };
-    if !agrees {
-        builder.finding(Code::AwayDeclaration, &id, None);
-        return;
-    }
-    // R1: a recorded type on the away Claim agrees with its own declaration,
-    // or is not used; the kind drawn is the cited element's either way.
+    // R1: a recorded type on the away element agrees with its own class and
+    // declaration, or is not used; the kind drawn is the cited element's
+    // either way.
     match recorded_type(element) {
         Recorded::None => {}
         Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => {}

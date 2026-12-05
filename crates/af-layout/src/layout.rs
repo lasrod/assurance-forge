@@ -54,6 +54,8 @@ const COMPARTMENT_PAD: f32 = 4.0;
 const ARCH_RATIO: f32 = 0.25;
 /// Between a dome's letter and its arch.
 const LETTER_GAP: f32 = 2.0;
+/// An away solution's arch: a semi-circle (Table 1:4-1).
+const SEMICIRCLE_RATIO: f32 = 0.5;
 /// The miniature module symbol's body (GSN v3 Table 1:4-1), and its tab.
 const SYMBOL_WIDTH: f32 = 14.0;
 const SYMBOL_HEIGHT: f32 = 8.0;
@@ -320,6 +322,64 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
     let away = node.away.as_ref();
     // `height` is the shape's above an away element's compartment.
     let (kind, width, height, lines, text_height) = match node.kind {
+        NodeKind::Context if away.is_some() => {
+            // A rectangle with its top corners rounded as a Context's are,
+            // and its bottom square, on the compartment (Table 1:4-1).
+            let (lines, _, text_height) = content(
+                node,
+                NODE_WIDTH - 2.0 * PADDING - CONTEXT_RADIUS,
+                shaper,
+                style,
+                cache,
+            );
+            let height = (text_height + 2.0 * PADDING).max(MIN_HEIGHT);
+            let kind = ShapeKind::RoundedTop {
+                radius: CONTEXT_RADIUS.min(height / 2.0),
+            };
+            (kind, NODE_WIDTH, height, lines, text_height)
+        }
+        NodeKind::Solution if away.is_some() => {
+            // A semi-circle on a rectangle (Table 1:4-1), its ends run
+            // straight down to the compartment, as the standard allows. The
+            // text is in the body below the arch, its first lines raised
+            // into the arch as far as it is wide enough for them, as an away
+            // assumption's are; of the widths tried, the one whose width and
+            // height add up to least wins, as a Solution's smallest circle
+            // does.
+            let label = away.map_or(0.0, |away| {
+                shaper.width(&away.module_name, style.identifier_size, Font::Mono)
+            });
+            let mut best: Option<(f32, f32, f32, Lines, f32)> = None;
+            for text_width in SOLUTION_TEXT_WIDTHS {
+                let (lines, widest, text_height) = content(node, text_width, shaper, style, cache);
+                let width = (widest + 2.0 * PADDING)
+                    .max(MIN_ELLIPSE_WIDTH)
+                    .max((label + COMPARTMENT_INSET).min(NODE_WIDTH));
+                let arch = width * SEMICIRCLE_RATIO;
+                let raised = into_arch(&lines, width / 2.0, arch, style).min(text_height);
+                let upper = arch + text_height - raised + PADDING;
+                if best
+                    .as_ref()
+                    .is_none_or(|(w, u, _, _, _)| width + upper < w + u)
+                {
+                    best = Some((width, upper, arch, lines, text_height));
+                }
+            }
+            let (width, upper, arch, lines, text_height) = best.unwrap_or((
+                MIN_ELLIPSE_WIDTH,
+                MIN_HEIGHT,
+                MIN_ELLIPSE_WIDTH / 2.0,
+                Vec::new(),
+                0.0,
+            ));
+            (
+                ShapeKind::Dome { height: arch },
+                width,
+                upper,
+                lines,
+                text_height,
+            )
+        }
         NodeKind::Goal | NodeKind::Neutral | NodeKind::Strategy | NodeKind::Context => {
             let inset = match node.kind {
                 NodeKind::Strategy => 2.0 * SKEW,

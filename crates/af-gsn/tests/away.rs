@@ -1,6 +1,7 @@
 //! Away goals, assumptions and justifications read (R12 and R19 to R23 of
 //! `docs/standards/sacm-gsn-mapping.md`; M1 of
-//! `docs/roadmap/modular-extension.md`, MX2 to MX5, MX7 to MX11).
+//! `docs/roadmap/modular-extension.md`, MX2 to MX5, MX7 to MX11), and away
+//! solutions and contexts (R25; M4).
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -163,6 +164,9 @@ fn the_fixture_reads_each_away_kind_both_declarations_and_each_neutral_citation(
                 "BJ1",
                 false
             ),
+            ("away_solution", NodeKind::Solution, "BSn1", false),
+            ("away_solution_interface", NodeKind::Solution, "BSn1", false),
+            ("away_context", NodeKind::Context, "BC1", false),
         ]
     );
     assert_eq!(
@@ -186,6 +190,28 @@ fn the_fixture_reads_each_away_kind_both_declarations_and_each_neutral_citation(
     assert_neutral(&view, "declared_otherwise", Code::AwayDeclaration);
     assert_neutral(&view, "names_nothing", Code::NotAway);
     assert_neutral(&view, "other_file", Code::CitesAnotherFile);
+    // R25: an away solution or context, directly and through the interface;
+    // a reference citing a goal is neither.
+    assert_eq!(
+        node(&view, "away_solution").away,
+        away("BSn1", "pkg_braking", "Braking", "pkg_braking")
+    );
+    assert_eq!(
+        node(&view, "away_solution_interface").away,
+        away("BSn1", "api_braking", "BrakingInterface", "pkg_braking")
+    );
+    assert_eq!(
+        node(&view, "away_context").away,
+        away("BC1", "pkg_braking", "Braking", "pkg_braking")
+    );
+    assert_eq!(
+        node(&view, "away_context").statement.as_deref(),
+        Some("Public roads, dry and wet.")
+    );
+    for id in ["away_solution", "away_solution_interface", "away_context"] {
+        assert!(codes_of(&view, id).is_empty(), "{id}");
+    }
+    assert_neutral(&view, "reference_cites_goal", Code::NotAway);
     // The C++ application's away justification: axiomatic with its role
     // tag, which agrees (MX3 b), so no AF-VIEW-001.
     assert!(codes_of(&view, "away_justification_axiomatic").is_empty());
@@ -199,7 +225,8 @@ fn the_fixture_reads_each_away_kind_both_declarations_and_each_neutral_citation(
         unplaced,
         [
             ("api_braking", Code::KindNotDrawn),
-            ("api_BG2", Code::KindNotDrawn)
+            ("api_BG2", Code::KindNotDrawn),
+            ("api_BSn1", Code::KindNotDrawn)
         ]
     );
 }
@@ -211,6 +238,10 @@ fn the_fixture_reads_in_japanese_with_the_cited_texts_and_writes_back_strictly()
     assert_eq!(
         node(&japanese, "away_goal_cited").statement.as_deref(),
         Some("制動システムは許容できる程度に安全である。")
+    );
+    assert_eq!(
+        node(&japanese, "away_context").statement.as_deref(),
+        Some("乾いた路面と濡れた路面の公道。")
     );
     let bytes = xmi::write(&document, &WriteOptions::default().with_mode(Mode::Strict))
         .unwrap_or_else(|error| panic!("{error:?}"));
@@ -225,7 +256,13 @@ fn in_its_own_package_diagram_an_away_element_is_its_package_s_and_the_cited_one
     let vehicle = of_package(&document, &whole, "pkg_vehicle").expect("a package");
     let ids: Vec<&str> = vehicle.nodes.iter().map(|node| node.id.as_str()).collect();
     assert!(ids.contains(&"away_goal_cited"));
+    assert!(ids.contains(&"away_solution"));
+    assert!(ids.contains(&"away_context"));
     assert!(!ids.contains(&"BG1"), "the cited goal is in its own module");
+    assert!(
+        !ids.contains(&"BSn1"),
+        "the cited solution is in its own module"
+    );
     assert!(vehicle.nodes.iter().all(|node| node.elsewhere.is_none()));
     assert_eq!(
         node(&vehicle, "away_goal_interface").away,
@@ -582,25 +619,6 @@ fn r22_kinds_no_away_goal_assumption_or_justification_repeats_are_not_away_eleme
 }
 
 #[test]
-fn r22_an_away_solution_or_context_keeps_af_view_004_until_they_are_read() {
-    let document = modules(
-        &element(
-            "ArtifactReference",
-            "away",
-            r#" isCitation="true" citedElement="sn""#,
-            "",
-        ),
-        &[
-            claim("g", ""),
-            element("ArtifactReference", "sn", "", ""),
-            element("AssertedEvidence", "ev", r#" source="sn" target="g""#, ""),
-        ]
-        .concat(),
-    );
-    assert_neutral(&view(&document, "en"), "away", Code::Citation);
-}
-
-#[test]
 fn r22_an_element_the_view_does_not_draw_is_not_repeated() {
     // A Claim inside an interface that is no citation: hidden (R15).
     let api = format!(
@@ -639,6 +657,343 @@ fn r22_r16_a_cited_placeholder_says_more_so_it_is_drawn_and_repeated() {
     let view = view(&document, "en");
     assert_eq!(node(&view, "held").kind, NodeKind::Goal);
     assert_eq!(node(&view, "away").away, away("held", "b", "B", "b"));
+}
+
+// ===== R25: away solutions and contexts =====
+
+/// A reference citing `cited`, with no text of its own, as this editor
+/// writes it (W66).
+fn reference(id: &str, cited: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" isCitation="true" citedElement="{cited}"><name content=""/></argumentElement>"#
+    )
+}
+
+/// Module `b` with a Goal `g`, its Solution `sn` and its Context `c`.
+fn evidence_and_context() -> String {
+    [
+        claim("g", ""),
+        element(
+            "ArtifactReference",
+            "sn",
+            "",
+            &format!(
+                r#"<description xmi:id="d_sn"><content><value lang="en" content="Brake test report."/></content></description>{}"#,
+                tagged("assuranceForge.gsn.identifier", "Sn7")
+            ),
+        ),
+        element(
+            "ArtifactReference",
+            "c",
+            "",
+            r#"<description xmi:id="d_c"><content><value lang="en" content="Public roads."/></content></description>"#,
+        ),
+        element("AssertedEvidence", "ev", r#" source="sn" target="g""#, ""),
+        element("AssertedContext", "cx", r#" source="c" target="g""#, ""),
+    ]
+    .concat()
+}
+
+#[test]
+fn r25_an_away_solution_or_context_draws_the_cited_texts_not_its_own() {
+    for (cited, kind, identifier, statement) in [
+        ("sn", NodeKind::Solution, "Sn7", "Brake test report."),
+        ("c", NodeKind::Context, "c", "Public roads."),
+    ] {
+        let document = modules(
+            &[
+                claim("top", ""),
+                element(
+                    "ArtifactReference",
+                    "away",
+                    &format!(r#" isCitation="true" citedElement="{cited}""#),
+                    &format!(
+                        r#"<description xmi:id="d_away"><content><value lang="en" content="A stale copy."/></content></description>{}"#,
+                        tagged("assuranceForge.gsn.identifier", "OLD")
+                    ),
+                ),
+                element(
+                    "AssertedEvidence",
+                    "joined",
+                    r#" source="away" target="top""#,
+                    "",
+                ),
+            ]
+            .concat(),
+            &evidence_and_context(),
+        );
+        let view = view(&document, "en");
+        let drawn = node(&view, "away");
+        assert_eq!(drawn.kind, kind, "{cited}");
+        assert_eq!(drawn.identifier, identifier, "{cited}");
+        assert_eq!(drawn.name.as_deref(), Some(cited), "{cited}");
+        assert_eq!(drawn.statement.as_deref(), Some(statement), "{cited}");
+        assert!(!drawn.undeveloped, "{cited}");
+        assert_eq!(drawn.away, away(cited, "b", "B", "b"), "{cited}");
+        assert!(codes_of(&view, "away").is_empty(), "{cited}");
+        // The file keeps its own text: the view never changes it.
+        let own = document.get("away").expect("the reference");
+        assert_eq!(own.descriptions().count(), 1, "{cited}");
+    }
+}
+
+#[test]
+fn r25_it_is_the_kind_it_cites_however_it_is_reached_and_its_lines_are_the_file_s() {
+    // R9 to R11 read a local reference's kind from its lines; an away one
+    // repeats the cited element's (MX7). A line the kind does not take is
+    // drawn as the file says, for the GSN checks (M5) to report.
+    for (cited, kind) in [("sn", NodeKind::Solution), ("c", NodeKind::Context)] {
+        for (lines, drawn_lines) in [
+            (
+                element(
+                    "AssertedEvidence",
+                    "line",
+                    r#" source="away" target="top""#,
+                    "",
+                ),
+                vec![("top", "away", EdgeKind::SupportedBy)],
+            ),
+            (
+                element(
+                    "AssertedContext",
+                    "line",
+                    r#" source="away" target="top""#,
+                    "",
+                ),
+                vec![("top", "away", EdgeKind::InContextOf)],
+            ),
+            (
+                [
+                    element(
+                        "AssertedEvidence",
+                        "line",
+                        r#" source="away" target="top""#,
+                        "",
+                    ),
+                    element(
+                        "AssertedContext",
+                        "line2",
+                        r#" source="away" target="top""#,
+                        "",
+                    ),
+                ]
+                .concat(),
+                vec![
+                    ("top", "away", EdgeKind::SupportedBy),
+                    ("top", "away", EdgeKind::InContextOf),
+                ],
+            ),
+            (String::new(), vec![]),
+        ] {
+            let document = modules(
+                &[claim("top", ""), reference("away", cited), lines].concat(),
+                &evidence_and_context(),
+            );
+            let view = view(&document, "en");
+            assert_eq!(node(&view, "away").kind, kind, "{cited} {drawn_lines:?}");
+            assert!(codes_of(&view, "away").is_empty(), "{cited}");
+            let edges: Vec<(&str, &str, EdgeKind)> = view
+                .edges
+                .iter()
+                .filter(|edge| edge.to == "away")
+                .map(|edge| (edge.from.as_str(), edge.to.as_str(), edge.kind))
+                .collect();
+            assert_eq!(edges, drawn_lines, "{cited}");
+        }
+    }
+}
+
+#[test]
+fn r25_the_uninstantiated_mark_is_its_own() {
+    let document = modules(
+        &[
+            reference("away", "sn"),
+            element(
+                "ArtifactReference",
+                "abstract",
+                r#" isCitation="true" citedElement="c" isAbstract="true""#,
+                "",
+            ),
+        ]
+        .concat(),
+        &evidence_and_context().replace(r#"xmi:id="sn""#, r#"xmi:id="sn" isAbstract="true""#),
+    );
+    let view = view(&document, "en");
+    assert!(!node(&view, "away").uninstantiated);
+    assert!(node(&view, "abstract").uninstantiated);
+    assert_eq!(node(&view, "abstract").kind, NodeKind::Context);
+}
+
+#[test]
+fn r25_r20_r21_through_an_interface_and_by_href_as_an_away_goal_is() {
+    let api = format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api" implements="b"><name content="Api"/>{}</argumentElement>"#,
+        reference("api_sn", "sn")
+    );
+    let document = modules(
+        &reference("away", "api_sn"),
+        &[evidence_and_context(), api].concat(),
+    );
+    let read = view(&document, "en");
+    assert_eq!(node(&read, "away").kind, NodeKind::Solution);
+    assert_eq!(node(&read, "away").away, away("sn", "api", "Api", "b"));
+    // An interface that publishes another package reads nothing.
+    let api = format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api" implements="a"><name content="Api"/>{}</argumentElement>"#,
+        reference("api_sn", "sn")
+    );
+    let document = modules(
+        &reference("away", "api_sn"),
+        &[evidence_and_context(), api].concat(),
+    );
+    assert_neutral(&view(&document, "en"), "away", Code::NotAway);
+    // Another file.
+    let document = modules(
+        &element(
+            "ArtifactReference",
+            "away",
+            r#" isCitation="true""#,
+            r#"<citedElement href="other.sacm.xmi#sn"/>"#,
+        ),
+        &evidence_and_context(),
+    );
+    assert_neutral(&view(&document, "en"), "away", Code::CitesAnotherFile);
+}
+
+#[test]
+fn r25_r22_what_no_away_solution_or_context_repeats_is_not_an_away_element() {
+    let b = [
+        evidence_and_context(),
+        claim("assumed", r#" assertionDeclaration="assumed""#),
+        element("ArgumentReasoning", "s", "", ""),
+        element("ArtifactReference", "lonely", "", ""),
+        element("ArtifactReference", "both", "", ""),
+        element("ArtifactReference", "counter", "", ""),
+        element(
+            "AssertedEvidence",
+            "ev_both",
+            r#" source="both" target="g""#,
+            "",
+        ),
+        element(
+            "AssertedContext",
+            "cx_both",
+            r#" source="both" target="g""#,
+            "",
+        ),
+        element(
+            "AssertedEvidence",
+            "ev_counter",
+            r#" source="counter" target="g" isCounter="true""#,
+            "",
+        ),
+        reference("signpost", "sn"),
+    ]
+    .concat();
+    let a = [claim("top", ""), reference("away_sn", "sn")].concat();
+    // A reference citing a Goal, an Assumption, a Strategy, a reference drawn
+    // neutral (reached by nothing, or as both), counter evidence, an
+    // ordinary away solution (a signpost) and a relationship.
+    for cited in [
+        "g", "assumed", "s", "lonely", "both", "counter", "away_sn", "ev",
+    ] {
+        let document = modules(&[a.clone(), reference("away", cited)].concat(), &b);
+        let view = view(&document, "en");
+        assert_neutral(&view, "away", Code::NotAway);
+    }
+    // A Claim citing a Solution or a Context (MX7: "a Context written as a
+    // Claim ... is cited as one of them"; a Claim never repeats a reference).
+    for cited in ["sn", "c"] {
+        let document = modules(&citation("away", cited, "asCited"), &b);
+        assert_neutral(&view(&document, "en"), "away", Code::NotAway);
+    }
+    // A reference of its own package keeps AF-VIEW-004.
+    let document = modules(
+        &[
+            claim("top", ""),
+            element("ArtifactReference", "own", "", ""),
+            element(
+                "AssertedEvidence",
+                "ev_own",
+                r#" source="own" target="top""#,
+                "",
+            ),
+            reference("away", "own"),
+        ]
+        .concat(),
+        "",
+    );
+    assert_neutral(&view(&document, "en"), "away", Code::Citation);
+}
+
+#[test]
+fn r25_a_cited_term_context_is_repeated_with_the_term_s_text() {
+    // T4: the cited context names a term and has no text of its own; the
+    // away context draws the text the cited one draws, the term's.
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="glossary"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term" value="ODD"><name content="ODD"/><description xmi:id="d_term"><content><value lang="en" content="Operational design domain."/></content></description></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="a"><name content="A"/>{}</argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/>{}{}{}</argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        reference("away", "c"),
+        claim("g", ""),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="c" referencedArtifactElement="term"><name content=""/></argumentElement>"#,
+        element("AssertedContext", "cx", r#" source="c" target="g""#, ""),
+    );
+    let document = read(text.as_bytes());
+    let view = view(&document, "en");
+    let cited = node(&view, "c");
+    assert!(cited.term.is_some(), "setup: a term context");
+    let drawn = node(&view, "away");
+    assert_eq!(drawn.kind, NodeKind::Context);
+    assert_eq!(drawn.name, cited.name);
+    assert_eq!(
+        drawn.statement.as_deref(),
+        Some("Operational design domain.")
+    );
+    // Its texts are the cited context's, not a term of its own.
+    assert_eq!(drawn.term, None);
+}
+
+#[test]
+fn r25_r1_a_recorded_type_on_an_away_reference_is_checked_against_its_class() {
+    // R1: Solution and Context agree with an ArtifactReference, whatever it
+    // cites; a recorded away type is not used. Either way it is away.
+    for (value, code) in [
+        ("{http://acwg.org/3.0/gsn}Solution", None),
+        ("{http://acwg.org/3.0/gsn}Context", None),
+        (
+            "{http://acwg.org/3.0/gsn}AwaySolution",
+            Some(Code::RecordedTypeNotUsed),
+        ),
+        (
+            "{http://acwg.org/3.0/gsn}Goal",
+            Some(Code::RecordedTypeNotUsed),
+        ),
+    ] {
+        let document = modules(
+            &element(
+                "ArtifactReference",
+                "away",
+                r#" isCitation="true" citedElement="sn""#,
+                &tagged("sacm.import.extensionType", value),
+            ),
+            &evidence_and_context(),
+        );
+        let view = view(&document, "en");
+        assert_eq!(node(&view, "away").kind, NodeKind::Solution, "{value}");
+        assert!(node(&view, "away").away.is_some(), "{value}");
+        assert_eq!(
+            codes_of(&view, "away"),
+            code.into_iter().collect::<Vec<_>>(),
+            "{value}"
+        );
+    }
 }
 
 // ===== R23: the declaration =====

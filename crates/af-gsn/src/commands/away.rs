@@ -1,19 +1,22 @@
-//! An away goal, assumption or justification added (W60 to W62 in
-//! `docs/standards/sacm-gsn-mapping.md`; M3 of the modular plan,
-//! `docs/roadmap/modular-extension.md`, MX2 to MX9).
+//! An away goal, assumption, justification, solution or context added (W60
+//! to W62 and W66 in `docs/standards/sacm-gsn-mapping.md`; M3 and M4 of the
+//! modular plan, `docs/roadmap/modular-extension.md`, MX2 to MX9).
 //!
 //! [`away_choices`] answers, for a node, which away kinds can be added under
 //! it and which elements of which other modules each may cite; [`add_away`]
-//! adds one, as one `sacm::edit::batch`. What is added is a `Claim` of the
-//! parent's argument package with `isCitation`, `citedElement` naming the
-//! element chosen and the declaration `asCited` (MX2, MX3), and no text or
-//! identifier of its own (MX4, MX11). It reads back by R19 as an away
-//! element of the kind the cited element is drawn as, joined to the parent
-//! as W1, W3 and W5 to W7 join that kind.
+//! adds one, as one `sacm::edit::batch`. What is added is an element of the
+//! parent's argument package with `isCitation` and `citedElement` naming the
+//! element chosen, and no text or identifier of its own (MX2, MX4, MX11): a
+//! `Claim` declared `asCited` (MX3) for an away goal, assumption or
+//! justification, which reads back by R19; an `ArtifactReference` for an
+//! away solution or context, which has no declaration and reads back by R25.
+//! Each is the away element of the kind the cited element is drawn as,
+//! joined to the parent as W1, W3 and W4 to W7 join that kind.
 
 use sacm::edit::{
-    self, AddReference, BatchError, CreateAssertedContext, CreateAssertedInference, CreateClaim,
-    DeleteElement, SetAssertionDeclaration, SetFlag, SetReferences,
+    self, AddReference, BatchError, CreateArtifactReference, CreateAssertedContext,
+    CreateAssertedEvidence, CreateAssertedInference, CreateClaim, DeleteElement,
+    SetAssertionDeclaration, SetFlag, SetReferences,
 };
 use sacm::model::{
     AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, Flag, LangString,
@@ -26,10 +29,13 @@ use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, pl
 use crate::ElementKind;
 use crate::view::{EdgeKind, Node, NodeKind, PLACEHOLDER_KEY, View, module_identifier};
 
-/// The kinds an away element of this step repeats (MX7), in the order the
-/// add menu lists them. Away solutions and contexts come with M4.
-pub const AWAY_KINDS: [ElementKind; 3] = [
+/// The kinds an away element repeats (MX7), in the order the add menu
+/// lists them: GSN v3 Table 1:4-1's, which is the order of the kinds it
+/// adds of its own.
+pub const AWAY_KINDS: [ElementKind; 5] = [
     ElementKind::Goal,
+    ElementKind::Solution,
+    ElementKind::Context,
     ElementKind::Assumption,
     ElementKind::Justification,
 ];
@@ -38,12 +44,13 @@ pub const AWAY_KINDS: [ElementKind; 3] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AwayChoice {
     pub kind: ElementKind,
-    /// Why it cannot be added joined as its kind is joined (an away goal by
-    /// support, an assumption or a justification as context), or `None`.
+    /// Why it cannot be added joined as its kind is joined (an away goal or
+    /// solution by support, a context, an assumption or a justification as
+    /// context), or `None`.
     pub refusal: Option<Refusal>,
     /// For an away goal, why it cannot be added joined as context instead
     /// (GSN v3 §1:4.3.8), or `None`; the same as `refusal` for the others,
-    /// which are always context.
+    /// which are joined only as their kind is.
     pub context_refusal: Option<Refusal>,
 }
 
@@ -63,7 +70,7 @@ pub struct AwayModule {
 /// What the add menu offers of away elements under a node.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AwayChoices {
-    /// The three kinds, in [`AWAY_KINDS`] order.
+    /// The five kinds, in [`AWAY_KINDS`] order.
     pub kinds: Vec<AwayChoice>,
     /// Every argument package other than the parent's, in document order,
     /// each with the elements any of them may cite, possibly none (MX6):
@@ -97,7 +104,7 @@ pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoic
         .iter()
         .map(|&kind| {
             let joined = |context: bool| {
-                let refusal = place(document, view, parent, join_kind(kind, context)).err();
+                let refusal = place(document, view, parent, join(kind, context).kind()).err();
                 refusal.or_else(|| (!offered(kind)).then_some(Refusal::AwayNotElsewhere))
             };
             AwayChoice {
@@ -113,9 +120,10 @@ pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoic
 /// Adds an away element of `kind` under the node `parent`, citing the
 /// element `cites` of another module, where `view` is the whole case's view
 /// of `document` as it is. An away goal is joined by support (W1, W3), or
-/// as context when `as_context` (§1:4.3.8); an away assumption or
-/// justification always as context (W5 to W7). Support under an undeveloped
-/// Goal develops it (W11). The away `Claim` is the element answered.
+/// as context when `as_context` (§1:4.3.8); an away solution by support
+/// (W4); an away context, assumption or justification always as context
+/// (W5 to W7). Support under an undeveloped Goal develops it (W11). The
+/// away element is the element answered.
 ///
 /// # Errors
 ///
@@ -135,9 +143,8 @@ pub fn add_away(
     if !AWAY_KINDS.contains(&kind) {
         return Err(AddError::Refused(Refusal::AwayNotOfKind));
     }
-    let context = as_context || kind != ElementKind::Goal;
-    let plan =
-        place(document, view, parent, join_kind(kind, context)).map_err(AddError::Refused)?;
+    let join = join(kind, as_context);
+    let plan = place(document, view, parent, join.kind()).map_err(AddError::Refused)?;
     citable(document, view, &plan.package, cites, kind).map_err(AddError::Refused)?;
     // W60: a repetition of what the parent supports would argue in a circle.
     if above(view, parent).contains(cites) {
@@ -150,24 +157,34 @@ pub fn add_away(
         // W3: the place a Strategy holds for its first Goal becomes the
         // away goal, as it becomes a Goal added there.
         if let (
-            false,
+            Join::Support,
             Parent::Strategy {
                 placeholder: Some((claim, tag)),
                 ..
             },
-        ) = (context, &plan.parent)
+        ) = (join, &plan.parent)
         {
             tx.apply(DeleteElement::new(tag.clone()))?;
-            cite(tx, claim, &cited)?;
+            cite(tx, claim, &cited, true)?;
             made = Some(claim.as_str().to_owned());
             return Ok(());
         }
-        let created = tx.apply(CreateClaim::new(package.clone(), LangString::default()))?;
+        // MX2: a Claim repeats a Claim, an ArtifactReference an
+        // ArtifactReference.
+        let claim = !matches!(kind, ElementKind::Solution | ElementKind::Context);
+        let created = if claim {
+            tx.apply(CreateClaim::new(package.clone(), LangString::default()))?
+        } else {
+            tx.apply(CreateArtifactReference::new(
+                package.clone(),
+                LangString::default(),
+            ))?
+        };
         let away = created.created_ids()[0].clone();
-        cite(tx, &away, &cited)?;
-        match (&plan.parent, context) {
+        cite(tx, &away, &cited, claim)?;
+        match (&plan.parent, join) {
             // W5 to W7, and an away goal as context (§1:4.3.8).
-            (Parent::Goal(node) | Parent::Strategy { node, .. }, true) => {
+            (Parent::Goal(node) | Parent::Strategy { node, .. }, Join::Context) => {
                 tx.apply(CreateAssertedContext::new(
                     package.clone(),
                     LangString::default(),
@@ -175,14 +192,23 @@ pub fn add_away(
                     node.clone(),
                 ))?;
             }
-            // W1.
-            (Parent::Goal(goal), false) => {
-                tx.apply(CreateAssertedInference::new(
-                    package.clone(),
-                    LangString::default(),
-                    [away.clone()],
-                    goal.clone(),
-                ))?;
+            // W1, W4.
+            (Parent::Goal(goal), Join::Support | Join::Evidence) => {
+                if join == Join::Support {
+                    tx.apply(CreateAssertedInference::new(
+                        package.clone(),
+                        LangString::default(),
+                        [away.clone()],
+                        goal.clone(),
+                    ))?;
+                } else {
+                    tx.apply(CreateAssertedEvidence::new(
+                        package.clone(),
+                        LangString::default(),
+                        [away.clone()],
+                        goal.clone(),
+                    ))?;
+                }
                 // W11.
                 if plan.develops {
                     tx.apply(SetAssertionDeclaration::new(
@@ -197,7 +223,7 @@ pub fn add_away(
                     inference: Some(inference),
                     ..
                 },
-                false,
+                Join::Support,
             ) => {
                 tx.apply(AddReference::new(
                     inference.clone(),
@@ -218,28 +244,59 @@ pub fn add_away(
     })
 }
 
-/// W60 (MX2, MX3): `claim` cites `cited`, declared `asCited`.
-fn cite(tx: &mut edit::Batch<'_>, claim: &ElementId, cited: &ElementId) -> Result<(), BatchError> {
-    tx.apply(SetFlag::new(claim.clone(), Flag::IsCitation, true))?;
+/// W60, W66 (MX2, MX3): `away` cites `cited`; a `Claim` declared
+/// `asCited`, an `ArtifactReference` with no declaration to give.
+fn cite(
+    tx: &mut edit::Batch<'_>,
+    away: &ElementId,
+    cited: &ElementId,
+    claim: bool,
+) -> Result<(), BatchError> {
+    tx.apply(SetFlag::new(away.clone(), Flag::IsCitation, true))?;
     tx.apply(SetReferences::new(
-        claim.clone(),
+        away.clone(),
         ReferenceEnd::CitedElement,
         [cited.clone()],
     ))?;
-    tx.apply(SetAssertionDeclaration::new(
-        claim.clone(),
-        AssertionDeclaration::AsCited,
-    ))?;
+    if claim {
+        tx.apply(SetAssertionDeclaration::new(
+            away.clone(),
+            AssertionDeclaration::AsCited,
+        ))?;
+    }
     Ok(())
 }
 
-/// The kind an add of the same join is planned as: a Goal for support, a
-/// Context for context (W1, W3, W5 to W7).
-fn join_kind(kind: ElementKind, context: bool) -> ElementKind {
-    if context || kind != ElementKind::Goal {
-        ElementKind::Context
-    } else {
-        ElementKind::Goal
+/// How an away element is joined to its parent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Join {
+    /// By an inference, as a Goal (W1, W3).
+    Support,
+    /// By evidence, as a Solution (W4).
+    Evidence,
+    /// By context (W5 to W7, §1:4.3.8).
+    Context,
+}
+
+impl Join {
+    /// The kind an add of the same join is planned as.
+    fn kind(self) -> ElementKind {
+        match self {
+            Join::Support => ElementKind::Goal,
+            Join::Evidence => ElementKind::Solution,
+            Join::Context => ElementKind::Context,
+        }
+    }
+}
+
+/// How an away element of `kind` is joined: an away goal by support, or as
+/// context when `context`; an away solution by evidence; the others as
+/// context.
+fn join(kind: ElementKind, context: bool) -> Join {
+    match kind {
+        ElementKind::Goal if !context => Join::Support,
+        ElementKind::Solution => Join::Evidence,
+        _ => Join::Context,
     }
 }
 
@@ -284,19 +341,26 @@ fn citable(
     Ok(())
 }
 
-/// MX7, MX9: a node an away goal, assumption or justification may repeat:
-/// a `Claim`, not a citation, drawn as a Goal, an Assumption or a
-/// Justification; not a counter goal, which challenges, nor a placeholder
-/// (R16), which a citation would make drawn.
+/// MX7, MX9: a node an away element may repeat, not a citation: a `Claim`
+/// drawn as a Goal, an Assumption or a Justification, not a placeholder
+/// (R16), which a citation would make drawn; or an `ArtifactReference`
+/// drawn as a Solution or a Context (R25). Not a counter goal or counter
+/// evidence, which challenges.
 fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> bool {
-    element.kind() == SacmKind::Claim
-        && !element.is_citation()
+    let kind = match element.kind() {
+        SacmKind::Claim => {
+            matches!(
+                node.kind,
+                NodeKind::Goal | NodeKind::Assumption | NodeKind::Justification
+            ) && crate::view::tagged(element, PLACEHOLDER_KEY).is_none()
+        }
+        SacmKind::ArtifactReference => {
+            matches!(node.kind, NodeKind::Solution | NodeKind::Context)
+        }
+        _ => false,
+    };
+    kind && !element.is_citation()
         && node.away.is_none()
-        && matches!(
-            node.kind,
-            NodeKind::Goal | NodeKind::Assumption | NodeKind::Justification
-        )
-        && crate::view::tagged(element, PLACEHOLDER_KEY).is_none()
         && !view
             .edges
             .iter()
