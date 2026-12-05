@@ -26,7 +26,8 @@ use serde_json::Value;
 pub mod codes {
     /// No case is open.
     pub const NO_CASE: &str = "AF-MCP-001";
-    /// The path is not inside a folder af-mcp was allowed, or none was.
+    /// The path is not inside a folder af-mcp was allowed, or none was; or
+    /// the review report's folder is not, or the report is a link (MF3).
     pub const NOT_ALLOWED: &str = "AF-MCP-002";
     /// The file cannot be read, or is not a SACM file the core opens.
     pub const NOT_A_CASE: &str = "AF-MCP-003";

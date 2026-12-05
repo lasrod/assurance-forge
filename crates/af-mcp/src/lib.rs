@@ -356,6 +356,34 @@ impl Server {
             .any(|folder| resolved.starts_with(folder))
     }
 
+    /// Where the report named `report` is read and written: in its folder
+    /// resolved now, which must be inside an allowed folder, and never
+    /// through a link of its own (MF3, MF7). A case opened by a link from
+    /// outside has its report outside: refused. Asked again before each
+    /// read and write, and the answer used for it, so a link or junction
+    /// put on the way since leads nowhere outside (#693).
+    ///
+    /// # Errors
+    ///
+    /// [`codes::NOT_ALLOWED`], naming the report, for a folder outside or a
+    /// report that is a link; [`NOT_WRITABLE`], naming it as `save_review`
+    /// does, for a folder no longer there.
+    fn report_at(&self, report: &Path) -> Result<PathBuf, Refusal> {
+        let refused = || Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]);
+        let folder = report
+            .parent()
+            .and_then(|parent| std::fs::canonicalize(parent).ok())
+            .ok_or_else(|| Refusal::new(NOT_WRITABLE, vec![report_name(report)]))?;
+        if !self.allowed_holds(&folder) {
+            return Err(refused());
+        }
+        let at = folder.join(report.file_name().ok_or_else(refused)?);
+        if std::fs::symlink_metadata(&at).is_ok_and(|found| found.file_type().is_symlink()) {
+            return Err(refused());
+        }
+        Ok(at)
+    }
+
     fn cases(&self) -> Result<Cases, Refusal> {
         if self.allowed.is_empty() {
             return Err(Refusal::new(codes::NOT_ALLOWED, Vec::new()));
@@ -450,15 +478,14 @@ impl Server {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
         let report = path.with_file_name(af_review::report::name_beside(&name, "json"));
-        // The review so far (RR6): the report beside the case, if it is in
-        // an allowed folder too. One that does not open refuses the case,
-        // so it is never written over unread.
-        let seen = match std::fs::symlink_metadata(&report) {
-            Err(_) => None,
-            Ok(_) => {
-                let (_, beside) = self.resolve(&report, &shown(&report))?;
-                let bytes = std::fs::read(&beside)
-                    .map_err(|_| Refusal::new(codes::NOT_A_CASE, vec![shown(&report)]))?;
+        // The review so far (RR6): the report beside the case, whose folder
+        // must be allowed too, as it is where `save_review` writes. One that
+        // does not open refuses the case, so it is never written over unread.
+        let beside = self.report_at(&report)?;
+        let seen = match read_report(&beside, &report)? {
+            Err(_) => return Err(Refusal::new(codes::NOT_A_CASE, vec![shown(&report)])),
+            Ok(None) => None,
+            Ok(Some(bytes)) => {
                 // A report that does not read is refused as the case's: by
                 // its name and the reader's code, never what the reader
                 // quotes of it (MF10). Another reason is the core's own.
@@ -503,16 +530,17 @@ impl Server {
             } => (review_revision, json),
             ReviewWrite::Refused { code } => return Err(Refusal::new(&code, Vec::new())),
         };
-        // Checked last, just before the write: a link put there since leads
-        // nowhere outside, and a report changed since it was read is not
-        // written over (MF7).
-        if std::fs::symlink_metadata(&report).is_ok() {
-            self.resolve(&report, &shown(&report))?;
-        }
-        if std::fs::read(&report).ok() != seen {
+        // Checked last, just before the write, and written into the folder
+        // as resolved then: a link or junction put on the way since leads
+        // nowhere outside (MF3), and a report changed since it was read is
+        // not written over (MF7).
+        let beside = self.report_at(&report)?;
+        if read_report(&beside, &report)?.ok().flatten() != seen {
             return Err(Refusal::new(codes::REPORT_CHANGED, vec![name]));
         }
-        af_files::write_whole(&report, json.as_bytes())
+        // At the path checked: a link put there since is replaced, not
+        // followed.
+        af_files::replace_whole(&beside, json.as_bytes())
             .map_err(|_| Refusal::new(NOT_WRITABLE, vec![name.clone()]))?;
         self.core.mark_review_saved(revision);
         if let Some(open) = self.open.as_mut() {
@@ -550,6 +578,25 @@ impl Server {
 
 fn to_value<T: serde::Serialize>(answer: &T) -> Result<Value, Refusal> {
     Ok(serde_json::to_value(answer).unwrap_or(Value::Null))
+}
+
+/// The report at `at`, the path `report_at` gave for `report`, read where it
+/// is and never through a link, even one put there since it was checked
+/// (`af_files::read_here`, MF3): `None` for nothing there, or what the system
+/// refused.
+///
+/// # Errors
+///
+/// [`codes::NOT_ALLOWED`], naming the report, for a link.
+fn read_report(at: &Path, report: &Path) -> Result<std::io::Result<Option<Vec<u8>>>, Refusal> {
+    Ok(match af_files::read_here(at) {
+        Ok(af_files::Here::Link) => {
+            return Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]));
+        }
+        Ok(af_files::Here::Nothing) => Ok(None),
+        Ok(af_files::Here::File(bytes)) => Ok(Some(bytes)),
+        Err(error) => Err(error),
+    })
 }
 
 fn report_name(report: &Path) -> String {
@@ -877,5 +924,39 @@ impl From<rmcp::model::Implementation> for Client {
             name: client.name,
             title,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_report;
+
+    #[test]
+    fn a_report_that_is_a_link_when_it_is_read_is_refused() {
+        // Checked by `report_at` just before, then swapped for a link: the
+        // read itself refuses it, and reads nothing through it (#693).
+        let folder =
+            std::env::temp_dir().join(format!("af-mcp-read-report-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(std::fs::create_dir_all(&folder).is_ok());
+        let report = folder.join("prechecks.review.json");
+        assert!(matches!(read_report(&report, &report), Ok(Ok(None))));
+        let elsewhere = folder.join("elsewhere.review.json");
+        assert!(std::fs::write(&elsewhere, b"{}").is_ok());
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&elsewhere, &report).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&elsewhere, &report).is_ok();
+        if linked {
+            let refused = read_report(&report, &report)
+                .err()
+                .map(|refusal| refusal.code);
+            assert_eq!(refused.as_deref(), Some("AF-MCP-002"));
+        } else {
+            eprintln!(
+                "no symbolic link made: skipped (Windows gives the right only to some users)"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
