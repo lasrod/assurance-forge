@@ -168,7 +168,13 @@ pub fn packet(
         .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
     let (node_role, profile) = role(case.view, at)
         .and_then(|found| Some((found, profile_of(case.catalogue, found)?)))
-        .ok_or_else(|| Refusal::new(NO_PACKET, vec![node.to_owned()]))?;
+        .ok_or_else(|| {
+            // An away element is reviewed where it belongs (V14): the
+            // element it repeats follows, for the reviewer to go to.
+            let mut arguments = vec![node.to_owned()];
+            arguments.extend(at.away.as_ref().map(|away| away.cites.clone()));
+            Refusal::new(NO_PACKET, arguments)
+        })?;
     let catalogue = case.catalogue;
     let builder = Builder {
         case,
@@ -423,13 +429,40 @@ impl<'a> Builder<'a> {
         self.case.node(id)
     }
 
-    /// An element as a list of a package gives it.
+    /// An element as a list of a package gives it. An away element (R19,
+    /// R25) is typed as the element it repeats, whose text it shows, and
+    /// marked `away` with that element and the module it names: SCCG's
+    /// element has no field for it (`selectable_elements` names no away
+    /// element; SCCG issue #29), and a field under another name is not
+    /// read by the review, so it is sent beside the three published ones.
     fn element(&self, node: &Node) -> Value {
+        let Some(away) = &node.away else {
+            return json!({
+                "element_id": node.id,
+                "element_type": self.type_of(node),
+                "text": text(node),
+            });
+        };
         json!({
             "element_id": node.id,
-            "element_type": self.type_of(node),
+            "element_type": self.node(&away.cites).map_or(Value::Null, |cited| self.type_of(cited)),
             "text": text(node),
+            "away": {
+                "cites": away.cites,
+                "module": away.module,
+                "module_name": away.module_name,
+            },
         })
+    }
+
+    /// An element as a package's own fields give it (`PARENT`,
+    /// `STRATEGY`): the three SCCG publishes, without an away element's
+    /// mark, which is no field of the package (PK2). A counter goal that
+    /// challenges an away goal has it as its parent.
+    fn fields_of(&self, node: &Node) -> Map<String, Value> {
+        let mut map = self.element(node).as_object().cloned().unwrap_or_default();
+        map.remove("away");
+        map
     }
 
     fn type_of(&self, node: &Node) -> Value {
@@ -461,11 +494,7 @@ impl<'a> Builder<'a> {
             ]),
             [(parent, kind)] => match self.node(parent) {
                 Some(parent) => {
-                    let mut map = self
-                        .element(parent)
-                        .as_object()
-                        .cloned()
-                        .unwrap_or_default();
+                    let mut map = self.fields_of(parent);
                     map.insert("relationship_type".to_owned(), json!(kind));
                     Built::Fields(map)
                 }
@@ -617,11 +646,7 @@ impl<'a> Builder<'a> {
                 ("text", json!("")),
             ]),
             [strategy] => {
-                let mut map = self
-                    .element(strategy)
-                    .as_object()
-                    .cloned()
-                    .unwrap_or_default();
+                let mut map = self.fields_of(strategy);
                 let (contexts, assumptions, justifications) = self.context_of(&strategy.id);
                 let attached: Vec<Value> = contexts
                     .into_iter()
@@ -665,7 +690,10 @@ impl<'a> Builder<'a> {
     }
 
     /// The nodes on the support paths from the node down to Solutions, in
-    /// the argument's order from the node, and the Solutions reached (V16).
+    /// the argument's order from the node, and the Solutions reached (V16,
+    /// V27). At an away goal the path goes on from the goal it cites, in
+    /// its own module, as EV.1's trace does (V16): the away goal, then the
+    /// goal cited and what is below it.
     fn evidence_path(&self) -> Built {
         let view = self.case.view;
         let mut path: Vec<&str> = Vec::new();
@@ -705,7 +733,32 @@ impl<'a> Builder<'a> {
                 }
                 let at_path = path.len();
                 path.push(child.id.as_str());
-                if walk(view, child.id.as_str(), visited, reaching, path, evidence) {
+                let below = match &child.away {
+                    // V16: on from the goal cited, each node once.
+                    Some(away) if child.kind == NodeKind::Goal => {
+                        match view.nodes.iter().find(|node| node.id == away.cites) {
+                            Some(cited) if visited.insert(cited.id.as_str()) => {
+                                path.push(cited.id.as_str());
+                                let found = walk(
+                                    view,
+                                    cited.id.as_str(),
+                                    visited,
+                                    reaching,
+                                    path,
+                                    evidence,
+                                );
+                                if found {
+                                    reaching.insert(cited.id.as_str());
+                                }
+                                found
+                            }
+                            Some(cited) => reaching.contains(cited.id.as_str()),
+                            None => false,
+                        }
+                    }
+                    _ => walk(view, child.id.as_str(), visited, reaching, path, evidence),
+                };
+                if below {
                     reaching.insert(child.id.as_str());
                     reached = true;
                 } else {

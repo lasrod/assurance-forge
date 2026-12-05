@@ -1450,3 +1450,255 @@ fn an_element_and_the_tree_say_the_balls_the_diagram_draws() {
         "{top}"
     );
 }
+
+// ===== Away elements (modular plan MX19, M6) =====
+
+fn modular_element(core: &mut Core, id: &str) -> Box<af_agent::Element> {
+    match answer(
+        core,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn away(cites: &str, module: &str, module_name: &str) -> Option<af_agent::Away> {
+    Some(af_agent::Away {
+        cites: cites.to_owned(),
+        module: module.to_owned(),
+        module_name: module_name.to_owned(),
+    })
+}
+
+#[test]
+fn an_element_says_what_an_away_element_repeats_and_its_module() {
+    let mut core = opened_sample("modular.sacm.xmi");
+    // Each of the five kinds, directly and through the interface (MX5,
+    // MX9): the element cited and the module the compartment names.
+    for (id, kind, expected) in [
+        (
+            "away_goal_cited",
+            "goal",
+            away("BG1", "pkg_braking", "Braking"),
+        ),
+        (
+            "away_goal_interface",
+            "goal",
+            away("BG2", "api_braking", "BrakingInterface"),
+        ),
+        (
+            "away_solution",
+            "solution",
+            away("BSn1", "pkg_braking", "Braking"),
+        ),
+        (
+            "away_context",
+            "context",
+            away("BC1", "pkg_braking", "Braking"),
+        ),
+        (
+            "away_assumption_cited",
+            "assumption",
+            away("BA1", "pkg_braking", "Braking"),
+        ),
+        (
+            "away_justification_cited",
+            "justification",
+            away("BJ1", "pkg_braking", "Braking"),
+        ),
+    ] {
+        let element = modular_element(&mut core, id);
+        assert_eq!(element.away, expected, "{id}");
+        assert_eq!(element.node.kind.as_deref(), Some(kind), "{id}");
+        // Its texts are the cited element's (MX4), and nothing is under it
+        // (MX8). An away solution is no evidence of its own (V1).
+        let cites = expected.as_ref().map_or("", |away| away.cites.as_str());
+        let cited = modular_element(&mut core, cites);
+        assert_eq!(element.node.identifier, cited.node.identifier, "{id}");
+        assert_eq!(element.statement, cited.statement, "{id}");
+        assert!(element.below.is_empty(), "{id}");
+        assert!(element.evidence.is_none(), "{id}");
+    }
+    // Any other node has none, and says none: the field is left out.
+    for id in ["G1", "BG1", "declared_otherwise", "cites_own"] {
+        let element = modular_element(&mut core, id);
+        assert_eq!(element.away, None, "{id}");
+        let json = serde_json::to_value(&element).unwrap_or_else(|error| panic!("{error}"));
+        assert!(json.get("away").is_none(), "{id}: {json}");
+    }
+    let json = serde_json::to_value(modular_element(&mut core, "away_goal_cited"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        json["away"],
+        serde_json::json!({ "cites": "BG1", "module": "pkg_braking", "module_name": "Braking" })
+    );
+}
+
+#[test]
+fn the_outline_and_the_overview_mark_the_away_elements() {
+    let mut core = opened_sample("modular.sacm.xmi");
+    let Answer::Tree(tree) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            depth: Some(6),
+            limit: Some(200),
+            ..TreeRequest::default()
+        }),
+    ) else {
+        panic!("tree");
+    };
+    let marked: Vec<(&str, Option<&str>)> = tree
+        .rows
+        .iter()
+        .filter(|row| row.away.is_some())
+        .map(|row| {
+            (
+                row.node.id.as_str(),
+                row.away.as_ref().map(|away| away.module.as_str()),
+            )
+        })
+        .collect();
+    for expected in [
+        ("away_goal_cited", Some("pkg_braking")),
+        ("away_goal_interface", Some("api_braking")),
+        ("away_solution", Some("pkg_braking")),
+        ("away_solution_interface", Some("api_braking")),
+        ("away_context", Some("pkg_braking")),
+        ("away_assumption_cited", Some("pkg_braking")),
+        ("away_justification_axiomatic", Some("pkg_braking")),
+    ] {
+        assert!(marked.contains(&expected), "{expected:?} in {marked:?}");
+    }
+    for row in tree.rows.iter().filter(|row| row.node.id.starts_with('B')) {
+        assert!(row.away.is_none(), "{:?}", row.node);
+    }
+    let Answer::Overview(overview) = answer(&mut core, Request::CaseOverview) else {
+        panic!("overview");
+    };
+    let away: Vec<(&str, u32)> = overview
+        .away
+        .iter()
+        .map(|count| (count.name.as_str(), count.count))
+        .collect();
+    // Two goals (asCited, asserted) and one through the interface; two of
+    // each assumption and justification; two solutions; one context.
+    let mut sorted = away.clone();
+    sorted.sort_unstable();
+    assert_eq!(
+        sorted,
+        [
+            ("assumption", 2),
+            ("context", 1),
+            ("goal", 3),
+            ("justification", 2),
+            ("solution", 2)
+        ]
+    );
+    // They are among the nodes, counted by kind.
+    for (kind, count) in &away {
+        let all = overview
+            .nodes
+            .iter()
+            .find(|each| each.name == *kind)
+            .map_or(0, |each| each.count);
+        assert!(all > *count, "{kind}: {all} of {count}");
+    }
+    // A case with none leaves the field out.
+    let mut plain = opened();
+    let Answer::Overview(none) = answer(&mut plain, Request::CaseOverview) else {
+        panic!("overview");
+    };
+    let json = serde_json::to_value(&none).unwrap_or_else(|error| panic!("{error}"));
+    assert!(json.get("away").is_none(), "{json}");
+}
+
+#[test]
+fn review_packet_on_an_away_element_names_the_element_to_review() {
+    let mut core = opened_sample("modular.sacm.xmi");
+    let refused = refusal(
+        &mut core,
+        Request::ReviewPacket(PacketRequest {
+            node: "away_goal_interface".to_owned(),
+            intent: None,
+        }),
+    );
+    assert_eq!(
+        (refused.code.as_str(), refused.arguments.as_slice()),
+        (
+            "AF-REVIEW-021",
+            ["away_goal_interface".to_owned(), "BG2".to_owned()].as_slice()
+        )
+    );
+    let meaning = af_agent::refusal_meaning(&refused).unwrap_or_default();
+    assert!(
+        meaning.contains("call review_packet on that id"),
+        "{meaning}"
+    );
+    // A goal's packet marks the away goal among its children, as away.
+    let Answer::Packet(packet) = answer(
+        &mut core,
+        Request::ReviewPacket(PacketRequest {
+            node: "BG1".to_owned(),
+            intent: None,
+        }),
+    ) else {
+        panic!("packet");
+    };
+    assert_eq!(packet.packet["element"]["element_id"], "BG1");
+    let Answer::Packet(packet) = answer(
+        &mut core,
+        Request::ReviewPacket(PacketRequest {
+            node: "S1".to_owned(),
+            intent: None,
+        }),
+    ) else {
+        panic!("packet");
+    };
+    let children = packet.packet["data_packages"]
+        .as_array()
+        .and_then(|packages| packages.iter().find(|each| each["id"] == "CHILDREN"))
+        .map(|children| children["data"]["child_elements"].clone())
+        .unwrap_or_default();
+    let away = children
+        .as_array()
+        .and_then(|items| {
+            items
+                .iter()
+                .find(|item| item["element_id"] == "away_goal_cited")
+        })
+        .unwrap_or_else(|| panic!("{children}"));
+    assert_eq!(away["element_type"], "GSN Goal");
+    assert_eq!(away["away"]["module_name"], "Braking");
+}
+
+#[test]
+fn af_edit_011_means_a_target_the_command_does_not_take_present_or_not() {
+    // AF-EDIT-011 is sent for an element the diagram draws that is not of
+    // the kind the command takes, as for one it does not draw: a line as an
+    // away element's parent (W61), a Goal to fold as a Strategy. An id the
+    // case has nothing by is AF-REVIEW-029 before any command runs.
+    let mut core = opened_sample("modular.sacm.xmi");
+    let now = state(&mut core);
+    for command in [
+        serde_json::json!({ "command": "addAway", "parent": "ev_vehicle", "kind": "Goal", "cites": "BG1", "asContext": false }),
+        serde_json::json!({ "command": "foldStrategy", "element": "G1" }),
+    ] {
+        let refused = match propose(&mut core, serde_json::json!([command]), true, &now) {
+            Ok(answer) => panic!("{command}: {answer:?}"),
+            Err(refusal) => refusal,
+        };
+        assert!(
+            refused
+                .arguments
+                .iter()
+                .any(|argument| argument == "AF-EDIT-011"),
+            "{command}: {refused:?}"
+        );
+        let meaning = af_agent::refusal_meaning(&refused).unwrap_or_default();
+        assert!(
+            meaning.contains("not of a kind the command takes"),
+            "{command}: {meaning}"
+        );
+    }
+}

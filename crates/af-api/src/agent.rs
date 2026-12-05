@@ -51,6 +51,26 @@ fn multiplicity(ball: &af_gsn::view::Multiplicity) -> af_agent::Multiplicity {
     }
 }
 
+/// An away element as an agent reads it (MX19).
+fn away(away: &af_gsn::view::Away) -> af_agent::Away {
+    af_agent::Away {
+        cites: away.cites.clone(),
+        module: away.module.clone(),
+        module_name: away.module_name.clone(),
+    }
+}
+
+/// One more of `name` in `counts`, in the order first met.
+fn tally(counts: &mut Vec<af_agent::Count>, name: &str) {
+    match counts.iter_mut().find(|count| count.name == name) {
+        Some(count) => count.count += 1,
+        None => counts.push(af_agent::Count {
+            name: name.to_owned(),
+            count: 1,
+        }),
+    }
+}
+
 /// A value of the contract in its one word, as its JSON says it.
 fn word<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
@@ -565,15 +585,13 @@ impl Core {
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
         let mut nodes: Vec<af_agent::Count> = Vec::new();
+        let mut away: Vec<af_agent::Count> = Vec::new();
         for node in &open.view.nodes {
             let kind = word(&convert::node_kind(node.kind));
-            match nodes.iter_mut().find(|count| count.name == kind) {
-                Some(count) => count.count += 1,
-                None => nodes.push(af_agent::Count {
-                    name: kind,
-                    count: 1,
-                }),
+            if node.away.is_some() {
+                tally(&mut away, &kind);
             }
+            tally(&mut nodes, &kind);
         }
         let mut by_severity: Vec<af_agent::Count> = Vec::new();
         for problem in &problems {
@@ -595,6 +613,7 @@ impl Core {
             of,
             packages,
             nodes,
+            away,
             problems: by_severity,
             findings_open: crate::count(open_findings),
             findings_resolved: crate::count(findings.len() - open_findings),
@@ -784,6 +803,7 @@ impl Core {
             findings,
             marks,
             evidence,
+            away: node.away.as_ref().map(away),
         })))
     }
 
@@ -818,6 +838,11 @@ impl Core {
             .filter(|node| node.uninstantiated)
             .map(|node| node.id.as_str())
             .collect();
+        let aways: HashMap<&str, &af_gsn::view::Away> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter_map(|node| Some((node.id.as_str(), node.away.as_ref()?)))
+            .collect();
         let mut balls: HashMap<&str, &af_gsn::view::Multiplicity> = HashMap::new();
         for edge in view.into_iter().flat_map(|view| &view.edges) {
             if let (false, Some(ball)) = (edge.to_relationship, &edge.multiplicity) {
@@ -849,6 +874,7 @@ impl Core {
                 reference: row.reference,
                 uninstantiated: uninstantiated.contains(row.id.as_str()),
                 multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
+                away: aways.get(row.id.as_str()).map(|repeated| away(repeated)),
             });
         }
         let (rows, next) = page(

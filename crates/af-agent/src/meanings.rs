@@ -156,7 +156,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-021",
-        "The node has no SCCG review profile, so it has no review packet.",
+        "The node has no SCCG review profile, so it has no review packet. When an id follows the node's, the node is an away element: it repeats that element, of another module, which is developed and reviewed there; call review_packet on that id.",
     ),
     (
         "AF-REVIEW-022",
@@ -404,6 +404,57 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-057",
         "Only a solid ball (many) has a label, and the line into the element carries none.",
+    ),
+    // An add, move or connection refused where the editor refuses it, as
+    // propose's refusal names it, for an away element (W61) too.
+    (
+        "AF-EDIT-001",
+        "The node is a leaf in GSN (a Solution, Context, Assumption or Justification): nothing goes under it.",
+    ),
+    (
+        "AF-EDIT-002",
+        "The GSN type of the element or line is not known (it is drawn neutral), so nothing is added under it or changed by kind.",
+    ),
+    (
+        "AF-EDIT-003",
+        "In GSN a Strategy is supported only by Goals.",
+    ),
+    (
+        "AF-EDIT-004",
+        "The Strategy is not the reasoning of exactly one inference, so there is no single line for what goes under it.",
+    ),
+    (
+        "AF-EDIT-005",
+        "The file has no argument package to hold the element.",
+    ),
+    (
+        "AF-EDIT-006",
+        "Only a Goal is added at the top level, with no parent.",
+    ),
+    (
+        "AF-EDIT-011",
+        "The element named is not one the command acts on: the diagram draws no node or line by that id, or what it names is not of a kind the command takes there, such as a line named as a parent, or a node other than a Strategy for foldStrategy. Name a node (or line) of the kind the command describes, by the id element or argument_tree gives.",
+    ),
+    (
+        "AF-EDIT-015",
+        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed.",
+    ),
+    (
+        "AF-EDIT-016",
+        "The element is under more than one element, so there is no single line to move it by.",
+    ),
+    (
+        "AF-EDIT-017",
+        "The element is joined in a way a move does not carry: it challenges several things, shares its challenge with another element, is supported as well as challenging, or is not a Goal or a Solution and challenges; or its line is not plain support or context.",
+    ),
+    (
+        "AF-EDIT-018",
+        "An element cannot go under itself or under what is below it; for an away element, the element it would cite is above the place, directly or through an away element citing it, so the argument would go in a circle.",
+    ),
+    ("AF-EDIT-019", "The element is there already."),
+    (
+        "AF-EDIT-020",
+        "The place is in another argument package, and no line is made between packages by a move, a connection or a challenge: to use an element of another module, add an away element citing it (addAway).",
     ),
     // A module added, renamed or removed, refused (W57 to W59), as
     // propose's refusal names it.

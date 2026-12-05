@@ -494,6 +494,11 @@ pub struct Overview {
     pub packages: Vec<Count>,
     /// The nodes the diagram draws, by GSN kind.
     pub nodes: Vec<Count>,
+    /// Of those nodes, the away elements, by the kind they repeat (MX19):
+    /// each repeats an element of another module. Absent when there are
+    /// none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub away: Vec<Count>,
     /// The problems, by severity.
     pub problems: Vec<Count>,
     pub findings_open: u32,
@@ -687,6 +692,29 @@ pub struct Element {
     /// cites several (AF-EVID-004, AF-EVID-009). Absent for any other node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<Cites>,
+    /// For an away goal, assumption, justification, solution or context
+    /// (GSN v3 Table 1:4-1; modular plan MX19): the element it repeats and
+    /// the module it names. Its identifier, name, statement and undeveloped
+    /// mark above are that element's, changed there. Absent for any other
+    /// node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<Away>,
+}
+
+/// What an away element repeats (MX19): it is developed, and reviewed, in
+/// the module of the element it cites, not where it is repeated.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Away {
+    /// The SACM id of the element it repeats, read through interface
+    /// citations: `element` and `review_packet` take it.
+    pub cites: String,
+    /// The SACM id of the module it names: the argument package that holds
+    /// the element cited, or the interface the citation goes through.
+    pub module: String,
+    /// The module identifier GSN draws in its lower compartment: the
+    /// module's name, or its id when it has none or another package shares
+    /// it. The case's text, data.
+    pub module_name: String,
 }
 
 /// What a piece of evidence cites directly (V3, V4; §12.7).
@@ -748,6 +776,10 @@ pub struct TreeRow {
     /// (R18, E13).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiplicity: Option<Multiplicity>,
+    /// An away element (MX19): the element it repeats and its module. It
+    /// has nothing under it here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<Away>,
 }
 
 /// `argument_tree`.
@@ -977,7 +1009,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there."
     ),
     tool!(
         "argument_tree",
@@ -1019,7 +1051,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it."
+        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats."
     ),
     tool!(
         "file_finding",
@@ -1054,7 +1086,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 

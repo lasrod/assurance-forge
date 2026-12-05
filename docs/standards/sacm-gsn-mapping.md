@@ -707,6 +707,15 @@ name and no other. A package with no carrier is `not_implemented`, with
 `AF-REVIEW-020`; an optional field with none is left out. An element in a
 list is `element_id` (its SACM id), `element_type` (the `selectable_elements`
 name of its role, V10 to V12; none for a node with no role) and `text`.
+An away element (R19, R25) has no role (V14): its `element_type` is the
+one of the element it repeats, whose text it shows, and it carries `away`
+beside the three, with `cites` (the element's SACM id), `module` (the SACM
+id of the module its compartment names) and `module_name` (MX5). SCCG
+publishes no field or element type for it, and a field under another name
+is not read by the review, so it is extra data in the element, not a field
+of the package ([SCCG issue #29](https://github.com/lasrod/safety-case-core-guidelines/issues/29));
+built for the modular plan's M6 on 5 December 2026, to follow whatever
+SCCG publishes.
 
 | Rule | Package | Read from | Status | Evidence |
 |---|---|---|---|---|
@@ -717,7 +726,7 @@ name of its role, V10 to V12; none for a node with no role) and `text`.
 | V24 | `INHERITED_CONTEXT` | Each ancestor's Contexts and Assumptions, up the chain of parents of V21, nearest first, the node itself left out. An ancestor with more than one parent: `not_implemented`, `AF-REVIEW-019` | Decided by the user on 1 December 2026 for several (PK5); proposed otherwise | "Nearest ancestor first" assumes one chain (SCCG issue #28) |
 | V25 | `STRATEGY` | For a claim, the one Strategy its `SupportedBy` lines reach; for any other node, a parent that is a Strategy. `strategy_context` is the Strategy's `InContextOf` nodes. None: `empty`. More than one: `not_implemented`, `AF-REVIEW-019` | Decided by the user on 1 December 2026 for several (PK5); proposed otherwise | "The strategy or reasoning element connecting the parent claim to its supporting claims", one element (SCCG issue #28) |
 | V26 | `EVIDENCE_ITEM` | For evidence, the node itself; `location` its locations as V4 reads them, joined by "; "; `version` and `date` the first cited `Artifact`'s, as V18 reads them. `artifact_type` (V3), `owner`, `status` (V18) and `cited_section` (V17) have no carrier. For any other node, `not_implemented`: a claim's evidence is `EVIDENCE_PATH`'s | Proposed (PK2) | "The evidence element that cites the artifact" |
-| V27 | `EVIDENCE_PATH` | The nodes on the `SupportedBy` paths from the node down to Solutions, as V16 walks them, in the argument's order, the node itself left out; and the Solutions reached | Proposed (PK2) | "The elements on the path from the selected claim down to its evidence … in order from the claim" |
+| V27 | `EVIDENCE_PATH` | The nodes on the `SupportedBy` paths from the node down to Solutions, as V16 walks them, in the argument's order, the node itself left out; and the Solutions reached. At an away goal, as V16 does, the path goes on from the goal it cites: the away goal, then that goal and what is below it in its module, as EV.1's trace does (built 5 December 2026, the modular plan's M6; kept by the user the same day, in line with V16's decision). Whether the catalogue's evidence path reaches across modules is asked of SCCG in [issue #29](https://github.com/lasrod/safety-case-core-guidelines/issues/29); the packet follows whatever SCCG publishes. Those elements are the packet's, so V28 and V29 cover them too: the terms their texts use, and the findings and proposals on them | Proposed (PK2) | "The elements on the path from the selected claim down to its evidence … in order from the claim" |
 | V28 | `PROJECT_GLOSSARY` | Each term of the glossary that a text of the packet's elements uses (L1 to L4), as `term` (its value) and `definition` | Proposed (PK2) | "Each project term used in the reviewed elements, with its definition" |
 | V29 | `CHANGE_HISTORY` | `prior_findings`: the review's findings on the packet's elements; `proposal_history`: its proposals whose commands name one of them, with their status and commands. `review_comments` and `baseline` have no carrier | Proposed (PK2) | `field_meanings`; a person's remark is a finding here (FI1) |
 | V30 | `USER_REVIEW_INTENT` | What the user typed, sent only when given, after the profile's packages and as optional: no profile of 0.11.0 names this package | Proposed (PK2) | The catalogue publishes the package; its profiles do not use it |
@@ -986,8 +995,12 @@ declaration as it is (R19's mark is the cited goal's):
   for nothing (AF-REG-001).
 
 SCCG gives an away element no role, so no profile, packet or pre-check
-(V14, MX20): what it repeats is reviewed in its own module. EV.1's
-evidence trace follows an away goal to the goal it cites (V16). Nor does the CSE
+(V14, MX20): what it repeats is reviewed in its own module, and a packet
+asked of it is refused with AF-REVIEW-021 naming the element it repeats
+(the plan's M6). EV.1's evidence trace follows an away goal to the goal it
+cites (V16), and so does a packet's `EVIDENCE_PATH` (V27). In another
+node's packet an away element is typed as the element it repeats and
+marked `away` (V20 onwards; the plan's M6). Nor does the CSE
 register report an away goal as a claim with nothing under it
 (AF-REG-004): it is supported where it is cited from, and nothing goes under
 it here.

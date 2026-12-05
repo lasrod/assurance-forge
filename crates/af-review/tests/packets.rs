@@ -989,3 +989,154 @@ fn pk1_each_guideline_is_sent_as_published() {
         }
     }
 }
+
+/// The modular fixture: a vehicle module citing the braking module's
+/// elements as away elements, directly and through its interface.
+const MODULAR: &str = include_str!("../../../testdata/sacm/modular.sacm.xmi");
+
+/// The element of `list` whose id is `id`.
+fn item<'a>(list: &'a Value, id: &str) -> &'a Value {
+    list.as_array()
+        .and_then(|items| items.iter().find(|item| item["element_id"] == id))
+        .unwrap_or_else(|| panic!("no {id} in {list}"))
+}
+
+#[test]
+fn pk2_an_away_element_is_typed_as_what_it_repeats_and_marked_away_with_its_module() {
+    let held = Held::new(parse(MODULAR), "en");
+    // An away goal among a Strategy's children: the cited goal's type and
+    // text, and the element and module it repeats (modular plan, M6).
+    let s1 = held.built("S1");
+    let children = field(&s1, "CHILDREN", "child_elements");
+    let away = item(children, "away_goal_cited");
+    assert_eq!(away["element_type"], "GSN Goal");
+    assert_eq!(away["text"], "The braking system is acceptably safe.");
+    assert_eq!(
+        away["away"],
+        json!({ "cites": "BG1", "module": "pkg_braking", "module_name": "Braking" })
+    );
+    // Through the interface, the module named is the interface (MX5, MX9).
+    assert_eq!(
+        item(children, "away_goal_interface")["away"],
+        json!({ "cites": "BG2", "module": "api_braking", "module_name": "BrakingInterface" })
+    );
+    // A node that is no away element is as it was: no type, no mark.
+    let neutral = item(children, "declared_otherwise");
+    assert_eq!(neutral["element_type"], Value::Null);
+    assert!(neutral.get("away").is_none(), "{neutral}");
+    // An away solution among a claim's evidence, an away context and
+    // assumption among its context; each typed as what it repeats.
+    let g1 = held.built("G1");
+    let evidence = field(&g1, "EVIDENCE_PATH", "evidence_items");
+    for (id, cites, module) in [
+        ("away_solution", "BSn1", "pkg_braking"),
+        ("away_solution_interface", "BSn1", "api_braking"),
+    ] {
+        let away = item(evidence, id);
+        assert_eq!(away["element_type"], "GSN Solution", "{id}");
+        assert_eq!(away["away"]["cites"], cites, "{id}");
+        assert_eq!(away["away"]["module"], module, "{id}");
+    }
+    let context = item(
+        field(&g1, "DIRECT_CONTEXT", "context_elements"),
+        "away_context",
+    );
+    assert_eq!(context["element_type"], "GSN Context");
+    assert_eq!(context["away"]["cites"], "BC1");
+    let assumed = item(
+        field(&g1, "DIRECT_CONTEXT", "assumptions"),
+        "away_assumption_cited",
+    );
+    assert_eq!(assumed["element_type"], "GSN Assumption");
+    assert_eq!(assumed["away"]["module_name"], "Braking");
+    let justified = item(
+        field(&s1, "DIRECT_CONTEXT", "justifications"),
+        "away_justification_cited",
+    );
+    assert_eq!(justified["element_type"], "GSN Justification");
+    // Each field the package sends is still one SCCG publishes: the mark
+    // is in the element, beside the three it names.
+    let catalogue = catalogue();
+    for built in [&g1, &s1] {
+        for each in &built.data_packages {
+            let definition = catalogue
+                .data_package(&each.id)
+                .unwrap_or_else(|| panic!("{}", each.id));
+            for name in each.data.iter().flat_map(|data| data.keys()) {
+                assert!(definition.has_field(name), "{}: {name}", each.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn pk2_the_evidence_path_goes_on_from_the_goal_an_away_goal_cites() {
+    let held = Held::new(parse(MODULAR), "en");
+    let g1 = held.built("G1");
+    // V27 walks as V16 does: at the away goal, on from BG1 in the braking
+    // module, to its test report. BG2, cited twice, reaches nothing.
+    assert_eq!(
+        ids(field(&g1, "EVIDENCE_PATH", "path_elements")),
+        ["S1", "away_goal_cited", "BG1"]
+    );
+    let mut evidence = ids(field(&g1, "EVIDENCE_PATH", "evidence_items"));
+    evidence.sort_unstable();
+    assert_eq!(
+        evidence,
+        ["BSn1", "away_solution", "away_solution_interface"]
+    );
+    assert_eq!(state(&g1, "EVIDENCE_PATH"), Availability::Available);
+}
+
+#[test]
+fn pk1_an_away_element_has_no_packet_and_says_what_it_repeats() {
+    let held = Held::new(parse(MODULAR), "en");
+    for (away, cites) in [
+        ("away_goal_cited", "BG1"),
+        ("away_goal_interface", "BG2"),
+        ("away_solution", "BSn1"),
+        ("away_context", "BC1"),
+        ("away_assumption_cited", "BA1"),
+        ("away_justification_cited", "BJ1"),
+    ] {
+        let refused = held
+            .packet(&Review::new(), away, None)
+            .err()
+            .unwrap_or_else(|| panic!("{away}: a packet"));
+        assert_eq!(
+            (refused.code, refused.arguments),
+            ("AF-REVIEW-021", vec![away.to_owned(), cites.to_owned()]),
+            "{away}"
+        );
+        // Reviewed where it belongs: the element cited has its packet.
+        assert!(held.packet(&Review::new(), cites, None).is_ok(), "{cites}");
+    }
+}
+
+#[test]
+fn pk2_an_away_parent_gives_only_the_fields_sccg_publishes() {
+    // A counter goal challenging an away goal has it as its parent; the
+    // package's own fields are SCCG's three and the relationship, never
+    // the away mark, which is a list element's extra data.
+    let challenged = MODULAR.replace(
+        "    <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"inf_vehicle\"",
+        "    <argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"CG1\"><name content=\"Doubt\" /></argumentElement>\n    \
+         <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"k_doubt\" source=\"CG1\" target=\"away_goal_cited\" isCounter=\"true\"><name content=\"k_doubt\" /></argumentElement>\n    \
+         <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"inf_vehicle\"",
+    );
+    assert_ne!(challenged, MODULAR, "setup");
+    let held = Held::new(parse(&challenged), "en");
+    let cg1 = held.built("CG1");
+    assert_eq!(field(&cg1, "PARENT", "element_id"), "away_goal_cited");
+    assert_eq!(field(&cg1, "PARENT", "element_type"), "GSN Goal");
+    assert_eq!(field(&cg1, "PARENT", "relationship_type"), "Challenges");
+    let catalogue = catalogue();
+    for each in &cg1.data_packages {
+        let definition = catalogue
+            .data_package(&each.id)
+            .unwrap_or_else(|| panic!("{}", each.id));
+        for name in each.data.iter().flat_map(|data| data.keys()) {
+            assert!(definition.has_field(name), "{}: {name}", each.id);
+        }
+    }
+}
