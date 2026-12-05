@@ -13,7 +13,9 @@ use sacm::edit::{
     self, BatchError, CreateArgumentPackageInterface, CreateArtifactReference, CreateClaim,
     DeleteElement,
 };
-use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, SacmElement};
+use sacm::model::{
+    Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd, SacmElement,
+};
 
 use super::{AddError, Refusal, TextSet, argument_package};
 use crate::interfaces::{interface_citations, package_interfaces};
@@ -74,11 +76,15 @@ pub fn public_change(
         let citations = interface_citations(document, id);
         // Anything else that names a citation removed, such as a binding's
         // relationship (R15), which the diagram does not draw, would change
-        // unseen: refused, as W19 refuses.
+        // unseen: refused, as W19 refuses. Only one citation citing another
+        // (a promotion) is part of what goes; a citation naming another by
+        // any other link, such as a metaClaim, is refused too.
         for citation in &citations {
             for referrer in document.referrers(citation.as_str()) {
                 let holder = referrer.holder();
-                if !citations.contains(holder.id()) {
+                if !(citations.contains(holder.id())
+                    && referrer.end() == ReferenceEnd::CitedElement)
+                {
                     return Err(Refusal::Entangled);
                 }
             }

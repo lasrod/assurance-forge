@@ -366,10 +366,19 @@ impl Plan {
         // MX16: a citation in an interface that something else names, such
         // as a binding's relationship (R15), which the diagram does not
         // draw, would change unseen: refused, as W19 refuses. An away
-        // element citing one is refused above (W63).
+        // element citing one is refused above (W63). Between the citations
+        // themselves only a promotion's citedElement is part of what goes;
+        // one naming another by any other link, such as a metaClaim, is
+        // refused too.
         for citation in &published {
             for referrer in document.referrers(citation.as_str()) {
-                if !all.contains(referrer.holder().id().as_str()) {
+                let holder = referrer.holder().id();
+                let goes = if published.contains(holder) {
+                    referrer.end() == ReferenceEnd::CitedElement
+                } else {
+                    all.contains(holder.as_str())
+                };
+                if !goes {
                     return Err(Refusal::Entangled);
                 }
             }

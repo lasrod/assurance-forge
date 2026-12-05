@@ -165,7 +165,8 @@ pub fn package_interfaces(document: &Document, package: &str) -> Vec<ElementId> 
 }
 
 /// The citations held in interfaces that cite the element `id`, directly or
-/// through further interface citations: what clearing its public mark
+/// through further interface citations, that publish it: a citation in an
+/// interface its module does not give (R26) is not one. What clearing its public mark
 /// removes (W67), and what its removal takes with it (W18). Listed so that
 /// each comes before any it cites: deleted in this order, none is left
 /// citing one already gone.
@@ -181,6 +182,7 @@ pub fn interface_citations(document: &Document, id: &str) -> Vec<ElementId> {
             let holder = referrer.holder();
             if referrer.end() == ReferenceEnd::CitedElement
                 && is_interface_citation(holder)
+                && published_by(document, holder).is_some_and(|element| element.id().as_str() == id)
                 && seen.insert(holder.id().as_str().to_owned())
             {
                 found.push(holder.id().clone());

@@ -511,6 +511,70 @@ fn w67_clearing_it_is_refused_when_something_else_names_the_citation() {
     refused(&mut document, "bg", false, Refusal::Entangled);
 }
 
+#[test]
+fn w67_clearing_it_is_refused_when_one_of_its_citations_names_another_by_metaclaim() {
+    // Two citations in Braking's interface publish bg, and one is the
+    // metaClaim of the other: only a promotion's citedElement is part of
+    // what goes, so clearing and removing are refused, in either direction,
+    // rather than deleting one the other still names.
+    for (first, second) in [("api_a", "api_b"), ("api_b", "api_a")] {
+        let with_meta = citation(first, "bg").replace(
+            r#"assertionDeclaration="asCited""#,
+            &format!(r#"assertionDeclaration="asCited" metaClaim="{second}""#),
+        );
+        let braking = format!(
+            "{}{}",
+            claim("bg"),
+            interface(
+                "api_braking",
+                "braking",
+                &format!("{with_meta}{}", citation(second, "bg"))
+            )
+        );
+        let mut document = case(&claim("g"), &braking, "");
+        assert!(is_public(&document, "bg"), "setup");
+        refused(&mut document, "bg", false, Refusal::Entangled);
+        let shown = view(&document, "en");
+        assert_eq!(
+            removal(&document, &shown, "bg").err(),
+            Some(Refusal::Entangled),
+            "{first}"
+        );
+    }
+}
+
+#[test]
+fn w67_clearing_it_keeps_a_citation_in_an_interface_that_does_not_publish_it() {
+    // Vehicle's interface cites bg too, but bg is not Vehicle's (R26): that
+    // citation publishes nothing, so clearing bg leaves it, and removing
+    // bg does not take it as a publication.
+    let vehicle = format!(
+        "{}{}",
+        claim("g"),
+        interface("api_vehicle", "vehicle", &citation("api_vehicle_bg", "bg"))
+    );
+    let braking = format!(
+        "{}{}",
+        claim("bg"),
+        interface("api_braking", "braking", &citation("api_bg", "bg"))
+    );
+    let mut document = case(&vehicle, &braking, "");
+    let shown = view(&document, "en");
+    // Removing bg would leave Vehicle's citation citing nothing: refused,
+    // as anything else that names it refuses (W19).
+    assert_eq!(
+        removal(&document, &shown, "bg").err(),
+        Some(Refusal::Entangled)
+    );
+    set_public(&mut document, &shown, "bg", false).expect("cleared");
+    assert!(!document.contains("api_bg"));
+    assert!(
+        document.contains("api_vehicle_bg"),
+        "not Braking's to clear"
+    );
+    reads_back(&document);
+}
+
 // ===== W18, W63: removal takes its publications =====
 
 #[test]

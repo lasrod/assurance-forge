@@ -4269,6 +4269,18 @@ pub(crate) fn proposal_changes(
             }
         }
     }
+    // A node made public or private: the citations that publish it are in
+    // an interface, which no node or line draws (R26, W67), so the node
+    // itself changed.
+    for node in &shown_view.nodes {
+        if case_view
+            .nodes
+            .iter()
+            .any(|before| before.id == node.id && before.public != node.public)
+        {
+            note(node.id.clone(), false);
+        }
+    }
     changed.retain(|id| !added.contains(id));
     (added, changed, removed)
 }
