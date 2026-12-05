@@ -267,6 +267,8 @@ export function createWasmCalls(
     add: async (parent, kind, revision) => answered<EditResult>(core.add(parent ?? undefined, kind, revision)),
     awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
     addAway: async (parent, kind, cites, asContext, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, revision)),
+    addModuleReference: async (parent, module, asContext, revision) =>
+      answered<EditResult>(core.addModuleReference(parent, module, asContext, revision)),
     removal: async (id) => parse<Removal>(core.removal(id)),
     remove: async (id, revision) => answered<EditResult>(core.remove(id, revision)),
     acpRemoval: async (relationship, claim) => parse<AcpRemoval>(core.acpRemoval(relationship, claim)),

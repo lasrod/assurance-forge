@@ -188,6 +188,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     add: (parent, kind, revision) => invoke<EditResult>('add', { parent, kind, revision }),
     awayChoices: (parent) => invoke<AwayChoices | null>('away_choices', { parent }),
     addAway: (parent, kind, cites, asContext, revision) => invoke<EditResult>('add_away', { parent, kind, cites, asContext, revision }),
+    addModuleReference: (parent, module, asContext, revision) =>
+      invoke<EditResult>('add_module_reference', { parent, module, asContext, revision }),
     removal: (id) => invoke<Removal | null>('removal', { id }),
     remove: (id, revision) => invoke<EditResult>('remove', { id, revision }),
     acpRemoval: (relationship, claim) => invoke<AcpRemoval | null>('acp_removal', { relationship, claim }),

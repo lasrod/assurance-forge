@@ -537,6 +537,7 @@ pub enum Shape {
     ContractReference {
         rect: Rect,
         tab: Rect,
+        #[serde(rename = "bottomTab")]
         bottom_tab: Rect,
     },
     /// Drawn so it reads as no GSN element: dashed.

@@ -392,6 +392,13 @@ export interface Core {
    */
   addAway(parent: string, kind: ElementKind, cites: string, asContext: boolean, revision: number): Promise<EditResult>;
   /**
+   * Adds a module reference under the node `parent`, naming the argument
+   * package `module` (W68): in support of a Goal, or as context of a Goal
+   * or a Strategy when `asContext`. From the add menu of `revision`:
+   * refused (AF-EDIT-009) when the document has changed since.
+   */
+  addModuleReference(parent: string, module: string, asContext: boolean, revision: number): Promise<EditResult>;
+  /**
    * Which challengers, a Goal and a Solution, may challenge the node with
    * this SACM id, or with `line` the line between those two nodes of the
    * relationship with this id, each with the code of why it cannot. Null

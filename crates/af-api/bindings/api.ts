@@ -418,7 +418,7 @@ export type Point = { x: number, y: number, };
 
 export type Rect = { x: number, y: number, width: number, height: number, };
 
-export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "moduleReference", rect: Rect, tab: Rect, } | { "type": "contractReference", rect: Rect, tab: Rect, bottom_tab: Rect, } | { "type": "neutral", rect: Rect, };
+export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "moduleReference", rect: Rect, tab: Rect, } | { "type": "contractReference", rect: Rect, tab: Rect, bottomTab: Rect, } | { "type": "neutral", rect: Rect, };
 
 export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module" | "offDiagram";
 

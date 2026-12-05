@@ -18,6 +18,8 @@ const KINDS: Record<ElementKind | NodeKind, MessageKey> = {
   context: 'kindContext',
   assumption: 'kindAssumption',
   justification: 'kindJustification',
+  moduleReference: 'kindModuleReference',
+  contractReference: 'kindContractReference',
   neutral: 'kindNeutral',
 };
 

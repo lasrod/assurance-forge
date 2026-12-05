@@ -15,6 +15,7 @@ import {
   hitId,
   hitOneEdge,
   hitAway,
+  hitModuleReference,
   hitPackage,
   hitProblemMark,
   hitTerm,
@@ -599,6 +600,12 @@ export function DiagramCanvas({
     const away = onOpenAway ? hitAway(diagram.diagram, viewport, point.x, point.y) : null;
     if (away && onOpenAway) {
       onOpenAway(away.cites, away.package);
+      return;
+    }
+    // A module reference's tab or module identifier opens its module (R27).
+    const module = onOpenPackage ? hitModuleReference(diagram.diagram, viewport, point.x, point.y) : null;
+    if (module && onOpenPackage) {
+      onOpenPackage(module);
       return;
     }
     // A node of another package: its name opens that package.
