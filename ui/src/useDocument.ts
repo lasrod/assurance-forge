@@ -27,6 +27,7 @@ import type {
   LineRemoval,
   NodeKind,
   OpenedFile,
+  OpenPhase,
   OpenResult,
   OutlineRow,
   Package,
@@ -51,6 +52,7 @@ import type {
   Review,
   ReviewResult,
 } from './core/Core';
+import { OPEN_CANCELLED } from './core/Core';
 import { StartError } from './core/start';
 import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, type Laned } from './core/lanes';
 import { reportSent } from './testHook';
@@ -82,6 +84,8 @@ export type DocumentState =
   | { kind: 'unreadable' }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
+  /** The user cancelled the open of `name` (RS8): nothing is open. */
+  | { kind: 'openCancelled'; name: string }
   /** A node added; for an away element, the module its compartment names (MX5). */
   | { kind: 'added'; added: NodeKind; identifier: string; module?: string }
   /** A counter goal or counter evidence added: a challenge. */
@@ -180,6 +184,18 @@ export type DocumentState =
  */
 export type EditShown = (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => void;
 
+/**
+ * An open on its way (RS9): the file's name, the phase the core last said
+ * it started, null before the first, and whether the user has asked to
+ * cancel it. `id` is the open's own, the same across its phases.
+ */
+export interface Opening {
+  id: number;
+  name: string | null;
+  phase: OpenPhase | null;
+  cancelling: boolean;
+}
+
 export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language) {
   // The core behind the two lanes (core/lanes.ts, RS5): the user's commands
   // and their answers first, the answers derived from a revision after.
@@ -204,6 +220,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // with one: the welcome page waits, so it does not flash before a diagram.
   const [reading, setReading] = useState(false);
   const [asked, setAsked] = useState(false);
+  // The open on its way, which the page shows with its phase after 300 ms,
+  // and offers to cancel after 2 s (RS8, RS9); null when none is.
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const openings = useRef(0);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
   // What the document on screen says of itself when it is a pattern (R24,
@@ -251,6 +271,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setReviewStale(false);
     setFileName(null);
     setReading(false);
+    setOpening(null);
     setHistory(null);
     setRecovery(null);
   }, []);
@@ -324,7 +345,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       try {
         const { name, result } = await opening();
         const isOpen = result.result === 'opened';
-        const [next, rows, held, past, found, listed] = isOpen
+        // The diagram first; the problem list after, as a background
+        // answer, the status bar's counts with it (RS7 (b)).
+        const [next, rows, held, past, found] = isOpen
           ? await Promise.all([
               on.diagram(),
               on.outline(),
@@ -332,23 +355,19 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               on.history(),
               // A copy that cannot be found is no copy: the file opens all the same.
               on.recovery.found(name).catch(() => null),
-              // Waited for before the first paint, as a command's answer (RS7 (a) until P7).
-              on.awaited('problems'),
             ])
-          : [null, null, [], null, null, null];
+          : [null, null, [], null, null];
         if (request !== latest.current) return;
         clear();
         shown.current = isOpen ? result.revision : null;
         if (isOpen) setOpened((count) => count + 1);
-        setState({ kind: 'result', result });
+        setState(result.result === 'refused' && result.code === OPEN_CANCELLED ? { kind: 'openCancelled', name } : { kind: 'result', result });
         setDiagram(next);
         setOutline(rows?.rows ?? []);
         setPackages(held);
         setHistory(past);
-        setProblems(listed);
-        problemsAsked.current += 1;
-        setProblemsChecking(false);
         setReviewStale(false);
+        if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
           setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
@@ -360,7 +379,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         unreadable(request);
       }
     },
-    [clear, refreshRecent, unreadable],
+    [clear, readProblems, refreshRecent, unreadable],
   );
   const open = useCallback(
     async (name: string, bytes: Uint8Array, request: number) => {
@@ -386,10 +405,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [core, show],
   );
-  /** Starts a request: the bytes it reads open only if no later one started. */
-  const begin = () => {
+  /**
+   * Starts a request: the bytes it reads open only if no later one started.
+   * With the `name` of a file still to be opened, the page shows the open
+   * on its way (RS9); a file the shell has opened already has none.
+   */
+  const begin = (name?: string | null) => {
     latest.current += 1;
     setReading(true);
+    if (name !== undefined) {
+      openings.current += 1;
+      setOpening({ id: openings.current, name, phase: null, cancelling: false });
+    }
     return latest.current;
   };
   useEffect(() => {
@@ -473,11 +500,35 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     };
   }, [core, show, refreshRecent]);
 
+  // Each phase of an open on its way, as the core starts it (RS9). A file
+  // the desktop's open dialog chose is first heard of here, with its name.
+  useEffect(
+    () =>
+      core?.onOpenPhase(({ phase, name }) =>
+        setOpening((now) => {
+          if (now) return { ...now, phase, name: now.name ?? name };
+          openings.current += 1;
+          return { id: openings.current, name, phase, cancelling: false };
+        }),
+      ),
+    [core],
+  );
+
+  /**
+   * Cancels the open on its way (RS8): it is answered as cancelled, and
+   * nothing is open after it, as the plan has it.
+   */
+  const cancelOpen = useCallback(() => {
+    if (!core) return;
+    setOpening((now) => now && { ...now, cancelling: true });
+    core.cancelOpen().catch(() => undefined);
+  }, [core]);
+
   // In development and the browser tests, `?sample=<file>` opens a sample case.
   useEffect(() => {
     const sample = new URLSearchParams(location.search).get('sample');
     if (!core || !sample) return;
-    const request = begin();
+    const request = begin(sample);
     fetch(`/samples/${encodeURIComponent(sample)}`)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
       .then((buffer) => open(sample, new Uint8Array(buffer), request))
@@ -486,7 +537,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   const openFile = (file: File | undefined) => {
     if (!file) return;
-    const request = begin();
+    const request = begin(file.name);
     file.arrayBuffer().then(
       (buffer) => void open(file.name, new Uint8Array(buffer), request),
       () => unreadable(request),
@@ -495,7 +546,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   /** The example the welcome page offers: a file built into the application. */
   const openExample = () => {
-    const request = begin();
+    const request = begin(EXAMPLE_NAME);
     fetch(exampleUrl)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
       .then((buffer) => open(EXAMPLE_NAME, new Uint8Array(buffer), request))
@@ -511,7 +562,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const newCase = useCallback(
     (name: string, caseName: string, packageName: string) => {
       if (!core) return;
-      const request = begin();
+      const request = begin(name);
       void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
     },
     [core, show],
@@ -525,7 +576,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const newPattern = useCallback(
     (name: string, patternName: string, packageName: string, identifier: string, version: string) => {
       if (!core) return;
-      const request = begin();
+      const request = begin(name);
       void show(core, async () => ({ name, result: await core.newPattern(name, patternName, packageName, identifier, version) }), request);
     },
     [core, show],
@@ -533,7 +584,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   const openRecent = (id: string) => {
     if (!core) return;
-    const request = begin();
+    const request = begin(recent.find((file) => file.id === id)?.name ?? null);
     core.recent.open(id, () => request === latest.current).then(
       (file) => {
         if (file) {
@@ -555,6 +606,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           () => undefined,
         );
         setReading(false);
+        setOpening(null);
         setState({ kind: 'recentGone' });
       },
       () => unreadable(request),
@@ -1868,6 +1920,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     history,
     opened,
     openFile,
+    opening,
+    cancelOpen,
     openExample,
     newCase,
     newPattern,

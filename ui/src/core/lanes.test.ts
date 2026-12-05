@@ -31,6 +31,8 @@ function heldCore() {
     return done.promise;
   };
   const core = {
+    open: call('open'),
+    cancelOpen: call('cancelOpen'),
     setText: call('setText'),
     undo: call('undo'),
     diagram: call('diagram'),
@@ -206,24 +208,23 @@ describe('the two lanes', () => {
     expect(await review).toEqual({ revision: 4 });
   });
 
-  it('sends a derived read a command waits for in the first lane, at once', async () => {
+  it('holds nothing for an open’s Cancel, which must not wait for anything', async () => {
     const { core, sent, answer } = heldCore();
-    const laned = withLanes(core, () => 1);
-    const opened = laned.setText('a', 'name', 'x');
-    const problems = laned.awaited('problems');
-    const glossary = laned.derived('glossary', 1);
-    expect(sent).toEqual(['setText', 'problems']);
-    answer('setText');
+    const told: string[] = [];
+    const laned = withLanes(core, () => 1, (method, lane) => told.push(`${lane}:${method}`));
+    const opened = laned.open(new Uint8Array(), 'case.sacm');
+    const problems = laned.derived('problems', 1);
+    void laned.cancelOpen();
+    expect(sent).toEqual(['open', 'cancelOpen']);
+    answer('open');
     await opened;
     await turn();
-    // The read the open waits for holds the second lane as a command does.
-    expect(sent).toEqual(['setText', 'problems']);
-    answer('problems', { revision: 1 });
-    expect(await problems).toEqual({ revision: 1 });
-    await turn();
-    expect(sent).toEqual(['setText', 'problems', 'glossary']);
-    answer('glossary');
-    await glossary;
+    // The Cancel still unanswered holds back no derived read.
+    expect(sent).toEqual(['open', 'cancelOpen', 'problems']);
+    expect(told).toEqual(['first:open', 'second:problems']);
+    answer('problems');
+    await problems;
+    answer('cancelOpen');
   });
 
   it('holds nothing for a recent file kept, which no one waits for', async () => {

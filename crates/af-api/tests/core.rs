@@ -91,7 +91,6 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
     let opened = core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
     let OpenResult::Opened {
         revision,
-        diagnostics,
         nodes,
         edges,
         view_codes,
@@ -102,10 +101,14 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
     };
     assert_eq!(revision, 1);
     assert_eq!(pattern, None, "a case, not a pattern file");
-    // The problem list's counts (P8): an Assumption as an inference's premise
-    // (AF-GSN-004) and an undeveloped Goal that is supported (AF-GSN-010);
-    // and, as information, its two pieces of evidence with no location
-    // (AF-REG-002).
+    // The problem list's counts (P8), read after the open (RS7): an
+    // Assumption as an inference's premise (AF-GSN-004) and an undeveloped
+    // Goal that is supported (AF-GSN-010); and, as information, its two
+    // pieces of evidence with no location (AF-REG-002).
+    let diagnostics = core
+        .problems()
+        .map(|problems| problems.counts)
+        .unwrap_or_default();
     assert_eq!(
         (diagnostics.errors, diagnostics.warnings, diagnostics.infos),
         (1, 1, 2)
@@ -129,14 +132,13 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
 fn the_large_case_counts_its_warnings_and_view_codes() {
     let mut core = core("en");
     let opened = core.open(&testdata("sacm/safety-case-sanitized-strict.sacm.xmi"));
-    let OpenResult::Opened {
-        diagnostics,
-        view_codes,
-        ..
-    } = opened
-    else {
+    let OpenResult::Opened { view_codes, .. } = opened else {
         panic!("refused: {opened:?}");
     };
+    let diagnostics = core
+        .problems()
+        .map(|problems| problems.counts)
+        .unwrap_or_default();
     // SACM-MULT-001 for each Claim with two descriptions, and three
     // Strategies that support nothing (AF-GSN-008).
     assert_eq!((diagnostics.errors, diagnostics.warnings), (0, 165));
@@ -307,7 +309,8 @@ fn the_contract_serializes_in_camel_case_with_tags() {
     let json = serde_json::to_value(&opened).unwrap_or_default();
     assert_eq!(json["result"], "opened");
     assert_eq!(json["viewCodes"], 0);
-    assert_eq!(json["diagnostics"]["warnings"], 1);
+    // The problem list is read after the open, its counts with it (RS7).
+    assert_eq!(json.get("diagnostics"), None);
     let diagram = serde_json::to_value(core.diagram()).unwrap_or_default();
     let node = &diagram["diagram"]["nodes"][0];
     assert_eq!(node["kind"], "goal");
@@ -760,14 +763,13 @@ fn a_text_set_in_element_properties_is_drawn_at_a_new_revision_and_undo_takes_it
 fn the_problem_list_names_its_elements_follows_an_edit_and_its_undo() {
     let mut core = core("en");
     let opened = core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
-    let OpenResult::Opened { diagnostics, .. } = opened else {
-        panic!("refused: {opened:?}");
-    };
+    assert!(
+        matches!(opened, OpenResult::Opened { .. }),
+        "refused: {opened:?}"
+    );
     let Some(before) = core.problems() else {
         panic!("no problems list");
     };
-    // One count, the list's (P8).
-    assert_eq!(diagnostics, before.counts);
     assert_eq!(before.revision, 1);
     assert_eq!((before.counts.errors, before.counts.warnings), (1, 1));
     let first = &before.problems[0];

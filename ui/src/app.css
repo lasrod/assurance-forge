@@ -1126,6 +1126,39 @@
     overflow-wrap: anywhere;
   }
 
+  /* An open on its way (P7): its bar and Cancel on one row in the status
+     bar, or a block of panel in the middle of the canvas while nothing is
+     shown. */
+  .af-opening {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+    min-inline-size: 0;
+  }
+
+  .af-opening-inline .datum-progress {
+    min-inline-size: 20rem;
+  }
+
+  .af-opening-centre {
+    display: grid;
+    place-items: center;
+    padding: var(--datum-space-24);
+  }
+
+  .af-opening-centre .af-opening {
+    flex-direction: column;
+    align-items: stretch;
+    inline-size: min(100%, 28rem);
+    padding: var(--datum-space-24);
+    background: var(--datum-surface-panel);
+    border-radius: var(--datum-radius-structural);
+  }
+
+  .af-opening-centre .af-opening > .datum-button {
+    align-self: end;
+  }
+
   /* The welcome page: one block of panel on the frame, sized to its content.
      It is a page to read, not a dense panel: its text and its controls keep
      DATUM's own sizes, as the diagram's text does. */

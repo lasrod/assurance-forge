@@ -14,14 +14,12 @@ use ts_rs::TS;
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "result", rename_all = "camelCase")]
 pub enum OpenResult {
-    /// The file was read. Its diagram is at `revision`.
+    /// The file was read. Its diagram is at `revision`. Its problem list
+    /// is not made yet: the shell reads it after the diagram, and the
+    /// counts with it (RS7 of `docs/roadmap/responsiveness.md`).
     #[serde(rename_all = "camelCase")]
     Opened {
         revision: u32,
-        /// The problem list's counts (`Problems::counts`): what libSACM
-        /// reported reading and validating it, the GSN checks, and, among the
-        /// information, what the diagram does not draw.
-        diagnostics: DiagnosticCounts,
         nodes: u32,
         edges: u32,
         /// The view's codes and the elements it did not place.
@@ -31,8 +29,48 @@ pub enum OpenResult {
         /// pattern editor (TP19). Null for a case.
         pattern: Option<PatternFile>,
     },
-    /// libSACM refused the file. Nothing is open.
+    /// libSACM refused the file, or the user cancelled the open
+    /// ([`OPEN_CANCELLED`]). Nothing is open.
     Refused(Refusal),
+}
+
+/// AF-OPEN-004: the user cancelled the open (RS8 of
+/// `docs/roadmap/responsiveness.md`), answered by the core on the desktop,
+/// and by the page itself in the browser, where the worker is stopped.
+/// Nothing is open after it.
+pub const OPEN_CANCELLED: &str = "AF-OPEN-004";
+
+/// An open's phase (RS9 of `docs/roadmap/responsiveness.md`), sent as its
+/// code as it starts: the interface words it, and counts it as a step of
+/// [`OpenPhase::COUNT`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+pub enum OpenPhase {
+    /// AF-OPEN-001: reading the file, libSACM's strict read: one call, so
+    /// nothing is counted within it.
+    #[serde(rename = "AF-OPEN-001")]
+    Reading,
+    /// AF-OPEN-002: checking the case: reading it as GSN, the view and what
+    /// it cannot show. The problem list comes after the diagram (RS7).
+    #[serde(rename = "AF-OPEN-002")]
+    Checking,
+    /// AF-OPEN-003: laying out the diagram, every text measured.
+    #[serde(rename = "AF-OPEN-003")]
+    LayingOut,
+}
+
+impl OpenPhase {
+    /// How many phases an open has.
+    pub const COUNT: u32 = 3;
+
+    /// The phase's code, as it is sent.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Reading => "AF-OPEN-001",
+            Self::Checking => "AF-OPEN-002",
+            Self::LayingOut => "AF-OPEN-003",
+        }
+    }
 }
 
 /// A pattern file (TP2 to TP4 of the pattern templates plan): its name, the
@@ -2696,6 +2734,7 @@ pub fn typescript() -> String {
     let cfg = ts_rs::Config::new();
     let declarations = [
         OpenResult::decl(&cfg),
+        OpenPhase::decl(&cfg),
         PatternFile::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),

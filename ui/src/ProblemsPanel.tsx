@@ -182,7 +182,10 @@ export function ProblemsPanel({
       },
     );
   }, [revealing, onRevealed]);
-  if (!problems || problems.problems.length === 0) {
+  // Not read yet: an open's list comes after its diagram (RS7), and says
+  // nothing until it does.
+  if (!problems) return <CheckingNote freshness={freshness} t={t} />;
+  if (problems.problems.length === 0) {
     return (
       <>
         <CheckingNote freshness={freshness} t={t} />

@@ -22,6 +22,7 @@ export {
   MenuSection,
   MenuSeparator,
   Notice,
+  ProgressBar,
   PropertyGrid,
   PropertyRow,
   QuantityField,

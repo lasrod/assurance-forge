@@ -36,7 +36,12 @@ use tauri::ipc::Invoke;
 /// on the window's close button would find the first close unheard and
 /// close the window without asking about changes not saved. It takes no
 /// lock and does nothing but set a flag.
-pub const ON_MAIN: [&str; 1] = ["close_heard"];
+///
+/// `cancel_open` is the page's Cancel of an open (RS8): queued, it would
+/// run only once the open it cancels had ended. It takes no lock and does
+/// nothing but record the open's ticket, which the open reads between its
+/// phases (`opening`).
+pub const ON_MAIN: [&str; 2] = ["close_heard", "cancel_open"];
 
 /// A thread that runs what it is given one at a time, in the order given.
 pub struct Queue<T: Send + 'static> {

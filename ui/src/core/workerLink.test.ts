@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWasmCore } from './wasmCore';
 import { StartError, type FontBytes } from './start';
-import { WORKER_DISPOSED, POISONED, createLink, crossing, type Answer, type Call, type Lost, type Poisoned, type Port } from './workerLink';
+import { WORKER_DISPOSED, POISONED, createLink, crossing, type Call, type FromWorker, type Lost, type Poisoned, type Port } from './workerLink';
 
 /** A worker in the test: it keeps the calls sent, answers when told, and can fail as a worker fails. */
 function fakePort() {
@@ -14,7 +14,7 @@ function fakePort() {
     onerror: null,
     onmessageerror: null,
   };
-  const answer = (message: Answer) => port.onmessage?.({ data: message } as MessageEvent<Answer>);
+  const answer = (message: FromWorker) => port.onmessage?.({ data: message } as MessageEvent<FromWorker>);
   let prevented = false;
   const fail = () => port.onerror?.({ preventDefault: () => void (prevented = true) } as ErrorEvent);
   return { port, sent, answer, fail, terminated: () => terminated, prevented: () => prevented };
@@ -117,6 +117,67 @@ describe('the link to the worker', () => {
     expect(await good).toEqual({ revision: 1 });
   });
 
+  it('tells each phase of an open the worker says, and answers the open after', async () => {
+    const worker = fakePort();
+    const heard: string[] = [];
+    const link = createLink(worker.port, (phase) => heard.push(phase));
+    const opened = link.call('open', [new Uint8Array([1])]);
+    worker.answer({ phase: 'AF-OPEN-001' });
+    worker.answer({ phase: 'AF-OPEN-002' });
+    expect(heard).toEqual(['AF-OPEN-001', 'AF-OPEN-002']);
+    worker.answer({ id: worker.sent[0].id, ok: true, value: { result: 'opened' } });
+    expect(await opened).toEqual({ result: 'opened' });
+  });
+
+  it('goes on in a new worker when one is stopped: the open answered at once, the rest sent there after its start, in order', async () => {
+    const old = fakePort();
+    const heard: string[] = [];
+    const link = createLink(old.port, (phase) => heard.push(phase));
+    const opened = link.call('open', [new Uint8Array([1])]);
+    const after = link.call('history', []);
+    expect(link.waitingFor(new Set(['open']))).toBe(true);
+    const fresh = fakePort();
+    link.restart(fresh.port, { method: 'start', args: ['fonts'] }, [{ method: 'setLanguage', args: ['ja'] }], (call) =>
+      call.method === 'open' ? { value: { result: 'refused', code: 'AF-OPEN-004' } } : null,
+    );
+    expect(await opened).toEqual({ result: 'refused', code: 'AF-OPEN-004' });
+    expect(old.terminated()).toBe(true);
+    // Nothing the stopped worker says is heard: a late phase or answer.
+    old.answer({ phase: 'AF-OPEN-003' });
+    old.answer({ id: old.sent[1].id, ok: true, value: { revision: 9 } });
+    expect(heard).toEqual([]);
+    // A call made while the new worker starts waits with the rest.
+    const meanwhile = link.call('diagram', []);
+    expect(fresh.sent.map((call) => call.method)).toEqual(['start']);
+    fresh.answer({ id: fresh.sent[0].id, ok: true, value: undefined });
+    await Promise.resolve();
+    expect(fresh.sent.map((call) => [call.method, call.args])).toEqual([
+      ['start', ['fonts']],
+      ['setLanguage', ['ja']],
+      ['history', []],
+      ['diagram', []],
+    ]);
+    fresh.answer({ id: fresh.sent[1].id, ok: true, value: undefined });
+    fresh.answer({ id: fresh.sent[2].id, ok: true, value: { revision: 3 } });
+    fresh.answer({ id: fresh.sent[3].id, ok: true, value: null });
+    expect(await after).toEqual({ revision: 3 });
+    expect(await meanwhile).toBeNull();
+    expect(link.waitingFor(new Set(['open']))).toBe(false);
+  });
+
+  it('refuses every call on its way and after when the new worker does not start', async () => {
+    const old = fakePort();
+    const link = createLink(old.port);
+    void link.call('open', []).catch(() => undefined);
+    const after = link.call('history', []);
+    const fresh = fakePort();
+    link.restart(fresh.port, { method: 'start', args: [] }, [], () => null);
+    fresh.answer({ id: fresh.sent[0].id, ok: false, thrown: crossing(new Error('core-started')) });
+    expect(String(((await settled(after)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(fresh.terminated()).toBe(true);
+    expect(String(((await settled(link.call('history', []))) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+  });
+
   it('ends the worker when disposed of, and refuses the calls after', async () => {
     const worker = fakePort();
     const link = createLink(worker.port);
@@ -144,7 +205,7 @@ describe('the browser core on the page', () => {
     const worker = fakePort();
     const starting = createWasmCore(fonts, 'ja', worker.port);
     expect(worker.sent[0].method).toBe('start');
-    expect(worker.sent[0].args).toEqual([fonts, 'ja', 0, 0]);
+    expect(worker.sent[0].args).toEqual([fonts, 'ja', 0, 0, 0]);
     worker.answer({ id: worker.sent[0].id, ok: true, value: undefined });
     const core = await starting;
     void core.setText('G1', 'name', 'A name');
@@ -170,6 +231,36 @@ describe('the browser core on the page', () => {
     expect(error).toBeInstanceOf(StartError);
     expect([error.code, error.detail]).toEqual(['font-unreadable', 'JapaneseRegular']);
     expect(worker.terminated()).toBe(true);
+  });
+
+  it('cancels an open by a new worker in place of the one stopped, given the settings again, and does nothing with no open on its way', async () => {
+    const workers = [fakePort(), fakePort()];
+    let made = 0;
+    const starting = createWasmCore(fonts, 'en', () => workers[made++].port);
+    const [first, second] = workers;
+    first.answer({ id: first.sent[0].id, ok: true, value: undefined });
+    const core = await starting;
+    const heard: string[] = [];
+    core.onOpenPhase(({ phase }) => heard.push(phase));
+    void core.setLanguage('ja');
+    await core.cancelOpen();
+    // No open on its way: the worker is kept.
+    expect(made).toBe(1);
+    const opened = core.open(new Uint8Array([1]), 'case.sacm');
+    first.answer({ phase: 'AF-OPEN-001' });
+    expect(heard).toEqual(['AF-OPEN-001']);
+    await core.cancelOpen();
+    expect(await opened).toEqual({ result: 'refused', code: 'AF-OPEN-004', template: '', arguments: [], line: null, column: null });
+    expect(first.terminated()).toBe(true);
+    expect(made).toBe(2);
+    expect(second.sent[0].args).toEqual([fonts, 'en', 0, 0, 0]);
+    second.answer({ id: second.sent[0].id, ok: true, value: undefined });
+    await tick();
+    // The language set before is set again, and the unanswered setLanguage sent again after it.
+    expect(second.sent.slice(1).map((call) => [call.method, call.args])).toEqual([
+      ['setLanguage', ['ja']],
+      ['setLanguage', ['ja']],
+    ]);
   });
 
   it('fails to start, not hangs, when the worker fails before it answers', async () => {

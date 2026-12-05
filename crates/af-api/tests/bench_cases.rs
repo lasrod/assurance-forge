@@ -31,15 +31,11 @@ fn each_generated_case_opens_without_an_error_and_holds_what_its_variant_adds() 
         let made = cases::variant(&plain, NODES, variant, SMALL)
             .unwrap_or_else(|error| panic!("{variant:?}: {error}"));
         let mut core = Core::without_fonts(Style::default(), made.language);
-        let (nodes, edges, errors) = match core.open(made.xmi.as_bytes()) {
-            OpenResult::Opened {
-                nodes,
-                edges,
-                diagnostics,
-                ..
-            } => (nodes, edges, diagnostics.errors),
+        let (nodes, edges) = match core.open(made.xmi.as_bytes()) {
+            OpenResult::Opened { nodes, edges, .. } => (nodes, edges),
             OpenResult::Refused(refusal) => panic!("{variant:?} refused: {refusal:?}"),
         };
+        let errors = core.problems().map_or(0, |problems| problems.counts.errors);
         // No error but the duplicate identifiers the variant is made with,
         // each an error of the problem list (AF-GSN-009).
         let duplicated = if variant == Variant::FindingsAndDuplicates {

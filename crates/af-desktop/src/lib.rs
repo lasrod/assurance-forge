@@ -28,6 +28,7 @@
 //! saying what was read to standard error. `--smoke` exits after that line:
 //! it is how CI checks that the application starts.
 
+pub mod opening;
 pub mod recent;
 pub mod recovery;
 
@@ -36,11 +37,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use af_api::Core;
 use af_api::contract::{
-    EditResult, FoundRecovery, KeepResult, OpenResult, OpenedFile as Opened, RecoveryCopy,
-    ReviewOpened, ReviewWrite, SaveResult, WriteResult,
+    DiagnosticCounts, EditResult, FoundRecovery, KeepResult, OpenResult, OpenedFile as Opened,
+    RecoveryCopy, ReviewOpened, ReviewWrite, SaveResult, WriteResult,
 };
+use af_api::{Core, OpenWatch, Unwatched};
 use af_layout::{FaceName, Fonts, Style};
 use serde::Deserialize;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -80,21 +81,20 @@ impl Args {
 
 /// The line written to standard error for a file named on the command line:
 /// `af-desktop opened file=… revision=1 nodes=8 edges=7 errors=1 warnings=1`
-/// (the problem list's counts),
+/// (`counts`, the problem list's, which the open no longer makes: RS7),
 /// or `refused` with the code and location. Codes, not sentences: it is read
 /// by scripts.
-pub fn log_line(path: &Path, result: &OpenResult) -> String {
+pub fn log_line(path: &Path, result: &OpenResult, counts: DiagnosticCounts) -> String {
     let file = path.display();
     match result {
         OpenResult::Opened {
             revision,
-            diagnostics,
             nodes,
             edges,
             ..
         } => format!(
             "af-desktop opened file={file} revision={revision} nodes={nodes} edges={edges} errors={} warnings={}",
-            diagnostics.errors, diagnostics.warnings
+            counts.errors, counts.warnings
         ),
         OpenResult::Refused(refusal) => format!(
             "af-desktop refused file={file} code={} line={} column={}",
@@ -269,7 +269,11 @@ impl Desktop {
                             content: digest(&bytes),
                         });
                     }
-                    line = Some(log_line(path, &result));
+                    let counts = core
+                        .problems()
+                        .map(|problems| problems.counts)
+                        .unwrap_or_default();
+                    line = Some(log_line(path, &result, counts));
                     initial_path = Some((path.clone(), result.clone()));
                     initial = Some(Opened {
                         name: file_name(path),
@@ -456,15 +460,30 @@ impl Desktop {
     ///
     /// `file-unreadable` when the file cannot be read.
     pub fn open_path(&mut self, path: &Path) -> Result<Opened, String> {
+        self.open_path_watched(path, &mut Unwatched)
+    }
+
+    /// [`Desktop::open_path`] in its phases, each told to `watch`, which
+    /// may cancel it (RS8, RS9): the diagram is laid out as its last phase.
+    ///
+    /// # Errors
+    ///
+    /// `file-unreadable` when the file cannot be read.
+    pub fn open_path_watched(
+        &mut self,
+        path: &Path,
+        watch: &mut dyn OpenWatch,
+    ) -> Result<Opened, String> {
         let bytes = std::fs::read(path).map_err(|_| "file-unreadable".to_owned())?;
-        Ok(self.open_bytes(path, &bytes))
+        Ok(self.open_bytes(path, &bytes, watch))
     }
 
     /// Opens the bytes read from `path`. A file that opens becomes the most
-    /// recent one, and the one Save writes.
-    fn open_bytes(&mut self, path: &Path, bytes: &[u8]) -> Opened {
+    /// recent one, and the one Save writes; a file refused, or an open
+    /// cancelled, is neither.
+    fn open_bytes(&mut self, path: &Path, bytes: &[u8], watch: &mut dyn OpenWatch) -> Opened {
         self.give_up_recovery();
-        let result = self.core.open(bytes);
+        let result = self.core.open_watched(bytes, watch);
         self.recent.record(path, &result, recent::now());
         self.review_file = None;
         self.unplaced_name = None;
@@ -495,6 +514,23 @@ impl Desktop {
         self.unplaced_name = name;
         self.agents_case_changed();
         self.core.open(bytes)
+    }
+
+    /// [`Desktop::open_unplaced_named`] in its phases, each told to
+    /// `watch`, which may cancel it (RS8, RS9): the diagram is laid out as
+    /// its last phase.
+    pub fn open_unplaced_watched(
+        &mut self,
+        bytes: &[u8],
+        name: Option<String>,
+        watch: &mut dyn OpenWatch,
+    ) -> OpenResult {
+        self.give_up_recovery();
+        self.file = None;
+        self.review_file = None;
+        self.unplaced_name = name;
+        self.agents_case_changed();
+        self.core.open_watched(bytes, watch)
     }
 
     /// Opens a new case (W51) as a drop opens: with no path, so Save is
@@ -713,12 +749,26 @@ impl Desktop {
     /// `file-unreadable` when the file is there but cannot be read (it is
     /// locked, or on a drive that is not connected): it stays on the list.
     pub fn open_recent(&mut self, id: &str) -> Result<Option<Opened>, String> {
+        self.open_recent_watched(id, &mut Unwatched)
+    }
+
+    /// [`Desktop::open_recent`] in its phases, each told to `watch`, which
+    /// may cancel it (RS8, RS9).
+    ///
+    /// # Errors
+    ///
+    /// `file-unreadable`, as [`Desktop::open_recent`].
+    pub fn open_recent_watched(
+        &mut self,
+        id: &str,
+        watch: &mut dyn OpenWatch,
+    ) -> Result<Option<Opened>, String> {
         if !self.recent.files().iter().any(|file| file.id == id) {
             return Ok(None);
         }
         let path = Path::new(id);
         match std::fs::read(path) {
-            Ok(bytes) => Ok(Some(self.open_bytes(path, &bytes))),
+            Ok(bytes) => Ok(Some(self.open_bytes(path, &bytes, watch))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 self.recent.forget(id);
                 Ok(None)
@@ -806,12 +856,27 @@ fn initial_file(state: Shared<'_>) -> Result<Option<Opened>, String> {
     Ok(lock(&state)?.initial.take())
 }
 
+/// An open the page numbered `ticket`, watched: each phase sent to the
+/// page, and the page's Cancel read (RS8, RS9). `name` is the file's.
+fn watching<'a>(
+    app: &'a tauri::AppHandle,
+    ticket: Option<String>,
+    name: Option<String>,
+    cancels: &'a opening::Cancels,
+) -> opening::Watch<'a, impl FnMut(opening::PhaseTold) + 'a> {
+    opening::Watch::new(ticket, name, cancels, move |told| {
+        // A page that is not listening misses a phase, not the open.
+        let _ = app.emit(opening::PHASE_EVENT, told);
+    })
+}
+
 /// Reads bytes the page has, from a drop or a file input.
 #[tauri::command]
 fn open(
     app: tauri::AppHandle,
     request: Request<'_>,
     state: Shared<'_>,
+    cancels: State<'_, opening::Cancels>,
 ) -> Result<OpenResult, String> {
     let bytes = raw(&request)?;
     // The file's name, which an agent's answers give the case (DL13): sent
@@ -822,9 +887,19 @@ fn open(
         .and_then(|value| value.to_str().ok())
         .and_then(percent_decoded)
         .filter(|name| !name.is_empty());
+    let ticket = header(&request, opening::TICKET_HEADER).map(str::to_owned);
+    let mut watch = watching(&app, ticket, name.clone(), &cancels);
     telling_agents(&app, &state, |desktop| {
-        desktop.open_unplaced_named(&bytes, name)
+        desktop.open_unplaced_watched(&bytes, name, &mut watch)
     })
+}
+
+/// The page cancels the open it numbered `ticket` (RS8): the open refuses
+/// itself at its next phase, with AF-OPEN-004. Run on the main thread
+/// (`off_main::ON_MAIN`), not behind the open on the commands' thread.
+#[tauri::command]
+fn cancel_open(ticket: String, cancels: State<'_, opening::Cancels>) {
+    cancels.cancel(ticket);
 }
 
 /// The header the page names a dropped file in.
@@ -861,6 +936,8 @@ async fn open_dialog(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     state: Shared<'_>,
+    cancels: State<'_, opening::Cancels>,
+    ticket: Option<String>,
 ) -> Result<Option<Opened>, String> {
     // The window is the dialog's parent, so it takes no input while the
     // dialog is open.
@@ -876,7 +953,11 @@ async fn open_dialog(
     let path = chosen
         .into_path()
         .map_err(|_| "file-unreadable".to_owned())?;
-    telling_agents(&app, &state, |desktop| desktop.open_path(&path))?.map(Some)
+    let mut watch = watching(&app, ticket, Some(file_name(&path)), &cancels);
+    telling_agents(&app, &state, |desktop| {
+        desktop.open_path_watched(&path, &mut watch)
+    })?
+    .map(Some)
 }
 
 /// The files opened lately, most recent first.
@@ -892,8 +973,13 @@ fn open_recent(
     app: tauri::AppHandle,
     id: String,
     state: Shared<'_>,
+    cancels: State<'_, opening::Cancels>,
+    ticket: Option<String>,
 ) -> Result<Option<Opened>, String> {
-    telling_agents(&app, &state, |desktop| desktop.open_recent(&id))?
+    let mut watch = watching(&app, ticket, Some(file_name(Path::new(&id))), &cancels);
+    telling_agents(&app, &state, |desktop| {
+        desktop.open_recent_watched(&id, &mut watch)
+    })?
 }
 
 #[tauri::command]
@@ -2192,6 +2278,7 @@ pub fn run(args: Args) -> i32 {
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(desktop))
         .manage(CloseHold::default())
+        .manage(opening::Cancels::default())
         // Off the main thread, in the order they arrive (RS4, P4).
         .invoke_handler(off_main::off_main_thread(tauri::generate_handler![
             start,
@@ -2224,6 +2311,7 @@ pub fn run(args: Args) -> i32 {
             proposing,
             initial_file,
             open,
+            cancel_open,
             new_case,
             new_pattern,
             open_dialog,
@@ -2531,7 +2619,6 @@ mod tests {
         let (mut desktop, _) = Desktop::start(&Args::default());
         let opened = OpenResult::Opened {
             revision: 1,
-            diagnostics: af_api::contract::DiagnosticCounts::default(),
             nodes: 1,
             edges: 0,
             view_codes: 0,
@@ -2555,7 +2642,7 @@ mod tests {
             column: None,
         });
         assert_eq!(
-            log_line(Path::new("x.xmi"), &refused),
+            log_line(Path::new("x.xmi"), &refused, DiagnosticCounts::default()),
             "af-desktop refused file=x.xmi code=SACM-XMI-001 line=3 column=-"
         );
         let (desktop, line) = Desktop::start(&Args {

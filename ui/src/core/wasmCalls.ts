@@ -61,7 +61,9 @@ type OnThePage =
   | 'openDialog'
   | 'saveReviewMarkdown'
   | 'save'
-  | 'saveReview';
+  | 'saveReview'
+  | 'onOpenPhase'
+  | 'cancelOpen';
 
 /** The calls of `Core` the worker answers as `Core` names them, by the same name and arguments. */
 export type Forwarded = Exclude<keyof Core, OnThePage>;
@@ -90,13 +92,21 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
 }
 
 /**
- * The calls on `core`, started. In the browser tests' build only,
- * `slowTexts` delays a text's answer, and `slowChecks` makes each derived
- * read (the problem list, the registers, the glossary, the term uses, the
- * proposal open, the review, a proposal made again) hold the worker that
- * long first, as a long check holds the core (P6).
+ * The calls on `core`, started; `tell` hears each phase of an open as it
+ * starts (RS9). In the browser tests' build only, `slowTexts` delays a
+ * text's answer, `slowChecks` makes each derived read (the problem list,
+ * the registers, the glossary, the term uses, the proposal open, the
+ * review, a proposal made again) hold the worker that long first, as a
+ * long check holds the core (P6), and `slowOpen` makes each phase of an
+ * open hold it that long, as a large case's does (P7).
  */
-export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 0): WasmCalls {
+export function createWasmCalls(
+  core: WasmCore,
+  slowTexts: number,
+  slowChecks = 0,
+  slowOpen = 0,
+  tell: (phase: string) => void = () => undefined,
+): WasmCalls {
   // An answer the worker only passes on crosses to the page as the core's
   // JSON text, and the page parses it (wasmCore.ts): a string is copied at
   // once, where a large answer copied as objects (the diagram, the problem
@@ -105,12 +115,18 @@ export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 
   const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : answered<T>(json));
   const recovery = createWebRecovery(core, indexedDbRecovery);
   // Holds the worker, as the core's own long work does: nothing else runs meanwhile.
+  const hold = (ms: number) => {
+    const until = performance.now() + ms;
+    while (performance.now() < until);
+  };
   const checked = <T>(read: () => T): T => {
-    if (slowChecks > 0) {
-      const until = performance.now() + slowChecks;
-      while (performance.now() < until);
-    }
+    if (slowChecks > 0) hold(slowChecks);
     return read();
+  };
+  // Each phase told as it starts; in the tests' build, held a while in it.
+  const phase = (code: string) => {
+    tell(code);
+    if (slowOpen > 0) hold(slowOpen);
   };
   // Opening, a new case and closing each give up the case open, waiting
   // for its copy to go (R3), and then replace it in the core: one at a
@@ -129,7 +145,8 @@ export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 
       replacing(async () => {
         await recovery.giveUp();
         opening += 1;
-        return answered<OpenResult>(core.open(bytes));
+        // In its phases, the diagram laid out as the last (RS9).
+        return answered<OpenResult>(core.openWatched(bytes, phase));
       }),
     // The browser keeps no file of it: Save downloads it as `name`. It
     // has no recovery copy (NC3): every new case shares that name.
