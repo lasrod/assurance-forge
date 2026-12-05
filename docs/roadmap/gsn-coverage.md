@@ -187,9 +187,8 @@ the standards feedback is tracked in issue #200.
    M3, which adds away elements, is built (4 December 2026).
 3. **Modular M4 to M6.** Away solutions and contexts, the checks, and what
    an agent sees.
-4. **SVG export, with the off-diagram decorator** ([diagram export
-   plan](diagram-export.md)). Milestone 1 named the export, and the
-   decorator is decided (#454) and waits only for it.
+4. **SVG export, with the off-diagram decorator.** Milestone 1 named the
+   export, and the decorator is decided (#454) and waits only for it.
    Planned in the [diagram export plan](diagram-export.md), with the
    interactive export for documentation sites after it. The user decided on
    5 December 2026 that it comes here, after modular M4 to M6 (DX24).
