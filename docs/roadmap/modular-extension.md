@@ -224,7 +224,7 @@ Decided by the user on 3 December 2026, each as its row recommends.
 | MX16 | **The public decorator** (M7) | (a) a `TaggedValue`, as the attribute table says; (b) a citation of the element in an `ArgumentPackageInterface` of its module | (b): public means some interface of its package cites it. Set from the node's menu: a citation in the package's interface, one made when it has none, refused when it has several; cleared by removing that citation. A public element's removal lists its citations in interfaces and removes them with it. Clearing it, and removing the element, are refused while an away element cites one of those interface citations, directly or through further interface citations (MX9), naming the away elements as MX13 does | §2:9.6.2: an element in an interface "is public and should be rendered with the public decorator"; SACM 2.3 §11.6 carries interfaces as citations, so another SACM tool reads which elements are published without a key of ours. The attribute table's TaggedValue is for a GSN Metamodel `isPublic` attribute exported to pure SACM; this would amend that row, with this evidence |
 | MX17 | **Module and contract references** (M8) | (a) an `ArtifactReference` whose `referencedArtifactElement` is exactly one `ArgumentPackage` (module) or `ArgumentPackageBinding` (contract), reached by `AssertedEvidence` (support) or `AssertedContext` (context), read before R9 and R10; (b) not read | (a) | Mapping table [M]; §11.3 makes a package an artifact. No sample has one, so no file draws differently. A contract reference names a binding the view does not draw yet (R15): drawn, and opening it waits for contract modules |
 | MX18 | **To be supported by contract** (M9) | (a) `needsSupport` and a TaggedValue, as the attribute table says; the key `assuranceForge.gsn.supportedByContract` = `true` is proposed here, since the table names none, and goes into the attribute table when M9 is decided; (b) a binding that cites the goal | (a): drawn instead of the undeveloped mark, set from the node's menu on a Goal, refused on a goal with support and in a contract module | Attribute table, for `needsSupport` and a TaggedValue; the key is this page's. §11.5's own example is a claim that `needsSupport` resolved by a binding, which is (b) when the contract is known; GSN's decorator says it is "as-yet-undisclosed". Mutually exclusive with undeveloped, so the one declaration slot is enough with the tag saying which |
-| MX19 | **What an agent sees over MCP** | Each node in `element` gets `away`, absent or `{cites, module, moduleName}`; the outline marks it; the new commands reach `propose`; every new code gets its English meaning in `af_agent::meanings` | As listed | MF15: an agent reads what the diagram shows. An agent asked to use another module's claim proposes an away goal, not a copy |
+| MX19 | **What an agent sees over MCP** | Each node in `element` gets `away`, absent or `{cites, module, module_name}` (snake_case, as every field an agent reads is; this row said `moduleName` until M6, corrected as decided by the user on 5 December 2026); the outline marks it; the new commands reach `propose`; every new code gets its English meaning in `af_agent::meanings` | As listed | MF15: an agent reads what the diagram shows. An agent asked to use another module's claim proposes an away goal, not a copy |
 | MX20 | **Registers and review** | An away element has no SCCG role or profile; the evidence register lists the cited Solution, not the away solution; the CSE register pairs the cited evidence with the local claim through the away solution's line, marked as away | As listed | V14: "a node drawn from elsewhere is reviewed where it belongs". The away solution says the cited evidence supports this claim, which is a pairing; the evidence itself is one row, where it is |
 
 ## Later decisions (decided)
@@ -451,7 +451,7 @@ As decided:
       covering the new fields. Built on 5 December 2026: `element` and
       each `argument_tree` row give an away element `away`, with `cites`,
       `module` and `module_name` (snake_case, as every other field an
-      agent reads), and `case_overview` counts the away elements by the
+      agent reads; kept so by the user on 5 December 2026), and `case_overview` counts the away elements by the
       kind they repeat (`away`, absent when there are none); `element`'s
       description says what `away` is. The commands of M2 to M4
       (`addModule`, `renameModule`, `removeModule`, `addAway` for all five
@@ -465,13 +465,16 @@ As decided:
       context, its evidence path): typed as the element it repeats, with
       `away` beside SCCG's three fields, which name no away element
       (SCCG issue #29); its `EVIDENCE_PATH` goes on from the goal an away
-      goal cites, as V27 says V16 walks, so the glossary and history
+      goal cites, as V27 says V16 walks (kept by the user on 5 December
+      2026, in line with the EV.1 decision; SCCG issue #29), so the glossary and history
       of the packet cover the elements it reaches there (V28, V29). `review_packet` on an away
       element is refused with AF-REVIEW-021 and, after the node's id, the
       id of the element it repeats, where it is reviewed (V14). The agent
       reads no register, so the registers' away marks of M5 do not reach
       it. MF10's marked samples hold `modular.sacm.xmi`: the module's name
-      may come back only in `away.module_name`.
+      may come back only in `away.module_name`. The packet's dialog, in
+      Development mode (PK6), says of an away element what it repeats and
+      in which module, in English and Japanese.
 - [ ] **M7.** The public decorator (MX16), and MX6's narrowing by
       interfaces with its GSN check.
 - [ ] **M8.** Module and contract references (MX17).

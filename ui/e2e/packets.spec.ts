@@ -212,3 +212,40 @@ test('the history shows a proposal’s commands whole, and nodes by identifier',
   await expect(history).toContainText('Unintended braking is prevented.');
   await expect(history).not.toContainText('[object Object]');
 });
+
+test('an away element in a packet says what it repeats and in which module', async ({ page }) => {
+  // Modular plan M6: the core types an away element as what it repeats and
+  // marks it away; the dialog says so, in the interface's language.
+  for (const [lang, goal, said, through] of [
+    [
+      'en',
+      'away: repeats BG1, in module Braking',
+      'away: repeats BSn1, in module Braking',
+      'away: repeats BSn1, in module BrakingInterface',
+    ],
+    [
+      'ja',
+      '外部要素: モジュール Braking の BG1 を繰り返す',
+      '外部要素: モジュール Braking の BSn1 を繰り返す',
+      '外部要素: モジュール BrakingInterface の BSn1 を繰り返す',
+    ],
+  ] as const) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.addInitScript(() => localStorage.setItem('assurance-forge.development.v1', 'true'));
+    await page.goto(`/?sample=modular.sacm.xmi&lang=${lang}`);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+    await packetOf(page, /VehicleSafe/, 'G1');
+    const evidence = pkg(page, 'EVIDENCE_PATH');
+    // The path goes through the away goal to the goal it cites (V27), and
+    // reaches the evidence two away solutions repeat.
+    // The cited elements are of another module, not drawn here: the dialog
+    // names them by id, as it names every element it cannot find a row for.
+    await expect(evidence.getByTestId('packet-away')).toHaveCount(3);
+    for (const mark of [goal, said, through]) {
+      await expect(evidence.getByTestId('packet-away').filter({ hasText: `(${mark})` })).toHaveCount(1);
+    }
+    // A node of the case's own is not marked.
+    await expect(pkg(page, 'SELECTED_CLAIM').getByTestId('packet-away')).toHaveCount(0);
+    await close(page);
+  }
+});

@@ -125,7 +125,9 @@ pub enum Refusal {
     NoPackage,
     /// AF-EDIT-006: only a Goal can be added at the top level.
     TopLevelGoalOnly,
-    /// AF-EDIT-011: the id is of no node the diagram draws.
+    /// AF-EDIT-011: the id is of no node (or line) the diagram draws, or of
+    /// one not of a kind the command takes there: a line as a parent, a
+    /// node other than a Strategy to fold.
     NotANode,
     /// AF-EDIT-015: something the diagram does not draw refers to what a
     /// removal would delete, or it holds more than its text, so it is not

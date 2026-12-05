@@ -89,7 +89,16 @@ function resultText(result: string, t: T): string {
 }
 
 /** An element as a package lists it: its id, its kind, its text. */
-function isElement(value: unknown): value is { element_id: string; element_type: string | null; text: string } {
+/** What an away element of a packet repeats (modular plan, M6): the element and the module it names. */
+interface PacketAway {
+  cites: string;
+  module: string;
+  module_name: string;
+}
+
+function isElement(
+  value: unknown,
+): value is { element_id: string; element_type: string | null; text: string; away?: PacketAway } {
   return typeof value === 'object' && value !== null && 'element_id' in value && 'text' in value;
 }
 
@@ -120,6 +129,13 @@ function Value({ value, t, identifierOf }: { value: unknown; t: T; identifierOf:
           <span className="datum-meta" lang="en">
             {' '}
             {value.element_type}
+          </span>
+        )}
+        {value.away && (
+          <span className="datum-meta" data-testid="packet-away">
+            {' ('}
+            {t('packetAway', { cited: identifierOf(value.away.cites), module: value.away.module_name })}
+            {')'}
           </span>
         )}{' '}
         {value.text}

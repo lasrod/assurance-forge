@@ -1671,3 +1671,34 @@ fn review_packet_on_an_away_element_names_the_element_to_review() {
     assert_eq!(away["element_type"], "GSN Goal");
     assert_eq!(away["away"]["module_name"], "Braking");
 }
+
+#[test]
+fn af_edit_011_means_a_target_the_command_does_not_take_present_or_not() {
+    // AF-EDIT-011 is sent for an element the diagram draws that is not of
+    // the kind the command takes, as for one it does not draw: a line as an
+    // away element's parent (W61), a Goal to fold as a Strategy. An id the
+    // case has nothing by is AF-REVIEW-029 before any command runs.
+    let mut core = opened_sample("modular.sacm.xmi");
+    let now = state(&mut core);
+    for command in [
+        serde_json::json!({ "command": "addAway", "parent": "ev_vehicle", "kind": "Goal", "cites": "BG1", "asContext": false }),
+        serde_json::json!({ "command": "foldStrategy", "element": "G1" }),
+    ] {
+        let refused = match propose(&mut core, serde_json::json!([command]), true, &now) {
+            Ok(answer) => panic!("{command}: {answer:?}"),
+            Err(refusal) => refusal,
+        };
+        assert!(
+            refused
+                .arguments
+                .iter()
+                .any(|argument| argument == "AF-EDIT-011"),
+            "{command}: {refused:?}"
+        );
+        let meaning = af_agent::refusal_meaning(&refused).unwrap_or_default();
+        assert!(
+            meaning.contains("not of a kind the command takes"),
+            "{command}: {meaning}"
+        );
+    }
+}

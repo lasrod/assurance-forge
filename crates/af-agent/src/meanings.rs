@@ -433,7 +433,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-011",
-        "The element named is not a node or a line of the diagram.",
+        "The element named is not one the command acts on: the diagram draws no node or line by that id, or what it names is not of a kind the command takes there, such as a line named as a parent, or a node other than a Strategy for foldStrategy. Name a node (or line) of the kind the command describes, by the id element or argument_tree gives.",
     ),
     (
         "AF-EDIT-015",
