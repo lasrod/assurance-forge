@@ -200,11 +200,20 @@ on.
   its shadow root (as Lit does, [Lit styles](https://lit.dev/docs/api/styles/)),
   classes and presentation attributes in the SVG, never `style=""`. One HTML
   file can carry its own `<meta>` policy allowing only the hashes of its one
-  script and one style, which also makes "no network" checkable. A file
-  opened from disk cannot `fetch` a JSON beside it
+  script and one style, which also makes "no network" checkable. A `<meta>`
+  policy can only add to the policy a server sends with the file: every
+  policy must allow a resource, so a header that forbids inline script still
+  blocks the hashed one
+  ([CSP 3, multiple policies](https://www.w3.org/TR/CSP3/#multiple-policies)).
+  A file opened from disk cannot `fetch` a JSON beside it
   ([MDN, CORS from file](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS/Errors/CORSRequestNotHttp)),
   so one file carries its data in a `<script type="application/json">`
-  block, which is never run.
+  block, which is never run. The block ends at the first `</script` in it,
+  whatever the JSON means
+  ([HTML, restrictions for contents of script elements](https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements)),
+  so a case's text holding `</script>` or `<!--` would end or change it:
+  the JSON is written with every `<` escaped as `\u003c`, which JSON reads
+  back as the same character.
 - **Isolation.** A shadow root keeps the host page's styles out and the
   diagram's in; custom properties cross it, so they are the theming API, and
   `::part` exposes chosen pieces ([MDN, ::part](https://developer.mozilla.org/en-US/docs/Web/CSS/::part)).
@@ -241,14 +250,18 @@ Three exports, all from one drawing (DX1, DX11):
 | Export | What the user gets | For | Works offline, opened from disk | Strict CSP site | Interactive | Where it does not work |
 |---|---|---|---|---|---|---|
 | **Picture (SVG)** | `<case>.svg`, or one file per fragment when split (DX7) | A static figure: a README, a page that takes only images, a split for print | Yes | Yes, as `<img>` | No: links only when inline or in `<object>` | — |
-| **Interactive page (HTML)** | `<case>.html`: the viewer, its styles, the subset fonts and the data in one file | Sending to a reviewer, attaching to a record, an `<iframe>` in any site, a hosted page that Confluence, SharePoint or Notion embeds by URL | Yes | Only in an iframe; its own `<meta>` policy allows its own hashes | Yes | A README |
+| **Interactive page (HTML)** | `<case>.html`: the viewer, its styles, the subset fonts and the data in one file | Sending to a reviewer, attaching to a record, an `<iframe>` in a site, a hosted page that Confluence, SharePoint or Notion embeds by URL | Yes | Only where the server sends the `.html` with no CSP header or one that allows its hashes (an iframe does not escape the header served with the file; its own `<meta>` policy can only add to it), and the embedding page's `frame-src` allows it; otherwise the kit | Yes | A README; a site whose CSP header forbids inline script for every page |
 | **Website kit (folder or .zip)** | `af-diagram-1.js` (the viewer as a module), `<case>.diagram.json`, the subset fonts, `<case>.svg` as the fallback, `index.html` to preview it, and `README.txt` with the snippet for each documentation system | Documentation sites: Docusaurus, MkDocs, Sphinx, Hugo, Antora, Jekyll, plain hosting; the website (#564); several diagrams on a page sharing one viewer | The preview needs a local server, as any page that fetches its data | Yes: `script-src 'self'`, `connect-src 'self'`, `font-src 'self'` and no inline style | Yes | A README; services without scripts |
 
 **Recommended**: all three, in this order: the picture first (X1), then the
 interactive page (X3), then the kit (X5). The interactive page is the one
-most people need, because it works everywhere an iframe does and needs no
-change to a site's configuration; the kit is for sites that want the diagram
-in the page itself, and for the website. Plugins for each documentation
+most people need: it opens from disk, and in an iframe on any site that
+serves it without a CSP header or with one that allows its hashes; the
+common documentation hosts send none by default (Read the Docs sets none;
+GitHub Pages cannot set one). A site that sends a strict CSP header with every file,
+such as the website (#564), uses the kit, which needs no inline script or
+style at all. The kit is also for sites that want the diagram in the page
+itself. Plugins for each documentation
 system (a MkDocs fence, a Sphinx directive, a Hugo shortcode, a Docusaurus
 component) only emit the element and load the script; the kit's README gives
 the snippet for each instead, and the Hugo shortcode as a file, since Hugo
@@ -299,31 +312,63 @@ languages).
 
 ## Putting it on a site
 
-The kit's `README.txt` carries these; the dialog shows the one chosen. Paths
-assume the kit unpacked at `/af/` of the site.
+The kit's `README.txt` carries these; the dialog shows the one chosen.
 
-- **Any site, or a page that takes an iframe** (one HTML file):
+**No path starts at the site's root.** A site is often served under a
+prefix (this repository's documentation lives under `/assurance-forge/`, a
+Read the Docs site under `/en/latest/`), and a root-relative `/af/…` misses
+it. So the viewer loads its fonts relative to its own file
+(`import.meta.url`), and resolves `src` against the page, as a browser
+resolves any relative URL. Each snippet then uses the system's own base-URL
+helper where it has one (Docusaurus, Hugo, Jekyll); elsewhere the dialog
+asks where the page sits in the site (`guide/case.md`) and writes a path
+relative to the page, with as many `../` as the page is deep, counting the
+extra level that directory URLs add (MkDocs' default `use_directory_urls`,
+Sphinx's `dirhtml` builder). The examples below are for a page one folder
+below the root.
+
+- **Any site, or a page that takes an iframe** (one HTML file, put beside
+  the page):
   `<iframe src="case.html" title="Safety case: <name>" loading="lazy" style="width:100%;height:70vh;border:0"></iframe>`.
   Confluence, SharePoint and Notion embed the same file by URL once it is
-  hosted on a domain their administrator allows.
+  hosted on a domain their administrator allows. The server must send it
+  without a CSP header, or with one that allows its hashes (DX14).
 - **MkDocs (Material)**: unpack into `docs/af/`; add
   `extra_javascript: [{path: af/af-diagram-1.js, type: module}]` to
-  `mkdocs.yml`; put `<af-diagram src="/af/case.diagram.json"></af-diagram>`
-  in the page.
+  `mkdocs.yml`, which MkDocs makes relative for each page; in
+  `docs/guide/case.md`, served at `guide/case/`, put
+  `<af-diagram src="../../af/case.diagram.json"></af-diagram>`.
 - **Docusaurus**: unpack into `static/af/`; add
-  `scripts: [{src: '/af/af-diagram-1.js', type: 'module'}]` to
-  `docusaurus.config.js`; put the same tag in the MDX page.
-- **Sphinx and Read the Docs**: unpack into `_static/af/`; add
+  `scripts: [{src: baseUrl + 'af/af-diagram-1.js', type: 'module'}]` to
+  `docusaurus.config.js`, with `baseUrl` the config's own; in the MDX page,
+  `import useBaseUrl from '@docusaurus/useBaseUrl';` and
+  `<af-diagram src={useBaseUrl('/af/case.diagram.json')}></af-diagram>`
+  (to be tried in X5).
+- **Sphinx and Read the Docs**: unpack into a folder of
+  `html_static_path` (`_static/af/`), which Sphinx copies to `_static/` at
+  the output's root; add
   `html_js_files = [("af/af-diagram-1.js", {"type": "module"})]` to
-  `conf.py`; put the tag in a `.. raw:: html` block.
+  `conf.py`, which Sphinx links relative to each page; in `guide/case.rst`,
+  `.. raw:: html` with
+  `<af-diagram src="../_static/af/case.diagram.json"></af-diagram>`, and
+  `_static/af/case.diagram.json` in a page at the root (one more `../` with
+  `dirhtml`).
 - **Hugo**: unpack into `static/af/`; copy the kit's
-  `layouts/shortcodes/af-diagram.html`; write
-  `{{< af-diagram src="/af/case.diagram.json" >}}` in the page.
-- **Antora**: the viewer as a UI supplemental file, the data as an
-  attachment, the tag in a `++++` passthrough.
-- **GitHub Pages (Jekyll) and plain hosting**: the files anywhere, a
-  `<script type="module" src="/af/af-diagram-1.js"></script>` once in the
-  layout, the tag in the page.
+  `layouts/shortcodes/af-diagram.html`, which loads the viewer and passes
+  `src` through `relURL`, so the site's `baseURL` path applies; write
+  `{{< af-diagram src="af/case.diagram.json" >}}` in the page.
+- **Antora**: the viewer as a UI supplemental file, loaded from a head
+  partial; the data as an attachment of the page's module, published under
+  `_attachments/` beside its pages; the tag in a `++++` passthrough with
+  `src="_attachments/case.diagram.json"` for a page at the module's root.
+- **GitHub Pages (Jekyll)**: the files under `af/`; in the layout,
+  `<script type="module" src="{{ '/af/af-diagram-1.js' | relative_url }}"></script>`;
+  in the page,
+  `<af-diagram src="{{ '/af/case.diagram.json' | relative_url }}"></af-diagram>`,
+  so the repository's path applies.
+- **Plain hosting**: the files under `af/`, and both paths relative to the
+  page: `<script type="module" src="../af/af-diagram-1.js"></script>` and
+  `<af-diagram src="../af/case.diagram.json"></af-diagram>`.
 - **A GitHub README**: `[![The argument](docs/case.svg)](https://…/case.html)`,
   the picture linking to the interactive page.
 
@@ -388,9 +433,9 @@ a command the website's build runs (X6).
 | DX9 | **How the decorator is drawn** | As §1:2.2.20 and Figure 1:2-12: the bottom element of a fragment gets a shaded triangle a third of its bottom edge wide, at its right, pointing down, labelled with the name of the fragment it continues in; that element is repeated as an exact copy at the top of that fragment, with the triangle a third of its top edge wide, at its left, pointing up, labelled with the fragment it comes from. Fragment names are given by the dialog in the interface's language ("Diagram 2"), editable, and sent to the core as text, as New Case sends its names; files are `<case>-<n>.svg`. A new `Decorator::OffDiagram` in the render model, laid out and checked by `af_layout::check` (the triangle and its label on no other node or line); the canvas never asks for it | As listed | The standard's preferred symbol, placed as its figure places it. The core sends no sentences: the label is text the interface gave | Proposed |
 | DX10 | **What a fragment holds when the argument is not a tree** | A context, assumption or justification of the cut node goes with it into its fragment; a node with a second parent in another fragment is drawn where its first parent is and repeated, with the decorator, under the other; a challenge goes with what it challenges | As listed, checked on the gallery's `shared-support` and `attachments` fixtures | §1:2.2.20 repeats the element at the cut, and §1:2.2.2 allows several parents. Each element is drawn whole in exactly one fragment | Proposed |
 | DX11 | **How the interactive viewer draws** | (a) the viewer builds SVG from the render model in TypeScript, a second renderer; (b) the data carries the drawing of DX1 as an SVG tree (element, attributes, children) and the viewer builds it with `createElementNS`, adding behaviour: pan, zoom, focus, selection, details, toggletips; (c) the viewer reuses the canvas's `draw.ts` | (b) | One drawing for both exports, made where the geometry is. The viewer stays small and has no drawing code to drift. Building with `createElementNS` and `textContent` passes a site's Trusted Types without a policy, which parsing an SVG string does not. A canvas (c) is one bitmap to a screen reader. #564 said the data is "the diagram the core already lays out"; (b) is that, drawn | Proposed |
-| DX12 | **The element** | `<af-diagram>`, an ES module defining it once (guarded); attributes `src`, `view` (an argument package), `show`, `highlight`, `selected`, `outline` (`beside`, `below`, `none`), `theme` (`auto`, `light`, `dark`), `lang`; the event `af-select`; colours as `--af-*` custom properties; parts for the toolbar, details and outline; a shadow root with its styles adopted, not inlined; ids prefixed per instance | As listed; the attribute list is #564's | #564's list, and the isolation and theming the research found missing in Mermaid. The tag name stays `af-diagram` across minor versions; a second major would be `af-diagram-2` only if two must share a page | Proposed |
+| DX12 | **The element** | `<af-diagram>`, an ES module defining it once (guarded); attributes `src`, `view` (an argument package), `show`, `highlight`, `selected`, `outline` (`beside`, `below`, `none`), `theme` (`auto`, `light`, `dark`), `lang`; `src` resolved against the page and the fonts against the viewer's own URL (`import.meta.url`), so no path assumes the site's root; the event `af-select`; colours as `--af-*` custom properties; parts for the toolbar, details and outline; a shadow root with its styles adopted, not inlined; ids prefixed per instance | As listed; the attribute list is #564's | #564's list, and the isolation and theming the research found missing in Mermaid. The tag name stays `af-diagram` across minor versions; a second major would be `af-diagram-2` only if two must share a page | Proposed |
 | DX13 | **Reading the argument without a mouse** | The diagram is one tab stop, a tree (`tree`, `treeitem`, `aria-level`, `aria-expanded`) in the argument's order, as the Argument Navigator nests it (a second parent's child a reference, SP8); arrow keys move, Enter opens details, Escape closes a toggletip; the focused node is panned into view clear of the details; buttons for zoom in, out, fit and pan; the outline beside it; focus visible at 2 px with 3:1 contrast; motion off under `prefers-reduced-motion`; system colours under `forced-colors` | As listed | WCAG 2.2 AA (2.1.1, 2.4.7, 2.4.11, 2.5.7, 2.5.8, 1.4.13), and #564: "reach every element by keyboard, and read the argument as an outline" | Proposed |
-| DX14 | **CSP and no network** | The interactive page carries `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:">` and its data as a JSON data block. The kit needs only `script-src 'self'`, `connect-src 'self'` and `font-src 'self'`: no inline script, style or `style=""`, fonts loaded from files beside the viewer, the data fetched from `src` and nothing else | As listed; that adopted stylesheets need no `'unsafe-inline'` is checked in Chromium, Firefox and WebKit in X3 | #564: "it loads nothing from the network", and the website's CSP. A policy in the file makes the promise enforced, not only kept | Proposed |
+| DX14 | **CSP and no network** | The interactive page carries `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:">` and its data as a JSON data block. That data is written with every `<` as `\u003c`, every `>` as `\u003e` and every `&` as `\u0026`, and U+2028 and U+2029 as `\u2028` and `\u2029`, so no text of the case can end the block (`</script>`), open a comment in it (`<!--`) or break a reader that treats it as script; the viewer reads it with `JSON.parse` of the block's text. The `<meta>` policy only adds to a CSP header the server sends with the file, so the page works where the server sends none or one that allows its hashes; a site that sends a strict header for every file uses the kit. The kit needs only `script-src 'self'`, `connect-src 'self'` and `font-src 'self'`: no inline script, style or `style=""`, fonts loaded from files beside the viewer, the data fetched from `src` and nothing else | As listed; that adopted stylesheets need no `'unsafe-inline'` is checked in Chromium, Firefox and WebKit in X3 | #564: "it loads nothing from the network", and the website's CSP. A policy in the file makes the promise enforced, not only kept | Proposed |
 | DX15 | **Evidence locations** | (a) never; (b) offered, off by default: a location that is an `https:`, `http:` or `mailto:` address is a link with `rel="noopener noreferrer"`; a path is shown as text, never a link; (c) on by default | (b). Decided by the user on 5 December 2026 | EV12 kept opening a location in the application for a step of its own, because a location arrives in a file the user may not have written. A reader's browser following a web address is not the application opening it, but a path would publish the author's disk layout, and a `file:` link resolves on nobody else's machine | Decided |
 | DX16 | **Problems and review findings** | (a) never in an export; (b) offered, off by default, from the revision exported: problems on their nodes with their codes' meanings, open findings with their guidelines, without reviewers' or agents' names; (c) problems only | (b), in a late step (X7). Decided by the user on 5 December 2026 | A published diagram usually shows the argument, not its work in progress (PL6 kept marks out of the SVG). An internal review site may want both. Names are personal data and stay out. Review packets and agent data never go (DL18) | Decided |
 | DX17 | **Files the export writes** | Desktop: one file, or a folder or a `.zip` for a split or a kit, chosen in the save dialog; browser: one file, or a `.zip`. Bytes made by the core and the interface; written by the shell (`af-files` `write_whole` in the desktop, a download in the browser) | As listed | Pure crates do no I/O; the review's Markdown already goes this way | Settled |
@@ -432,7 +477,12 @@ a command the website's build runs (X6).
   holds nothing but the page (one file) or the viewer, the data and the
   fonts (kit); keyboard-only walks of the tree; an axe-core scan with no
   violations; `prefers-reduced-motion`, dark and forced colours; a case text
-  holding `<script>` and a `javascript:` location shown as text.
+  holding `<script>` and a `javascript:` location shown as text. In the one
+  file, a case whose texts hold `</script>`, `</SCRIPT >`, `<!--`, `&`,
+  U+2028 and U+2029 opens, draws every node and shows each text exactly as
+  written; the data block holds no raw `<`. The kit is served under a path
+  prefix (`/prefix/guide/case/`), and the snippets of each system are tried
+  there, so a path that assumes the site's root fails.
 - **DATUM stays out**: a test fails when the viewer's bundle imports from
   `@datum-ui` or `ui/src/design`.
 - **Size and speed**: the interactive page of the 2,000-node and 5,000-node
@@ -455,7 +505,8 @@ As proposed:
 - [ ] **X3. The interactive page** (DX11, DX13, DX14, DX21 to DX23): one
       file, the argument as drawn, details, outline, keyboard, pan and zoom,
       light and dark, print; File ▸ Export ▸ Interactive Diagram… with "A
-      file to send or open".
+      file to send or open". The data block escaped as DX14 says, with the
+      closing-tag test under [how it is tested](#how-it-is-tested).
 - [ ] **X4. What readers can see**: descriptions, the glossary's toggletips
       and list, modules as views with the compartment opening its module,
       SACM details; each a checkbox of the dialog.
