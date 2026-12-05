@@ -214,6 +214,8 @@ export interface EvidenceShown {
   row: EvidenceRow | null;
   /** Every row of the register: which others cite a Resource (EV8). */
   rows: readonly EvidenceRow[];
+  /** The register's revision: a field follows a newer register even when its text is the same (RS5). */
+  revision: number | null;
   /** Sets the location in the Resource `resource`, or in a new one; answers what the core made of it. */
   onLocation: (evidence: string, resource: string | null, text: string) => Promise<TextOutcome>;
   /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53); answers what the core made of it. */
@@ -279,12 +281,14 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
 function EvidenceSection({
   row,
   rows,
+  revision,
   onLocation,
   onArtifact,
   t,
 }: {
   row: EvidenceRow;
   rows: readonly EvidenceRow[];
+  revision: number | null;
   onLocation: EvidenceShown['onLocation'];
   onArtifact: EvidenceShown['onArtifact'];
   t: T;
@@ -326,6 +330,7 @@ function EvidenceSection({
             <TextProperty
               label={fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation')}
               value={field.text}
+              of={revision}
               onCommit={commit(field)}
               hint={`${t('fieldHint')} ${t('locationHint')}`}
               mono
@@ -343,6 +348,7 @@ function EvidenceSection({
             <TextProperty
               label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
               value={pair.version}
+              of={revision}
               onCommit={setArtifact(pair, 'version')}
               hint={`${t('fieldHint')} ${t('versionHint')}`}
               mono
@@ -351,6 +357,7 @@ function EvidenceSection({
             <TextProperty
               label={dated.length > 1 ? t('dateNumbered', { n: index + 1 }) : t('propertyDate')}
               value={pair.date}
+              of={revision}
               onCommit={setArtifact(pair, 'date')}
               hint={`${t('fieldHint')} ${t('dateHint')}`}
               placeholder={t('datePlaceholder')}
@@ -745,7 +752,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} t={t} />}
+      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} t={t} />}
       {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
       <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>

@@ -274,8 +274,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     // opened or the list is asked again: each of those asks for its own.
     on.derived('problems', revision, () => request === latest.current && asked === problemsAsked.current).then(
       (listed) => {
-        if (listed === DROPPED) return;
-        if (request === latest.current && listed && listed.revision === shown.current) setProblems(listed);
+        // Dropped with nothing asked since (another open begun that came to
+        // nothing): the list shown is checked by its revision alone.
+        if (listed !== DROPPED && request === latest.current && listed && listed.revision === shown.current) setProblems(listed);
         if (asked === problemsAsked.current) setProblemsChecking(false);
       },
       () => {
@@ -308,7 +309,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * itself (a file named at start, or chosen in the desktop's open dialog).
    */
   const show = useCallback(
-    async (on: Core, opening: () => Promise<OpenedFile>, request: number) => {
+    async (on: Laned, opening: () => Promise<OpenedFile>, request: number) => {
       try {
         const { name, result } = await opening();
         const isOpen = result.result === 'opened';
@@ -320,7 +321,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               on.history(),
               // A copy that cannot be found is no copy: the file opens all the same.
               on.recovery.found(name).catch(() => null),
-              on.problems(),
+              // Waited for before the first paint, as a command's answer (RS7 (a) until P7).
+              on.awaited('problems'),
             ])
           : [null, null, [], null, null, null];
         if (request !== latest.current) return;
@@ -528,8 +530,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         }
         if (request !== latest.current) return;
         // No longer there: off the list, and said so. The core was not
-        // touched, so what was open stays open.
+        // touched, so what was open stays open, and its problem list, which
+        // this request dropped if it was on its way, is read again.
         refreshRecent(core);
+        readProblems(core, request);
         setReading(false);
         setState({ kind: 'recentGone' });
       },
@@ -1868,8 +1872,11 @@ function useRead<K extends DerivedName>(core: Laned | null, diagram: DiagramAt |
     setChecking(true);
     core.derived(method, diagram.revision, () => request === asked.current).then(
       (next) => {
-        // Dropped for a newer read, which ends the checking.
         if (next !== DROPPED) show((next ?? null) as V | null);
+        // Dropped for another revision with nothing asked since (the
+        // diagram of an edit that could not be read): the value is checked
+        // by its revision alone.
+        else if (request === asked.current) setChecking(false);
       },
       () => show(null),
     );
@@ -1927,8 +1934,8 @@ export function useReview(core: Laned | null, diagram: DiagramAt | null, reviewR
     // In the second lane, dropped unsent once a newer read is asked.
     core.derived('review', diagram.revision, () => request === asked.current).then(
       (found) => {
-        if (found === DROPPED || request !== asked.current) return;
-        setReview({ found, of });
+        if (request !== asked.current) return;
+        if (found !== DROPPED) setReview({ found, of });
         setChecking(false);
       },
       () => {

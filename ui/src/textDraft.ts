@@ -22,11 +22,23 @@ export function toSend(draft: string, value: string, pending: string | null, mul
 
 /**
  * The draft once the element's text has become `value`: it follows, unless
- * the user has typed since the text it started from and since the one sent,
+ * the user has typed since the text it started from, the one sent and the
+ * one last applied (`applied`, which an answer may not have shown yet),
  * which would be lost.
  */
-export function followValue(draft: string, base: string, pending: string | null, value: string): string {
-  return draft === base || draft === pending ? value : draft;
+export function followValue(draft: string, base: string, pending: string | null, value: string, applied: string | null = null): string {
+  return draft === base || draft === pending || draft === applied ? value : draft;
+}
+
+/**
+ * The draft once a newer answer holds the same text as the one before. An
+ * answer between them, which held the text last applied, may have been
+ * dropped unseen (a text set, then taken back before it was read; RS5): the
+ * draft follows if nothing is on its way and it is the text it started from
+ * or the one applied. A text on its way is left to its own answer.
+ */
+export function followAnswer(draft: string, base: string, pending: string | null, value: string, applied: string | null): string {
+  return pending !== null ? draft : followValue(draft, base, null, value, applied);
 }
 
 /**

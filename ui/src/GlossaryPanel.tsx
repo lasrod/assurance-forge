@@ -388,6 +388,7 @@ export function GlossaryPanel({
         place={place}
         ask={mustAsk ? addable : null}
         first={addable.length === 0}
+        checking={checking}
         onCancel={() => setAdding(false)}
         onAdd={async (packageId, name, text) => {
           const answer = await actions.addTerm(packageId, name, text);
@@ -547,6 +548,7 @@ function AddTermDialog({
   place,
   ask,
   first,
+  checking,
   onCancel,
   onAdd,
 }: {
@@ -557,6 +559,8 @@ function AddTermDialog({
   ask: GlossaryPackage[] | null;
   /** The file has no package yet: one is made. */
   first: boolean;
+  /** The glossary is being checked: the packages offered may be an older revision's, so nothing is added from them (RS10). */
+  checking: boolean;
   onCancel: () => void;
   /** Adds it; answers why it was not added, in words, or null. */
   onAdd: (packageId: string | null, name: string, text: string) => Promise<string | null>;
@@ -576,7 +580,7 @@ function AddTermDialog({
   const packageId = ask ? picked : (place?.id ?? null);
   const ready = text.trim() !== '' && (ask === null || picked !== null) && !busy;
   const add = () => {
-    if (!ready) return;
+    if (!ready || checking) return;
     setBusy(true);
     void onAdd(packageId, name, text).then((why) => {
       setBusy(false);
@@ -593,7 +597,7 @@ function AddTermDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} onClick={add} data-testid="add-term-confirm">
+          <Button variant="primary" disabled={!ready} unavailable={checking} onClick={add} data-testid="add-term-confirm">
             {t('glossaryAddTerm')}
           </Button>
         </>

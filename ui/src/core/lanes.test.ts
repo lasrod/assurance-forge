@@ -44,6 +44,7 @@ function heldCore() {
       sent.push('dispose');
     },
     recovery: { keep: call('recovery.keep') },
+    recent: { remember: call('recent.remember') },
   } as unknown as Core;
   const answer = (method: string, value: unknown = null) => {
     const at = held.findIndex((each) => each.method === method);
@@ -203,6 +204,38 @@ describe('the two lanes', () => {
     expect(sent).toEqual(['setText', 'review']);
     answer('review', { revision: 4 });
     expect(await review).toEqual({ revision: 4 });
+  });
+
+  it('sends a derived read a command waits for in the first lane, at once', async () => {
+    const { core, sent, answer } = heldCore();
+    const laned = withLanes(core, () => 1);
+    const opened = laned.setText('a', 'name', 'x');
+    const problems = laned.awaited('problems');
+    const glossary = laned.derived('glossary', 1);
+    expect(sent).toEqual(['setText', 'problems']);
+    answer('setText');
+    await opened;
+    await turn();
+    // The read the open waits for holds the second lane as a command does.
+    expect(sent).toEqual(['setText', 'problems']);
+    answer('problems', { revision: 1 });
+    expect(await problems).toEqual({ revision: 1 });
+    await turn();
+    expect(sent).toEqual(['setText', 'problems', 'glossary']);
+    answer('glossary');
+    await glossary;
+  });
+
+  it('holds nothing for a recent file kept, which no one waits for', async () => {
+    const { core, sent, answer } = heldCore();
+    const laned = withLanes(core, () => 1);
+    void laned.recent.remember('case.sacm', new Uint8Array(), { result: 'opened', revision: 1 } as never);
+    const problems = laned.derived('problems', 1);
+    await turn();
+    expect(sent).toEqual(['recent.remember', 'problems']);
+    answer('problems');
+    await problems;
+    answer('recent.remember');
   });
 
   it('tells what it sends, and in which lane', async () => {

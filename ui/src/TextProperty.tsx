@@ -5,7 +5,7 @@
 // is decided in textDraft.ts.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { afterAnswer, followValue, toSend, type TextOutcome } from './textDraft';
+import { afterAnswer, followAnswer, followValue, toSend, type TextOutcome } from './textDraft';
 
 export interface TextPropertyProps {
   label: string;
@@ -39,18 +39,24 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
   // The element's text the draft started from, and a text sent and not yet answered.
   const base = useRef(value);
   const pending = useRef<string | null>(null);
+  // The text last applied, until an answer after it comes: the element's
+  // text, whether or not an answer that holds it is ever shown.
+  const applied = useRef<string | null>(null);
   // Prose the core refused: it stays in the field, marked, until it is changed.
   const [refused, setRefused] = useState(false);
 
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
+  // A newer answer with the same text (`of`) is followed too, by its own rule.
   useEffect(() => {
     // Read now: React may run the update later, when `base` is already the
     // new text and the draft would look typed over.
     const from = base.current;
     const sent = pending.current;
-    setDraft((current) => followValue(current, from, sent, value));
+    const done = applied.current;
+    setDraft((current) => (value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done)));
     base.current = value;
+    applied.current = null;
   }, [value, of]);
   const latest = useRef(value);
   latest.current = value;
@@ -63,16 +69,15 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
       cancelled.current = false;
       return;
     }
-    const text = toSend(draft, value, pending.current, multiline);
+    // A text applied is not sent again while the answers still show the one before.
+    const text = toSend(draft, value, pending.current ?? applied.current, multiline);
     if (text === null) return;
     // A single line shows what is sent, without the space around it.
     if (!multiline) setDraft(text);
     pending.current = text;
     const answered = (outcome: TextOutcome) => {
       if (pending.current === text) pending.current = null;
-      // Applied, the element's text is what was sent, whether or not an
-      // answer holding it is ever shown: the field follows what comes next.
-      if (outcome === 'applied') base.current = text;
+      if (outcome === 'applied') applied.current = text;
       setDraft((current) => afterAnswer(current, text, outcome, latest.current, multiline));
       if (multiline) setRefused(outcome === 'refused');
     };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterAnswer, followValue, toSend } from './textDraft';
+import { afterAnswer, followAnswer, followValue, toSend } from './textDraft';
 
 describe('toSend', () => {
   it('sends nothing for a draft the user has not changed, though a single line would trim it', () => {
@@ -44,5 +44,26 @@ describe('afterAnswer', () => {
 
   it('keeps refused prose, which would otherwise be lost', () => {
     expect(afterAnswer('Three paragraphs', 'Three paragraphs', 'refused', 'Old', true)).toBe('Three paragraphs');
+  });
+});
+
+describe('followAnswer', () => {
+  it('follows a newer answer with the same text when the text applied in between was never shown', () => {
+    // Set to "B", then taken back before an answer holding "B" was read.
+    expect(followAnswer('B', 'A', null, 'A', 'B')).toBe('A');
+    expect(followAnswer('A', 'A', null, 'A', null)).toBe('A');
+  });
+
+  it('keeps what was typed since, and a text on its way, for its own answer', () => {
+    expect(followAnswer('C', 'A', null, 'A', 'B')).toBe('C');
+    // An older answer comes while "B" is on its way: the draft stays "B".
+    expect(followAnswer('B', 'A', 'B', 'A', null)).toBe('B');
+  });
+});
+
+describe('followValue after a text applied', () => {
+  it('follows another text when the draft is the one applied, whose answer was never shown', () => {
+    expect(followValue('B', 'A', null, 'C', 'B')).toBe('C');
+    expect(followValue('D', 'A', null, 'C', 'B')).toBe('D');
   });
 });

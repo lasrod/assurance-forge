@@ -1112,6 +1112,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const selectedEvidence: EvidenceShown = {
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
+    revision: evidence?.revision ?? null,
     onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
     onArtifact: (id, artifact, field, text) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit),
   };
@@ -1139,7 +1140,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // An answer derived from the revision is being made again (RS10): the
   // last one stays, marked as being checked, and its actions are
   // unavailable, so nothing from an older revision is acted on.
-  const ofOlder = (answer: { revision: number } | null) => answer !== null && diagram !== null && answer.revision !== diagram.revision;
+  // Older only: a list newer than the diagram (an edit whose picture could not be read) is the case's.
+  const ofOlder = (answer: { revision: number } | null) => answer !== null && diagram !== null && answer.revision < diagram.revision;
   const problemsFreshness = useFreshness(doc.problemsChecking || ofOlder(doc.problems));
   const glossaryFreshness = useFreshness(glossaryChecking || ofOlder(glossary));
   const evidenceFreshness = useFreshness(evidenceChecking || ofOlder(evidence));

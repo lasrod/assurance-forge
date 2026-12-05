@@ -958,17 +958,26 @@ In order; each is small and checked on its own.
       at a time, in a task after the page's own work, so a command's
       answers asked as soon as it is answered go first; a read is dropped
       unsent once another revision is on screen or its asker has asked
-      again. The recovery copy and Save stay in the first lane: they are
-      writes, not answers. While a derived answer is asked and not yet
-      answered, or is of an older revision, its actions are unavailable at
-      once; after 300 ms it is dimmed and headed "Checking…" in its panel
-      (Problems: the repairs; Glossary: add, remove and a term's
-      categories, its texts still typed; Evidence: a row's location;
-      Claims and evidence; Review: what the bar does to a finding or a
-      proposal), and the status bar's counts say "Checking…", in English
-      and Japanese. A field's text follows a newer answer even when the
-      text is the same (`TextProperty`'s `of`), since the answer that held
-      a text set and taken back at once may now be dropped unseen.
+      again. An open's problem list, which the first paint waits for until
+      RS7 (b), is read in the first lane (`awaited`). The recovery copy and
+      Save stay in the first lane: they are writes, not answers; the copy
+      of a recent file the browser keeps is in neither, as no one waits
+      for it. While a derived answer is asked and not yet answered, or is
+      of an older revision, it is kept; once that has lasted 300 ms it is
+      dimmed and headed "Checking…" in its panel, its actions unavailable
+      and looking so (Problems: the repairs; Glossary: add, remove and a
+      term's categories, its texts still typed; Evidence: a row's
+      location; Claims and evidence; Review: what the bar does to a
+      finding or a proposal), and the status bar's counts say
+      "Checking…", in English and Japanese. Within those 300 ms an action
+      reaches the core, which refuses one of an older revision, as before:
+      a repair carries its revision (AF-EDIT-009), and Accept refuses a
+      stale proposal (AF-REVIEW-013). Made unavailable at once, every
+      button would flicker after every edit. A field's text follows a
+      newer answer even when the text is the same (`TextProperty`'s `of`),
+      and a text applied is not sent again while the answers still show
+      the one before, since the answer that held a text set and taken back
+      at once may now be dropped unseen.
       Checked by `ui/src/core/lanes.test.ts` (order within the first lane,
       one derived read at a time behind it, a command sent at once while a
       read is on its way, reads dropped by revision and by asker, a failed

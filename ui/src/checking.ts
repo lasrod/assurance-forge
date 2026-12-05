@@ -2,8 +2,13 @@
 // docs/roadmap/responsiveness.md, P6): while a derived answer (the problem
 // list, a register, the glossary, the review) is being made again for a
 // newer revision, the last one stays, marked as being checked, and nothing
-// in it can be acted on. Its actions are unavailable at once; "Checking…"
-// shows only once it has taken 300 ms, so a fast check never flickers.
+// in it can be acted on. It is said only once it has taken 300 ms, so a
+// fast check never flickers: from then on it is dimmed, headed "Checking…",
+// and its actions are unavailable, looking so. Before, an action taken from
+// it reaches the core, which refuses one of an older revision as it always
+// has: a repair carries the revision it was offered at (AF-EDIT-009), and
+// Accept refuses a stale proposal (AF-REVIEW-013); the rest name what they
+// act on, as it is in the case then.
 
 import { useEffect, useState } from 'react';
 
@@ -11,15 +16,19 @@ import { useEffect, useState } from 'react';
 export const CHECKING_DELAY = 300;
 
 /**
- * Whether an answer can be acted on: `current`, of the revision on screen;
- * `stale`, being made again, its actions unavailable but nothing said yet;
- * `checking`, being made again and shown so ("Checking…", dimmed).
+ * How an answer is shown: `current`, of the revision on screen; `stale`,
+ * being made again, nothing said yet; `checking`, being made again for
+ * 300 ms or more, said so ("Checking…", dimmed, its actions unavailable).
  */
 export type Freshness = 'current' | 'stale' | 'checking';
 
-/** Whether `freshness` lets the user act on the answer. */
+/**
+ * Whether `freshness` lets the user act on the answer: not while it says
+ * "Checking…". The actions look unavailable then, so a click is never
+ * dropped unseen.
+ */
 export function actionable(freshness: Freshness): boolean {
-  return freshness === 'current';
+  return freshness !== 'checking';
 }
 
 /** The freshness of an answer that is `stale` now: `checking` once it has been for {@link CHECKING_DELAY}. */

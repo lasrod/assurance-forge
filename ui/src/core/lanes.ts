@@ -39,6 +39,12 @@ export interface Lanes {
    * never sent, and answers {@link DROPPED}.
    */
   derived<K extends Derived>(method: K, revision: number, wanted?: () => boolean): Promise<DerivedAnswer<K> | Dropped>;
+  /**
+   * The derived read `method` as the answer of a command the user waits
+   * for, in the first lane: an open's problem list, which the first paint
+   * waits for until RS7 (b) (P7).
+   */
+  awaited<K extends Derived>(method: K): Promise<DerivedAnswer<K>>;
 }
 
 /** A core whose calls go through the two lanes. */
@@ -49,6 +55,13 @@ export type Sent = (method: string, lane: 'first' | 'second') => void;
 
 /** The objects of `Core` whose methods are calls too, each in the first lane. */
 const NESTED: ReadonlySet<PropertyKey> = new Set(['recent', 'recovery', 'agents', 'reviewBeside', 'closeGuard']);
+
+/**
+ * Calls in neither lane: no one waits for them, and they keep nothing of
+ * the core's (a file kept in the browser's recent files, written on the
+ * page, a no-op on the desktop).
+ */
+const ASIDE: ReadonlySet<string> = new Set(['recent.remember']);
 
 /** Runs `run` in a task of its own, after the page's work now and the promises it settles. */
 function later(run: () => void): () => void {
@@ -135,6 +148,8 @@ export function withLanes(core: Core, onScreen: () => number | null, sent: Sent 
       pump();
     });
   const derived: Lanes['derived'] = (method, revision, wanted = () => true) => second(method, () => onScreen() === revision && wanted());
+  const awaited = <K extends Derived>(method: K): Promise<DerivedAnswer<K>> =>
+    firstLane(method, () => (core[method] as () => Promise<DerivedAnswer<K>>).call(core))() as Promise<DerivedAnswer<K>>;
 
   // Each method is wrapped once, so the page sees the same function each time.
   const made = new Map<PropertyKey, unknown>();
@@ -144,7 +159,11 @@ export function withLanes(core: Core, onScreen: () => number | null, sent: Sent 
       get(target, key) {
         const value: unknown = Reflect.get(target, key, target);
         if (typeof value !== 'function') return value;
-        if (!own.has(key)) own.set(key, firstLane(`${name}.${String(key)}`, (value as (...args: unknown[]) => unknown).bind(target)));
+        const method = `${name}.${String(key)}`;
+        if (!own.has(key)) {
+          const call = (value as (...args: unknown[]) => unknown).bind(target);
+          own.set(key, ASIDE.has(method) ? call : firstLane(method, call));
+        }
         return own.get(key);
       },
     });
@@ -152,6 +171,7 @@ export function withLanes(core: Core, onScreen: () => number | null, sent: Sent 
   return new Proxy(core as Laned, {
     get(target, key) {
       if (key === 'derived') return derived;
+      if (key === 'awaited') return awaited;
       if (made.has(key)) return made.get(key);
       const value: unknown = Reflect.get(target, key, target);
       let wrapped: unknown = value;
