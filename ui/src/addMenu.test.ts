@@ -70,24 +70,28 @@ describe('a node menu’s public item (W67, MX16)', () => {
   const citedBy: RemovalCiter[] = [{ id: 'away_through', kind: 'assumption', identifier: 'BA1', module: 'Vehicle' }];
 
   it('offers to make public what an away element may repeat, and to clear the mark of what is public', () => {
-    expect(publicOffered(details(false, null))).toEqual({ isPublic: false, identifier: 'BG1', refusal: null, citedBy: [], narrowing: null, widening: null });
-    expect(publicOffered(details(true, null))).toEqual({ isPublic: true, identifier: 'BG1', refusal: null, citedBy: [], narrowing: null, widening: null });
+    expect(publicOffered(details(false, null), 2)).toEqual({ isPublic: false, identifier: 'BG1', refusal: null, citedBy: [], narrowing: null, widening: null });
+    expect(publicOffered(details(true, null), 2)).toEqual({ isPublic: true, identifier: 'BG1', refusal: null, citedBy: [], narrowing: null, widening: null });
   });
 
   it('carries what the first mark narrows and what clearing the last shares again (MX16)', () => {
     const narrowing = { module: 'Steering', affected: [{ id: 'away_steering', kind: 'goal', identifier: 'SG1', module: 'Vehicle' }] };
-    const offered = publicOffered({ ...details(false, null), publicNarrowing: narrowing } as ElementDetails);
+    const offered = publicOffered({ ...details(false, null), publicNarrowing: narrowing } as ElementDetails, 2);
     expect(offered?.narrowing).toEqual(narrowing);
-    expect(publicOffered({ ...details(true, null), publicWidening: 'Steering' } as ElementDetails)?.widening).toBe('Steering');
+    expect(publicOffered({ ...details(true, null), publicWidening: 'Steering' } as ElementDetails, 2)?.widening).toBe('Steering');
   });
 
   it('offers nothing for what is not published at all, and says why where the user would ask', () => {
-    for (const code of ['AF-EDIT-070', 'AF-EDIT-002', 'AF-EDIT-005', 'AF-EDIT-011']) expect(publicOffered(details(false, code))).toBeNull();
-    expect(publicOffered(null)).toBeNull();
+    for (const code of ['AF-EDIT-070', 'AF-EDIT-002', 'AF-EDIT-005', 'AF-EDIT-011']) expect(publicOffered(details(false, code), 2)).toBeNull();
+    expect(publicOffered(null, 2)).toBeNull();
+    // One module: nothing could cite it, so it is not offered; a mark the
+    // file gave is still offered to clear.
+    expect(publicOffered(details(false, null), 1)).toBeNull();
+    expect(publicOffered(details(true, null), 1)?.isPublic).toBe(true);
     // Several interfaces: offered, unavailable, saying so.
-    expect(publicOffered(details(false, 'AF-EDIT-071'))?.refusal).toBe('AF-EDIT-071');
+    expect(publicOffered(details(false, 'AF-EDIT-071'), 2)?.refusal).toBe('AF-EDIT-071');
     // Cited through the interface: offered, unavailable, naming the citers.
-    const cited = publicOffered(details(true, 'AF-EDIT-072', citedBy));
+    const cited = publicOffered(details(true, 'AF-EDIT-072', citedBy), 2);
     expect(cited?.refusal).toBe('AF-EDIT-072');
     expect(refusalText('AF-EDIT-072', 'goal', en, citerNames(cited!.citedBy, en))).toBe(
       'Away elements cite it through its module’s interface: BA1 (Vehicle). Remove them first.',

@@ -83,10 +83,13 @@ const NOT_PUBLISHED = new Set(['AF-EDIT-002', 'AF-EDIT-005', 'AF-EDIT-011', 'AF-
  * The public item a node's menu offers: to clear the mark of a public node,
  * whether it can or not, saying why; to set it on a node that an away
  * element may repeat, refused only when its module's interface cannot be
- * told (AF-EDIT-071). Null for any other node.
+ * told (AF-EDIT-071), and only in a case of more than one module (`modules`,
+ * its argument packages): with one, no other module could cite it, so
+ * making it public is not offered. Null for any other node.
  */
-export function publicOffered(details: ElementDetails | null): PublicOffer | null {
+export function publicOffered(details: ElementDetails | null, modules: number): PublicOffer | null {
   if (!details || details.acpDescription) return null;
+  if (!details.public && modules < 2) return null;
   if (!details.public && details.publicRefusal !== null && NOT_PUBLISHED.has(details.publicRefusal)) return null;
   return {
     isPublic: details.public,

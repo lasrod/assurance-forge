@@ -1549,7 +1549,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 details && about === 'goal' && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
               // In a case, only to clear it (W65).
               uninstantiated: markOffered(details),
-              public: publicOffered(details),
+              public: publicOffered(details, packages.filter((item) => item.kind === 'ArgumentPackage').length),
             }),
           () => {
             if (request === menuRequest.current) setAddMenu(menu);
@@ -1557,7 +1557,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, core],
+    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, core, packages],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
