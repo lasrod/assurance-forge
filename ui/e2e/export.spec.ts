@@ -155,6 +155,9 @@ test('in Japanese, the menu and the file are in Japanese and the faces carry its
   const svg = file.bytes.toString('utf-8');
   expect(svg).toContain(' lang="ja"');
   expect(svg).toContain('ゴール構造。');
+  // The notice of the faces in the interface's words; their licence as written.
+  expect(svg).toContain('で作成。このファイルのフォント AF Export Sans、AF Export Sans JP、AF Export Mono は');
+  expect(svg).toContain('SIL Open Font License');
   const shown = await sameAsTheCanvas(page, browser, svg);
   await shown.close();
 });

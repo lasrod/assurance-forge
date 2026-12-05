@@ -1799,4 +1799,11 @@ unnamedCase: string,
 /**
  * The name of an argument package that has none.
  */
-unnamedModule: string, };
+unnamedModule: string, 
+/**
+ * What the file says of the faces it carries, before their licence (the
+ * SIL Open Font License, in English as written): `{version}`, the
+ * application's, and `{sans}`, `{sansJp}` and `{mono}`, the names the
+ * faces are embedded as.
+ */
+notice: string, };

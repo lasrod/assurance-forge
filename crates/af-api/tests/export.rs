@@ -41,6 +41,7 @@ fn request(scope: ExportScope, theme: ExportTheme, file: &str) -> SvgExport {
             description: "{goals} goals, {strategies} strategies, {solutions} solutions, {undeveloped} undeveloped".to_owned(),
             unnamed_case: "Unnamed case".to_owned(),
             unnamed_module: "Unnamed module".to_owned(),
+            notice: "Drawn by {version}: {sans}, {sansJp}, {mono}.".to_owned(),
         },
     }
 }
@@ -112,6 +113,16 @@ fn the_diagram_shown_is_one_svg_named_after_the_case_file() {
         "3 goals, 1 strategies, 2 solutions, 1 undeveloped"
     );
     assert!(svg.contains(" lang=\"en\""));
+    // The page's notice, filled, then the faces' licence as written.
+    let metadata = first(svg, "metadata");
+    assert!(
+        metadata.starts_with(&format!(
+            "Drawn by {}: AF Export Sans, AF Export Sans JP, AF Export Mono.",
+            env!("CARGO_PKG_VERSION")
+        )),
+        "{metadata}"
+    );
+    assert!(metadata.contains("SIL Open Font License"));
     // Nothing of the case changed.
     assert_eq!(core.revision(), revision);
 }

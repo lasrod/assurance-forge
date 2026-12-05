@@ -50,8 +50,15 @@ fn run() -> Result<(), String> {
             .find(|each| each.id == node.id)
             .and_then(af_export::node_title)
     };
-    let picture = af_export::picture(&engine, &diagram, Theme::Light, &words, titles)
-        .map_err(|refusal| format!("{refusal:?}"))?;
+    let picture = af_export::picture(
+        &engine,
+        &diagram,
+        Theme::Light,
+        &words,
+        af_export::NOTICE,
+        titles,
+    )
+    .map_err(|refusal| format!("{refusal:?}"))?;
     std::fs::write(&output, af_export::write(&picture))
         .map_err(|error| format!("{output}: {error}"))?;
     println!(

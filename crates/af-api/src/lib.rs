@@ -1891,6 +1891,9 @@ impl Core {
         let language = self.language.clone();
         let mut draw = |package: Option<&str>| -> Result<Vec<u8>, &'static str> {
             let shown = package.and_then(|id| view::of_package(document, &open.view, id));
+            // No longer an argument package: the whole case, as the canvas
+            // then shows it, titled as the whole case.
+            let package = package.filter(|_| shown.is_some());
             let view = shown.as_ref().unwrap_or(&open.view);
             let mut laid = engine.layout(view);
             mark_terms(engine, document, view, &language, &mut laid);
@@ -1931,6 +1934,7 @@ impl Core {
                     description: &description,
                     language: &language,
                 },
+                &words.notice,
                 |node| {
                     nodes
                         .get(node.id.as_str())

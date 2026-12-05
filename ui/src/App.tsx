@@ -2350,6 +2350,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         description: t('exportSvgDescription'),
         unnamedCase: t('exportSvgUnnamedCase'),
         unnamedModule: t('exportSvgUnnamedModule'),
+        notice: t('exportSvgNotice'),
       },
     });
   };
@@ -3269,7 +3270,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         {hasFile && exportingSvg && (
           <ExportSvgDialog
-            shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name ?? t('exportSvgUnnamedModule'))}
+            shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name?.trim() || t('exportSvgUnnamedModule'))}
             modules={packages.filter((item) => item.kind === 'ArgumentPackage').length}
             t={t}
             onExport={exportSvg}

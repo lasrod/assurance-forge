@@ -76,10 +76,11 @@ fn exported(engine: &Engine, view: &af_gsn::view::View, diagram: &Diagram, theme
             .find(|each| each.id == node.id)
             .and_then(af_export::node_title)
     };
-    let picture = match af_export::picture(engine, diagram, theme, &words, titles) {
-        Ok(picture) => picture,
-        Err(refusal) => panic!("refused: {refusal:?}"),
-    };
+    let picture =
+        match af_export::picture(engine, diagram, theme, &words, af_export::NOTICE, titles) {
+            Ok(picture) => picture,
+            Err(refusal) => panic!("refused: {refusal:?}"),
+        };
     match String::from_utf8(af_export::write(&picture)) {
         Ok(text) => text,
         Err(_) => panic!("not UTF-8"),

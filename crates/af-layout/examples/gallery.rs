@@ -53,8 +53,15 @@ fn picture(
             .find(|each| each.id == node.id)
             .and_then(af_export::node_title)
     };
-    let mut picture = af_export::picture(engine, diagram, Theme::Light, words, titles)
-        .map_err(|refusal| format!("{refusal:?}"))?;
+    let mut picture = af_export::picture(
+        engine,
+        diagram,
+        Theme::Light,
+        words,
+        af_export::NOTICE,
+        titles,
+    )
+    .map_err(|refusal| format!("{refusal:?}"))?;
     let bad_edges: HashSet<usize> = report
         .edge_node_intersections
         .iter()

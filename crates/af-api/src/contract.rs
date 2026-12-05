@@ -2780,6 +2780,11 @@ pub struct ExportWords {
     pub unnamed_case: String,
     /// The name of an argument package that has none.
     pub unnamed_module: String,
+    /// What the file says of the faces it carries, before their licence (the
+    /// SIL Open Font License, in English as written): `{version}`, the
+    /// application's, and `{sans}`, `{sansJp}` and `{mono}`, the names the
+    /// faces are embedded as.
+    pub notice: String,
 }
 
 /// What File ▸ Export ▸ Diagram as SVG… made (X1): the bytes of one file and

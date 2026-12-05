@@ -83,19 +83,31 @@ pub fn font_faces(engine: &Engine, diagram: &Diagram) -> Result<String, Refusal>
     Ok(rules)
 }
 
-/// What a picture says of the faces it embeds, and their licence.
-fn licence() -> String {
-    format!(
-        "Drawn by Assurance Forge {}. The faces {SANS}, {SANS_JP} and {MONO} in this file are subsets of IBM Plex Sans, IBM Plex Sans JP and IBM Plex Mono, renamed as the licence below asks of a modified version.\n\n{LICENCE}",
-        env!("CARGO_PKG_VERSION")
-    )
+/// The notice an English picture gives of the faces it embeds: what the
+/// gallery and the preview write. The application hands in its own words.
+pub const NOTICE: &str = "Drawn by Assurance Forge {version}. The faces {sans}, {sansJp} and {mono} in this file are subsets of IBM Plex Sans, IBM Plex Sans JP and IBM Plex Mono, renamed as the licence below asks of a modified version.";
+
+/// What a picture says of the faces it embeds, `notice` with its names
+/// filled, then their licence as written.
+fn licence(notice: &str) -> String {
+    let notice = fill(
+        notice,
+        &[
+            ("version", env!("CARGO_PKG_VERSION")),
+            ("sans", SANS),
+            ("sansJp", SANS_JP),
+            ("mono", MONO),
+        ],
+    );
+    format!("{notice}\n\n{LICENCE}")
 }
 
 /// `diagram` as an SVG in `theme` (DX1 to DX5), as a tree: the drawing,
 /// its title and description from `words`, each node's title from
-/// `titles`, the licence of the faces, then a `<style>` with the faces it
-/// draws with, subset and embedded, and the class rules with their
-/// colours. [`write`] makes it a file.
+/// `titles`, `notice` (a template as [`NOTICE`]) and the licence of the
+/// faces, then a `<style>` with the faces it draws with, subset and
+/// embedded, and the class rules with their colours. [`write`] makes it a
+/// file.
 ///
 /// # Errors
 ///
@@ -105,6 +117,7 @@ pub fn picture(
     diagram: &Diagram,
     theme: Theme,
     words: &Words<'_>,
+    notice: &str,
     titles: impl Fn(&DiagramNode) -> Option<String>,
 ) -> Result<Element, Refusal> {
     let mut drawing = svg::drawing(diagram, words, titles);
@@ -116,7 +129,7 @@ pub fn picture(
     // After the title and the description.
     drawing.children.insert(
         2,
-        Content::Element(Element::new("metadata").text(licence())),
+        Content::Element(Element::new("metadata").text(licence(notice))),
     );
     drawing
         .children
