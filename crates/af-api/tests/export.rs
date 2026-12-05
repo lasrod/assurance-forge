@@ -267,3 +267,40 @@ fn an_export_is_refused_with_nothing_to_draw_or_a_proposal_shown() {
         "its diagram, empty, is drawn"
     );
 }
+
+#[test]
+fn the_browsers_export_packed_apart_is_the_desktops() {
+    // The browser's core draws the files; its export module, loaded on the
+    // first export, packs what crosses to it as JSON with the faces the core
+    // was handed (DX3). The bytes are the desktop's, made at once.
+    for (sample, scope) in [
+        ("modular.sacm.xmi", ExportScope::Shown),
+        ("modular.sacm.xmi", ExportScope::Modules),
+        ("gallery-japanese.sacm.xmi", ExportScope::Shown),
+    ] {
+        let mut core = opened(sample);
+        let asked = request(scope, ExportTheme::Dark, sample);
+        let desktop = core
+            .export_svg(&asked)
+            .unwrap_or_else(|code| panic!("{sample}: {code}"));
+        let unpacked = core
+            .export_unpacked(&asked)
+            .unwrap_or_else(|code| panic!("{sample}: {code}"));
+        let json = serde_json::to_string(&unpacked).unwrap_or_default();
+        assert!(!json.contains("@font-face"), "{sample}: no faces cross");
+        let crossed: af_export::Export =
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let bytes = af_export::pack(&crossed, |face| core.font_bytes(face).unwrap_or_default())
+            .unwrap_or_else(|refusal| panic!("{sample}: {refusal:?}"));
+        assert_eq!(crossed.name(), desktop.name, "{sample}");
+        assert!(bytes == desktop.bytes, "{sample} {scope:?}: the same bytes");
+        let files = if desktop.name.ends_with(".zip") {
+            entries(&bytes).into_iter().map(|(_, svg)| svg).collect()
+        } else {
+            vec![bytes]
+        };
+        for svg in &files {
+            assert!(text(svg).contains("@font-face"), "{sample}: faces embedded");
+        }
+    }
+}

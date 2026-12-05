@@ -7,13 +7,17 @@
 //! shells write the bytes where the user chooses. The words it writes into
 //! a file, the title and the description, are the interface's, handed in.
 
+#[cfg(feature = "pack")]
 pub mod subset;
+#[cfg(feature = "pack")]
 pub mod woff2;
+#[cfg(feature = "pack")]
 pub mod zip;
 
 use af_gsn::view::NodeKind;
 use af_layout::svg::{self, Content, Element, Families, Theme, Words};
-use af_layout::{Decorator, Diagram, DiagramNode, Engine, FaceName};
+use af_layout::{Decorator, Diagram, DiagramNode, Engine, FaceName, FaceUse};
+use serde::{Deserialize, Serialize};
 
 /// The family each face is embedded as: IBM Plex subset and renamed, since
 /// "Plex" is a Reserved Font Name of the SIL Open Font License (DX3).
@@ -44,7 +48,19 @@ pub enum Refusal {
     Shaping(FaceName),
 }
 
+impl Refusal {
+    /// The code the interface words: `AF-EXPORT-003` for a face that
+    /// cannot be subset, `AF-EXPORT-006` for text it cannot shape.
+    pub fn code(self) -> &'static str {
+        match self {
+            Refusal::Face(_) => "AF-EXPORT-003",
+            Refusal::Shaping(_) => "AF-EXPORT-006",
+        }
+    }
+}
+
 /// The family and style a face is embedded as.
+#[cfg(feature = "pack")]
 fn naming(face: FaceName) -> (&'static str, &'static str) {
     match face {
         FaceName::SansRegular => (SANS, "Regular"),
@@ -55,28 +71,133 @@ fn naming(face: FaceName) -> (&'static str, &'static str) {
     }
 }
 
-/// The `@font-face` rules of the faces `diagram` draws with, each the
-/// subset of its face to the characters drawn, as WOFF2 in a `data:` URL.
+/// What a face draws of a picture, as its subset holds it: what
+/// [`af_layout::FaceUse`] says of it, in a form that crosses to the module
+/// that packs it in the browser (DX3) as JSON.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Used {
+    /// Each character and its glyph.
+    pub glyphs: Vec<(char, u16)>,
+    /// The glyphs of the characters a ligature is drawn for, and its glyph.
+    pub ligatures: Vec<(Vec<u16>, u16)>,
+    /// The kerning of each pair of glyphs drawn side by side.
+    pub kerning: Vec<(u16, u16, i32)>,
+}
+
+impl Used {
+    fn of(face_use: &FaceUse) -> Self {
+        Used {
+            glyphs: face_use.glyphs.iter().map(|(c, g)| (*c, *g)).collect(),
+            ligatures: face_use
+                .ligatures
+                .iter()
+                .map(|(from, to)| (from.clone(), *to))
+                .collect(),
+            kerning: face_use
+                .kerning
+                .iter()
+                .map(|((a, b), k)| (*a, *b, *k))
+                .collect(),
+        }
+    }
+
+    #[cfg(feature = "pack")]
+    fn face_use(&self) -> FaceUse {
+        FaceUse {
+            glyphs: self.glyphs.iter().copied().collect(),
+            ligatures: self.ligatures.iter().cloned().collect(),
+            kerning: self
+                .kerning
+                .iter()
+                .map(|(a, b, k)| ((*a, *b), *k))
+                .collect(),
+            ..FaceUse::default()
+        }
+    }
+}
+
+/// An SVG file without its faces: its text before and after the place
+/// in its `<style>` where their `@font-face` rules go, and what each face
+/// draws, in the order of [`FaceName::ALL`]. [`pack`] embeds them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unpacked {
+    pub before: String,
+    pub after: String,
+    pub faces: [Option<Used>; 5],
+}
+
+/// What an export makes, its faces not yet embedded: one SVG, or one in a
+/// `.zip` for each argument package (DX6, DX17). The browser's core makes
+/// it and a module of its own, loaded on the first export, packs it (DX3);
+/// the desktop does both at once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Export {
+    Svg {
+        name: String,
+        file: Box<Unpacked>,
+    },
+    Zip {
+        name: String,
+        files: Vec<(String, Unpacked)>,
+    },
+}
+
+impl Export {
+    /// The file's name: `<case>.svg` or `<case>.zip`.
+    pub fn name(&self) -> &str {
+        match self {
+            Export::Svg { name, .. } | Export::Zip { name, .. } => name,
+        }
+    }
+}
+
+/// A picture drawn (DX1 to DX5): the tree, its `<style>` holding the class
+/// rules and their colours only, and what each face draws of it, which
+/// [`Picture::unpacked`] and [`pack`] embed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub tree: Element,
+    pub faces: [Option<Used>; 5],
+}
+
+impl Picture {
+    /// The picture as an SVG file without its faces: UTF-8, with its XML
+    /// declaration, the faces' rules to go first in its `<style>`.
+    pub fn unpacked(&self) -> Unpacked {
+        let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        self.tree.write(&mut text);
+        text.push('\n');
+        // The first `<style>` is the picture's own: text and attributes are
+        // escaped, so none can hold the tag.
+        let at = text.find("<style>").map_or(0, |at| at + "<style>".len());
+        let after = text.split_off(at);
+        Unpacked {
+            before: text,
+            after,
+            faces: self.faces.clone(),
+        }
+    }
+}
+
+/// The `@font-face` rules of `faces`, each the subset of its face in
+/// `fonts` to the characters drawn, as WOFF2 in a `data:` URL.
 ///
 /// # Errors
 ///
-/// [`Refusal::Face`] when a face drawn with cannot be subset, and
-/// [`Refusal::Shaping`] when its text shapes beyond what a subset carries.
-pub fn font_faces(engine: &Engine, diagram: &Diagram) -> Result<String, Refusal> {
-    let used = engine.text_use(diagram);
+/// [`Refusal::Face`] when a face drawn with cannot be subset.
+#[cfg(feature = "pack")]
+fn font_faces<'a>(
+    faces: &[Option<Used>; 5],
+    fonts: &impl Fn(FaceName) -> &'a [u8],
+) -> Result<String, Refusal> {
     let mut rules = String::new();
-    for face in FaceName::ALL {
-        let face_use = used.face(face);
-        if face_use.is_empty() {
-            continue;
-        }
-        if face_use.complex {
-            return Err(Refusal::Shaping(face));
-        }
+    for (face, used) in FaceName::ALL.into_iter().zip(faces) {
+        let Some(used) = used else { continue };
         let (family, style) = naming(face);
         let subset = subset::subset(
-            engine.fonts().bytes(face),
-            face_use,
+            fonts(face),
+            &used.face_use(),
             subset::Naming { family, style },
         )
         .map_err(|_| Refusal::Face(face))?;
@@ -84,12 +205,55 @@ pub fn font_faces(engine: &Engine, diagram: &Diagram) -> Result<String, Refusal>
             af_layout::Weight::Regular => 400,
             af_layout::Weight::SemiBold => 600,
         };
+        // Nothing in it is escaped in XML text, so it goes in as written.
         rules.push_str(&format!(
             "@font-face{{font-family:'{family}';font-style:normal;font-weight:{weight};src:url(data:font/woff2;base64,{}) format('woff2')}}",
             base64(&woff2::encode(&subset))
         ));
     }
     Ok(rules)
+}
+
+/// The bytes of `file` with its faces, from `fonts`, subset and embedded.
+///
+/// # Errors
+///
+/// [`Refusal::Face`] when a face drawn with cannot be subset.
+#[cfg(feature = "pack")]
+pub fn embed<'a>(
+    file: &Unpacked,
+    fonts: &impl Fn(FaceName) -> &'a [u8],
+) -> Result<Vec<u8>, Refusal> {
+    let rules = font_faces(&file.faces, fonts)?;
+    let mut out = String::with_capacity(file.before.len() + rules.len() + file.after.len());
+    out.push_str(&file.before);
+    out.push_str(&rules);
+    out.push_str(&file.after);
+    Ok(out.into_bytes())
+}
+
+/// The bytes of what `export` makes, each file's faces from `fonts` subset
+/// and embedded: the `.svg`, or the `.zip` of them.
+///
+/// # Errors
+///
+/// As [`embed`].
+#[cfg(feature = "pack")]
+pub fn pack<'a>(export: &Export, fonts: impl Fn(FaceName) -> &'a [u8]) -> Result<Vec<u8>, Refusal> {
+    match export {
+        Export::Svg { file, .. } => embed(file, &fonts),
+        Export::Zip { files, .. } => {
+            let files = files
+                .iter()
+                .map(|(name, file)| Ok((name.as_str(), embed(file, &fonts)?)))
+                .collect::<Result<Vec<_>, Refusal>>()?;
+            let entries: Vec<zip::Entry<'_>> = files
+                .iter()
+                .map(|(name, bytes)| zip::Entry { name, bytes })
+                .collect();
+            Ok(zip::zip(&entries))
+        }
+    }
 }
 
 /// The notice an English picture gives of the faces it embeds: what the
@@ -111,16 +275,16 @@ fn licence(notice: &str) -> String {
     format!("{notice}\n\n{LICENCE}")
 }
 
-/// `diagram` as an SVG in `theme` (DX1 to DX5), as a tree: the drawing,
-/// its title and description from `words`, each node's title from
-/// `titles`, `notice` (a template as [`NOTICE`]) and the licence of the
-/// faces, then a `<style>` with the faces it draws with, subset and
-/// embedded, and the class rules with their colours. [`write`] makes it a
-/// file.
+/// `diagram` as an SVG in `theme` (DX1 to DX5), its faces not yet
+/// embedded: the drawing, its title and description from `words`, each
+/// node's title from `titles`, `notice` (a template as [`NOTICE`]) and the
+/// licence of the faces, then a `<style>` with the class rules and their
+/// colours, and what each face draws.
 ///
 /// # Errors
 ///
-/// As [`font_faces`].
+/// [`Refusal::Shaping`] when text drawn with a face shapes beyond what a
+/// subset of it carries.
 pub fn picture(
     engine: &Engine,
     diagram: &Diagram,
@@ -128,30 +292,30 @@ pub fn picture(
     words: &Words<'_>,
     notice: &str,
     titles: impl Fn(&DiagramNode) -> Option<String>,
-) -> Result<Element, Refusal> {
-    let mut drawing = svg::drawing(diagram, words, titles);
-    let style = format!(
-        "{}{}",
-        font_faces(engine, diagram)?,
-        svg::style(theme, FAMILIES)
-    );
+) -> Result<Picture, Refusal> {
+    let used = engine.text_use(diagram);
+    let mut faces: [Option<Used>; 5] = Default::default();
+    for (face, slot) in FaceName::ALL.into_iter().zip(&mut faces) {
+        let face_use = used.face(face);
+        if face_use.is_empty() {
+            continue;
+        }
+        if face_use.complex {
+            return Err(Refusal::Shaping(face));
+        }
+        *slot = Some(Used::of(face_use));
+    }
+    let mut tree = svg::drawing(diagram, words, titles);
     // After the title and the description.
-    drawing.children.insert(
+    tree.children.insert(
         2,
         Content::Element(Element::new("metadata").text(licence(notice))),
     );
-    drawing
-        .children
-        .insert(3, Content::Element(Element::new("style").text(style)));
-    Ok(drawing)
-}
-
-/// A picture as the bytes of an SVG file: UTF-8, with its XML declaration.
-pub fn write(picture: &Element) -> Vec<u8> {
-    let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    picture.write(&mut out);
-    out.push('\n');
-    out.into_bytes()
+    tree.children.insert(
+        3,
+        Content::Element(Element::new("style").text(svg::style(theme, FAMILIES))),
+    );
+    Ok(Picture { tree, faces })
 }
 
 /// A node's title (DX4): its identifier and its name, or its statement
@@ -311,6 +475,7 @@ pub fn unique_name<'a>(
 }
 
 /// `bytes` in Base64, with padding (RFC 4648).
+#[cfg(feature = "pack")]
 pub fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -331,10 +496,12 @@ pub fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{base64, case_stem, file_stem, fill, unique_name};
+    use super::{case_stem, file_stem, fill, unique_name};
 
+    #[cfg(feature = "pack")]
     #[test]
     fn base64_is_rfc_4648s() {
+        use super::base64;
         assert_eq!(base64(b""), "");
         assert_eq!(base64(b"f"), "Zg==");
         assert_eq!(base64(b"fo"), "Zm8=");

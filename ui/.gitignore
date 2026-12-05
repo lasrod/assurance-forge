@@ -3,6 +3,7 @@ dist/
 dist-e2e/
 # Built by `pnpm wasm` from crates/af-wasm.
 src/wasm/
+src/wasm-export/
 test-results/
 playwright-report/
 .vite/

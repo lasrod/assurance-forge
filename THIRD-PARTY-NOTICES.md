@@ -49,7 +49,8 @@ licence each exported file carries is `crates/af-export/fonts/OFL.txt`.
 ## Brotli
 
 The fonts in an exported diagram are compressed as WOFF2 with the `brotli`
-crate, compiled into the application.
+crate, compiled into the desktop application and, in the web application,
+into the export module it loads on the first export.
 
 - Copyright: © 2016 Dropbox, Inc.; © 2009, 2010, 2013-2016 the Brotli Authors
 - Licence: BSD-3-Clause AND MIT (`LICENSE.BSD-3-Clause` and `LICENSE.MIT` in

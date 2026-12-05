@@ -25,7 +25,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
-af-api = { path = "../af-api" }
+af-api = { path = "../af-api", features = ["pack"] }
 af-agent = { path = "../af-agent" }
 af-files = { path = "../af-files" }
 af-layout = { path = "../af-layout" }

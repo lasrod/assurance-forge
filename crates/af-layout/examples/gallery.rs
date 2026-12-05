@@ -26,7 +26,7 @@ use std::time::Instant;
 
 use std::collections::HashSet;
 
-use af_layout::svg::{Element, Theme, Words};
+use af_layout::svg::{Theme, Words};
 use af_layout::{Diagram, Engine, FaceName, Fonts, Report, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -46,7 +46,7 @@ fn picture(
     diagram: &Diagram,
     report: &Report,
     words: &Words<'_>,
-) -> Result<Element, String> {
+) -> Result<Vec<u8>, String> {
     let titles = |node: &af_layout::DiagramNode| {
         view.nodes
             .iter()
@@ -87,7 +87,7 @@ fn picture(
         )
         .map(af_layout::svg::node_id)
         .collect();
-    for group in picture.elements_mut() {
+    for group in picture.tree.elements_mut() {
         match group.attribute("class") {
             Some("af-edges") => {
                 for (index, edge) in group.elements_mut().enumerate() {
@@ -111,6 +111,7 @@ fn picture(
         }
     }
     if let Some(style) = picture
+        .tree
         .elements_mut()
         .find(|element| element.name == "style")
     {
@@ -119,7 +120,8 @@ fn picture(
                 .to_owned(),
         ));
     }
-    Ok(picture)
+    af_export::embed(&picture.unpacked(), &|face| engine.fonts().bytes(face))
+        .map_err(|refusal| format!("{refusal:?}"))
 }
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
@@ -291,7 +293,7 @@ fn run() -> Result<(), String> {
             description: shows,
             language,
         };
-        let written = af_export::write(&picture(&engine, &view, &diagram, &report, &words)?);
+        let written = picture(&engine, &view, &diagram, &report, &words)?;
         std::fs::write(format!("{out}/{name}.svg"), &written).map_err(|e| format!("{out}: {e}"))?;
         let kilobytes = written.len() as f64 / 1024.0;
         // What the subsets cannot draw as the layout measured it.

@@ -175,3 +175,25 @@ test('while a proposal is shown, the export says to close it first', async ({ pa
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toContainText('Close the proposal shown first');
 });
+
+test('the export module is fetched on the first export, not before and not again', async ({ page }) => {
+  // The faces' packing is a module of its own (DX3): the application
+  // starts and works without it, and the first export fetches it.
+  const fetched: string[] = [];
+  page.context().on('request', (request) => {
+    if (request.url().includes('af_export_wasm')) fetched.push(request.url());
+  });
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
+  await expect(page.getByTestId('element-properties')).toBeVisible();
+  expect(fetched).toEqual([]);
+  await exportDialog(page);
+  expect((await downloaded(page)).name).toBe('sacm_example_core_argument.svg');
+  expect(fetched.filter((url) => url.endsWith('.wasm'))).toHaveLength(1);
+  const first = fetched.length;
+  await exportDialog(page);
+  await page.getByRole('dialog').getByRole('radio', { name: 'Dark' }).check();
+  expect((await downloaded(page)).bytes.toString('utf-8')).toContain('@font-face');
+  expect(fetched).toHaveLength(first);
+});

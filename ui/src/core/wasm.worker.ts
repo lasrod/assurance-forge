@@ -8,7 +8,8 @@
 // as it did on the page.
 
 import init, { WasmCore } from '../wasm/af_wasm';
-import { createWasmCalls, type WasmCalls } from './wasmCalls';
+import type { Packer } from '../wasm-export/af_export_wasm';
+import { createWasmCalls, type Exported, type Pack, type WasmCalls } from './wasmCalls';
 import { JsonText, POISONED, crossing, type Answer, type Call, type Lost, type Phase, type Poisoned } from './workerLink';
 import type { FontBytes } from './start';
 
@@ -53,6 +54,43 @@ function guarded(core: WasmCore): WasmCore {
   });
 }
 
+/** AF-EXPORT-007: the export module could not be loaded. */
+const EXPORT_MODULE_NOT_LOADED = 'AF-EXPORT-007';
+
+/**
+ * The export's packing (DX3): the export module, crates/af-export-wasm, holds
+ * the faces' subsetting, WOFF2's Brotli and the .zip, which nothing else
+ * needs. It is fetched the first time someone exports, never before, so the
+ * application starts without it, and is kept for the exports after. A load
+ * that failed is tried again on the next export.
+ */
+export function packing(core: WasmCore, load: () => Promise<typeof import('../wasm-export/af_export_wasm')>): Pack {
+  let packer: Promise<Packer> | null = null;
+  return async (unpacked): Promise<Exported> => {
+    packer ??= load().then(async (module) => {
+      await module.default();
+      // The faces af-wasm was handed, copied in once.
+      const [a, b, c, d, e] = [0, 1, 2, 3, 4].map((face) => core.fontBytes(face));
+      return new module.Packer(a, b, c, d, e);
+    });
+    let loaded: Packer;
+    try {
+      loaded = await packer;
+    } catch {
+      packer = null;
+      return { result: 'refused', code: EXPORT_MODULE_NOT_LOADED };
+    }
+    const file = loaded.pack(unpacked);
+    try {
+      return file.refused !== undefined && file.refused !== null
+        ? { result: 'refused', code: file.refused }
+        : { result: 'exported', name: file.name, bytes: file.bytes };
+    } finally {
+      file.free();
+    }
+  };
+}
+
 /** Starts the core with the page's fonts, in `language`; `slowTexts`, `slowChecks` and `slowOpen` as the browser tests' build sets them. */
 async function start(fonts: FontBytes, language: string, slowTexts: number, slowChecks: number, slowOpen = 0): Promise<void> {
   if (calls) throw new Error('core-started');
@@ -61,7 +99,8 @@ async function start(fonts: FontBytes, language: string, slowTexts: number, slow
   const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
   // An open's phases are told to the page as each starts, while the open runs (RS9).
   const tell = (phase: string, open: number) => self.postMessage({ phase, open } satisfies Phase);
-  calls = createWasmCalls(guarded(core), slowTexts, slowChecks, slowOpen, tell);
+  const held = guarded(core);
+  calls = createWasmCalls(held, packing(held, () => import('../wasm-export/af_export_wasm')), slowTexts, slowChecks, slowOpen, tell);
 }
 
 async function run({ method, args }: Call): Promise<unknown> {

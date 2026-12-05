@@ -59,8 +59,9 @@ fn run() -> Result<(), String> {
         titles,
     )
     .map_err(|refusal| format!("{refusal:?}"))?;
-    std::fs::write(&output, af_export::write(&picture))
-        .map_err(|error| format!("{output}: {error}"))?;
+    let written = af_export::embed(&picture.unpacked(), &|face| engine.fonts().bytes(face))
+        .map_err(|refusal| format!("{refusal:?}"))?;
+    std::fs::write(&output, written).map_err(|error| format!("{output}: {error}"))?;
     println!(
         "{output}: {} nodes, {} edges, {} lines through nodes",
         diagram.nodes.len(),

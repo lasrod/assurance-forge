@@ -80,6 +80,13 @@ export type Written = { result: 'written'; revision: number; opening: number; na
 /** A file the core made for the page to download (`Core.exportSvg`), or why there is none. */
 export type Exported = { result: 'exported'; name: string; bytes: Uint8Array } | { result: 'refused'; code: string };
 
+/**
+ * An export af-wasm drew, its faces not yet embedded (`af_export::Export` as
+ * JSON), packed by the export module (crates/af-export-wasm), which the
+ * worker loads the first time someone exports (DX3).
+ */
+export type Pack = (unpacked: string) => Promise<Exported>;
+
 /** What the worker answers, by name: the calls of `Core`, a save's two halves and the recovery copy's. */
 export interface WasmCalls extends Pick<Core, Forwarded> {
   /** `Core.save`'s first half: the case written and checked, at `revision`; nothing is marked saved. */
@@ -111,6 +118,7 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
  */
 export function createWasmCalls(
   core: WasmCore,
+  pack: Pack,
   slowTexts: number,
   slowChecks = 0,
   slowOpen = 0,
@@ -333,14 +341,15 @@ export function createWasmCalls(
       return { result: 'saved', revision: reviewRevision, name };
     },
     exportSvgFile: async (request): Promise<Exported> => {
-      const file = core.exportSvg(JSON.stringify(request));
+      const drawn = core.exportSvg(JSON.stringify(request));
+      let unpacked: string;
       try {
-        return file.refused !== undefined && file.refused !== null
-          ? { result: 'refused', code: file.refused }
-          : { result: 'exported', name: file.name, bytes: file.bytes };
+        if (drawn.refused !== undefined && drawn.refused !== null) return { result: 'refused', code: drawn.refused };
+        unpacked = drawn.unpacked;
       } finally {
-        file.free();
+        drawn.free();
       }
+      return pack(unpacked);
     },
     openReviewBytes: async (bytes, at) => answered<ReviewOpened>(core.openReview(bytes, at)),
     setLanguage: async (language) => core.setLanguage(language),

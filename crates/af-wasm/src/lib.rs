@@ -44,13 +44,13 @@ pub struct WasmCore {
     core: Core,
 }
 
-/// A file the core made for the page to download, as bytes rather than
-/// JSON: `refused` is the code of why there is none.
+/// An export drawn, its faces not yet embedded: `af_export::Export` as
+/// JSON, which the page's export module (af-export-wasm), loaded on the
+/// first export, packs (DX3). `refused` is the code of why there is none.
 #[wasm_bindgen(getter_with_clone)]
-pub struct ExportedFile {
+pub struct ExportDrawn {
     pub refused: Option<String>,
-    pub name: String,
-    pub bytes: Vec<u8>,
+    pub unpacked: String,
 }
 
 /// The contract's JSON. A failure is the core's, not the file's: the page
@@ -1036,27 +1036,37 @@ impl WasmCore {
     }
 
     /// File ▸ Export ▸ Diagram as SVG…: the file `request` (an `SvgExport`
-    /// as JSON) asks for, which the page downloads, or why there is none.
+    /// as JSON) asks for, its faces not yet embedded, or why there is none.
+    /// The export module packs it, and the page downloads that.
     ///
     /// # Errors
     ///
     /// When `request` is not an `SvgExport`: `core-request`.
     #[wasm_bindgen(js_name = exportSvg)]
-    pub fn export_svg(&mut self, request: &str) -> Result<ExportedFile, JsError> {
+    pub fn export_svg(&mut self, request: &str) -> Result<ExportDrawn, JsError> {
         let request: af_api::contract::SvgExport =
             serde_json::from_str(request).map_err(|_| JsError::new("core-request"))?;
-        Ok(match self.core.export_svg(&request) {
-            Ok(exported) => ExportedFile {
+        Ok(match self.core.export_unpacked(&request) {
+            Ok(export) => ExportDrawn {
                 refused: None,
-                name: exported.name,
-                bytes: exported.bytes,
+                unpacked: json(&export)?,
             },
-            Err(code) => ExportedFile {
+            Err(code) => ExportDrawn {
                 refused: Some(code.to_owned()),
-                name: String::new(),
-                bytes: Vec::new(),
+                unpacked: String::new(),
             },
         })
+    }
+
+    /// The bytes of the face at `index` of `FaceName::ALL`, as handed in:
+    /// what the export module subsets. Empty for no such face.
+    #[wasm_bindgen(js_name = fontBytes)]
+    pub fn font_bytes(&self, index: usize) -> Vec<u8> {
+        af_layout::FaceName::ALL
+            .get(index)
+            .and_then(|face| self.core.font_bytes(*face))
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default()
     }
 
     /// `ReviewWrite` as JSON: the review as a report, saved with the case

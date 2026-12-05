@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/af-agent", "crates/af-api", "crates/af-desktop", "crates/af-export", "crates/af-files", "crates/af-gsn", "crates/af-layout", "crates/af-link", "crates/af-mcp", "crates/af-problems", "crates/af-registers", "crates/af-review", "crates/af-sccg", "crates/af-session", "crates/af-terms", "crates/af-wasm", "crates/xtask"]
+members = ["crates/af-agent", "crates/af-api", "crates/af-desktop", "crates/af-export", "crates/af-export-wasm", "crates/af-files", "crates/af-gsn", "crates/af-layout", "crates/af-link", "crates/af-mcp", "crates/af-problems", "crates/af-registers", "crates/af-review", "crates/af-sccg", "crates/af-session", "crates/af-terms", "crates/af-wasm", "crates/xtask"]
 
 [workspace.package]
 version = "0.4.0-dev"

@@ -133,7 +133,9 @@ fn exported(engine: &Engine, view: &af_gsn::view::View, diagram: &Diagram, theme
             Ok(picture) => picture,
             Err(refusal) => panic!("refused: {refusal:?}"),
         };
-    match String::from_utf8(af_export::write(&picture)) {
+    let written = af_export::embed(&picture.unpacked(), &|face| engine.fonts().bytes(face))
+        .unwrap_or_else(|refusal| panic!("not packed: {refusal:?}"));
+    match String::from_utf8(written) {
         Ok(text) => text,
         Err(_) => panic!("not UTF-8"),
     }

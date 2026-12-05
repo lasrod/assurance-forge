@@ -1828,23 +1828,23 @@ impl Core {
     }
 
     /// File ▸ Export ▸ Diagram as SVG… (X1 of
-    /// `docs/roadmap/diagram-export.md`): the diagram shown, or every
-    /// argument package, drawn as the canvas draws it (DX2), with the
-    /// measured faces subset and embedded (DX3), in `request`'s look and
-    /// words. Nothing of the case changes.
+    /// `docs/roadmap/diagram-export.md`), its faces not yet embedded: the
+    /// diagram shown, or every argument package, drawn as the canvas draws
+    /// it (DX2), in `request`'s look and words, with what each face draws.
+    /// The browser's core gives it to the module that packs it (DX3);
+    /// [`Core::export_svg`] packs it at once. Nothing of the case changes.
     ///
     /// # Errors
     ///
     /// The `AF-EXPORT-*` code of why not: nothing is open or the fonts have
     /// not been handed in (`AF-EXPORT-001`), a proposal is shown, which is
-    /// not the case (`AF-EXPORT-002`), a face could not be subset
-    /// (`AF-EXPORT-003`), or every module was asked of a case with none
-    /// (`AF-EXPORT-004`), or text shapes beyond what a subset of its face
-    /// carries (`AF-EXPORT-006`).
-    pub fn export_svg(
+    /// not the case (`AF-EXPORT-002`), every module was asked of a case
+    /// with none (`AF-EXPORT-004`), or text shapes beyond what a subset of
+    /// its face carries (`AF-EXPORT-006`).
+    pub fn export_unpacked(
         &mut self,
         request: &contract::SvgExport,
-    ) -> Result<contract::Exported, &'static str> {
+    ) -> Result<af_export::Export, &'static str> {
         // The argument packages, depth first in document order, as the Case
         // Explorer lists them.
         let modules: Vec<String> = match request.scope {
@@ -1890,7 +1890,7 @@ impl Core {
                 .to_owned()
         };
         let language = self.language.clone();
-        let mut draw = |package: Option<&str>| -> Result<Vec<u8>, &'static str> {
+        let mut draw = |package: Option<&str>| -> Result<af_export::Unpacked, &'static str> {
             let shown = package.and_then(|id| view::of_package(document, &open.view, id));
             // No longer an argument package: the whole case, as the canvas
             // then shows it, titled as the whole case.
@@ -1942,39 +1942,63 @@ impl Core {
                         .and_then(|node| af_export::node_title(node))
                 },
             )
-            .map_err(|refusal| match refusal {
-                af_export::Refusal::Face(_) => EXPORT_FACE_NOT_SUBSET,
-                af_export::Refusal::Shaping(_) => EXPORT_SHAPING,
-            })?;
-            Ok(af_export::write(&picture))
+            .map_err(af_export::Refusal::code)?;
+            Ok(picture.unpacked())
         };
         match request.scope {
-            contract::ExportScope::Shown => Ok(contract::Exported {
+            contract::ExportScope::Shown => Ok(af_export::Export::Svg {
                 name: format!("{stem}.svg"),
-                bytes: draw(open.package.as_deref())?,
+                file: Box::new(draw(open.package.as_deref())?),
             }),
             contract::ExportScope::Modules => {
-                let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+                let mut files: Vec<(String, af_export::Unpacked)> = Vec::new();
                 for id in &modules {
-                    let bytes = draw(Some(id))?;
+                    let file = draw(Some(id))?;
                     let name = af_export::unique_name(
                         &af_export::file_stem(&module_name(id))
                             .unwrap_or_else(|| words.unnamed_module.clone()),
                         "svg",
-                        entries.iter().map(|(name, _)| name.as_str()),
+                        files.iter().map(|(name, _)| name.as_str()),
                     );
-                    entries.push((name, bytes));
+                    files.push((name, file));
                 }
-                let entries: Vec<af_export::zip::Entry<'_>> = entries
-                    .iter()
-                    .map(|(name, bytes)| af_export::zip::Entry { name, bytes })
-                    .collect();
-                Ok(contract::Exported {
+                Ok(af_export::Export::Zip {
                     name: format!("{stem}.zip"),
-                    bytes: af_export::zip::zip(&entries),
+                    files,
                 })
             }
         }
+    }
+
+    /// File ▸ Export ▸ Diagram as SVG… (X1 of
+    /// `docs/roadmap/diagram-export.md`): [`Core::export_unpacked`] with
+    /// the measured faces subset and embedded (DX3), as the file's bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Core::export_unpacked`], or `AF-EXPORT-003` when a face could
+    /// not be subset.
+    #[cfg(feature = "pack")]
+    pub fn export_svg(
+        &mut self,
+        request: &contract::SvgExport,
+    ) -> Result<contract::Exported, &'static str> {
+        let export = self.export_unpacked(request)?;
+        let fonts = self.engine.as_ref().ok_or(EXPORT_NOTHING_OPEN)?.fonts();
+        let bytes =
+            af_export::pack(&export, |face| fonts.bytes(face)).map_err(af_export::Refusal::code)?;
+        Ok(contract::Exported {
+            name: export.name().to_owned(),
+            bytes,
+        })
+    }
+
+    /// The bytes of `face` as handed in, which the browser's export module
+    /// subsets (DX3); `None` before the fonts are.
+    pub fn font_bytes(&self, face: af_layout::FaceName) -> Option<&[u8]> {
+        self.engine
+            .as_ref()
+            .map(|engine| engine.fonts().bytes(face))
     }
 
     /// The review's revision, which goes up with every change to it; `None`
@@ -3687,13 +3711,9 @@ const REVIEW_NOT_WRITTEN: &str = "AF-REPORT-010";
 const EXPORT_NOTHING_OPEN: &str = "AF-EXPORT-001";
 /// AF-EXPORT-002: a proposal is shown, and an export draws the case.
 const EXPORT_PROPOSAL_SHOWN: &str = "AF-EXPORT-002";
-/// AF-EXPORT-003: a face could not be subset to embed it.
-const EXPORT_FACE_NOT_SUBSET: &str = "AF-EXPORT-003";
 /// AF-EXPORT-004: every module was asked of a case that has none.
+/// AF-EXPORT-003 and AF-EXPORT-006 are `af_export::Refusal::code`'s.
 const EXPORT_NO_MODULES: &str = "AF-EXPORT-004";
-/// AF-EXPORT-006: text shapes beyond what a subset of its face carries, so
-/// the file would not draw it as the canvas does.
-const EXPORT_SHAPING: &str = "AF-EXPORT-006";
 /// AF-SAVE-002: libSACM refused to write the document.
 const SAVE_NOT_WRITTEN: &str = "AF-SAVE-002";
 /// AF-SAVE-003: what was written does not read back as the document.
