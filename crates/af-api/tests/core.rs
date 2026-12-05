@@ -526,6 +526,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             proposal: None,
             review_modified: false,
             pattern: None,
+            rebasing: 0,
         }
     );
 
@@ -597,6 +598,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             proposal: None,
             review_modified: false,
             pattern: None,
+            rebasing: 0,
         }
     );
 

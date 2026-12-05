@@ -279,10 +279,13 @@ export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 
     // downloads (RR7), in two calls as a case is: the page says downloaded,
     // not saved.
     writeReview: async (caseName, revision, reviewRevision, at): Promise<Written> => {
+      // The review as the page shows it: checked before the core makes its
+      // proposals again on the case, which may move its revision (RS6).
       const history = JSON.parse(core.history()) as History;
+      const shown = history.revision === revision && core.reviewRevision() === reviewRevision;
       const written = JSON.parse(core.writeReview(caseName, at)) as ReviewWrite;
       if (written.result === 'refused') return written;
-      if (history.revision !== revision || written.reviewRevision !== reviewRevision) return { result: 'refused', code: 'AF-REPORT-009' };
+      if (!shown) return { result: 'refused', code: 'AF-REPORT-009' };
       return { result: 'written', revision: written.reviewRevision, opening, name: reviewName(caseName, 'json'), text: written.json };
     },
     reviewSaved: async (caseName, reviewRevision, from): Promise<SaveResult> => {

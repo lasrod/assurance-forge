@@ -297,7 +297,10 @@ impl WasmCore {
     /// case as it is, one a call (RS6); `None` when nothing is open.
     #[wasm_bindgen(js_name = rebaseNext)]
     pub fn rebase_next(&mut self) -> Result<Option<String>, JsError> {
-        self.core.rebase_next().map(|rebasing| json(&rebasing)).transpose()
+        self.core
+            .rebase_next()
+            .map(|rebasing| json(&rebasing))
+            .transpose()
     }
 
     /// Files a finding on `node`, citing `guidelines`; `at` is milliseconds
@@ -991,6 +994,13 @@ impl WasmCore {
         // Its proposals made again on the case first (RS6).
         self.core.settle_proposals();
         json(&self.core.write_review(file, saved_at))
+    }
+
+    /// The review's revision, if a case is open: what a report is written
+    /// at is checked against it before its proposals are made again (RS6).
+    #[wasm_bindgen(js_name = reviewRevision)]
+    pub fn review_revision(&self) -> Option<u32> {
+        self.core.review_revision()
     }
 
     /// The page has saved (downloaded) what `writeReview` gave at

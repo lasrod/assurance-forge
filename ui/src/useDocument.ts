@@ -1659,9 +1659,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // call in the second lane, asked while the history of the revision on
   // screen says some wait. A call asked for a revision no longer on screen
   // is dropped unsent: the newer revision's history asks again, and the
-  // core makes them again for it. Once none waits the review is read again
-  // (`rebased`), and so is the problem list if the review's revision moved,
-  // as it carries it.
+  // core makes them again for it. Once none waits the review is read again:
+  // with the problem list, which carries the review's revision, if that
+  // moved, or else at once (`rebased`).
   const [rebasing, setRebasing] = useState(false);
   const [rebased, setRebased] = useState(0);
   const rebaseAsked = useRef(0);
@@ -1686,11 +1686,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
             return;
           }
           setRebasing(false);
-          setRebased((count) => count + 1);
+          // The review moved: the problem list brings its revision, and the
+          // review is read again with it. Otherwise it is read again here,
+          // no proposal being checked now.
           if (made && made.reviewRevision !== reviewRevisionNow.current) {
             setReviewStale(true);
             readProblems(on, request);
-          }
+          } else setRebased((count) => count + 1);
         },
         () => {
           if (wanted()) setRebasing(false);
@@ -1820,7 +1822,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
      * once it has taken 300 ms.
      */
     rebasing,
-    /** Counts the times every open proposal was made again: the review is read again after each. */
+    /** Counts the times every open proposal was made again and the review did not move: the review is read again after each. */
     rebased,
     setCseProblems,
     fileName,

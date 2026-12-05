@@ -548,7 +548,7 @@ H4 to the last ranks.
 
 | Rank | | Hot spot | Evidence | Measured or inferred |
 |--:|---|---|---|---|
-| 1 | H2 | **The rebase of open proposals inside every edit** | 50 open proposals: every edit, undo and redo 6.1 s at 2,000 nodes, 17.5 s at 5,000, 38 s at 10,000 (120, 350 and 760 ms a proposal, against 8 ms at the large case). The review read 0.7, 3.0 and 6.4 s; the open with its report 0.3, 1.2 and 3.1 s | Measured, native only |
+| 1 | H2 | **The rebase of open proposals inside every edit** | Fixed (P8): made again after the answer, one proposal a slice; at 5,000 nodes an edit 121 ms and a slice up to 568. Before, 50 open proposals: every edit, undo and redo 6.1 s at 2,000 nodes, 17.5 s at 5,000, 38 s at 10,000 (120, 350 and 760 ms a proposal, against 8 ms at the large case). The review read 0.7, 3.0 and 6.4 s; the open with its report 0.3, 1.2 and 3.1 s | Measured, native only |
 | 2 | H9 | **Memory**: the undo history keeps a whole clone of the document an edit | 93 MB at the large case, 650 MB at 2,000 nodes, 1.6 GB at 5,000, 3.3 GB at 10,000; WebAssembly's memory ends at 4 GB. The review with 50 proposals holds one more copy (6, 16 and 32 MB) | Measured, native only |
 | 3 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively; in the browser (P2) 2.1 and 5.2 s to first paint, over the budgets of 1.5 and 3 s, nearly all of it one task on the main thread; about 7 s at 10,000 natively, inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native and browser; 10,000 inferred |
 | 4 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 61 ms at 2,000 nodes and 231 at 5,000 natively after P3 (88 and 284 before); in the browser an edit's median of 116 and 278 ms, against 100 and 300, each one task on the main thread. The edit itself clones the whole document and derives the view; the problem list (17 and 92 ms) is still the largest read, made once a revision | Measured, native and browser |
@@ -1022,9 +1022,76 @@ In order; each is small and checked on its own.
 - [ ] **P7.** An open's phases, its progress and its Cancel (RS7 to RS9),
       in both shells and both languages. Browser tests with a slowed open;
       the desktop checked as P4 is.
-- [ ] **P8.** The rebase in the background, one proposal a slice (RS6).
+- [x] **P8.** The rebase in the background, one proposal a slice (RS6).
       Checked by an edit with fifty open proposals within the edit's budget
       at the large case, and the rebase tests unchanged.
+      Built in the review (`af-review`'s `Rebase`): a change of the case
+      marks every open proposal but the one open as waiting and is
+      answered; `rebaseNext` makes one again a call, after a slice of its
+      own that copies the case and its view and one for each change since
+      a case they were made against. The shells ask for it in the second
+      lane while the history of the revision on screen says some wait
+      (`History.rebasing`), dropped unsent once another revision is on
+      screen; the core keeps what is made and starts again from the case
+      as it is. A proposal built on another is taken in with its whole
+      chain, so a chain is never judged on two cases; the review's
+      revision moves once, when none waits, if any proposal's state
+      moved, as it did inside the change. What needs a proposal made
+      again makes it, and those it is built with, first, in the same call:
+      Accept (refused as stale, AF-REVIEW-013, if that run says so),
+      Accept of a chain, Make again, an open, an agent's review and a
+      proposal built on another; Save Review and af-mcp's save make every
+      one first. Until made again a proposal is shown as last judged, with
+      `checking`; once the rebase has lasted 300 ms each says "checking
+      against the case" in the Review tab, its detail "Checking against
+      the case…", in English and Japanese, and its preview, Accept, Accept
+      of a chain and Make again wait for it (Reject and Remove do not). The
+      review is read again once none waits. A core no shell asks (af-mcp
+      on its own, the tests) makes them inside the change, as before. The
+      review read compares each distinct case a proposal was made against
+      with the case once (`CaseNow`), not about three times a proposal,
+      and what a proposal leaves is kept only for those built on it.
+      Measured by the native bench, the medians in ms, before and after,
+      the cases reused:
+
+      | | the large case, 50 proposals | 2,000 nodes, 50 proposals | 5,000 nodes, 50 proposals |
+      |---|--:|--:|--:|
+      | add, before / after | 408 / 1.4 | 5,440 / 25 | 18,966 / 121 |
+      | text set | 385 / 0.93 | 5,303 / 13 | 16,900 / 69 |
+      | undo | 408 / 0.21 | 6,437 / 3.5 | 17,753 / 26 |
+      | redo | 428 / 0.20 | 5,457 / 2.8 | 17,047 / 26 |
+      | an edit and the page's reads | 456 / 5.6 | 6,066 / 74 | 25,540 / 197 |
+      | the review read | 43 / 0.76 | 681 / 9.1 | 4,342 / 41 |
+      | the rebase after, every slice | – / 388 | – / 8,601 | – / 20,538 |
+      | its longest slice | – / 12 | – / 253 | – / 568 |
+
+      The rebase's total is the same work as before, now after the
+      answer; at 2,000 nodes it was 5,838 ms in a run on a quieter
+      machine. A slice at 5,000 nodes is about 310 ms a proposal: an edit
+      made while one runs waits for it, as for any read already sent
+      (RS5). Checked by `crates/af-api/tests/rebase_slices.rs`: after each
+      of six changes (an accept, edits, an add, an undo and a redo) the
+      slices make every proposal as the rebase inside the change does,
+      with the same review revisions, also with changes made between
+      slices; a chain is taken in together; Accept is refused as stale
+      after its proposal is made again, and an accept of one waiting is
+      made; Make again, an open, an agent's review and a proposal built
+      on another make theirs first; and the report is written once all
+      are made. The rebase's other tests (AU2 to AU4, PP7, PP11) are
+      unchanged and pass. Browser tests (`ui/e2e/rebase.spec.ts`, a build
+      whose every derived read holds the worker for 0.8 s): an edit is on
+      screen before any proposal is made again, each saying it is being
+      checked, the one chosen not previewed and its Accept unavailable; a
+      newer edit takes over; once made, the proposal on the G3 edited is
+      stale and the others current and previewed; with the page's clock
+      held, a preview and an Accept asked before the proposal is made
+      again are refused as stale for the one on G3, and the other is made
+      current first, previewed and accepted; and Save Review while they
+      are made again saves them made again (the browser's Save no longer
+      refuses the review as changed when making them moves its revision).
+      In Chromium, Firefox and WebKit, run twice. Each was seen to fail
+      with its part broken: the slices off, the open's and Accept's run
+      first left out, and Save Review before its fix.
 - [ ] **P9.** Slices for any other background call P1 or P2 finds over
       50 ms at 10,000 nodes, and incremental work (RS12) where a budget is
       still missed. Only if needed; planned then.

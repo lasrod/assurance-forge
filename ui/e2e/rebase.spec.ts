@@ -1,0 +1,174 @@
+// The open proposals made again in the background (RS6 (b) of the
+// responsiveness plan, P8). In a build that holds the core's worker for a
+// while in every derived read (`slowChecks`), as a long check holds it: an
+// edit is answered before any proposal is made again on the case it
+// leaves; each is then made again one a call in the second lane, shown as
+// last judged meanwhile and, once that has taken 300 ms, as being checked,
+// nothing that needs it made again offered; and what is asked of one
+// before it is made again makes it again first, in the core: a preview is
+// refused and an accept refused as stale if that says so, and one still
+// current is previewed and accepted. The report
+// (ui/e2e/fixtures/rebase.review.json, written by the core's test
+// `rs6_the_interface_fixture_is_four_proposals_on_their_own`) holds four
+// proposals on their own: P1 G3's statement, P2 a Goal under S1, P3 G5's
+// statement and P4 Sn5's.
+
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+// Each derived read, a proposal made again among them, holds the core this long.
+const SLOW = 800;
+const SAMPLE = 'prechecks.sacm.xmi';
+const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/rebase.review.json', import.meta.url)), 'utf-8');
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const revision = async (page: Page) => (await hook(page))?.revision;
+const panel = (page: Page) => page.getByTestId('review-panel');
+const rows = (page: Page) => panel(page).getByRole('listbox', { name: 'Review' }).getByRole('option');
+const row = (page: Page, id: string) => rows(page).and(page.getByRole('option', { name: new RegExp(`^${id} ·`) }));
+const banner = (page: Page) => page.getByTestId('proposal-banner');
+const accept = (page: Page) => page.getByTestId('review-proposal-accept');
+/** The calls sent to the core since the log was last emptied, in order: `lane:method`. */
+const sent = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ?? []).map((call) => `${call.lane}:${call.method}`));
+
+/** The sample, slowed, with the report's four proposals in the Review tab, each current, and G3 selected. */
+async function opened(page: Page) {
+  test.setTimeout(60 * SLOW);
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  // A dock tall enough to show the list beside the detail.
+  await page.addInitScript(() =>
+    localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 26 } })),
+  );
+  await page.goto(`/?sample=${SAMPLE}&lang=en&slowChecks=${SLOW}`);
+  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(REPORT) });
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await expect(panel(page)).toBeVisible();
+  await expect(row(page, 'P4')).toHaveCount(1, { timeout: 20 * SLOW });
+  await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: 20 * SLOW });
+  for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G3$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+}
+
+/** Sets the selected node's name, from Element Properties. */
+async function rename(page: Page, name: string) {
+  const field = page.getByTestId('element-name');
+  await field.fill(name);
+  await field.press('Enter');
+}
+
+test('an edit is answered before the proposals are made again, each says it is being checked until it is, and a newer edit takes over', async ({ page }) => {
+  await opened(page);
+  await page.evaluate(() => {
+    window.__assuranceForgeSent = [];
+  });
+  await rename(page, 'Braking');
+  // Answered at once, the edit waiting at most for a read already sent: no
+  // proposal is made again inside it.
+  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
+  // Each waits to be made again, shown as last judged, and says so.
+  for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).toContainText('checking against the case');
+  await expect(row(page, 'P1')).not.toContainText('case edited since');
+
+  // A newer edit while they are made again: those asked for revision 2 are
+  // dropped, and each is made again on revision 3.
+  await rename(page, 'Braking again');
+  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(3);
+  await expect(row(page, 'P2')).toContainText('checking against the case');
+  // Chosen, one is not previewed, and nothing that needs it made again is offered.
+  await row(page, 'P2').click();
+  await expect(page.getByTestId('review-proposal-checking')).toHaveText('Checking against the case…');
+  await expect(banner(page)).toHaveCount(0);
+  await expect(accept(page)).toHaveAttribute('aria-disabled', 'true');
+  await accept(page).click({ force: true });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Made again: G3's statement was proposed on a G3 since edited, and is
+  // stale; the others are current, and the one chosen is previewed again
+  // once chosen.
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 30 * SLOW });
+  for (const id of ['P2', 'P3', 'P4']) {
+    await expect(row(page, id)).not.toContainText('checking against the case');
+    await expect(row(page, id)).not.toContainText('case edited since');
+  }
+  await expect(page.getByTestId('review-proposal-checking')).toHaveCount(0);
+  // One a call, each in the second lane, never in the first.
+  const calls = await sent(page);
+  expect(calls.filter((call) => call.endsWith(':rebaseNext')).length).toBeGreaterThanOrEqual(4);
+  expect(calls).not.toContain('first:rebaseNext');
+  // The review read with them is current: one chosen now is previewed.
+  await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: 20 * SLOW });
+  await row(page, 'P2').click();
+  await expect(banner(page)).toContainText('Previewing P2', { timeout: 10 * SLOW });
+  await expect(accept(page)).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('a proposal asked for before it is made again is made again first: one stale is refused, one current is previewed and accepted', async ({ page }) => {
+  // The page's clock is held through the asks, so none is late enough to
+  // say it is being checked: each is asked of the proposal as last judged.
+  await page.clock.install();
+  await opened(page);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await rename(page, 'Braking');
+  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
+  await expect(row(page, 'P1')).not.toContainText('checking against the case');
+  await expect(row(page, 'P1')).not.toContainText('case edited since');
+
+  // P1, G3's statement, shown current: the preview asked is refused, made
+  // again on the edited G3 first, and so is its accept.
+  const stale = 'Nothing changed. The case was edited since the proposal was made: check it against the case first.';
+  await row(page, 'P1').click();
+  await expect(page.getByTestId('status')).toHaveText(stale, { timeout: 10 * SLOW });
+  await expect(banner(page)).toHaveCount(0);
+  await page.evaluate(() => {
+    window.__assuranceForgeSent = [];
+  });
+  await accept(page).click();
+  await page.getByRole('dialog').getByTestId('proposal-accept-confirm').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => sent(page), { timeout: 10 * SLOW }).toContain('first:acceptProposal');
+  await expect(page.getByTestId('status')).toHaveText(stale);
+  await expect(row(page, 'P1')).toHaveCount(1);
+  expect(await revision(page)).toBe(2);
+
+  // P2, a Goal under S1, still current once made again: previewed, and accepted.
+  await row(page, 'P2').click();
+  await expect(banner(page)).toContainText('Previewing P2', { timeout: 10 * SLOW });
+  await accept(page).click();
+  await page.getByRole('dialog').getByTestId('proposal-accept-confirm').click();
+  await expect(page.getByTestId('status')).toContainText('P2', { timeout: 10 * SLOW });
+  await expect(banner(page)).toHaveCount(0);
+
+  // The clock let go: the rest are made again on the case as it is now.
+  await page.clock.resume();
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 30 * SLOW });
+  await expect(row(page, 'P2')).toHaveCount(0);
+  for (const id of ['P3', 'P4']) {
+    await expect(row(page, id)).not.toContainText('checking against the case', { timeout: 30 * SLOW });
+    await expect(row(page, id)).not.toContainText('case edited since');
+  }
+});
+
+test('Save Review while the proposals are made again saves them made again on the case', async ({ page }) => {
+  await opened(page);
+  await rename(page, 'Braking');
+  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
+  await expect(row(page, 'P1')).toContainText('checking against the case');
+  const download = page.waitForEvent('download', { timeout: 20 * SLOW });
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
+  const saved = await download;
+  const report = JSON.parse(readFileSync(await saved.path(), 'utf-8')) as { case: { digest: string }; proposals: { id: string; against: string | null }[] };
+  // Each made again on the case as it is now: P1, on a G3 since edited, is
+  // stale, still against the case it was made on; the others are made
+  // against the case renamed.
+  const was = (JSON.parse(REPORT) as { case: { digest: string } }).case.digest;
+  expect(report.case.digest).not.toBe(was);
+  const proposal = Object.fromEntries(report.proposals.map((each) => [each.id, each]));
+  expect(proposal.P1.against).toBe(was);
+  for (const id of ['P2', 'P3', 'P4']) expect([id, proposal[id].against]).toEqual([id, report.case.digest]);
+  await expect(page.getByTestId('status')).toHaveText('Downloaded prechecks.review.json. The browser keeps it with your downloads.');
+});
