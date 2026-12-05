@@ -126,17 +126,23 @@ export function ProblemsPanel({
   // not lost when one with no problems is turned on.
   const [kept, setKept] = useState<ReadonlySet<SourceFilter>>(new Set());
   // A problem asked for from the diagram: chosen, and brought into view.
+  const [revealing, setRevealing] = useState<{ revision: number; row: string } | null>(null);
   useEffect(() => {
     if (!reveal) return;
-    setChosen({ revision: reveal.revision, row: String(reveal.row) });
-    // Once the row is drawn chosen: brought into view, and only then is the
-    // request done, so that its end does not cancel the scroll.
-    const frame = requestAnimationFrame(() => {
-      document.querySelector('.af-problems [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-      onRevealed?.();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [reveal, onRevealed]);
+    const asked = { revision: reveal.revision, row: String(reveal.row) };
+    setChosen(asked);
+    setRevealing(asked);
+  }, [reveal]);
+  // Once the row is drawn chosen, after the render that chose it: brought
+  // into view, and only then is the request done. Not on the next frame:
+  // nothing makes that render come before it, and with the core in a worker
+  // (P5) it came after, so the list did not move.
+  useEffect(() => {
+    if (!revealing) return;
+    document.querySelector('.af-problems [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    setRevealing(null);
+    onRevealed?.();
+  }, [revealing, onRevealed]);
   if (!problems || problems.problems.length === 0) {
     return (
       <>

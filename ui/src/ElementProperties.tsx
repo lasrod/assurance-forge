@@ -31,8 +31,8 @@ import { labelShown } from './patternEditor';
  */
 export type OnText = (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => Promise<TextOutcome>;
 
-/** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`. */
-export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => void;
+/** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`, and answers what the core made of it. */
+export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => Promise<TextOutcome>;
 /** Shows the diagram of the argument package `pkg` with the element `cites` selected (MX14). */
 export type OnOpenAway = (cites: string, pkg: string) => void;
 
@@ -627,6 +627,20 @@ function ElementSection({
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
+  // The undeveloped mark as the checkbox asked for it, shown at once: the
+  // core answers after the click, in its worker (P5) or the desktop's. Kept
+  // until the core answers; once applied, until the details are read again.
+  // Not applied, the box shows the mark as it is.
+  const [marking, setMarking] = useState<{ id: string; undeveloped: boolean; applied: boolean } | null>(null);
+  const undeveloped = marking?.id === details.id ? marking.undeveloped : details.undeveloped;
+  useEffect(() => setMarking((now) => (now?.applied ? null : now)), [details]);
+  const markUndeveloped = (to: boolean) => {
+    const asked = { id: details.id, undeveloped: to, applied: false };
+    setMarking(asked);
+    const answered = (outcome: TextOutcome | null) =>
+      setMarking((now) => (now !== asked ? now : outcome === 'applied' ? { ...asked, applied: true } : null));
+    onUndeveloped(details.id, to, revision, details.identifier).then(answered, () => answered(null));
+  };
   return (
     <div data-testid="element-properties">
       <Section title={t('sectionElement')}>
@@ -736,9 +750,9 @@ function ElementSection({
             <div className="af-text-property" data-testid="element-undeveloped">
               <Checkbox
                 label={t('undeveloped')}
-                checked={details.undeveloped}
+                checked={undeveloped}
                 disabled={details.undevelopedRefusal !== null}
-                onChange={(event) => onUndeveloped(details.id, event.target.checked, revision, details.identifier)}
+                onChange={(event) => markUndeveloped(event.target.checked)}
               />
               <p className="datum-meta af-undeveloped-hint">
                 {t(!details.supported ? 'undevelopedHint' : details.undeveloped ? 'undevelopedStale' : 'undevelopedSupported')}
