@@ -225,6 +225,10 @@ pub struct Matcher {
     /// Each term's text and id, the longest first; in document order among
     /// texts of one length.
     terms: Vec<(String, String, Rule)>,
+    /// The terms by the character their text starts with, each list in the
+    /// order of `terms`: only those can start at a place (H5 of
+    /// `docs/roadmap/responsiveness.md`).
+    by_first: std::collections::HashMap<char, Vec<usize>>,
 }
 
 /// How a term's text is found (L3).
@@ -257,7 +261,14 @@ impl Matcher {
             .collect();
         // The longest first, so "safety case" is found before "safety".
         terms.sort_by_key(|(value, _, _)| std::cmp::Reverse(value.chars().count()));
-        Self { terms }
+        let mut by_first: std::collections::HashMap<char, Vec<usize>> =
+            std::collections::HashMap::new();
+        for (index, (value, _, _)) in terms.iter().enumerate() {
+            if let Some(first) = value.chars().next() {
+                by_first.entry(first).or_default().push(index);
+            }
+        }
+        Self { terms, by_first }
     }
 
     /// Where `text` uses a term (L3): exactly as written, case-sensitive, the
@@ -267,10 +278,28 @@ impl Matcher {
         let mut at = 0;
         while at < text.len() {
             let rest = &text[at..];
-            let hit = self.terms.iter().find(|(value, _, rule)| {
+            let here = |(value, _, rule): &&(String, String, Rule)| {
                 rest.starts_with(value.as_str())
                     && (*rule == Rule::Substring || at_word_bounds(text, at, at + value.len()))
-            });
+            };
+            // Only a term that starts with the character here can be here:
+            // each place tried those alone, in the same order, where it
+            // tried every term (H5).
+            let mut candidates = rest
+                .chars()
+                .next()
+                .and_then(|first| self.by_first.get(&first))
+                .into_iter()
+                .flatten()
+                .map(|&index| &self.terms[index]);
+            #[cfg(test)]
+            let hit = if reference::searching() {
+                self.terms.iter().find(here)
+            } else {
+                candidates.find(here)
+            };
+            #[cfg(not(test))]
+            let hit = candidates.find(here);
             match hit {
                 Some((value, id, _)) => {
                     found.push(Occurrence {
@@ -284,6 +313,31 @@ impl Matcher {
             }
         }
         found
+    }
+}
+
+/// The matching as it was before H5's index, kept to check that every
+/// text is matched the same (P3 of `docs/roadmap/responsiveness.md`):
+/// within [`reference::with`], each place tries every term, as before.
+#[cfg(test)]
+pub(crate) mod reference {
+    use std::cell::Cell;
+
+    thread_local! {
+        static SEARCHING: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Whether each place tries every term, as before the index.
+    pub(crate) fn searching() -> bool {
+        SEARCHING.with(Cell::get)
+    }
+
+    /// `run`, with each place trying every term, as before the index.
+    pub(crate) fn with<T>(run: impl FnOnce() -> T) -> T {
+        SEARCHING.with(|searching| searching.set(true));
+        let answer = run();
+        SEARCHING.with(|searching| searching.set(false));
+        answer
     }
 }
 
@@ -422,6 +476,106 @@ mod tests {
             found("XISO 26262準拠Y", &terms),
             [("ISO 26262準拠", "mixed".to_owned())]
         );
+    }
+
+    /// Every text of `document`: each name, each value of each description
+    /// in every language, and each term's text.
+    fn texts(document: &Document) -> Vec<String> {
+        let mut found = Vec::new();
+        for element in document.elements() {
+            if let Some(name) = element.name().and_then(|name| name.content()) {
+                found.push(name.to_owned());
+            }
+            for description in element.descriptions() {
+                for value in description.content().into_iter().flat_map(|c| c.values()) {
+                    found.extend(value.content().map(str::to_owned));
+                }
+            }
+            found.extend(element.value().map(str::to_owned));
+        }
+        found
+    }
+
+    #[test]
+    fn h5_every_text_is_matched_as_before_the_index() {
+        // H5: trying only the terms that start with the character at each
+        // place finds what trying every term found, in every sample's text
+        // with its own glossary and with one of many terms, Latin and
+        // Japanese, and in texts made to catch the edges.
+        let folder = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap_or_else(|error| panic!("setup: {folder}: {error}"))
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|name| name.ends_with(".sacm.xmi"))
+            .collect();
+        names.sort();
+        assert!(names.len() >= 20, "setup: {names:?}");
+        let qualifiers = [
+            "primary",
+            "rear",
+            "low-speed",
+            "主",
+            "冗長",
+            "前輪",
+            "ODD",
+            "_x",
+            "-",
+        ];
+        let things = [
+            "brake unit",
+            "brake",
+            "センサ",
+            "ブレーキ制御装置",
+            "",
+            " ",
+            "é",
+            "e\u{301}",
+        ];
+        let mut many: Vec<(String, String)> = Vec::new();
+        for (q, qualifier) in qualifiers.iter().enumerate() {
+            for (t, thing) in things.iter().enumerate() {
+                many.push((format!("t{q}-{t}"), format!("{qualifier} {thing}")));
+                many.push((format!("j{q}-{t}"), format!("{qualifier}{thing}")));
+            }
+            many.push((format!("q{q}"), (*qualifier).to_owned()));
+        }
+        many.push(("empty".to_owned(), String::new()));
+        let pairs: Vec<(&str, &str)> = many
+            .iter()
+            .map(|(id, value)| (id.as_str(), value.as_str()))
+            .collect();
+        let made = matcher(&pairs);
+        let mut corpus: Vec<String> = vec![
+            "The primary brake unit and the rear brake, at low-speed, in its ODD.".to_owned(),
+            "主ブレーキ制御装置と冗長センサ、前輪 brake unitは安全である。".to_owned(),
+            "ODDODD _x_x -primary- e\u{301} é rear-brake primarybrake".to_owned(),
+            String::new(),
+        ];
+        for name in &names {
+            let bytes = std::fs::read(format!("{folder}/{name}"))
+                .unwrap_or_else(|error| panic!("setup: {name}: {error}"));
+            let options = sacm::xmi::ReadOptions::default().with_mode(sacm::xmi::Mode::Strict);
+            let document = sacm::xmi::read(&bytes, &options)
+                .unwrap_or_else(|error| panic!("setup: {name}: {error:?}"))
+                .into_document();
+            let own = Matcher::new(&glossary(&document, "en"));
+            let texts = texts(&document);
+            for text in &texts {
+                for matcher in [&own, &made] {
+                    let indexed = matcher.find(text);
+                    let searched = reference::with(|| matcher.find(text));
+                    assert_eq!(indexed, searched, "{name}: {text}");
+                }
+            }
+            corpus.extend(texts);
+        }
+        let mut found = 0;
+        for text in &corpus {
+            let indexed = made.find(text);
+            found += indexed.len();
+            assert_eq!(indexed, reference::with(|| made.find(text)), "{text}");
+        }
+        assert!(found > 100, "setup: {found} uses found");
     }
 
     #[test]

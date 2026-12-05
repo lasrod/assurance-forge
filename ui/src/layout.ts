@@ -49,6 +49,15 @@ export function keptLayout(next: WorkspaceLayout, kept: WorkspaceLayout): Worksp
   return { ...next, size };
 }
 
+/**
+ * Whether the view `id` shows now, as the Workspace last measured it: its
+ * dock open, and it the selected tab, a stacked view not hidden, or the
+ * only view. Before the first measure, none does.
+ */
+export function viewShown(measure: WorkspaceMeasure | null, id: string): boolean {
+  return measure?.docks.some((dock) => dock.views.some((view) => view.id === id && view.shown)) ?? false;
+}
+
 /** A size as DATUM takes it: rem above 0, or null for the default. Anything else is dropped. */
 function sizes(value: unknown): Record<string, number | null> {
   if (!value || typeof value !== 'object') return {};

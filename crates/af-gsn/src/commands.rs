@@ -49,10 +49,14 @@ mod away;
 mod challenge;
 mod connect;
 mod fold;
+#[cfg(test)]
+mod generated;
 mod module;
 mod move_node;
 mod multiplicity;
 mod new_case;
+#[cfg(test)]
+pub(crate) mod reference;
 mod remove;
 mod remove_acp;
 mod remove_line;
@@ -80,7 +84,7 @@ pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
 pub use renumber::{Renumbered, renumber, renumbering};
 pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
-pub use repairs::{Repair, repairs};
+pub use repairs::{Repair, Repairs, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 
@@ -526,23 +530,38 @@ fn identifier_operation(
     element: SacmElement<'_>,
     text: &str,
 ) -> Result<Option<edit::Operation>, AddError> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Err(AddError::Refused(Refusal::IdentifierEmpty));
-    }
     let id = element.id().as_str();
-    // As W10 counts them: a drawn node's identifier, and every element's
-    // tagged identifier and SACM id, drawn or not.
-    let taken = view
-        .nodes
+    identifier_operation_with(element, text, |text| {
+        identifier_taken(document, view, id, text)
+    })
+}
+
+/// Whether the identifier `text` is taken by something other than `id`, as
+/// W10 counts them: a drawn node's identifier, and every element's tagged
+/// identifier and SACM id, drawn or not.
+fn identifier_taken(document: &Document, view: &View, id: &str, text: &str) -> bool {
+    view.nodes
         .iter()
         .any(|node| node.id != id && node.identifier == text)
         || document.elements().any(|other| {
             other.id().as_str() != id
                 && (other.id().as_str() == text
                     || crate::view::tagged_value(other, GSN_IDENTIFIER_KEY) == Some(text))
-        });
-    if taken {
+        })
+}
+
+/// [`identifier_operation`], with `taken` saying whether an identifier,
+/// trimmed, is taken by something other than `element`.
+fn identifier_operation_with(
+    element: SacmElement<'_>,
+    text: &str,
+    taken: impl FnOnce(&str) -> bool,
+) -> Result<Option<edit::Operation>, AddError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(AddError::Refused(Refusal::IdentifierEmpty));
+    }
+    if taken(text) {
         return Err(AddError::Refused(Refusal::IdentifierTaken));
     }
     let Some(tag) = crate::view::tagged(element, GSN_IDENTIFIER_KEY) else {
@@ -1037,6 +1056,39 @@ pub(crate) fn deletable(document: &Document, id: &ElementId) -> Result<(), Refus
     Ok(())
 }
 
+/// The nodes of a view by their SACM id, made once for the many places a
+/// menu asks about (H4 of `docs/roadmap/responsiveness.md`): a lookup finds
+/// what a search of the nodes in their order finds, the first with the id.
+pub(crate) struct Nodes<'v> {
+    by_id: std::collections::HashMap<&'v str, &'v crate::view::Node>,
+    #[cfg(test)]
+    view: &'v View,
+}
+
+impl<'v> Nodes<'v> {
+    pub(crate) fn of(view: &'v View) -> Self {
+        let mut by_id = std::collections::HashMap::with_capacity(view.nodes.len());
+        for node in &view.nodes {
+            by_id.entry(node.id.as_str()).or_insert(node);
+        }
+        Self {
+            by_id,
+            #[cfg(test)]
+            view,
+        }
+    }
+
+    /// The first node with the SACM id `id`, as `view.nodes.iter().find`
+    /// gives it.
+    pub(crate) fn get(&self, id: &str) -> Option<&'v crate::view::Node> {
+        #[cfg(test)]
+        if reference::searching() {
+            return self.view.nodes.iter().find(|node| node.id == id);
+        }
+        self.by_id.get(id).copied()
+    }
+}
+
 /// The `ArgumentPackage` that holds `element`, at any depth (W9).
 pub(crate) fn argument_package(element: SacmElement<'_>) -> Option<ElementId> {
     let mut holder = element.parent();
@@ -1051,7 +1103,7 @@ pub(crate) fn argument_package(element: SacmElement<'_>) -> Option<ElementId> {
 
 /// The next free GSN identifier of each kind (W10).
 pub(crate) struct Identifiers {
-    taken: Vec<String>,
+    pub(crate) taken: Vec<String>,
 }
 
 impl Identifiers {

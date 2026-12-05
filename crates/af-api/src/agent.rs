@@ -191,6 +191,7 @@ impl Core {
         let open = self.open.as_mut()?;
         let proposed = open.proposed.as_mut()?;
         std::mem::swap(&mut open.session, &mut proposed.case);
+        open.kept = crate::Kept::default();
         let view = crate::view::view(open.session.document(), &language);
         Some((
             std::mem::replace(&mut open.view, view),
@@ -212,6 +213,7 @@ impl Core {
         std::mem::swap(&mut open.session, &mut proposed.case);
         open.view = view;
         open.problems = problems;
+        open.kept = crate::Kept::default();
     }
 
     fn answer_on(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {

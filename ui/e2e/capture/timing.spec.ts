@@ -11,8 +11,9 @@
 // A time runs from the input event the page received (its `timeStamp`) to
 // the first animation frame that shows the answer, so the time Playwright
 // takes to send the input is not in it. "Current after an edit" waits for
-// the problem list, the evidence register, the glossary and the term uses
-// to be of the revision on screen (`window.__assuranceForgeReads`).
+// the problem list, the evidence register (while the page reads it), the
+// glossary and the term uses to be of the revision on screen
+// (`window.__assuranceForgeReads`).
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -106,7 +107,9 @@ function clock() {
         const revision = state?.revision ?? 0;
         if (!reads || revision <= at.revision || reads.problems !== revision) return false;
         // Each answered, of the revision on screen: none still waited for.
-        return [reads.evidence, reads.glossary, reads.termUses].every((read) => read === revision);
+        // The Evidence register, while the page does not read it (RS11),
+        // is null and waits for nothing.
+        return (reads.evidence === null || reads.evidence === revision) && [reads.glossary, reads.termUses].every((read) => read === revision);
       }
       case 'shown':
         return visible(until.selector);

@@ -65,10 +65,16 @@ pub struct Engine {
     fonts: Fonts,
     style: Style,
     cache: Cache,
+    widths: Widths,
 }
 
 /// Wrapped lines by text, role and wrap width.
 pub(crate) type Cache = HashMap<(String, TextRole, u32), Vec<Line>>;
+
+/// The widths [`TermMarker`] measured, by text, size (its bits) and font:
+/// kept as the wrapped texts are, until the cache is dropped, so they grow
+/// with the texts an editing session makes, as `Cache` does.
+type Widths = HashMap<(String, u32, Font), f32>;
 
 impl Engine {
     pub fn new(fonts: Fonts, style: Style) -> Self {
@@ -76,6 +82,7 @@ impl Engine {
             fonts,
             style,
             cache: HashMap::new(),
+            widths: HashMap::new(),
         }
     }
 
@@ -92,6 +99,7 @@ impl Engine {
         }
         self.style = style;
         self.cache.clear();
+        self.widths.clear();
         true
     }
 
@@ -113,10 +121,13 @@ impl Engine {
         layout::layout(view, &shaper, self.style, &mut self.cache)
     }
 
-    /// Drops every kept measurement. The core calls it when a document is
-    /// opened or the language changes, so the cache holds one document's text.
+    /// Drops every kept measurement: the wrapped texts and the term marks'
+    /// widths. The core calls it when a document is opened or closed, so
+    /// the caches hold one document's text (and the texts of every language
+    /// shown, and of every edit, until then).
     pub fn clear_cache(&mut self) {
         self.cache.clear();
+        self.widths.clear();
     }
 
     /// How many wrapped texts are kept.
@@ -143,50 +154,109 @@ impl Engine {
         uses: &[(std::ops::Range<usize>, String)],
     ) -> Vec<TermMark> {
         let shaper = text::Shaper::new(&self.fonts);
-        let (role, font) = if node
-            .text
-            .iter()
-            .any(|line| line.role == TextRole::Statement)
-        {
-            (TextRole::Statement, Font::Regular)
-        } else {
-            (TextRole::Name, Font::SemiBold)
-        };
-        let mut marks = Vec::new();
-        let mut cursor = 0;
-        for line in node.text.iter().filter(|line| line.role == role) {
-            let Some(at) = statement
-                .get(cursor..)
-                .and_then(|rest| rest.find(line.text.as_str()))
-            else {
-                break;
-            };
-            let start = cursor + at;
-            let end = start + line.text.len();
-            cursor = end;
-            for (occurrence, (range, term)) in uses.iter().enumerate() {
-                let from = range.start.max(start);
-                let to = range.end.min(end);
-                if from >= to {
-                    continue;
-                }
-                let before = &line.text[..from - start];
-                let used = &line.text[from - start..to - start];
-                marks.push(TermMark {
-                    term: term.clone(),
-                    occurrence: u32::try_from(occurrence).unwrap_or(u32::MAX),
-                    x: line.x + shaper.width(before, line.size, font),
-                    baseline: line.baseline,
-                    width: shaper.width(used, line.size, font),
-                    size: line.size,
-                });
-            }
+        term_marks(node, statement, uses, |text, size, font| {
+            shaper.width(text, size, font)
+        })
+    }
+
+    /// [`Engine::term_marks`] for the nodes of a diagram: one shaper for all
+    /// of them, made only if a width is not kept, and the widths kept
+    /// between diagrams until the cache is dropped. Making a shaper for each
+    /// node, and measuring each node's marks again at every edit, was most
+    /// of the time a diagram with a glossary took (H5 of
+    /// `docs/roadmap/responsiveness.md`).
+    pub fn term_marker(&mut self) -> TermMarker<'_> {
+        TermMarker {
+            fonts: &self.fonts,
+            shaper: None,
+            widths: &mut self.widths,
         }
-        marks
     }
 
     /// `text` wrapped to `max_width`, as the diagram wraps it.
     pub fn wrap(&self, text: &str, size: f32, font: Font, max_width: f32) -> Vec<Line> {
         text::Shaper::new(&self.fonts).wrap(text, size, font, max_width)
     }
+}
+
+/// Marks terms on the nodes of one diagram ([`Engine::term_marker`]).
+pub struct TermMarker<'e> {
+    fonts: &'e Fonts,
+    shaper: Option<text::Shaper<'e>>,
+    widths: &'e mut Widths,
+}
+
+impl TermMarker<'_> {
+    /// What [`Engine::term_marks`] gives for `node`.
+    pub fn term_marks(
+        &mut self,
+        node: &DiagramNode,
+        statement: &str,
+        uses: &[(std::ops::Range<usize>, String)],
+    ) -> Vec<TermMark> {
+        let Self {
+            fonts,
+            shaper,
+            widths,
+        } = self;
+        term_marks(node, statement, uses, |text, size, font| {
+            *widths
+                .entry((text.to_owned(), size.to_bits(), font))
+                .or_insert_with(|| {
+                    shaper
+                        .get_or_insert_with(|| text::Shaper::new(fonts))
+                        .width(text, size, font)
+                })
+        })
+    }
+}
+
+/// Where `node`'s statement uses terms ([`Engine::term_marks`]), with
+/// `width` measuring a text at a size in a font.
+fn term_marks(
+    node: &DiagramNode,
+    statement: &str,
+    uses: &[(std::ops::Range<usize>, String)],
+    mut width: impl FnMut(&str, f32, Font) -> f32,
+) -> Vec<TermMark> {
+    let (role, font) = if node
+        .text
+        .iter()
+        .any(|line| line.role == TextRole::Statement)
+    {
+        (TextRole::Statement, Font::Regular)
+    } else {
+        (TextRole::Name, Font::SemiBold)
+    };
+    let mut marks = Vec::new();
+    let mut cursor = 0;
+    for line in node.text.iter().filter(|line| line.role == role) {
+        let Some(at) = statement
+            .get(cursor..)
+            .and_then(|rest| rest.find(line.text.as_str()))
+        else {
+            break;
+        };
+        let start = cursor + at;
+        let end = start + line.text.len();
+        cursor = end;
+        for (occurrence, (range, term)) in uses.iter().enumerate() {
+            let from = range.start.max(start);
+            let to = range.end.min(end);
+            if from >= to {
+                continue;
+            }
+            let before = &line.text[..from - start];
+            let used = &line.text[from - start..to - start];
+            marks.push(TermMark {
+                term: term.clone(),
+                occurrence: u32::try_from(occurrence).unwrap_or(u32::MAX),
+                x: line.x + width(before, line.size, font),
+                baseline: line.baseline,
+                width: width(used, line.size, font),
+                size: line.size,
+            });
+        }
+    }
+    marks
 }

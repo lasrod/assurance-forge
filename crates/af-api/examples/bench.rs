@@ -62,7 +62,7 @@ static ALLOCATOR: Cap<System> = Cap::new(System, usize::MAX);
 
 /// The operations timed, in the order each run makes them, with the public
 /// call each times.
-const OPERATIONS: [(&str, &str); 22] = [
+const OPERATIONS: [(&str, &str); 26] = [
     (
         "open",
         "`open` (strict read, validation, view, problem list), then `open_review` where the case has a report",
@@ -85,6 +85,15 @@ const OPERATIONS: [(&str, &str); 22] = [
     ("Move… targets", "`move_targets` of that Goal"),
     ("Connect… targets", "`connect_targets` of a Solution"),
     ("removal preview", "`removal` of that Goal"),
+    (
+        "removal preview of the top Goal",
+        "`removal` of the outline's first Goal: everything under it",
+    ),
+    (
+        "line menu",
+        "`challenge_choices`, `acp_choices` and `multiplicity_choices` of the line from that \
+         Goal to the first node under it, as a line's menu asks them",
+    ),
     (
         "add",
         "`add` of a Solution under that Goal: the command, the rebase and the view",
@@ -110,6 +119,15 @@ const OPERATIONS: [(&str, &str); 22] = [
         "another `set_text`, then on its revision what the page reads after it (`useRead` in \
          `ui/src/useDocument.ts`): `diagram_ref`, it as JSON, `outline`, `packages`, \
          `history`, `problems`, `evidence`, `glossary`, `term_uses` and `review`, timed whole",
+    ),
+    (
+        "the page's reads again",
+        "the same reads but the diagram, again on that revision, as the page reads them after \
+         another layout of it (another package shown, another text size)",
+    ),
+    (
+        "a finding filed and the problem list",
+        "`file_finding` on that Goal, then `problems`: the review changed, the case did not",
     ),
 ];
 
@@ -193,10 +211,12 @@ fn write(path: &str, contents: &str) -> Result<(), String> {
 
 /// The ids each run works on, chosen by one rule for every case from the
 /// outline: the first Goal at or past a third of it that has a node under
-/// it, and the first Solution at or past half of it.
+/// it, the first Solution at or past half of it, and its first Goal.
 struct Picks {
     goal: String,
     solution: String,
+    /// The outline's first Goal, with everything under it.
+    top: String,
 }
 
 fn picks(core: &Core) -> Result<Picks, String> {
@@ -214,7 +234,16 @@ fn picks(core: &Core) -> Result<Picks, String> {
         .find(|&at| rows[at].kind == NodeKind::Solution && !rows[at].reference)
         .map(|at| rows[at].id.clone())
         .ok_or("no Solution")?;
-    Ok(Picks { goal, solution })
+    let top = rows
+        .iter()
+        .find(|row| row.kind == NodeKind::Goal && !row.reference)
+        .map(|row| row.id.clone())
+        .ok_or("no Goal")?;
+    Ok(Picks {
+        goal,
+        solution,
+        top,
+    })
 }
 
 /// One run of every operation on a fresh core, in [`OPERATIONS`]' order.
@@ -243,6 +272,40 @@ fn run(fonts: &Fonts, case: &Case, run: usize, measured: &mut Measured) -> Resul
         timed(|| core.connect_targets(&picks.solution)).1,
     ));
     times.push(("removal preview", timed(|| core.removal(&picks.goal)).1));
+    times.push((
+        "removal preview of the top Goal",
+        timed(|| core.removal(&picks.top)).1,
+    ));
+    // The line's menu (`openLineMenu` in `ui/src/App.tsx`): a support line,
+    // so its balls are asked too.
+    let line = core
+        .diagram_ref()
+        .and_then(|at| {
+            at.diagram
+                .edges
+                .iter()
+                .find(|edge| edge.from == picks.goal && !edge.to_relationship)
+                .map(|edge| {
+                    (
+                        edge.relationship.clone(),
+                        edge.from.clone(),
+                        edge.to.clone(),
+                    )
+                })
+        })
+        .ok_or("no line under the Goal")?;
+    let (relationship, from, to) = (&line.0, &line.1, &line.2);
+    times.push((
+        "line menu",
+        timed(|| {
+            (
+                core.challenge_choices(relationship, Some((from, to))),
+                core.acp_choices(relationship, from, to),
+                core.multiplicity_choices(relationship, from, to),
+            )
+        })
+        .1,
+    ));
     let revision = core.revision();
     let (added, ms) = timed(|| core.add(Some(&picks.goal), ElementKind::Solution, revision));
     applied("add", &added)?;
@@ -291,6 +354,38 @@ fn run(fonts: &Fonts, case: &Case, run: usize, measured: &mut Measured) -> Resul
     });
     applied("the edit before the reads", &read.0)?;
     times.push(("an edit and the page's reads", ms));
+    let (_, ms) = timed(|| {
+        (
+            core.outline().map(|outline| outline.rows.len()),
+            core.packages().len(),
+            core.history().revision,
+            core.problems().map(|problems| problems.problems.len()),
+            core.evidence().map(|evidence| evidence.rows.len()),
+            core.glossary().map(|glossary| glossary.packages.len()),
+            core.term_uses().map(|uses| uses.nodes.len()),
+            core.review().map(|review| review.findings.len()),
+        )
+    });
+    times.push(("the page's reads again", ms));
+    let guideline = cases::claim_guideline()?;
+    let (filed, ms) = timed(|| {
+        let filed = core.file_finding(
+            &picks.goal,
+            std::slice::from_ref(&guideline),
+            &format!("A finding filed by the bench, run {run}."),
+            None,
+            None,
+            cases::AT,
+        );
+        (
+            filed,
+            core.problems().map(|problems| problems.problems.len()),
+        )
+    });
+    if !matches!(filed.0, af_api::contract::ReviewResult::Done { .. }) {
+        return Err(format!("finding not filed: {:?}", filed.0));
+    }
+    times.push(("a finding filed and the problem list", ms));
     for (name, ms) in times {
         match measured.times.iter_mut().find(|(known, _)| *known == name) {
             Some((_, list)) => list.push(ms),

@@ -14,6 +14,7 @@ import {
   readProblemFilters,
   shownLayout,
   storedPanels,
+  viewShown,
 } from './layout';
 
 // The earlier version's `{ layout }` wrapper is unwrapped by loadLayout, by its key.
@@ -131,5 +132,23 @@ describe('readDevelopment (DL18)', () => {
     expect(readDevelopment('true')).toBe(false);
     expect(readDevelopment({ on: true })).toBe(false);
     expect(readDevelopment(null)).toBe(false);
+  });
+});
+
+describe('viewShown', () => {
+  const measure = (views: { id: string; shown: boolean }[]) => ({
+    tier: 'wide' as const,
+    docks: [{ id: 'bottom' as const, name: 'Problems', open: true, size: 18, min: 7, max: 40, views }],
+    centre: { inline: 60, block: 30 },
+  });
+
+  it('says a view shows only as the Workspace measured it', () => {
+    expect(viewShown(measure([{ id: 'problems', shown: false }, { id: 'evidence', shown: true }]), 'evidence')).toBe(true);
+    expect(viewShown(measure([{ id: 'problems', shown: true }, { id: 'evidence', shown: false }]), 'evidence')).toBe(false);
+    expect(viewShown(measure([{ id: 'problems', shown: true }]), 'evidence')).toBe(false);
+  });
+
+  it('shows nothing before the first measure', () => {
+    expect(viewShown(null, 'evidence')).toBe(false);
   });
 });

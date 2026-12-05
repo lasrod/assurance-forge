@@ -8,12 +8,14 @@
 //! is given the next of its own prefix, by W15. Both work from one plan, so
 //! what the problem offers is what the edit makes, refusals included.
 
+use std::collections::HashMap;
+
 use sacm::edit::{self, BatchError, BatchMutation};
 use sacm::model::Document;
 
-use super::{AddError, Identifiers, Refusal, identifier_operation};
+use super::{AddError, GSN_IDENTIFIER_KEY, Identifiers, Nodes, Refusal, identifier_operation_with};
 use crate::ElementKind;
-use crate::view::{NodeKind, View};
+use crate::view::{Node, NodeKind, View};
 
 /// What a renumbering made.
 #[derive(Clone, Debug)]
@@ -37,12 +39,168 @@ pub fn renumbering(
     view: &View,
     nodes: &[String],
 ) -> Result<Vec<(String, String)>, Refusal> {
-    plan(document, view, nodes).map(|given| {
-        given
+    Numbering::of(document, view).renumbering(nodes)
+}
+
+/// What renumbering reads of a view and its document, made once for every
+/// identifier a problem list offers to renumber: each renumbering looks up
+/// the nodes, the identifiers taken and whose each is, where each searched
+/// the whole case, which made the list grow with the square of the case
+/// when many identifiers are shared (H4 of
+/// `docs/roadmap/responsiveness.md`).
+pub(crate) struct Numbering<'v> {
+    document: &'v Document,
+    /// The view, for the searches the fixes replaced (`reference`).
+    #[cfg(test)]
+    view: &'v View,
+    nodes: Nodes<'v>,
+    /// The nodes a renumbering counts as sharing an identifier, of a GSN
+    /// kind and not away, by their identifier, in the view's order.
+    sharing: HashMap<&'v str, Vec<&'v str>>,
+    /// The identifiers taken, as W10 counts them.
+    taken: Vec<String>,
+    /// The highest number taken after each prefix that ends in no digit:
+    /// what a search of `taken` for that prefix finds (`highest`).
+    highest: HashMap<String, u64>,
+    /// Each identifier taken, with the SACM ids of whose it is: a drawn
+    /// node's identifier, an element's SACM id or its tagged identifier.
+    owners: HashMap<String, Vec<String>>,
+}
+
+impl<'v> Numbering<'v> {
+    pub(crate) fn of(document: &'v Document, view: &'v View) -> Self {
+        let mut sharing: HashMap<&str, Vec<&str>> = HashMap::new();
+        for node in &view.nodes {
+            if node.kind != NodeKind::Neutral && node.away.is_none() {
+                sharing
+                    .entry(node.identifier.as_str())
+                    .or_default()
+                    .push(node.id.as_str());
+            }
+        }
+        let mut owners: HashMap<String, Vec<String>> = HashMap::new();
+        for node in &view.nodes {
+            owners
+                .entry(node.identifier.clone())
+                .or_default()
+                .push(node.id.clone());
+        }
+        for element in document.elements() {
+            let id = element.id().as_str();
+            owners.entry(id.to_owned()).or_default().push(id.to_owned());
+            if let Some(identifier) = crate::view::tagged_value(element, GSN_IDENTIFIER_KEY) {
+                owners
+                    .entry(identifier.to_owned())
+                    .or_default()
+                    .push(id.to_owned());
+            }
+        }
+        let taken = Identifiers::of(document, view).taken;
+        let mut highest: HashMap<String, u64> = HashMap::new();
+        for identifier in &taken {
+            let stem = identifier.trim_end_matches(|character: char| character.is_ascii_digit());
+            let digits = &identifier[stem.len()..];
+            if let (false, Ok(number)) = (digits.is_empty(), digits.parse::<u64>()) {
+                let kept = highest.entry(stem.to_owned()).or_insert(number);
+                *kept = (*kept).max(number);
+            }
+        }
+        Self {
+            document,
+            #[cfg(test)]
+            view,
+            nodes: Nodes::of(view),
+            sharing,
+            taken,
+            highest,
+            owners,
+        }
+    }
+
+    /// [`renumbering`] of `nodes`.
+    pub(crate) fn renumbering(&self, nodes: &[String]) -> Result<Vec<(String, String)>, Refusal> {
+        plan(self, nodes).map(|given| {
+            given
+                .into_iter()
+                .map(|(id, identifier, _)| (id, identifier))
+                .collect()
+        })
+    }
+
+    /// The nodes of a GSN kind, not away, whose identifier is `identifier`,
+    /// in the view's order.
+    fn sharing(&self, identifier: &str) -> Vec<&'v str> {
+        #[cfg(test)]
+        if super::reference::searching() {
+            return self
+                .view
+                .nodes
+                .iter()
+                .filter(|node| {
+                    node.kind != NodeKind::Neutral
+                        && node.away.is_none()
+                        && node.identifier == identifier
+                })
+                .map(|node| node.id.as_str())
+                .collect();
+        }
+        self.sharing.get(identifier).cloned().unwrap_or_default()
+    }
+
+    /// Whether `text` is taken by something other than `id`, as W15 counts
+    /// it (`identifier_operation`).
+    fn taken(&self, id: &str, text: &str) -> bool {
+        #[cfg(test)]
+        if super::reference::searching() {
+            return super::identifier_taken(self.document, self.view, id, text);
+        }
+        self.owners
+            .get(text)
+            .is_some_and(|owners| owners.iter().any(|owner| owner != id))
+    }
+
+    fn node(&self, id: &str) -> Option<&'v Node> {
+        self.nodes.get(id)
+    }
+}
+
+/// The identifiers one renumbering gives, after those [`Numbering`] found
+/// taken: as `Identifiers::next_prefixed` gives them, each then taken too.
+struct Given<'n> {
+    numbering: &'n Numbering<'n>,
+    given: Vec<String>,
+}
+
+impl Given<'_> {
+    fn next_prefixed(&mut self, prefix: &str) -> String {
+        let number = |identifier: &String| {
+            identifier
+                .strip_prefix(prefix)
+                .filter(|digits| {
+                    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+                })
+                .and_then(|digits| digits.parse::<u64>().ok())
+        };
+        // After a prefix that ends in no digit, an identifier's number is
+        // all the digits it ends in, so it is filed under the rest of it.
+        // After one that ends in a digit, `taken` is searched, as before.
+        let filed = !prefix.ends_with(|character: char| character.is_ascii_digit());
+        #[cfg(test)]
+        let filed = filed && !super::reference::searching();
+        let taken = if filed {
+            self.numbering.highest.get(prefix).copied()
+        } else {
+            self.numbering.taken.iter().filter_map(number).max()
+        };
+        let highest = taken
             .into_iter()
-            .map(|(id, identifier, _)| (id, identifier))
-            .collect()
-    })
+            .chain(self.given.iter().filter_map(number))
+            .max()
+            .unwrap_or(0);
+        let next = format!("{prefix}{}", highest + 1);
+        self.given.push(next.clone());
+        next
+    }
 }
 
 /// Gives each node but the first of `nodes` the identifier [`renumbering`]
@@ -58,7 +216,7 @@ pub fn renumber(
     view: &View,
     nodes: &[String],
 ) -> Result<Renumbered, AddError> {
-    let given = plan(document, view, nodes).map_err(AddError::Refused)?;
+    let given = plan(&Numbering::of(document, view), nodes).map_err(AddError::Refused)?;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         for (_, _, operation) in given {
             tx.apply(operation)?;
@@ -72,47 +230,39 @@ pub fn renumber(
 /// Each node but the first, its new identifier, and the W15 operation that
 /// gives it.
 fn plan(
-    document: &Document,
-    view: &View,
+    numbering: &Numbering<'_>,
     nodes: &[String],
 ) -> Result<Vec<(String, String, edit::Operation)>, Refusal> {
+    let document = numbering.document;
     let first = nodes
         .first()
-        .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
+        .and_then(|id| numbering.node(id))
         .ok_or(Refusal::NothingToRenumber)?;
     // Exactly the nodes that share it, as AF-GSN-009 names them: a node
     // given twice, or one left out, would keep the problem or renumber the
     // node that keeps the identifier.
-    let sharing: Vec<&str> = view
-        .nodes
-        .iter()
-        .filter(|node| {
-            node.kind != NodeKind::Neutral
-                && node.away.is_none()
-                && node.identifier == first.identifier
-        })
-        .map(|node| node.id.as_str())
-        .collect();
+    let sharing = numbering.sharing(&first.identifier);
     if sharing.len() < 2 || sharing != nodes.iter().map(String::as_str).collect::<Vec<_>>() {
         return Err(Refusal::NothingToRenumber);
     }
-    let mut identifiers = Identifiers::of(document, view);
+    let mut identifiers = Given {
+        numbering,
+        given: Vec::new(),
+    };
     let mut given = Vec::new();
     for id in &sharing[1..] {
-        let node = view
-            .nodes
-            .iter()
-            .find(|node| node.id == *id)
-            .ok_or(Refusal::NothingToRenumber)?;
+        let node = numbering.node(id).ok_or(Refusal::NothingToRenumber)?;
         let identifier = identifiers.next_prefixed(&prefix(&node.identifier, node.kind));
         let element = document.get(*id).ok_or(Refusal::NothingToRenumber)?;
         // W15's own checks, so a refusal is known before it is offered.
-        let operation = match identifier_operation(document, view, element, &identifier) {
-            Ok(Some(operation)) => operation,
-            Ok(None) => return Err(Refusal::NothingToRenumber),
-            Err(AddError::Refused(refusal)) => return Err(refusal),
-            Err(AddError::Edit(_)) => return Err(Refusal::Entangled),
-        };
+        let operation =
+            match identifier_operation_with(element, &identifier, |text| numbering.taken(id, text))
+            {
+                Ok(Some(operation)) => operation,
+                Ok(None) => return Err(Refusal::NothingToRenumber),
+                Err(AddError::Refused(refusal)) => return Err(refusal),
+                Err(AddError::Edit(_)) => return Err(Refusal::Entangled),
+            };
         given.push(((*id).to_owned(), identifier, operation));
     }
     Ok(given)
@@ -136,4 +286,55 @@ fn prefix(identifier: &str, kind: NodeKind) -> String {
         NodeKind::Goal | NodeKind::Neutral => ElementKind::Goal,
     };
     kind.identifier_prefix().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{generated, identifier_taken, reference};
+    use super::{Given, Numbering};
+    use crate::view::view;
+
+    #[test]
+    fn identifiers_are_taken_and_numbered_as_before_the_index() {
+        // H4: what renumbering finds taken, and the number it gives after
+        // a prefix, looked up, are what the searches found.
+        let mut cases = generated::samples();
+        cases.push(("generated".to_owned(), generated::case(300), "en"));
+        let mut checked = 0;
+        for (name, document, language) in &cases {
+            let shown = view(document, language);
+            let numbering = Numbering::of(document, &shown);
+            let mut texts: Vec<&str> = numbering.taken.iter().map(String::as_str).collect();
+            texts.sort_unstable();
+            texts.dedup();
+            let mut ids: Vec<&str> = shown
+                .nodes
+                .iter()
+                .step_by(25)
+                .map(|node| node.id.as_str())
+                .collect();
+            for sharing in numbering.sharing.values().filter(|ids| ids.len() > 1) {
+                ids.extend(sharing.iter().copied());
+            }
+            for id in &ids {
+                for text in &texts {
+                    let searched = identifier_taken(document, &shown, id, text);
+                    assert_eq!(numbering.taken(id, text), searched, "{name}: {id} {text}");
+                    checked += usize::from(searched);
+                }
+            }
+            for prefix in numbering.highest.keys() {
+                let given = |numbering: &Numbering<'_>| {
+                    let mut given = Given {
+                        numbering,
+                        given: Vec::new(),
+                    };
+                    [given.next_prefixed(prefix), given.next_prefixed(prefix)]
+                };
+                let searched = reference::with(|| given(&numbering));
+                assert_eq!(given(&numbering), searched, "{name}: {prefix}");
+            }
+        }
+        assert!(checked > 1000, "setup: {checked} identifiers taken");
+    }
 }

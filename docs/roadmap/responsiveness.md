@@ -10,8 +10,9 @@ recommended on 4 December 2026 ("go with the recommendations for the
 performance plan"). P1, the native bench, and P2, the browser's timings
 beside the budgets, are built; their first tables are
 [below](#measured-by-the-native-bench-p1) and
-[after it](#measured-in-the-browser-p2). Of P3, the fix of H6 is built
-([measured below](#the-fixes-measured-p3)). Nothing else is built yet.
+[after it](#measured-in-the-browser-p2). P3, the fixes of RS11 and of
+H6, is built ([measured below](#the-fixes-measured-p3)). Nothing else is
+built yet.
 What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -239,6 +240,106 @@ a line half the outline away: 200 second parents still add some 60 ms at
 2,000 nodes and 90 at 5,000 to every layout (the `routing` example, warm:
 62 against 10, and 115 against 29). 10,000 nodes was not run again.
 
+**The fixes of RS11** (5 December 2026), one commit each, each with a test
+that its answer equals the old one: the old routine is kept under
+`cfg(test)` behind a switch (`af_gsn::commands::reference`,
+`af_terms::reference`, `af_api::reference`), and the test compares both
+ways on every sample in `testdata/sacm`, on a generated case of 300 nodes
+with second parents, shared identifiers, challenges and a second module
+(`af-gsn`), and on the bench's own variants made at a tenth of their
+stresses (`af-api`'s `same_answers`). Each was broken on purpose and its
+test seen to fail.
+
+- **H4, the lookups.** Move… and Connect… looked up each place by
+  searching every node: an index of the view's nodes (`Nodes`). A removal
+  ordered what goes by searching it for each node listed, and the core
+  listed each node by searching the view: a map of children and an index
+  (`ordered`, `Listed`); removing the top Goal of the 5,000-node case took
+  1.4 s. Each problem's repairs read the whole case again, a shared
+  identifier's renumbering most (the nodes, every identifier taken, whose
+  each is): one `Repairs` for the list makes that once (`Numbering`). The
+  line menu is linear and needed no fix.
+- **H5, the matching.** The matcher tried every term at every character:
+  it now tries only the terms that start with the character there, in the
+  same order. A diagram's term marks made a shaper (five faces parsed) for
+  each node and measured every mark again at every edit: one `TermMarker`
+  a diagram, and the widths kept by text, size and font until the cache is
+  dropped. One matcher shared by the term uses, the marks and the
+  glossary's problems was **not built**: a matcher is made in 0.2 ms and
+  the glossary read in 0.5 ms at 5,000 nodes, so sharing it saves under
+  1 ms a revision.
+- **The answers kept per revision.** The evidence and CSE registers, the
+  glossary and the term uses are kept, as the diagram is, until the view is
+  made again (`Kept` in `af-api`'s `Open`). The review is **not kept**: it
+  is made in under 3 ms at 5,000 nodes and depends on the proposals open
+  and the review as well as the document. A session test (an edit, a
+  finding, the CSE setting, the language there and back, undo, redo, a
+  proposal with an agent's requests, closed) compares every read after
+  each step, twice, with a core that makes each again.
+- **The problem list kept by source.** The document's problems are kept
+  with those answers; a change of the review makes only its own part, and
+  the list's form, again. Dropped also when the CSE register's problems
+  are turned on or off.
+- **A register read only while it is shown.** The page read the Evidence
+  register (540 KB of JSON at 5,000 nodes) at every new diagram: now only
+  while its view shows, as the Workspace measures it, or while a Solution
+  is selected, whose locations Element Properties edits (CS11 already kept
+  the CSE register to its tab). The glossary is still read at every
+  diagram: under 1 ms, and the hover definitions and Element Properties use
+  it wherever its tab is.
+
+The native bench, the median of 3 runs, before at `6f040ad0` (the bench
+with the line menu, the reads again and a finding filed added) and after
+at `529833bf`, not back to back: the machine was in use, and operations no
+fix touched moved by up to a third between the runs.
+
+| Case | Operation | Before | After |
+|---|---|--:|--:|
+| 2,000 nodes, plain | Move… targets | 6.5 | 2.5 |
+| | Connect… targets | 5.7 | 1.7 |
+| | Removal preview of the top Goal | 149 | 15 |
+| | The problem list | 24 | 17 |
+| | A finding filed and the problem list | 23 | 1.7 |
+| | An edit and the page's reads | 88 | 61 |
+| | The page's reads again | 5.6 | 2.5 |
+| 5,000 nodes, plain | Move… targets | 29 | 8.1 |
+| | Connect… targets | 27 | 5.1 |
+| | Removal preview of the top Goal | 1,452 | 56 |
+| | The problem list | 119 | 92 |
+| | A finding filed and the problem list | 123 | 9.8 |
+| | An edit and the page's reads | 284 | 231 |
+| | The page's reads again | 23 | 8.8 |
+| 2,000 nodes, a glossary of 500 terms | The term uses | 229 | 12 |
+| | Diagram after an edit | 729 | 35 |
+| | The problem list | 256 | 44 |
+| | A finding filed and the problem list | 272 | 3.8 |
+| | An edit and the page's reads | 1,305 | 128 |
+| | The page's reads again | 225 | 4.7 |
+| 5,000 nodes, the same | The term uses | 560 | 28 |
+| | Diagram after an edit | 1,441 | 80 |
+| | The problem list | 494 | 119 |
+| | A finding filed and the problem list | 470 | 11 |
+| | An edit and the page's reads | 2,220 | 322 |
+| | The page's reads again | 404 | 12 |
+| 2,000 nodes, 100 findings and 50 shared identifiers | The problem list | 190 | 36 |
+| | A finding filed and the problem list | 175 | 15 |
+| | An edit and the page's reads | 225 | 93 |
+| 5,000 nodes, the same | The problem list | 326 | 109 |
+| | A finding filed and the problem list | 340 | 40 |
+| | An edit and the page's reads | 501 | 268 |
+
+In the browser (`ui/e2e/capture/timing.spec.ts` alone, Chromium, the
+plain cases, after the fixes, the machine in use), against P2's run of
+4 December: Move… at 5,000 nodes 56 ms (132), Connect… 72 ms at 2,000
+nodes (80) and 141 at 5,000 (185), Remove 94 at 2,000 (102) and 206 at
+5,000 (240), a line's menu 108 at 5,000 (159), an edit's median 116 ms at
+2,000 (104; 178 in the baseline) and 278 at 5,000 (342; 627 in the
+baseline). Five known overs of `ui/scripts/budgets-baseline.json` are
+within now and are taken out: Connect… and Remove at 2,000 nodes, Move…
+at 5,000, the edit's median at 5,000 and the slowest edit at 2,000.
+Connect…, Remove and a line's menu at 5,000 nodes are still over, by the
+page's own work: the core answers them in 5 to 56 ms natively.
+
 What the bench could not measure as planned:
 
 - **Duplicate identifiers** are refused by the editor's command
@@ -362,12 +463,12 @@ one `Mutex<Desktop>`, so an agent's call and the page's wait for each other
 |---|---|---|
 | **Open** | A file is chosen | `xmi::read` (strict) and validation, the GSN view, the whole problem list, then, on the page's first `diagram()`, the layout and the whole render model as JSON. The first paint also waits for the problem list, the outline, the packages and the recovery copy's lookup (`useDocument.ts`, `show`) |
 | **An edit** (any command, undo and redo included) | Each command | The command clones the whole document for its undo step (`af-session`, `step`); every open proposal is made again on the case (`Core::changed`, AU2) before the answer; then the view is derived again and the diagram, the problem list and the review's states are dropped (`Core::derive`) |
-| **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the evidence register, the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); only the CSE register waits for its tab (CS11). The core keeps the diagram and the problem list for their revision (`Core::diagram_ref`, `Core::problems`), but the edit has just dropped both, so both are made again; the registers, the glossary, the term uses, the proposal open and the review are kept by nothing and derived again at every read |
+| **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); the CSE register waits for its tab (CS11), the evidence register for its view or a Solution selected (P3). The core keeps the diagram, the problem list, the registers, the glossary and the term uses for their revision (`Core::diagram_ref`, `Core::problems`, `Kept`), but the edit has just dropped them, so each is made again once; the proposal open and the review are kept by nothing and derived again at every read |
 | **Layout** | First `diagram()` of a revision, a language, a text size, the package shown | Sizing is cached per text (cleared by a text size change); placement is linear; each routed line searches a grid of up to 200,000 points around every node, each step reading the lines drawn and the nodes' columns near it from an index (`af-layout/src/route.rs`; H6) |
-| **The problem list** | Each revision, and each change of the review | Validation, ten GSN checks, the view's codes, the evidence register's, the glossary's and (when on) the CSE register's problems, SCCG's five pre-checks, the review's open findings with their states, and each GSN problem's repairs. All of it again when only the review changed |
-| **Term matching** | Three times a revision: the diagram's term marks, `term_uses`, the glossary's problems; and in packets | `Matcher::find` tries every term at every character: characters × terms |
+| **The problem list** | Each revision, and each change of the review | Validation, ten GSN checks, the view's codes, the evidence register's, the glossary's and (when on) the CSE register's problems, SCCG's five pre-checks, the review's open findings with their states, and each GSN problem's repairs, from what they read of the case made once for the list (P3). When only the review changed, the document's problems are kept and only the review's made again (P3) |
+| **Term matching** | Three times a revision: the diagram's term marks, `term_uses`, the glossary's problems; and in packets | `Matcher::find` tries, at each character, the terms that start with it (P3); the marks' widths are kept between diagrams |
 | **The registers** (evidence, CSE, glossary) | Each read | Linear, with the indexes libSACM keeps (`referrers` is indexed) |
-| **Menus that ask the core** | The add menu, Remove, Move…, Connect…, the start of a drag, a line's menu | Move and connect targets test every node and look each up again in the view's list (`onto`): nodes × nodes. Removal previews of a problem's repairs use the plan only (`line_removable`), cheap by design |
+| **Menus that ask the core** | The add menu, Remove, Move…, Connect…, the start of a drag, a line's menu | Move and connect targets test every node, each looked up in an index (`onto`, P3). A removal orders and lists what goes through a map and an index (P3). Removal previews of a problem's repairs use the plan only (`line_removable`), cheap by design |
 | **Save** | File ▸ Save | The checked write: XMI written, read back strictly and compared (`checked_xmi`). Desktop: an `async` command; browser: on the main thread |
 | **The recovery copy** | About a second after each change not saved (`RECOVERY_DELAY`) | The same checked write, and the review as JSON; browser: on the main thread, then IndexedDB |
 | **Undo and redo** | Each | A swap of whole-document snapshots: cheap. The history keeps 100 of them (`HISTORY`) |
@@ -381,19 +482,20 @@ one `Mutex<Desktop>`, so an agent's call and the page's wait for each other
 Ranked again from P1's numbers (native, release); the first table's ranks
 are kept as their names (H1 to H10). Ranked again on 5 December 2026,
 after H6's fix ([measured above](#the-fixes-measured-p3)) took it from
-first to seventh.
+first to seventh, and again the same day after RS11's fixes took H5 and
+H4 to the last ranks.
 
 | Rank | | Hot spot | Evidence | Measured or inferred |
 |--:|---|---|---|---|
 | 1 | H2 | **The rebase of open proposals inside every edit** | 50 open proposals: every edit, undo and redo 6.1 s at 2,000 nodes, 17.5 s at 5,000, 38 s at 10,000 (120, 350 and 760 ms a proposal, against 8 ms at the large case). The review read 0.7, 3.0 and 6.4 s; the open with its report 0.3, 1.2 and 3.1 s | Measured, native only |
 | 2 | H9 | **Memory**: the undo history keeps a whole clone of the document an edit | 93 MB at the large case, 650 MB at 2,000 nodes, 1.6 GB at 5,000, 3.3 GB at 10,000; WebAssembly's memory ends at 4 GB. The review with 50 proposals holds one more copy (6, 16 and 32 MB) | Measured, native only |
 | 3 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively; in the browser (P2) 2.1 and 5.2 s to first paint, over the budgets of 1.5 and 3 s, nearly all of it one task on the main thread; about 7 s at 10,000 natively, inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native and browser; 10,000 inferred |
-| 4 | H5 | **Term matching**, three times a revision | 500 terms: the term uses 166, 491 and 708 ms; every diagram after an edit 0.5, 1.4 and 2.7 s (12, 34 and 61 ms without); the problem list 190, 505 and 1,107 ms (16, 73 and 280). An edit and the page's reads: 0.9, 2.5 and 4.7 s | Measured, native only |
-| 5 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 50 ms at 2,000 nodes, and by the sum of its parts 178 at 5,000 and 485 at 10,000, natively; in the browser (P2) an edit to its diagram on screen a median of 104 ms at 2,000 nodes and 342 at 5,000, against 100 and 300, each one task on the main thread. The edit itself (a text set 12, 44 and 92 ms) clones the whole document and derives the view; the problem list (16, 73 and 280 ms) is the largest read; the diagram as JSON is 6, 15 and 29 ms, not most of the cost natively | Measured, native and browser |
-| 6 | H4 | **Lookups that grow with the square of the case** | Move… targets 6, 23 and 82 ms, Connect… 4, 20 and 87 ms: four times as long for a case twice the size, within the menu's 100 ms natively at 10,000 nodes but barely. In the browser (P2) the menus are over 100 ms already at 5,000 nodes: Move… 132, Connect… 185, Remove 240 and a line's menu 159 ms (Remove 102 at 2,000). Findings and duplicates: the problem list 52, 210 and 808 ms (16, 73 and 280) | Measured, native and browser |
-| 7 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | Fixed in part (P3): the steps of a line's search read only what is near them. 200 second parents beside their first: every layout 70 ms at 2,000 nodes and 119 at 5,000, against 11 and 29 without (12.8 and 46 s before). Ten lines across a 500-node diagram: 0.1 s after an edit, 0.34 s for the first diagram (5.9 s before). What is left is the search itself, about 0.3 ms a line nearby and 10 ms a line across | Measured, native only |
-| 8 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively, but on the browser's main thread a second after each pause | Measured, native only |
-| 9 | H8 | **The desktop's main thread and lock** | The code; the bench times the core alone | Inferred; never measured |
+| 4 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 61 ms at 2,000 nodes and 231 at 5,000 natively after P3 (88 and 284 before); in the browser an edit's median of 116 and 278 ms, against 100 and 300, each one task on the main thread. The edit itself clones the whole document and derives the view; the problem list (17 and 92 ms) is still the largest read, made once a revision | Measured, native and browser |
+| 5 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | Fixed in part (P3): the steps of a line's search read only what is near them. 200 second parents beside their first: every layout 70 ms at 2,000 nodes and 119 at 5,000, against 11 and 29 without (12.8 and 46 s before). Ten lines across a 500-node diagram: 0.1 s after an edit, 0.34 s for the first diagram (5.9 s before). What is left is the search itself, about 0.3 ms a line nearby and 10 ms a line across | Measured, native only |
+| 6 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively, but on the browser's main thread a second after each pause | Measured, native only |
+| 7 | H8 | **The desktop's main thread and lock** | The code; the bench times the core alone | Inferred; never measured |
+| 8 | H4 | **Lookups that grew with the square of the case** | Fixed (P3): Move… 2.5 and 8 ms, Connect… 1.7 and 5 at 2,000 and 5,000 nodes; removing the top Goal's preview 15 and 56 ms (149 and 1,452 before); the problem list with 50 shared identifiers 36 and 109 ms (190 and 326). In the browser Connect…, Remove and a line's menu are still over at 5,000 nodes (141, 206 and 108 ms): the page's work, not the core's | Measured, native and browser |
+| 9 | H5 | **Term matching** | Fixed (P3): 500 terms, the term uses 12 and 28 ms (229 and 560 before), a diagram after an edit 35 and 80 ms (729 and 1,441), the page's reads again 4.7 and 12 ms (225 and 404) | Measured, native only |
 | 10 | H10 | **Panels with thousands of rows** | Not known whether DATUM's `Tree` and `Table` render only what is in view | Unknown |
 
 Not hot spots, on the evidence: validation and the view (under 1 ms at
@@ -694,10 +796,14 @@ In order; each is small and checked on its own.
       way: Save at 5,000 nodes set to 1,095 ms passed (over, within the
       allowance of 1,100) and to 1,105 ms failed, "past the allowance";
       the large case's selection at 2 frames passed and at 3 failed.
-- [ ] **P3.** The fixes of RS11, each a commit with a test that its answer
-      equals the old one, and P1's numbers before and after. H6, the
-      routing of lines to a second parent, is fixed
-      ([measured above](#the-fixes-measured-p3)); the rest is open.
+- [x] **P3.** The fixes of RS11, each a commit with a test that its answer
+      equals the old one, and P1's numbers before and after
+      ([measured above](#the-fixes-measured-p3)): H6, the routing of lines
+      to a second parent; H4's indexes; H5's match and term marks; the
+      registers, the glossary and the term uses kept per revision; the
+      problem list kept by source; the Evidence register read only while
+      it is shown. Not built, as not worth it: one matcher shared a
+      revision, and the review kept.
 - [ ] **P4.** The desktop's commands off the main thread (RS4). Checked in
       the desktop application, driven over WebView2's debugging port: the
       window moves and the page pans during an agent's long call.

@@ -1809,7 +1809,7 @@ export interface GlossaryAnswer {
  * each value it had (a text set, then taken back at once, is seen set and
  * then taken back).
  */
-function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: Core) => Promise<V | null>) {
+function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: Core) => Promise<V | null>, on = true) {
   const [value, setValue] = useState<V | null>(null);
   const asked = useRef(0);
   const shown = useRef(0);
@@ -1827,8 +1827,10 @@ function useRead<V>(core: Core | null, diagram: DiagramAt | null, read: (core: C
       show(null);
       return;
     }
+    // Not read while off: the last answer stays, to be read again when on.
+    if (!on) return;
     latest.current(core).then(show, () => show(null));
-  }, [core, diagram]);
+  }, [core, diagram, on]);
   return value;
 }
 
@@ -1906,9 +1908,15 @@ export function useProposing(core: Core | null, diagram: DiagramAt | null) {
   return useRead<Proposing>(core, diagram, (at) => at.proposing());
 }
 
-/** The evidence register: each node drawn as a Solution (EV1), its locations in the interface language. */
-export function useEvidence(core: Core | null, diagram: DiagramAt | null) {
-  return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence());
+/**
+ * The evidence register: each node drawn as a Solution (EV1), its locations
+ * in the interface language. Read only while `on`: while the register is
+ * shown or a Solution's locations are (RS11). While it is off the core is
+ * not asked and the last answer stays, so the tab and Element Properties
+ * show it until the read made when it is on again comes.
+ */
+export function useEvidence(core: Core | null, diagram: DiagramAt | null, on: boolean) {
+  return useRead<EvidenceRegister>(core, diagram, (at) => at.evidence(), on);
 }
 
 /**

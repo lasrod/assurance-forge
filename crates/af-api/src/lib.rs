@@ -54,6 +54,14 @@ pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 mod agent;
 mod convert;
 mod recovery;
+#[cfg(test)]
+mod reference;
+#[cfg(test)]
+mod same_answers;
+// The bench's generator, which the tests of P3 make cases with, names this
+// crate as the examples do.
+#[cfg(test)]
+extern crate self as af_api;
 
 /// The open document and what is derived from it.
 pub struct Core {
@@ -92,6 +100,8 @@ struct Open {
     /// The problem list, derived once per revision of the document and of
     /// the review.
     problems: Option<contract::Problems>,
+    /// What else is made from the document shown, kept until it changes.
+    kept: Kept,
     /// The review of this case: its findings and proposals, not part of
     /// the file (FI6).
     review: af_review::Review,
@@ -108,6 +118,37 @@ struct Open {
     /// for the case as the proposal leaves it; only saving, the recovery
     /// copy and whether the case is saved reach the case.
     proposed: Option<Proposed>,
+}
+
+/// What the core makes from the document shown and keeps until it changes
+/// (RS11 of `docs/roadmap/responsiveness.md`): made again for every read,
+/// the page's reads after each diagram repeated them at one revision.
+/// Dropped wherever the view is made again: an edit, an undo, a proposal
+/// shown, the language changed.
+#[derive(Default)]
+struct Kept {
+    evidence: std::cell::OnceCell<contract::EvidenceRegister>,
+    cse: std::cell::OnceCell<contract::CseRegister>,
+    glossary: std::cell::OnceCell<contract::Glossary>,
+    term_uses: std::cell::OnceCell<contract::TermUses>,
+    /// The problem list's own problems, without the review's: kept while
+    /// only the review changes. Dropped too when the CSE register's
+    /// problems are turned on or off.
+    listed: std::cell::OnceCell<Vec<af_problems::Problem>>,
+}
+
+/// What `cell` keeps, or what `make` makes, then kept.
+fn kept<T: Clone>(cell: &std::cell::OnceCell<T>, make: impl FnOnce() -> Option<T>) -> Option<T> {
+    // As before: made at every read.
+    #[cfg(test)]
+    if reference::searching() {
+        return make();
+    }
+    if let Some(kept) = cell.get() {
+        return Some(kept.clone());
+    }
+    let made = make()?;
+    Some(cell.get_or_init(|| made).clone())
 }
 
 /// The proposal open, and the case's session put by while it is.
@@ -208,14 +249,10 @@ impl Core {
         // The problem list, derived once: the open's counts are its counts
         // (P8), and `problems` answers it until the document changes.
         let review = af_review::Review::new();
-        let problems = derive_problems(
-            &read,
-            &document,
-            &view,
-            self.revision,
-            self.problem_options,
-            &review,
-        );
+        let kept = Kept::default();
+        let listed = af_problems::problems(&read, &document, &view, self.problem_options);
+        let _ = kept.listed.set(listed.clone());
+        let problems = problem_list(listed, &document, &view, self.revision, &review);
         let result = OpenResult::Opened {
             pattern: af_gsn::pattern::pattern(&document).map(convert::pattern_file),
             revision: self.revision,
@@ -247,6 +284,7 @@ impl Core {
             written: None,
             read,
             problems: Some(problems),
+            kept,
             review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             review,
@@ -641,6 +679,9 @@ impl Core {
         if let Some(open) = self.open.as_mut() {
             open.view = view::view(open.session.document(), &self.language);
             open.diagram = None;
+            // The problem list stays until the document or the review
+            // changes, as it did; what it is made from again goes.
+            open.kept = Kept::default();
         }
     }
 
@@ -963,11 +1004,14 @@ impl Core {
         let document = open.session.document();
         let (nodes, acps, refusal) = match commands::removal(document, view, id) {
             Ok(removal) => (
-                removal
-                    .nodes
-                    .iter()
-                    .filter_map(|id| removal_node(view, id))
-                    .collect(),
+                {
+                    let listed = Listed::of(view);
+                    removal
+                        .nodes
+                        .iter()
+                        .filter_map(|id| listed.node(id))
+                        .collect()
+                },
                 // The ACPs it takes, by their labels.
                 removal
                     .acps
@@ -1116,12 +1160,11 @@ impl Core {
                 });
             }
         };
+        let listed = Listed::of(view);
         Some(AcpRemoval {
             revision: self.revision,
             label,
-            description: removal
-                .description
-                .and_then(|id| removal_node(view, id.as_str())),
+            description: removal.description.and_then(|id| listed.node(id.as_str())),
             argument: removal.argument.map(|argument| ConfidenceArgument {
                 name: document
                     .get(argument.package.as_str())
@@ -1132,7 +1175,7 @@ impl Core {
                 nodes: argument
                     .nodes
                     .iter()
-                    .filter_map(|id| removal_node(view, id))
+                    .filter_map(|id| listed.node(id))
                     .collect(),
                 refusal: argument.refusal.map(|refusal| refusal.code().to_owned()),
                 package: argument.package,
@@ -1882,6 +1925,7 @@ impl Core {
         self.problem_options.cse = on;
         if let Some(open) = self.open.as_mut() {
             open.problems = None;
+            open.kept.listed = std::cell::OnceCell::new();
         }
     }
 
@@ -1892,14 +1936,16 @@ impl Core {
         let options = self.problem_options;
         let open = self.open.as_mut()?;
         let problems = open.problems.get_or_insert_with(|| {
-            derive_problems(
-                &open.read,
-                open.session.document(),
-                &open.view,
-                revision,
-                options,
-                &open.review,
-            )
+            let document = open.session.document();
+            // The document's problems, kept while only the review changes:
+            // a finding filed makes the review's part alone again.
+            let listed = kept(&open.kept.listed, || {
+                Some(af_problems::problems(
+                    &open.read, document, &open.view, options,
+                ))
+            })
+            .unwrap_or_default();
+            problem_list(listed, document, &open.view, revision, &open.review)
         });
         Some(problems.clone())
     }
@@ -1908,6 +1954,12 @@ impl Core {
     /// Solution, with its locations in the interface language; `None` when
     /// nothing is open.
     pub fn evidence(&self) -> Option<contract::EvidenceRegister> {
+        let open = self.open.as_ref()?;
+        kept(&open.kept.evidence, || self.evidence_made())
+    }
+
+    /// The evidence register, made from the document shown (`evidence`).
+    fn evidence_made(&self) -> Option<contract::EvidenceRegister> {
         let open = self.open.as_ref()?;
         let rows =
             af_registers::evidence::evidence(open.session.document(), &open.view, &self.language)
@@ -2044,6 +2096,12 @@ impl Core {
     /// a claim it supports or challenges, in document order; texts in the
     /// interface language. `None` when nothing is open.
     pub fn cse(&self) -> Option<contract::CseRegister> {
+        let open = self.open.as_ref()?;
+        kept(&open.kept.cse, || self.cse_made())
+    }
+
+    /// The CSE register, made from the document shown (`cse`).
+    fn cse_made(&self) -> Option<contract::CseRegister> {
         let open = self.open.as_ref()?;
         let side = |side: af_registers::cse::Side| contract::CseSide {
             id: side.id,
@@ -2765,6 +2823,12 @@ impl Core {
     /// language; `None` when nothing is open.
     pub fn glossary(&self) -> Option<contract::Glossary> {
         let open = self.open.as_ref()?;
+        kept(&open.kept.glossary, || self.glossary_made())
+    }
+
+    /// The glossary, made from the document shown (`glossary`).
+    fn glossary_made(&self) -> Option<contract::Glossary> {
+        let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &self.language);
         Some(contract::Glossary {
             revision: self.revision,
@@ -3038,6 +3102,12 @@ impl Core {
     /// revision in the interface language; `None` when nothing is open.
     pub fn term_uses(&self) -> Option<contract::TermUses> {
         let open = self.open.as_ref()?;
+        kept(&open.kept.term_uses, || self.term_uses_made())
+    }
+
+    /// The term uses, made from the document shown (`term_uses`).
+    fn term_uses_made(&self) -> Option<contract::TermUses> {
+        let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &self.language);
         let matcher = af_terms::Matcher::new(&found);
         // A byte offset of `text`, as JavaScript counts: UTF-16 code units.
@@ -3114,6 +3184,7 @@ impl Core {
             open.view = view::view(open.session.document(), &self.language);
             open.diagram = None;
             open.problems = None;
+            open.kept = Kept::default();
             // A package the command took away, as an undo of the add that
             // made it: the whole case is shown.
             let gone = open.package.as_deref().is_some_and(|package| {
@@ -3149,24 +3220,53 @@ impl Core {
 const NOTHING_OPEN: &str = "AF-EDIT-007";
 /// AF-EDIT-008: there is nothing to undo, or nothing to redo.
 const NOTHING_TO_DO: &str = "AF-EDIT-008";
-/// A node, or an ACP's description, as a removal lists it.
-fn removal_node(view: &af_gsn::view::View, id: &str) -> Option<RemovalNode> {
-    let node = view
-        .nodes
-        .iter()
-        .chain(&view.descriptions)
-        .find(|node| node.id == id)?;
-    Some(RemovalNode {
-        acp_description: view
-            .descriptions
-            .iter()
-            .any(|described| described.id == node.id),
-        id: node.id.clone(),
-        kind: convert::node_kind(node.kind),
-        identifier: node.identifier.clone(),
-        name: node.name.clone(),
-        statement: node.statement.clone(),
-    })
+/// The nodes and the ACPs' descriptions of a view by SACM id, made once for
+/// a removal's list: a node listed is looked up, where each searched them
+/// all, which grew with the square of what a removal takes (H4).
+struct Listed<'v> {
+    /// The view, for the search the index replaced (`reference`).
+    #[cfg(test)]
+    view: &'v View,
+    /// The first node or description with each id, as a search in that
+    /// order finds it.
+    by_id: std::collections::HashMap<&'v str, &'v view::Node>,
+    descriptions: std::collections::HashSet<&'v str>,
+}
+
+impl<'v> Listed<'v> {
+    fn of(view: &'v View) -> Self {
+        let mut by_id = std::collections::HashMap::new();
+        for node in view.nodes.iter().chain(&view.descriptions) {
+            by_id.entry(node.id.as_str()).or_insert(node);
+        }
+        Self {
+            #[cfg(test)]
+            view,
+            by_id,
+            descriptions: view
+                .descriptions
+                .iter()
+                .map(|node| node.id.as_str())
+                .collect(),
+        }
+    }
+
+    /// A node, or an ACP's description, as a removal lists it.
+    fn node(&self, id: &str) -> Option<RemovalNode> {
+        #[cfg(test)]
+        if reference::searching() {
+            return reference::removal_node(self.view, id);
+        }
+        let node = self.by_id.get(id)?;
+        Some(RemovalNode {
+            acp_description: self.descriptions.contains(node.id.as_str()),
+            id: node.id.clone(),
+            kind: convert::node_kind(node.kind),
+            identifier: node.identifier.clone(),
+            name: node.name.clone(),
+            statement: node.statement.clone(),
+        })
+    }
 }
 
 /// AF-EDIT-009: the document changed after the add menu, or the removal
@@ -3367,19 +3467,28 @@ fn guidelines() -> Option<contract::Guidelines> {
     })
 }
 
-/// The problem list of `document`, read with `read`, whose view is `view`,
-/// at `revision`: every problem counted by its severity, those of the
-/// diagram among the information.
-fn derive_problems(
-    read: &[sacm::diagnostic::Diagnostic],
+/// The problem list of `listed`, the problems of a document whose view is
+/// `view` (`af_problems::problems`), with the open findings of `review`, at
+/// `revision`: every problem counted by its severity, those of the diagram
+/// among the information, each with its repairs.
+pub(crate) fn problem_list(
+    listed: Vec<af_problems::Problem>,
     document: &sacm::model::Document,
     view: &View,
     revision: u32,
-    options: af_problems::Options,
     review: &af_review::Review,
 ) -> contract::Problems {
     let mut counts = DiagnosticCounts::default();
-    let listed = af_problems::problems(read, document, view, options);
+    // What the repairs read of the case, made once for the whole list (H4).
+    let repairs = commands::Repairs::new(document, view);
+    let found = |finding: &Finding| {
+        // As before: each finding's read the case again.
+        #[cfg(test)]
+        if reference::searching() {
+            return commands::repairs(document, view, finding);
+        }
+        repairs.of(finding)
+    };
     let problems = af_problems::with_review(listed, document, view, review)
         .into_iter()
         .map(|problem| {
@@ -3417,7 +3526,7 @@ fn derive_problems(
             .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
-                problem.repairs = commands::repairs(document, view, &finding)
+                problem.repairs = found(&finding)
                     .into_iter()
                     .map(|repair| convert::repair(repair, view))
                     .collect();
@@ -3481,7 +3590,7 @@ fn write_refused(code: &str) -> WriteResult {
 /// (L5), on the lines `engine` set them on: the canvas's underlines and an
 /// export's, from one geometry.
 fn mark_terms(
-    engine: &Engine,
+    engine: &mut Engine,
     document: &sacm::model::Document,
     view: &View,
     language: &str,
@@ -3501,6 +3610,7 @@ fn mark_terms(
         .iter()
         .filter_map(|node| Some((node.id.as_str(), node.statement.as_deref()?)))
         .collect();
+    let mut marker = engine.term_marker();
     for node in &mut laid.nodes {
         let Some(statement) = statements.get(node.id.as_str()) else {
             continue;
@@ -3511,7 +3621,7 @@ fn mark_terms(
             .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
             .collect();
         if !uses.is_empty() {
-            node.terms = engine.term_marks(node, statement, &uses);
+            node.terms = marker.term_marks(node, statement, &uses);
         }
     }
 }
