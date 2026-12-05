@@ -315,9 +315,17 @@ export function ReviewPanel({
     setChosen(key);
     if (unseen.has(key)) onSeen?.(key);
     const node = select ? nodeOf(key) : null;
+    // A review being checked previews nothing, since a proposal may be gone,
+    // and may not say which is open: a finding or a node goes back to the
+    // case, closing the proposal open if one is (the page asks the core); a
+    // proposal is only chosen.
+    if (!acting) {
+      if (!key.startsWith('proposal:')) toDiagram(null, node);
+      else if (node && node !== selected) onShow(node);
+      return;
+    }
     const shown = diagramFor(key, review, previewing.current > 0);
-    // A review being checked previews nothing: the proposal may be gone.
-    if (shown === null || !acting) {
+    if (shown === null) {
       if (node && node !== selected) onShow(node);
       return;
     }

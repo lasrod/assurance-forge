@@ -194,6 +194,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // Counted, so only the answer to the last asked ends it.
   const [problemsChecking, setProblemsChecking] = useState(false);
   const problemsAsked = useRef(0);
+  // The review changed and the problem list, which carries its revision and
+  // so asks for it again, is not yet read: the review shown is an older one.
+  const [reviewStale, setReviewStale] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [recent, setRecent] = useState<RecentFile[]>([]);
   // A file is being read, or the shell has not yet said whether it was started
@@ -244,6 +247,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setProblems(null);
     problemsAsked.current += 1;
     setProblemsChecking(false);
+    setReviewStale(false);
     setFileName(null);
     setReading(false);
     setHistory(null);
@@ -277,10 +281,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // Dropped with nothing asked since (another open begun that came to
         // nothing): the list shown is checked by its revision alone.
         if (listed !== DROPPED && request === latest.current && listed && listed.revision === shown.current) setProblems(listed);
-        if (asked === problemsAsked.current) setProblemsChecking(false);
+        if (asked === problemsAsked.current) {
+          setProblemsChecking(false);
+          setReviewStale(false);
+        }
       },
       () => {
-        if (asked === problemsAsked.current) setProblemsChecking(false);
+        if (asked === problemsAsked.current) {
+          setProblemsChecking(false);
+          setReviewStale(false);
+        }
       },
     );
   }, []);
@@ -337,6 +347,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setProblems(listed);
         problemsAsked.current += 1;
         setProblemsChecking(false);
+        setReviewStale(false);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
           setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
@@ -1719,7 +1730,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // The shell or the core did not answer: not a refusal of the finding.
         return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
       }
-      if (result.result === 'done' && request === latest.current) readProblems(on, request);
+      if (result.result === 'done' && request === latest.current) {
+        setReviewStale(true);
+        readProblems(on, request);
+      }
       return result;
     },
     [readProblems],
@@ -1736,6 +1750,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     problems,
     /** Whether the problem list is being made again: its last answer is kept, and is not to be acted on (RS10). */
     problemsChecking,
+    /**
+     * Whether the review has changed and is not yet asked for again: the
+     * one shown is older, and is not to be acted on (RS10). It is asked for
+     * once the problem list brings the review's new revision.
+     */
+    reviewStale,
     setCseProblems,
     fileName,
     recent,
@@ -1811,7 +1831,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
      */
     reviewChanged: () => {
       const on = coreRef.current;
-      if (on) readProblems(on, latest.current);
+      if (!on) return;
+      setReviewStale(true);
+      readProblems(on, latest.current);
     },
     save,
     saveReview,

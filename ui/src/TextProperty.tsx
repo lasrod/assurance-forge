@@ -5,7 +5,7 @@
 // is decided in textDraft.ts.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { afterAnswer, followAnswer, followValue, toSend, type TextOutcome } from './textDraft';
+import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 
 export interface TextPropertyProps {
   label: string;
@@ -69,9 +69,10 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
       cancelled.current = false;
       return;
     }
-    // Against the text applied while the answers still show the one before:
-    // it is not sent again, and the text before, typed back, is.
-    const text = toSend(draft, applied.current ?? value, pending.current, multiline);
+    // Against the text as it will stand, not the one the answers still show:
+    // a text on its way or applied is not sent again, and the text before
+    // it, typed back, is.
+    const text = toSend(draft, standing(pending.current, applied.current, value), multiline);
     if (text === null) return;
     // A single line shows what is sent, without the space around it.
     if (!multiline) setDraft(text);
@@ -79,7 +80,9 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
     const answered = (outcome: TextOutcome) => {
       if (pending.current === text) pending.current = null;
       if (outcome === 'applied') applied.current = text;
-      setDraft((current) => afterAnswer(current, text, outcome, latest.current, multiline));
+      // Refused, a single line shows the text as it stands, not an older answer's.
+      const now = standing(pending.current, applied.current, latest.current);
+      setDraft((current) => afterAnswer(current, text, outcome, now, multiline));
       if (multiline) setRefused(outcome === 'refused');
     };
     onCommit(text).then(answered, () => answered('refused'));
@@ -92,7 +95,8 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
       event.preventDefault();
       event.stopPropagation();
       cancelled.current = true;
-      setDraft(value);
+      // The text as it stands: one applied or on its way, not an older answer's.
+      setDraft(standing(pending.current, applied.current, value));
       setRefused(false);
       event.currentTarget.blur();
     } else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {

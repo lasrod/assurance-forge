@@ -1142,15 +1142,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // unavailable, so nothing from an older revision is acted on.
   // Older only: a list newer than the diagram (an edit whose picture could not be read) is the case's.
   const ofOlder = (answer: { revision: number } | null) => answer !== null && diagram !== null && answer.revision < diagram.revision;
-  // The list is shown only of the revision on screen: one asked and not yet
-  // answered is all there is to check (a list that could not be read stays
-  // as it was, and a repair from it is refused by its revision).
-  const problemsFreshness = useFreshness(doc.problemsChecking);
+  // A list asked and not yet answered, or one kept of an older revision (one
+  // that could not be read again is not taken for the case's, as a
+  // register's is not).
+  const problemsFreshness = useFreshness(doc.problemsChecking || ofOlder(doc.problems));
   const glossaryFreshness = useFreshness(glossaryChecking || ofOlder(glossary));
   const evidenceFreshness = useFreshness(evidenceChecking || ofOlder(evidence));
   const cseFreshness = useFreshness(cseChecking || ofOlder(cse));
-  // The review carries its own revision, not the case's: it is checked again whenever either changes.
-  const reviewFreshness = useFreshness(reviewChecking);
+  // The review carries its own revision, not the case's: it is checked again
+  // whenever either changes, from the moment it changes (`reviewStale`)
+  // until the review of the problem list's review revision is read.
+  const reviewBehind = review !== null && doc.problems !== null && review.revision < doc.problems.reviewRevision;
+  const reviewFreshness = useFreshness(reviewChecking || doc.reviewStale || reviewBehind);
   // What the browser's timings wait for after an edit (e2e build only).
   useEffect(
     () => reportReads({ problems: doc.problems?.revision ?? null, evidence: evidenceOn ? (evidence?.revision ?? null) : null, glossary: glossary?.revision ?? null, termUses: termUses?.revision ?? null }),
