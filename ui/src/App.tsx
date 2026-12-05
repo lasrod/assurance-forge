@@ -2705,6 +2705,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   content: (
                     <ProblemsPanel
                       problems={doc.problems}
+                      unread={doc.problemsUnread}
                       language={language}
                       t={t}
                       onShow={showProblem}
@@ -3306,11 +3307,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               : t('patternMode')}
           </Status>
         )}
-        {hasFile && (doc.problems || problemsFreshness === 'checking') && (
+        {hasFile && (doc.problems || problemsFreshness === 'checking' || doc.problemsUnread) && (
           // The counts open the Problems panel (P8). After an open they come
-          // with the problem list, after the diagram (RS7).
+          // with the problem list, after the diagram (RS7); a list that
+          // could not be read is said to be.
           <Status
-            tone={problemsFreshness === 'checking' || !doc.problems ? undefined : doc.problems.counts.errors > 0 ? 'error' : doc.problems.counts.warnings > 0 ? 'warning' : undefined}
+            tone={
+              problemsFreshness === 'checking'
+                ? undefined
+                : !doc.problems
+                  ? 'error'
+                  : doc.problems.counts.errors > 0
+                    ? 'error'
+                    : doc.problems.counts.warnings > 0
+                      ? 'warning'
+                      : undefined
+            }
             data-testid="problem-counts"
           >
             <button
@@ -3320,9 +3332,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onClick={() => showPanel('problems')}
             >
               {/* The list being made again: its counts wait for it (RS10). */}
-              {problemsFreshness === 'checking' || !doc.problems
+              {problemsFreshness === 'checking'
                 ? t('checking')
-                : t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
+                : !doc.problems
+                  ? t('problemsUnread')
+                  : t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
             </button>
           </Status>
         )}

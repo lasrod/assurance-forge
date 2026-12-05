@@ -13,6 +13,7 @@
 //!
 //! [`ON_MAIN`]: crate::off_main::ON_MAIN
 
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 use af_api::OpenWatch;
@@ -37,11 +38,12 @@ pub struct PhaseTold {
     pub name: Option<String>,
 }
 
-/// The open the page last cancelled, by its ticket: set from the main
-/// thread, read by the open on the commands' thread.
+/// The opens the page cancelled, by their tickets: added from the main
+/// thread, read by each open on the commands' thread, and taken out as
+/// that open ends. A Cancel of one open does not undo another's.
 #[derive(Debug, Default)]
 pub struct Cancels {
-    cancelled: Mutex<Option<String>>,
+    cancelled: Mutex<HashSet<String>>,
 }
 
 impl Cancels {
@@ -49,7 +51,7 @@ impl Cancels {
     /// running now or still waits its turn.
     pub fn cancel(&self, ticket: String) {
         if let Ok(mut cancelled) = self.cancelled.lock() {
-            *cancelled = Some(ticket);
+            cancelled.insert(ticket);
         }
     }
 
@@ -57,14 +59,21 @@ impl Cancels {
     pub fn is_cancelled(&self, ticket: &str) -> bool {
         self.cancelled
             .lock()
-            .is_ok_and(|cancelled| cancelled.as_deref() == Some(ticket))
+            .is_ok_and(|cancelled| cancelled.contains(ticket))
+    }
+
+    /// The open numbered `ticket` has ended: its Cancel, if any, is done with.
+    fn forget(&self, ticket: &str) {
+        if let Ok(mut cancelled) = self.cancelled.lock() {
+            cancelled.remove(ticket);
+        }
     }
 }
 
 /// An open as the desktop watches it: each phase given to `tell` for the
-/// page, and the page's Cancel read from `cancels`. An open without a
-/// ticket (the page did not number it) is told to no one and never
-/// cancelled.
+/// page, and the page's Cancel read from `cancels`, forgotten there once
+/// the open ends (the watch is dropped). An open without a ticket (the page
+/// did not number it) is told to no one and never cancelled.
 pub struct Watch<'a, F: FnMut(PhaseTold)> {
     ticket: Option<String>,
     name: Option<String>,
@@ -106,6 +115,14 @@ impl<F: FnMut(PhaseTold)> OpenWatch for Watch<'_, F> {
     }
 }
 
+impl<F: FnMut(PhaseTold)> Drop for Watch<'_, F> {
+    fn drop(&mut self) {
+        if let Some(ticket) = &self.ticket {
+            self.cancels.forget(ticket);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,10 +139,14 @@ mod tests {
         assert!(!first.cancelled(), "another open's Cancel");
         cancels.cancel("a".to_owned());
         assert!(first.cancelled());
+        // Another Cancel after it does not undo it.
+        cancels.cancel("c".to_owned());
+        assert!(first.cancelled());
         first.phase(OpenPhase::Reading);
         let mut unnumbered = Watch::new(None, None, &cancels, |_| panic!("told"));
         unnumbered.phase(OpenPhase::Reading);
         assert!(!unnumbered.cancelled());
+        drop(first);
         assert_eq!(
             told,
             [PhaseTold {
@@ -134,5 +155,8 @@ mod tests {
                 name: None
             }]
         );
+        // Its Cancel is forgotten as the open ends; the others' are kept.
+        assert!(!cancels.is_cancelled("a"));
+        assert!(cancels.is_cancelled("b"));
     }
 }

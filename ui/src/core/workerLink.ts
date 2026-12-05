@@ -227,7 +227,16 @@ export function createLink(port: Port, phase: (code: string) => void = () => und
           if (worker !== port || !held) return;
           const sending = held;
           held = null;
-          for (const call of sending) worker.postMessage(call);
+          for (const call of sending) {
+            try {
+              worker.postMessage(call);
+            } catch (error) {
+              // Arguments that cannot be copied: this call fails, the others go on.
+              const caller = waiting.get(call.id);
+              waiting.delete(call.id);
+              caller?.reject(error);
+            }
+          }
         },
         () => {
           if (worker === port) end(POISONED);

@@ -165,6 +165,21 @@ describe('the link to the worker', () => {
     expect(link.waitingFor(new Set(['open']))).toBe(false);
   });
 
+  it('fails only the call held through a restart whose arguments cannot be copied', async () => {
+    const old = fakePort();
+    const link = createLink(old.port);
+    void link.call('open', []);
+    const fresh = fakePort();
+    link.restart(fresh.port, { method: 'start', args: [] }, [], () => ({ value: null }));
+    const bad = link.call('setText', [() => undefined]);
+    const good = link.call('history', []);
+    fresh.answer({ id: fresh.sent[0].id, ok: true, value: undefined });
+    expect(((await settled(bad)) as { error: Error }).error.name).toBe('DataCloneError');
+    expect(fresh.sent.map((call) => call.method)).toEqual(['start', 'history']);
+    fresh.answer({ id: fresh.sent[1].id, ok: true, value: { revision: 2 } });
+    expect(await good).toEqual({ revision: 2 });
+  });
+
   it('refuses every call on its way and after when the new worker does not start', async () => {
     const old = fakePort();
     const link = createLink(old.port);

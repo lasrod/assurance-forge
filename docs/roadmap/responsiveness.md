@@ -1155,7 +1155,8 @@ In order; each is small and checked on its own.
       problem list: the page shows the diagram, the outline, the packages
       and the history, then reads the list in the second lane, and the
       status bar's counts come with it, "Checking…" until then (RS7 (b);
-      `awaited` is gone). The browser's worker posts each phase to the
+      `awaited` is gone). A list that could not be read says so, in the
+      counts and the Problems panel, where before the open failed. The browser's worker posts each phase to the
       page as it starts; Cancel stops the worker and starts another
       (`workerLink`'s `restart`): the open, and a new case or pattern on
       its way, are answered cancelled at once, the new core is given the
@@ -1167,7 +1168,14 @@ In order; each is small and checked on its own.
       `af-open-phase`, the file chosen in the open dialog named in it, and
       `cancel_open` runs on the main thread (`ON_MAIN`, beside
       `close_heard`), not behind the open, recording the ticket the open
-      reads between its phases (`crates/af-desktop/src/opening.rs`). The
+      reads between its phases (`crates/af-desktop/src/opening.rs`; each
+      ticket kept until its open ends, so one Cancel does not undo
+      another). The page also cancels the open on its own side: whatever
+      of it is still to come, the file it is fetching or reading or the
+      answers it is reading after, is dropped, and the core closes what it
+      may have opened. A phase of an open the page no longer shows (one
+      given up by File ▸ Close) shows nothing; only the desktop's open
+      dialog's open is first heard of by its phases. The
       page (`ui/src/OpeningProgress.tsx`) shows nothing for 300 ms; then
       "Opening safety-case.sacm…" with DATUM's progress bar, its value the
       phase's step, in the status bar and, while no case is shown, in the
@@ -1202,6 +1210,9 @@ In order; each is small and checked on its own.
       "Checking…" until it comes; a fast open showing nothing; Cancel
       stopping the worker, the welcome shown within a phase's time, the
       status bar saying so, and the next open opening in the new core;
+      Cancel while the page still fetches the file (held by the test)
+      leaving the welcome when the bytes come; a case closed while another
+      opens leaving the welcome, the other's later phases showing nothing;
       and the same in Japanese. In Chromium, then that spec in Firefox and
       WebKit. Each was seen to fail with its part broken: the
       check after the last phase taken out (a Cancel during the layout
@@ -1210,7 +1221,11 @@ In order; each is small and checked on its own.
       held in a lane, the worker telling no phase; and in the browser,
       the problem list read before the first paint, Cancel doing nothing,
       the progress shown at once, Cancel offered at 1 s, the phase never
-      moving on, and a Japanese phase worded otherwise.
+      moving on, a Japanese phase worded otherwise, Cancel left to the
+      core alone, and a phase making a progress for any open; one Cancel
+      replacing another's, and a held call that cannot be copied after a
+      restart. A problem list that cannot be read has no browser test: the
+      build has no way to fail a read.
       The open to its first paint, before (`daf36c9f`) and after, is the
       same within what the machines measure: the gain is the problem list,
       no longer made before the first paint. Natively (the bench on a

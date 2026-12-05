@@ -20,20 +20,27 @@ const hook = (page: Page) => page.evaluate(() => window.__assuranceForge ?? null
 declare global {
   interface Window {
     __openSeen?: string[];
+    __openSeenAt?: Record<string, number>;
     __cancelTook?: { asked?: number; shown?: number };
   }
 }
 
 /**
  * Records, in the order they first show, each phase the open shows, its
- * Cancel, the diagram drawn and the problem counts.
+ * Cancel, the diagram drawn and the problem counts; and when each first
+ * showed, after the file was chosen (`start`).
  */
 async function watch(page: Page) {
   await page.evaluate(() => {
     const seen: string[] = [];
+    const at: Record<string, number> = {};
     window.__openSeen = seen;
+    window.__openSeenAt = at;
+    window.addEventListener('change', () => (at.start ??= performance.now()), { capture: true });
     const add = (what: string) => {
-      if (!seen.includes(what)) seen.push(what);
+      if (seen.includes(what)) return;
+      seen.push(what);
+      at[what] = performance.now();
     };
     const look = () => {
       const shown = document.querySelector('[data-testid="opening-card"]') ?? document.querySelector('[data-testid="opening"]');
@@ -100,7 +107,13 @@ test('a fast open shows nothing of its progress', async ({ page }) => {
   await open(page, SAMPLE);
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByTestId('problem-counts')).toHaveText('1 errors, 1 warnings');
-  expect(await seen(page)).toEqual(['drawn', 'counts']);
+  // Nothing of the open shows within 300 ms of the file chosen; a machine
+  // slow enough to take longer may show it after.
+  const at = await page.evaluate(() => window.__openSeenAt ?? {});
+  for (const what of await seen(page)) {
+    if (what !== 'drawn' && what !== 'counts') expect(at[what] - at.start, what).toBeGreaterThanOrEqual(300);
+  }
+  if (at.drawn - at.start < 300) expect(await seen(page)).toEqual(['drawn', 'counts']);
 });
 
 test('Cancel stops the worker: nothing is open after it, said so, and the next open opens', async ({ page }) => {
@@ -140,6 +153,44 @@ test('Cancel stops the worker: nothing is open after it, said so, and the next o
   await expect.poll(async () => (await hook(page))?.drawn, { timeout: 6 * PHASE }).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByTestId('status')).toHaveText('8 nodes, 7 edges');
   await expect(page.getByTestId('problem-counts')).toHaveText('1 errors, 1 warnings');
+});
+
+test('Cancel while the page still reads the file stops the open there: nothing is opened after', async ({ page }) => {
+  // The sample's bytes held on their way, as a slow network holds them.
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/samples/${SAMPLE}`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/?sample=${SAMPLE}`);
+  const card = page.getByTestId('opening-card');
+  await expect(card).toContainText(`Opening ${SAMPLE}…`);
+  await card.getByRole('button', { name: 'Cancel' }).click({ timeout: 3 * PHASE });
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await expect(page.getByTestId('status')).toHaveText(`Opening ${SAMPLE} was cancelled`);
+  // The bytes arrive after: they are not opened.
+  release();
+  await page.waitForResponse(`**/samples/${SAMPLE}`);
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  expect((await hook(page))?.drawn ?? { nodes: 0, edges: 0 }).toEqual({ nodes: 0, edges: 0 });
+  await expect(page.getByTestId('status')).toHaveText(`Opening ${SAMPLE} was cancelled`);
+});
+
+test('a case closed while another opens leaves the welcome, not the other open’s progress', async ({ page }) => {
+  await page.goto(`/?sample=${SAMPLE}&slowOpen=${PHASE}`);
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 6 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  await open(page, LARGE);
+  await expect(page.getByTestId('opening')).toContainText(`Opening ${LARGE}…`);
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  // The given-up open's later phases come, and its answer: none shows.
+  await page.waitForTimeout(3 * PHASE);
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await expect(page.getByTestId('opening')).toHaveCount(0);
+  await expect(page.getByTestId('opening-card')).toHaveCount(0);
 });
 
 test('in Japanese: the phases, the step, Cancel and what it says', async ({ page }) => {
