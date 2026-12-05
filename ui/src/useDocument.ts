@@ -115,6 +115,7 @@ export type DocumentState =
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
+  | { kind: 'publicSet'; isPublic: boolean; identifier: string }
   /**
    * A line's ball set or removed (W55): the node at its lower end, whether
    * that marked it uninstantiated, and whether its label went with it.
@@ -1308,6 +1309,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit, followingEdits],
   );
   /**
+   * Makes the node `id` public, or private (W67, MX16): a citation of it in
+   * its module's interface added, or those that publish it removed, as
+   * asked at `revision`; the view keeps the node in place.
+   */
+  const setPublic = useCallback(
+    (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
+      edit(
+        async (on) => on.setPublic(id, isPublic, await followingEdits(revision)),
+        'mark',
+        id,
+        about,
+        onShown,
+        { kind: 'publicSet', isPublic, identifier },
+      ),
+    [edit, followingEdits],
+  );
+  /**
    * Makes the repair a problem of `revision` offers: the element joined by a
    * support line is joined by context. The core refuses it if the revision
    * is not current.
@@ -2011,6 +2029,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     moveRefused,
     setUndeveloped,
     setUninstantiated,
+    setPublic,
     addTermContext,
     repair,
     renumber,

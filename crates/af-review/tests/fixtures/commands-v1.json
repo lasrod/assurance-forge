@@ -283,5 +283,13 @@
     ],
     "kind": "Goal",
     "parent": "G1"
+  },
+  {
+    "command": "setPublic",
+    "created": [
+      "new32"
+    ],
+    "element": "G2",
+    "public": true
   }
 ]

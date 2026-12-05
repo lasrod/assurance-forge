@@ -106,6 +106,9 @@ pub enum Command {
         element: String,
         uninstantiated: bool,
     },
+    /// Make the node `element` public, or clear the mark (W67; modular plan
+    /// MX16): a citation of it in its module's interface.
+    SetPublic { element: String, public: bool },
     /// Set the ball of multiplicity (`many`) or optionality (`optional`) on
     /// the line from `from` to `to` of `relationship`, or remove it when
     /// `multiplicity` is null (W55). The ball is the element's at `to`.
@@ -309,6 +312,7 @@ impl Command {
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
             | Command::SetUninstantiated { element, .. }
+            | Command::SetPublic { element, .. }
             | Command::FoldStrategy { element }
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
@@ -606,6 +610,9 @@ impl Session {
                 element,
                 uninstantiated,
             } => gsn(self.set_uninstantiated(&view, element, *uninstantiated))?,
+            Command::SetPublic { element, public } => {
+                gsn(self.set_public(&view, element, *public))?
+            }
             Command::SetMultiplicity {
                 relationship,
                 from,
@@ -1207,6 +1214,31 @@ impl Session {
         let command = Command::SetUninstantiated {
             element: element.to_owned(),
             uninstantiated,
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Makes the node `element` public, or clears the mark (W67). `None`
+    /// when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_public`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn set_public(
+        &mut self,
+        view: &View,
+        element: &str,
+        public: bool,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_public(&mut self.document, view, element, public)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetPublic {
+            element: element.to_owned(),
+            public,
         };
         Ok(Some(self.made(before, command, &mutation)))
     }

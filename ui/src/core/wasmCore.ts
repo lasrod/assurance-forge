@@ -108,6 +108,7 @@ const FORWARDED: Record<Forwarded, true> = {
   moveToLine: true,
   setUndeveloped: true,
   setUninstantiated: true,
+  setPublic: true,
   addTermContext: true,
   repairJoin: true,
   setText: true,

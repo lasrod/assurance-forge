@@ -27,7 +27,8 @@
 //! whether one can be removed.
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
 //! justification, solution or context citing an element of another module
-//! (W60 to W63, W66).
+//! (W60 to W63, W66), only what an interface publishes when the module has
+//! one. [`set_public`] sets or clears a node's public mark (W67).
 
 use std::fmt;
 
@@ -56,6 +57,7 @@ mod module;
 mod move_node;
 mod multiplicity;
 mod new_case;
+mod public;
 #[cfg(test)]
 pub(crate) mod reference;
 mod remove;
@@ -80,6 +82,7 @@ pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
+pub use public::{public_change, public_citers, set_public};
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
@@ -302,6 +305,22 @@ pub enum Refusal {
     /// optionality is put on a line and no label is given, and the case
     /// editor only removes them (W65; pattern templates plan, TP19, TP20).
     PatternOnly,
+    /// AF-EDIT-070: only what an away element may repeat is made public: a
+    /// Goal, a Solution, a Context, an Assumption or a Justification that
+    /// is not a counter goal or counter evidence, a placeholder, or itself
+    /// a citation (W67; GSN v3 Table 1:4-1; modular plan MX7, MX9, MX16).
+    NotPublishable,
+    /// AF-EDIT-071: several interfaces implement the element's module, and
+    /// which one it is to be published in cannot be told (W67; MX16).
+    SeveralInterfaces,
+    /// AF-EDIT-072: away elements cite the element through a citation in an
+    /// interface that clearing its public mark would remove, so it is not
+    /// cleared; [`public_citers`] names them (W67; MX16, MX13).
+    PublicCitedByAway,
+    /// AF-EDIT-073: the element's module has an interface, which does not
+    /// publish it, so an away element does not cite it (W60, W66; MX6 c,
+    /// GSN v3 §2:9.6.7).
+    AwayNotPublished,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -375,6 +394,10 @@ impl Refusal {
             Refusal::AwayRepeats => "AF-EDIT-067",
             Refusal::CitedByAway => "AF-EDIT-068",
             Refusal::PatternOnly => "AF-EDIT-069",
+            Refusal::NotPublishable => "AF-EDIT-070",
+            Refusal::SeveralInterfaces => "AF-EDIT-071",
+            Refusal::PublicCitedByAway => "AF-EDIT-072",
+            Refusal::AwayNotPublished => "AF-EDIT-073",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

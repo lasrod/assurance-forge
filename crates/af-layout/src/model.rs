@@ -323,6 +323,14 @@ pub enum Decorator {
         baseline: f32,
         size: f32,
     },
+    /// The public decorator (GSN v3 Table 1:4-1, R26): a miniature module
+    /// symbol at the top right, its `tab` on the top left of its `symbol`.
+    /// Inside a Goal's, a Context's or a neutral node's rectangle, above
+    /// the text; just outside the outline of the other shapes, where the
+    /// standard draws it for a Solution, an Assumption and a Justification
+    /// ("where this is not practical … as long as the association with the
+    /// element is clear").
+    Public { symbol: Rect, tab: Rect },
 }
 
 #[derive(Clone, Debug, PartialEq)]

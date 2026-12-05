@@ -27,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, plan};
 use crate::ElementKind;
+use crate::interfaces::{Interfaced, has_interface, package_interfaces};
 use crate::view::{EdgeKind, Node, NodeKind, PLACEHOLDER_KEY, View, module_identifier};
 
 /// The kinds an away element repeats (MX7), in the order the add menu
@@ -63,8 +64,13 @@ pub struct AwayModule {
     /// Its module identifier (MX5).
     pub identifier: String,
     /// The nodes it holds that an away element may repeat (MX7), in the
-    /// order the view draws them; the kind of each is its node's.
+    /// order the view draws them; the kind of each is its node's. When an
+    /// interface implements the package, only what an interface publishes
+    /// (MX6 c).
     pub elements: Vec<String>,
+    /// An interface implements the package: `elements` lists only what an
+    /// interface publishes, which the dialog says (MX6 c, MX16).
+    pub interface: bool,
 }
 
 /// What the add menu offers of away elements under a node.
@@ -247,7 +253,7 @@ pub fn add_away(
 
 /// W60, W66 (MX2, MX3): `away` cites `cited`; a `Claim` declared
 /// `asCited`, an `ArtifactReference` with no declaration to give.
-fn cite(
+pub(super) fn cite(
     tx: &mut edit::Batch<'_>,
     away: &ElementId,
     cited: &ElementId,
@@ -339,6 +345,11 @@ fn citable(
     if !repeatable(view, element, node) || node.kind.element_kind() != Some(kind) {
         return Err(Refusal::AwayNotOfKind);
     }
+    // MX6 (c): a module with an interface is cited only by what an
+    // interface publishes (GSN v3 §2:9.6.7).
+    if !node.public && has_interface(document, cites) {
+        return Err(Refusal::AwayNotPublished);
+    }
     Ok(())
 }
 
@@ -347,7 +358,7 @@ fn citable(
 /// (R16), which a citation would make drawn; or an `ArtifactReference`
 /// drawn as a Solution or a Context (R25). Not a counter goal or counter
 /// evidence, which challenges.
-fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> bool {
+pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> bool {
     let kind = match element.kind() {
         SacmKind::Claim => {
             matches!(
@@ -406,19 +417,21 @@ fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
 }
 
 /// The argument packages other than `home`, each with the nodes an away
-/// element may repeat, possibly none (MX6: before interfaces are edited,
-/// any element of another package).
+/// element may repeat, possibly none: any of its elements, or, when an
+/// interface implements it, those an interface publishes (MX6 c).
 fn modules(
     document: &Document,
     view: &View,
     home: &ElementId,
     above: &HashSet<&str>,
 ) -> Vec<AwayModule> {
+    let interfaced = Interfaced::of(document);
     let mut found: Vec<AwayModule> = Vec::new();
     for package in document
         .elements()
         .filter(|element| element.kind() == SacmKind::ArgumentPackage && element.id() != home)
     {
+        let interface = !package_interfaces(document, package.id().as_str()).is_empty();
         let elements: Vec<String> = view
             .nodes
             .iter()
@@ -427,6 +440,7 @@ fn modules(
                     argument_package(element).as_ref() == Some(package.id())
                         && repeatable(view, element, node)
                         && !above.contains(node.id.as_str())
+                        && (node.public || !interfaced.holds(document, &node.id))
                 })
             })
             .map(|node| node.id.clone())
@@ -438,6 +452,7 @@ fn modules(
             identifier: module_identifier(document, package.id().as_str())
                 .unwrap_or_else(|| package.id().as_str().to_owned()),
             elements,
+            interface,
         });
     }
     found

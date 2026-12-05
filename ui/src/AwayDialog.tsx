@@ -36,6 +36,8 @@ export interface AwayModuleRows {
   id: string;
   identifier: string;
   rows: AwayRow[];
+  /** It has an interface: only what the interface publishes is listed (MX6, GSN v3 §2:9.6.7). */
+  interface: boolean;
 }
 
 /** The module select's entry for every module at once. Not a SACM id: those are XML names, with no colon. */
@@ -49,7 +51,11 @@ export const ALL_MODULES = ':all';
 export function awayModules(choices: AwayChoices, kind: ElementKind): AwayModuleRows[] {
   return choices.modules.map((module) => {
     const holder = { id: module.id, identifier: module.identifier };
-    return { ...holder, rows: module.elements.filter((element) => element.kind === kind).map((element) => ({ element, module: holder })) };
+    return {
+      ...holder,
+      rows: module.elements.filter((element) => element.kind === kind).map((element) => ({ element, module: holder })),
+      interface: module.interface,
+    };
   });
 }
 
@@ -113,10 +119,25 @@ export function awayModuleOptions(modules: readonly AwayModuleRows[], kind: Elem
       options: modules.map((module) =>
         module.rows.length > 0
           ? { value: module.id, label: module.identifier, detail: awayCountText(t, kind, module.rows.length) }
-          : { value: module.id, label: module.identifier, unavailable: t('awayNone', { kinds: noun(t, kind, 0) }) },
+          : {
+              value: module.id,
+              label: module.identifier,
+              unavailable: t(module.interface ? 'awayNonePublished' : 'awayNone', { kinds: noun(t, kind, 0) }),
+            },
       ),
     },
   ];
+}
+
+/**
+ * What the dialog says of interfaces (MX6, GSN v3 §2:9.6.7): of the module
+ * shown, that it lists only what its interface publishes; of every module,
+ * that a module with an interface lists only that. Null when no module
+ * shown has one.
+ */
+export function interfaceHint(modules: readonly AwayModuleRows[], moduleId: string, t: T): string | null {
+  if (moduleId === ALL_MODULES) return modules.some((module) => module.interface) ? t('awayPublishedAll') : null;
+  return modules.find((module) => module.id === moduleId)?.interface ? t('awayPublished') : null;
 }
 
 /**
@@ -259,6 +280,12 @@ function AwayDialogBody({
         data-testid="away-dialog"
       >
         <p className="datum-meta">{t('awayHint')}</p>
+        {/* MX6: with an interface, only what it publishes is cited. */}
+        {interfaceHint(modules, moduleId, t) && (
+          <p className="datum-meta" data-testid="away-published-hint">
+            {interfaceHint(modules, moduleId, t)}
+          </p>
+        )}
         <div className="af-away-bar">
           <div data-testid="away-module">
             <Select

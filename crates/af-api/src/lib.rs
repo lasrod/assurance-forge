@@ -631,6 +631,13 @@ impl Core {
             .edges
             .iter()
             .find_map(|edge| edge.multiplicity.as_ref().filter(|_| edge.to == id));
+        // W67: why its public mark cannot be changed. An ACP's description
+        // is no node, so not published.
+        let public_refusal = if described.is_some() {
+            Some(commands::Refusal::NotANode)
+        } else {
+            commands::public_change(open.session.document(), view, id, !node.public).err()
+        };
         Some(ElementDetails {
             package: view::argument_package_of(open.session.document(), id),
             acp_description: described.is_some(),
@@ -713,6 +720,17 @@ impl Core {
                 module: away.module_name.clone(),
                 package: away.package.clone(),
             }),
+            public: node.public,
+            public_refusal: public_refusal.map(|refusal| refusal.code().to_owned()),
+            public_cited_by: if public_refusal == Some(commands::Refusal::PublicCitedByAway) {
+                citers(
+                    open.session.document(),
+                    view,
+                    &commands::public_citers(open.session.document(), view, id),
+                )
+            } else {
+                Vec::new()
+            },
         })
     }
 
@@ -1168,7 +1186,8 @@ impl Core {
         let open = self.open.as_ref()?;
         let view = &open.view;
         let document = open.session.document();
-        let (nodes, acps, refusal) = match commands::removal(document, view, id) {
+        let removal = commands::removal(document, view, id);
+        let (nodes, acps, publications, refusal) = match removal {
             Ok(removal) => (
                 {
                     let listed = Listed::of(view);
@@ -1189,30 +1208,42 @@ impl Core {
                     })
                     .map(|acp| acp.label.clone())
                     .collect(),
+                // MX16: the citations in interfaces that go with what they
+                // publish, by its identifier and the interface's (MX5).
+                removal
+                    .publications
+                    .iter()
+                    .filter_map(|(element, citation)| {
+                        let interface = document.get(citation)?.parent()?;
+                        Some(contract::RemovalPublication {
+                            element: element.clone(),
+                            identifier: view
+                                .nodes
+                                .iter()
+                                .find(|node| node.id == *element)
+                                .map_or_else(|| element.clone(), |node| node.identifier.clone()),
+                            interface: view::module_identifier(document, interface.id().as_str())
+                                .unwrap_or_else(|| interface.id().as_str().to_owned()),
+                        })
+                    })
+                    .collect(),
                 None,
             ),
-            Err(refusal) => (Vec::new(), Vec::new(), Some(refusal.code().to_owned())),
+            Err(refusal) => (
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Some(refusal.code().to_owned()),
+            ),
         };
         // W63: the away elements that refuse it, by their identifier and
         // the module they are in, which is not the cited element's.
         let cited_by = if refusal.as_deref() == Some(commands::Refusal::CitedByAway.code()) {
-            commands::removal_citers(document, view, id)
-                .iter()
-                .filter_map(|citer| {
-                    let node = view.nodes.iter().find(|node| node.id == *citer)?;
-                    let package = view::argument_package_of(document, citer);
-                    Some(contract::RemovalCiter {
-                        id: node.id.clone(),
-                        kind: convert::node_kind(node.kind),
-                        identifier: node.identifier.clone(),
-                        module: package
-                            .as_deref()
-                            .and_then(|package| view::module_identifier(document, package))
-                            .or(package)
-                            .unwrap_or_else(|| node.id.clone()),
-                    })
-                })
-                .collect()
+            citers(
+                document,
+                view,
+                &commands::removal_citers(document, view, id),
+            )
         } else {
             Vec::new()
         };
@@ -1222,6 +1253,7 @@ impl Core {
             acps,
             refusal,
             cited_by,
+            publications,
         })
     }
 
@@ -1266,6 +1298,7 @@ impl Core {
                         .collect(),
                     id: module.package,
                     identifier: module.identifier,
+                    interface: module.interface,
                 })
                 .collect(),
         })
@@ -1696,6 +1729,24 @@ impl Core {
             .session
             .set_uninstantiated(&open.view, id, uninstantiated)
         {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Makes the node with SACM id `id` public, or clears the mark (W67;
+    /// modular plan MX16), as asked at `revision`: asked at another, it is
+    /// refused (AF-EDIT-009). `Unchanged` when it was that already.
+    pub fn set_public(&mut self, id: &str, public: bool, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.set_public(&open.view, id, public) {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
@@ -4010,6 +4061,33 @@ fn mark_terms(
             node.terms = marker.term_marks(node, statement, &uses);
         }
     }
+}
+
+/// The away elements `ids`, each by its identifier and the module identifier
+/// (MX5) of the argument package it is in, which is not the cited
+/// element's: what a refused removal (W63) or a refused clearing of the
+/// public mark (W67) names.
+fn citers(
+    document: &sacm::model::Document,
+    view: &view::View,
+    ids: &[String],
+) -> Vec<contract::RemovalCiter> {
+    ids.iter()
+        .filter_map(|citer| {
+            let node = view.nodes.iter().find(|node| node.id == *citer)?;
+            let package = view::argument_package_of(document, citer);
+            Some(contract::RemovalCiter {
+                id: node.id.clone(),
+                kind: convert::node_kind(node.kind),
+                identifier: node.identifier.clone(),
+                module: package
+                    .as_deref()
+                    .and_then(|package| view::module_identifier(document, package))
+                    .or(package)
+                    .unwrap_or_else(|| node.id.clone()),
+            })
+        })
+        .collect()
 }
 
 fn refused(code: &str) -> EditResult {

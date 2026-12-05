@@ -677,6 +677,11 @@ pub struct Element {
     /// (R13, W54).
     #[serde(default)]
     pub uninstantiated: bool,
+    /// The public decorator (GSN v3 Table 1:4-1; modular plan MX16): an
+    /// interface of its module publishes it, so other modules may cite it.
+    /// `propose` sets and clears it with `setPublic`.
+    #[serde(default)]
+    pub public: bool,
     /// The lines that reach it: its parents.
     pub above: Vec<Line>,
     /// The lines that leave it: what it is supported by, its context, what
@@ -772,6 +777,10 @@ pub struct TreeRow {
     /// The uninstantiated mark: the node is part of a pattern (R13).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub uninstantiated: bool,
+    /// The public decorator: an interface of its module publishes the node
+    /// (MX16).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub public: bool,
     /// The ball on the line into the node: multiplicity or optionality
     /// (R18, E13).
     #[serde(default, skip_serializing_if = "Option::is_none")]

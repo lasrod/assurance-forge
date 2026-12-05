@@ -137,6 +137,10 @@ fn decorator(decorator: &layout::Decorator) -> Decorator {
             baseline,
             size,
         },
+        layout::Decorator::Public { symbol, tab } => Decorator::Public {
+            symbol: rect(symbol),
+            tab: rect(tab),
+        },
     }
 }
 

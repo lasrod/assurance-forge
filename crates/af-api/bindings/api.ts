@@ -230,7 +230,27 @@ sccg: ElementSccg | null,
  * undeveloped mark are that element's, changed there (W62,
  * `AF-EDIT-067`). Null for any other node.
  */
-away: ElementAway | null, };
+away: ElementAway | null, 
+/**
+ * The public decorator (R26): an interface of its module publishes it.
+ */
+public: boolean, 
+/**
+ * Why the public mark cannot be changed to what it is not (W67):
+ * `AF-EDIT-002`, a neutral node; when setting it, `AF-EDIT-070`, not
+ * an element an away element may repeat, `AF-EDIT-005`, in no argument
+ * package, `AF-EDIT-071`, several interfaces implement its module;
+ * when clearing it, `AF-EDIT-072`, away elements cite it through its
+ * interface (`publicCitedBy` names them), `AF-EDIT-015`, something
+ * else names a citation clearing would remove. Null when it can.
+ */
+publicRefusal: string | null, 
+/**
+ * With `AF-EDIT-072`, the away elements that cite it through the
+ * interface citations clearing it would remove (MX16, MX13); empty
+ * otherwise.
+ */
+publicCitedBy: Array<RemovalCiter>, };
 
 export type ElementTerm = { 
 /**
@@ -509,7 +529,7 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
-export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, };
+export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, };
 
 export type AwayMark = { 
 /**
@@ -667,7 +687,17 @@ id: string,
 /**
  * Its module identifier (MX5).
  */
-identifier: string, elements: Array<AwayCandidate>, };
+identifier: string, 
+/**
+ * What may be cited of it: any element of the kind, or, when it has an
+ * interface, those an interface publishes (MX6 c).
+ */
+elements: Array<AwayCandidate>, 
+/**
+ * An interface implements it, so `elements` lists only what an
+ * interface publishes (MX6 c, MX16): the dialog says so.
+ */
+interface: boolean, };
 
 export type AwayChoices = { revision: number, 
 /**
@@ -750,7 +780,26 @@ refusal: string | null,
  * With `AF-EDIT-068`, the away elements that cite what it would
  * delete, in the order the diagram draws them (W63); empty otherwise.
  */
-citedBy: Array<RemovalCiter>, };
+citedBy: Array<RemovalCiter>, 
+/**
+ * The citations in interfaces that publish a node it deletes, which go
+ * with it (W18, MX16), in the order of `nodes`.
+ */
+publications: Array<RemovalPublication>, };
+
+export type RemovalPublication = { 
+/**
+ * The SACM id of the node it publishes.
+ */
+element: string, 
+/**
+ * That node's identifier.
+ */
+identifier: string, 
+/**
+ * The module identifier (MX5) of the interface that holds it.
+ */
+interface: string, };
 
 export type ConfidenceArgument = { 
 /**

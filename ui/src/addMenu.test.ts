@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AddChoice, ElementKind, RemovalCiter } from './core/Core';
-import { addItems, citerNames, refusalText } from './addMenu';
+import type { AddChoice, ElementDetails, ElementKind, RemovalCiter } from './core/Core';
+import { addItems, citerNames, publicOffered, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -61,5 +61,30 @@ describe('the add menu', () => {
     expect(refusalText('AF-EDIT-068', null, en, citerNames(twins, en))).toBe(
       'Away elements cite it or what goes with it: BSn1 (Vehicle, SACM ID away_solution), BSn1 (Vehicle, SACM ID away_solution_interface). Remove them first.',
     );
+  });
+});
+
+describe('a node menu’s public item (W67, MX16)', () => {
+  const details = (isPublic: boolean, publicRefusal: string | null, publicCitedBy: RemovalCiter[] = []) =>
+    ({ id: 'BG1', identifier: 'BG1', acpDescription: false, public: isPublic, publicRefusal, publicCitedBy }) as unknown as ElementDetails;
+  const citedBy: RemovalCiter[] = [{ id: 'away_through', kind: 'assumption', identifier: 'BA1', module: 'Vehicle' }];
+
+  it('offers to make public what an away element may repeat, and to clear the mark of what is public', () => {
+    expect(publicOffered(details(false, null))).toEqual({ isPublic: false, identifier: 'BG1', refusal: null, citedBy: [] });
+    expect(publicOffered(details(true, null))).toEqual({ isPublic: true, identifier: 'BG1', refusal: null, citedBy: [] });
+  });
+
+  it('offers nothing for what is not published at all, and says why where the user would ask', () => {
+    for (const code of ['AF-EDIT-070', 'AF-EDIT-002', 'AF-EDIT-005', 'AF-EDIT-011']) expect(publicOffered(details(false, code))).toBeNull();
+    expect(publicOffered(null)).toBeNull();
+    // Several interfaces: offered, unavailable, saying so.
+    expect(publicOffered(details(false, 'AF-EDIT-071'))?.refusal).toBe('AF-EDIT-071');
+    // Cited through the interface: offered, unavailable, naming the citers.
+    const cited = publicOffered(details(true, 'AF-EDIT-072', citedBy));
+    expect(cited?.refusal).toBe('AF-EDIT-072');
+    expect(refusalText('AF-EDIT-072', 'goal', en, citerNames(cited!.citedBy, en))).toBe(
+      'Away elements cite it through its module’s interface: BA1 (Vehicle). Remove them first.',
+    );
+    expect(refusalText('AF-EDIT-072', 'goal', ja, citerNames(cited!.citedBy, ja))).toContain('BA1 (Vehicle)');
   });
 });

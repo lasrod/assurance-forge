@@ -77,6 +77,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeUndeveloped', { node: node(a) });
     case 'setUninstantiated':
       return t('proposalChangeUninstantiated', { node: node(a) });
+    case 'setPublic':
+      return t('proposalChangePublic', { node: node(a) });
     case 'setMultiplicity':
       // The line's relationship, and the nodes it runs from and to (W55).
       return t(change.multiplicity === 'many' ? 'proposalChangeMultiplicityMany' : change.multiplicity === 'optional' ? 'proposalChangeMultiplicityOptional' : 'proposalChangeMultiplicityNone', {

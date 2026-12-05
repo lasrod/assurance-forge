@@ -450,11 +450,15 @@ fn every_command() -> Vec<Command> {
             cites: s("G2"),
             as_context: true,
         },
+        Command::SetPublic {
+            element: s("G2"),
+            public: true,
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 32;
+const RUNNABLE: usize = 33;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -492,6 +496,7 @@ fn listed(command: &Command) -> usize {
         Command::RenameModule { .. } => 29,
         Command::RemoveModule { .. } => 30,
         Command::AddAway { .. } => 31,
+        Command::SetPublic { .. } => 32,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

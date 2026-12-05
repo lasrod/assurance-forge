@@ -824,6 +824,13 @@ function ElementSection({
               </p>
             </div>
           )}
+          {/* The public decorator (R26, MX16): set and cleared from the node's menu. */}
+          {details.public && (
+            <div className="af-text-property" data-testid="element-public">
+              <span className="af-text-label">{t('propertyPublic')}</span>
+              <p className="datum-meta">{t('publicHint')}</p>
+            </div>
+          )}
           {/* What the view says of it: not edited here. */}
           {details.codes.length > 0 && (
             <div className="af-text-property">

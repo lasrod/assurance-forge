@@ -157,7 +157,9 @@ pub fn problems(
 /// A GSN finding of `view`, the view of `document`, as a problem: with its
 /// requirement, and for an away element's own text (AF-GSN-015) the
 /// argument `differs`, which of its texts differ, by
-/// [`wellformed::OwnText::as_str`], separated by spaces.
+/// [`wellformed::OwnText::as_str`], separated by spaces; for an away element
+/// its module does not publish (AF-GSN-016), `module`, that module's
+/// identifier (MX5).
 fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Problem {
     let arguments = if finding.rule == wellformed::Rule::AwayTextDiffers {
         let differs: Vec<&str> = finding
@@ -170,6 +172,10 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
             .map(wellformed::OwnText::as_str)
             .collect();
         vec![("differs".to_owned(), Value::Text(differs.join(" ")))]
+    } else if finding.rule == wellformed::Rule::AwayNotPublished {
+        wellformed::unpublished_module(document, view, &finding)
+            .map(|module| vec![("module".to_owned(), Value::Text(module))])
+            .unwrap_or_default()
     } else {
         Vec::new()
     };

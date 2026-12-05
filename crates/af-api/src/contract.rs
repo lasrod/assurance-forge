@@ -234,6 +234,20 @@ pub struct ElementDetails {
     /// undeveloped mark are that element's, changed there (W62,
     /// `AF-EDIT-067`). Null for any other node.
     pub away: Option<ElementAway>,
+    /// The public decorator (R26): an interface of its module publishes it.
+    pub public: bool,
+    /// Why the public mark cannot be changed to what it is not (W67):
+    /// `AF-EDIT-002`, a neutral node; when setting it, `AF-EDIT-070`, not
+    /// an element an away element may repeat, `AF-EDIT-005`, in no argument
+    /// package, `AF-EDIT-071`, several interfaces implement its module;
+    /// when clearing it, `AF-EDIT-072`, away elements cite it through its
+    /// interface (`publicCitedBy` names them), `AF-EDIT-015`, something
+    /// else names a citation clearing would remove. Null when it can.
+    pub public_refusal: Option<String>,
+    /// With `AF-EDIT-072`, the away elements that cite it through the
+    /// interface citations clearing it would remove (MX16, MX13); empty
+    /// otherwise.
+    pub public_cited_by: Vec<RemovalCiter>,
 }
 
 /// What an away element repeats (R19, MX4, MX5).
@@ -539,6 +553,10 @@ pub enum Decorator {
         baseline: f32,
         size: f32,
     },
+    /// The public decorator (R26): a miniature module symbol at the top
+    /// right, its `tab` on the top left of its `symbol`, outlined and not
+    /// shaded (GSN v3 Table 1:4-1).
+    Public { symbol: Rect, tab: Rect },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -752,7 +770,12 @@ pub struct AwayModule {
     pub id: String,
     /// Its module identifier (MX5).
     pub identifier: String,
+    /// What may be cited of it: any element of the kind, or, when it has an
+    /// interface, those an interface publishes (MX6 c).
     pub elements: Vec<AwayCandidate>,
+    /// An interface implements it, so `elements` lists only what an
+    /// interface publishes (MX6 c, MX16): the dialog says so.
+    pub interface: bool,
 }
 
 /// The away elements the add menu offers under a node, at `revision`.
@@ -821,6 +844,23 @@ pub struct Removal {
     /// With `AF-EDIT-068`, the away elements that cite what it would
     /// delete, in the order the diagram draws them (W63); empty otherwise.
     pub cited_by: Vec<RemovalCiter>,
+    /// The citations in interfaces that publish a node it deletes, which go
+    /// with it (W18, MX16), in the order of `nodes`.
+    pub publications: Vec<RemovalPublication>,
+}
+
+/// A citation in an interface that a removal takes with the node it
+/// publishes (W18, MX16).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalPublication {
+    /// The SACM id of the node it publishes.
+    pub element: String,
+    /// That node's identifier.
+    pub identifier: String,
+    /// The module identifier (MX5) of the interface that holds it.
+    pub interface: String,
 }
 
 /// What removing an assurance claim point would delete, at `revision`
@@ -2861,6 +2901,7 @@ pub fn typescript() -> String {
         ElementAway::decl(&cfg),
         RemovalNode::decl(&cfg),
         Removal::decl(&cfg),
+        RemovalPublication::decl(&cfg),
         ConfidenceArgument::decl(&cfg),
         AcpRemoval::decl(&cfg),
         LineRemoval::decl(&cfg),

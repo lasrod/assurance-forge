@@ -1157,12 +1157,13 @@ docs = ["docs/roadmap/modular-extension.md"]
 [[capability]]
 id = "AF-MOD-102"
 title = "Checks across modules"
-description = "Problems between modules are reported: a line from an away element, and an away element whose own text differs from what it cites. Circular support across modules and the contract checks are still to come."
+description = "Problems between modules are reported: a line from an away element, an away element whose own text differs from what it cites, and one citing what its module's interface does not publish. Circular support across modules and the contract checks are still to come."
 status = "in-progress"
 milestone = "later"
 tests = [
   "crates/af-gsn/tests/away_checks.rs::af_gsn_014_each_line_from_an_away_goal_is_an_error_repaired_by_removing_it",
   "crates/af-gsn/tests/away_checks.rs::af_gsn_015_is_a_warning_naming_the_requirement_of_its_kind",
+  "crates/af-gsn/tests/public.rs::af_gsn_016_fires_on_each_away_element_citing_what_its_module_does_not_publish",
   "ui/e2e/away-checks.spec.ts::a line from an away goal is an error under GSN3-MOD-003, repaired by removing the line",
   "ui/e2e/away-checks.spec.ts::an away solution whose own text differs is a warning under GSN3-MOD-004, with no repair, in either language",
 ]
@@ -1171,17 +1172,27 @@ docs = ["docs/roadmap/modular-extension.md", "docs/roadmap/modular-contracts.md"
 [[capability]]
 id = "AF-MOD-009"
 title = "Module interfaces"
-description = "A module's interface says which of its elements other modules may cite."
-status = "planned"
+description = "A module's interface says which of its elements other modules may cite: with one, only what it publishes is offered and cited. Editing several interfaces of a module, and aliases, are still to come."
+status = "in-progress"
 milestone = "later"
+tests = [
+  "crates/af-gsn/tests/public.rs::w60_with_an_interface_only_what_it_publishes_is_offered_and_cited",
+  "ui/e2e/public.spec.ts::with an interface, the add-away dialog offers only what it publishes, and says so",
+]
 docs = ["docs/roadmap/modular-extension.md"]
 
 [[capability]]
 id = "AF-MOD-011"
 title = "Public decorator"
-description = "An element other modules may cite is drawn with GSN's public decorator."
-status = "planned"
+description = "An element other modules may cite is drawn with GSN's public decorator, and made public or private from its menu."
+status = "available"
 milestone = "later"
+tests = [
+  "crates/af-gsn/tests/public.rs::r26_what_an_interface_cites_is_public_and_nothing_else",
+  "crates/af-gsn/tests/public.rs::w67_setting_it_cites_the_element_in_its_module_s_interface",
+  "crates/af-layout/tests/layout.rs::mx16_on_a_box_the_decorator_is_inside_at_the_top_right_with_the_text_below_it",
+  "ui/e2e/public.spec.ts::a goal is made public from its menu, drawn and said so, cleared again, and taken back by one undo",
+]
 docs = ["docs/roadmap/modular-extension.md"]
 
 [[capability]]

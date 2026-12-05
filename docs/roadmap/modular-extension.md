@@ -318,7 +318,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 | Edit codes | The element chosen is not in another argument package of this file, or is not of the kind (MX6, MX7); support or context under an away element (MX8); the text, identifier or undeveloped mark of an away element, which are the cited element's (MX4); removing an element away elements cite, directly or through interface citations, naming them (MX13); clearing the public decorator of such an element (MX16); a module's name empty or another package's (MX5, MX15); removing a module that holds anything or that anything refers into (MX15) |
 | AF-GSN-014 (M5) | An away element with a line from it outside a contract module (§1:4.3.2), error |
 | AF-GSN-015 (M5) | An away element's own text or identifier that differs from the cited element's (Table 1:4-1), warning |
-| A GSN check, M7 | An away element citing an element that no interface of its package publishes, when that package has one (§2:9.6.7), warning |
+| AF-GSN-016 (M7) | An away element citing an element that no interface of its package publishes, when that package has one (§2:9.6.7), warning |
 | A GSN check, M9 | A goal to be supported by contract that is supported in its module (§1:4.3.2), error |
 
 ## What another tool reads, as decided
@@ -475,8 +475,38 @@ As decided:
       may come back only in `away.module_name`. The packet's dialog, in
       Development mode (PK6), says of an away element what it repeats and
       in which module, in English and Japanese.
-- [ ] **M7.** The public decorator (MX16), and MX6's narrowing by
-      interfaces with its GSN check.
+- [x] **M7.** The public decorator (MX16), and MX6's narrowing by
+      interfaces with its GSN check. Built on 5 December 2026: R26 and W67
+      of the mapping record, W18, W60, W63 and W66 amended, and its
+      `isPublic` row, which now names the interface's citation instead of
+      a `TaggedValue`. An element is public when an interface of its
+      module cites it, directly or through a contained module's interface
+      (§1:4.6.5), as R20 reads through them; an away element an interface
+      lists is public too (§1:4.6.3 item 6). The decorator is one geometry
+      in `af-layout`, drawn by the canvas and the gallery SVG and held by
+      `af_layout::check`: inside a Goal's or a Context's top right, the
+      text moved down to clear it, and just outside an ellipse's or a
+      circle's, which have no room there (Table 1:4-1, "where this is not
+      practical"); unshaded, so it is not read as an away element's
+      shaded symbol. The node menu's Make public and Clear the public
+      mark (`setPublic`, which `propose` takes) are offered on what an
+      away element may repeat (MX7) and on anything public; a strategy, a
+      counter goal or counter evidence, a held place and an away element
+      are not offered (AF-EDIT-070). The interface made for a module with
+      none has no name and the id `<package>_interface`, so MX5 draws
+      every module as before; clearing the last citation leaves the
+      interface in place. Element Properties says Public; a removal lists
+      the citations in interfaces that go with the element; a clearing
+      refused names the away elements that cite through the interface
+      (AF-EDIT-072), in the menu and in `propose`'s refusal. With an
+      interface, the add-away dialog lists only what it publishes and
+      says so, and an away element citing anything else is refused
+      (AF-EDIT-073) and, read from a file, warned of (AF-GSN-016, under
+      GSN3-MOD-003 to 007 by kind, with the module's identifier as its
+      argument `module`; no repair). `element` and `argument_tree` give
+      `public`. `modular.sacm.xmi`'s interface now publishes every element
+      the vehicle module cites; `modular-public.sacm.xmi` is the check's
+      fixture. In English and Japanese, Chromium, Firefox and WebKit.
 - [ ] **M8.** Module and contract references (MX17).
 - [ ] **M9.** To be supported by contract (MX18).
 

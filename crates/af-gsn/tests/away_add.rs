@@ -80,7 +80,8 @@ fn reference(id: &str, cited: &str) -> String {
 /// a citation of its own package (neutral). In Braking (`b`): a Goal, an
 /// Assumption, a Justification, a Strategy, a Solution, a Context, counter
 /// evidence, a counter goal, a placeholder, and an away goal citing
-/// Vehicle's `g2`; and an interface citing `bg` and `bsn`.
+/// Vehicle's `g2`; and an interface citing `bg`, `bg2`, `ba`, `bj`, `bsn`
+/// and `bc`, every element of Braking an away element may repeat.
 fn case() -> Document {
     case_with("")
 }
@@ -188,6 +189,12 @@ fn case_with(more: &str) -> Document {
         r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_b" implements="b"><name content="BrakingApi"/>"#.to_owned(),
         citation("api_bg", "bg"),
         reference("api_bsn", "bsn"),
+        // M7: with an interface, only what it publishes may be cited (MX6 c),
+        // so it publishes what the tests here cite.
+        citation("api_bg2", "bg2"),
+        citation("api_ba", "ba"),
+        citation("api_bj", "bj"),
+        reference("api_bc", "bc"),
         "</argumentElement>".to_owned(),
     ]
     .concat();
@@ -1118,12 +1125,18 @@ fn w63_removing_what_away_elements_cite_is_refused_naming_them() {
     let shown = view(&document, "en");
     assert!(removal_citers(&document, &shown, "bc").is_empty());
     remove(&mut document, &shown, "bc").expect("then bc");
-    // bsn is published by the interface too, whose citation W19 keeps.
+    // bsn is published by the interface too: its citation there goes with
+    // it, and is listed (MX16).
     let shown = view(&document, "en");
     remove(&mut document, &shown, "a_away_sn").expect("an away solution is removed");
     let shown = view(&document, "en");
     assert!(removal_citers(&document, &shown, "bsn").is_empty());
-    assert_eq!(removal(&document, &shown, "bsn"), Err(Refusal::Entangled));
+    assert_eq!(
+        removal(&document, &shown, "bsn").map(|removal| removal.publications),
+        Ok(vec![("bsn".to_owned(), "api_bsn".to_owned())])
+    );
+    remove(&mut document, &shown, "bsn").expect("then bsn, with its publication");
+    assert!(!document.contains("api_bsn"));
     reads_back(&document);
 }
 

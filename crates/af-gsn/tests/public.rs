@@ -1,0 +1,620 @@
+//! The public decorator (R26 and W67 of `docs/standards/sacm-gsn-mapping.md`;
+//! M7 of `docs/roadmap/modular-extension.md`, MX16, MX6 c): an element is
+//! public when an `ArgumentPackageInterface` of its module cites it; set by
+//! citing it in the module's one interface, made when it has none, cleared
+//! by removing those citations, and taken with the element when it is
+//! removed. With an interface, only what it publishes is cited (W60, W66
+//! narrowed; AF-EDIT-073), and an away element citing anything else is
+//! AF-GSN-016. Each write reads back strictly with no diagnostic; each
+//! refusal leaves the document as it was, to the byte.
+
+use af_gsn::ElementKind;
+use af_gsn::commands::{
+    AddError, Refusal, TextSet, add_away, away_choices, public_change, public_citers, removal,
+    remove, set_public,
+};
+use af_gsn::view::{View, module_identifier, view};
+use af_gsn::wellformed::{self, Finding, Rule};
+use sacm::model::{AssertionDeclaration, Document, ElementKind as SacmKind};
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+
+fn strict(bytes: &[u8]) -> sacm::xmi::ReadOutput {
+    xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("a strict read refused it: {error:?}"))
+}
+
+fn sample(name: &str) -> Document {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    strict(&bytes).document().clone()
+}
+
+fn bytes(document: &Document) -> String {
+    xmi::write(document, &WriteOptions::default()).expect("written")
+}
+
+/// Written and read back strictly: no diagnostic, the same document, and
+/// the same bytes written again.
+fn reads_back(document: &Document) {
+    let written = bytes(document);
+    let read = strict(written.as_bytes());
+    assert!(read.diagnostics().is_empty(), "{:?}", read.diagnostics());
+    assert_eq!(read.document(), document, "reads back as written");
+    assert_eq!(bytes(read.document()), written);
+}
+
+fn public(view: &View) -> Vec<&str> {
+    view.nodes
+        .iter()
+        .filter(|node| node.public)
+        .map(|node| node.id.as_str())
+        .collect()
+}
+
+fn is_public(document: &Document, id: &str) -> bool {
+    view(document, "en")
+        .nodes
+        .iter()
+        .any(|node| node.id == id && node.public)
+}
+
+/// The fixture: Braking's interface publishes BG1 and BA1; Steering has
+/// none.
+fn fixture() -> Document {
+    sample("modular-public.sacm.xmi")
+}
+
+/// `set_public` refused with `refusal`, the document unchanged to the byte.
+fn refused(document: &mut Document, id: &str, to: bool, refusal: Refusal) {
+    let before = bytes(document);
+    let shown = view(document, "en");
+    assert_eq!(
+        public_change(document, &shown, id, to),
+        Err(refusal),
+        "{id}"
+    );
+    assert!(
+        matches!(set_public(document, &shown, id, to), Err(AddError::Refused(got)) if got == refusal),
+        "{id}"
+    );
+    assert_eq!(bytes(document), before, "{id}: unchanged");
+}
+
+/// A file of its own: `vehicle` and `braking` are the bodies of two
+/// argument packages, and `more` follows them.
+fn case(vehicle: &str, braking: &str, more: &str) -> Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case"/>
+<argumentPackage xmi:id="vehicle"><name content="Vehicle"/>{vehicle}</argumentPackage>
+<argumentPackage xmi:id="braking"><name content="Braking"/>{braking}</argumentPackage>{more}
+</sacm:AssuranceCasePackage>"#
+    );
+    strict(text.as_bytes()).document().clone()
+}
+
+fn claim(id: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"><name content="{id}"/></argumentElement>"#
+    )
+}
+
+fn citation(id: &str, cited: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}" isCitation="true" citedElement="{cited}" assertionDeclaration="asCited"><name content=""/></argumentElement>"#
+    )
+}
+
+fn interface(id: &str, implements: &str, body: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="{id}" implements="{implements}"><name content="{id}"/>{body}</argumentElement>"#
+    )
+}
+
+// ===== R26: read =====
+
+#[test]
+fn r26_what_an_interface_cites_is_public_and_nothing_else() {
+    let document = fixture();
+    let shown = view(&document, "en");
+    // BG1 and BA1, which Braking's interface cites; not BG2, BSn1 or BC1,
+    // which it does not, nor Steering's, which has no interface, nor the
+    // away elements, which no interface cites.
+    assert_eq!(public(&shown), ["BG1", "BA1"]);
+    // The interface's own citations are not drawn: they are no nodes.
+    assert!(!shown.nodes.iter().any(|node| node.id.starts_with("api_")));
+}
+
+#[test]
+fn r26_a_citation_through_a_contained_module_s_interface_publishes_its_element() {
+    // §1:4.6.5: a containing module's interface promotes an element of a
+    // contained one by citing that one's interface citation.
+    let inner = format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="inner"><name content="Inner"/>{}{}</argumentElement>"#,
+        claim("deep"),
+        interface("api_inner", "inner", &citation("api_deep", "deep"))
+    );
+    let document = case(
+        &claim("g"),
+        &format!(
+            "{}{inner}{}",
+            claim("bg"),
+            interface("api_braking", "braking", &citation("promoted", "api_deep"))
+        ),
+        "",
+    );
+    assert_eq!(public(&view(&document, "en")), ["deep"]);
+}
+
+#[test]
+fn r26_an_interface_that_implements_no_module_holding_the_element_publishes_nothing() {
+    // R20: every interface a citation reads through implements a package
+    // holding what it cites. Vehicle's interface citing Braking's goal does not.
+    let document = case(
+        &format!(
+            "{}{}",
+            claim("g"),
+            interface("api_vehicle", "vehicle", &citation("stray", "bg"))
+        ),
+        &claim("bg"),
+        "",
+    );
+    assert_eq!(public(&view(&document, "en")), Vec::<&str>::new());
+}
+
+// ===== W67: set =====
+
+#[test]
+fn w67_setting_it_cites_the_element_in_its_module_s_interface() {
+    let mut document = fixture();
+    let shown = view(&document, "en");
+    assert_eq!(public_change(&document, &shown, "BG2", true), Ok(true));
+    let set = set_public(&mut document, &shown, "BG2", true).expect("set");
+    assert!(matches!(set, TextSet::Changed(_)));
+    // One Claim more in Braking's interface, citing BG2, declared asCited
+    // (§11.5); no interface more.
+    let made: Vec<_> = document
+        .elements()
+        .filter(|element| {
+            element.parent().map(|parent| parent.id().as_str()) == Some("api_braking")
+                && element.cited_element().map(|cited| cited.as_str()) == Some("BG2")
+        })
+        .collect();
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].kind(), SacmKind::Claim);
+    assert!(made[0].is_citation());
+    assert_eq!(
+        made[0].assertion_declaration(),
+        Some(AssertionDeclaration::AsCited)
+    );
+    assert_eq!(
+        document
+            .elements()
+            .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
+            .count(),
+        1
+    );
+    assert_eq!(public(&view(&document, "en")), ["BG1", "BG2", "BA1"]);
+    reads_back(&document);
+}
+
+#[test]
+fn w67_setting_it_on_evidence_cites_it_with_an_artifact_reference_and_no_declaration() {
+    let mut document = fixture();
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "BSn1", true).expect("set");
+    let made = document
+        .elements()
+        .find(|element| {
+            element.parent().map(|parent| parent.id().as_str()) == Some("api_braking")
+                && element.cited_element().map(|cited| cited.as_str()) == Some("BSn1")
+        })
+        .expect("a citation of BSn1");
+    assert_eq!(made.kind(), SacmKind::ArtifactReference);
+    assert_eq!(made.assertion_declaration(), None);
+    assert!(is_public(&document, "BSn1"));
+    reads_back(&document);
+}
+
+#[test]
+fn w67_setting_it_in_a_module_without_an_interface_makes_one_that_names_no_module() {
+    let mut document = fixture();
+    let before = module_identifier(&document, "pkg_steering");
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "SSn1", true).expect("set");
+    let made = document
+        .get("pkg_steering_interface")
+        .expect("an interface of Steering");
+    assert_eq!(made.kind(), SacmKind::ArgumentPackageInterface);
+    assert_eq!(
+        made.parent().map(|parent| parent.id().as_str()),
+        Some("pkg_steering")
+    );
+    assert_eq!(
+        made.implements().map(|id| id.as_str()),
+        Some("pkg_steering")
+    );
+    // No name of its own: no module takes another's name, and MX5 draws
+    // every module as before.
+    assert_eq!(module_identifier(&document, "pkg_steering"), before);
+    assert_eq!(
+        module_identifier(&document, "pkg_braking").as_deref(),
+        Some("Braking")
+    );
+    assert!(is_public(&document, "SSn1"));
+    reads_back(&document);
+    // Again, after it is cleared: the interface stays, and a second
+    // element of the module goes into it.
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "SG1", true).expect("set");
+    assert_eq!(
+        document
+            .elements()
+            .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
+            .count(),
+        2
+    );
+    assert!(is_public(&document, "SG1"));
+    reads_back(&document);
+}
+
+#[test]
+fn w67_the_interface_made_takes_an_id_nothing_has_and_no_module_is_named() {
+    // A module named `vehicle_interface`, and an element with that id: the
+    // interface made is `vehicle_interface_3`.
+    let more = r#"<argumentPackage xmi:id="vehicle_interface_2"><name content="Other"/></argumentPackage><argumentPackage xmi:id="third"><name content="vehicle_interface"/></argumentPackage>"#;
+    let mut document = case(&claim("g"), &claim("bg"), more);
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "g", true).expect("set");
+    assert!(document.contains("vehicle_interface_3"));
+    reads_back(&document);
+}
+
+#[test]
+fn w67_setting_what_is_set_changes_nothing() {
+    let mut document = fixture();
+    let before = bytes(&document);
+    let shown = view(&document, "en");
+    assert_eq!(public_change(&document, &shown, "BG1", true), Ok(false));
+    assert!(matches!(
+        set_public(&mut document, &shown, "BG1", true),
+        Ok(TextSet::Unchanged)
+    ));
+    assert_eq!(public_change(&document, &shown, "BG2", false), Ok(false));
+    assert!(matches!(
+        set_public(&mut document, &shown, "BG2", false),
+        Ok(TextSet::Unchanged)
+    ));
+    assert_eq!(bytes(&document), before);
+}
+
+#[test]
+fn w67_what_no_away_element_may_repeat_is_not_made_public() {
+    let vehicle = [
+        claim("g"),
+        r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s"><name content="s"/></argumentElement>"#.to_owned(),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="g2" target="g" reasoning="s"><name content="i"/></argumentElement>"#.to_owned(),
+        claim("g2"),
+        citation("away", "bg"),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="away" target="g2"><name content="i2"/></argumentElement>"#.to_owned(),
+    ]
+    .concat();
+    let mut document = case(&vehicle, &claim("bg"), "");
+    // A Strategy, and an away element (a citation of it would be a signpost).
+    refused(&mut document, "s", true, Refusal::NotPublishable);
+    refused(&mut document, "away", true, Refusal::NotPublishable);
+    refused(&mut document, "nothing", true, Refusal::NotANode);
+}
+
+#[test]
+fn w67_a_module_with_several_interfaces_is_refused() {
+    let mut document = case(
+        &claim("g"),
+        &format!(
+            "{}{}{}",
+            claim("bg"),
+            interface("one", "braking", ""),
+            interface("two", "braking", "")
+        ),
+        "",
+    );
+    refused(&mut document, "bg", true, Refusal::SeveralInterfaces);
+}
+
+#[test]
+fn w67_a_neutral_node_is_refused() {
+    // A Claim declared assumed in an inference's premises is neither a goal
+    // nor an assumption GSN knows: drawn neutral, as R4 reads it.
+    let mut document = case(
+        &format!(
+            "{}{}{}",
+            claim("g"),
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="odd"><name content="odd"/></argumentElement>"#,
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="odd" target="g"><name content="i"/></argumentElement>"#,
+        ),
+        &claim("bg"),
+        "",
+    );
+    let shown = view(&document, "en");
+    let odd = shown
+        .nodes
+        .iter()
+        .find(|node| node.id == "odd")
+        .expect("setup");
+    assert_eq!(odd.kind, af_gsn::view::NodeKind::Neutral, "setup");
+    refused(&mut document, "odd", true, Refusal::KindUnknown);
+}
+
+// ===== W67: clear =====
+
+#[test]
+fn w67_clearing_it_removes_the_interface_s_citation_and_keeps_the_interface() {
+    let mut document = fixture();
+    let shown = view(&document, "en");
+    assert_eq!(public_change(&document, &shown, "BG1", false), Ok(true));
+    set_public(&mut document, &shown, "BG1", false).expect("cleared");
+    assert!(!document.contains("api_BG1"));
+    assert!(document.contains("api_braking"), "the interface stays");
+    assert!(!is_public(&document, "BG1"));
+    reads_back(&document);
+    // The away element that cites BG1 directly is drawn as before, and now
+    // cites what the module does not publish (AF-GSN-016).
+    let shown = view(&document, "en");
+    let found: Vec<Vec<String>> = wellformed::check(&document, &shown)
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::AwayNotPublished)
+        .map(|finding| finding.nodes)
+        .collect();
+    assert!(
+        found.contains(&vec!["away_published".to_owned()]),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn w67_clearing_it_is_refused_while_an_away_element_cites_it_through_the_interface() {
+    let mut document = fixture();
+    let shown = view(&document, "en");
+    assert_eq!(public_citers(&document, &shown, "BA1"), ["away_through"]);
+    // An away element citing the element itself does not refuse it.
+    assert_eq!(
+        public_citers(&document, &shown, "BG1"),
+        Vec::<String>::new()
+    );
+    refused(&mut document, "BA1", false, Refusal::PublicCitedByAway);
+}
+
+#[test]
+fn w67_clearing_it_removes_a_promotion_too_and_a_citer_of_the_promotion_refuses_it() {
+    let inner = format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="inner"><name content="Inner"/>{}{}</argumentElement>"#,
+        claim("deep"),
+        interface("api_inner", "inner", &citation("api_deep", "deep"))
+    );
+    let braking = format!(
+        "{}{inner}{}",
+        claim("bg"),
+        interface("api_braking", "braking", &citation("promoted", "api_deep"))
+    );
+    let mut document = case(&claim("g"), &braking, "");
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "deep", false).expect("cleared");
+    assert!(!document.contains("api_deep") && !document.contains("promoted"));
+    reads_back(&document);
+    // Vehicle citing the promotion: refused, naming it.
+    let vehicle = format!(
+        "{}{}{}",
+        claim("g"),
+        citation("away", "promoted"),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="away" target="g"><name content="i"/></argumentElement>"#
+    );
+    let mut document = case(&vehicle, &braking, "");
+    let shown = view(&document, "en");
+    assert_eq!(public_citers(&document, &shown, "deep"), ["away"]);
+    refused(&mut document, "deep", false, Refusal::PublicCitedByAway);
+}
+
+#[test]
+fn w67_clearing_it_is_refused_when_something_else_names_the_citation() {
+    // A relationship in the interface with the citation as its source: the
+    // diagram does not draw it, so it would change unseen.
+    let braking = format!(
+        "{}{}{}",
+        claim("bg"),
+        claim("bg2"),
+        interface(
+            "api_braking",
+            "braking",
+            &format!(
+                "{}{}",
+                citation("api_bg", "bg"),
+                r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="bound" source="api_bg" target="bg2"><name content="bound"/></argumentElement>"#
+            )
+        )
+    );
+    let mut document = case(&claim("g"), &braking, "");
+    refused(&mut document, "bg", false, Refusal::Entangled);
+}
+
+// ===== W18, W63: removal takes its publications =====
+
+#[test]
+fn w18_removing_a_public_element_lists_and_removes_its_citations_in_interfaces() {
+    let mut document = fixture();
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "SSn1", true).expect("setup");
+    let citation = document
+        .elements()
+        .find(|element| {
+            element.parent().map(|parent| parent.id().as_str()) == Some("pkg_steering_interface")
+        })
+        .map(|element| element.id().as_str().to_owned())
+        .expect("setup");
+    let shown = view(&document, "en");
+    let asked = removal(&document, &shown, "SSn1").expect("removable");
+    assert_eq!(asked.publications, [("SSn1".to_owned(), citation.clone())]);
+    remove(&mut document, &shown, "SSn1").expect("removed");
+    assert!(!document.contains("SSn1") && !document.contains(citation.as_str()));
+    reads_back(&document);
+}
+
+#[test]
+fn w63_removing_an_element_cited_through_its_interface_is_refused() {
+    let mut document = fixture();
+    let before = bytes(&document);
+    let shown = view(&document, "en");
+    assert_eq!(
+        removal(&document, &shown, "BA1").err(),
+        Some(Refusal::CitedByAway)
+    );
+    assert!(remove(&mut document, &shown, "BA1").is_err());
+    assert_eq!(bytes(&document), before);
+}
+
+// ===== MX6 c: the narrowing =====
+
+#[test]
+fn w60_with_an_interface_only_what_it_publishes_is_offered_and_cited() {
+    let mut document = fixture();
+    let shown = view(&document, "en");
+    let choices = away_choices(&document, &shown, "G1");
+    let listed: Vec<(&str, bool, Vec<&str>)> = choices
+        .modules
+        .iter()
+        .map(|module| {
+            (
+                module.identifier.as_str(),
+                module.interface,
+                module.elements.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("Braking", true, vec!["BG1", "BA1"]),
+            ("Steering", false, vec!["SG1", "SSn1"]),
+        ]
+    );
+    // What it does not publish is refused, the document unchanged.
+    let before = bytes(&document);
+    for (kind, cites) in [
+        (ElementKind::Goal, "BG2"),
+        (ElementKind::Solution, "BSn1"),
+        (ElementKind::Context, "BC1"),
+    ] {
+        assert!(
+            matches!(
+                add_away(
+                    &mut document,
+                    &shown,
+                    "G1",
+                    kind,
+                    cites,
+                    kind == ElementKind::Context
+                ),
+                Err(AddError::Refused(Refusal::AwayNotPublished))
+            ),
+            "{cites}"
+        );
+        assert_eq!(bytes(&document), before, "{cites}");
+    }
+    // What it publishes is cited, and so is anything of a module without one.
+    add_away(&mut document, &shown, "G1", ElementKind::Goal, "BG1", false).expect("published");
+    let shown = view(&document, "en");
+    add_away(&mut document, &shown, "G1", ElementKind::Goal, "SG1", false).expect("no interface");
+    reads_back(&document);
+    // Once published, offered and cited.
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "BG2", true).expect("set");
+    let shown = view(&document, "en");
+    assert!(
+        away_choices(&document, &shown, "G1").modules[0]
+            .elements
+            .contains(&"BG2".to_owned())
+    );
+    add_away(&mut document, &shown, "G1", ElementKind::Goal, "BG2", false).expect("now published");
+    reads_back(&document);
+}
+
+// ===== AF-GSN-016 =====
+
+#[test]
+fn af_gsn_016_fires_on_each_away_element_citing_what_its_module_does_not_publish() {
+    let document = fixture();
+    let shown = view(&document, "en");
+    let found: Vec<Finding> = wellformed::check(&document, &shown)
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::AwayNotPublished)
+        .collect();
+    assert_eq!(
+        found,
+        [
+            Finding {
+                rule: Rule::AwayNotPublished,
+                nodes: vec!["away_unpublished".to_owned()],
+                relationship: None,
+            },
+            Finding {
+                rule: Rule::AwayNotPublished,
+                nodes: vec!["away_solution_unpublished".to_owned()],
+                relationship: None,
+            },
+        ]
+    );
+    // Its requirement by the kind it repeats; the module it names.
+    assert_eq!(found[0].requirement(&shown), "GSN3-MOD-003");
+    assert_eq!(found[1].requirement(&shown), "GSN3-MOD-004");
+    assert_eq!(
+        wellformed::unpublished_module(&document, &shown, &found[0]).as_deref(),
+        Some("Braking")
+    );
+    assert_eq!(Rule::AwayNotPublished.code(), "AF-GSN-016");
+    assert_eq!(
+        Rule::AwayNotPublished.severity(),
+        wellformed::Severity::Warning
+    );
+}
+
+#[test]
+fn af_gsn_016_is_silent_on_every_other_sample_though_the_modular_one_has_an_interface() {
+    // Made not to pass vacuously: the modular sample's away elements cite
+    // a module with an interface, so the check ran over them.
+    let modular = sample("modular.sacm.xmi");
+    let shown = view(&modular, "en");
+    assert!(
+        shown
+            .nodes
+            .iter()
+            .filter(|node| node.away.is_some())
+            .count()
+            >= 10
+            && !public(&shown).is_empty(),
+        "setup"
+    );
+    let directory = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut read = 0;
+    for entry in std::fs::read_dir(&directory).expect("setup: the samples") {
+        let path = entry.expect("setup").path();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if !name.ends_with(".sacm.xmi") || name == "modular-public.sacm.xmi" {
+            continue;
+        }
+        let bytes = std::fs::read(&path).expect("setup: a sample");
+        let Ok(output) = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) else {
+            continue;
+        };
+        let document = output.document();
+        let view = view(document, "en");
+        let found: Vec<Finding> = wellformed::check(document, &view)
+            .into_iter()
+            .filter(|finding| finding.rule == Rule::AwayNotPublished)
+            .collect();
+        assert_eq!(found, [], "{name}");
+        read += 1;
+    }
+    assert!(read > 20, "setup: {read} samples read");
+}

@@ -175,7 +175,7 @@ const FIXTURES: [(&str, &str, &str); 13] = [
     (
         "modular.sacm.xmi",
         "en",
-        "modules: away goals, assumptions, justifications, solutions and contexts, through an interface too, and citations drawn neutral",
+        "modules: away goals, assumptions, justifications, solutions and contexts, through an interface too, the public decorator on what the interface publishes, and citations drawn neutral",
     ),
     (
         "gallery-roots-and-cycle.sacm.xmi",

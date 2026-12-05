@@ -11,7 +11,7 @@ import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, kindName, refusalText } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, kindName, publicOffered, refusalText, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
@@ -148,6 +148,8 @@ const RENAME_MODULE = 'rename-module';
 const REMOVE_MODULE = 'remove-module';
 /** The menu item that marks a node uninstantiated, or clears the mark (W54). */
 const UNINSTANTIATED = 'uninstantiated';
+/** The menu item that makes a node public, or private (W67, MX16). */
+const PUBLIC = 'public';
 /** A line's ball (W55): the submenu, and its choices by this prefix and `none`, `many` or `optional`. */
 const MULTIPLICITY = 'multiplicity';
 const MULTIPLICITY_CHOICE = 'multiplicity:';
@@ -337,6 +339,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.undeveloped ? 'markedUndeveloped' : 'clearedUndeveloped', { identifier: state.identifier }) };
     case 'uninstantiatedSet':
       return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
+    case 'publicSet':
+      return { text: t(state.isPublic ? 'madePublic' : 'clearedPublic', { identifier: state.identifier }) };
     case 'multiplicitySet': {
       // What the ball did, then what came with it: the mark (PT6), the label gone.
       const said = [
@@ -1191,7 +1195,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { awayChoices, addAway: addAwayWith } = doc;
   // A pattern file (R24): the pattern editor's commands are offered (TP19).
   const isPattern = doc.pattern !== null;
-  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, repair: repairWith, renumber: renumberWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
@@ -1215,6 +1219,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null) =>
       setUninstantiatedWith(id, uninstantiated, revision, identifier, about, followEdit),
     [setUninstantiatedWith, followEdit],
+  );
+  /** The public mark of a node set or cleared (W67, MX16); the view keeps the node in place. */
+  const setPublic = useCallback(
+    (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null) =>
+      setPublicWith(id, isPublic, revision, identifier, about, followEdit),
+    [setPublicWith, followEdit],
   );
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
@@ -1242,6 +1252,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
      * when the mark cannot be changed.
      */
     uninstantiated?: { marked: boolean; identifier: string } | null;
+    /** For a node GSN lets an away element repeat, or one public: its public mark (W67, MX16). */
+    public?: PublicOffer | null;
     /** A line's menu: the relationship its line is drawn for, and its ends. `parent` is then null. */
     line?: ({ relationship: string } & LineEnds) | null;
     /** The challengers that may challenge the node or the line. */
@@ -1525,6 +1537,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 details && about === 'goal' && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
               // In a case, only to clear it (W65).
               uninstantiated: markOffered(details),
+              public: publicOffered(details),
             }),
           () => {
             if (request === menuRequest.current) setAddMenu(menu);
@@ -1617,8 +1630,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     (id: string) => {
       void removal(id).then((answer) => {
         if (!answer) return;
-        // More than the node, or an ACP on a line that stays: asked first.
-        if (answer.nodes.length > 1 || answer.acps.length > 0) setConfirmRemoval(answer);
+        // More than the node, an ACP on a line that stays, or its
+        // publications in interfaces (MX16): asked first.
+        if (answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0) setConfirmRemoval(answer);
         else removeWith(answer, followEdit);
       });
     },
@@ -1823,6 +1837,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       // and says why it cannot make one (AF-EDIT-050 to 052).
       const mark = menu.uninstantiated;
       if (menu.parent && mark) setUninstantiated(menu.parent, !mark.marked, menu.revision, mark.identifier, menu.about);
+      return;
+    }
+    if (id === PUBLIC) {
+      // Sent at the menu's revision: the core refuses a change of another
+      // (AF-EDIT-009) and says why it cannot make one (AF-EDIT-070 to 072).
+      const mark = menu.public;
+      if (menu.parent && mark && mark.refusal === null) setPublic(menu.parent, !mark.isPublic, menu.revision, mark.identifier, menu.about);
       return;
     }
     add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded());
@@ -3055,6 +3076,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             )}
             {addMenu?.parent && !moving && addMenu.uninstantiated && (
               <MenuItem id={UNINSTANTIATED}>{t(addMenu.uninstantiated.marked ? 'clearUninstantiated' : 'markUninstantiated')}</MenuItem>
+            )}
+            {addMenu?.parent && !moving && addMenu.public && (
+              <MenuItem
+                id={PUBLIC}
+                unavailable={addMenu.public.refusal !== null}
+                note={addMenu.public.refusal ? refusalText(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
+              >
+                {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
+              </MenuItem>
             )}
             {addMenu?.parent && !moving && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
             {/* Offered only where W47 may allow it: not on a Strategy, a

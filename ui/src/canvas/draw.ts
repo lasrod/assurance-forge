@@ -989,6 +989,17 @@ function drawNode(
       context.fillStyle = palette.ground;
       context.fill();
       context.stroke();
+    } else if (decorator.type === 'public') {
+      // GSN's public decorator (Table 1:4-1): a miniature module symbol,
+      // tab and body, outlined like the shape and unshaded, so it is not
+      // read as an away element's shaded symbol.
+      for (const rect of [decorator.tab, decorator.symbol]) {
+        context.beginPath();
+        context.rect(rect.x, rect.y, rect.width, rect.height);
+        context.fillStyle = palette.ground;
+        context.fill();
+        context.stroke();
+      }
     } else if (!far) {
       context.fillStyle = palette.text;
       context.font = `600 ${decorator.size}px ${families.text}`;

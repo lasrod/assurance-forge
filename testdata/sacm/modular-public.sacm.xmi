@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_public">
+  <name content="ModularPublic" />
+  <description xmi:id="d_case"><content><value lang="en" content="Three modules and the public decorator: a braking module whose interface publishes some of its elements, a steering module with no interface, and a vehicle argument that cites both, once through the interface and twice what it does not publish." /><value lang="ja" content="3 つのモジュールと公開デコレーター: インターフェースが要素の一部を公開する制動モジュール、インターフェースのない操舵モジュール、その両方を引用する車両の論証 (1 つはインターフェース経由、2 つは公開されていない要素)。" /></content></description>
+  <!-- The citing module. -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- Cites a goal the braking interface publishes, directly: no problem. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_published" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- Cites through the braking interface (R20): published by it, no problem. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_through" isCitation="true" citedElement="api_BA1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- Cites a goal the braking interface does not publish (§2:9.6.7): AF-GSN-016, under GSN3-MOD-003. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_unpublished" isCitation="true" citedElement="BG2" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- Cites evidence the braking interface does not publish: AF-GSN-016, under GSN3-MOD-004. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_solution_unpublished" isCitation="true" citedElement="BSn1">
+      <name content="" />
+    </argumentElement>
+    <!-- Cites a goal of the steering module, which has no interface: any of its elements may be cited, no problem. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_steering" isCitation="true" citedElement="SG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="away_published away_unpublished away_steering" target="G1">
+      <name content="inf_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_vehicle" source="away_through" target="G1">
+      <name content="ctx_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_vehicle" source="away_solution_unpublished" target="G1">
+      <name content="ev_vehicle" />
+    </argumentElement>
+  </argumentPackage>
+  <!-- A module with an interface: what it publishes is public (R26); what it does not is not cited (MX6). -->
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_BG1"><content><value lang="en" content="The braking system is acceptably safe." /><value lang="ja" content="制動システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG2">
+      <name content="EmergencyStop" />
+      <description xmi:id="d_BG2"><content><value lang="en" content="Emergency braking stops the vehicle within the required distance." /><value lang="ja" content="緊急制動は、要求される距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BA1" assertionDeclaration="assumed">
+      <name content="DriverAttentive" />
+      <description xmi:id="d_BA1"><content><value lang="en" content="The driver can brake when warned." /><value lang="ja" content="運転者は警告を受けると制動できる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BC1">
+      <name content="OperatingConditions" />
+      <description xmi:id="d_BC1"><content><value lang="en" content="Public roads, dry and wet." /><value lang="ja" content="乾いた路面と濡れた路面の公道。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_braking" source="BG2" target="BG1">
+      <name content="inf_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_braking" source="BSn1" target="BG2">
+      <name content="ev_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_braking" source="BA1 BC1" target="BG1">
+      <name content="ctx_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG1" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BA1" isCitation="true" citedElement="BA1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- A module with no interface: nothing is public, and anything may be cited (MX6). -->
+  <argumentPackage xmi:id="pkg_steering">
+    <name content="Steering" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="SG1">
+      <name content="SteeringSafe" />
+      <description xmi:id="d_SG1"><content><value lang="en" content="The steering system is acceptably safe." /><value lang="ja" content="操舵システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="SSn1">
+      <name content="SteeringTestReport" />
+      <description xmi:id="d_SSn1"><content><value lang="en" content="Steering test report." /><value lang="ja" content="操舵試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_steering" source="SSn1" target="SG1">
+      <name content="ev_steering" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

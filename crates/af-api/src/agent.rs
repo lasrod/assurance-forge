@@ -796,6 +796,7 @@ impl Core {
             statement: node.statement.clone(),
             undeveloped: node.undeveloped,
             uninstantiated: node.uninstantiated,
+            public: node.public,
             above,
             below,
             acps,
@@ -838,6 +839,12 @@ impl Core {
             .filter(|node| node.uninstantiated)
             .map(|node| node.id.as_str())
             .collect();
+        let public: HashSet<&str> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter(|node| node.public)
+            .map(|node| node.id.as_str())
+            .collect();
         let aways: HashMap<&str, &af_gsn::view::Away> = view
             .into_iter()
             .flat_map(|view| &view.nodes)
@@ -873,6 +880,7 @@ impl Core {
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
                 uninstantiated: uninstantiated.contains(row.id.as_str()),
+                public: public.contains(row.id.as_str()),
                 multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
                 away: aways.get(row.id.as_str()).map(|repeated| away(repeated)),
             });

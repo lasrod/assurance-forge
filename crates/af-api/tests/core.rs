@@ -1050,7 +1050,7 @@ fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
                 .filter_map(|decorator| match decorator {
                     Decorator::Undeveloped { centre, .. }
                     | Decorator::Uninstantiated { centre, .. } => Some((centre.x, centre.y)),
-                    Decorator::Letter { .. } => None,
+                    Decorator::Letter { .. } | Decorator::Public { .. } => None,
                 })
                 .collect()
         })
@@ -2881,9 +2881,9 @@ fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_the
     let OpenResult::Opened { view_codes, .. } = opened else {
         panic!("refused: {opened:?}");
     };
-    // The five neutral citations, and the interface and its two citations
+    // The five neutral citations, and the interface and its six citations
     // (R15).
-    assert_eq!(view_codes, 8);
+    assert_eq!(view_codes, 12);
     let at = core.diagram().unwrap_or_else(|| panic!("no diagram"));
     let away: Vec<(String, String, String, Vec<String>)> = at
         .diagram
@@ -3252,4 +3252,86 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
         ]
     );
     assert!(choices.kinds.iter().all(|choice| choice.refusal.is_none()));
+}
+
+#[test]
+fn the_public_mark_is_set_from_the_core_drawn_and_listed_with_a_removal() {
+    // W67, R26, W18 (MX16): set, drawn, said in the details, refused where
+    // the plan refuses it, and listed with the element's removal.
+    use af_api::contract::{Decorator, EditResult};
+    let mut core = core("en");
+    assert!(matches!(
+        core.set_public("SG1", true, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/modular-public.sacm.xmi"));
+    let drawn = |core: &mut Core, id: &str| {
+        core.diagram()
+            .and_then(|at| at.diagram.nodes.into_iter().find(|node| node.id == id))
+            .is_some_and(|node| {
+                node.decorators
+                    .iter()
+                    .any(|decorator| matches!(decorator, Decorator::Public { .. }))
+            })
+    };
+    assert!(drawn(&mut core, "BG1") && !drawn(&mut core, "SG1"));
+    let details = core.element("BA1").expect("BA1");
+    assert!(details.public);
+    assert_eq!(details.public_refusal.as_deref(), Some("AF-EDIT-072"));
+    let citers: Vec<&str> = details
+        .public_cited_by
+        .iter()
+        .map(|citer| citer.id.as_str())
+        .collect();
+    assert_eq!(citers, ["away_through"]);
+    let details = core.element("SG1").expect("SG1");
+    assert!(!details.public && details.public_refusal.is_none());
+    assert!(details.public_cited_by.is_empty());
+    // Only what the interface publishes is offered of Braking.
+    let choices = core.away_choices("G1").expect("open");
+    let braking = choices
+        .modules
+        .iter()
+        .find(|module| module.identifier == "Braking")
+        .expect("Braking");
+    assert!(braking.interface);
+    let offered: Vec<&str> = braking
+        .elements
+        .iter()
+        .map(|element| element.id.as_str())
+        .collect();
+    assert_eq!(offered, ["BG1", "BA1"]);
+    // Set: drawn, then removed with its publication listed.
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_public("SSn1", true, revision),
+        EditResult::Applied { .. }
+    ));
+    assert!(drawn(&mut core, "SSn1"));
+    let removal = core.removal("SSn1").expect("open");
+    assert_eq!(removal.refusal, None);
+    let listed: Vec<(&str, &str, &str)> = removal
+        .publications
+        .iter()
+        .map(|publication| {
+            (
+                publication.element.as_str(),
+                publication.identifier.as_str(),
+                publication.interface.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(listed, [("SSn1", "SSn1", "pkg_steering_interface")]);
+    // Undo takes it back; cleared, the mark goes.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(!drawn(&mut core, "SSn1"));
+    assert!(matches!(
+        core.set_public("BG1", false, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    assert!(!drawn(&mut core, "BG1"));
+    assert!(matches!(
+        core.set_public("nothing", true, core.revision()),
+        EditResult::Refused { ref code } if code == "AF-EDIT-011"
+    ));
 }

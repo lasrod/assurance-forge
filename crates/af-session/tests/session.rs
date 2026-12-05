@@ -960,3 +960,45 @@ fn an_away_element_added_is_one_command_that_undo_restores_exactly() {
     assert_eq!(session.records().len(), records);
     assert!(*session.document() == before);
 }
+
+#[test]
+fn the_public_mark_is_one_command_that_undo_restores_exactly() {
+    // W67 (MX16): Steering has no interface, so setting it makes one and
+    // its citation, together, one step.
+    let original = read_sample("modular-public.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let record = match session.set_public(&now, "SG1", true) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(record.created.len(), 2, "the interface and its citation");
+    assert_eq!(
+        record.command,
+        Command::SetPublic {
+            element: "SG1".to_owned(),
+            public: true,
+        }
+    );
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // Set to what it is, nothing is recorded; a refusal records nothing.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(matches!(session.set_public(&now, "SG1", true), Ok(None)));
+    assert!(session.set_public(&now, "BA1", false).is_err());
+    assert_eq!(session.records().len(), records);
+    // Cleared, one step that undo takes back.
+    assert!(matches!(
+        session.set_public(&now, "SG1", false),
+        Ok(Some(_))
+    ));
+    assert!(session.undo().is_some());
+    assert!(*session.document() == after);
+}

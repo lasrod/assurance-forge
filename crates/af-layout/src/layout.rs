@@ -15,7 +15,7 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::f32::consts::SQRT_2;
+use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 
 use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
 
@@ -63,6 +63,11 @@ const TAB_WIDTH: f32 = 6.0;
 const TAB_HEIGHT: f32 = 3.0;
 /// Between the module symbol and the module identifier.
 const SYMBOL_GAP: f32 = 5.0;
+/// The public decorator inside a rectangle: from its top and right sides.
+const PUBLIC_INSET: f32 = 6.0;
+/// The public decorator outside a curved outline: from the outline, and,
+/// inside a rectangle, between it and the text below.
+const PUBLIC_GAP: f32 = 2.0;
 /// Across a compartment, what is not the module identifier.
 const COMPARTMENT_INSET: f32 = 2.0 * PADDING + SYMBOL_WIDTH + SYMBOL_GAP;
 /// Half the diagonal of the undeveloped diamond. A quarter of the space
@@ -315,6 +320,12 @@ fn into_arch(lines: &Lines, half: f32, arch: f32, style: Style) -> f32 {
 
 fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Sized {
     let away = node.away.as_ref();
+    // The public decorator inside a rectangle's top right (R26): the text
+    // starts below it. `reserve` is what that adds above the text.
+    let inside = public_inside(node);
+    let reserve = inside.map_or(0.0, |inset| {
+        (inset + SYMBOL_HEIGHT + TAB_HEIGHT + PUBLIC_GAP - PADDING).max(0.0)
+    });
     // `height` is the shape's above an away element's compartment.
     let (kind, width, height, lines, text_height) = match node.kind {
         NodeKind::Context if away.is_some() => {
@@ -327,7 +338,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
                 style,
                 cache,
             );
-            let height = (text_height + 2.0 * PADDING).max(MIN_HEIGHT);
+            let height = (text_height + 2.0 * PADDING + reserve).max(MIN_HEIGHT);
             let kind = ShapeKind::RoundedTop {
                 radius: CONTEXT_RADIUS.min(height / 2.0),
             };
@@ -388,7 +399,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
                 style,
                 cache,
             );
-            let height = (text_height + 2.0 * PADDING).max(MIN_HEIGHT);
+            let height = (text_height + 2.0 * PADDING + reserve).max(MIN_HEIGHT);
             let kind = match node.kind {
                 NodeKind::Strategy => ShapeKind::Parallelogram { skew: SKEW },
                 NodeKind::Context => ShapeKind::RoundedRectangle {
@@ -542,7 +553,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
     let mut text = Vec::with_capacity(lines.len());
     let mut top = match kind {
         ShapeKind::Dome { .. } => upper - PADDING - text_height,
-        _ => upper / 2.0 - text_height / 2.0,
+        _ => reserve + (upper - reserve) / 2.0 - text_height / 2.0,
     };
     let mut previous: Option<TextRole> = None;
     for (role, line) in lines {
@@ -633,6 +644,13 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         });
     }
 
+    // The public decorator (R26), at the top right.
+    if node.public {
+        let (symbol, tab) = public_mark(&shape, inside);
+        decorators.push(Decorator::Public { symbol, tab });
+        footprint = footprint.union(&tab).union(&symbol);
+    }
+
     Sized {
         shape,
         text,
@@ -640,6 +658,58 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         away: away_mark,
         footprint,
     }
+}
+
+/// How far inside its top right a public node's decorator sits, for the
+/// shapes it is drawn inside: a Goal's, a Context's and a neutral node's,
+/// an away goal's and an away context's (Table 1:4-1, "the preferred
+/// location … is within the element shape"); far enough from a rounded
+/// corner to be inside it. `None` for a node not public, and for the
+/// shapes it goes outside of.
+fn public_inside(node: &Node) -> Option<f32> {
+    if !node.public {
+        return None;
+    }
+    match node.kind {
+        NodeKind::Goal | NodeKind::Neutral => Some(PUBLIC_INSET),
+        // The corner's circle: a point `d` in from both sides is inside it
+        // when d ≥ r (1 − 1/√2).
+        NodeKind::Context => Some(PUBLIC_INSET.max(CONTEXT_RADIUS * (1.0 - FRAC_1_SQRT_2) + 1.0)),
+        _ => None,
+    }
+}
+
+/// The public decorator's body and tab for `shape`: inside its top right,
+/// `inset` from the sides, or, with no inset, just outside its outline
+/// towards the top right corner of its rectangle, its lower left corner
+/// `PUBLIC_GAP` beyond the outline. A convex outline holds nothing up and
+/// to the right of a point outside it in that corner, so the symbol does
+/// not touch it.
+fn public_mark(shape: &Shape, inset: Option<f32>) -> (Rect, Rect) {
+    let rect = shape.rect;
+    let (left, top) = match inset {
+        Some(inset) => (rect.right() - inset - SYMBOL_WIDTH, rect.y + inset),
+        None => {
+            let at = shape.outline_point(rect.width, -rect.height);
+            (
+                at.x + PUBLIC_GAP,
+                at.y - PUBLIC_GAP - SYMBOL_HEIGHT - TAB_HEIGHT,
+            )
+        }
+    };
+    let tab = Rect {
+        x: left,
+        y: top,
+        width: TAB_WIDTH,
+        height: TAB_HEIGHT,
+    };
+    let symbol = Rect {
+        x: left,
+        y: top + TAB_HEIGHT,
+        width: SYMBOL_WIDTH,
+        height: SYMBOL_HEIGHT,
+    };
+    (symbol, tab)
 }
 
 fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
@@ -697,6 +767,10 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                     x: x + origin.x,
                     baseline: baseline + origin.y,
                     size,
+                },
+                Decorator::Public { symbol, tab } => Decorator::Public {
+                    symbol: move_rect(symbol),
+                    tab: move_rect(tab),
                 },
             })
             .collect(),
@@ -1864,7 +1938,7 @@ fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
         let (centre, half, diamond) = match *decorator {
             Decorator::Undeveloped { centre, half } => (centre, half, true),
             Decorator::Uninstantiated { centre, half } => (centre, half, false),
-            Decorator::Letter { .. } => continue,
+            Decorator::Letter { .. } | Decorator::Public { .. } => continue,
         };
         let across = (at.x - centre.x).abs();
         if across <= half {

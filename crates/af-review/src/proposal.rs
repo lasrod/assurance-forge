@@ -42,7 +42,9 @@ pub const PROPOSAL_EMPTY: &str = "AF-REVIEW-017";
 pub const PROPOSING: &str = "AF-REVIEW-018";
 /// A command of a proposal filed whole was refused: its place from 1, and
 /// the rules' code if they gave one (DL9); for AF-EDIT-068, then the ids
-/// of the away elements that cite what the removal would delete (W63).
+/// of the away elements that cite what the removal would delete (W63), and
+/// for AF-EDIT-072 those that cite the interface citations clearing a
+/// public mark would remove (W67).
 pub const COMMAND_REFUSED: &str = "AF-REVIEW-028";
 /// A command of a proposal filed whole names an element neither in the
 /// case nor given by an earlier command's `created`: its place from 1, and
@@ -544,6 +546,24 @@ impl Review {
                     {
                         let view = af_gsn::view::view(session.document(), language);
                         refusal.arguments.extend(af_gsn::commands::removal_citers(
+                            session.document(),
+                            &view,
+                            element,
+                        ));
+                    }
+                }
+                // W67 (MX16): clearing a public mark refused for the away
+                // elements that cite its interface citations names them.
+                if let af_session::Command::SetPublic {
+                    element,
+                    public: false,
+                } = &command
+                {
+                    if refusal.arguments.get(1).map(String::as_str)
+                        == Some(af_gsn::commands::Refusal::PublicCitedByAway.code())
+                    {
+                        let view = af_gsn::view::view(session.document(), language);
+                        refusal.arguments.extend(af_gsn::commands::public_citers(
                             session.document(),
                             &view,
                             element,

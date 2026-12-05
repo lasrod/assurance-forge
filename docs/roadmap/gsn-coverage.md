@@ -85,8 +85,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Module reference | Not built: an `ArtifactReference` naming a package would be drawn as a Solution or a Context (R9, R10); no sample has one | — | `ArtifactReference` [M] | Not built (AF-MOD-007) | Modular plan M8 |
 | Contract reference | Not built, as a module reference | — | `ArtifactReference` [M] | Not built (AF-MOD-008) | Modular plan M8 |
 | Contract module (§1:4.7) | Kept: a binding and what it holds are not drawn, AF-VIEW-006 | R15; `view.rs` `r14_and_r15_…` | `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | [Contracts and architecture plan](modular-contracts.md), K1 and K2; what it holds decided (CA4, 5 December 2026), the rest decided as a set (5 December 2026) |
-| Module interface (§1:4.6) | Kept, as a contract module | R15 | `ArgumentPackageInterface` (§11.6); GSN Metamodel v2.2 disables it, gap row 10 | Not built (AF-MOD-009) | Modular plan M7, for the public decorator |
-| Public decorator; private is its absence (§1:4.7.4) | Not built | — | A TaggedValue (attribute table); the plan decides a citation in an interface (MX16) | Not built (AF-MOD-011) | Modular plan M7 |
+| Module interface (§1:4.6) | Kept, as a contract module; its citations are what the module publishes | R15, R26 | `ArgumentPackageInterface` (§11.6); GSN Metamodel v2.2 disables it, gap row 10 | Read for the public decorator; one made when a module has none (W67) | Modular plan M7 (built) |
+| Public decorator; private is its absence (§1:4.7.4) | Drawn at the node's top right: inside a Goal or Context, outside an ellipse or circle | R26, W67 | A citation in an `ArgumentPackageInterface` of its module (MX16) | Built: set and cleared from the node menu; with an interface only what it publishes is cited (AF-EDIT-073), and AF-GSN-016 warns of anything else | Modular plan M7 (built) |
 | To be supported by contract | Not built | — | `needsSupport` and a TaggedValue (attribute table) | Not built (AF-MOD-012) | Modular plan M9 |
 | Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010; module relationships AF-MOD-002) | [Contracts and architecture plan](modular-contracts.md), K3, decided (5 December 2026) |
 | Away goals not developed in their module, and the cross-module checks (§1:4.3.2, §2:9.4.2) | Built: a line from an away element (AF-GSN-014, error), an away element's own text that differs from the cited element's (AF-GSN-015, warning), each under its kind's requirement; a citation that names nothing or another file drawn neutral with its code (AF-VIEW-019, 020). Circular support across modules and the contract checks are the contracts plan's | `wellformed.rs`, `crates/af-gsn/tests/away_checks.rs`, `ui/e2e/away-checks.spec.ts` | n/a | Partial: an unresolved citation, an away goal argued here (GSN3-MOD-014 absent) | Modular plan M5 (built); [contracts plan](modular-contracts.md) K4 |
@@ -144,7 +144,7 @@ which the modular plan keeps as they are (MX12).
 | A second module made in the editor; the module symbol (AF-MOD-001) | Partly: a module added, renamed and removed (M2) | The symbol in a module reference, modular M8 |
 | A module holding modules drawn as one | Read | Modular MX21 (decided), M10; contracts and architecture K3 |
 | Cross-module checks | Not built | Modular M5 |
-| Public decorator, interfaces | Not built; interfaces kept | Modular M7 |
+| Public decorator, interfaces | Built: drawn, set and cleared; one interface per module edited, several read | Modular M7 |
 | Module and contract references | Not built | Modular M8 |
 | To be supported by contract | Not built | Modular M9 |
 | Identifiers unique per module | Stricter | Modular MX22 (decided), M11 |

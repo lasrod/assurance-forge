@@ -89,6 +89,7 @@ problem names the element once, not once per relationship.
 | AF-GSN-013 | Warning | GSN3-PAT-004 | A hollow ball has a label (PT5, PT12) |
 | AF-GSN-014 | Error | GSN3-MOD-003 (an away goal's; each kind's own, 004 to 007) | A line leaves an away element outside a contract module (§1:4.3.2; [modular plan](modular-extension.md) M5) |
 | AF-GSN-015 | Warning | GSN3-MOD-003 to 007, by the away element's kind | An away element's own identifier, name or statement differs from the cited element's (Table 1:4-1, MX4; M5) |
+| AF-GSN-016 | Warning | GSN3-MOD-003 to 007, by the away element's kind | An away element cites an element its module's interface does not publish (§2:9.6.7, MX6 c; M7) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.
