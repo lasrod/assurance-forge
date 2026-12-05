@@ -129,10 +129,10 @@ function forwarded(call: (method: string, args: unknown[]) => Promise<unknown>):
  * here, and only then marked saved there, its recovery copy removed. The
  * page says downloaded, not saved.
  */
-async function downloaded(written: Written, saved: (revision: number) => Promise<SaveResult>): Promise<SaveResult> {
+async function downloaded(written: Written, saved: (revision: number, opening: number) => Promise<SaveResult>): Promise<SaveResult> {
   if (written.result === 'refused') return written;
   download(written.text, written.name);
-  return saved(written.revision);
+  return saved(written.revision, written.opening);
 }
 
 /** Starts the browser's core in its worker, from `port` in the tests. */
@@ -153,10 +153,10 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   return {
     ...calls,
     newCaseShortcut: false,
-    save: async (name, revision) => downloaded(await worker('write')(name, revision), (at) => worker('saved')(name, at)),
+    save: async (name, revision) => downloaded(await worker('write')(name, revision), (at, opening) => worker('saved')(name, at, opening)),
     saveAs: null,
     saveReview: async (caseName, revision, reviewRevision, at) =>
-      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review) => worker('reviewSaved')(caseName, review)),
+      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening)),
     saveReviewAs: null,
     openReviewDialog: null,
     reviewBeside: null,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createWasmCore } from './wasmCore';
 import { StartError, type FontBytes } from './start';
-import { WORKER_DISPOSED, POISONED, createLink, crossing, type Answer, type Call, type Lost, type Port } from './workerLink';
+import { WORKER_DISPOSED, POISONED, createLink, crossing, type Answer, type Call, type Lost, type Poisoned, type Port } from './workerLink';
 
 /** A worker in the test: it keeps the calls sent, answers when told, and can fail as a worker fails. */
 function fakePort() {
@@ -92,6 +92,19 @@ describe('the link to the worker', () => {
     worker.port.onmessage?.({ data: { lost: true } } as MessageEvent<Lost>);
     expect(String(((await settled(waiting)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
     expect(worker.terminated()).toBe(true);
+  });
+
+  it('fails every call on its way at once when the core is poisoned, and takes no late answer', async () => {
+    const worker = fakePort();
+    const link = createLink(worker.port);
+    // As a recovery copy's write, waiting on IndexedDB in the worker.
+    const waiting = [link.call('recoveryKeep', ['case.sacm', 3]), link.call('history', [])];
+    worker.port.onmessage?.({ data: { poisoned: true } } as MessageEvent<Poisoned>);
+    for (const call of waiting) expect(String(((await settled(call)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(worker.terminated()).toBe(true);
+    // Its answer, come late, changes nothing.
+    worker.answer({ id: worker.sent[0].id, ok: true, value: { result: 'kept' } });
+    expect(String(((await settled(link.call('history', []))) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
   });
 
   it('fails only the call whose arguments cannot be copied', async () => {

@@ -29,6 +29,11 @@ export interface Lost {
   lost: true;
 }
 
+/** A call trapped in the core: the page refuses every call on its way and after, and takes no late answer. */
+export interface Poisoned {
+  poisoned: true;
+}
+
 /**
  * The core can no longer be trusted: a call trapped in the WebAssembly (a
  * panic), or the worker failed outside a call. Every call after is refused
@@ -58,7 +63,7 @@ export function crossing(error: unknown): Thrown {
 export interface Port {
   postMessage(message: Call): void;
   terminate(): void;
-  onmessage: ((event: MessageEvent<Answer | Lost>) => void) | null;
+  onmessage: ((event: MessageEvent<Answer | Lost | Poisoned>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   onmessageerror: ((event: MessageEvent) => void) | null;
 }
@@ -87,7 +92,7 @@ export function createLink(port: Port): Link {
   };
   port.onmessage = (event) => {
     const answer = event.data;
-    if ('lost' in answer) {
+    if ('lost' in answer || 'poisoned' in answer) {
       end(POISONED);
       return;
     }

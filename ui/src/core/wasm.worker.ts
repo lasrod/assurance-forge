@@ -9,7 +9,7 @@
 
 import init, { WasmCore } from '../wasm/af_wasm';
 import { createWasmCalls, type WasmCalls } from './wasmCalls';
-import { JsonText, POISONED, crossing, type Answer, type Call, type Lost } from './workerLink';
+import { JsonText, POISONED, crossing, type Answer, type Call, type Lost, type Poisoned } from './workerLink';
 import type { FontBytes } from './start';
 
 let calls: WasmCalls | null = null;
@@ -24,6 +24,16 @@ export function trapped(error: unknown): boolean {
   return error instanceof WebAssembly.RuntimeError || error instanceof RangeError || (error instanceof Error && error.name === 'InternalError');
 }
 
+/**
+ * Poisons the core, and tells the page at once: it refuses every call on
+ * its way, those waiting here on IndexedDB too, rather than wait for them.
+ */
+function poison() {
+  if (poisoned) return;
+  poisoned = true;
+  self.postMessage({ poisoned: true } satisfies Poisoned);
+}
+
 /** `core`, every method of which refuses once it is poisoned, and poisons it when it traps. */
 function guarded(core: WasmCore): WasmCore {
   return new Proxy(core, {
@@ -35,7 +45,7 @@ function guarded(core: WasmCore): WasmCore {
         try {
           return (value as (...args: unknown[]) => unknown).apply(target, args);
         } catch (error) {
-          if (trapped(error)) poisoned = true;
+          if (trapped(error)) poison();
           throw error;
         }
       };
@@ -71,8 +81,20 @@ function answer(message: Answer) {
   }
 }
 
-self.onmessage = (event: MessageEvent<Call>) => {
+/** Whether `data` is a call as the page sends one: an id, a name and its arguments. */
+export function isCall(data: unknown): data is Call {
+  if (typeof data !== 'object' || data === null) return false;
+  const { id, method, args } = data as Partial<Call>;
+  return Number.isSafeInteger(id) && typeof method === 'string' && Array.isArray(args);
+}
+
+self.onmessage = (event: MessageEvent<unknown>) => {
+  // A dedicated worker hears only the page that made it, whose messages
+  // come with no origin, or its own. Anything else, or anything that is not
+  // a call, is not answered and reaches nothing.
+  if (event.origin !== '' && event.origin !== self.location.origin) return;
   const call = event.data;
+  if (!isCall(call)) return;
   run(call).then(
     (value) => answer(value instanceof JsonText ? { id: call.id, ok: true, json: value.text } : { id: call.id, ok: true, value }),
     (error: unknown) => answer({ id: call.id, ok: false, thrown: crossing(error) }),

@@ -65,19 +65,23 @@ type OnThePage =
 /** The calls of `Core` the worker answers as `Core` names them, by the same name and arguments. */
 export type Forwarded = Exclude<keyof Core, OnThePage>;
 
-/** A save's first half, in the worker: the text the page downloads as `name`, at `revision`, or why there is none. */
-export type Written = { result: 'written'; revision: number; name: string; text: string } | { result: 'refused'; code: string };
+/**
+ * A save's first half, in the worker: the text the page downloads as
+ * `name`, at `revision`, written from the case opened as `opening`; or why
+ * there is none.
+ */
+export type Written = { result: 'written'; revision: number; opening: number; name: string; text: string } | { result: 'refused'; code: string };
 
 /** What the worker answers, by name: the calls of `Core`, a save's two halves and the recovery copy's. */
 export interface WasmCalls extends Pick<Core, Forwarded> {
   /** `Core.save`'s first half: the case written and checked, at `revision`; nothing is marked saved. */
   write(name: string, revision: number): Promise<Written>;
-  /** Its second half, once the page has downloaded what was written at `revision`: marked saved, its copy gone (R3). */
-  saved(name: string, revision: number): Promise<SaveResult>;
+  /** Its second half, once the page has downloaded what was written at `revision` of `opening`: marked saved, its copy gone (R3). */
+  saved(name: string, revision: number, opening: number): Promise<SaveResult>;
   /** `Core.saveReview`'s first half: the review written and checked; nothing is marked saved. */
   writeReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<Written>;
   /** Its second half, once the page has downloaded the report at `reviewRevision`. */
-  reviewSaved(caseName: string, reviewRevision: number): Promise<SaveResult>;
+  reviewSaved(caseName: string, reviewRevision: number, opening: number): Promise<SaveResult>;
   recoveryFound: Core['recovery']['found'];
   recoveryRestore: Core['recovery']['restore'];
   recoveryDiscard: Core['recovery']['discard'];
@@ -98,12 +102,18 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
   // time, in the order asked, so a replacement asked first cannot reach
   // the core last and leave it holding another case than the page shows.
   const replacing = inOrder();
+  // Counts the cases opened (a file, a new case or pattern) and closed: a
+  // save's second half names the opening its first half wrote from, and is
+  // refused for another. The review's revision starts again with each case,
+  // so it alone could take an old download for another case's review.
+  let opening = 0;
   return {
     // Opening a file gives up the one open, after the page asked about its
     // changes: their copy goes (R3).
     open: (bytes) =>
       replacing(async () => {
         await recovery.giveUp();
+        opening += 1;
         return answered<OpenResult>(core.open(bytes));
       }),
     // The browser keeps no file of it: Save downloads it as `name`. It
@@ -112,6 +122,7 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
       replacing(async () => {
         await recovery.giveUp();
         recovery.unplaced();
+        opening += 1;
         return answered<OpenResult>(core.newCase(caseName, packageName));
       }),
     // A new pattern, as a new case: no file, and no recovery copy (NC3).
@@ -119,6 +130,7 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
       replacing(async () => {
         await recovery.giveUp();
         recovery.unplaced();
+        opening += 1;
         return answered<OpenResult>(core.newPattern(patternName, packageName, identifier, version));
       }),
     // The methods below throw `core-serialize` if the core's answer cannot be
@@ -126,6 +138,7 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
     close: () =>
       replacing(async () => {
         await recovery.giveUp();
+        opening += 1;
         core.close();
       }),
     diagram: async () => parse<DiagramAt>(core.diagram()),
@@ -236,9 +249,11 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
       const written = JSON.parse(core.write()) as WriteResult;
       if (written.result === 'refused') return written;
       if (written.revision !== revision) return { result: 'refused', code: 'AF-SAVE-006' };
-      return { result: 'written', revision: written.revision, name, text: written.xmi };
+      return { result: 'written', revision: written.revision, opening, name, text: written.xmi };
     },
-    saved: async (name, revision): Promise<SaveResult> => {
+    saved: async (name, revision, from): Promise<SaveResult> => {
+      // Another case was opened since it was written: nothing of it is this one's.
+      if (from !== opening) return { result: 'refused', code: 'AF-SAVE-006' };
       if (!core.markSaved(revision)) return { result: 'refused', code: 'AF-SAVE-006' };
       // The changes are in the download: their copy goes (R3).
       await recovery.saved(name);
@@ -252,10 +267,11 @@ export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
       const written = JSON.parse(core.writeReview(caseName, at)) as ReviewWrite;
       if (written.result === 'refused') return written;
       if (history.revision !== revision || written.reviewRevision !== reviewRevision) return { result: 'refused', code: 'AF-REPORT-009' };
-      return { result: 'written', revision: written.reviewRevision, name: reviewName(caseName, 'json'), text: written.json };
+      return { result: 'written', revision: written.reviewRevision, opening, name: reviewName(caseName, 'json'), text: written.json };
     },
-    reviewSaved: async (caseName, reviewRevision): Promise<SaveResult> => {
+    reviewSaved: async (caseName, reviewRevision, from): Promise<SaveResult> => {
       const name = reviewName(caseName, 'json');
+      if (from !== opening) return { result: 'refused', code: 'AF-REPORT-009' };
       if (!core.markReviewSaved(reviewRevision)) return { result: 'refused', code: 'AF-REPORT-009' };
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;

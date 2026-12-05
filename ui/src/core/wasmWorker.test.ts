@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Answer, Call } from './workerLink';
+import type { Answer, Call, Lost, Poisoned } from './workerLink';
+
+/** What the stand-in core was told was saved: the case's revisions, the review's. */
+const saves: number[] = [];
+const reviewSaves: number[] = [];
 
 // af-wasm stood in: its diagram traps, as a Rust panic does in WebAssembly.
 vi.mock('../wasm/af_wasm', () => ({
@@ -11,6 +15,9 @@ vi.mock('../wasm/af_wasm', () => ({
     history(): string {
       return JSON.stringify({ revision: 1, canUndo: false, canRedo: false, modified: false });
     }
+    open(): string {
+      return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
+    }
     write(): string {
       return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
     }
@@ -18,30 +25,47 @@ vi.mock('../wasm/af_wasm', () => ({
       saves.push(revision);
       return revision === 1;
     }
+    // The review's revision starts again with each case: 1 in the first and the second.
+    writeReview(): string {
+      return JSON.stringify({ result: 'written', reviewRevision: 1, json: '{}' });
+    }
+    markReviewSaved(revision: number): boolean {
+      reviewSaves.push(revision);
+      return revision === 1;
+    }
   },
 }));
 
-/** The revisions the core was told were saved. */
-const saves: number[] = [];
-
 /** The worker's scope, in the test: the answers it posts. */
-const posted: Answer[] = [];
+type Posted = Answer | Lost | Poisoned;
+const posted: Posted[] = [];
+const ORIGIN = 'http://localhost:4174';
 const scope = globalThis as unknown as {
-  self: { onmessage: ((event: MessageEvent<Call>) => void) | null; onmessageerror: (() => void) | null; postMessage(message: Answer): void };
+  self: {
+    location: { origin: string };
+    onmessage: ((event: MessageEvent<unknown>) => void) | null;
+    onmessageerror: (() => void) | null;
+    postMessage(message: Posted): void;
+  };
 };
 let trapped: (error: unknown) => boolean;
 
 beforeAll(async () => {
-  scope.self = { onmessage: null, onmessageerror: null, postMessage: (message) => void posted.push(message) };
+  scope.self = { location: { origin: ORIGIN }, onmessage: null, onmessageerror: null, postMessage: (message) => void posted.push(message) };
   ({ trapped } = await import('./wasm.worker'));
 });
 
-/** Sends `method` to the worker and waits for its answer. */
+const answerTo = (id: number) => posted.find((message): message is Answer => 'id' in message && message.id === id);
+
+/** Sends `method` to the worker, as the page does (no origin), and waits for its answer. */
 async function send(id: number, method: string, args: unknown[] = []): Promise<Answer> {
-  scope.self.onmessage?.({ data: { id, method, args } } as MessageEvent<Call>);
-  await vi.waitFor(() => expect(posted.some((answer) => answer.id === id)).toBe(true));
-  return posted.find((answer) => answer.id === id)!;
+  scope.self.onmessage?.({ origin: '', data: { id, method, args } } as MessageEvent<Call>);
+  await vi.waitFor(() => expect(answerTo(id)).toBeDefined());
+  return answerTo(id)!;
 }
+
+/** Lets anything the worker would do with a message happen. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 describe('the core in its worker', () => {
   it('answers no call before it is started, and none it does not have', async () => {
@@ -53,13 +77,40 @@ describe('the core in its worker', () => {
     expect(await send(4, 'history')).toMatchObject({ ok: true, json: expect.stringContaining('"revision":1') });
   });
 
+  it('takes no message from another origin, and none that is not a call', async () => {
+    const before = posted.length;
+    scope.self.onmessage?.({ origin: 'https://elsewhere.example', data: { id: 30, method: 'history', args: [] } } as MessageEvent<unknown>);
+    for (const data of [null, 'history', { id: 31, method: 'history' }, { id: '32', method: 'history', args: [] }, { id: 33, method: 7, args: [] }]) {
+      scope.self.onmessage?.({ origin: '', data } as MessageEvent<unknown>);
+    }
+    await settle();
+    expect(posted.length).toBe(before);
+    // Its own origin is the page's too.
+    scope.self.onmessage?.({ origin: ORIGIN, data: { id: 34, method: 'history', args: [] } } as MessageEvent<unknown>);
+    await vi.waitFor(() => expect(answerTo(34)).toMatchObject({ ok: true }));
+  });
+
   it('writes a save without marking it saved, and marks it only when told the download went', async () => {
-    expect(await send(10, 'write', ['case.sacm', 1])).toMatchObject({ ok: true, value: { result: 'written', revision: 1, name: 'case.sacm', text: '<xmi/>' } });
+    const written = await send(10, 'write', ['case.sacm', 1]);
+    expect(written).toMatchObject({ ok: true, value: { result: 'written', revision: 1, name: 'case.sacm', text: '<xmi/>' } });
     expect(saves).toEqual([]);
     // Asked of another revision than written: not saved.
     expect(await send(11, 'write', ['case.sacm', 2])).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-SAVE-006' } });
-    expect(await send(12, 'saved', ['case.sacm', 1])).toMatchObject({ ok: true, value: { result: 'saved', revision: 1, name: 'case.sacm' } });
+    const { opening } = (written as { value: { opening: number } }).value;
+    expect(await send(12, 'saved', ['case.sacm', 1, opening])).toMatchObject({ ok: true, value: { result: 'saved', revision: 1, name: 'case.sacm' } });
     expect(saves).toEqual([1]);
+  });
+
+  it('marks nothing saved for a download written from a case opened before another', async () => {
+    saves.length = 0;
+    const review = (await send(20, 'writeReview', ['first.sacm', 1, 1, 0])) as { value: { opening: number } };
+    const write = (await send(21, 'write', ['first.sacm', 1])) as { value: { opening: number } };
+    // Another case opens before the page says the downloads went.
+    expect(await send(22, 'open', [new Uint8Array([1]), 'second.sacm'])).toMatchObject({ ok: true });
+    expect(await send(23, 'reviewSaved', ['first.sacm', 1, review.value.opening])).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-009' } });
+    expect(await send(24, 'saved', ['first.sacm', 1, write.value.opening])).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-SAVE-006' } });
+    expect(reviewSaves).toEqual([]);
+    expect(saves).toEqual([]);
   });
 
   it('takes a trap or an overflowed stack as poisoning, and af-wasm’s own refusals not', () => {
@@ -71,8 +122,11 @@ describe('the core in its worker', () => {
     expect(trapped(new Error('core-serialize'))).toBe(false);
   });
 
-  it('refuses every call after one trapped, as poisoned: the core may be part way through a change', async () => {
+  it('tells the page at once when a call traps, and refuses every call after as poisoned', async () => {
+    const before = posted.length;
     expect(await send(5, 'diagram')).toMatchObject({ ok: false, thrown: { name: 'RuntimeError', message: 'unreachable' } });
+    // The page is told before the call's own answer: it fails the calls on their way.
+    expect(posted.slice(before)[0]).toEqual({ poisoned: true });
     expect(await send(6, 'history')).toMatchObject({ ok: false, thrown: { message: 'core-poisoned' } });
   });
 

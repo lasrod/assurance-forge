@@ -913,10 +913,12 @@ In order; each is small and checked on its own.
       (`wasmCore.ts`). Save is two calls, as before in order: written and
       checked in the worker, downloaded by the page, then marked saved in
       the worker and its copy removed; a change that came between is not
-      marked saved (AF-SAVE-006), as it is not in the download. A call that
+      marked saved (AF-SAVE-006), as it is not in the download, and nothing
+      is marked saved for another case opened meanwhile (the review's
+      revision starts again with each case). A call that
       traps in the WebAssembly (a panic, its stack run out) poisons the
-      core: no call reaches it again, not even one that started before and
-      waits on IndexedDB. A worker that fails outside a call, or cannot
+      core: no call reaches it again, and the page is told at once and
+      refuses the calls on their way, those waiting on IndexedDB too. A worker that fails outside a call, or cannot
       read one, ends the link. Either way every call waiting and after is
       refused with `core-poisoned`, the desktop's code (P4), none left to
       hang. The menu key's own contextmenu event,
