@@ -130,12 +130,22 @@ function changeText(change: FindingChange, t: T): string {
   }
 }
 
-/** A proposal's status in a word: waiting, previewing, accepted or rejected, and whether the case was edited since. */
-export function proposalTag(proposal: ReviewProposal, open: string | null, t: T): string {
+/**
+ * Whether `proposal` is being made again on the case as it is after a
+ * change of it (RS6), and has been for 300 ms or more (`checking`, RS10):
+ * it says so, and nothing that needs it made again is offered until it is.
+ * Before, it is shown as last judged, and what is done to it reaches the
+ * core, which makes it again first.
+ */
+export const proposalChecking = (proposal: ReviewProposal, checking: boolean) => checking && proposal.checking && proposal.status.status === 'open';
+
+/** A proposal's status in a word: waiting, previewing, accepted or rejected, and whether the case was edited since or it is being checked against the case. */
+export function proposalTag(proposal: ReviewProposal, open: string | null, t: T, checking = false): string {
   const status = proposal.status.status;
   const word =
     proposal.id === open ? t('proposalPreviewingTag') : t(status === 'open' ? 'proposalWaitingTag' : status === 'accepted' ? 'proposalAcceptedTag' : 'proposalRejectedTag');
   const after = status === 'open' && proposal.after ? ` · ${t('proposalAfterTag', { id: proposal.after })}` : '';
+  if (proposalChecking(proposal, checking) && proposal.id !== open) return `${word} · ${t('proposalCheckingTag')}${after}`;
   return (status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t('proposalStaleTag')}` : word) + after;
 }
 
@@ -207,6 +217,7 @@ export function ReviewPanel({
   onRevealed,
   request = null,
   freshness = 'current',
+  proposalsChecking = false,
 }: {
   review: Review | null;
   language: Language;
@@ -235,6 +246,12 @@ export function ReviewPanel({
    * again, nothing is done to a finding or a proposal from it (RS10).
    */
   freshness?: Freshness;
+  /**
+   * Whether the open proposals have been being made again on the case for
+   * 300 ms or more after a change of it (RS6): each still waiting says so,
+   * and is not previewed, accepted or made again until it is made.
+   */
+  proposalsChecking?: boolean;
 }) {
   // A review being read again may be of an older revision: what it offers waits for the new one.
   const acting = actionable(freshness);
@@ -319,7 +336,9 @@ export function ReviewPanel({
     // and may not say which is open: a finding or a node goes back to the
     // case, closing the proposal open if one is (the page asks the core); a
     // proposal is only chosen.
-    if (!acting) {
+    // One being made again on the case, saying so, is not previewed either.
+    const waits = proposals.some((each) => itemKey('proposal', each.id) === key && each.id !== open && proposalChecking(each, proposalsChecking));
+    if (!acting || waits) {
       if (!key.startsWith('proposal:')) toDiagram(null, node);
       else if (node && node !== selected) onShow(node);
       return;
@@ -408,7 +427,7 @@ export function ReviewPanel({
                 label: `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`,
                 meta: listed([
                   fresh(itemKey('proposal', row.proposal.id)),
-                  proposalTag(row.proposal, open, t),
+                  proposalTag(row.proposal, open, t, proposalsChecking),
                   row.level === 1 && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
                   row.proposal.by,
                   row.proposal.client ? t('reviewAgentTag', { client: row.proposal.client }) : null,
@@ -482,6 +501,8 @@ export function ReviewPanel({
     if (offers.length === 0) return null;
     const { id, after } = chosenProposal;
     const nothing = chosenProposal.changes.length === 0;
+    // Being made again on the case: what needs it made waits for it.
+    const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking));
     return (
       <>
         {offers.includes('accept') && (
@@ -489,20 +510,20 @@ export function ReviewPanel({
             variant="primary"
             data-testid="review-proposal-accept"
             disabled={after !== null || nothing}
-            unavailable={checking}
+            unavailable={waits}
             title={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : undefined}
-            onClick={() => acting && actions.proposals.accept(id)}
+            onClick={() => !waits && actions.proposals.accept(id)}
           >
             {t('proposalAccept')}
           </Button>
         )}
         {offers.includes('acceptChain') && (
-          <Button data-testid="review-proposal-accept-chain" unavailable={checking} onClick={() => acting && actions.proposals.acceptChain(id)}>
+          <Button data-testid="review-proposal-accept-chain" unavailable={waits} onClick={() => !waits && actions.proposals.acceptChain(id)}>
             {t('proposalAcceptChain', { id, count: chosenProposal.chain.length - 1 })}
           </Button>
         )}
         {offers.includes('remake') && (
-          <Button variant="primary" data-testid="review-proposal-remake" unavailable={checking} onClick={() => check(id)}>
+          <Button variant="primary" data-testid="review-proposal-remake" unavailable={waits} onClick={() => !waits && check(id)}>
             {t('proposalRemake')}
           </Button>
         )}
@@ -690,6 +711,7 @@ export function ReviewPanel({
                 onShow={onShow}
                 onFinding={showFinding}
                 findingKnown={(id) => findings.some((each) => each.id === id)}
+                checking={proposalsChecking}
               />
             ) : checkedNode ? (
               <CheckedDetail marks={checkedNode.marks} language={language} t={t} words={words} onShow={onShow} />
@@ -923,10 +945,13 @@ function ProposalDetail({
   onShow,
   onFinding,
   findingKnown,
+  checking = false,
 }: {
   proposal: ReviewProposal;
   /** The proposal previewed, if one is. */
   open: string | null;
+  /** Whether the proposals being made again on the case say so (RS6). */
+  checking?: boolean;
   language: Language;
   t: T;
   words: ReviewWords;
@@ -938,11 +963,12 @@ function ProposalDetail({
   const when = (at: number) => new Date(at).toLocaleString(language);
   const status = proposal.status.status;
   const previewing = proposal.id === open;
-  const stale = status === 'open' && proposal.state === 'stale' && !previewing;
+  const remaking = proposalChecking(proposal, checking) && !previewing;
+  const stale = status === 'open' && proposal.state === 'stale' && !previewing && !remaking;
   return (
     <article className="af-finding" data-testid="review-proposal">
       <h3>
-        {t('proposalShown', { id: proposal.id })} <span className="af-finding-tag">{proposalTag(proposal, open, t)}</span>
+        {t('proposalShown', { id: proposal.id })} <span className="af-finding-tag">{proposalTag(proposal, open, t, checking)}</span>
       </h3>
       {asks}
       {proposal.answers && (
@@ -976,6 +1002,11 @@ function ProposalDetail({
               <span className="af-finding-text">{proposal.status.note}</span>
             </>
           )}
+        </p>
+      )}
+      {remaking && (
+        <p className="af-checking-note datum-meta" data-testid="review-proposal-checking">
+          {t('proposalCheckingText')}
         </p>
       )}
       {stale && (

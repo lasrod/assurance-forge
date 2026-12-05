@@ -16,6 +16,7 @@ import type {
   ReviewOpened,
   ReviewWrite,
   PacketResult,
+  Rebasing,
   Review,
   ReviewResult,
   GlossaryUses,
@@ -92,8 +93,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
  * The calls on `core`, started. In the browser tests' build only,
  * `slowTexts` delays a text's answer, and `slowChecks` makes each derived
  * read (the problem list, the registers, the glossary, the term uses, the
- * proposal open, the review) hold the worker that long first, as a long
- * check holds the core (P6).
+ * proposal open, the review, a proposal made again) hold the worker that
+ * long first, as a long check holds the core (P6).
  */
 export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 0): WasmCalls {
   // An answer the worker only passes on crosses to the page as the core's
@@ -167,6 +168,7 @@ export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 
     glossary: async () => checked(() => parse<Glossary>(core.glossary())),
     guidelines: async () => parse<Guidelines>(core.guidelines()),
     review: async () => checked(() => parse<Review>(core.review())),
+    rebaseNext: async () => checked(() => parse<Rebasing>(core.rebaseNext())),
     fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
       answered<ReviewResult>(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)),
     editFinding: async (id, guidelines, problem, repair, at) =>

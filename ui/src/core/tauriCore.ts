@@ -38,6 +38,7 @@ import type {
   Proposing,
   ReviewOpened,
   PacketResult,
+  Rebasing,
   Review,
   ReviewResult,
   TermUses,
@@ -99,6 +100,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     glossary: () => invoke<Glossary | null>('glossary'),
     guidelines: () => invoke<Guidelines | null>('guidelines'),
     review: () => invoke<Review | null>('review'),
+    rebaseNext: () => invoke<Rebasing | null>('rebase_next'),
     fileFinding: (node, guidelines, problem, repair, reviewer, at) =>
       invoke<ReviewResult>('file_finding', { node, guidelines, problem, repair, reviewer, at }),
     editFinding: (id, guidelines, problem, repair, at) => invoke<ReviewResult>('edit_finding', { id, guidelines, problem, repair, at }),

@@ -62,7 +62,7 @@ static ALLOCATOR: Cap<System> = Cap::new(System, usize::MAX);
 
 /// The operations timed, in the order each run makes them, with the public
 /// call each times.
-const OPERATIONS: [(&str, &str); 26] = [
+const OPERATIONS: [(&str, &str); 28] = [
     (
         "open",
         "`open` (strict read, validation, view, problem list), then `open_review` where the case has a report",
@@ -96,11 +96,21 @@ const OPERATIONS: [(&str, &str); 26] = [
     ),
     (
         "add",
-        "`add` of a Solution under that Goal: the command, the rebase and the view",
+        "`add` of a Solution under that Goal: the command and the view; the open proposals \
+         are made again after it (RS6), below",
     ),
     ("text set", "`set_text` of that Goal's statement"),
     ("undo", "`undo` of the text set"),
     ("redo", "`redo` of it"),
+    (
+        "the rebase, one proposal a slice",
+        "after the redo, `rebase_next` until no proposal waits: every open proposal made \
+         again on the case, as the page asks for each in the background (RS6), timed whole",
+    ),
+    (
+        "the longest slice",
+        "the longest of those `rebase_next` calls: how long an edit can wait behind one",
+    ),
     (
         "diagram after an edit",
         "`diagram_ref` after the redo: a whole layout, text sizes cached",
@@ -149,6 +159,9 @@ const HISTORY_ALL: usize = 10_000;
 /// The probe of routing (H6): a case of 500 nodes with 10 second parents
 /// half the diagram away.
 const PROBE: (usize, usize) = (500, 10);
+
+/// The large case with 50 open proposals, made as the proposals variant is.
+const LARGE_PROPOSALS: &str = "the large case, 50 proposals";
 
 struct Case {
     /// The size asked for, or `None` for a sample.
@@ -249,6 +262,9 @@ fn picks(core: &Core) -> Result<Picks, String> {
 /// One run of every operation on a fresh core, in [`OPERATIONS`]' order.
 fn run(fonts: &Fonts, case: &Case, run: usize, measured: &mut Measured) -> Result<(), String> {
     let mut core = Core::new(fonts.clone(), Style::default(), case.made.language);
+    // As the shells make it: the open proposals made again after each
+    // change, one a call (RS6).
+    core.rebase_in_slices(true);
     let mut times: Vec<(&'static str, f64)> = Vec::new();
     let (opened, ms) = timed(|| cases::open(&mut core, &case.made));
     opened?;
@@ -320,6 +336,20 @@ fn run(fonts: &Fonts, case: &Case, run: usize, measured: &mut Measured) -> Resul
     let (redone, ms) = timed(|| core.redo());
     applied("redo", &redone)?;
     times.push(("redo", ms));
+    let mut longest: Option<f64> = None;
+    let (_, ms) = timed(|| {
+        loop {
+            let (left, ms) = timed(|| core.rebase_next().map_or(0, |rebasing| rebasing.waiting));
+            longest = Some(longest.map_or(ms, |was: f64| was.max(ms)));
+            if left == 0 {
+                break;
+            }
+        }
+    });
+    times.push(("the rebase, one proposal a slice", ms));
+    if let Some(longest) = longest {
+        times.push(("the longest slice", longest));
+    }
     times.push((
         "diagram after an edit",
         timed(|| core.diagram_ref().map(|at| at.diagram.nodes.len())).1,
@@ -728,6 +758,17 @@ fn run_all() -> Result<(), String> {
             generated: None,
         });
     }
+    // The large case with the proposals' stress (P8): every change of the
+    // case makes its 50 proposals again, where an edit's budget is set.
+    if options.variants.contains(&Variant::Proposals) {
+        let made = cases::variant(&cases[0].made.xmi, 0, Variant::Proposals, Stress::PLAN)?;
+        cases.push(Case {
+            size: None,
+            key: LARGE_PROPOSALS.to_owned(),
+            made,
+            generated: None,
+        });
+    }
     // The probe of H6: lines to a second parent half the diagram away, on a
     // small case, where such a line is still routed (on a large one its
     // search gives up past `MAX_GRID` points). The variants' second parents
@@ -839,6 +880,7 @@ fn run_all() -> Result<(), String> {
         // gigabytes, so only the plain case's is counted: every other
         // case's is a clone of its document an edit.
         let history = case.key != Variant::Proposals.key()
+            && case.key != LARGE_PROPOSALS
             && (case.size.is_none_or(|size| size < HISTORY_ALL)
                 || case.key == Variant::Plain.key());
         eprintln!(

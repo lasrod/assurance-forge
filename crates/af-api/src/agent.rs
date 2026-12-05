@@ -239,6 +239,9 @@ impl Core {
             }
             Request::Review(asked) => {
                 let of = self.of(&context)?;
+                // An agent is told of each proposal as it is against the case
+                // now: those waiting are made again first (RS6).
+                self.settle_proposals();
                 self.agent_review(of, asked).map(Answer::Review)
             }
             Request::ReviewPacket(asked) => {
@@ -255,6 +258,10 @@ impl Core {
             }
             Request::Propose(asked) => {
                 let of = self.of(&context)?;
+                // Built on another, on that one as the case is now (RS6).
+                if let Some(after) = asked.after.clone() {
+                    self.settle_proposal(&after);
+                }
                 self.agent_propose(of, asked, context)
             }
             Request::ReviewRequest(held, which) => {
@@ -888,7 +895,8 @@ impl Core {
             .open
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
-        let case = open.session.document();
+        // Each case a proposal was made against compared with the case once.
+        let now = open.review.case_now(open.session.document());
         let proposals: Vec<Proposal> = open
             .review
             .proposals()
@@ -902,7 +910,7 @@ impl Core {
                     af_review::ProposalStatus::Rejected { .. } => "rejected",
                 }
                 .to_owned(),
-                state: match open.review.proposal_state(proposal, case) {
+                state: match open.review.state_now(proposal, &now) {
                     af_review::ProposalState::Current => "current",
                     af_review::ProposalState::Stale => "stale",
                 }
@@ -939,7 +947,7 @@ impl Core {
                     })
                     .collect(),
                 // Only while it holds: undone back, it is current (PP2).
-                stale_reason: open.review.stale_reason(proposal, case).map(|held| {
+                stale_reason: open.review.stale_reason_now(proposal, &now).map(|held| {
                     af_agent::Reason {
                         arguments: ids_only(&held.code, held.arguments, 1),
                         code: held.code,

@@ -78,6 +78,10 @@ pub struct Core {
     /// the CSE register's problems while the user has its tab on (PL2). A
     /// setting of the session, kept from one file to the next.
     problem_options: af_problems::Options,
+    /// Whether the open proposals are made again after a change of the case
+    /// one a call, as the shell asks ([`Core::rebase_next`]), rather than
+    /// inside the change (RS6 of `docs/roadmap/responsiveness.md`).
+    rebase_in_slices: bool,
 }
 
 struct Open {
@@ -203,6 +207,81 @@ impl Core {
             layout: 0,
             open: None,
             problem_options: af_problems::Options::default(),
+            rebase_in_slices: false,
+        }
+    }
+
+    /// Makes the open proposals again after each change of the case one a
+    /// call, as the shell asks for each ([`Core::rebase_next`]), so the
+    /// change is answered first (RS6 of `docs/roadmap/responsiveness.md`).
+    /// Every open proposal is still made again after every change (AU2);
+    /// until it is, it is shown as last judged and being checked, and what
+    /// needs it made again makes it first: an accept, Make again, an open,
+    /// an agent's answer about it, and the review's report. The shells,
+    /// whose pages ask, turn it on; a core with none to ask (af-mcp's own,
+    /// the tests) makes them inside the change, as before.
+    pub fn rebase_in_slices(&mut self, on: bool) {
+        self.rebase_in_slices = on;
+        if !on {
+            self.settle_proposals();
+        }
+    }
+
+    /// Makes the next open proposal that waits again on the case as it is
+    /// (RS6): one proposal a call. `None` when nothing is open.
+    pub fn rebase_next(&mut self) -> Option<contract::Rebasing> {
+        let language = self.language.clone();
+        let open = self.open.as_mut()?;
+        let before = open.review.revision();
+        let waiting = if open.review.waiting() == 0 {
+            0
+        } else {
+            let case = open.case().document().clone();
+            open.review.rebase_next(&case, &language)
+        };
+        if open.review.revision() != before {
+            open.problems = None;
+        }
+        Some(contract::Rebasing {
+            waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
+            review_revision: open.review.revision(),
+        })
+    }
+
+    /// Makes every open proposal that waits again now (RS6): before the
+    /// review is written to a report, whose proposals are current only on
+    /// the case they were made against.
+    pub fn settle_proposals(&mut self) {
+        let language = self.language.clone();
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        if open.review.waiting() == 0 {
+            return;
+        }
+        let before = open.review.revision();
+        let case = open.case().document().clone();
+        open.review.settle_all(&case, &language);
+        if open.review.revision() != before {
+            open.problems = None;
+        }
+    }
+
+    /// Makes proposal `id` again now if it waits, with those built on the
+    /// same (RS6).
+    pub(crate) fn settle_proposal(&mut self, id: &str) {
+        let language = self.language.clone();
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        if open.review.waiting() == 0 {
+            return;
+        }
+        let before = open.review.revision();
+        let case = open.case().document().clone();
+        open.review.settle(id, &case, &language);
+        if open.review.revision() != before {
+            open.problems = None;
         }
     }
 
@@ -1612,12 +1691,17 @@ impl Core {
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             review_modified: open.review_modified(),
             pattern: af_gsn::pattern::pattern(open.session.document()).map(convert::pattern_file),
+            rebasing: u32::try_from(open.review.waiting()).unwrap_or(u32::MAX),
         }
     }
 
     /// The review as a report (RR1), saved with the case's file `file` at
     /// `saved_at` (milliseconds since 1970, by the shell's clock). The open
     /// proposal is written as it stands. Nothing is marked saved.
+    ///
+    /// A proposal waiting to be made again on the case (RS6) is written
+    /// against the case it was made against: a shell that makes them in
+    /// slices makes them again first ([`Core::settle_proposals`]).
     pub fn write_review(&self, file: &str, saved_at: f64) -> contract::ReviewWrite {
         let Some(open) = self.open.as_ref() else {
             return contract::ReviewWrite::Refused {
@@ -2230,6 +2314,15 @@ impl Core {
                 )
                 .collect()
         };
+        // Each case a proposal was made against compared with the case once.
+        let now = open.review.case_now(against);
+        let state_of = |proposal: &af_review::Proposal| {
+            if open.review.waits(&proposal.id) {
+                open.review.judged_state(proposal)
+            } else {
+                open.review.state_now(proposal, &now)
+            }
+        };
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
@@ -2238,17 +2331,24 @@ impl Core {
                 .proposals()
                 .iter()
                 .map(|proposal| {
+                    // One waiting to be made again on the case is shown as
+                    // last judged, being checked (RS6).
+                    let checking = open.review.waits(&proposal.id);
                     let mut made = convert::proposal(
                         proposal,
-                        open.review.proposal_state(proposal, against),
+                        state_of(proposal),
                         &views_of(proposal),
                         &documents_of(proposal),
                     );
-                    made.held = open.review.stale_reason(proposal, against).map(|held| {
-                        contract::ProposalHeld {
-                            code: held.code,
-                            arguments: held.arguments,
-                        }
+                    made.checking = checking;
+                    let held = if checking {
+                        proposal.held.clone()
+                    } else {
+                        open.review.stale_reason_now(proposal, &now)
+                    };
+                    made.held = held.map(|held| contract::ProposalHeld {
+                        code: held.code,
+                        arguments: held.arguments,
                     });
                     if proposal.status == af_review::ProposalStatus::Open {
                         if proposal.after.is_none() {
@@ -2260,8 +2360,7 @@ impl Core {
                                 .into_iter()
                                 .take_while(|id| {
                                     open.review.proposal(id).is_some_and(|each| {
-                                        open.review.proposal_state(each, against)
-                                            == af_review::ProposalState::Current
+                                        state_of(each) == af_review::ProposalState::Current
                                     })
                                 })
                                 .collect();
@@ -2518,6 +2617,8 @@ impl Core {
     /// Opens the proposal `id` and shows it: its commands made again on a
     /// copy of the case (PP3). A stale or a decided one is refused.
     pub fn open_proposal(&mut self, id: &str) -> EditResult {
+        // Made again on the case first, if it waits to be (RS6).
+        self.settle_proposal(id);
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2561,6 +2662,9 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
+        // Accept carries no revision: made again on the case first, if it
+        // waits to be, and refused as stale if that holds it so (RS6).
+        self.settle_proposal(id);
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
         };
@@ -2599,6 +2703,10 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
+        // Made again on the case first, if they wait to be (RS6).
+        if let Some(first) = ids.first() {
+            self.settle_proposal(first);
+        }
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
         };
@@ -3154,6 +3262,10 @@ impl Core {
                 // The proposal is its commands: an edit, an undo or a redo in
                 // it changes them (PP3). Its session holds only those it may.
                 let _ = open.review.record(open.session.steps());
+            } else if self.rebase_in_slices {
+                // The case changed: every open proposal waits to be made
+                // again on it, after the change's answer (RS6, AU2).
+                open.review.case_changed();
             } else {
                 // The case changed: every open proposal is made again on it,
                 // current with its ids now or stale with why (AU2, AU3).

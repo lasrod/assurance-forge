@@ -504,7 +504,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   // The review (milestone 4, step 1): read again with the document and with
   // the review's own revision, which the problem list carries (FI6).
-  const { value: review, checking: reviewChecking } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened);
+  // Read again too once every open proposal is made again after a change
+  // of the case (RS6).
+  const { value: review, checking: reviewChecking } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -1154,6 +1156,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // until the review of the problem list's review revision is read.
   const reviewBehind = review !== null && doc.problems !== null && review.revision < doc.problems.reviewRevision;
   const reviewFreshness = useFreshness(reviewChecking || doc.reviewStale || reviewBehind);
+  // The open proposals being made again on the case after a change (RS6):
+  // each still waiting says so once that has taken 300 ms.
+  const proposalsFreshness = useFreshness(doc.rebasing);
   // What the browser's timings wait for after an edit (e2e build only).
   useEffect(
     () => reportReads({ problems: doc.problems?.revision ?? null, evidence: evidenceOn ? (evidence?.revision ?? null) : null, glossary: glossary?.revision ?? null, termUses: termUses?.revision ?? null }),
@@ -2825,6 +2830,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       reveal={reviewReveal}
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
+                      proposalsChecking={proposalsFreshness === 'checking'}
                       request={
                         reviewAsk && reviewProgress ? (
                           <ReviewRequestStrip

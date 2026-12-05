@@ -48,9 +48,11 @@ impl WasmCore {
             mono_regular,
         )
         .map_err(|error| JsError::new(&format!("font-unreadable:{:?}", error.face)))?;
-        Ok(Self {
-            core: Core::new(fonts, Style::default(), language),
-        })
+        let mut core = Core::new(fonts, Style::default(), language);
+        // The page asks for the open proposals made again after each change
+        // of the case, one a call (RS6).
+        core.rebase_in_slices(true);
+        Ok(Self { core })
     }
 
     /// `OpenResult` as JSON.
@@ -289,6 +291,13 @@ impl WasmCore {
     /// when nothing is open.
     pub fn review(&self) -> Result<Option<String>, JsError> {
         self.core.review().map(|review| json(&review)).transpose()
+    }
+
+    /// `Rebasing` as JSON: the next open proposal waiting made again on the
+    /// case as it is, one a call (RS6); `None` when nothing is open.
+    #[wasm_bindgen(js_name = rebaseNext)]
+    pub fn rebase_next(&mut self) -> Result<Option<String>, JsError> {
+        self.core.rebase_next().map(|rebasing| json(&rebasing)).transpose()
     }
 
     /// Files a finding on `node`, citing `guidelines`; `at` is milliseconds
@@ -978,7 +987,9 @@ impl WasmCore {
     /// `ReviewWrite` as JSON: the review as a report, saved with the case
     /// file `file` at `saved_at` (RR1). Nothing is marked saved.
     #[wasm_bindgen(js_name = writeReview)]
-    pub fn write_review(&self, file: &str, saved_at: f64) -> Result<String, JsError> {
+    pub fn write_review(&mut self, file: &str, saved_at: f64) -> Result<String, JsError> {
+        // Its proposals made again on the case first (RS6).
+        self.core.settle_proposals();
         json(&self.core.write_review(file, saved_at))
     }
 

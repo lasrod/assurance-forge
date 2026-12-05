@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
-import { diagramFor, filedKey, madeKey, proposalOffers } from './ReviewPanel';
+import { diagramFor, filedKey, madeKey, proposalChecking, proposalOffers, proposalTag } from './ReviewPanel';
 import { queue } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
@@ -69,6 +69,7 @@ const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewPropos
     editedAt: null,
     status: { status: 'open' },
     state: 'current',
+    checking: false,
     held: null,
     renamed: [],
     after: null,
@@ -126,5 +127,20 @@ describe('what the bar offers for a proposal (RT9)', () => {
 
   it('offers nothing while another is shown (PP8)', () => {
     expect(proposalOffers(proposal('P1'), 'P2')).toEqual([]);
+  });
+});
+
+describe('a proposal being made again on the case after a change (RS6)', () => {
+  const t = (key: string) => key;
+  it('is shown as last judged until that has taken 300 ms, then says it is being checked', () => {
+    const waiting = proposal('P1', { checking: true, state: 'stale' });
+    expect(proposalChecking(waiting, false)).toBe(false);
+    expect(proposalTag(waiting, null, t as never, false)).toBe('proposalWaitingTag · proposalStaleTag');
+    expect(proposalChecking(waiting, true)).toBe(true);
+    expect(proposalTag(waiting, null, t as never, true)).toBe('proposalWaitingTag · proposalCheckingTag');
+  });
+  it('is not being checked once made again, nor when decided', () => {
+    expect(proposalChecking(proposal('P1'), true)).toBe(false);
+    expect(proposalChecking(proposal('P1', { checking: true, status: { status: 'rejected', at: 0, by: null, note: null } }), true)).toBe(false);
   });
 });

@@ -252,6 +252,9 @@ impl Desktop {
     /// Returns the log line for that file.
     pub fn start(args: &Args) -> (Self, Option<String>) {
         let mut core = Core::without_fonts(Style::default(), "en");
+        // The page asks for the open proposals made again after each change
+        // of the case, one a call (RS6).
+        core.rebase_in_slices(true);
         let mut initial = None;
         let mut initial_path = None;
         let mut file = None;
@@ -594,6 +597,8 @@ impl Desktop {
             .as_ref()
             .map(|file| file_name(&file.path))
             .unwrap_or_default();
+        // Its proposals made again on the case first (RS6).
+        self.core.settle_proposals();
         let (review_revision, json) = match self.core.write_review(&case, saved_at) {
             ReviewWrite::Written {
                 review_revision,
@@ -1638,6 +1643,13 @@ fn review(state: Shared<'_>) -> Result<Option<af_api::contract::Review>, String>
     Ok(lock(&state)?.core.review())
 }
 
+/// The next open proposal waiting made again on the case as it is, one a
+/// call (RS6).
+#[tauri::command]
+fn rebase_next(state: Shared<'_>) -> Result<Option<af_api::contract::Rebasing>, String> {
+    Ok(lock(&state)?.core.rebase_next())
+}
+
 #[tauri::command]
 fn file_finding(
     node: String,
@@ -2188,6 +2200,7 @@ pub fn run(args: Args) -> i32 {
             tell_agents,
             answer_agent,
             review,
+            rebase_next,
             file_finding,
             edit_finding,
             resolve_finding,

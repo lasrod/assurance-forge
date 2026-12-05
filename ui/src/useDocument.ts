@@ -1653,6 +1653,52 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       () => undefined,
     );
   }, [reviewRevision]);
+
+  // The open proposals made again after each change of the case (RS6 of
+  // docs/roadmap/responsiveness.md, P8): not inside the change, but one a
+  // call in the second lane, asked while the history of the revision on
+  // screen says some wait. A call asked for a revision no longer on screen
+  // is dropped unsent: the newer revision's history asks again, and the
+  // core makes them again for it. Once none waits the review is read again
+  // (`rebased`), and so is the problem list if the review's revision moved,
+  // as it carries it.
+  const [rebasing, setRebasing] = useState(false);
+  const [rebased, setRebased] = useState(0);
+  const rebaseAsked = useRef(0);
+  useEffect(() => {
+    rebaseAsked.current += 1;
+    const mine = rebaseAsked.current;
+    const on = coreRef.current;
+    if (!on || !history || history.rebasing === 0 || history.revision !== shown.current) {
+      setRebasing(false);
+      return;
+    }
+    const request = latest.current;
+    const revision = history.revision;
+    const wanted = () => mine === rebaseAsked.current && request === latest.current;
+    setRebasing(true);
+    const next = () => {
+      on.derived('rebaseNext', revision, wanted).then(
+        (made) => {
+          if (made === DROPPED || !wanted()) return;
+          if (made && made.waiting > 0) {
+            next();
+            return;
+          }
+          setRebasing(false);
+          setRebased((count) => count + 1);
+          if (made && made.reviewRevision !== reviewRevisionNow.current) {
+            setReviewStale(true);
+            readProblems(on, request);
+          }
+        },
+        () => {
+          if (wanted()) setRebasing(false);
+        },
+      );
+    };
+    next();
+  }, [history, readProblems]);
   useEffect(() => {
     if (!core || !history || fileName === null || recovery !== null) return;
     const { revision, modified } = history;
@@ -1768,6 +1814,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
      * once the problem list brings the review's new revision.
      */
     reviewStale,
+    /**
+     * Whether the open proposals are being made again on the revision on
+     * screen (RS6): each still waiting is shown as last judged, and says so
+     * once it has taken 300 ms.
+     */
+    rebasing,
+    /** Counts the times every open proposal was made again: the review is read again after each. */
+    rebased,
     setCseProblems,
     fileName,
     recent,
@@ -1946,9 +2000,10 @@ export function useGuidelines(core: Core | null) {
 /**
  * The open case's review (milestone 4, step 1): read again when the
  * document changes, since a finding's state is against the case as it is,
- * and when the review does (`reviewRevision`, from the problem list).
+ * when the review does (`reviewRevision`, from the problem list), and once
+ * every open proposal is made again after a change (`rebased`, RS6).
  */
-export function useReview(core: Laned | null, diagram: DiagramAt | null, reviewRevision: number | null, of = 0): Derived<Review> {
+export function useReview(core: Laned | null, diagram: DiagramAt | null, reviewRevision: number | null, of = 0, rebased = 0): Derived<Review> {
   // Held with the file it was read for (`of`, the count of files opened):
   // an earlier file's review is none, from the render that shows the new
   // file, so what it holds (the active review request, DL16) is never taken
@@ -1978,7 +2033,7 @@ export function useReview(core: Laned | null, diagram: DiagramAt | null, reviewR
         setChecking(false);
       },
     );
-  }, [core, diagram, reviewRevision, of]);
+  }, [core, diagram, reviewRevision, of, rebased]);
   return { value: review.of === of ? review.found : null, checking: review.of === of && checking };
 }
 
