@@ -773,6 +773,12 @@ issue #701): what is measured and what is only read from the code, a
 benchmark and budgets first, then the core off the page's main thread, with
 the user's commands ahead of the checks that follow them.
 
+How a case's diagram is exported is planned in
+[diagram export](docs/roadmap/diagram-export.md) (proposed, issue #564):
+an SVG drawn from the render model with GSN's off-diagram decorator where
+the user splits it, then an interactive diagram for documentation sites,
+as one HTML file or as a script and a data file.
+
 Requirements editing places on the parts already built:
 
 - A small edit keeps the order of unrelated branches, does not move context to

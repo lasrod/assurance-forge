@@ -64,6 +64,7 @@ nav:
     - "Pattern templates: create, keep and use them (plan)": roadmap/pattern-templates.md
     - "Modules: away elements first (plan)": roadmap/modular-extension.md
     - "Responsiveness on large cases (plan)": roadmap/responsiveness.md
+    - "Diagram export: SVG, and an interactive diagram for the web (plan)": roadmap/diagram-export.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
