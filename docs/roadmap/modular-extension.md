@@ -8,7 +8,7 @@ the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
 table included. M1 to M3 are built; the rest is not. MX21 and MX22, and
 the goals M10 and M11, were added on 5 December 2026, and the user decided
-MX21 and MX22 the same day: see [Later decisions](#later-decisions-proposed). The
+MX21 and MX22 the same day: see [Later decisions](#later-decisions-decided). The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what this page
 decides is folded into
@@ -227,10 +227,9 @@ Decided by the user on 3 December 2026, each as its row recommends.
 | MX19 | **What an agent sees over MCP** | Each node in `element` gets `away`, absent or `{cites, module, moduleName}`; the outline marks it; the new commands reach `propose`; every new code gets its English meaning in `af_agent::meanings` | As listed | MF15: an agent reads what the diagram shows. An agent asked to use another module's claim proposes an away goal, not a copy |
 | MX20 | **Registers and review** | An away element has no SCCG role or profile; the evidence register lists the cited Solution, not the away solution; the CSE register pairs the cited evidence with the local claim through the away solution's line, marked as away | As listed | V14: "a node drawn from elsewhere is reviewed where it belongs". The away solution says the cited evidence supports this claim, which is a pairing; the evidence itself is one row, where it is |
 
-## Later decisions (proposed)
+## Later decisions (decided)
 
-**Authority: proposed on 5 December 2026; MX21 and MX22 decided by the user
-the same day**, as recorded in the
+**Authority: decided by the user on 5 December 2026**, as recorded in the
 [mapping record](../standards/sacm-gsn-mapping.md). Each part of them says
 who settles it: **the standard** (cited) or **decided by the user**. Read from GSN v3 (§1:4.1.3, §1:4.2.2,
 §1:4.6.5, §1:4.6.6, §2:9.2.2, §2:9.5.1 and its footnote 5, §2:9.6.4,
@@ -294,7 +293,7 @@ Decided on 5 December 2026: **(b)**.
   an identifier.
 - (c) Fully per module: each new module numbers from G1.
 
-### The goals (proposed)
+### The goals (decided)
 
 - [ ] **M10.** A module holding modules (MX21): the Case Explorer's row
       opens its architecture view once that view is built (CA9), its argument
@@ -409,12 +408,12 @@ As decided:
 
 | Left out | Why |
 |---|---|
-| Contract modules: an `ArgumentPackageBinding` drawn and edited as a diagram, away goals developed inside it (§1:4.3.2, §1:4.7) | A plan of its own (MX1): the [contracts and architecture plan](modular-contracts.md), proposed. R15 keeps a binding's contents in view by its code until then |
-| The architecture view, module relationships and interface connectors (§1:4.4, §1:4.5) | A view derived from the modules, with no carrier needed; a plan of its own: the [contracts and architecture plan](modular-contracts.md), proposed |
+| Contract modules: an `ArgumentPackageBinding` drawn and edited as a diagram, away goals developed inside it (§1:4.3.2, §1:4.7) | A plan of its own (MX1): the [contracts and architecture plan](modular-contracts.md), decided. R15 keeps a binding's contents in view by its code until then |
+| The architecture view, module relationships and interface connectors (§1:4.4, §1:4.5) | A view derived from the modules, with no carrier needed; a plan of its own: the [contracts and architecture plan](modular-contracts.md), decided |
 | Editing interfaces beyond the public decorator: several interfaces, aliases (§2:9.6.4), promotion from contained modules (§1:4.6.5) | MX16 covers the one interface a package has |
-| Cases split across files (§2:9.7.1) | MX10; planned in the [module files plan](modular-files.md), proposed |
+| Cases split across files (§2:9.7.1) | MX10; planned in the [module files plan](modular-files.md), decided |
 | Moving a branch into another module | MX15 |
-| Reading GSN Metamodel files (`gsn_:AwayGoal`) | The Rust reader reads SACM 2.3; a GSN-namespace reader is its own step, which would map the away classes as MX2 and MX3 say: the [GSN Metamodel files plan](gsn-metamodel-files.md), proposed |
+| Reading GSN Metamodel files (`gsn_:AwayGoal`) | The Rust reader reads SACM 2.3; a GSN-namespace reader is its own step, which would map the away classes as MX2 and MX3 say: the [GSN Metamodel files plan](gsn-metamodel-files.md), decided |
 
 ## Open questions
 

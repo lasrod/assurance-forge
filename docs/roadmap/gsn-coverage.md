@@ -10,8 +10,8 @@ Read on 3 December 2026 against main at 2f3848a, with each status checked in
 updated on 5 December 2026, when every construct missing with no plan was
 given one (each plan page says who settles each of its decisions), and the
 blocked ones were written up below. The same day the user decided DF2, CA4,
-MX21, MX22, SF1, GM1 and ST1; the plans' other decisions are still
-proposed.
+MX21, MX22, SF1, GM1 and ST1 one by one, and accepted the plans' other
+decisions as a set: every plan named below is decided.
 
 ## How to read it
 
@@ -84,11 +84,11 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Not built (AF-MOD-002) | Modular plan MX12: kept as it is |
 | Module reference | Not built: an `ArtifactReference` naming a package would be drawn as a Solution or a Context (R9, R10); no sample has one | — | `ArtifactReference` [M] | Not built (AF-MOD-007) | Modular plan M8 |
 | Contract reference | Not built, as a module reference | — | `ArtifactReference` [M] | Not built (AF-MOD-008) | Modular plan M8 |
-| Contract module (§1:4.7) | Kept: a binding and what it holds are not drawn, AF-VIEW-006 | R15; `view.rs` `r14_and_r15_…` | `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | [Contracts and architecture plan](modular-contracts.md), K1 and K2; what it holds decided (CA4, 5 December 2026), the rest proposed |
+| Contract module (§1:4.7) | Kept: a binding and what it holds are not drawn, AF-VIEW-006 | R15; `view.rs` `r14_and_r15_…` | `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | [Contracts and architecture plan](modular-contracts.md), K1 and K2; what it holds decided (CA4, 5 December 2026), the rest decided as a set (5 December 2026) |
 | Module interface (§1:4.6) | Kept, as a contract module | R15 | `ArgumentPackageInterface` (§11.6); GSN Metamodel v2.2 disables it, gap row 10 | Not built (AF-MOD-009) | Modular plan M7, for the public decorator |
 | Public decorator; private is its absence (§1:4.7.4) | Not built | — | A TaggedValue (attribute table); the plan decides a citation in an interface (MX16) | Not built (AF-MOD-011) | Modular plan M7 |
 | To be supported by contract | Not built | — | `needsSupport` and a TaggedValue (attribute table) | Not built (AF-MOD-012) | Modular plan M9 |
-| Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010; module relationships AF-MOD-002) | [Contracts and architecture plan](modular-contracts.md), K3, proposed |
+| Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010; module relationships AF-MOD-002) | [Contracts and architecture plan](modular-contracts.md), K3, decided (5 December 2026) |
 | Away goals not developed in their module, and the cross-module checks (§1:4.3.2, §2:9.4.2) | Not built | — | n/a | Partial: an unresolved citation, an away goal argued here (GSN3-MOD-014 absent) | Modular plan M5 |
 | Identifiers unique per module (§1:4.2.2) | Stricter: unique in the whole file | W10, AF-GSN-009 | n/a | Whole file | Modular plan MX22 (decided 5 December 2026), M11 |
 | Modules in separate files (§2:9.7.1) | Not built | — | A `citedElement` `href` (libSACM ADR 0040) | Not built (#454: one file) | [Module files plan](modular-files.md): linked files, read-only (SF1, decided 5 December 2026) |
@@ -102,8 +102,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | ACP identifier (§1:5.2.3) | Built: the confidence Claim's identifier, `ACP1` | W34, A4 | The Claim's identifier (T1) | Supported (AF-ACP-003) | Done |
 | `ACP1[Module]` when the argument is elsewhere | Built | E11's label; `af-layout` | The Claim's package | Not drawn (AF-ACP-009) | Done |
 | Confidence argument as text, or a goal in another module (§1:5.2.3) | Built | R17, W34, W36 | A description `Claim`; a `Claim` in another `ArgumentPackage` | Supported (AF-ACP-008) | Done |
-| Confidence argument as a goal in the local argument (§1:5.2.3) | Read: E11 draws an ACP naming any Claim; the editor makes neither kind (`AcpKind` is a description or a new package) and links only a goal of another package (W36, AF-EDIT-035; `acps.rs` `w36_only_a_goal_offered_is_linked`) | E11, W36 | A `Claim` in the line's `ArgumentPackage` | Supported (AF-ACP-008) | [ACP plan](milestone-2-acps.md#later-goals-proposed) A9, A10, G7, proposed |
-| Risk and confidence arguments told apart | Not built: a confidence argument is the package an ACP names | — | None needed: derived from `metaClaim` (proposed) | A tag of its own (AF-ACP-010) | [ACP plan](milestone-2-acps.md#later-goals-proposed) A11, G8, proposed |
+| Confidence argument as a goal in the local argument (§1:5.2.3) | Read: E11 draws an ACP naming any Claim; the editor makes neither kind (`AcpKind` is a description or a new package) and links only a goal of another package (W36, AF-EDIT-035; `acps.rs` `w36_only_a_goal_offered_is_linked`) | E11, W36 | A `Claim` in the line's `ArgumentPackage` | Supported (AF-ACP-008) | [ACP plan](milestone-2-acps.md#later-goals-decided) A9, A10, G7, decided (5 December 2026) |
+| Risk and confidence arguments told apart | Not built: a confidence argument is the package an ACP names | — | None needed: derived from `metaClaim` (A11, decided 5 December 2026) | A tag of its own (AF-ACP-010) | [ACP plan](milestone-2-acps.md#later-goals-decided) A11, G8, decided (5 December 2026) |
 
 ## Dialectic Extension (§1:6)
 
@@ -111,8 +111,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 |---|---|---|---|---|---|
 | Counter goal, counter evidence (§1:6.2.2) | Built | W30, W31, R9; `challenge.rs` | `isCounter` on `AssertedInference`, `AssertedEvidence` (gap row 4) | Supported (AF-DIA-001, 002) | [Challenges plan](milestone-2-challenges.md), done |
 | Challenges, of an element, a relationship or a challenge (Table 1:6-2) | Built, and moved | E5, W29, W32; `challenge.rs`, `view.rs` `e5_…` | As above | Supported (AF-DIA-003, 004) | Done |
-| Defeated, on a Goal, Assumption or Justification | Kept: drawn neutral, AF-VIEW-002; not set | R7 | `defeated` (gap row 1; SACM 2.4 beta 1 replaces it with `isDefeated`) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-proposed) DF2 (decided 5 December 2026), DF3, G5 to G8 |
-| Defeated, on SupportedBy or InContextOf | Kept: drawn neutral in its direction, AF-VIEW-011, no cross | E5a | `defeated` on the relationship (gap row 2) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-proposed) DF1, DF4, G5 to G8, proposed |
+| Defeated, on a Goal, Assumption or Justification | Kept: drawn neutral, AF-VIEW-002; not set | R7 | `defeated` (gap row 1; SACM 2.4 beta 1 replaces it with `isDefeated`) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-decided) DF2, DF3, G5 to G8, decided (5 December 2026) |
+| Defeated, on SupportedBy or InContextOf | Kept: drawn neutral in its direction, AF-VIEW-011, no cross | E5a | `defeated` on the relationship (gap row 2) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-decided) DF1, DF4, G5 to G8, decided (5 December 2026) |
 | Defeated, on a Strategy, Solution or Context | Blocked | — | None: gap row 3 | Not built (AF-DIA-006) | [Blocked](#blocked-by-sacm-23): the user decides later |
 | In doubt | Nothing to build: GSN v3 defines Defeated as its one status (§1:6.2.4); "in doubt" is what an unresolved challenge means (§1:6.3.8) | — | n/a | Not built (AF-DIA-007) | None needed |
 
@@ -149,15 +149,15 @@ which the modular plan keeps as they are (MX12).
 | Module and contract references | Not built | Modular M8 |
 | To be supported by contract | Not built | Modular M9 |
 | Identifiers unique per module | Stricter | Modular MX22 (decided), M11 |
-| Modules in separate files | Not built | [Module files plan](modular-files.md) (SF1 decided) |
-| Contract modules, architecture view | Kept; not built | [Contracts and architecture plan](modular-contracts.md) (CA4 decided) |
-| A goal of the local argument made or linked as an ACP's confidence argument | Read | ACP plan A9, A10, G7 (proposed) |
-| Risk and confidence arguments told apart (AF-ACP-010) | Not built | ACP plan A11, G8 (proposed) |
-| Defeated decorator on claims and relationships | Kept | Challenges plan, Defeat, G5 to G8 (DF2 decided) |
+| Modules in separate files | Not built | [Module files plan](modular-files.md) (decided) |
+| Contract modules, architecture view | Kept; not built | [Contracts and architecture plan](modular-contracts.md) (decided) |
+| A goal of the local argument made or linked as an ACP's confidence argument | Read | ACP plan A9, A10, G7 (decided) |
+| Risk and confidence arguments told apart (AF-ACP-010) | Not built | ACP plan A11, G8 (decided) |
+| Defeated decorator on claims and relationships | Kept | Challenges plan, Defeat, G5 to G8 (decided) |
 | Off-diagram decorator, SVG export | Not built | [Diagram export plan](diagram-export.md) X1, X2, after modular M4 to M6 |
 | Pattern definitions, templates, instantiation | A pattern file built (T1); the rest not built | [Pattern templates plan](pattern-templates.md), decided; template arguments (§1:3.5) after it |
-| Statement form checked | Not built | [Statement form plan](gsn-statement-form.md) (ST1 decided) |
-| GSN Metamodel files read | Not built | [GSN Metamodel files plan](gsn-metamodel-files.md) (GM1 decided) |
+| Statement form checked | Not built | [Statement form plan](gsn-statement-form.md) (decided) |
+| GSN Metamodel files read | Not built | [GSN Metamodel files plan](gsn-metamodel-files.md) (decided) |
 | Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | None: [blocked by SACM 2.3](#blocked-by-sacm-23), the user decides later |
 
 ## Blocked by SACM 2.3

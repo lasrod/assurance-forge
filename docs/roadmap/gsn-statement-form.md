@@ -1,10 +1,9 @@
 # Statements written as GSN asks
 
-**Authority: plan, proposed.** Written on 5 December 2026. ST1 was decided by
-the user on 5 December 2026; ST2 and ST3 are proposed. It answers where a check that statements follow GSN v3
-§1:2.3 belongs: in the core, in review, or nowhere. Each decision says who
-settles it: **the standard** (cited), **proposed** (for the user to decide),
-or **decided by the user**.
+**Authority: plan, decided.** Written on 5 December 2026. The user decided
+ST1 on its own on 5 December 2026, and accepted ST2 and ST3 as a set the same
+day. It answers where a check that statements follow GSN v3
+§1:2.3 belongs: in the core, in review, or nowhere. Each decision says who settled it: **the standard** (cited), or **decided by the user** (on its own, or with the other decisions of 5 December 2026 accepted as a set).
 
 ## What the standard says
 
@@ -45,8 +44,8 @@ written. Nothing in the file's structure says whether they hold.
 | | Question | Options | Recommended | Who | Why |
 |---|---|---|---|---|---|
 | ST1 | **Where the check belongs** | (a) **the core**: a GSN check in the problem list; (b) **review**: SCCG's guidelines in each node's review packet, as now, with any part of §1:2.3 no guideline covers raised with SCCG; (c) review, and a deterministic SCCG pre-check once SCCG publishes one for CL.1; (d) nowhere | (c): (b) now, a pre-check when SCCG has one; decided | **Decided by the user on 5 December 2026** (Q-ST1) | A proposition, a noun phrase and "one claim" are judged by reading, in any language: a check in the core would guess, and the problem list lists what is wrong, not what might be. Review is where judgement is, and SCCG already cites every clause of §1:2.3. A pre-check is a candidate, listed as information, and its rule is SCCG's (V15 to V19: "no word list of our own"), so it is defined there first |
-| ST2 | **What the coverage inventory says** | GSN3-CORE-011's row: "Nothing to build in the core; covered by SCCG review" and this page | As listed, now that ST1 is decided | **Proposed** | The inventory says where each construct is met |
-| ST3 | **An SCCG issue** | Ask SCCG for a pre-check of CL.1 (its markers already exist), and check that §1:6.4's dialectic rules are covered for counter evidence, which CL.1 does not name | As listed | **Proposed** | The guidelines are maintained in their own repository; Assurance Forge builds what they publish |
+| ST2 | **What the coverage inventory says** | GSN3-CORE-011's row: "Nothing to build in the core; covered by SCCG review" and this page | As listed, now that ST1 is decided | **Decided by the user on 5 December 2026 (accepted as a set)** | The inventory says where each construct is met |
+| ST3 | **An SCCG issue** | Ask SCCG for a pre-check of CL.1 (its markers already exist), and check that §1:6.4's dialectic rules are covered for counter evidence, which CL.1 does not name | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | The guidelines are maintained in their own repository; Assurance Forge builds what they publish |
 
 ### Decided by the user
 

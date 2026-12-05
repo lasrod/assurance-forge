@@ -43,7 +43,7 @@ hold them, gap row 7; SACM 2.4 can, through a Claim's `subject`, and they come
 with the move to 2.4). ACPs on a Goal, an Assumption, a Justification or a
 Strategy, which GSN v3 does not define. Linking an ACP to a goal of the
 line's own argument package (A8 links one to the top goal of another): now
-planned, proposed, in [Later goals](#later-goals-proposed) below, with
+planned, decided on 5 December 2026, in [Later goals](#later-goals-decided) below, with
 telling risk and confidence arguments apart. Turning a description into a
 confidence argument. An ACP across
 several lines of one Goal as one mark (§1:5.3.5): each relationship carries
@@ -135,11 +135,11 @@ first line against the whole case, so a line whose relationship begins in
 another package says to use a first line that diagram does not draw; the
 whole case draws it.
 
-## Later goals (proposed)
+## Later goals (decided)
 
-**Authority: plan, proposed on 5 December 2026.** Not decided. Each
-decision says who settles it: **the standard** (cited), **proposed** (for
-the user to decide), or **a question for the user**. The ACP on a Solution
+**Authority: plan, decided on 5 December 2026**: the user accepted these
+decisions as a set. Each decision says who settled it: **the standard** (cited), or **decided by the user** (on its own, or with the other decisions of 5 December 2026 accepted as a set). The mappings are in the
+[mapping record](../standards/sacm-gsn-mapping.md). The ACP on a Solution
 or a Context stays blocked (gap row 7): see the
 [coverage inventory](gsn-coverage.md)'s "Blocked by SACM 2.3".
 
@@ -173,9 +173,9 @@ Read on 5 December 2026 from GSN v3 §1:5 and §2:10.
 
 | | Question | Options | Recommended | Who | Why |
 |---|---|---|---|---|---|
-| A9 | **A goal of the local argument as the confidence argument** | (a) Add ACP gets a third choice, **a goal in this module**: a new `Claim` in the line's package, numbered `ACPn` (A4), a top goal beside the argument the line is in; Link ACP to also lists the top goals of the line's own package, except one whose argument holds the line (W36's AF-EDIT-034); (b) only linking, no new goal | (a) | **The standard** that it is allowed (§1:5.2.3, §1:5.3.1); **proposed** for how it is offered | E11 already draws it, with no `[module]` in the label (§1:5.2.3). A top goal keeps the confidence argument apart from the argument it is about, as A8 decided for other packages. Extends A8, which the user limited to other packages on 28 November 2026 |
-| A10 | **Removing an ACP whose goal is local** | As A7 for a package: a goal A9 made is kept or deleted with what is under it, as the user chooses in the same dialog; a goal linked by A9 stays | As listed | **Proposed** | A7's reasons hold: the goal may be worth keeping without its ACP |
-| A11 | **Telling risk and confidence arguments apart** | (a) derived, nothing stored: a confidence argument is a `Claim` an ACP's `metaClaim` names, with what is under it; a confidence module is an argument package whose top goals all are; (b) a tag on the package, as the C++ application wrote; (c) an `ArgumentGroup` named for it | (a) | **Proposed** | §1:5.1.1 defines a confidence argument by its ACP, and the file already says which (`metaClaim`, gap row 5): another SACM tool reads it with no key of ours. (b) and (c) are a second place that goes stale when an ACP is removed or relinked. The C++ tag is kept and not read. Shown in Element Properties ("Confidence argument for ACP1"), as a mark on the Case Explorer's row, and in `element` over MCP |
+| A9 | **A goal of the local argument as the confidence argument** | (a) Add ACP gets a third choice, **a goal in this module**: a new `Claim` in the line's package, numbered `ACPn` (A4), a top goal beside the argument the line is in; Link ACP to also lists the top goals of the line's own package, except one whose argument holds the line (W36's AF-EDIT-034); (b) only linking, no new goal | (a) | **The standard** that it is allowed (§1:5.2.3, §1:5.3.1); **decided by the user on 5 December 2026 (accepted as a set)** for how it is offered | E11 already draws it, with no `[module]` in the label (§1:5.2.3). A top goal keeps the confidence argument apart from the argument it is about, as A8 decided for other packages. Extends A8, which the user limited to other packages on 28 November 2026 |
+| A10 | **Removing an ACP whose goal is local** | As A7 for a package: a goal A9 made is kept or deleted with what is under it, as the user chooses in the same dialog; a goal linked by A9 stays | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | A7's reasons hold: the goal may be worth keeping without its ACP |
+| A11 | **Telling risk and confidence arguments apart** | (a) derived, nothing stored: a confidence argument is a `Claim` an ACP's `metaClaim` names, with what is under it; a confidence module is an argument package whose top goals all are; (b) a tag on the package, as the C++ application wrote; (c) an `ArgumentGroup` named for it | (a) | **Decided by the user on 5 December 2026 (accepted as a set)** | §1:5.1.1 defines a confidence argument by its ACP, and the file already says which (`metaClaim`, gap row 5): another SACM tool reads it with no key of ours. (b) and (c) are a second place that goes stale when an ACP is removed or relinked. The C++ tag is kept and not read. Shown in Element Properties ("Confidence argument for ACP1"), as a mark on the Case Explorer's row, and in `element` over MCP |
 
 ### The goals
 
