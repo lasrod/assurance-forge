@@ -394,7 +394,22 @@ As decided:
       table of the elements of the kind (with their module when every
       module is shown); a module with nothing of the kind is listed and
       says so.
-- [ ] **M4.** Away solutions and away contexts (MX7), read, drawn and added.
+- [x] **M4.** Away solutions and away contexts (MX7), read, drawn and added.
+      Built on 5 December 2026: R25 and W66 of the mapping record, with no
+      new code (AF-VIEW-004 narrowed again, AF-VIEW-019 and AF-EDIT-064 to
+      068 reused): an `ArtifactReference` with `isCitation` citing a node
+      drawn as a Solution or a Context of another package, directly or
+      through an interface, is the kind it cites, with no declaration; the
+      fixture's vehicle module cites the braking module's test report (once
+      through its interface) and operating conditions. An away solution is
+      drawn as a semi-circle on a body, an away context as a rectangle with
+      its top corners rounded, each on its compartment (Table 1:4-1). The
+      add menu offers Add Away Solution… under a Goal, joined as evidence
+      (W4), and Add Away Context… under a Goal or a Strategy (W5), in the
+      order of Table 1:4-1; the M3 dialog chooses the module and the
+      element. An away solution's location, version and date are refused
+      as the cited one's (AF-EVID-001), and it is no row of the evidence or
+      CSE registers until MX20's pairing (M5).
 - [ ] **M5.** The GSN checks (above) in the problem list, each with its
       requirement; the registers and SCCG (MX20).
 - [ ] **M6.** What an agent sees (MX19), with MF10's marked samples

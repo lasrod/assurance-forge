@@ -1119,16 +1119,28 @@ docs = ["docs/roadmap/modular-extension.md"]
 id = "AF-MOD-004"
 title = "Away solutions"
 description = "An away solution cites evidence of another module and is drawn and added as an away goal is."
-status = "planned"
+status = "available"
 milestone = "later"
+tests = [
+  "crates/af-gsn/tests/away.rs::r25_an_away_solution_or_context_draws_the_cited_texts_not_its_own",
+  "crates/af-gsn/tests/away_add.rs::w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element",
+  "crates/af-layout/tests/layout.rs::mx14_an_away_solution_is_a_semicircle_on_a_body_and_its_compartment",
+  "ui/e2e/away-add.spec.ts::an away solution and an away context are added, read-only, opened in their module, and each taken back by undo",
+]
 docs = ["docs/roadmap/modular-extension.md"]
 
 [[capability]]
 id = "AF-MOD-005"
 title = "Away contexts"
 description = "An away context cites a context of another module and is drawn and added as an away goal is."
-status = "planned"
+status = "available"
 milestone = "later"
+tests = [
+  "crates/af-gsn/tests/away.rs::r25_an_away_solution_or_context_draws_the_cited_texts_not_its_own",
+  "crates/af-gsn/tests/away_add.rs::w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element",
+  "crates/af-layout/tests/layout.rs::mx14_an_away_context_has_its_top_corners_rounded_and_its_compartment_square",
+  "ui/e2e/away-add.spec.ts::an away context is added in Japanese, and taken back by undo",
+]
 docs = ["docs/roadmap/modular-extension.md"]
 
 [[capability]]

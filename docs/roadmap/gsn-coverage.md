@@ -79,8 +79,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | A module holding modules (§1:4.1.3) | Read: a nested package is drawn as its elements, not as a module | `view.rs` `a_nested_package_is_drawn_as_its_elements` | A nested `ArgumentPackage` (§11.4) | Packages only | Modular plan MX21 (decided 5 December 2026: a package holds an argument or modules, not both), M10; its architecture view in the [contracts and architecture plan](modular-contracts.md) (CA9, K3) |
 | Away goal | Read: drawn with the cited goal's identifier, texts and undeveloped mark and its module in a compartment, which opens it; directly or through an interface citation; a citation that is no away element drawn neutral with its code (AF-VIEW-004, 019 to 021). Added from the add menu, by support or as context; its texts read-only; nothing under it; what it cites not removed (M3) | R12, R19 to R23, W60 to W63; `crates/af-gsn/tests/away.rs`, `away_add.rs`, `ui/e2e/away.spec.ts`, `away-add.spec.ts` | `Claim` with `isCitation` and `citedElement`, `asCited` or as its kind [M] | Supported (AF-MOD-003) | Read in modular plan M1; added in M3 (built) |
 | Away assumption, away justification | Read, as an away goal: a shallow semi-ellipse on a body and its compartment, with its letter at the top right; added as context, as an away goal is | R19, W60 to W63 | `Claim` [M] | Supported (AF-MOD-006) | Read in modular plan M1; added in M3 (built) |
-| Away solution | Kept: drawn neutral, AF-VIEW-004 | R22 | `ArtifactReference` [M] | Not built (AF-MOD-004) | Modular plan M4 |
-| Away context | Kept: drawn neutral, AF-VIEW-004 | R22 | Contested in the GSN ecores, left preserved [G]; the plan decides an `ArtifactReference` citation (MX7) | Not built (AF-MOD-005) | Modular plan M4 |
+| Away solution | Read: a semi-circle on a body and its compartment, with the cited solution's identifier and texts, directly or through an interface citation. Added under a Goal, joined as evidence; its location, version and date the cited one's; not a row of the evidence registers | R25, W66 | `ArtifactReference` [M] | Supported (AF-MOD-004) | Modular plan M4 (built) |
+| Away context | Read: a rectangle with its top corners rounded on its compartment, with the cited context's identifier and texts. Added under a Goal or a Strategy, joined as context | R25, W66 | Contested in the GSN ecores, left preserved [G]; in a SACM file an `ArtifactReference` citation (MX7) | Supported (AF-MOD-005) | Modular plan M4 (built) |
 | A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Not built (AF-MOD-002) | Modular plan MX12: kept as it is |
 | Module reference | Not built: an `ArtifactReference` naming a package would be drawn as a Solution or a Context (R9, R10); no sample has one | — | `ArtifactReference` [M] | Not built (AF-MOD-007) | Modular plan M8 |
 | Contract reference | Not built, as a module reference | — | `ArtifactReference` [M] | Not built (AF-MOD-008) | Modular plan M8 |
@@ -141,7 +141,6 @@ which the modular plan keeps as they are (MX12).
 | Missing | Kind | Plan |
 |---|---|---|
 | Choice | Not built | Pattern G5 |
-| Away solution, away context | Kept | Modular M4 |
 | A second module made in the editor; the module symbol (AF-MOD-001) | Partly: a module added, renamed and removed (M2) | The symbol in a module reference, modular M8 |
 | A module holding modules drawn as one | Read | Modular MX21 (decided), M10; contracts and architecture K3 |
 | Cross-module checks | Not built | Modular M5 |
@@ -186,7 +185,7 @@ the standards feedback is tracked in issue #200.
    2026); M2, which makes a second module, is built (4 December 2026);
    M3, which adds away elements, is built (4 December 2026).
 3. **Modular M4 to M6.** Away solutions and contexts, the checks, and what
-   an agent sees.
+   an agent sees. M4 is built (5 December 2026).
 4. **SVG export, with the off-diagram decorator.** Milestone 1 named the
    export, and the decorator is decided (#454) and waits only for it.
    Planned in the [diagram export plan](diagram-export.md), with the
