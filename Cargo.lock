@@ -26,6 +26,7 @@ version = "0.4.0-dev"
 dependencies = [
  "af-agent",
  "af-api",
+ "af-export",
  "af-gsn",
  "af-layout",
  "af-problems",
@@ -62,6 +63,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "af-export"
+version = "0.4.0-dev"
+dependencies = [
+ "af-gsn",
+ "af-layout",
+ "brotli",
+ "roxmltree",
+ "rustybuzz",
+ "sacm",
+]
+
+[[package]]
 name = "af-files"
 version = "0.4.0-dev"
 dependencies = [
@@ -82,6 +95,7 @@ dependencies = [
 name = "af-layout"
 version = "0.4.0-dev"
 dependencies = [
+ "af-export",
  "af-gsn",
  "rustybuzz",
  "sacm",

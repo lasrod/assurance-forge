@@ -4,7 +4,8 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportTheme, ReviewAsk, ReviewScope } from './core/Core';
+import { ExportSvgDialog } from './ExportSvgDialog';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
@@ -398,6 +399,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       };
     case 'reviewSaveRefused':
       return { text: t('reviewNotSaved', { reason: reportReason(state.code, [], t) }), tone: 'error' };
+    case 'svgExported':
+      return { text: t(state.downloaded ? 'svgExportDownloaded' : 'svgExported', { name: state.name }) };
+    case 'svgExportRefused': {
+      const known = /^AF-EXPORT-00[1-5]$/.test(state.code) || state.code === 'AF-SAVE-005';
+      return { text: t('svgNotExported', { reason: known ? t(state.code as MessageKey) : state.code }), tone: 'error' };
+    }
     case 'reviewOpened':
       return {
         text:
@@ -2328,6 +2335,25 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     void saveReviewMarkdown(text);
   };
 
+  // File ▸ Export ▸ Diagram as SVG… (X1): the dialog, then the core's file
+  // with the words it holds in the interface's language.
+  const [exportingSvg, setExportingSvg] = useState(false);
+  const { exportSvg: exportSvgWith } = doc;
+  const exportSvg = (scope: ExportScope, look: ExportTheme) => {
+    setExportingSvg(false);
+    void exportSvgWith({
+      scope,
+      theme: look,
+      words: {
+        caseTitle: t('exportSvgCaseTitle'),
+        moduleTitle: t('exportSvgModuleTitle'),
+        description: t('exportSvgDescription'),
+        unnamedCase: t('exportSvgUnnamedCase'),
+        unnamedModule: t('exportSvgUnnamedModule'),
+      },
+    });
+  };
+
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
   const { chooseFile: chooseWith, editsPending } = doc;
@@ -2479,6 +2505,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
         onExportReview={review ? exportReview : null}
+        onExportSvg={() => setExportingSvg(true)}
+        exportSvgNote={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
         history={hasFile ? history : null}
         onUndo={undo}
         onRedo={redo}
@@ -3237,6 +3265,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
             onClose={() => setPacketFor(null)}
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
+          />
+        )}
+        {hasFile && exportingSvg && (
+          <ExportSvgDialog
+            shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name ?? t('exportSvgUnnamedModule'))}
+            modules={packages.filter((item) => item.kind === 'ArgumentPackage').length}
+            t={t}
+            onExport={exportSvg}
+            onClose={() => setExportingSvg(false)}
           />
         )}
         {hasFile && askingReview && (

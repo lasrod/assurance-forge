@@ -1,7 +1,7 @@
-//! A development preview: lays out a SACM file and writes the render model as
-//! a plain SVG, to look at the layout before the application draws it. See
-//! `examples/common/svg.rs` for what it draws; `gallery` does the same for
-//! every gallery fixture, with the geometry checks.
+//! A development preview: lays out a SACM file and writes it as the SVG
+//! export writes it (`af-export`), to look at the layout outside the
+//! application; `gallery` does the same for every gallery fixture, with the
+//! geometry checks.
 //!
 //! ```text
 //! cargo run -p af-layout --example preview -- testdata/sacm/sacm_example_core_argument.sacm.xmi out.svg
@@ -9,11 +9,9 @@
 
 use std::process::ExitCode;
 
+use af_layout::svg::{Theme, Words};
 use af_layout::{Engine, Fonts, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
-
-#[path = "common/svg.rs"]
-mod svg;
 
 fn read(path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|error| format!("{path}: {error}"))
@@ -38,9 +36,23 @@ fn run() -> Result<(), String> {
     let document = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
         .map_err(|error| format!("refused: {}", error.code().as_str()))?;
     let view = af_gsn::view::view(document.document(), &language);
-    let diagram = Engine::new(fonts, Style::default()).layout(&view);
+    let mut engine = Engine::new(fonts, Style::default());
+    let diagram = engine.layout(&view);
     let report = af_layout::check(&diagram);
-    std::fs::write(&output, svg::svg(&diagram, None, Some(&report)))
+    let words = Words {
+        title: &input,
+        description: "",
+        language: &language,
+    };
+    let titles = |node: &af_layout::DiagramNode| {
+        view.nodes
+            .iter()
+            .find(|each| each.id == node.id)
+            .and_then(af_export::node_title)
+    };
+    let picture = af_export::picture(&engine, &diagram, Theme::Light, &words, titles)
+        .map_err(|refusal| format!("{refusal:?}"))?;
+    std::fs::write(&output, af_export::write(&picture))
         .map_err(|error| format!("{output}: {error}"))?;
     println!(
         "{output}: {} nodes, {} edges, {} lines through nodes",

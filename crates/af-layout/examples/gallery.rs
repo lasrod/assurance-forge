@@ -6,25 +6,114 @@
 //! cargo run --release -p af-layout --example gallery -- <out-dir> [--fonts <dir>]
 //! ```
 //!
-//! `--fonts` names a folder with DATUM's measured faces (`FACE_FILES` in
-//! `common/svg.rs`), such as `ui/node_modules/@assurance-forge/datum-fonts/dist/measured`,
-//! so the layout is the one the application makes and the SVGs draw with the
-//! same faces. Without it, the test faces in `testdata/fonts` are used, whose
-//! Japanese is only a subset.
+//! `--fonts` names a folder with DATUM's measured faces (`FACE_FILES`),
+//! such as `ui/node_modules/@assurance-forge/datum-fonts/dist/measured`, so
+//! the layout is the one the application makes. Without it, the test faces in
+//! `testdata/fonts` are used, whose Japanese is only a subset.
 //!
-//! It writes `<name>.svg` for each fixture, `gallery.json` with each
-//! fixture's measurements, and `gallery.md`, the same as a table. It fails
-//! when a fixture's geometry is invalid (`af_layout::Report::is_valid`).
+//! Each `<name>.svg` is the SVG export's (`af-export`, X1 of the diagram
+//! export plan), with the faces subset and embedded, and with the lines the
+//! checks found passing through a node drawn red, and the nodes they pass
+//! through, overlap or let text out of outlined red. It writes
+//! `gallery.json` with each fixture's measurements, and `gallery.md`, the
+//! same as a table. It fails when a fixture's geometry is invalid
+//! (`af_layout::Report::is_valid`), or when a face's subset would draw a
+//! fixture's text otherwise than it was measured.
 
 use std::fmt::Write as _;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use af_layout::{Engine, Fonts, Style};
+use std::collections::HashSet;
+
+use af_layout::svg::{Element, Theme, Words};
+use af_layout::{Diagram, Engine, FaceName, Fonts, Report, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
 
-#[path = "common/svg.rs"]
-mod svg;
+/// DATUM's measured faces, in the order `Fonts::new` takes them.
+const FACE_FILES: [&str; 5] = [
+    "IBMPlexSans-Regular.ttf",
+    "IBMPlexSans-SemiBold.ttf",
+    "IBMPlexSansJP-Regular.ttf",
+    "IBMPlexSansJP-SemiBold.ttf",
+    "IBMPlexMono-Regular.ttf",
+];
+
+/// The export of `diagram`, with what `report` found drawn red.
+fn picture(
+    engine: &Engine,
+    view: &af_gsn::view::View,
+    diagram: &Diagram,
+    report: &Report,
+    words: &Words<'_>,
+) -> Result<Element, String> {
+    let titles = |node: &af_layout::DiagramNode| {
+        view.nodes
+            .iter()
+            .find(|each| each.id == node.id)
+            .and_then(af_export::node_title)
+    };
+    let mut picture = af_export::picture(engine, diagram, Theme::Light, words, titles)
+        .map_err(|refusal| format!("{refusal:?}"))?;
+    let bad_edges: HashSet<usize> = report
+        .edge_node_intersections
+        .iter()
+        .flat_map(|i| {
+            diagram
+                .edges
+                .iter()
+                .enumerate()
+                .filter(move |(_, edge)| edge.relationship == i.relationship)
+                .map(|(index, _)| index)
+        })
+        .collect();
+    let bad_nodes: HashSet<String> = report
+        .edge_node_intersections
+        .iter()
+        .map(|i| i.node.as_str())
+        .chain(report.text_escapes.iter().map(|e| e.node.as_str()))
+        .chain(
+            report
+                .node_overlaps
+                .iter()
+                .flat_map(|(a, b)| [a.as_str(), b.as_str()]),
+        )
+        .map(af_layout::svg::node_id)
+        .collect();
+    for group in picture.elements_mut() {
+        match group.attribute("class") {
+            Some("af-edges") => {
+                for (index, edge) in group.elements_mut().enumerate() {
+                    if bad_edges.contains(&index) {
+                        edge.set("class", "af-edge af-bad");
+                    }
+                }
+            }
+            Some("af-nodes") => {
+                for node in group.elements_mut() {
+                    if node
+                        .attribute("id")
+                        .is_some_and(|id| bad_nodes.contains(id))
+                    {
+                        let class = format!("{} af-bad", node.attribute("class").unwrap_or(""));
+                        node.set("class", class);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(style) = picture
+        .elements_mut()
+        .find(|element| element.name == "style")
+    {
+        style.children.push(af_layout::svg::Content::Text(
+            ".af-bad .af-shape,.af-bad .af-line{stroke:#d00}.af-bad .af-head-filled{fill:#d00;stroke:#d00}"
+                .to_owned(),
+        ));
+    }
+    Ok(picture)
+}
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
@@ -120,7 +209,7 @@ fn run() -> Result<(), String> {
         "IBMPlexMono-Regular.ttf",
     ];
     let paths: Vec<String> = match &faces {
-        Some(dir) => svg::FACE_FILES
+        Some(dir) => FACE_FILES
             .iter()
             .map(|file| format!("{dir}/{file}"))
             .collect(),
@@ -130,10 +219,7 @@ fn run() -> Result<(), String> {
             .collect(),
     };
     let bytes: Vec<Vec<u8>> = paths.iter().map(|p| read(p)).collect::<Result<_, _>>()?;
-    std::fs::create_dir_all(format!("{out}/fonts")).map_err(|e| format!("{out}: {e}"))?;
-    for (bytes, file) in bytes.iter().zip(svg::FACE_FILES) {
-        std::fs::write(format!("{out}/fonts/{file}"), bytes).map_err(|e| format!("{out}: {e}"))?;
-    }
+    std::fs::create_dir_all(&out).map_err(|e| format!("{out}: {e}"))?;
     let fonts = || {
         Fonts::new(
             bytes[0].clone(),
@@ -149,7 +235,7 @@ fn run() -> Result<(), String> {
     let mut table = String::new();
     let _ = writeln!(
         table,
-        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) | SVG (KB) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
         if faces.is_some() {
             "DATUM's measured faces"
         } else {
@@ -157,6 +243,7 @@ fn run() -> Result<(), String> {
         }
     );
     let mut invalid = 0;
+    let mut unlike = Vec::new();
     for (i, (file, language, shows)) in FIXTURES.iter().enumerate() {
         let bytes = read(&format!("{root}/testdata/sacm/{file}"))?;
         let document = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
@@ -191,11 +278,29 @@ fn run() -> Result<(), String> {
             invalid += 1;
         }
         let name = file.trim_end_matches(".sacm.xmi");
-        std::fs::write(
-            format!("{out}/{name}.svg"),
-            svg::svg(&diagram, Some("fonts"), Some(&report)),
-        )
-        .map_err(|e| format!("{out}: {e}"))?;
+        let engine = Engine::new(fonts()?, Style::default());
+        let words = Words {
+            title: name,
+            description: shows,
+            language,
+        };
+        let written = af_export::write(&picture(&engine, &view, &diagram, &report, &words)?);
+        std::fs::write(format!("{out}/{name}.svg"), &written).map_err(|e| format!("{out}: {e}"))?;
+        let kilobytes = written.len() as f64 / 1024.0;
+        // What the subsets cannot draw as the layout measured it.
+        let used = engine.text_use(&diagram);
+        for face in FaceName::ALL {
+            let face_use = used.face(face);
+            if face_use.complex {
+                unlike.push(format!("{name}: {face:?} shaped beyond what a subset says"));
+            }
+            if !face_use.missing.is_empty() && faces.is_some() {
+                unlike.push(format!(
+                    "{name}: {face:?} has no glyph for {:?}",
+                    face_use.missing
+                ));
+            }
+        }
 
         let through: Vec<String> = report
             .edge_node_intersections
@@ -225,7 +330,7 @@ fn run() -> Result<(), String> {
         );
         let _ = writeln!(
             table,
-            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} |",
+            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} | {kilobytes:.0} |",
             report.nodes,
             report.edges,
             report.node_overlaps.len(),
@@ -252,6 +357,9 @@ fn run() -> Result<(), String> {
         return Err(format!(
             "{invalid} fixture(s) have invalid geometry: see {out}/gallery.md"
         ));
+    }
+    if !unlike.is_empty() {
+        return Err(unlike.join("\n"));
     }
     Ok(())
 }

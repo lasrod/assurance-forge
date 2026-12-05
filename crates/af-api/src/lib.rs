@@ -1827,6 +1827,148 @@ impl Core {
         }
     }
 
+    /// File ▸ Export ▸ Diagram as SVG… (X1 of
+    /// `docs/roadmap/diagram-export.md`): the diagram shown, or every
+    /// argument package, drawn as the canvas draws it (DX2), with the
+    /// measured faces subset and embedded (DX3), in `request`'s look and
+    /// words. Nothing of the case changes.
+    ///
+    /// # Errors
+    ///
+    /// The `AF-EXPORT-*` code of why not: nothing is open or the fonts have
+    /// not been handed in (`AF-EXPORT-001`), a proposal is shown, which is
+    /// not the case (`AF-EXPORT-002`), a face could not be subset
+    /// (`AF-EXPORT-003`), or every module was asked of a case with none
+    /// (`AF-EXPORT-004`).
+    pub fn export_svg(
+        &mut self,
+        request: &contract::SvgExport,
+    ) -> Result<contract::Exported, &'static str> {
+        // The argument packages, depth first in document order, as the Case
+        // Explorer lists them.
+        let modules: Vec<String> = match request.scope {
+            contract::ExportScope::Shown => Vec::new(),
+            contract::ExportScope::Modules => self
+                .packages()
+                .into_iter()
+                .filter(|package| package.kind == "ArgumentPackage")
+                .map(|package| package.id)
+                .collect(),
+        };
+        let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
+            return Err(EXPORT_NOTHING_OPEN);
+        };
+        if open.proposed.is_some() {
+            return Err(EXPORT_PROPOSAL_SHOWN);
+        }
+        if request.scope == contract::ExportScope::Modules && modules.is_empty() {
+            return Err(EXPORT_NO_MODULES);
+        }
+        let document = open.session.document();
+        let theme = match request.theme {
+            contract::ExportTheme::Light => af_layout::svg::Theme::Light,
+            contract::ExportTheme::Dark => af_layout::svg::Theme::Dark,
+        };
+        let words = &request.words;
+        let stem = af_export::case_stem(&request.file);
+        let case = document
+            .roots()
+            .find(|root| root.kind() == sacm::model::ElementKind::AssuranceCasePackage)
+            .and_then(|root| root.name().and_then(|name| name.content()))
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(&words.unnamed_case)
+            .to_owned();
+        let module_name = |id: &str| {
+            document
+                .get(id)
+                .and_then(|package| package.name().and_then(|name| name.content()))
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(&words.unnamed_module)
+                .to_owned()
+        };
+        let language = self.language.clone();
+        let mut draw = |package: Option<&str>| -> Result<Vec<u8>, &'static str> {
+            let shown = package.and_then(|id| view::of_package(document, &open.view, id));
+            let view = shown.as_ref().unwrap_or(&open.view);
+            let mut laid = engine.layout(view);
+            mark_terms(engine, document, view, &language, &mut laid);
+            let counts = af_export::counts(&laid);
+            let numbers = [
+                counts.goals.to_string(),
+                counts.strategies.to_string(),
+                counts.solutions.to_string(),
+                counts.undeveloped.to_string(),
+            ];
+            let title = match package {
+                Some(id) => af_export::fill(
+                    &words.module_title,
+                    &[("case", &case), ("module", &module_name(id))],
+                ),
+                None => af_export::fill(&words.case_title, &[("case", &case)]),
+            };
+            let description = af_export::fill(
+                &words.description,
+                &[
+                    ("goals", &numbers[0]),
+                    ("strategies", &numbers[1]),
+                    ("solutions", &numbers[2]),
+                    ("undeveloped", &numbers[3]),
+                ],
+            );
+            let nodes: std::collections::HashMap<&str, &view::Node> = view
+                .nodes
+                .iter()
+                .map(|node| (node.id.as_str(), node))
+                .collect();
+            let picture = af_export::picture(
+                engine,
+                &laid,
+                theme,
+                &af_layout::svg::Words {
+                    title: &title,
+                    description: &description,
+                    language: &language,
+                },
+                |node| {
+                    nodes
+                        .get(node.id.as_str())
+                        .and_then(|node| af_export::node_title(node))
+                },
+            )
+            .map_err(|_| EXPORT_FACE_NOT_SUBSET)?;
+            Ok(af_export::write(&picture))
+        };
+        match request.scope {
+            contract::ExportScope::Shown => Ok(contract::Exported {
+                name: format!("{stem}.svg"),
+                bytes: draw(open.package.as_deref())?,
+            }),
+            contract::ExportScope::Modules => {
+                let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+                for id in &modules {
+                    let bytes = draw(Some(id))?;
+                    let name = af_export::unique_name(
+                        &af_export::file_stem(&module_name(id))
+                            .unwrap_or_else(|| words.unnamed_module.clone()),
+                        "svg",
+                        entries.iter().map(|(name, _)| name.as_str()),
+                    );
+                    entries.push((name, bytes));
+                }
+                let entries: Vec<af_export::zip::Entry<'_>> = entries
+                    .iter()
+                    .map(|(name, bytes)| af_export::zip::Entry { name, bytes })
+                    .collect();
+                Ok(contract::Exported {
+                    name: format!("{stem}.zip"),
+                    bytes: af_export::zip::zip(&entries),
+                })
+            }
+        }
+    }
+
     /// The review's revision, which goes up with every change to it; `None`
     /// when nothing is open.
     pub fn review_revision(&self) -> Option<u32> {
@@ -3532,6 +3674,15 @@ const REVIEW_NOT_REPLACED: &str = "AF-REPORT-008";
 pub const REVIEW_CHANGED_MEANWHILE: &str = "AF-REPORT-009";
 /// The report written did not read back: nothing was written (S1).
 const REVIEW_NOT_WRITTEN: &str = "AF-REPORT-010";
+/// AF-EXPORT-001: nothing is open to export, or the fonts it is drawn with
+/// have not been handed in.
+const EXPORT_NOTHING_OPEN: &str = "AF-EXPORT-001";
+/// AF-EXPORT-002: a proposal is shown, and an export draws the case.
+const EXPORT_PROPOSAL_SHOWN: &str = "AF-EXPORT-002";
+/// AF-EXPORT-003: a face could not be subset to embed it.
+const EXPORT_FACE_NOT_SUBSET: &str = "AF-EXPORT-003";
+/// AF-EXPORT-004: every module was asked of a case that has none.
+const EXPORT_NO_MODULES: &str = "AF-EXPORT-004";
 /// AF-SAVE-002: libSACM refused to write the document.
 const SAVE_NOT_WRITTEN: &str = "AF-SAVE-002";
 /// AF-SAVE-003: what was written does not read back as the document.

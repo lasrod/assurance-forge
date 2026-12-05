@@ -1766,3 +1766,37 @@ export type ReviewScope = "element" | "branch" | "case";
 export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, };
 
 export type ReviewRequestStatus = { "status": "active" } | { "status": "withdrawn", at: number, } | { "status": "dismissed", at: number, } | { "status": "replaced", at: number, };
+
+export type SvgExport = { scope: ExportScope, theme: ExportTheme, 
+/**
+ * The open case's file name, which the export is named after: `brake.svg`
+ * for `brake.sacm.xmi`, as the review's report is named beside it.
+ */
+file: string, words: ExportWords, };
+
+export type ExportScope = "shown" | "modules";
+
+export type ExportTheme = "light" | "dark";
+
+export type ExportWords = { 
+/**
+ * The title of the whole case's diagram: `{case}`, the case's name.
+ */
+caseTitle: string, 
+/**
+ * The title of an argument package's diagram: `{case}` and `{module}`.
+ */
+moduleTitle: string, 
+/**
+ * The description: `{goals}`, `{strategies}`, `{solutions}` and
+ * `{undeveloped}`, the counts drawn, away elements left out.
+ */
+description: string, 
+/**
+ * The name of a case that has none.
+ */
+unnamedCase: string, 
+/**
+ * The name of an argument package that has none.
+ */
+unnamedModule: string, };

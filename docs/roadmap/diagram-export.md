@@ -72,7 +72,7 @@ and follow best practices."
   preview. Its own header says it "is not the SVG export, which is a later
   step and will be written from the same render model with the faces
   embedded. It draws only enough to judge the geometry." It names the faces
-  by URL, not embedded.
+  by URL, not embedded. (Replaced by the export in X1.)
 - **The canvas** (`ui/src/canvas/draw.ts`) draws the same model with
   Canvas2D and DATUM's colour tokens. A canvas is one bitmap: nothing in it
   is a node a screen reader or a search can find.
@@ -495,10 +495,21 @@ a command the website's build runs (X6).
 
 As decided:
 
-- [ ] **X1. Diagram as SVG.** The diagram shown, light or dark, with the
+- [x] **X1. Diagram as SVG.** The diagram shown, light or dark, with the
       faces subset and embedded (DX1 to DX6, DX17); File ▸ Export ▸ Diagram
       as SVG… in both shells; the gallery writes through it. Every module as
       a file of its own.
+      **Built on** 5 December 2026: `af-layout`'s `svg` draws the render
+      model as the canvas does, and the new crate `af-export` subsets the
+      faces to the characters drawn (with the ligatures and kerning pairs
+      shaping used, so a subset measures every line as the layout did),
+      writes them as WOFF2 with the OFL in the file's `<metadata>`, and
+      zips several files; `Core::export_svg` names the file after the
+      case's file (`brake.svg`, or `brake.zip` of `<module>.svg`), fills the
+      title and description from the interface's words, and refuses while a
+      proposal is shown (AF-EXPORT-002). The ground is drawn as the canvas's
+      ground colour, without its dots. The desktop writes a `.zip` for every
+      module; a folder is not offered yet.
 - [ ] **X2. The split, with the off-diagram decorator** (DX7 to DX10): the
       dialog's cuts, kept per user and case; a fragment per file; GSN3-CORE-012
       to supported in render.

@@ -4,7 +4,7 @@
 
 use af_gsn::view::{EdgeKind, MultiplicityKind, NodeKind};
 
-use crate::text::Weight;
+use crate::text::{Font, Weight};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
@@ -260,6 +260,21 @@ pub struct TextLine {
     pub width: f32,
     pub size: f32,
     pub weight: Weight,
+}
+
+impl TextRole {
+    /// What a line of this role is set in.
+    pub fn font(self) -> Font {
+        match self {
+            TextRole::Identifier
+            | TextRole::Package
+            | TextRole::Acp
+            | TextRole::Multiplicity
+            | TextRole::Module => Font::Mono,
+            TextRole::Name => Font::SemiBold,
+            TextRole::Statement => Font::Regular,
+        }
+    }
 }
 
 impl TextLine {

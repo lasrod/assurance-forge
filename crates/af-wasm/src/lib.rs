@@ -44,6 +44,15 @@ pub struct WasmCore {
     core: Core,
 }
 
+/// A file the core made for the page to download, as bytes rather than
+/// JSON: `refused` is the code of why there is none.
+#[wasm_bindgen(getter_with_clone)]
+pub struct ExportedFile {
+    pub refused: Option<String>,
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
 /// The contract's JSON. A failure is the core's, not the file's: the page
 /// hears it as an error named `core-serialize`.
 fn json<T: Serialize>(value: &T) -> Result<String, JsError> {
@@ -1024,6 +1033,30 @@ impl WasmCore {
     #[wasm_bindgen(js_name = markSaved)]
     pub fn mark_saved(&mut self, revision: u32) -> bool {
         self.core.mark_saved(revision)
+    }
+
+    /// File ▸ Export ▸ Diagram as SVG…: the file `request` (an `SvgExport`
+    /// as JSON) asks for, which the page downloads, or why there is none.
+    ///
+    /// # Errors
+    ///
+    /// When `request` is not an `SvgExport`: `core-request`.
+    #[wasm_bindgen(js_name = exportSvg)]
+    pub fn export_svg(&mut self, request: &str) -> Result<ExportedFile, JsError> {
+        let request: af_api::contract::SvgExport =
+            serde_json::from_str(request).map_err(|_| JsError::new("core-request"))?;
+        Ok(match self.core.export_svg(&request) {
+            Ok(exported) => ExportedFile {
+                refused: None,
+                name: exported.name,
+                bytes: exported.bytes,
+            },
+            Err(code) => ExportedFile {
+                refused: Some(code.to_owned()),
+                name: String::new(),
+                bytes: Vec::new(),
+            },
+        })
     }
 
     /// `ReviewWrite` as JSON: the review as a report, saved with the case

@@ -32,3 +32,26 @@ its tag `0.11.0`, unchanged.
 
 The application shows the catalogue's text as published, and its own words
 about it are its own.
+
+## IBM Plex (in exported diagrams)
+
+File ▸ Export ▸ Diagram as SVG… puts subsets of the faces the diagram is
+measured with, IBM Plex Sans, IBM Plex Sans JP and IBM Plex Mono, in the file
+it writes: only the characters drawn, renamed "AF Export Sans", "AF Export
+Sans JP" and "AF Export Mono", since "Plex" is a Reserved Font Name. The
+faces come from DATUM at run time and are not in this repository; the
+licence each exported file carries is `crates/af-export/fonts/OFL.txt`.
+
+- Copyright: © 2017 IBM Corp. with Reserved Font Name "Plex"
+- Licence: [SIL Open Font License 1.1](https://openfontlicense.org)
+- Source: <https://github.com/IBM/plex>
+
+## Brotli
+
+The fonts in an exported diagram are compressed as WOFF2 with the `brotli`
+crate, compiled into the application.
+
+- Copyright: © 2016 Dropbox, Inc.; © 2009, 2010, 2013-2016 the Brotli Authors
+- Licence: BSD-3-Clause AND MIT (`LICENSE.BSD-3-Clause` and `LICENSE.MIT` in
+  the crate)
+- Source: <https://github.com/dropbox/rust-brotli>

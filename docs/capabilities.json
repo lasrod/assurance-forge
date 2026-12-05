@@ -355,10 +355,15 @@
     {
       "id": "AF-ENG-005",
       "title": "SVG diagram export",
-      "description": "The diagram is exported as an SVG file drawn with the same geometry as the canvas, for reports and printing.",
-      "status": "planned",
+      "description": "The diagram is exported as an SVG file drawn with the same geometry as the canvas, for reports and printing: the diagram shown or every module, light or dark, with the faces subset and embedded.",
+      "status": "available",
       "milestone": 1,
-      "tests": [],
+      "tests": [
+        "crates/af-export/tests/export.rs::every_fixture_is_well_formed_with_every_node_line_and_text_in_place",
+        "crates/af-export/tests/export.rs::the_faces_embedded_hold_only_what_is_drawn_and_draw_every_line_as_wide_as_measured",
+        "crates/af-api/tests/export.rs::every_module_is_a_file_of_its_own_in_one_zip",
+        "ui/e2e/export.spec.ts::Diagram as SVG… downloads the diagram shown, which opens and draws its text as the canvas does"
+      ],
       "docs": [
         "docs/roadmap/diagram-export.md"
       ]

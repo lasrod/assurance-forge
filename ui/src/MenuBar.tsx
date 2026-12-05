@@ -1,6 +1,6 @@
 // The menu bar, arranged as the C++ application's (plan decision D9): File,
 // Edit and View. File starts a new case, opens a file, a recent one, saves what is open (Save As…
-// where the shell has a save dialog), and closes it.
+// where the shell has a save dialog), exports the diagram, and closes it.
 // Edit undoes and redoes, and sets the user's name for reviews (RT10); adding is on the canvas's context menu. View holds the panels, each on or off for the user
 // (Claims and evidence off at first, CS11), Development mode (DL18), and Appearance ▸ Theme and
 // Language, as in the C++ application.
@@ -41,6 +41,9 @@ interface MenuBarProps {
   onOpenReview: () => void;
   /** Null until the review has been read: there is nothing to export yet. */
   onExportReview: (() => void) | null;
+  /** File ▸ Export ▸ Diagram as SVG… (X1), while a file is open; `exportSvgNote` says why it is unavailable, if it is (a proposal shown). */
+  onExportSvg: () => void;
+  exportSvgNote: string | null;
   /** What Undo and Redo can do now; null while nothing is open. */
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
@@ -82,6 +85,8 @@ export function MenuBar({
   onSaveReviewAs,
   onOpenReview,
   onExportReview,
+  onExportSvg,
+  exportSvgNote,
   history,
   onUndo,
   onRedo,
@@ -164,6 +169,17 @@ export function MenuBar({
         <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} onAction={() => onExportReview?.()}>
           {t('exportReview')}
         </MenuItem>
+        <Submenu id="export" label={t('exportMenu')}>
+          <MenuItem
+            id="exportSvg"
+            textValue={t('exportSvgMenu')}
+            unavailable={!canClose || exportSvgNote !== null}
+            note={canClose && exportSvgNote !== null ? exportSvgNote : undefined}
+            onAction={onExportSvg}
+          >
+            {t('exportSvgMenu')}
+          </MenuItem>
+        </Submenu>
         <MenuSeparator />
         <MenuItem id="close" unavailable={!canClose} onAction={onClose}>
           {t('close')}

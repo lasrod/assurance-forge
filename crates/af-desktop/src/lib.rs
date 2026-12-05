@@ -39,7 +39,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use af_api::contract::{
     DiagnosticCounts, EditResult, FoundRecovery, KeepResult, OpenResult, OpenedFile as Opened,
-    RecoveryCopy, ReviewOpened, ReviewWrite, SaveResult, WriteResult,
+    RecoveryCopy, ReviewOpened, ReviewWrite, SaveResult, SvgExport, WriteResult,
 };
 use af_api::{Core, OpenWatch, Unwatched};
 use af_layout::{FaceName, Fonts, Style};
@@ -1242,6 +1242,47 @@ async fn save_review_markdown(
     })
 }
 
+/// File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
+/// file `request` asks for, made by the core, to where the user chooses,
+/// beside the case by default, whole or not at all (DX17).
+#[tauri::command]
+async fn export_svg(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    request: SvgExport,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    let (exported, beside) = {
+        let mut desktop = lock(&state)?;
+        let exported = desktop.core.export_svg(&request);
+        let folder = desktop
+            .file
+            .as_ref()
+            .and_then(|file| file.path.parent().map(Path::to_owned));
+        (exported, folder)
+    };
+    let exported = match exported {
+        Ok(exported) => exported,
+        Err(code) => return Ok(save_refused(code)),
+    };
+    let filter: (&str, &[&str]) = if exported.name.ends_with(".zip") {
+        ("ZIP", &["zip"])
+    } else {
+        ("SVG", &["svg"])
+    };
+    let start = beside.map(|folder| folder.join(&exported.name));
+    let Some(path) = choose_path(&app, &window, start, &exported.name, filter) else {
+        return Ok(SaveResult::Cancelled);
+    };
+    if write_whole(&path, &exported.bytes).is_err() {
+        return Ok(save_refused(NOT_WRITABLE));
+    }
+    Ok(SaveResult::Saved {
+        revision: 0,
+        name: file_name(&path),
+    })
+}
+
 /// File ▸ Save As… of the document at `revision`: to a file the user names
 /// in the save dialog.
 #[tauri::command]
@@ -2338,6 +2379,7 @@ pub fn run(args: Args) -> i32 {
             review_beside,
             open_review_beside,
             save_review_markdown,
+            export_svg,
             connect_targets,
             connect_node,
             set_undeveloped,
