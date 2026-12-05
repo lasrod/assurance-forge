@@ -49,6 +49,15 @@ if (CASE_LIST.map((entry) => entry.name).join('|') !== TIMED_CASES.join('|')) {
   throw new Error('the timed cases differ from the cases ui/scripts/budgets.mjs expects (CASES)');
 }
 
+// No trace, and no `expect` on a locator: Playwright's trace takes a
+// snapshot of the page after each action, and an `expect` not met at once
+// an ARIA snapshot of it, both on the page's main thread. At 5,000 nodes
+// each is a long task of its own, 0.3 to 0.5 s for the trace and 20 s for
+// the ARIA snapshot of the panels' rows, which the clock would count as the
+// page's (P5 of the plan). A menu that asks the core opens a moment after
+// the click now that the core is in a worker, so the first look misses it.
+test.use({ trace: 'off' });
+
 // ===== In the page: the clock =====
 
 type Until =
@@ -472,26 +481,26 @@ for (const entry of CASE_LIST) {
       // The menus that ask the core: Move…, Connect… of a Solution, Remove of the Goal (it asks first), a line's menu.
       at = await inView(page, goal);
       await page.mouse.click(at.x, at.y, { button: 'right' });
-      await expect(menu).toBeVisible();
+      await menu.waitFor();
       menus['Move…'].push(await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '.af-move-banner' } } }, () => menu.getByRole('menuitem', { name: 'Move…' }).click()));
       await banner.getByRole('button', { name: /^Cancel/ }).click();
-      await expect(banner).toBeHidden();
+      await banner.waitFor({ state: 'hidden' });
       const evidence = await inView(page, solution);
       await page.mouse.click(evidence.x, evidence.y, { button: 'right' });
-      await expect(menu).toBeVisible();
+      await menu.waitFor();
       menus['Connect…'].push(
         await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '.af-move-banner' } } }, () =>
           menu.getByRole('menuitem', { name: 'Connect to another parent…' }).click(),
         ),
       );
       await banner.getByRole('button', { name: /^Cancel/ }).click();
-      await expect(banner).toBeHidden();
+      await banner.waitFor({ state: 'hidden' });
       at = await inView(page, goal);
       await page.mouse.click(at.x, at.y, { button: 'right' });
-      await expect(menu).toBeVisible();
+      await menu.waitFor();
       menus.Remove.push(await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '[role="alertdialog"]' } } }, () => menu.getByRole('menuitem', { name: 'Remove', exact: true }).click()));
       await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-      await expect(page.getByRole('alertdialog')).toBeHidden();
+      await page.getByRole('alertdialog').waitFor({ state: 'hidden' });
       // The line into the child, on the canvas: the child brought into view if it is not.
       await inView(page, goal);
       let line = await onLine(page, goal, child);
@@ -502,9 +511,9 @@ for (const entry of CASE_LIST) {
       if (!line.onCanvas) throw new Error(`the line from ${goal} to ${child} could not be brought into view`);
       menus['line menu'].push(await timed(page, { on: ['contextmenu'], until: { shown: { kind: 'shown', selector: '[role="menu"]' } } }, () => page.mouse.click(line.x, line.y, { button: 'right' })));
       // The line's own menu, not the canvas's: the click was on the line.
-      await expect(page.getByRole('menu', { name: 'Line' })).toBeVisible();
+      await page.getByRole('menu', { name: 'Line' }).waitFor();
       await page.keyboard.press('Escape');
-      await expect(menu).toBeHidden();
+      await menu.waitFor({ state: 'hidden' });
 
       // Save: in the browser a download; done when the case is no longer marked as changed.
       await canvas(page).focus();

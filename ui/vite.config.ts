@@ -40,5 +40,8 @@ export default defineConfig({
   // shown another project's page that happens to hold Vite's default port.
   server: { port: 5183, strictPort: true, fs: { allow: ['..'] } },
   build: { target: 'es2022' },
+  // The browser's core runs in a module worker (src/core/wasm.worker.ts):
+  // bundled as a module too, so it loads af-wasm as the page did.
+  worker: { format: 'es' },
   test: { include: ['src/**/*.test.ts'] },
 });

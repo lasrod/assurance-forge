@@ -1,0 +1,260 @@
+// The browser's core as its worker answers the page (wasm.worker.ts): the
+// calls of `Core` that reach af-wasm, with the recovery copy beside them in
+// the worker (P5 of docs/roadmap/responsiveness.md). The page keeps what only
+// it can do (wasmCore.ts): downloads, recent files, the agents' stand-in.
+
+import type { WasmCore } from '../wasm/af_wasm';
+import type {
+  AcpChoices,
+  AcpRemoval,
+  LineRemoval,
+  CseRegister,
+  EvidenceRegister,
+  Glossary,
+  Guidelines,
+  Proposing,
+  ReviewOpened,
+  ReviewWrite,
+  PacketResult,
+  Review,
+  ReviewResult,
+  GlossaryUses,
+  TermUses,
+  AddChoices,
+  AwayChoices,
+  Core,
+  DiagramAt,
+  EditResult,
+  ElementDetails,
+  History,
+  OpenResult,
+  Outline,
+  Package,
+  Problems,
+  RelationshipDetails,
+  ConnectTargets,
+  MoveTargets,
+  MultiplicityChoices,
+  Removal,
+  WriteResult,
+} from './Core';
+import { reviewName } from '../reviewFile';
+import { inOrder } from './inOrder';
+import { JsonText } from './workerLink';
+import { createWebRecovery, indexedDbRecovery } from './webRecovery';
+
+/** What the page serves itself, or serves with its own work after the worker's: wasmCore.ts. */
+type OnThePage =
+  | 'newCaseShortcut'
+  | 'saveAs'
+  | 'saveReviewAs'
+  | 'openReviewDialog'
+  | 'reviewBeside'
+  | 'closeGuard'
+  | 'agents'
+  | 'recent'
+  | 'recovery'
+  | 'dispose'
+  | 'initialFile'
+  | 'openDialog'
+  | 'saveReviewMarkdown'
+  | 'save'
+  | 'saveReview';
+
+/** The calls of `Core` the worker answers as `Core` names them, by the same name and arguments. */
+export type Forwarded = Exclude<keyof Core, OnThePage>;
+
+/** A save done in the worker: the page downloads `text` as `name`, or is told why not. */
+export type Written = { result: 'saved'; revision: number; name: string; text: string } | { result: 'refused'; code: string };
+
+/** What the worker answers, by name: the calls of `Core`, a save's two halves and the recovery copy's. */
+export interface WasmCalls extends Pick<Core, Forwarded> {
+  /** `Core.save` but the download: written, checked and marked saved, its copy gone (R3). */
+  save(name: string, revision: number): Promise<Written>;
+  /** `Core.saveReview` but the download. */
+  saveReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<Written>;
+  recoveryFound: Core['recovery']['found'];
+  recoveryRestore: Core['recovery']['restore'];
+  recoveryDiscard: Core['recovery']['discard'];
+  recoveryKeep: Core['recovery']['keep'];
+}
+
+/** The calls on `core`, started; `slowTexts` delays a text's answer, in the browser tests' build only. */
+export function createWasmCalls(core: WasmCore, slowTexts: number): WasmCalls {
+  // An answer the worker only passes on crosses to the page as the core's
+  // JSON text, and the page parses it (wasmCore.ts): a string is copied at
+  // once, where a large answer copied as objects (the diagram, the problem
+  // list) took longer than the page's own parse of it.
+  const answered = <T>(json: string): T => new JsonText(json) as unknown as T;
+  const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : answered<T>(json));
+  const recovery = createWebRecovery(core, indexedDbRecovery);
+  // Opening, a new case and closing each give up the case open, waiting
+  // for its copy to go (R3), and then replace it in the core: one at a
+  // time, in the order asked, so a replacement asked first cannot reach
+  // the core last and leave it holding another case than the page shows.
+  const replacing = inOrder();
+  return {
+    // Opening a file gives up the one open, after the page asked about its
+    // changes: their copy goes (R3).
+    open: (bytes) =>
+      replacing(async () => {
+        await recovery.giveUp();
+        return answered<OpenResult>(core.open(bytes));
+      }),
+    // The browser keeps no file of it: Save downloads it as `name`. It
+    // has no recovery copy (NC3): every new case shares that name.
+    newCase: (_name, caseName, packageName) =>
+      replacing(async () => {
+        await recovery.giveUp();
+        recovery.unplaced();
+        return answered<OpenResult>(core.newCase(caseName, packageName));
+      }),
+    // A new pattern, as a new case: no file, and no recovery copy (NC3).
+    newPattern: (_name, patternName, packageName, identifier, version) =>
+      replacing(async () => {
+        await recovery.giveUp();
+        recovery.unplaced();
+        return answered<OpenResult>(core.newPattern(patternName, packageName, identifier, version));
+      }),
+    // The methods below throw `core-serialize` if the core's answer cannot be
+    // written, which is the core's failure, not the file's.
+    close: () =>
+      replacing(async () => {
+        await recovery.giveUp();
+        core.close();
+      }),
+    diagram: async () => parse<DiagramAt>(core.diagram()),
+    element: async (id) => parse<ElementDetails>(core.element(id)),
+    relationship: async (id) => parse<RelationshipDetails>(core.relationship(id)),
+    outline: async () => parse<Outline>(core.outline()),
+    packages: async () => answered<Package[]>(core.packages()),
+    evidence: async () => parse<EvidenceRegister>(core.evidence()),
+    setEvidenceLocation: async (evidence, resource, newPackageName, text) =>
+      answered<EditResult>(core.setEvidenceLocation(evidence, resource ?? undefined, newPackageName, text)),
+    cse: async () => parse<CseRegister>(core.cse()),
+    glossary: async () => parse<Glossary>(core.glossary()),
+    guidelines: async () => parse<Guidelines>(core.guidelines()),
+    review: async () => parse<Review>(core.review()),
+    fileFinding: async (node, guidelines, problem, repair, reviewer, at) =>
+      answered<ReviewResult>(core.fileFinding(node, guidelines, problem, repair ?? undefined, reviewer ?? undefined, at)),
+    editFinding: async (id, guidelines, problem, repair, at) =>
+      answered<ReviewResult>(core.editFinding(id, guidelines, problem, repair ?? undefined, at)),
+    resolveFinding: async (id, by, note, at) => answered<ReviewResult>(core.resolveFinding(id, by ?? undefined, note ?? undefined, at)),
+    reopenFinding: async (id) => answered<ReviewResult>(core.reopenFinding(id)),
+    confirmFinding: async (id) => answered<ReviewResult>(core.confirmFinding(id)),
+    removeFinding: async (id) => answered<ReviewResult>(core.removeFinding(id)),
+    packet: async (node, intent) => answered<PacketResult>(core.packet(node, intent ?? undefined)),
+    markNothingFound: async (node, pass, by, at) => answered<ReviewResult>(core.markNothingFound(node, pass ?? undefined, by ?? undefined, at)),
+    removeMark: async (node, pass) => answered<ReviewResult>(core.removeMark(node, pass ?? undefined)),
+    askReview: async (scope, nodes, by, at) => answered<ReviewResult>(core.askReview(scope, nodes, by ?? undefined, at)),
+    withdrawReviewRequest: async (id, at) => answered<ReviewResult>(core.withdrawReviewRequest(id, at)),
+    dismissReviewRequest: async (id, at) => answered<ReviewResult>(core.dismissReviewRequest(id, at)),
+    startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),
+    openProposal: async (id) => answered<EditResult>(core.openProposal(id)),
+    closeProposal: async (at) => answered<EditResult>(core.closeProposal(at)),
+    acceptProposal: async (id, resolve, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, by ?? undefined, at)),
+    acceptChain: async (ids, resolve, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), by ?? undefined, at)),
+    rejectProposal: async (id, by, note, at) => answered<ReviewResult>(core.rejectProposal(id, by ?? undefined, note ?? undefined, at)),
+    remakeProposal: async (id, at) => answered<ReviewResult>(core.remakeProposal(id, at)),
+    removeProposal: async (id, at) => answered<EditResult>(core.removeProposal(id, at)),
+    proposing: async () => parse<Proposing>(core.proposing()),
+    termUses: async () => parse<TermUses>(core.termUses()),
+    glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),
+    addTerm: async (packageId, newPackageName, name, text) =>
+      answered<EditResult>(core.addTerm(packageId ?? undefined, newPackageName, name, text)),
+    setTermText: async (id, field, text) => answered<EditResult>(core.setTermText(id, field, text)),
+    setTermCategories: async (id, categories) => answered<EditResult>(core.setTermCategories(id, categories)),
+    removeTerm: async (id) => answered<EditResult>(core.removeTerm(id)),
+    addCategory: async (packageId, newPackageName, name) =>
+      answered<EditResult>(core.addCategory(packageId ?? undefined, newPackageName, name)),
+    setCategoryName: async (id, name) => answered<EditResult>(core.setCategoryName(id, name)),
+    removeCategory: async (id) => answered<EditResult>(core.removeCategory(id)),
+    addModule: async (beside, name) => answered<EditResult>(core.addModule(beside ?? undefined, name)),
+    renameModule: async (id, name) => answered<EditResult>(core.renameModule(id, name)),
+    removeModule: async (id, revision) => answered<EditResult>(core.removeModule(id, revision)),
+    problems: async () => parse<Problems>(core.problems()),
+    addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
+    challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),
+    challenge: async (at, line, kind, revision) => answered<EditResult>(core.challenge(at, line?.from, line?.to, kind, revision)),
+    multiplicityChoices: async (relationship, line) => parse<MultiplicityChoices>(core.multiplicityChoices(relationship, line.from, line.to)),
+    setMultiplicity: async (relationship, line, kind, revision) =>
+      answered<EditResult>(core.setMultiplicity(relationship, line.from, line.to, kind ?? undefined, revision)),
+    acpChoices: async (relationship, line) => parse<AcpChoices>(core.acpChoices(relationship, line.from, line.to)),
+    acpNodeRefusal: async (id) => core.acpNodeRefusal(id) ?? null,
+    addAcp: async (relationship, line, kind, packageName, revision) =>
+      answered<EditResult>(core.addAcp(relationship, line.from, line.to, kind, packageName, revision)),
+    linkAcp: async (relationship, line, claim, revision) =>
+      answered<EditResult>(core.linkAcp(relationship, line.from, line.to, claim, revision)),
+    add: async (parent, kind, revision) => answered<EditResult>(core.add(parent ?? undefined, kind, revision)),
+    awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
+    addAway: async (parent, kind, cites, asContext, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, revision)),
+    removal: async (id) => parse<Removal>(core.removal(id)),
+    remove: async (id, revision) => answered<EditResult>(core.remove(id, revision)),
+    acpRemoval: async (relationship, claim) => parse<AcpRemoval>(core.acpRemoval(relationship, claim)),
+    removeAcp: async (relationship, claim, withArgument, revision) =>
+      answered<EditResult>(core.removeAcp(relationship, claim, withArgument, revision)),
+    lineRemoval: async (relationship, line) => parse<LineRemoval>(core.lineRemoval(relationship, line.from, line.to)),
+    removeLine: async (relationship, line, revision) =>
+      answered<EditResult>(core.removeLine(relationship, line.from, line.to, revision)),
+    renumber: async (elements, revision) => answered<EditResult>(core.renumber(elements, revision)),
+    foldStrategy: async (id, revision) => answered<EditResult>(core.foldStrategy(id, revision)),
+    setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text) =>
+      answered<EditResult>(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text)),
+    removeResource: async (resource, revision) => answered<EditResult>(core.removeResource(resource, revision)),
+    moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),
+    moveNode: async (id, to, revision) => answered<EditResult>(core.moveNode(id, to ?? undefined, revision)),
+    connectTargets: async (id) => parse<ConnectTargets>(core.connectTargets(id)),
+    connectNode: async (id, to, revision) => answered<EditResult>(core.connectNode(id, to, revision)),
+    showPackage: async (id) => core.showPackage(id ?? undefined),
+    moveToLine: async (id, line, revision) => answered<EditResult>(core.moveToLine(id, line.relationship, line.from, line.to, revision)),
+    setUndeveloped: async (id, undeveloped, revision) => answered<EditResult>(core.setUndeveloped(id, undeveloped, revision)),
+    setUninstantiated: async (id, uninstantiated, revision) => answered<EditResult>(core.setUninstantiated(id, uninstantiated, revision)),
+    addTermContext: async (node, term, revision) => answered<EditResult>(core.addTermContext(node, term, revision)),
+    repairJoin: async (id, relationship, revision) => answered<EditResult>(core.repairJoin(id, relationship, revision)),
+    setText: async (id, field, text) => {
+      const answer = answered<EditResult>(core.setText(id, field, text));
+      // The browser tests stand in the desktop's slower answer, in a build
+      // made for them, to try what a click does while one is on its way.
+      if (slowTexts > 0) await new Promise((resolve) => setTimeout(resolve, slowTexts));
+      return answer;
+    },
+    undo: async () => answered<EditResult>(core.undo()),
+    redo: async () => answered<EditResult>(core.redo()),
+    history: async () => answered<History>(core.history()),
+    // The browser downloads what the core wrote and checked (plan decision
+    // S7). It is written, checked and marked saved here in one step, so no
+    // other call comes between; the page downloads it with the answer. It
+    // cannot tell whether the user kept the download: the page says it was
+    // downloaded, not saved.
+    save: async (name, revision): Promise<Written> => {
+      const written = JSON.parse(core.write()) as WriteResult;
+      if (written.result === 'refused') return written;
+      if (written.revision !== revision) return { result: 'refused', code: 'AF-SAVE-006' };
+      if (!core.markSaved(written.revision)) return { result: 'refused', code: 'AF-SAVE-006' };
+      // The changes are in the download: their copy goes (R3).
+      await recovery.saved(name);
+      return { result: 'saved', revision: written.revision, name, text: written.xmi };
+    },
+    // A review report is downloaded beside wherever the browser keeps
+    // downloads (RR7): the page says downloaded, not saved.
+    saveReview: async (caseName, revision, reviewRevision, at): Promise<Written> => {
+      const history = JSON.parse(core.history()) as History;
+      const written = JSON.parse(core.writeReview(caseName, at)) as ReviewWrite;
+      if (written.result === 'refused') return written;
+      if (history.revision !== revision || written.reviewRevision !== reviewRevision) return { result: 'refused', code: 'AF-REPORT-009' };
+      if (!core.markReviewSaved(written.reviewRevision)) return { result: 'refused', code: 'AF-REPORT-009' };
+      // With the case saved too, nothing is left for a copy to keep (RR8).
+      if (!history.modified) await recovery.saved(caseName);
+      return { result: 'saved', revision: written.reviewRevision, name: reviewName(caseName, 'json'), text: written.json };
+    },
+    openReviewBytes: async (bytes, at) => answered<ReviewOpened>(core.openReview(bytes, at)),
+    setLanguage: async (language) => core.setLanguage(language),
+    setCseProblems: async (on) => core.setCseProblems(on),
+    setStyle: async (style) =>
+      core.setStyle(style.textSize, style.textLineHeight, style.identifierSize, style.identifierLineHeight),
+    recoveryFound: (name) => recovery.found(name),
+    recoveryRestore: () => recovery.restore(),
+    recoveryDiscard: () => recovery.discard(),
+    recoveryKeep: (name, revision) => recovery.keep(name, revision),
+  };
+}
