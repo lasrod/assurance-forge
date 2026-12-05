@@ -759,6 +759,24 @@ impl WasmCore {
         )
     }
 
+    /// Adds a module reference under `parent` naming the argument package
+    /// `module` (W68), in support or as context, from the add menu of
+    /// `revision`. `EditResult` as JSON; its element is the reference.
+    #[wasm_bindgen(js_name = addModuleReference)]
+    pub fn add_module_reference(
+        &mut self,
+        parent: &str,
+        module: &str,
+        as_context: bool,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .add_module_reference(parent, module, as_context, revision),
+        )
+    }
+
     /// Renames the argument package `id` (W58). `EditResult` as JSON.
     #[wasm_bindgen(js_name = renameModule)]
     pub fn rename_module(&mut self, id: &str, name: &str) -> Result<String, JsError> {

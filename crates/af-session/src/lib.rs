@@ -260,6 +260,14 @@ pub enum Command {
         cites: String,
         as_context: bool,
     },
+    /// Add a module reference under the node `parent`, naming the argument
+    /// package `module` (W68): in support of a Goal, by evidence, or as
+    /// context of a Goal or a Strategy when `asContext`.
+    AddModuleReference {
+        parent: String,
+        module: String,
+        as_context: bool,
+    },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
@@ -322,6 +330,7 @@ impl Command {
             | Command::RenameModule { element, .. }
             | Command::RemoveModule { element } => vec![element],
             Command::AddAway { parent, cites, .. } => vec![parent, cites],
+            Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::Connect { element, to } => vec![element, to],
@@ -775,6 +784,11 @@ impl Session {
                 cites,
                 as_context,
             } => Some(gsn(self.add_away(&view, parent, *kind, cites, *as_context))?.1),
+            Command::AddModuleReference {
+                parent,
+                module,
+                as_context,
+            } => Some(gsn(self.add_module_reference(&view, parent, module, *as_context))?.1),
             Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
@@ -1689,6 +1703,33 @@ impl Session {
             kind,
             cites: cites.to_owned(),
             as_context: as_context && kind == ElementKind::Goal,
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
+    }
+
+    /// Adds a module reference under the node `parent`, naming the argument
+    /// package `module`, where `view` is the whole case's view of the
+    /// document as it is (W68).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_module_reference`] refuses; the document and
+    /// the revision are then unchanged.
+    pub fn add_module_reference(
+        &mut self,
+        view: &View,
+        parent: &str,
+        module: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added =
+            commands::add_module_reference(&mut self.document, view, parent, module, as_context)?;
+        let command = Command::AddModuleReference {
+            parent: parent.to_owned(),
+            module: module.to_owned(),
+            as_context,
         };
         let record = self.made(before, command, &added.mutation);
         Ok((added, record))

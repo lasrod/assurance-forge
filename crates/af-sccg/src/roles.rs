@@ -39,7 +39,8 @@ impl Role {
 /// package drawn in this one, and an away element, have none here: an away
 /// element repeats one of another module, which is reviewed where it
 /// belongs, so it has no role, profile, packet or pre-check (modular plan
-/// MX20).
+/// MX20). A module or contract reference has none for the same reason: it
+/// stands for the whole argument of a module reviewed where it is (M8).
 pub fn role(view: &View, node: &Node) -> Option<Role> {
     if node.elsewhere.is_some() || node.away.is_some() {
         return None;
@@ -61,7 +62,9 @@ pub fn role(view: &View, node: &Node) -> Option<Role> {
         NodeKind::Context => Role::Context,
         NodeKind::Assumption => Role::Assumption,
         NodeKind::Justification => Role::Justification,
-        NodeKind::Neutral => return None,
+        NodeKind::ModuleReference | NodeKind::ContractReference | NodeKind::Neutral => {
+            return None;
+        }
     })
 }
 

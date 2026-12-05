@@ -234,6 +234,11 @@ pub struct ElementDetails {
     /// undeveloped mark are that element's, changed there (W62,
     /// `AF-EDIT-067`). Null for any other node.
     pub away: Option<ElementAway>,
+    /// A module or contract reference (R27, R28): what it names. Its
+    /// identifier is that module's or contract's (MX5), changed there
+    /// (`AF-EDIT-075`); its name and statement are its own. Null for any
+    /// other node.
+    pub reference: Option<ElementReference>,
     /// The public decorator (R26): an interface of its module publishes it.
     pub public: bool,
     /// Why the public mark cannot be changed to what it is not (W67):
@@ -286,6 +291,20 @@ pub struct ElementAway {
     /// The SACM id of the argument package that holds the element: "Open
     /// in module" shows its diagram with `cites` selected (MX14).
     pub package: String,
+}
+
+/// What a module or contract reference names (R27, R28; modular plan
+/// MX17).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ElementReference {
+    /// The SACM id of the argument package a module reference names, which
+    /// "Open module" shows; of the argument package binding a contract
+    /// reference names, which is not drawn yet (`AF-VIEW-022`).
+    pub names: String,
+    /// Its module or contract identifier (MX5), the one drawn.
+    pub identifier: String,
 }
 
 /// A node's SCCG element role, such as `claim`, and the id of the one
@@ -387,6 +406,11 @@ pub enum NodeKind {
     Context,
     Assumption,
     Justification,
+    /// A module reference (R27): a whole module's argument, in support or as
+    /// context.
+    ModuleReference,
+    /// A contract reference (R28).
+    ContractReference,
     Neutral,
 }
 
@@ -501,6 +525,20 @@ pub enum Shape {
         rect: Rect,
         radius: f32,
     },
+    /// A rectangle with a smaller one, `tab`, adjoining it at the top left:
+    /// a module reference (GSN v3 Table 1:4-1).
+    ModuleReference {
+        rect: Rect,
+        tab: Rect,
+    },
+    /// A rectangle with two smaller ones of equal size adjoining it, `tab`
+    /// at the top left and `bottomTab` at the bottom right: a contract
+    /// reference (GSN v3 Table 1:4-1).
+    ContractReference {
+        rect: Rect,
+        tab: Rect,
+        bottom_tab: Rect,
+    },
     /// Drawn so it reads as no GSN element: dashed.
     Neutral {
         rect: Rect,
@@ -601,6 +639,10 @@ pub struct DiagramNode {
     pub decorators: Vec<Decorator>,
     /// An away element's module compartment, or null (R19, MX14).
     pub away: Option<AwayMark>,
+    /// A module reference (R27): the SACM id of the argument package it
+    /// names, whose diagram a click on its tab opens. Null for any other
+    /// node, a contract reference included (`AF-VIEW-022`).
+    pub opens_module: Option<String>,
     /// Everything drawn for the node. No two nodes' bounds overlap.
     pub bounds: Rect,
 }
@@ -801,6 +843,25 @@ pub struct AwayModule {
     /// An interface implements it, so `elements` lists only what an
     /// interface publishes (MX6 c, MX16): the dialog says so.
     pub interface: bool,
+    /// A module reference under the node may name it (W68): it is not the
+    /// parent's module and does not hold it (`AF-EDIT-076`).
+    pub referable: bool,
+}
+
+/// Whether a module reference can go under a node (W68; GSN v3 Table
+/// 1:4-2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReferenceChoice {
+    /// Why it cannot be added in support, by evidence, or null:
+    /// `AF-EDIT-001` to `AF-EDIT-006` as an add, `AF-EDIT-011` (support
+    /// under a Strategy), `AF-EDIT-066` (under an away element),
+    /// `AF-EDIT-074` (under a reference), `AF-EDIT-076` (no module it may
+    /// name).
+    pub refusal: Option<String>,
+    /// Why it cannot be added as context, or null, with the same codes.
+    pub context_refusal: Option<String>,
 }
 
 /// The away elements the add menu offers under a node, at `revision`.
@@ -815,6 +876,8 @@ pub struct AwayChoices {
     /// Every module of the case other than the parent's, in document order,
     /// each with the elements one of them may cite, possibly none (MX6).
     pub modules: Vec<AwayModule>,
+    /// The module reference (W68).
+    pub reference: ReferenceChoice,
 }
 
 /// An away element that cites what a removal would delete (W63, MX13).
@@ -2970,10 +3033,12 @@ pub fn typescript() -> String {
         AwayChoice::decl(&cfg),
         AwayCandidate::decl(&cfg),
         AwayModule::decl(&cfg),
+        ReferenceChoice::decl(&cfg),
         AwayChoices::decl(&cfg),
         RemovalCiter::decl(&cfg),
         PublicNarrowing::decl(&cfg),
         ElementAway::decl(&cfg),
+        ElementReference::decl(&cfg),
         RemovalNode::decl(&cfg),
         Removal::decl(&cfg),
         RemovalPublication::decl(&cfg),

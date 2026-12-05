@@ -17,6 +17,8 @@ pub(crate) fn node_kind(kind: af_gsn::view::NodeKind) -> NodeKind {
         K::Context => NodeKind::Context,
         K::Assumption => NodeKind::Assumption,
         K::Justification => NodeKind::Justification,
+        K::ModuleReference => NodeKind::ModuleReference,
+        K::ContractReference => NodeKind::ContractReference,
         K::Neutral => NodeKind::Neutral,
     }
 }
@@ -89,6 +91,18 @@ fn shape(shape: layout::Shape) -> Shape {
             dome: height,
         },
         layout::ShapeKind::RoundedTop { radius } => Shape::RoundedTop { rect: r, radius },
+        layout::ShapeKind::ModuleReference { .. } => Shape::ModuleReference {
+            rect: r,
+            tab: rect(shape.tabs()[0]),
+        },
+        layout::ShapeKind::ContractReference { .. } => {
+            let tabs = shape.tabs();
+            Shape::ContractReference {
+                rect: r,
+                tab: rect(tabs[0]),
+                bottom_tab: rect(tabs[1]),
+            }
+        }
         layout::ShapeKind::Neutral => Shape::Neutral { rect: r },
     }
 }
@@ -236,6 +250,7 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                     cites: away.cites.clone(),
                     package: away.package.clone(),
                 }),
+                opens_module: node.opens_module.clone(),
                 bounds: rect(node.bounds),
             })
             .collect(),
@@ -711,6 +726,9 @@ pub(crate) fn proposal(
                 as_context: matches!(
                     &step.command,
                     Command::AddAway {
+                        as_context: true,
+                        ..
+                    } | Command::AddModuleReference {
                         as_context: true,
                         ..
                     }

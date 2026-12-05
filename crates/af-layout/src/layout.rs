@@ -887,6 +887,11 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
             .as_ref()
             .map(|elsewhere| elsewhere.package.clone()),
         kind: node.kind,
+        opens_module: node
+            .reference
+            .as_ref()
+            .filter(|_| node.kind == NodeKind::ModuleReference)
+            .map(|reference| reference.names.clone()),
         shape: Shape {
             kind: sized.shape.kind,
             rect: move_rect(sized.shape.rect),
@@ -2894,6 +2899,7 @@ mod tests {
             terms: Vec::new(),
             decorators,
             away: None,
+            opens_module: None,
             bounds: rect,
         }
     }

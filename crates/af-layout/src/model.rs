@@ -426,6 +426,10 @@ pub struct DiagramNode {
     /// An away element's module compartment (GSN v3 Table 1:4-1): `None`
     /// for any other node.
     pub away: Option<AwayMark>,
+    /// A module reference (R27): the SACM id of the argument package it
+    /// names, which a click on it opens. `None` for any other node, a
+    /// contract reference included, whose contract module is not drawn.
+    pub opens_module: Option<String>,
     /// Everything drawn for the node, decorators included. No two nodes'
     /// bounds overlap.
     pub bounds: Rect,
