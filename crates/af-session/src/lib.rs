@@ -10,8 +10,10 @@
 //! interface holds for an earlier one is always recognisably old.
 //!
 //! Undo keeps whole-document snapshots: `Document` is `Clone`, and a snapshot
-//! cannot be undone wrongly, as an inverse operation could. The history keeps
-//! the last [`HISTORY`] commands.
+//! cannot be undone wrongly, as an inverse operation could. Since libSACM
+//! 0.5.1 a clone shares everything with the original and an edit copies only
+//! what it changes (LIB-EDIT-027), so a snapshot holds about what its step
+//! changed. The history keeps the last [`HISTORY`] commands.
 //!
 //! The session also knows which state of the document was last saved, and
 //! whether the document is in that state: undo back to it is saved again

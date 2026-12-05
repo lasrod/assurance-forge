@@ -1846,12 +1846,14 @@ impl Core {
                 af_review::State::Current => {}
             }
         }
+        // Each distinct case a proposal was made against compared once.
+        let now = review.case_now(&document);
         stale += review
             .proposals()
             .iter()
             .filter(|proposal| {
                 proposal.status == af_review::ProposalStatus::Open
-                    && review.proposal_state(proposal, &document) == af_review::ProposalState::Stale
+                    && review.state_now(proposal, &now) == af_review::ProposalState::Stale
             })
             .count();
         contract::ReviewOpened::Opened {

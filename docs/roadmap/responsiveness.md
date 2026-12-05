@@ -11,8 +11,9 @@ performance plan"). P1, the native bench, and P2, the browser's timings
 beside the budgets, are built; their first tables are
 [below](#measured-by-the-native-bench-p1) and
 [after it](#measured-in-the-browser-p2). P3, the fixes of RS11 and of
-H6, is built ([measured below](#the-fixes-measured-p3)). Nothing else is
-built yet.
+H6, is built ([measured below](#the-fixes-measured-p3)). libSACM 0.5.2
+took H9, the undo history's memory, away
+([measured below](#libsacm-052-measured)). Nothing else is built yet.
 What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -100,7 +101,8 @@ machine in use**. Two runs make the table:
   problem list, the writes) may be understated too, by an amount not
   measured. 10,000 nodes is run for major releases only, by the user's
   decision of 4 December 2026: making its cases took 44 minutes and timing
-  them once 10 more, and its undo history alone holds 3.3 GB.
+  them once 10 more, and its undo history alone held 3.3 GB with libSACM
+  0.5.0.
 - **An edit and the page's reads**: timed whole, on one revision, with
   the code of `edaf7891`, the median of 5 runs, at the samples and 2,000
   nodes. At 5,000 and 10,000 nodes the row is the sum of its parts'
@@ -174,7 +176,9 @@ fix; after it the probe lays out again after an edit in about 0.1 s (its
 first diagram, with every text measured, in 0.34 s), and the variant at 2,000
 and 5,000 nodes in 70 and 119 ms ([below](#the-fixes-measured-p3)).
 
-**Memory** (MB), the bytes live, counted by a global allocator:
+**Memory** (MB), the bytes live, counted by a global allocator, with
+libSACM 0.5.0 (since 0.5.1 an undo step shares what did not change:
+[measured below](#libsacm-052-measured)):
 
 | Case | The document as read | One undo step (a clone) | The undo history after 100 edits | The review, with 50 proposals |
 |---|--:|--:|--:|--:|
@@ -351,10 +355,126 @@ What the bench could not measure as planned:
   probe above times long ones.
 - **The undo history** of the proposals variant is not measured (each of
   the 100 edits makes the 50 proposals again), nor at 10,000 nodes any but
-  the plain case's (each holds gigabytes); every other case's step is one
-  clone of its document.
+  the plain case's (each held gigabytes with libSACM 0.5.0); every other
+  case's step was then one clone of its document.
 - **Five runs**: three at 2,000 and 5,000, one at 10,000; five for an
   edit and the page's reads at the samples and 2,000.
+
+### libSACM 0.5.2, measured
+
+On 5 December 2026 Assurance Forge moved from libSACM 0.5.0 to 0.5.2. Two
+of its changes are for this page: in 0.5.1 a `Document`'s clone shares
+everything with the original and an edit copies only what it changes, so
+an undo step holds about what it changed (LIB-EDIT-027), in exchange for
+slower element lookups and `xmi::write` on large documents; in 0.5.2
+`xmi::read` takes about half the memory and a quarter less time
+(LIB-PERF-001), and validation and a strict write's schema check walk the
+elements once (LIB-PERF-003). What libSACM reads, writes and refuses is
+unchanged: every file in `testdata` and the bench's plain cases of 2,000
+and 5,000 nodes, read strictly and written by each version, as the save
+writes and as a proposal's digest writes (RR4), give the same bytes, so no
+digest moves.
+
+The native bench without `--fonts`, on the user's Mac (Apple M2, 8 cores,
+macOS), a quiet machine: both versions built once, at `daf36c9f` and at
+`17efd43a` (0.5.2 alone), then run in turn, 0.5.0, 0.5.2, 0.5.0, 0.5.2, on
+the same cases (`--reuse`), each run 5 times at every size
+(`--runs-large 5`); and the review's fix below, at `cd50c1dd`, run twice
+the same way on the proposals' cases. Each value is the median of the 10
+times, in milliseconds. (A first pair, run as the plan's bench runs, one
+time at 5,000 nodes, gave the same picture.)
+
+| Case | Operation | 0.5.0 | 0.5.2 |
+|---|---|--:|--:|
+| 2,000 nodes, plain | Open | 48.0 | 42.4 |
+| | Add | 5.77 | 3.33 |
+| | Text set | 5.16 | 1.89 |
+| | Undo | 1.58 | 1.59 |
+| | Redo | 1.32 | 1.57 |
+| | Checked write | 42.3 | 37.9 |
+| | An edit and the page's reads | 27.3 | 25.6 |
+| 5,000 nodes, plain | Open | 148 | 141 |
+| | Add | 18.0 | 10.9 |
+| | Text set | 14.9 | 6.14 |
+| | Undo | 5.23 | 4.91 |
+| | Redo | 3.97 | 4.86 |
+| | Checked write | 115 | 104 |
+| | Recovery copy | 115 | 102 |
+| | An edit and the page's reads | 90.7 | 92.7 |
+| | Move… targets | 2.91 | 3.52 |
+| | Connect… targets | 1.76 | 2.07 |
+| | Line menu | 2.25 | 2.74 |
+| | Removal preview of the top Goal | 11.0 | 13.6 |
+| | Problem list | 48.2 | 54.2 |
+
+With 50 open proposals:
+
+| Case | Operation | 0.5.0 | 0.5.2 | 0.5.2 and the fix |
+|---|---|--:|--:|--:|
+| The large case | Open, with its review report | 20.0 | 25.4 | 7.0 |
+| | Recovery copy | 17.7 | 23.5 | 5.3 |
+| | Review | 0.36 | 0.48 | 0.49 |
+| | The rebase, one proposal a slice | 181 | 85 | 85 |
+| | Its longest slice | 3.79 | 1.83 | 1.84 |
+| 2,000 nodes | Open, with its review report | 152 | 177 | 52 |
+| | Recovery copy | 144 | 165 | 41 |
+| | Review | 2.54 | 2.95 | 2.91 |
+| | The rebase, one proposal a slice | 1,952 | 803 | 792 |
+| | Its longest slice | 42.3 | 16.6 | 16.0 |
+| 5,000 nodes | Open, with its review report | 417 | 477 | 158 |
+| | Recovery copy | 359 | 422 | 105 |
+| | Review | 7.29 | 7.59 | 7.49 |
+| | The rebase, one proposal a slice | 5,112 | 2,433 | 2,414 |
+| | Its longest slice | 111 | 50 | 50 |
+| | An edit and the page's reads | 102 | 101 | 101 |
+
+Memory, MB:
+
+| Case | What | 0.5.0 | 0.5.2 |
+|---|---|--:|--:|
+| The large case | The undo history after 100 edits | 92.7 | 0.7 |
+| 2,000 nodes | The undo history after 100 edits | 647 | 0.7 |
+| | The review, with 50 proposals | 6.6 | 0.1 |
+| | The document as read | 9.4 | 9.0 |
+| 5,000 nodes | The undo history after 100 edits | 1,634 | 0.9 |
+| | The review, with 50 proposals | 16.6 | 0.1 |
+| | The document as read | 31.5 | 22.4 |
+
+**Faster.** Every command: an add 40% less, a text set 60% less, as its
+undo step no longer copies the case. The rebase of 50 proposals and its
+longest slice take half the time or less, each slice copying the case and
+its view (P8). Without proposals the open is 4 to 12% faster and the
+checked write 9 to 10% (up to 19% on the other cases), the read's gain
+larger than the write's loss. And H9 is gone: the undo history after 100
+edits holds under 1 MB at every size measured, 7 to 9 KB an edit, where it
+held 1.6 GB at 5,000 nodes. The history at 10,000 nodes was not run
+again.
+
+**Slower.** What looks elements up, at 5,000 nodes: Move… 21%, Connect…
+18%, a line's menu 22%, the removal preview of the top Goal 23%, the
+problem list 12% (6 ms more, to 54 ms); each of the others is under 15 ms.
+Redo is 19 to 22% slower on the plain cases (13 to 23% over all), and undo,
+which does the same work, is not; why is not known. The review read with
+50 proposals is 3 to 36% slower, at most 0.4 ms more. libSACM's
+own calls, timed on the 5,000-node case alone (the median of 21, the same
+Mac), 0.5.0 against 0.5.2: a strict read 91.7 ms against 71.5, a strict
+write 10.5 against 11.5, `Document` equality 7.0 against 8.5, a clone 2.6
+against 0.003.
+
+**The review's fix.** With 50 proposals, 0.5.2 alone made the open with
+its report 14 to 27% slower and the recovery copy 15 to 32% (60 ms more
+each at 5,000 nodes): `Review::kept`, which the copy calls, and the open's
+count of stale proposals compared every proposal's case with the case in
+full, 50 comparisons each 1.5 ms slower. Both now compare each distinct
+case once (`Review::case_now`, as the review read already did), so they are
+a third of what they were on 0.5.0. Checked by a test that opens a report
+and restores a copy holding one stale and one current proposal
+(`crates/af-api/tests/proposals.rs`); each was seen to fail with its fix
+broken.
+
+An edit and the page's reads are no slower natively (2% more on the plain
+case at 5,000 nodes, 0 to 11% less on the other cases). Whether any budget
+of P2 moves in the browser is not known: the browser was not run.
 
 ### Measured in the browser (P2)
 
@@ -523,7 +643,7 @@ agent's call and the page's wait for each other
 | Operation | When it runs | What it costs, from the code |
 |---|---|---|
 | **Open** | A file is chosen | `xmi::read` (strict) and validation, the GSN view, the whole problem list, then, on the page's first `diagram()`, the layout and the whole render model as JSON. The first paint also waits for the problem list, the outline, the packages and the recovery copy's lookup (`useDocument.ts`, `show`) |
-| **An edit** (any command, undo and redo included) | Each command | The command clones the whole document for its undo step (`af-session`, `step`); every open proposal is made again on the case (`Core::changed`, AU2) before the answer; then the view is derived again and the diagram, the problem list and the review's states are dropped (`Core::derive`) |
+| **An edit** (any command, undo and redo included) | Each command | The command clones the document for its undo step (`af-session`, `step`), a clone that since libSACM 0.5.1 shares what the command does not change (LIB-EDIT-027); every open proposal is made again on the case (`Core::changed`, AU2) before the answer; then the view is derived again and the diagram, the problem list and the review's states are dropped (`Core::derive`) |
 | **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); the CSE register waits for its tab (CS11), the evidence register for its view or a Solution selected (P3). The core keeps the diagram, the problem list, the registers, the glossary and the term uses for their revision (`Core::diagram_ref`, `Core::problems`, `Kept`), but the edit has just dropped them, so each is made again once; the proposal open and the review are kept by nothing and derived again at every read |
 | **Layout** | First `diagram()` of a revision, a language, a text size, the package shown | Sizing is cached per text (cleared by a text size change); placement is linear; each routed line searches a grid of up to 200,000 points around every node, each step reading the lines drawn and the nodes' columns near it from an index (`af-layout/src/route.rs`; H6) |
 | **The problem list** | Each revision, and each change of the review | Validation, ten GSN checks, the view's codes, the evidence register's, the glossary's and (when on) the CSE register's problems, SCCG's five pre-checks, the review's open findings with their states, and each GSN problem's repairs, from what they read of the case made once for the list (P3). When only the review changed, the document's problems are kept and only the review's made again (P3) |
@@ -532,7 +652,7 @@ agent's call and the page's wait for each other
 | **Menus that ask the core** | The add menu, Remove, Move…, Connect…, the start of a drag, a line's menu | Move and connect targets test every node, each looked up in an index (`onto`, P3). A removal orders and lists what goes through a map and an index (P3). Removal previews of a problem's repairs use the plan only (`line_removable`), cheap by design |
 | **Save** | File ▸ Save | The checked write: XMI written, read back strictly and compared (`checked_xmi`). Desktop: an `async` command; browser: in the core's worker since P5, the page downloading what it wrote |
 | **The recovery copy** | About a second after each change not saved (`RECOVERY_DELAY`) | The same checked write, and the review as JSON; browser: in the core's worker since P5, then IndexedDB from there |
-| **Undo and redo** | Each | A swap of whole-document snapshots: cheap. The history keeps 100 of them (`HISTORY`) |
+| **Undo and redo** | Each | A swap of whole-document snapshots: cheap. The history keeps 100 of them (`HISTORY`), which since libSACM 0.5.1 share what did not change between them |
 | **Drawing, pan, zoom, hit testing** | Each frame, each pointer move | Only what is in view is drawn; hit testing walks every node. In the page alone, never the core |
 | **The panels** | Each answer | The Argument Navigator and the Glossary (DATUM's `Tree`), Evidence and CSE (DATUM's `Table`), the Problems list. Whether they render only the rows in view is not known |
 | **An agent's call** | Each MCP tool | On a file: `af-mcp`'s own core in its own process, timed in its log (MF12). Over the link: the desktop's core, under the page's lock; with a proposal shown, each answer derives the case's view again (`Core::answer`) |
@@ -544,19 +664,20 @@ Ranked again from P1's numbers (native, release); the first table's ranks
 are kept as their names (H1 to H10). Ranked again on 5 December 2026,
 after H6's fix ([measured above](#the-fixes-measured-p3)) took it from
 first to seventh, and again the same day after RS11's fixes took H5 and
-H4 to the last ranks.
+H4 to the last ranks, and after libSACM 0.5.2 took H9 there
+([measured above](#libsacm-052-measured)).
 
 | Rank | | Hot spot | Evidence | Measured or inferred |
 |--:|---|---|---|---|
 | 1 | H2 | **The rebase of open proposals inside every edit** | Fixed (P8): made again after the answer, one proposal a slice; at 5,000 nodes an edit 121 ms and a slice up to 568. Before, 50 open proposals: every edit, undo and redo 6.1 s at 2,000 nodes, 17.5 s at 5,000, 38 s at 10,000 (120, 350 and 760 ms a proposal, against 8 ms at the large case). The review read 0.7, 3.0 and 6.4 s; the open with its report 0.3, 1.2 and 3.1 s | Measured, native only |
-| 2 | H9 | **Memory**: the undo history keeps a whole clone of the document an edit | 93 MB at the large case, 650 MB at 2,000 nodes, 1.6 GB at 5,000, 3.3 GB at 10,000; WebAssembly's memory ends at 4 GB. The review with 50 proposals holds one more copy (6, 16 and 32 MB) | Measured, native only |
-| 3 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively; in the browser (P2) 2.1 and 5.2 s to first paint, over the budgets of 1.5 and 3 s, nearly all of it one task on the main thread; about 7 s at 10,000 natively, inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native and browser; 10,000 inferred |
-| 4 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 61 ms at 2,000 nodes and 231 at 5,000 natively after P3 (88 and 284 before); in the browser an edit's median of 116 and 278 ms, against 100 and 300, each one task on the main thread. The edit itself clones the whole document and derives the view; the problem list (17 and 92 ms) is still the largest read, made once a revision | Measured, native and browser |
-| 5 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | Fixed in part (P3): the steps of a line's search read only what is near them. 200 second parents beside their first: every layout 70 ms at 2,000 nodes and 119 at 5,000, against 11 and 29 without (12.8 and 46 s before). Ten lines across a 500-node diagram: 0.1 s after an edit, 0.34 s for the first diagram (5.9 s before). What is left is the search itself, about 0.3 ms a line nearby and 10 ms a line across | Measured, native only |
-| 6 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively; on the browser's main thread a second after each pause until P5, in the core's worker since | Measured, native only |
-| 7 | H8 | **The desktop's main thread and lock** | Fixed (P4): the commands run off the main thread. Before, an edit of 8 s (the 2,000-node case with 50 proposals) held the window's thread 8 s; after, it answered within 1.6 ms throughout. The lock is kept: the page's commands still wait for an agent's call, off the main thread now | Measured, the desktop application |
-| 8 | H4 | **Lookups that grew with the square of the case** | Fixed (P3): Move… 2.5 and 8 ms, Connect… 1.7 and 5 at 2,000 and 5,000 nodes; removing the top Goal's preview 15 and 56 ms (149 and 1,452 before); the problem list with 50 shared identifiers 36 and 109 ms (190 and 326). In the browser Connect…, Remove and a line's menu are still over at 5,000 nodes (141, 206 and 108 ms): the page's work, not the core's | Measured, native and browser |
-| 9 | H5 | **Term matching** | Fixed (P3): 500 terms, the term uses 12 and 28 ms (229 and 560 before), a diagram after an edit 35 and 80 ms (729 and 1,441), the page's reads again 4.7 and 12 ms (225 and 404) | Measured, native only |
+| 2 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively; in the browser (P2) 2.1 and 5.2 s to first paint, over the budgets of 1.5 and 3 s, nearly all of it one task on the main thread; about 7 s at 10,000 natively, inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native and browser; 10,000 inferred |
+| 3 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 61 ms at 2,000 nodes and 231 at 5,000 natively after P3 (88 and 284 before); in the browser an edit's median of 116 and 278 ms, against 100 and 300, each one task on the main thread. The edit itself derives the view (its undo step no longer copies the case since libSACM 0.5.1: a text set 6 ms at 5,000 nodes, 15 before); the problem list (17 and 92 ms) is still the largest read, made once a revision | Measured, native and browser |
+| 4 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | Fixed in part (P3): the steps of a line's search read only what is near them. 200 second parents beside their first: every layout 70 ms at 2,000 nodes and 119 at 5,000, against 11 and 29 without (12.8 and 46 s before). Ten lines across a 500-node diagram: 0.1 s after an edit, 0.34 s for the first diagram (5.9 s before). What is left is the search itself, about 0.3 ms a line nearby and 10 ms a line across | Measured, native only |
+| 5 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively; on the browser's main thread a second after each pause until P5, in the core's worker since | Measured, native only |
+| 6 | H8 | **The desktop's main thread and lock** | Fixed (P4): the commands run off the main thread. Before, an edit of 8 s (the 2,000-node case with 50 proposals) held the window's thread 8 s; after, it answered within 1.6 ms throughout. The lock is kept: the page's commands still wait for an agent's call, off the main thread now | Measured, the desktop application |
+| 7 | H4 | **Lookups that grew with the square of the case** | Fixed (P3): Move… 2.5 and 8 ms, Connect… 1.7 and 5 at 2,000 and 5,000 nodes; removing the top Goal's preview 15 and 56 ms (149 and 1,452 before); the problem list with 50 shared identifiers 36 and 109 ms (190 and 326). In the browser Connect…, Remove and a line's menu are still over at 5,000 nodes (141, 206 and 108 ms): the page's work, not the core's | Measured, native and browser |
+| 8 | H5 | **Term matching** | Fixed (P3): 500 terms, the term uses 12 and 28 ms (229 and 560 before), a diagram after an edit 35 and 80 ms (729 and 1,441), the page's reads again 4.7 and 12 ms (225 and 404) | Measured, native only |
+| 9 | H9 | **Memory**: the undo history keeps a whole clone of the document an edit | Fixed by libSACM 0.5.1 (LIB-EDIT-027, [measured above](#libsacm-052-measured)): a clone shares what did not change, and the history after 100 edits holds 0.7 MB at the large case and 2,000 nodes and 0.9 MB at 5,000. Before, 93 MB, 650 MB, 1.6 GB and 3.3 GB at 10,000, against WebAssembly's 4 GB; the review with 50 proposals held one more copy (6, 16 and 32 MB), now 0.1 MB. 10,000 nodes not run again | Measured, native only |
 | 10 | H10 | **Panels with thousands of rows** | DATUM's `Tree` renders every row: at 5,000 nodes the Case Explorer holds 5,000 rows in the page (P5's measures, the ARIA snapshot of the page). With the core in a worker, the page's own work after an edit is still a task of 50 to 64 ms, this among it. Not known for `Table` | Read from the page; not timed apart |
 
 Not hot spots, on the evidence: validation and the view (under 1 ms at
@@ -799,7 +920,7 @@ Decided by the user on 4 December 2026, each as its row recommends.
 | RS10 | **An answer being checked** | (a) emptied until the new one comes; (b) the last one kept, marked as being checked, its actions unavailable | (b) | The panel does not jump after every edit, and nothing from an older revision can be acted on |
 | RS11 | **The fixes of option A** | Each found by the code: indexes for H4; one term matcher a revision, shared, and a faster match (H5); the answers the core keeps for no revision (registers, glossary, term uses, review) kept per revision, as the diagram and the problem list already are; registers read only while their tab is shown; the problem list kept by source | Each, with a test that its answer equals the old one, and the bench before and after | Cheap, safe, and in both shells |
 | RS12 | **Incremental layout and problems (E)** | Now, or when a budget is missed at 5,000 nodes after A to D | When missed | The riskiest change, for a gain not yet shown to be needed |
-| RS13 | **The undo history's memory** | (a) 100 whole snapshots, as now; (b) fewer for a large case; (c) snapshots that share what did not change, in libSACM | Measured first (P1); (c) if it is too much, since it keeps every step | Measured by P1: too much. Each step is a whole clone, 6.5 MB at 2,000 nodes and 33 MB at 10,000; 100 of them hold 650 MB and 3.3 GB, near WebAssembly's 4 GB. So (c) |
+| RS13 | **The undo history's memory** | (a) 100 whole snapshots, as now; (b) fewer for a large case; (c) snapshots that share what did not change, in libSACM | Measured first (P1); (c) if it is too much, since it keeps every step | Measured by P1: too much. Each step is a whole clone, 6.5 MB at 2,000 nodes and 33 MB at 10,000; 100 of them hold 650 MB and 3.3 GB, near WebAssembly's 4 GB. So (c). Done in libSACM 0.5.1 (LIB-EDIT-027), taken in with 0.5.2: 100 edits hold 0.9 MB at 5,000 nodes ([measured above](#libsacm-052-measured)) |
 
 ## The codes
 
