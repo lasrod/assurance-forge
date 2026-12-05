@@ -1109,7 +1109,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // tab shows or a Solution is selected, whose locations Element Properties
   // edits: the register holds every Solution's, and was read again at every
   // edit with neither shown (RS11).
-  const solutionSelected = details?.type === 'element' && details.element.kind === 'solution';
+  // An away solution is no row of the register (V1): its evidence is the
+  // cited one's.
+  const solutionSelected =
+    details?.type === 'element' && details.element.kind === 'solution' && details.element.away === null;
   const evidenceOn = viewShown(measure, 'evidence') || solutionSelected;
   const { value: evidence, checking: evidenceChecking } = useEvidence(core, diagram, evidenceOn);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);

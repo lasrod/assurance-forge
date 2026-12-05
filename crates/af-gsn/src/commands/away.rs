@@ -44,9 +44,9 @@ pub const AWAY_KINDS: [ElementKind; 5] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AwayChoice {
     pub kind: ElementKind,
-    /// Why it cannot be added joined as its kind is joined (an away goal or
-    /// solution by support, a context, an assumption or a justification as
-    /// context), or `None`.
+    /// Why it cannot be added joined as its kind is joined (an away goal by
+    /// support, an away solution as evidence, a context, an assumption or a
+    /// justification as context), or `None`.
     pub refusal: Option<Refusal>,
     /// For an away goal, why it cannot be added joined as context instead
     /// (GSN v3 §1:4.3.8), or `None`; the same as `refusal` for the others,
@@ -120,10 +120,11 @@ pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoic
 /// Adds an away element of `kind` under the node `parent`, citing the
 /// element `cites` of another module, where `view` is the whole case's view
 /// of `document` as it is. An away goal is joined by support (W1, W3), or
-/// as context when `as_context` (§1:4.3.8); an away solution by support
+/// as context when `as_context` (§1:4.3.8); an away solution as evidence
 /// (W4); an away context, assumption or justification always as context
-/// (W5 to W7). Support under an undeveloped Goal develops it (W11). The
-/// away element is the element answered.
+/// (W5 to W7). `as_context` is read for an away goal alone: no other kind
+/// has a choice (Table 1:4-2). Support or evidence under an undeveloped
+/// Goal develops it (W11). The away element is the element answered.
 ///
 /// # Errors
 ///

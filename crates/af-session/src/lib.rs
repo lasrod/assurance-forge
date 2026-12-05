@@ -245,9 +245,10 @@ pub enum Command {
     /// Add an away goal, solution, context, assumption or justification of
     /// `kind` under the node `parent`, citing the element `cites` of
     /// another module (W60 to W62, W66): a goal joined by support, or as
-    /// context when `asContext`; a solution always by support; a context,
-    /// an assumption or a justification always as context; any but a goal
-    /// recorded with `asContext` false.
+    /// context when `asContext`; a solution always as evidence; a context,
+    /// an assumption or a justification always as context. `asContext` is
+    /// read for a goal alone, and any other kind is recorded with it
+    /// false.
     AddAway {
         parent: String,
         kind: ElementKind,

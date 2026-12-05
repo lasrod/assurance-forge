@@ -677,8 +677,9 @@ pub struct AddChoices {
 pub struct AwayChoice {
     /// `goal`, `solution`, `context`, `assumption` or `justification`.
     pub kind: ElementKind,
-    /// Why it cannot be added joined as its kind is (an away goal or
-    /// solution by support, the others as context), or null: `AF-EDIT-001` to
+    /// Why it cannot be added joined as its kind is (an away goal by
+    /// support, an away solution as evidence, the others as context), or
+    /// null: `AF-EDIT-001` to
     /// `AF-EDIT-006` as an add, `AF-EDIT-011`, `AF-EDIT-064` (no other
     /// module holds one), `AF-EDIT-066` (under an away element).
     pub refusal: Option<String>,

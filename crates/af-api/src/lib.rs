@@ -1201,8 +1201,9 @@ impl Core {
 
     /// Adds an away element of `kind` under the node `parent`, citing the
     /// element `cites` of another module (W60 to W62, W66): an away goal
-    /// joined by support, or as context when `as_context`; a solution by
-    /// support; a context, an assumption or a justification as context. `revision` is the one the add menu was
+    /// joined by support, or as context when `as_context`; a solution as
+    /// evidence; a context, an assumption or a justification as context.
+    /// `as_context` is read for an away goal alone. `revision` is the one the add menu was
     /// made for: another is refused (AF-EDIT-009). The away element is the
     /// element answered.
     pub fn add_away(
