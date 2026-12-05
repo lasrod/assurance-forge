@@ -53,8 +53,9 @@ jobs:
           # The capability file and the pages it cites (docs/), the tests it
           # cites (Rust and the interface's) and the tool that checks it.
           if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
-          # The interface, and the core it runs on as WebAssembly.
-          if echo "$changed" | grep -qE '^(ui/|crates/|Cargo.(toml|lock)$|.cargo/|rust-toolchain.toml$|external/safety-case-core-guidelines$|.github/workflows/ci.yml$)'; then ui=true; fi
+          # The interface, the core it runs on as WebAssembly, and the samples it
+          # bundles and its browser tests open (testdata/).
+          if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
           echo "capabilities=$capabilities" >> "$GITHUB_OUTPUT"
@@ -104,9 +105,9 @@ jobs:
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, one browser to a runner: Chromium on a pull
   # request, and Firefox and WebKit too on main, as the other operating systems
-  # are tested (a failure there is a failure of main and must be fixed). DATUM comes from
-  # npm at the version ui/package.json pins. On Windows, where the screenshot
-  # baselines were made (e2e/drawing.spec.ts-snapshots). Two workers: with
+  # are tested (a failure there is a failure of main and must be fixed). DATUM
+  # comes from npm at the version ui/package.json pins. On Windows, where the
+  # screenshot baselines were made (e2e/drawing.spec.ts-snapshots). Two workers: with
   # three browsers on one runner, or four workers, timing-bound tests timed
   # out in Firefox and WebKit. In CI a failed test is tried twice more, and
   # one that then passes is reported as flaky (playwright.config.ts).
