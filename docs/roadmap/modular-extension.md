@@ -7,8 +7,8 @@ decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
 table included. M1 to M3 are built; the rest is not. MX21 and MX22, and
-the goals M10 and M11, were added on 5 December 2026 and are **proposed, not
-decided**: see [Later decisions](#later-decisions-proposed). The
+the goals M10 and M11, were added on 5 December 2026, and the user decided
+MX21 and MX22 the same day: see [Later decisions](#later-decisions-proposed). The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what this page
 decides is folded into
@@ -229,9 +229,10 @@ Decided by the user on 3 December 2026, each as its row recommends.
 
 ## Later decisions (proposed)
 
-**Authority: proposed on 5 December 2026, not decided.** Each says who
-settles it: **the standard** (cited), **proposed** (for the user to decide),
-or **a question for the user**. Read from GSN v3 (§1:4.1.3, §1:4.2.2,
+**Authority: proposed on 5 December 2026; MX21 and MX22 decided by the user
+the same day**, as recorded in the
+[mapping record](../standards/sacm-gsn-mapping.md). Each part of them says
+who settles it: **the standard** (cited) or **decided by the user**. Read from GSN v3 (§1:4.1.3, §1:4.2.2,
 §1:4.6.5, §1:4.6.6, §2:9.2.2, §2:9.5.1 and its footnote 5, §2:9.6.4,
 §2:9.6.7) and SACM 2.3 (§11.4), with libSACM's SACM23-VAL-012 and its
 decision D-PKG-HOMOG.
@@ -268,13 +269,14 @@ decision D-PKG-HOMOG.
 
 | | Question | Options | Recommended | Who | Why |
 |---|---|---|---|---|---|
-| MX21 | **A module holding modules** | (a) An argument package that holds argument packages is a module whose contained modules are drawn in its architecture view ([contracts and architecture plan](modular-contracts.md), CA9), opened from its Case Explorer row; New Module… on its row adds a module inside it. A package holds either an argument or modules: the editor refuses to add a node to a package holding modules, or a module to a package holding nodes, with codes. A file that mixes them is drawn as it is (both views), with libSACM's SACM-PKG-001 in the problem list. (b) The argument of a module that holds modules goes into a contained package tagged as its argument view. (c) Mixing written anyway | (a) | **The standard** for the two views (§2:9.2.2, footnote 5 of §2:9.5.1) and for what SACM 2.3 can hold (§11.4); **a question for the user** for (a) against (b) | (b) invents a tag to stand for a GSN containment SACM forbids; (c) writes invalid SACM. (a) loses only the mixed form, which the standard's own Figure 2:9-4 uses: the author moves the argument into a contained module, which GSN allows (§1:4.1.3) |
-| MX22 | **Identifiers per module** (the open question below) | (a) Unique in the whole file, as now (MX11); (b) the checks per module: AF-GSN-009, W15's refusal and W38's renumbering count within one argument package; W10 keeps numbering above every identifier in the file, so the editor never makes a duplicate itself; where a list or a diagram shows nodes of several modules and two share an identifier, it is shown as `[Module]G1` (§2:9.6.4), with the module identifier of MX5; (c) fully per module, W10 numbering each package from 1 | (b) | **The standard** that two modules may each have a G1 (§1:4.2.2); **a question for the user** for (b) against (a) and (c) | Today a file from a tool that numbers per module gets AF-GSN-009, and its repair renumbers nodes the standard allows (the open question). (b) stops that without making new duplicates: the whole-case diagram, the Argument Navigator, the problem list, the registers and an agent all still tell nodes apart. (c) makes every new module start at G1, so the whole case shows duplicates by default |
+| MX21 | **A module holding modules** | (a) An argument package that holds argument packages is a module whose contained modules are drawn in its architecture view ([contracts and architecture plan](modular-contracts.md), CA9), opened from its Case Explorer row; New Module… on its row adds a module inside it. A package holds either an argument or modules: the editor refuses to add a node to a package holding modules, or a module to a package holding nodes, with codes. A file that mixes them is drawn as it is (both views), with libSACM's SACM-PKG-001 in the problem list. (b) The argument of a module that holds modules goes into a contained package tagged as its argument view. (c) Mixing written anyway | (a), decided | **The standard** for the two views (§2:9.2.2, footnote 5 of §2:9.5.1) and for what SACM 2.3 can hold (§11.4); **Decided by the user on 5 December 2026** for (a) | (b) invents a tag to stand for a GSN containment SACM forbids; (c) writes invalid SACM. (a) loses only the mixed form, which the standard's own Figure 2:9-4 uses: the author moves the argument into a contained module, which GSN allows (§1:4.1.3) |
+| MX22 | **Identifiers per module** (the open question below) | (a) Unique in the whole file, as now (MX11); (b) the checks per module: AF-GSN-009, W15's refusal and W38's renumbering count within one argument package; W10 keeps numbering above every identifier in the file, so the editor never makes a duplicate itself; where a list or a diagram shows nodes of several modules and two share an identifier, it is shown as `[Module]G1` (§2:9.6.4), with the module identifier of MX5; (c) fully per module, W10 numbering each package from 1 | (b), decided | **The standard** that two modules may each have a G1 (§1:4.2.2); **Decided by the user on 5 December 2026** for (b) | Today a file from a tool that numbers per module gets AF-GSN-009, and its repair renumbers nodes the standard allows (the open question). (b) stops that without making new duplicates: the whole-case diagram, the Argument Navigator, the problem list, the registers and an agent all still tell nodes apart. (c) makes every new module start at G1, so the whole case shows duplicates by default |
 
-### Questions for the user
+### Decided by the user
 
 **Q-MX21. A module with both an argument and modules.** GSN allows it
-(§1:4.1.3, §2:9.2.2); SACM 2.3 does not (§11.4, gap row 19).
+(§1:4.1.3, §2:9.2.2); SACM 2.3 does not (§11.4, gap row 19). Decided on
+5 December 2026: **(a)**.
 
 - (a) **Recommended.** A package holds either an argument or modules; the
   editor refuses to mix them, and a file that mixes them is drawn as it is.
@@ -284,6 +286,7 @@ decision D-PKG-HOMOG.
 
 **Q-MX22. Identifiers per module.** GSN lets two modules each have a G1
 (§1:4.2.2); the tool today requires identifiers unique in the whole file.
+Decided on 5 December 2026: **(b)**.
 
 - (a) Keep whole-file uniqueness.
 - (b) **Recommended.** Check uniqueness per module, keep numbering new
@@ -419,8 +422,8 @@ As decided:
   W10 and AF-GSN-009 keep identifiers unique in the whole file (MX11). A
   file from a tool that numbers per module gets AF-GSN-009 today, and its
   repair renumbers nodes the standard allows. Whether AF-GSN-009 should
-  count per argument package once modules are built. Proposed as MX22
-  (5 December 2026), for the user to decide.
+  count per argument package once modules are built. Answered by MX22,
+  decided by the user on 5 December 2026: per argument package.
 - **Turning a direct relationship into an away element.** MX12 reads the
   relationships real files have between packages. A repair could offer to
   replace one with an away goal in the target's module citing the source,

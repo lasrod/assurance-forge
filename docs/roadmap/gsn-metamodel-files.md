@@ -1,9 +1,11 @@
 # Reading GSN Metamodel files
 
-**Authority: plan, proposed.** Written on 5 December 2026; nothing on this
-page is decided. Each decision says who settles it: **the standard** (cited),
-**the mapping record** (decided before, cited by its row), **proposed** (for
-the user to decide), or **a question for the user**.
+**Authority: plan, proposed.** Written on 5 December 2026. GM1 was decided by
+the user on 5 December 2026 and is in the
+[mapping record](../standards/sacm-gsn-mapping.md); every other decision is
+proposed. Each decision says who settles it: **the standard** (cited), **the
+mapping record** (decided before, cited by its row), **proposed** (for the
+user to decide), or **decided by the user**.
 
 ## The need
 
@@ -51,16 +53,18 @@ InContextOf), in EMF's XMI dialect (LIB-COMPAT-005).
 
 | | Question | Options | Recommended | Who | Why |
 |---|---|---|---|---|---|
-| GM1 | **What is built** | (a) nothing, as now; (b) **opened read-only**: drawn as GSN, reviewed, nothing saved over it; (c) **imported**: made into a SACM 2.3 case, saved as a new file, after the user has decided each thing SACM 2.3 cannot carry; (d) also written back as a GSN Metamodel file | (b), then (c); not (d) | **A question for the user** (Q-GM1) | (b) is reading only, and so cannot change an argument. (c) is where meaning could change: it waits for the user's choices (GM5) and for libSACM's LIB-EDIT-016. (d) writes a format that cannot hold what the editor makes (gap rows 1 to 17), so every save would refuse or lose |
+| GM1 | **What is built** | (a) nothing, as now; (b) **opened read-only**: drawn as GSN, reviewed, nothing saved over it; (c) **imported**: made into a SACM 2.3 case, saved as a new file, after the user has decided each thing SACM 2.3 cannot carry; (d) also written back as a GSN Metamodel file | (b), then (c); not (d), decided | **Decided by the user on 5 December 2026** (Q-GM1) | (b) is reading only, and so cannot change an argument. (c) is where meaning could change: it waits for the user's choices (GM5) and for libSACM's LIB-EDIT-016. (d) writes a format that cannot hold what the editor makes (gap rows 1 to 17), so every save would refuse or lose |
 | GM2 | **How a file is read** | A tolerant read with the EMF dialect and a subclass declaration for each GSN class of the three namespaces, declared as its SACM class in the mapping table; a class with no SACM class (Context, Choice, AwayContext) not declared, so it stays preserved content | As listed | **The mapping record** for the classes; **proposed** for the read | ADR 0044 D3 is built for exactly this: "The crate names no foreign class: an application gives its own declarations" |
 | GM3 | **How it is drawn** | R1 reads a declared subclass as a recorded GSN type, as it reads `sacm.import.extensionType`: a `gsn_:Assumption` is an Assumption whatever its declaration says (v2.2 pins it to `asserted`). The GSN attributes held with it are read by the attribute table: undeveloped, uninstantiated, public, to be supported by contract, multiplicity. A Context, a Choice and an away context, which have no SACM class, are drawn neutral with a code; a Context's text is shown | As listed | **The mapping record** for the attributes and the undecidable Context; **proposed** for R1's extension | "Never invent a mapping"; Context "undecidable by design" |
 | GM4 | **What a read-only file allows** | Everything that only reads: the diagram, the Argument Navigator, the problem list, review and its findings, the registers, an agent's read tools. No edit command; the status says the file is open read-only and why | As listed | **Proposed** | One model: it is still the libSACM `Document`. The read-only state is the shells' and `af-api`'s, not a second representation |
 | GM5 | **Importing** (step c) | File ▸ Import GSN Metamodel File…: each Context, choice and away context listed for the user to decide (a Context as the editor writes one, W5, or as a Claim; a choice as pattern plan PT10; an away context as MX7), then a SACM 2.3 case written to a new file the user names, never over the original, and read back strictly | As listed, after GM1 (b) | **Proposed** | "Never silently change an argument": a human in the loop resolves what a parser may not (mapping record, "Context — undecidable by design") |
 | GM6 | **What it needs of libSACM** | LIB-EDIT-016, dropping a declared subclass and keeping the SACM element, raised with libSACM's maintainer before GM5 | As listed | **Proposed** | libSACM deferred it (ADR 0044); `sacm convert` refuses such files today |
 
-### Question for the user
+### Decided by the user
 
 **Q-GM1. Should Assurance Forge open GSN Metamodel files, and how far?**
+Decided on 5 December 2026: **(b), then (c)**: read-only first, imported
+after libSACM's LIB-EDIT-016.
 Files typed `gsn_:Goal` and so on are read by libSACM only in tolerant mode,
 and the GSN Metamodel cannot hold most of GSN v3.
 

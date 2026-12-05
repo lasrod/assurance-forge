@@ -102,7 +102,7 @@ because `ArgumentReasoning` extends `ArgumentAsset`.
 | Choice "m of n" cardinality | *none* | [G] | GSN v3 concept, no metamodel exists |
 | Multiplicity and optionality (v3 Table 1:3-1) | *no SACM feature*: the lower element, abstract, tagged `assuranceForge.gsn.multiplicity` = `many` or `optional`, its label an `ImplementationConstraint` of it (R18, E13) | [G] | Decided 3 December 2026, [pattern plan](../roadmap/pattern-multiplicity.md) PT2 to PT5; [below](#multiplicity-and-optionality-r18-e13) |
 | **Off-diagram decorator** (v3 §1:2.2.20) | *none — an SVG export split, not model data* | [N] | Decided 2026-09-19; see below |
-| ACP, Challenge, Defeated (v3) | partial — see gap report | [G] | v3 has no published metamodel. Challenge/Defeat/ACP work on `Claim` and `AssertedRelationship` (both are `Assertion`s) but **not** on `Solution`, `Context` or `Strategy`, which extend `ArgumentAsset` directly and so have neither `metaClaim` nor `assertionDeclaration`. SACM 2.4 is removing both. See `sacm-gsn-metamodel-gaps.md`. |
+| ACP, Challenge, Defeated (v3) | partial — see gap report | [G] | v3 has no published metamodel. Challenge/Defeat/ACP work on `Claim` and `AssertedRelationship` (both are `Assertion`s) but **not** on `Solution`, `Context` or `Strategy`, which extend `ArgumentAsset` directly and so have neither `metaClaim` nor `assertionDeclaration`. SACM 2.4 is removing both. See `sacm-gsn-metamodel-gaps.md`. Defeat's carrier on a Claim and a relationship: [below](#defeat-defeated-and-a-tag-for-what-it-replaced-decided-2026-12-05) (decided 2026-12-05) |
 
 ### Context — undecidable by design
 
@@ -167,6 +167,115 @@ marks where each piece continues, and the "diagram" it names is the other file.
 GSN Metamodel v2.2 still has no class for the decorator (gap row 14 in
 `sacm-gsn-metamodel-gaps.md`), which matters to tools exchanging split diagrams and not
 to this one, since an export split is regenerated rather than exchanged.
+
+### Defeat — `defeated`, and a tag for what it replaced (decided 2026-12-05)
+
+GSN v3 defines Defeated as "a status that may be assigned to elements and
+relationships" (§1:6.2.4), drawn as a cross on an element (Table 1:6-1) or a
+relationship (Table 1:6-2). SACM 2.3 holds it as the `defeated` literal of
+`AssertionDeclaration` (§11.8), on a Claim (§11.11, Annex C Figure C10) and on
+any `AssertedRelationship` (Figures C18, C26, C34).
+
+- **A relationship** is declared `defeated`. This is SACM 2.3's own form, and
+  the relationship's declaration has no other GSN meaning (E6) (the standard;
+  [challenges plan](../roadmap/milestone-2-challenges.md#defeat-proposed) DF1).
+- **A Goal, an Assumption or a Justification** is declared `defeated`, and a
+  `TaggedValue` `assuranceForge.gsn.declaration` records the declaration it
+  replaced: `asserted`, `needsSupport`, `assumed` or `axiomatic`. Clearing the
+  defeat restores that declaration and removes the tag. **Decided by the user
+  on 5 December 2026** (DF2 a), over keeping the declaration with a tag saying
+  defeated (another tool would see no defeat) and over waiting for SACM 2.4.
+  The declaration is one slot, which also tells a Goal from an Assumption and
+  a Justification, and whether a Goal is undeveloped ("`undeveloped` occupies
+  the declaration" below). With the tag, the kind and the mark survive the
+  defeat. A tool that ignores the tag sees a defeated Claim of no kind.
+- **SACM 2.4 beta 1** (`ptc/26-05-28`) drops `defeated` and adds
+  `ArgumentConcept.isDefeated : Boolean` on every argument element. With the
+  move to 2.4, the tag's declaration is restored and `isDefeated` is set.
+- **Not covered:** defeat of a Strategy, a Solution or a Context, which SACM 2.3
+  cannot hold (gap row 3; blocked, for the user to decide later).
+
+The write rules come with the plan's G6. How such a file is drawn (DF3, DF4) is
+still proposed, so R7 and E5a stand until G5 replaces them.
+
+### A contract module holds citations and relationships (decided 2026-12-05)
+
+A GSN contract module is an `ArgumentPackageBinding` (mapping table). GSN v3
+lets it hold goals, strategies and justifications of its own (Table 1:4-2,
+§1:4.7.2). SACM 2.3 §11.5's OCL requires every element of a binding to be a
+citation, and libSACM accepts citations and `AssertedRelationship`s only
+(D-IFACE-CITE; anything else is SACM-PKG-001, an Error).
+
+**Decision: a contract module holds away elements and the relationships between
+them, nothing else.** Its own goals, strategies and justifications are refused
+with a code. A file whose binding holds them is drawn as it is, with libSACM's
+error. **Decided by the user on 5 December 2026**
+([contracts and architecture plan](../roadmap/modular-contracts.md) CA4 a),
+over a companion package tagged as the binding's and over waiting for SACM 2.4.
+The gap is row 18 of `sacm-gsn-metamodel-gaps.md`.
+
+### A module holding modules (decided 2026-12-05)
+
+GSN v3: "A module may contain one or more arguments and may contain other
+modules" (§1:4.1.3). SACM 2.3: "If an ArgumentPackage has nested
+ArgumentPackages, then it is only allowed to contain ArgumentPackages" (§11.4;
+libSACM SACM23-VAL-012, with a contained interface or binding exempt,
+D-PKG-HOMOG).
+
+**Decision: an argument package holds either an argument or modules.** A
+package that holds argument packages is a module whose contained modules are
+drawn in its architecture view (§2:9.5.1, footnote 5). The editor refuses to
+add a node to a package that holds modules, and a module to a package that holds
+nodes. A file that mixes them is drawn as it is, with libSACM's SACM-PKG-001.
+**Decided by the user on 5 December 2026**
+([modular plan](../roadmap/modular-extension.md) MX21 a), over a contained
+package tagged as the module's own argument and over writing mixed packages.
+The gap is row 19.
+
+### Identifiers per module (decided 2026-12-05)
+
+GSN v3: "each argument module has its own namespace for identifiers … Element
+identifiers must be unique within a single argument module" (§1:4.2.2).
+
+**Decision.** Uniqueness is checked per argument package: AF-GSN-009, W15's
+refusal of an identifier another element has, and W38's renumbering count the
+nodes of one package. W10 still numbers a new node above every identifier in
+the file, so the editor never makes a duplicate itself. Where nodes of several
+modules are shown together and two share an identifier, they are shown as
+`[Module]G1`, the form §2:9.6.4 uses, with the module identifier of MX5.
+**Decided by the user on 5 December 2026** (modular plan MX22 b), over keeping
+whole-file uniqueness and over numbering each module from G1. T1, W10, W15 and
+W38 change with the modular plan's M11; until then they stand.
+
+### Citations into another file (decided 2026-12-05)
+
+A `citedElement` may be an `href` into another file (XMI 2.5.1 §7.10.2;
+libSACM ADR 0040), which R21 draws neutral today.
+
+**Decision: the open file is the case, and the files it cites are opened beside
+it, read-only.** The desktop resolves the `href`'s relative URI in the open
+file's folder and asks the user before reading. The web application asks the
+user to pick the file. Each opening needs the user's consent. An away element
+whose `href` names an element of a linked file is read as an away element (R19
+to R23). Only the open file is edited and saved. **Decided by the user on
+5 December 2026** ([module files plan](../roadmap/modular-files.md) SF1 b),
+over one file only and over several files edited together. R21 changes with
+the plan's goals.
+
+### GSN Metamodel files — read-only first, imported later (decided 2026-12-05)
+
+Files typed with the GSN Metamodel's classes (`gsn_:Goal` and so on, in the
+three namespaces above) are read with libSACM's tolerant read, each GSN class
+declared a subclass of its SACM class in the mapping table (libSACM ADR 0044,
+D3). Context, Choice and AwayContext have no SACM class and stay preserved.
+
+**Decision: such a file is first opened read-only**, drawn, checked and
+reviewed, never saved over. **It is imported later**: written as a new SACM 2.3
+file after the user has decided each Context, choice and away context, once
+libSACM offers LIB-EDIT-016 (discarding a declared subclass). It is not written
+back as a GSN Metamodel file. **Decided by the user on 5 December 2026**
+([GSN Metamodel files plan](../roadmap/gsn-metamodel-files.md) GM1 b, then c).
+How a declared class is drawn (GM3, an extension of R1) is still proposed.
 
 ## Attribute mappings for pure-SACM export
 

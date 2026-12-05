@@ -1,12 +1,14 @@
 # Modules in separate files
 
-**Authority: plan, proposed.** Written on 5 December 2026; nothing on this
-page is decided. The [modular plan](modular-extension.md) keeps a case in one
+**Authority: plan, proposed.** Written on 5 December 2026. SF1 was decided
+by the user on 5 December 2026 and is in the
+[mapping record](../standards/sacm-gsn-mapping.md); every other decision is
+proposed. The [modular plan](modular-extension.md) keeps a case in one
 file and draws a citation into another file neutral with a code (MX10,
 decided 3 December 2026), and calls cases split across files "a plan of
 their own". This is that plan. Each decision says who settles it: **the
-standard** (cited), **proposed** (for the user to decide), or **a question
-for the user**.
+standard** (cited), **proposed** (for the user to decide), or **decided by
+the user**.
 
 ## The need
 
@@ -47,7 +49,7 @@ for the user**.
 
 | | Question | Options | Recommended | Who | Why |
 |---|---|---|---|---|---|
-| SF1 | **What "separate files" means here** | (a) one file, as now (MX10); (b) **linked files, read-only**: the file open is the case and is the only one edited and saved; a file its `href`s name is opened beside it, read-only, so its away elements read through to what they cite; (c) **several files edited together** as one case: one undo history, saved together | (b) | **A question for the user** (Q-SF1) | (b) meets §2:9.7.1's case, a module published by someone else with its interface, which the author cites and does not edit, and it needs no change to "one case is one SACM file" (Phase 0) for what is saved. (c) is a workspace: undo, recovery, review digests (RR4) and proposals across files, each a design of its own |
+| SF1 | **What "separate files" means here** | (a) one file, as now (MX10); (b) **linked files, read-only**: the file open is the case and is the only one edited and saved; a file its `href`s name is opened beside it, read-only, so its away elements read through to what they cite; (c) **several files edited together** as one case: one undo history, saved together | (b), decided | **Decided by the user on 5 December 2026** (Q-SF1) | (b) meets §2:9.7.1's case, a module published by someone else with its interface, which the author cites and does not edit, and it needs no change to "one case is one SACM file" (Phase 0) for what is saved. (c) is a workspace: undo, recovery, review digests (RR4) and proposals across files, each a design of its own |
 | SF2 | **How a linked file is found** | The `href`'s document part, a URI relative to the open file. The desktop shell resolves it in the open file's folder and asks the user before reading it; the web shell asks the user to pick the file, naming it. Nothing is read without the user's choice, and nothing is fetched over a network | As listed | **The standard** for the reference (XMI 2.5.1 §7.10.2); **proposed** for the rest | Works in both shells. A relative URI is all a file carries; matching by name in the folder is what it means. The user's consent stays explicit |
 | SF3 | **What a linked file gives** | Its elements, read strictly, held read-only: an away element whose `citedElement` is an `href` into it is read as an away element (R19 to R23, MX9), its compartment naming that file's module (MX5). A linked file that is missing, unreadable or does not hold the `href`'s id keeps R21's neutral drawing, with AF-VIEW-020 or a new code that says which | As listed | **Proposed** | §2:9.4.2 step 3: "a confirmation is required that these referenced elements exist in the referenced module … suitable tool support will enforce the validity of these cross references" |
 | SF4 | **Citing an element of a linked file** | The add menu's away dialog (M3) lists the linked files' modules beside this file's; choosing one writes an `href` (`AddReference::new_href`), relative to the open file | As listed | **Proposed** | libSACM already makes the reference; MX6's rule (public ones when an interface exists) applies to the linked module's interfaces |
@@ -55,9 +57,10 @@ for the user**.
 | SF6 | **Review, recovery and agents** | A review proposal's digest (RR4) stays the open file's; the recovery copy keeps which linked files were open, not their bytes; af-mcp reads a linked file only in a folder it is allowed | As listed | **Proposed** | A linked file changing changes what is drawn, not the case |
 | SF7 | **A configuration baseline** (§2:9.7.1) | Not planned now: no SACM 2.3 class records "these files at these versions" | Later | **Proposed** | §2:9.7.1 says "should be considered", not required; a carrier would be new |
 
-### Question for the user
+### Decided by the user
 
-**Q-SF1. What "modules in separate files" should be.** GSN v3 allows a module
+**Q-SF1. What "modules in separate files" should be.** Decided on
+5 December 2026: **(b)**. GSN v3 allows a module
 to be published as a file of its own (§2:9.7.1), and libSACM keeps the
 cross-file references but opens no file.
 

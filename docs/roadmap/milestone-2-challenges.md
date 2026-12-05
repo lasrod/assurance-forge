@@ -145,11 +145,12 @@ The findings, and what was chosen, are in
 
 ## Defeat (proposed)
 
-**Authority: plan, proposed on 5 December 2026.** Nothing in this section is
-decided. Each decision says who settles it: **the standard** (cited),
-**proposed** (a recommendation for the user to decide), or **a question for
-the user** (no obvious answer). The mapping record changes only when the
-user decides; until then R7 and E5a stand.
+**Authority: plan, proposed on 5 December 2026.** Each decision says who
+settles it: **the standard** (cited), **proposed** (a recommendation for the
+user to decide), or **decided by the user**. DF2, the carrier of defeat on a
+Claim, was decided by the user on 5 December 2026 and is in the
+[mapping record](../standards/sacm-gsn-mapping.md#defeat-defeated-and-a-tag-for-what-it-replaced-decided-2026-12-05);
+the rest is not decided yet. R7 and E5a stand until G5 replaces them.
 
 Tracked with the [GSN coverage inventory](gsn-coverage.md) (gap rows 1 and
 2 of the [gap report](../standards/sacm-gsn-metamodel-gaps.md)). Defeat on a
@@ -203,8 +204,8 @@ and the SACM 2.4 beta 1 metamodel (`ptc/26-05-28`).
 
 | | Question | Options | Recommended | Who | Why |
 |---|---|---|---|---|---|
-| DF1 | **Defeat of a relationship** | (a) `defeated` on the `AssertedRelationship` the line is drawn for; (b) a tag | (a) | **The standard**: SACM 2.3 §11.8 and Annex C18, C26, C34; GSN v3 Table 1:6-2. Enters the mapping record when the user decides this plan | The relationship's declaration has no other GSN meaning (E6 draws the others with a code), so nothing is lost. Another SACM tool reads it |
-| DF2 | **Defeat of a Goal, an Assumption or a Justification** | (a) `defeated` on the Claim, and a tag `assuranceForge.gsn.declaration` holding the declaration it replaced (`asserted`, `needsSupport`, `assumed`, `axiomatic`); (b) the declaration left as it is, and a tag `assuranceForge.gsn.defeated` = `true`; (c) nothing until SACM 2.4's `isDefeated` | (a) | **A question for the user** (Q-DF2 below) | (a) is SACM 2.3's own carrier, which another tool reads as defeat (Figure C10); the tag keeps what the declaration said, so the kind and the undeveloped mark survive and clearing the defeat restores them. The cost: a tool that ignores the tag sees a defeated Claim of no kind. (b) keeps the kind for every tool, but no other tool sees the defeat. (c) waits on a beta. Either (a) or (b) moves to `isDefeated` mechanically with 2.4 |
+| DF1 | **Defeat of a relationship** | (a) `defeated` on the `AssertedRelationship` the line is drawn for; (b) a tag | (a) | **The standard**: SACM 2.3 §11.8 and Annex C18, C26, C34; GSN v3 Table 1:6-2. Recorded in the mapping record with DF2 | The relationship's declaration has no other GSN meaning (E6 draws the others with a code), so nothing is lost. Another SACM tool reads it |
+| DF2 | **Defeat of a Goal, an Assumption or a Justification** | (a) `defeated` on the Claim, and a tag `assuranceForge.gsn.declaration` holding the declaration it replaced (`asserted`, `needsSupport`, `assumed`, `axiomatic`); (b) the declaration left as it is, and a tag `assuranceForge.gsn.defeated` = `true`; (c) nothing until SACM 2.4's `isDefeated` | (a), decided | **Decided by the user on 5 December 2026** (Q-DF2 below) | (a) is SACM 2.3's own carrier, which another tool reads as defeat (Figure C10); the tag keeps what the declaration said, so the kind and the undeveloped mark survive and clearing the defeat restores them. The cost: a tool that ignores the tag sees a defeated Claim of no kind. (b) keeps the kind for every tool, but no other tool sees the defeat. (c) waits on a beta. Either (a) or (b) moves to `isDefeated` mechanically with 2.4 |
 | DF3 | **Reading a defeated Claim** (R7's replacement) | With the DF2 tag, or a type R1 records: drawn as that declaration or type would draw it (R2 to R5), with the cross. Without either: neutral with the cross, AF-VIEW-002 narrowed to "defeated, kind unknown" | As listed | **Proposed** | Principle 1 of the reading rules: a Claim's shape comes from what it declares, never from how it is reached. The cross is known; the kind is not |
 | DF4 | **Reading a defeated relationship** (E5a's replacement) | The edges E1 to E4 (or E5 for a challenge) would give, drawn as they are, with a cross on the first edge, clear of an ACP's square and a multiplicity ball. AF-VIEW-011 retired | As listed | **Proposed** | A relationship through a Strategy is one inference, challenged and given its ACP on its first edge (E5, E11, §1:5.3.3, §1:6.3.12); its cross goes there too |
 | DF5 | **What may be marked** | A node drawn as a Goal, an Assumption or a Justification, a counter goal included; a line drawn as SupportedBy, InContextOf or a challenge, on its first edge (W29's rule). Not an away element, which shows the cited element's defeat (DF7); not a neutral node, a placeholder (R16) or an ACP description (R17); not a Strategy, a Solution or a Context (gap row 3) | As listed | **The standard** for the kinds (Tables 1:6-1, 1:6-2) and SACM for the blocked ones; **proposed** for the rest | The menu offers it where SACM 2.3 can hold it, and says why elsewhere, as AF-EDIT-030 does for an ACP on a Solution |
@@ -214,9 +215,10 @@ and the SACM 2.4 beta 1 metamodel (`ptc/26-05-28`).
 | DF9 | **What follows from a defeat** | (a) nothing drawn beyond the cross; (b) the conclusions above a defeated element or line marked as well | (a) | **Proposed** | GSN draws the decorator where it is applied, and defines no propagation; §1:6.3.4 warns that the impact of a defeat placed on the wrong aspect "will be unclear" |
 | DF10 | **What an agent and review see** | `element` gets `defeated`; the outline marks it; Mark Defeated and Clear Defeat reach `propose`; each new code gets its meaning in `af_agent::meanings`. The claims register shows it. A defeated node is still reviewed | As listed | **Proposed** | MF15: an agent reads what the diagram shows |
 
-### Question for the user
+### Decided by the user
 
 **Q-DF2. Where a defeated Goal, Assumption or Justification keeps its kind.**
+Decided on 5 December 2026: **(a)**.
 SACM 2.3 has one declaration slot: setting it to `defeated` erases whether
 the Claim was a Goal, an Assumption or a Justification, and whether it was
 undeveloped. SACM 2.4 beta 1 moves defeat to a flag of its own.
