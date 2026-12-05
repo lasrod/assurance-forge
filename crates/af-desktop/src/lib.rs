@@ -2292,7 +2292,8 @@ pub fn run(args: Args) -> i32 {
                 // (RR8): the page asks first. While a command or an agent's
                 // call holds the lock, the main thread does not wait for it
                 // (P4): the close is held as if there were changes, and the
-                // page, which knows, asks or closes once the call is done.
+                // page asks from the history read after that call is done
+                // (`guardSettled` in `App.tsx`), or closes.
                 let unsaved = match state.try_lock() {
                     Ok(desktop) => desktop.is_modified() || desktop.is_review_modified(),
                     Err(TryLockError::WouldBlock) => true,

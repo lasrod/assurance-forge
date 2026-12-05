@@ -100,16 +100,16 @@ where
 
 /// Runs one command on the queue's thread. A command that is not one of
 /// `handler`'s is refused as Tauri refuses it. A command that panics is
-/// refused with `core-panicked`, and the thread goes on to the next: the
-/// lock it held is poisoned, so the commands after it answer `core-poisoned`
-/// as they would have on the main thread.
+/// refused with `core-poisoned`, the code the commands after it answer, as
+/// the lock it held is poisoned; the thread goes on to the next. No new code
+/// for the page: a panic on the main thread ended the application.
 fn run<R: Runtime>(handler: &(dyn Fn(Invoke<R>) -> bool + Send + Sync), invoke: Invoke<R>) {
     let resolver = invoke.resolver.clone();
     let command = invoke.message.command().to_owned();
     match catch_unwind(AssertUnwindSafe(|| handler(invoke))) {
         Ok(true) => {}
         Ok(false) => resolver.reject(format!("Command {command} not found")),
-        Err(_) => resolver.reject("core-panicked"),
+        Err(_) => resolver.reject("core-poisoned"),
     }
 }
 

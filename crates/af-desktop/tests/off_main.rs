@@ -3,8 +3,8 @@
 //! runtime, with `off_main_thread` as the application installs it.
 
 use std::sync::Mutex;
-use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 use af_desktop::off_main::off_main_thread;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse};
@@ -19,10 +19,20 @@ fn thread() -> String {
         .to_owned()
 }
 
-/// A long core call: the thread it ran on, after `ms`.
+/// The thread it ran on.
 #[tauri::command]
-fn slow(ms: u64) -> String {
-    std::thread::sleep(Duration::from_millis(ms));
+fn here() -> String {
+    thread()
+}
+
+/// What holds `held` until the test lets it go.
+struct Gate(Mutex<Receiver<()>>);
+
+/// A long core call: runs until the test lets it go, then answers the
+/// thread it ran on.
+#[tauri::command]
+fn held(gate: State<'_, Gate>) -> String {
+    let _ = gate.0.lock().unwrap().recv();
     thread()
 }
 
@@ -42,11 +52,27 @@ fn boom() {
     panic!("a command that fails");
 }
 
-fn window() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
+/// The mock application with the commands, and the sender that lets `held`
+/// go.
+fn window() -> (
+    tauri::App<MockRuntime>,
+    WebviewWindow<MockRuntime>,
+    Sender<()>,
+) {
+    let (open, gate) = channel();
+    // Should a command run where it arrives, `held` would hold the test for
+    // good: let it go after a while, so that the test fails instead.
+    let late = open.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(10));
+        let _ = late.send(());
+    });
     let app = mock_builder()
         .manage(Mutex::new(Vec::<u32>::new()))
+        .manage(Gate(Mutex::new(gate)))
         .invoke_handler(off_main_thread(tauri::generate_handler![
-            slow,
+            here,
+            held,
             close_heard,
             record,
             boom
@@ -56,7 +82,7 @@ fn window() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
     let window = WebviewWindowBuilder::new(&app, "main", Default::default())
         .build()
         .expect("the mock window opens");
-    (app, window)
+    (app, window, open)
 }
 
 type Answer = Result<serde_json::Value, serde_json::Value>;
@@ -97,8 +123,8 @@ fn wait(answered: &Receiver<Answer>) -> Answer {
 
 #[test]
 fn a_command_runs_on_the_commands_thread_and_close_heard_where_it_arrives() {
-    let (_app, window) = window();
-    let answer = wait(&send(&window, "slow", serde_json::json!({ "ms": 0 })));
+    let (_app, window, _open) = window();
+    let answer = wait(&send(&window, "here", serde_json::json!({})));
     assert_eq!(answer, Ok(serde_json::json!("af-commands")));
     let answer = wait(&send(&window, "close_heard", serde_json::json!({})));
     assert_eq!(answer, Ok(serde_json::json!(thread())));
@@ -106,36 +132,27 @@ fn a_command_runs_on_the_commands_thread_and_close_heard_where_it_arrives() {
 
 #[test]
 fn a_long_call_holds_neither_the_thread_it_came_on_nor_close_heard() {
-    let (_app, window) = window();
-    let start = Instant::now();
-    let long = send(&window, "slow", serde_json::json!({ "ms": 1500 }));
-    // The dispatch came back at once: the main thread is free for the
-    // window while the call runs.
-    assert!(
-        start.elapsed() < Duration::from_millis(500),
-        "{:?}",
-        start.elapsed()
-    );
+    let (_app, window, open) = window();
+    // `send` returns while `held` runs: the thread the page's commands
+    // arrive on, the main thread, is free for the window.
+    let long = send(&window, "held", serde_json::json!({}));
     let heard = wait(&send(&window, "close_heard", serde_json::json!({})));
     assert_eq!(heard, Ok(serde_json::json!(thread())));
-    assert!(
-        start.elapsed() < Duration::from_millis(1000),
-        "{:?}",
-        start.elapsed()
-    );
     assert!(long.try_recv().is_err(), "the long call is still running");
+    open.send(()).unwrap();
     assert_eq!(wait(&long), Ok(serde_json::json!("af-commands")));
 }
 
 #[test]
 fn commands_are_answered_in_the_order_they_arrived() {
-    let (app, window) = window();
+    let (app, window, open) = window();
     // A long call first, so the rest queue behind it, as behind a long
     // core call; they must still run in the order the page sent them.
-    let long = send(&window, "slow", serde_json::json!({ "ms": 300 }));
+    let long = send(&window, "held", serde_json::json!({}));
     let sent: Vec<_> = (0..100)
         .map(|n| send(&window, "record", serde_json::json!({ "n": n })))
         .collect();
+    open.send(()).unwrap();
     assert!(wait(&long).is_ok());
     for answered in &sent {
         assert!(wait(answered).is_ok());
@@ -146,11 +163,11 @@ fn commands_are_answered_in_the_order_they_arrived() {
 
 #[test]
 fn an_unknown_command_and_a_panic_are_refused_and_the_thread_goes_on() {
-    let (_app, window) = window();
+    let (_app, window, _open) = window();
     let answer = wait(&send(&window, "nope", serde_json::json!({})));
     assert_eq!(answer, Err(serde_json::json!("Command nope not found")));
     let answer = wait(&send(&window, "boom", serde_json::json!({})));
-    assert_eq!(answer, Err(serde_json::json!("core-panicked")));
-    let answer = wait(&send(&window, "slow", serde_json::json!({ "ms": 0 })));
+    assert_eq!(answer, Err(serde_json::json!("core-poisoned")));
+    let answer = wait(&send(&window, "here", serde_json::json!({})));
     assert_eq!(answer, Ok(serde_json::json!("af-commands")));
 }

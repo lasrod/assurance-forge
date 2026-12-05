@@ -818,13 +818,19 @@ In order; each is small and checked on its own.
       on the close button close the window without asking. The window's
       close no longer waits for the lock: while a call holds it, the close
       is held for the page to ask about, as with changes not saved, and the
-      page asks or closes once the call is done. The window's end
+      page asks from the history read after the calls on their way
+      (`guardSettled`), so an edit still running when the user closes is
+      asked about. Checked so: a case saved, an edit of 6 s, the window
+      sent its close 1.9 s in: the question about the case's changes came
+      at 6.2 s and the window stayed; with no edit, the window closed 64 ms
+      after. A panic in a command answers `core-poisoned`, the code
+      the commands after it give, where it ended the application. The window's end
       (`Destroyed`) still waits for the lock, to remove the recovery copy
       the user gave up. Tests: the commands through Tauri's own dispatch on
       its mock runtime (`crates/af-desktop/tests/off_main.rs`): run on the
       commands' thread, in the order sent behind a long call, `close_heard`
       not held by it, an unknown command and a panic refused; each test
-      seen to fail with the dispatch broken. The check, release builds with
+      seen to fail with the dispatch broken, and none timed by the clock. The check, release builds with
       the interface built in, one fresh process each, on the 2,000-node case
       with 50 open proposals and its review: one edit (Set text), which
       makes the 50 proposals again, about 8 s; meanwhile the canvas panned
