@@ -31,8 +31,9 @@ versions that need a newer one (time, plist, serde_with); the Security workflow
 names them, and `cargo update -p <crate> --precise <version>` restores each.
 
 The interface (`ui/`) is built with DATUM, the design system, installed from
-npm with the other dependencies (`@assurance-forge/datum-*`). CI runs `check`
-and `e2e` on Windows; `verify` runs locally:
+npm with the other dependencies (`@assurance-forge/datum-*`). CI runs `check`,
+and `e2e` in Chromium on a pull request and in all three browsers on `main`;
+`verify` runs locally:
 
 ```bash
 pnpm --dir ui install

@@ -102,7 +102,9 @@ jobs:
       - run: cargo xtask capabilities --check
 
   # The interface: types, lint and unit tests (once), then the browser tests
-  # against the production build, one browser to a runner. DATUM comes from
+  # against the production build, one browser to a runner: Chromium on a pull
+  # request, and Firefox and WebKit too on main, as the other operating systems
+  # are tested (a failure there is a failure of main and must be fixed). DATUM comes from
   # npm at the version ui/package.json pins. On Windows, where the screenshot
   # baselines were made (e2e/drawing.spec.ts-snapshots). Two workers: with
   # three browsers on one runner, or four workers, timing-bound tests timed
@@ -115,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ github.event_name == 'pull_request' && fromJSON('["chromium"]') || fromJSON('["chromium", "firefox", "webkit"]') }}
     runs-on: windows-latest
     timeout-minutes: 45
     env:

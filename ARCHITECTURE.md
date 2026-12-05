@@ -722,7 +722,7 @@ first, which keeps its own tag (the agent had guessed `en`).
 | Rust: format, lint, tests, the pure crates built for WebAssembly | `cargo` (see `CLAUDE.md`) | CI and locally |
 | The desktop shell builds and opens a sample | `af-desktop --smoke` over a placeholder page | CI, Windows. It does not check the interface |
 | The interface: types, lint, unit tests | `pnpm --dir ui check` | CI (the **Interface** job, Windows) and locally |
-| The interface in Chromium, Firefox and WebKit | `pnpm --dir ui e2e` against the production build | CI (the **Interface** job, Windows) and locally |
+| The interface in Chromium, Firefox and WebKit | `pnpm --dir ui e2e` against the production build | CI (the **Interface** job, Windows): Chromium on each pull request, all three on `main`; and locally |
 | Dependencies (RustSec, osv.dev, licences, sources), secrets in the history, CodeQL on Rust and TypeScript, the desktop's CSP and capabilities, an SBOM, OpenSSF Scorecard | `.github/workflows/security.yml`, with `deny.toml`, `osv-scanner.toml`, `.gitleaksignore`; what it is for is [the OWASP plan](docs/security/owasp.md) | CI, every change and weekly; Scorecard on `main` |
 | The capability file: ids unique and well formed, an available row citing a test that exists, a planned row none, and the JSON the one the TOML makes | `cargo xtask capabilities --check` (`crates/xtask`), and `cargo test -p xtask` | CI, on a change to `docs/`, `crates/`, `ui/e2e/`, `ui/src/` or the tool (the **Capabilities** job) |
 | Layout geometry on the gallery fixtures: overlaps, lines through nodes, text outside its shape, crossings, size, time | `cargo run --release -p af-layout --example gallery` | locally; its invariants are also layout tests in CI |
@@ -732,7 +732,8 @@ first, which keeps its own tag (the agent had guessed `en`).
 | The browser's time to open, pan, zoom, hover, select, show a menu that asks the core, make an edit and read the answers after it, and save, on the samples and on the generated plain cases of 2,000 and 5,000 nodes, each the median of three beside its budget (RS1; [responsiveness](docs/roadmap/responsiveness.md), P2) | `pnpm --dir ui verify` (`ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`); the nightly run's budget row fails on a regression: a budget newly over by more than a small allowance (one frame, or 10% of a time), a known over (`ui/scripts/budgets-baseline.json`) worse by more than its margin, or a case not measured | locally and each night |
 
 CI checks the interface's types, lint and unit tests and runs its browser
-tests in Chromium, Firefox and WebKit on each change that can affect it.
+tests in Chromium on each pull request that can affect it, and in Chromium,
+Firefox and WebKit on `main`.
 `verify`'s captures, timings and layout gallery are run locally and put in
 each pull request, and the nightly run checks `main` with them each night.
 
