@@ -35,6 +35,12 @@ describe('an away element’s menu items (W60)', () => {
     expect(awayItems([choice('goal', 'AF-EDIT-012', 'AF-EDIT-012')], en)).toEqual([]);
     expect(awayItems(choices.kinds, ja).map((item) => item.label)).toEqual(['外部ゴールを追加…', '外部仮定を追加…']);
   });
+
+  it('names an away solution and an away context (W66) in both languages', () => {
+    const kinds = [choice('solution', null, null), choice('context', null, null)];
+    expect(awayItems(kinds, en).map((item) => item.label)).toEqual(['Add Away Solution…', 'Add Away Context…']);
+    expect(awayItems(kinds, ja).map((item) => item.label)).toEqual(['外部ソリューションを追加…', '外部コンテキストを追加…']);
+  });
 });
 
 describe('the modules an away element may cite (MX7)', () => {
@@ -117,12 +123,20 @@ describe('the elements the table shows', () => {
     expect(awayCountText(en, 'goal', 2)).toBe('2 goals');
     expect(awayCountText(en, 'goal', 1)).toBe('1 goal');
     expect(awayCountText(en, 'justification', 12, 3)).toBe('3 of 12 justifications');
+    expect(awayCountText(en, 'solution', 1)).toBe('1 solution');
+    expect(awayCountText(en, 'context', 2, 1)).toBe('1 of 2 contexts');
+    expect(awayCountText(ja, 'solution', 4)).toBe('ソリューション 4 件');
   });
 });
 
 describe('how an away element is joined (§1:4.3.8)', () => {
-  it('is its kind’s join for an assumption or justification, and not chosen', () => {
+  it('is its kind’s join for an assumption, justification or context, and not chosen', () => {
     expect(awayJoin(choice('assumption', null, null))).toEqual({ asContext: true, choosable: false });
+    expect(awayJoin(choice('context', null, null))).toEqual({ asContext: true, choosable: false });
+  });
+
+  it('is evidence for a solution, and not chosen (W66)', () => {
+    expect(awayJoin(choice('solution', null, null))).toEqual({ asContext: false, choosable: false });
   });
 
   it('is support or context for a goal, chosen when both are allowed', () => {

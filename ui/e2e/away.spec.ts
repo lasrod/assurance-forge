@@ -1,5 +1,6 @@
-// Away goals, assumptions and justifications read and drawn (R19 to R23 of
-// the mapping record; M1 of the modular plan): each with the cited element's
+// Away goals, assumptions, justifications, solutions and contexts read and
+// drawn (R19 to R23 and R25 of the mapping record; M1 and M4 of the modular
+// plan): each with the cited element's
 // texts and its module in a compartment below a line, drawn by the core's
 // one geometry; a click on the module opens the package that holds the
 // cited element with it selected; and the citations that are not away
@@ -46,12 +47,22 @@ test('each away element is drawn with the cited texts and its module below a lin
     ['away_assumption_assumed', 'assumption', 'BA1', 'Braking'],
     ['away_justification_cited', 'justification', 'BJ1', 'Braking'],
     ['away_justification_axiomatic', 'justification', 'BJ1', 'Braking'],
+    ['away_solution', 'solution', 'BSn1', 'Braking'],
+    ['away_solution_interface', 'solution', 'BSn1', 'BrakingInterface'],
+    ['away_context', 'context', 'BC1', 'Braking'],
   ]);
   const { diagram } = await hook(page);
   const nodes = diagram!.diagram.nodes;
   // An away assumption is a dome on its compartment; an away goal a rectangle.
   expect(nodes.find((node) => node.id === 'away_assumption_cited')!.shape.type).toBe('dome');
   expect(nodes.find((node) => node.id === 'away_goal_cited')!.shape.type).toBe('rectangle');
+  // An away solution a semi-circle on its compartment, an away context a
+  // rectangle with its top corners rounded (Table 1:4-1).
+  const solution = nodes.find((node) => node.id === 'away_solution')!.shape;
+  expect(solution.type).toBe('dome');
+  if (solution.type === 'dome') expect(solution.dome).toBeCloseTo(solution.rect.width / 2, 2);
+  expect(nodes.find((node) => node.id === 'away_context')!.shape.type).toBe('roundedTop');
+  expect(nodes.find((node) => node.id === 'BC1')!.shape.type).toBe('roundedRectangle');
   // The cited goal's statement, not the away Claim's (it has none).
   const statement = nodes.find((node) => node.id === 'away_goal_cited')!.text.filter((line) => line.role === 'statement');
   expect(statement.map((line) => line.text).join(' ')).toBe('The braking system is acceptably safe.');
@@ -66,7 +77,7 @@ test('each away element is drawn with the cited texts and its module below a lin
       }),
     );
   });
-  expect(widths).toHaveLength(7);
+  expect(widths).toHaveLength(10);
   for (const error of widths) expect(error).toBeLessThanOrEqual(1.5);
 });
 
@@ -112,6 +123,27 @@ test('the citations that are not away elements are said in the Problems panel', 
   await expect(rows.filter({ hasText: /names_nothing is a citation but not an away element/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /other_file cites an element of another file/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /declared_otherwise cites an element of another module but is declared neither/ })).toHaveCount(1);
+  await expect(rows.filter({ hasText: /reference_cites_goal is a citation but not an away element/ })).toHaveCount(1);
+});
+
+test('a click on an away solution or context selects it, and its module opens the cited one', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  for (const [id, cited] of [
+    ['away_solution', 'BSn1'],
+    ['away_context', 'BC1'],
+  ] as const) {
+    const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+    // Inside the arch or the rounded top, at its middle.
+    const inside = await toPage(page, { x: node.shape.rect.x + node.shape.rect.width / 2, y: node.shape.rect.y + 6 });
+    await page.mouse.click(inside.x, inside.y);
+    await expect.poll(async () => (await hook(page)).selected).toBe(id);
+    const symbol = node.away!.symbol;
+    const at = await toPage(page, { x: symbol.x + symbol.width / 2, y: symbol.y + symbol.height / 2 });
+    await page.mouse.click(at.x, at.y);
+    await expect.poll(() => shown(page)).toBe('pkg_braking');
+    await expect.poll(async () => (await hook(page)).selected).toBe(cited);
+    await opened(page, '&theme=light&lang=en');
+  }
 });
 
 test('the Problems panel says it in Japanese', async ({ page }) => {

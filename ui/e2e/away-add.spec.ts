@@ -1,5 +1,6 @@
-// An away goal, assumption or justification added from a node's menu (W60
-// to W63 of the mapping record; M3 of the modular plan): a module chosen,
+// An away goal, solution, context, assumption or justification added from a
+// node's menu (W60 to W63 and W66 of the mapping record; M3 and M4 of the
+// modular plan): a module chosen,
 // or every module, then an element of it from a table that a filter
 // narrows; one undo step; its texts shown, not edited, with Open in module;
 // and a removal refused naming the away elements that cite it.
@@ -92,7 +93,13 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   const before = await nodes(page);
   const menu = await menuOf(page, 'G1');
   // The away kinds follow the kinds, each opening the dialog.
-  await expect(menu.getByRole('menuitem', { name: /^Add Away/ })).toHaveText(['Add Away Goal…', 'Add Away Assumption…', 'Add Away Justification…']);
+  await expect(menu.getByRole('menuitem', { name: /^Add Away/ })).toHaveText([
+    'Add Away Goal…',
+    'Add Away Solution…',
+    'Add Away Context…',
+    'Add Away Assumption…',
+    'Add Away Justification…',
+  ]);
   await menu.getByRole('menuitem', { name: 'Add Away Goal…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away goal under G1');
   // The first module with goals to cite is chosen; the filter has the focus.
@@ -329,7 +336,7 @@ test('an away justification is added in Japanese, and taken back by undo', async
   await opened(page, '&theme=light&lang=ja');
   const before = await nodes(page);
   const menu = await menuOf(page, 'G1');
-  await expect(menu.getByRole('menuitem', { name: /^外部/ })).toHaveText(['外部ゴールを追加…', '外部仮定を追加…', '外部正当化を追加…']);
+  await expect(menu.getByRole('menuitem', { name: /^外部/ })).toHaveText(['外部ゴールを追加…', '外部ソリューションを追加…', '外部コンテキストを追加…', '外部仮定を追加…', '外部正当化を追加…']);
   await menu.getByRole('menuitem', { name: '外部正当化を追加…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('G1 の下に外部正当化を追加');
   await expect(moduleField(page)).toHaveAccessibleName(/Braking.*モジュール/);
@@ -348,6 +355,98 @@ test('an away justification is added in Japanese, and taken back by undo', async
   await filter(page).fill('');
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('モジュール Braking の外部正当化 BJ1 を追加しました。');
+  await expect(page.getByTestId('element-away-open')).toHaveText('モジュールで開く');
+  expect(await nodes(page)).toBe(before + 1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => nodes(page)).toBe(before);
+});
+
+test('an away solution and an away context are added, read-only, opened in their module, and each taken back by undo', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const before = await nodes(page);
+  // Under a Strategy no solution goes (W4), a context does (W5).
+  const strategy = await menuOf(page, 'S1');
+  await expect(strategy.getByRole('menuitem', { name: /^Add Away/ })).toHaveText(['Add Away Goal…', 'Add Away Context…', 'Add Away Assumption…', 'Add Away Justification…']);
+  await page.keyboard.press('Escape');
+
+  // An away solution under G1: evidence, with no choice of join.
+  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Solution…' }).click();
+  await expect(dialog(page)).toHaveAccessibleName('Add an away solution under G1');
+  await expect(dialog(page).getByTestId('away-as-context')).toHaveCount(0);
+  await expect(table(page)).toHaveAccessibleName('The solution to cite, from Braking');
+  expect(await rowTexts(page)).toEqual([['BSn1', 'BrakeTestReport', 'Brake test report.']]);
+  await expect(count(page)).toHaveText('1 solution');
+  await dialog(page).getByTestId('away-confirm').click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(status(page)).toHaveText('Away Solution BSn1 of module Braking added.');
+  expect(await addedAway(page)).toEqual(['solution', 'BSn1', 'Braking']);
+  const solution = (await hook(page)).selected!;
+  const lines = (await hook(page)).diagram!.diagram.edges;
+  expect(lines.some((edge) => edge.kind === 'supportedBy' && edge.from === 'G1' && edge.to === solution)).toBe(true);
+  expect(await nodes(page)).toBe(before + 1);
+
+  // Its texts are the cited solution's, read-only; its evidence is there.
+  await expect(page.getByTestId('element-type')).toHaveText('Solution');
+  await expect(page.getByTestId('element-identifier')).toHaveValue('BSn1');
+  await expect(page.getByTestId('element-identifier')).toHaveAttribute('readonly', '');
+  await expect(page.getByTestId('element-statement')).toHaveAttribute('readonly', '');
+  await expect(page.getByTestId('element-away-module')).toHaveText('Braking');
+  await expect(page.getByTestId('element-location')).toHaveCount(0);
+  await expect(page.getByTestId('element-away-evidence')).toHaveText(
+    'An away solution’s evidence is that of the solution it cites: its location, version and date are given there.',
+  );
+  // Nothing is added under it (W61): only what challenges it, and the ACP
+  // any Solution offers to say why it has none (SACM 2.3 cannot hold it).
+  const awayMenu = await menuOf(page, solution);
+  await expect(awayMenu.getByRole('menuitem', { name: /^Add / })).toHaveText(['Add Counter Goal', 'Add Counter Evidence', 'Add ACP']);
+  await page.keyboard.press('Escape');
+
+  // An away context under S1, joined as context.
+  await (await menuOf(page, 'S1')).getByRole('menuitem', { name: 'Add Away Context…' }).click();
+  await expect(dialog(page)).toHaveAccessibleName('Add an away context under S1');
+  await expect(dialog(page).getByTestId('away-as-context')).toHaveCount(0);
+  expect(await rowTexts(page)).toEqual([['BC1', 'OperatingConditions', 'Public roads, dry and wet.']]);
+  await expect(count(page)).toHaveText('1 context');
+  await rows(page).nth(0).dblclick();
+  await expect(dialog(page)).toBeHidden();
+  await expect(status(page)).toHaveText('Away Context BC1 of module Braking added.');
+  expect(await addedAway(page)).toEqual(['context', 'BC1', 'Braking']);
+  const context = (await hook(page)).selected!;
+  expect((await hook(page)).diagram!.diagram.edges.some((edge) => edge.kind === 'inContextOf' && edge.from === 'S1' && edge.to === context)).toBe(true);
+  await expect(page.getByTestId('element-statement')).toHaveAttribute('readonly', '');
+  await expect(page.getByTestId('element-away-evidence')).toHaveCount(0);
+  expect(await nodes(page)).toBe(before + 2);
+
+  // Open in module: the package that holds the cited context, with it selected.
+  await page.getByTestId('element-away-open').click();
+  await expect.poll(() => shown(page)).toBe('pkg_braking');
+  await expect.poll(async () => (await hook(page)).selected).toBe('BC1');
+
+  // Undo takes each back, the last first.
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await explorer(page).getByRole('treeitem', { name: /modular/ }).click();
+  await expect.poll(() => shown(page)).toBeNull();
+  await expect.poll(() => nodes(page)).toBe(before);
+});
+
+test('removing a solution that away solutions cite is refused, naming them', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  await (await menuOf(page, 'BSn1')).getByRole('menuitem', { name: 'Remove' }).click();
+  await expect(status(page)).toHaveText('Nothing changed. Away elements cite it or what goes with it: BSn1 (Vehicle), BSn1 (Vehicle). Remove them first.');
+  expect(await revision(page)).toBe(1);
+});
+
+test('an away context is added in Japanese, and taken back by undo', async ({ page }) => {
+  await opened(page, '&theme=light&lang=ja');
+  const before = await nodes(page);
+  await (await menuOf(page, 'G1')).getByRole('menuitem', { name: '外部コンテキストを追加…' }).click();
+  await expect(dialog(page)).toHaveAccessibleName('G1 の下に外部コンテキストを追加');
+  await expect(table(page)).toHaveAccessibleName('Braking から引用するコンテキスト');
+  await expect(count(page)).toHaveText('コンテキスト 1 件');
+  await dialog(page).getByTestId('away-confirm').click();
+  await expect(status(page)).toHaveText('モジュール Braking の外部コンテキスト BC1 を追加しました。');
+  await expect(page.getByTestId('element-statement')).toHaveValue('乾いた路面と濡れた路面の公道。');
   await expect(page.getByTestId('element-away-open')).toHaveText('モジュールで開く');
   expect(await nodes(page)).toBe(before + 1);
   await page.keyboard.press('ControlOrMeta+z');
