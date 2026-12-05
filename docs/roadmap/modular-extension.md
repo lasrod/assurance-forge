@@ -6,7 +6,9 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. M1 to M3 are built; the rest is not. The
+table included. M1 to M3 are built; the rest is not. MX21 and MX22, and
+the goals M10 and M11, were added on 5 December 2026, and the user decided
+MX21 and MX22 the same day: see [Later decisions](#later-decisions-decided). The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what this page
 decides is folded into
@@ -225,6 +227,83 @@ Decided by the user on 3 December 2026, each as its row recommends.
 | MX19 | **What an agent sees over MCP** | Each node in `element` gets `away`, absent or `{cites, module, moduleName}`; the outline marks it; the new commands reach `propose`; every new code gets its English meaning in `af_agent::meanings` | As listed | MF15: an agent reads what the diagram shows. An agent asked to use another module's claim proposes an away goal, not a copy |
 | MX20 | **Registers and review** | An away element has no SCCG role or profile; the evidence register lists the cited Solution, not the away solution; the CSE register pairs the cited evidence with the local claim through the away solution's line, marked as away | As listed | V14: "a node drawn from elsewhere is reviewed where it belongs". The away solution says the cited evidence supports this claim, which is a pairing; the evidence itself is one row, where it is |
 
+## Later decisions (decided)
+
+**Authority: decided by the user on 5 December 2026**, as recorded in the
+[mapping record](../standards/sacm-gsn-mapping.md). Each part of them says
+who settles it: **the standard** (cited) or **decided by the user**. Read from GSN v3 (§1:4.1.3, §1:4.2.2,
+§1:4.6.5, §1:4.6.6, §2:9.2.2, §2:9.5.1 and its footnote 5, §2:9.6.4,
+§2:9.6.7) and SACM 2.3 (§11.4), with libSACM's SACM23-VAL-012 and its
+decision D-PKG-HOMOG.
+
+**What the standards say.**
+
+- **GSN.** "A module may contain one or more arguments and may contain other
+  modules" (§1:4.1.3). The modular extension "defines two views": the
+  argument view, and "the Architecture view, which shows the modules and
+  contracts that the module contains and the inter-module relationships"
+  (§2:9.5.1, footnote 5). "In the case of a module containing both argument
+  and other modules", sharing it means "sharing both the argument view and
+  the architecture view" (§2:9.2.2). An away goal may cite only a goal in
+  "an interface that is directly visible to the module in which it is
+  declared": a goal of a contained module is reached through the containing
+  module's interface, which promotes it, and the away goal names the
+  containing module (§1:4.6.5, §2:9.6.7).
+- **GSN on identifiers.** "Each argument module has its own namespace for
+  identifiers, thus two elements with the same element identifier can exist
+  in different argument modules. Element identifiers must be unique within a
+  single argument module" (§1:4.2.2). An interface's identifiers "must be
+  unique", made so "by including the relevant module identifier, or by
+  introducing an alias" (§1:4.6.6), written as `[Applications]G:swSafReq1Satisfaction`
+  (§2:9.6.4).
+- **SACM 2.3.** "ArgumentPackages elements can also be nested", with the
+  constraint "If an ArgumentPackage has nested ArgumentPackages, then it is
+  only allowed to contain ArgumentPackages" (§11.4). libSACM reports a plain
+  package that holds a plain package and anything else as SACM-PKG-001, an
+  Error (SACM23-VAL-012); a contained interface or binding does not count
+  (D-PKG-HOMOG). So **a GSN module with both an argument and modules has no
+  direct SACM 2.3 form**: gap row 19 of the
+  [gap report](../standards/sacm-gsn-metamodel-gaps.md), added with this
+  section.
+
+| | Question | Options | Recommended | Who | Why |
+|---|---|---|---|---|---|
+| MX21 | **A module holding modules** | (a) An argument package that holds argument packages is a module whose contained modules are drawn in its architecture view ([contracts and architecture plan](modular-contracts.md), CA9), opened from its Case Explorer row; New Module… on its row adds a module inside it. A package holds either an argument or modules: the editor refuses to add a node to a package holding modules, or a module to a package holding nodes, with codes. A file that mixes them is drawn as it is (both views), with libSACM's SACM-PKG-001 in the problem list. (b) The argument of a module that holds modules goes into a contained package tagged as its argument view. (c) Mixing written anyway | (a), decided | **The standard** for the two views (§2:9.2.2, footnote 5 of §2:9.5.1) and for what SACM 2.3 can hold (§11.4); **Decided by the user on 5 December 2026** for (a) | (b) invents a tag to stand for a GSN containment SACM forbids; (c) writes invalid SACM. (a) loses only the mixed form, which the standard's own Figure 2:9-4 uses: the author moves the argument into a contained module, which GSN allows (§1:4.1.3) |
+| MX22 | **Identifiers per module** (the open question below) | (a) Unique in the whole file, as now (MX11); (b) the checks per module: AF-GSN-009, W15's refusal and W38's renumbering count within one argument package; W10 keeps numbering above every identifier in the file, so the editor never makes a duplicate itself; where a list or a diagram shows nodes of several modules and two share an identifier, it is shown as `[Module]G1` (§2:9.6.4), with the module identifier of MX5; (c) fully per module, W10 numbering each package from 1 | (b), decided | **The standard** that two modules may each have a G1 (§1:4.2.2); **Decided by the user on 5 December 2026** for (b) | Today a file from a tool that numbers per module gets AF-GSN-009, and its repair renumbers nodes the standard allows (the open question). (b) stops that without making new duplicates: the whole-case diagram, the Argument Navigator, the problem list, the registers and an agent all still tell nodes apart. (c) makes every new module start at G1, so the whole case shows duplicates by default |
+
+### Decided by the user
+
+**Q-MX21. A module with both an argument and modules.** GSN allows it
+(§1:4.1.3, §2:9.2.2); SACM 2.3 does not (§11.4, gap row 19). Decided on
+5 December 2026: **(a)**.
+
+- (a) **Recommended.** A package holds either an argument or modules; the
+  editor refuses to mix them, and a file that mixes them is drawn as it is.
+- (b) The argument goes into a contained package tagged as the module's
+  own argument view.
+- (c) Mixed packages written anyway, invalid SACM 2.3.
+
+**Q-MX22. Identifiers per module.** GSN lets two modules each have a G1
+(§1:4.2.2); the tool today requires identifiers unique in the whole file.
+Decided on 5 December 2026: **(b)**.
+
+- (a) Keep whole-file uniqueness.
+- (b) **Recommended.** Check uniqueness per module, keep numbering new
+  nodes across the file, and show `[Module]G1` where two shown nodes share
+  an identifier.
+- (c) Fully per module: each new module numbers from G1.
+
+### The goals (decided)
+
+- [ ] **M10.** A module holding modules (MX21): the Case Explorer's row
+      opens its architecture view once that view is built (CA9), its argument
+      view when it has an argument; New Module… inside a module; the two
+      refusals; W57's change in the mapping record.
+- [ ] **M11.** Identifiers per module (MX22): AF-GSN-009, W15 and W38 per
+      argument package, the `[Module]` form where two shown nodes share an
+      identifier, tests of a file numbered per module opening with no
+      AF-GSN-009.
+
 ## The codes
 
 Numbered when built, each with its English meaning in `af_agent::meanings`
@@ -329,12 +408,12 @@ As decided:
 
 | Left out | Why |
 |---|---|
-| Contract modules: an `ArgumentPackageBinding` drawn and edited as a diagram, away goals developed inside it (§1:4.3.2, §1:4.7) | A plan of its own (MX1). R15 keeps a binding's contents in view by its code until then |
-| The architecture view, module relationships and interface connectors (§1:4.4, §1:4.5) | A view derived from the modules, with no carrier needed; a plan of its own. SACM 2.4's draft §15.3 is to be read for it (gap row 11) |
+| Contract modules: an `ArgumentPackageBinding` drawn and edited as a diagram, away goals developed inside it (§1:4.3.2, §1:4.7) | A plan of its own (MX1): the [contracts and architecture plan](modular-contracts.md), decided. R15 keeps a binding's contents in view by its code until then |
+| The architecture view, module relationships and interface connectors (§1:4.4, §1:4.5) | A view derived from the modules, with no carrier needed; a plan of its own: the [contracts and architecture plan](modular-contracts.md), decided |
 | Editing interfaces beyond the public decorator: several interfaces, aliases (§2:9.6.4), promotion from contained modules (§1:4.6.5) | MX16 covers the one interface a package has |
-| Cases split across files (§2:9.7.1) | MX10 |
+| Cases split across files (§2:9.7.1) | MX10; planned in the [module files plan](modular-files.md), decided |
 | Moving a branch into another module | MX15 |
-| Reading GSN Metamodel files (`gsn_:AwayGoal`) | The Rust reader reads SACM 2.3; a GSN-namespace reader is its own step, which would map the away classes as MX2 and MX3 say |
+| Reading GSN Metamodel files (`gsn_:AwayGoal`) | The Rust reader reads SACM 2.3; a GSN-namespace reader is its own step, which would map the away classes as MX2 and MX3 say: the [GSN Metamodel files plan](gsn-metamodel-files.md), decided |
 
 ## Open questions
 
@@ -342,7 +421,8 @@ As decided:
   W10 and AF-GSN-009 keep identifiers unique in the whole file (MX11). A
   file from a tool that numbers per module gets AF-GSN-009 today, and its
   repair renumbers nodes the standard allows. Whether AF-GSN-009 should
-  count per argument package once modules are built.
+  count per argument package once modules are built. Answered by MX22,
+  decided by the user on 5 December 2026: per argument package.
 - **Turning a direct relationship into an away element.** MX12 reads the
   relationships real files have between packages. A repair could offer to
   replace one with an away goal in the target's module citing the source,

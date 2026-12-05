@@ -43,7 +43,9 @@ step.
 The defeated decorator and the in-doubt state (decided 27 November 2026:
 SACM 2.3 can hold defeat only on a Claim or a relationship, on a Claim it
 takes the slot that tells a Goal from an Assumption, and SACM24-12 proposes
-removing it; it is decided on its own once challenges can be tried).
+removing it; it is decided on its own once challenges can be tried). The
+challenges are built, and the defeated decorator is now planned in
+[Defeat](#defeat-decided) below, decided on 5 December 2026.
 Assurance claim points (the next step). A challenge of something in another
 argument package (modules). Removing a challenge line alone: a challenge goes
 with its challenger, as a removal already takes it (W18).
@@ -140,3 +142,100 @@ The findings, and what was chosen, are in
       add.
 - [x] **G4.** Moving a challenger, by the menu and by the drag as chosen,
       with browser tests.
+
+## Defeat (decided)
+
+**Authority: plan, decided on 5 December 2026.** Each decision says who settled it: **the standard** (cited), or **decided by the user** (on its own, or with the other decisions of 5 December 2026 accepted as a set). The user
+decided DF2, the carrier of defeat on a Claim, on its own, and accepted the
+rest as a set the same day. The mappings are in the
+[mapping record](../standards/sacm-gsn-mapping.md#defeat-defeated-and-a-tag-for-what-it-replaced-decided-2026-12-05);
+R7 and E5a stand until G5 replaces them.
+
+Tracked with the [GSN coverage inventory](gsn-coverage.md) (gap rows 1 and
+2 of the [gap report](../standards/sacm-gsn-metamodel-gaps.md)). Defeat on a
+Strategy, a Solution or a Context is blocked (gap row 3) and is not planned
+here: see the inventory's "Blocked by SACM 2.3".
+
+### The need
+
+The challenges are built, and defeat is what a challenge ends in when it
+succeeds. Today a Claim declared `defeated` is drawn neutral with AF-VIEW-002
+(R7), and a defeated relationship neutral with AF-VIEW-011 (E5a). Nothing
+sets either. The C++ application did not build it either (AF-DIA-005).
+
+### What the standards say
+
+Read on 5 December 2026 from GSN v3 (May 2021), SACM 2.3 (`formal/23-05-08`)
+and the SACM 2.4 beta 1 metamodel (`ptc/26-05-28`).
+
+- **A status, assigned.** "GSN defines a status that may be assigned to
+  elements and relationships: Defeated" (§1:6.2.4). It is drawn as "a cross
+  ('X') superimposed on a GSN element" and "can be applied to any of the GSN
+  elements" (Table 1:6-1); on a relationship, "a cross ('X') superimposed on
+  a GSN relationship … can be applied to any of the GSN relationships"
+  (Table 1:6-2), challenges included.
+- **It follows a challenge.** "The challenge made by the evidence … is valid
+  and the claim presented in goal G1 is defeated. The defeat is depicted by
+  the defeated decorator, which is applied to indicate that goal G1 is no
+  longer valid" (§1:6.3.7); the same for a SupportedBy relationship
+  (§1:6.3.11) and for the Strategy inserted to challenge an inference with
+  several premises (§1:6.3.12). A challenge that is not resolved leaves the
+  target "in doubt" (§1:6.3.8), which is no status of its own.
+- **SACM 2.3.** `defeated` is a literal of `AssertionDeclaration`: "the
+  Assertion is defeated by counter-evidence and/or argumentation" (§11.8).
+  A Claim (§11.11) and every `AssertedRelationship` take it; Annex C draws a
+  defeated Claim (Figure C10) and a defeated inference, evidence and context
+  (C18, C26, C34). The declaration is one slot, which also tells a Goal
+  (`asserted`, `needsSupport`) from an Assumption (`assumed`) and a
+  Justification (`axiomatic`) (mapping record, "`undeveloped` occupies the
+  declaration").
+- **SACM 2.4 beta 1** drops `defeated` (and `needsSupport` and `asCited`):
+  its `AssertionDeclarationKind` is `asserted`, `assumed`, `axiomatic` and
+  `byRule`. Defeat moves to `Argument::ArgumentConcept.isDefeated : Boolean`,
+  with a `defeationMechanism`, on every argument element. So SACM24-12 is
+  being resolved as the gap report asked (remedy 6), and a carrier chosen now
+  moves to `isDefeated` with the move to 2.4.
+- **`asCited`** (§11.8): a citation's declaration "should be transitively
+  derived" from the cited Assertion's, so an away goal of a defeated goal is
+  defeated with it.
+
+### Decisions
+
+| | Question | Options | Recommended | Who | Why |
+|---|---|---|---|---|---|
+| DF1 | **Defeat of a relationship** | (a) `defeated` on the `AssertedRelationship` the line is drawn for, and, as DF2 does for a Claim, the tag `assuranceForge.gsn.declaration` recording the declaration it replaced (`asserted`, `needsSupport`, `assumed`, `axiomatic`, `asCited`); Clear Defeat restores it and removes the tag; (b) `defeated` alone; (c) refused on a relationship declared anything but `asserted` | (a) | **The standard** for `defeated` (SACM 2.3 §11.8, Annex C18, C26, C34; GSN v3 Table 1:6-2), recorded in the mapping record with DF2; **decided by the user on 5 December 2026 (accepted as a set)** for the tag, following DF2 | E6 draws a relationship declared `needsSupport`, `assumed`, `axiomatic` or `asCited` as an ordinary line with AF-VIEW-008, so it can be defeated. GSN draws nothing for those declarations, but SACM holds them: (b) would lose one that Clear Defeat could not restore. (c) would refuse a defeat GSN allows on a line it draws. (a) is DF2's rule, so one tag means the same on a Claim and on a relationship. Another SACM tool reads the defeat |
+| DF2 | **Defeat of a Goal, an Assumption or a Justification** | (a) `defeated` on the Claim, and a tag `assuranceForge.gsn.declaration` holding the declaration it replaced (`asserted`, `needsSupport`, `assumed`, `axiomatic`); (b) the declaration left as it is, and a tag `assuranceForge.gsn.defeated` = `true`; (c) nothing until SACM 2.4's `isDefeated` | (a), decided | **Decided by the user on 5 December 2026** (Q-DF2 below) | (a) is SACM 2.3's own carrier, which another tool reads as defeat (Figure C10); the tag keeps what the declaration said, so the kind and the undeveloped mark survive and clearing the defeat restores them. The cost: a tool that ignores the tag sees a defeated Claim of no kind. (b) keeps the kind for every tool, but no other tool sees the defeat. (c) waits on a beta. Either (a) or (b) moves to `isDefeated` mechanically with 2.4 |
+| DF3 | **Reading a defeated Claim** (R7's replacement) | With the DF2 tag, or a type R1 records: drawn as that declaration or type would draw it (R2 to R5), with the cross. Without either: neutral with the cross, AF-VIEW-002 narrowed to "defeated, kind unknown" | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | Principle 1 of the reading rules: a Claim's shape comes from what it declares, never from how it is reached. The cross is known; the kind is not |
+| DF4 | **Reading a defeated relationship** (E5a's replacement) | The edges E1 to E4 (or E5 for a challenge) would give, drawn as they are, with a cross on the first edge, clear of an ACP's square and a multiplicity ball. AF-VIEW-011 retired | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | A relationship through a Strategy is one inference, challenged and given its ACP on its first edge (E5, E11, §1:5.3.3, §1:6.3.12); its cross goes there too |
+| DF5 | **What may be marked** | A node drawn as a Goal, an Assumption or a Justification, a counter goal included; a line drawn as SupportedBy, InContextOf or a challenge, on its first edge (W29's rule). Not an away element, which shows the cited element's defeat (DF7); not a neutral node, a placeholder (R16) or an ACP description (R17); not a Strategy, a Solution or a Context (gap row 3) | As listed | **The standard** for the kinds (Tables 1:6-1, 1:6-2) and SACM for the blocked ones; **decided by the user on 5 December 2026 (accepted as a set)** for the rest | The menu offers it where SACM 2.3 can hold it, and says why elsewhere, as AF-EDIT-030 does for an ACP on a Solution |
+| DF6 | **Only after a challenge** | (a) offered only on a node or line that a challenge targets; a file's defeated element that no challenge targets is a warning in the problem list; (b) offered anywhere | (a) | **Decided by the user on 5 December 2026 (accepted as a set)** | §1:6.3.7 and §1:6.3.11: defeat is the outcome of a valid challenge. SACM §11.8: "defeated by counter-evidence and/or argumentation". The warning keeps a file from another tool readable |
+| DF7 | **An away element of a defeated element** | Shows the cross, as it shows the cited goal's undeveloped mark (R19, confirmed 4 December 2026); is not defeated on its own | As listed | **The standard**: `asCited`, SACM §11.8 | Its declaration is `asCited`, the slot DF2 would need; and its state is the cited element's by definition |
+| DF8 | **The undeveloped mark of a defeated goal** | Drawn with the cross when DF2's tag says `needsSupport`. Setting or clearing the mark, and any command that writes the declaration (W11, W26), is refused on a defeated goal with a code; the defeat is cleared first. | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | One slot, one meaning at a time; the tag is not a second place to edit |
+| DF9 | **What follows from a defeat** | (a) nothing drawn beyond the cross; (b) the conclusions above a defeated element or line marked as well | (a) | **Decided by the user on 5 December 2026 (accepted as a set)** | GSN draws the decorator where it is applied, and defines no propagation; §1:6.3.4 warns that the impact of a defeat placed on the wrong aspect "will be unclear" |
+| DF10 | **What an agent and review see** | `element` gets `defeated`; the outline marks it; Mark Defeated and Clear Defeat reach `propose`; each new code gets its meaning in `af_agent::meanings`. The claims register shows it. A defeated node is still reviewed | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | MF15: an agent reads what the diagram shows |
+
+### Decided by the user
+
+**Q-DF2. Where a defeated Goal, Assumption or Justification keeps its kind.**
+Decided on 5 December 2026: **(a)**.
+SACM 2.3 has one declaration slot: setting it to `defeated` erases whether
+the Claim was a Goal, an Assumption or a Justification, and whether it was
+undeveloped. SACM 2.4 beta 1 moves defeat to a flag of its own.
+
+- (a) **Recommended.** `defeated`, and a tag recording what it replaced.
+  Other SACM 2.3 tools see the defeat; only ours see the kind.
+- (b) The declaration kept, and a tag saying defeated. Every tool sees the
+  kind; only ours see the defeat.
+- (c) Wait for SACM 2.4 and build nothing now.
+
+### The goals
+
+- [ ] **G5.** Reading and drawing (DF3, DF4, DF7): the cross on nodes and
+      lines in `af-layout`'s one geometry; R7 and E5a replaced in the
+      mapping record; a fixture with each case, and the gallery's.
+- [ ] **G6.** Mark Defeated and Clear Defeat from a node's and a line's
+      menu (DF1, DF2, DF5, DF6, DF8), one undo step each, with every
+      refusal leaving the document as it was and a write read back
+      strictly; the W rows. Both languages, browser tests.
+- [ ] **G7.** The warning of DF6 in the problem list, with its requirement.
+- [ ] **G8.** What an agent and review see (DF10).

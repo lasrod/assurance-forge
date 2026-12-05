@@ -1,0 +1,159 @@
+# Modules: contract modules and the architecture view
+
+**Authority: plan, decided.** Written on 5 December 2026. The user decided
+CA4 on its own on 5 December 2026, and accepted every other decision as a set
+the same day. It is the "plan of its own" that the
+[modular plan](modular-extension.md) gave contract modules and the
+architecture view (MX1 c, decided 3 December 2026). Each decision says who settled it: **the standard** (cited), or **decided by the user** (on its own, or with the other decisions of 5 December 2026 accepted as a set). The
+mappings are in the [mapping record](../standards/sacm-gsn-mapping.md); R15
+stands until K1 replaces it.
+
+It comes after the modular plan's M7 (interfaces and the public decorator),
+M8 (module and contract references) and M9 (to be supported by contract): a
+contract relates interfaces, and is named by a contract reference.
+
+## The need
+
+- **GSN v3 has two views of modules** (§2:9.5.1, footnote 5): the argument
+  view, which the editor draws per argument package, and the architecture
+  view, "which shows the modules and contracts that the module contains and
+  the inter-module relationships". The second is not built.
+- **Contract modules** relate the interfaces of modules "to show how the
+  arguments in one module support another" (§1:4.7.1). The view keeps a
+  binding's elements out of the diagram today, each with AF-VIEW-006 (R15).
+- **The C++ application** planned both and built neither (AF-MOD-002,
+  AF-MOD-008, AF-MOD-010; GSN3-MOD-002, GSN3-MOD-011).
+- **No sample has a binding**: none in `testdata/sacm`, `examples/`, or
+  libSACM's fetched corpus. `testdata/sacm/modular.sacm.xmi` has an
+  interface.
+
+## What the standards say
+
+Read on 5 December 2026 from GSN Community Standard v3 (May 2021), SACM 2.3
+(`formal/23-05-08`) and libSACM 0.5.0's decisions.
+
+**GSN v3.**
+
+- **Contract modules** (§1:4.7). "A contract module is a special type of
+  module that controls the relationship between argument module interfaces
+  using arguments to define how a goal in one module is supported by one or
+  more goals in one or more other modules. It also enables argument to
+  justify the consistency of context between those goals" (§1:4.7.2). "It
+  does not have a module interface of its own and cannot publish public
+  elements. All references from the contract module to elements in argument
+  modules must be made using away elements … and can only be made to
+  elements that exist in module interfaces that have been made visible to
+  it" (§1:4.7.3). It "can contain other modules", private to it (§1:4.7.4).
+  A contract "may be described in textual form (e.g. as a table)" (§1:4.7.1;
+  Table 2:9-1).
+- **Inside one** (Table 1:4-2): SupportedBy also "away_goal-to-goal,
+  away_goal-to-strategy, away_goal-to-away_goal"; InContextOf also
+  "away_goal-to-away_context, away_goal-to-away_assumption,
+  away_goal-to-away_justification". Away goals may be decomposed there
+  (§1:4.3.2), "the top away goal is used to reference a goal that is
+  'supported by contract' in its local module" (§2:9.4.3), and that goal
+  "must not be decomposed in its host module" (§1:4.3.2). Module and contract
+  references and the to-be-supported-by-contract decorator "cannot be used
+  within a contract module" (Table 1:4-1).
+- **The architecture view** (§1:4.4, §1:4.5). "Goals, strategies, solutions
+  and context are not shown …; instead, just the modules and their
+  relationships are depicted. The relationships are summarised such that
+  rather than using separate links for each pairing of elements between the
+  modules, only one link is shown" (§1:4.5.1). ModuleSupportedBy "indicates
+  that there exists one or more goal and/or strategy within module 1 which is
+  supported by one or more goal(s) and/or evidence elements within module 2"
+  (§1:4.5.2); ModuleInContextOf a "contextual reference(s) from a
+  strategy/goal within Module 1 to a context element" of Module 5 (§1:4.5.4);
+  the composite relationship both; any of them in either direction
+  (Table 1:4-4). Module and contract symbols carry their identifier and an
+  optional description; a contract has a full and a simple form, and "an
+  architecture view may use either form but should be self-consistent"
+  (§1:4.5.3). An interface connector, "a small square on the boundary of a
+  module symbol", names the interface a relationship uses; "where no
+  interface is declared the default interface is assumed" (Table 1:4-3,
+  §1:4.5.5). Mutual support between modules is allowed "provided that this
+  does not create circularity within the argument" (§1:4.5.2; §2:9.4.2,
+  step 1).
+
+**SACM 2.3.**
+
+- A contract module is an `ArgumentPackageBinding` (mapping table [M]):
+  "used to record the argument that connects the arguments of two or more
+  ArgumentPackages" (§11.5), with `participantPackage:ArgumentPackage[2..*]`,
+  whose OCL requires interfaces
+  (`pp.oclIsTypeOf(Argument::ArgumentPackageInterface)`).
+- **What it holds.** §11.1: a binding "may contain additional argument
+  structures to provide the rationale of the binding". §11.5's OCL:
+  `self.argumentationElement->forAll(e|e.isCitation = true and e.citedElement <> null`.
+  libSACM resolves the two (D-IFACE-CITE): a binding's children are
+  citations or `AssertedRelationship`s, anything else SACM-PKG-001, an
+  Error. So a contract module's **own** goals, strategies and justifications
+  have no SACM 2.3 form inside it: gap row 18 of the
+  [gap report](../standards/sacm-gsn-metamodel-gaps.md), added with this
+  page.
+- **Where it is.** §11.5: "An ArgumentPackageBinding resides within an
+  AssuranceCasePackageBinding", which binds peer `AssuranceCasePackage`s
+  (§9.4). As an `ArgumentPackage` it may also be held by an argument package
+  or by the case's `AssuranceCasePackage`, and libSACM accepts it there
+  (D-PKG-HOMOG: a contained binding does not break §11.4's rule).
+- **The architecture view** has no SACM 2.3 class (gap row 11); none is
+  needed for a view derived from the elements.
+
+## Decisions
+
+| | Question | Options | Recommended | Who | Why |
+|---|---|---|---|---|---|
+| CA1 | **The carrier of a contract module** | An `ArgumentPackageBinding` | As listed | **The standard**: mapping table [M]; SACM §11.5 | Already recorded |
+| CA2 | **Its participants** | The interfaces of the modules it relates, at least two | As listed | **The standard**: SACM §11.5 (`participantPackage[2..*]`, its OCL); GSN §1:4.7.1, §1:4.7.3 | A module with no interface takes part once it has one (M7, MX16) |
+| CA3 | **Where a new one is held** | (a) beside its participants' modules: in the argument package that holds them all, or in the case's `AssuranceCasePackage` when they are at the top; (b) in an `AssuranceCasePackageBinding` (§11.5's prose) | (a) | **Decided by the user on 5 December 2026 (accepted as a set)** | (b) needs peer `AssuranceCasePackage`s (§9.4), which a case in one file has not. (a) is valid SACM 2.3 (D-PKG-HOMOG), and matches GSN's picture of a contract among the modules it relates (Figure 1:4-7, Figure 1:4-9) |
+| CA4 | **What a contract module holds** | (a) away elements and the relationships between them only; its own goals, strategies and justifications refused with a code saying SACM 2.3 cannot hold them; a file's binding that holds them drawn as it is, with libSACM's SACM-PKG-001; (b) its own argument in a companion argument package, tagged as the binding's, cited from it; (c) no contract modules until SACM 2.4 | (a), decided | **Decided by the user on 5 December 2026** (Q-CA4) | (a) holds the matching itself: an away goal citing the goal that needs support, supported by away goals citing the goals that give it, with away context (Table 1:4-2). What it loses is a strategy or a justification of the contract's own (Figure 2:9-1's DecompJust). (b) invents a tag to stand for containment SACM forbids. (c) waits on a beta |
+| CA5 | **Reading a binding** (R15's replacement for bindings) | A contract module: a diagram of its own, opened from its Case Explorer row; its citations read as away elements (R19 to R23, through the participants' interfaces, MX9), lines from them allowed (MX8's exception); its relationships drawn as SupportedBy and InContextOf. A Claim, an `ArgumentReasoning` or an `ArtifactReference` of its own that is no citation (CA4 refuses to make one, a file may hold one) is drawn by the ordinary reading rules (R2 to R11) as the Goal, Strategy, Justification or other kind it is, with libSACM's SACM-PKG-001 kept in the problem list; only an element whose kind those rules cannot tell is drawn neutral with its code, as anywhere else. In the whole case, its elements are nodes like any package's | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | GSN draws a contract module with the argument-view notation (§1:4.3.5, §2:9.4). The whole case draws what the file holds (A5), and "drawn as it is" (CA4) means by the rules every other package uses: drawing a known Goal neutral would hide what the file says. The diagnostic, not the drawing, says the binding is invalid SACM 2.3 |
+| CA6 | **What may be cited from one** | Only citations in the participants' interfaces | As listed | **The standard**: §1:4.7.3 | |
+| CA7 | **What a contract module may not hold** | Module and contract references; the to-be-supported-by-contract decorator; the public decorator | As listed | **The standard**: Table 1:4-1, page 35, §1:4.7.3 | Refused by the editor with codes; a GSN check in a file |
+| CA8 | **Making one** | New Contract Module… in the Case Explorer: a name, and two or more modules with an interface each (refused naming a module that has none); then away elements added in its diagram as M3 adds them, from the participants' interfaces, and joined as Table 1:4-2 allows. Removed when empty, as W59 removes a module. A contract reference (M8) opens it | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | The same commands and dialogs as M2 and M3, so nothing new is learnt |
+| CA9 | **The architecture view** | Derived, read-only, nothing stored: one for the whole case (its top-level modules and contracts) and one for each module that holds modules (MX21). Module symbols with their identifier (MX5) and description; contract symbols in the full form only | As listed | **The standard** for what it shows (§1:4.4, §1:4.5.1, footnote 5 of §2:9.5.1); **decided by the user on 5 December 2026 (accepted as a set)** for one form | "Views are derived and read-only" (CLAUDE.md). A view should be "self-consistent" (§1:4.5.3), and the full form carries the description |
+| CA10 | **Which relationships it draws** | ModuleSupportedBy from M1 to M2 when a node of M1 has a SupportedBy line to an away element of M1 that cites an element of M2 (directly or through M2's interface), to a node of M2 (MX12's direct relationships), or to a module reference naming M2 (M8); ModuleInContextOf the same for InContextOf; composite when both. Through a contract: from the module of its top away goal's cited goal to the contract, and from the contract to the modules its lower away goals cite. A module that holds modules is drawn with what its contained modules relate, at the level shown. An ACP's confidence argument in another module is not drawn | As listed | **The standard** for the meaning (§1:4.5.2, §1:4.5.4, Table 1:4-4); **decided by the user on 5 December 2026 (accepted as a set)** for how it is read from SACM | Table 1:4-4 defines only support and context between modules; an ACP is neither |
+| CA11 | **Interface connectors** | A connector on a module's boundary, labelled with the interface's identifier, where a relationship goes through an interface citation (MX9); none where it does not | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | Optional in GSN (Table 1:4-3, §1:4.5.5); the file says which interface was used, so drawing it costs nothing and shows it |
+| CA12 | **Circular support across modules** | An error in the problem list when support, followed through away elements to what they cite, returns to where it began, as AF-GSN-001 is for a cycle in one package. Two modules that support each other through separate branches are no problem | As listed | **The standard** for the rule (§1:4.5.2, §2:9.4.2 step 1); **decided by the user on 5 December 2026 (accepted as a set)** for the check | The modular plan's M5 checks cover citations that exist and lines from away elements, not cycles through them |
+| CA13 | **Using the view** | A click on a module opens its argument view, or its architecture view when it holds modules; on a contract, its contract module. Nothing is edited in it. `af-layout` lays it out, one geometry for the canvas and an export | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | A module relationship is a summary (§1:4.5.1): it is made by making the element relationships it summarises |
+| CA14 | **A contract as a table** | A derived table for a contract module, as Table 2:9-1: participants, goals matched (required by, addressed by), context held consistent, cross references | As listed, after the rest | **Decided by the user on 5 December 2026 (accepted as a set)** | §1:4.7.1 allows a contract "in textual form (e.g. as a table)"; §2:9.4.2's four checks read off it |
+| CA15 | **What an agent sees** | `case_overview` lists modules, contracts and the module relationships of CA10; the new commands reach `propose`; each new code gets its meaning in `af_agent::meanings` | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | MF15 |
+
+### Decided by the user
+
+**Q-CA4. A contract module's own goals, strategies and justifications.**
+Decided on 5 December 2026: **(a)**.
+SACM 2.3 lets a binding hold only citations and relationships (§11.5 OCL,
+libSACM D-IFACE-CITE). GSN lets a contract module have goals, strategies and
+justifications of its own (Table 1:4-2, §1:4.7.2).
+
+- (a) **Recommended.** Away elements and relationships only; the rest
+  refused with a code, and recorded as gap row 18.
+- (b) Its own argument in a companion package, tagged as the binding's.
+- (c) No contract modules until SACM 2.4.
+
+## The codes
+
+Numbered when built, each with its English meaning in `af_agent::meanings`.
+
+| Code | When |
+|---|---|
+| None new | An element of a binding that is neither a citation nor a relationship is drawn by its ordinary rule; libSACM's SACM-PKG-001 reports it (CA4, CA5) |
+| Edit codes | A contract module's participant without an interface (CA8); an element cited from outside the participants' interfaces (CA6); an element of its own, a module or contract reference, or a decorator a contract module may not have (CA4, CA7); removing one that holds anything |
+| A GSN check | A goal cited at the top of a contract that is supported in its own module (§1:4.3.2), error |
+| A GSN check | Circular support through away elements (CA12), error |
+
+## The goals
+
+- [ ] **K1.** Contract modules read and drawn (CA1, CA5 to CA7): R15
+      replaced for bindings; a fixture `testdata/sacm/contract.sacm.xmi`
+      with two modules, their interfaces and a binding; the gallery's.
+- [ ] **K2.** Contract modules made (CA2 to CA4, CA8), after M7 and M8:
+      every refusal leaving the document as it was, a write read back
+      strictly with no diagnostic; both languages, browser tests.
+- [ ] **K3.** The architecture view (CA9 to CA11, CA13), after M10:
+      from the Case Explorer, for the whole case and for a module that holds
+      modules; `af_layout::check` on the gallery's.
+- [ ] **K4.** Circular support across modules (CA12), and the contract
+      check, in the problem list.
+- [ ] **K5.** The contract table (CA14) and what an agent sees (CA15).

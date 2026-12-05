@@ -42,8 +42,10 @@ ACPs on a Solution or a Context (decided 27 November 2026: SACM 2.3 cannot
 hold them, gap row 7; SACM 2.4 can, through a Claim's `subject`, and they come
 with the move to 2.4). ACPs on a Goal, an Assumption, a Justification or a
 Strategy, which GSN v3 does not define. Linking an ACP to a goal of the
-line's own argument package (A8 links one to the top goal of another).
-Turning a description into a confidence argument. An ACP across
+line's own argument package (A8 links one to the top goal of another): now
+planned, decided on 5 December 2026, in [Later goals](#later-goals-decided) below, with
+telling risk and confidence arguments apart. Turning a description into a
+confidence argument. An ACP across
 several lines of one Goal as one mark (§1:5.3.5): each relationship carries
 its own.
 
@@ -132,3 +134,54 @@ Known limits, found in review: a package's diagram decides a relationship's
 first line against the whole case, so a line whose relationship begins in
 another package says to use a first line that diagram does not draw; the
 whole case draws it.
+
+## Later goals (decided)
+
+**Authority: plan, decided on 5 December 2026**: the user accepted these
+decisions as a set. Each decision says who settled it: **the standard** (cited), or **decided by the user** (on its own, or with the other decisions of 5 December 2026 accepted as a set). The mappings are in the
+[mapping record](../standards/sacm-gsn-mapping.md). The ACP on a Solution
+or a Context stays blocked (gap row 7): see the
+[coverage inventory](gsn-coverage.md)'s "Blocked by SACM 2.3".
+
+### What the standards say
+
+Read on 5 December 2026 from GSN v3 §1:5 and §2:10.
+
+- **A goal of the local argument.** "The corresponding argument could be
+  located in a paragraph of accompanying text, a goal in the local argument,
+  or a goal in a separate module" (§1:5.2.3); "the separate confidence
+  argument may be documented in the current argument module, or may be
+  contained in a separate confidence argument module, in which case the ACP
+  identifier is extended to include the {module identifier}" (§1:5.3.1).
+  A3 builds the first and the third; E11 already draws the second.
+- **Risk and confidence.** "An Assurance Claim Point (ACP) can be used in GSN
+  to indicate that a confidence argument is associated with an assertion in
+  a risk argument. For each ACP there should exist a corresponding confidence
+  argument" (§1:5.1.1). The standard defines no notation that marks an
+  argument as risk or confidence: §1:5.3.1 and §2:10.1.1 send the reader to
+  SCSC-159 (Assurance Case Guidance) for the nature of confidence arguments,
+  and §2:10.2's example draws a confidence argument with ordinary goals.
+- **SACM 2.3** has no kind of argument either. An `ArgumentGroup` groups
+  elements by "a common type or purpose" (§11.2), with its meaning in its
+  name, the same weakness the evidence register met (gap report, "There is
+  no kind of evidence").
+- **The C++ application** tagged a confidence package
+  `assuranceForge.argumentPackage.purpose` = `confidence` (AF-ACP-010,
+  GSN3-ACP-007).
+
+### Decisions
+
+| | Question | Options | Recommended | Who | Why |
+|---|---|---|---|---|---|
+| A9 | **A goal of the local argument as the confidence argument** | (a) Add ACP gets a third choice, **a goal in this module**: a new `Claim` in the line's package, numbered `ACPn` (A4), a top goal beside the argument the line is in; Link ACP to also lists the top goals of the line's own package, except one whose argument holds the line (W36's AF-EDIT-034); (b) only linking, no new goal | (a) | **The standard** that it is allowed (§1:5.2.3, §1:5.3.1); **decided by the user on 5 December 2026 (accepted as a set)** for how it is offered | E11 already draws it, with no `[module]` in the label (§1:5.2.3). A top goal keeps the confidence argument apart from the argument it is about, as A8 decided for other packages. Extends A8, which the user limited to other packages on 28 November 2026 |
+| A10 | **Removing an ACP whose goal is local** | As A7 for a package: a goal A9 made is kept or deleted with what is under it, as the user chooses in the same dialog; a goal linked by A9 stays | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | A7's reasons hold: the goal may be worth keeping without its ACP |
+| A11 | **Telling risk and confidence arguments apart** | (a) derived, nothing stored: a confidence argument is a `Claim` an ACP's `metaClaim` names, with what is under it; a confidence module is an argument package whose top goals all are; (b) a tag on the package, as the C++ application wrote; (c) an `ArgumentGroup` named for it | (a) | **Decided by the user on 5 December 2026 (accepted as a set)** | §1:5.1.1 defines a confidence argument by its ACP, and the file already says which (`metaClaim`, gap row 5): another SACM tool reads it with no key of ours. (b) and (c) are a second place that goes stale when an ACP is removed or relinked. The C++ tag is kept and not read. Shown in Element Properties ("Confidence argument for ACP1"), as a mark on the Case Explorer's row, and in `element` over MCP |
+
+### The goals
+
+- [ ] **G7.** A goal of the local argument (A9, A10): the W rows changed (W34,
+      W35, W36), one undo step each, every refusal leaving the document as it
+      was; both languages, browser tests.
+- [ ] **G8.** Risk and confidence told apart (A11): the view's field, Element
+      Properties, the Case Explorer's mark, `element` over MCP with its
+      meaning; the C++ application's files read with their tag kept.
