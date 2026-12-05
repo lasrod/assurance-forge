@@ -4,9 +4,9 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportTheme, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportSplitOffer, ExportTheme, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportSvgDialog } from './ExportSvgDialog';
-import { NO_SPLIT, caseKey, exportStem, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
+import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
@@ -2337,8 +2337,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
 
   // File ▸ Export ▸ Diagram as SVG… (X1): the dialog, then the core's file
-  // with the words it holds in the interface's language.
-  const [exportingSvg, setExportingSvg] = useState(false);
+  // with the words it holds in the interface's language. The dialog opens
+  // with what the core offers to split the diagram shown at (X2), so the
+  // cuts kept are checked against it.
+  const [exportingSvg, setExportingSvg] = useState<ExportSplitOffer | null>(null);
+  const openExportSvg = () => {
+    if (!core || fileName === null) return;
+    const none: ExportSplitOffer = { stem: '', cuts: [] };
+    void core.exportSplitOffer(fileName).then(
+      (offer) => setExportingSvg(offer ?? none),
+      () => setExportingSvg(none),
+    );
+  };
   const { exportSvg: exportSvgWith } = doc;
   // The split of the diagram shown (X2) is kept per user and case, in this
   // browser's storage, never in the file (DX8): the case by its file's name
@@ -2346,7 +2356,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const casePackage = packages.find((item) => item.level === 1 && item.kind === 'AssuranceCasePackage')?.id ?? null;
   const splitKey = fileName === null ? null : caseKey(fileName, casePackage);
   const exportSvg = (scope: ExportScope, look: ExportTheme, split: KeptSplit) => {
-    setExportingSvg(false);
+    setExportingSvg(null);
     if (splitKey !== null) saveSplit(splitKey, viewKey(diagram?.package ?? null), split);
     void exportSvgWith({
       scope,
@@ -2516,7 +2526,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
         onExportReview={review ? exportReview : null}
-        onExportSvg={() => setExportingSvg(true)}
+        onExportSvg={openExportSvg}
         exportSvgNote={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
         history={hasFile ? history : null}
         onUndo={undo}
@@ -3278,17 +3288,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
           />
         )}
-        {hasFile && exportingSvg && (
+        {hasFile && exportingSvg !== null && (
           <ExportSvgDialog
             shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name?.trim() || t('exportSvgUnnamedModule'))}
             modules={packages.filter((item) => item.kind === 'ArgumentPackage').length}
             diagram={diagram?.diagram ?? null}
             outline={outline}
             kept={splitKey === null ? NO_SPLIT : loadSplit(splitKey, viewKey(diagram?.package ?? null))}
-            stem={exportStem(fileName ?? '')}
+            offer={exportingSvg}
             t={t}
             onExport={exportSvg}
-            onClose={() => setExportingSvg(false)}
+            onClose={() => setExportingSvg(null)}
           />
         )}
         {hasFile && askingReview && (

@@ -1827,6 +1827,23 @@ impl Core {
         }
     }
 
+    /// What the export dialog offers to split the diagram shown at (X2):
+    /// the stem of the files' names for the case's file `file`, and the
+    /// nodes [`af_export::split::can_cut`] allows. `None` when nothing is
+    /// open.
+    pub fn export_split_offer(&self, file: &str) -> Option<contract::ExportSplitOffer> {
+        let open = self.open.as_ref()?;
+        let shown = open
+            .package
+            .as_deref()
+            .and_then(|id| view::of_package(open.session.document(), &open.view, id));
+        let view = shown.as_ref().unwrap_or(&open.view);
+        Some(contract::ExportSplitOffer {
+            stem: af_export::case_stem(file),
+            cuts: af_export::split::cuttable_ids(view),
+        })
+    }
+
     /// File ▸ Export ▸ Diagram as SVG… (X1 of
     /// `docs/roadmap/diagram-export.md`), its faces not yet embedded: the
     /// diagram shown, or every argument package, drawn as the canvas draws

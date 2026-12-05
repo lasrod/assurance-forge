@@ -1834,3 +1834,5 @@ export type ExportCut = {
  * The node's SACM id: a goal or a strategy another node supports.
  */
 node: string, name: string, };
+
+export type ExportSplitOffer = { stem: string, cuts: Array<string>, };

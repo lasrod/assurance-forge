@@ -22,6 +22,7 @@ import type {
   OpenResult,
   Outline,
   Package,
+  ExportSplitOffer,
   Problems,
   RecentFile,
   RelationshipDetails,
@@ -125,6 +126,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     relationship: (id) => invoke<RelationshipDetails | null>('relationship', { id }),
     outline: () => invoke<Outline | null>('outline'),
     packages: () => invoke<Package[]>('packages'),
+    exportSplitOffer: (file) => invoke<ExportSplitOffer | null>('export_split_offer', { file }),
     evidence: () => invoke<EvidenceRegister | null>('evidence'),
     setEvidenceLocation: (evidence, resource, newPackageName, text) =>
       invoke<EditResult>('set_evidence_location', { evidence, resource, newPackageName, text }),

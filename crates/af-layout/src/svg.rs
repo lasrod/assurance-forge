@@ -257,7 +257,8 @@ pub fn style(theme: Theme, families: Families<'_>) -> String {
          .af-head-open{{fill:none;stroke:{line}}}\
          .af-acp{{fill:{line}}}\
          .af-divider{{stroke:{line}}}\
-         .af-module{{fill:{module};stroke:{secondary}}}         .af-off-diagram{{fill:{secondary};stroke:{line}}}\
+         .af-module{{fill:{module};stroke:{secondary}}}\
+         .af-off-diagram{{fill:{secondary};stroke:{line}}}\
          .af-text{{fill:{text}}}\
          .af-meta,.af-underline{{fill:{secondary}}}\
          .af-sans{{font-family:{}}}\

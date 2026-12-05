@@ -2769,6 +2769,18 @@ pub struct ExportCut {
     pub name: String,
 }
 
+/// What the export dialog offers to split the diagram shown at (X2, DX7):
+/// the start of the files' names, as the core names them from the case's
+/// file (`brake` of `brake-1.svg`), and the nodes it may be cut at, in the
+/// diagram's order. Anything else is refused (`AF-EXPORT-009`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSplitOffer {
+    pub stem: String,
+    pub cuts: Vec<String>,
+}
+
 /// What one export draws (DX6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -2987,6 +2999,7 @@ pub fn typescript() -> String {
         ExportWords::decl(&cfg),
         ExportSplit::decl(&cfg),
         ExportCut::decl(&cfg),
+        ExportSplitOffer::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

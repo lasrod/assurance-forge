@@ -37,6 +37,7 @@ const FORWARDED: Record<Forwarded, true> = {
   relationship: true,
   outline: true,
   packages: true,
+  exportSplitOffer: true,
   evidence: true,
   setEvidenceLocation: true,
   cse: true,

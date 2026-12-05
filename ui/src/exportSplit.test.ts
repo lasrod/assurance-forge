@@ -6,7 +6,6 @@ import {
   NO_SPLIT,
   candidates,
   caseKey,
-  exportStem,
   keptAgainst,
   loadSplit,
   readSplit,
@@ -52,20 +51,28 @@ const row = (id: string, level: number): OutlineRow => ({ id, level, kind: 'goal
 // The argument's order: G2 before G3.
 const outline = [row('G1', 1), row('C1', 2), row('S1', 2), row('G2', 3), row('Sn1', 4), row('G3', 3), row('A2', 3)];
 
+// What the core offers to cut at, in the diagram's order.
+const cuts = ['S1', 'G3', 'G2'];
+
 describe('candidates', () => {
-  it('offers the goals and strategies another node supports, not away ones, in the argument order', () => {
-    expect(candidates(diagram, outline).map((each) => each.id)).toEqual(['S1', 'G2', 'G3']);
-    expect(candidates(diagram, outline)[1]).toEqual({ id: 'G2', identifier: 'G2', name: 'Name of G2' });
+  it('offers the nodes the core offers, named from the diagram, in the argument order', () => {
+    expect(candidates(diagram, outline, cuts).map((each) => each.id)).toEqual(['S1', 'G2', 'G3']);
+    expect(candidates(diagram, outline, cuts)[1]).toEqual({ id: 'G2', identifier: 'G2', name: 'Name of G2' });
+  });
+
+  it('offers no node the core does not, nor one the diagram does not draw', () => {
+    expect(candidates(diagram, outline, ['G2', 'Gone']).map((each) => each.id)).toEqual(['G2']);
+    expect(candidates(diagram, outline, [])).toEqual([]);
   });
 
   it('keeps the diagram order for nodes the outline does not list', () => {
-    expect(candidates(diagram, []).map((each) => each.id)).toEqual(['S1', 'G2', 'G3']);
-    expect(candidates(diagram, [row('G3', 1)]).map((each) => each.id)).toEqual(['G3', 'S1', 'G2']);
+    expect(candidates(diagram, [], cuts).map((each) => each.id)).toEqual(['S1', 'G2', 'G3']);
+    expect(candidates(diagram, [row('G3', 1)], cuts).map((each) => each.id)).toEqual(['G3', 'S1', 'G2']);
   });
 });
 
 describe('a kept split', () => {
-  const offered = candidates(diagram, outline);
+  const offered = candidates(diagram, outline, cuts);
 
   it('drops the cuts whose node is gone and says how many, ordering the rest as the argument', () => {
     const kept: KeptSplit = { on: true, first: null, cuts: [{ node: 'G3', name: 'Warnings' }, { node: 'Gone', name: null }, { node: 'G2', name: null }] };
@@ -139,13 +146,5 @@ describe('kept per user and case', () => {
   it('reads nothing from storage that is not its own', () => {
     localStorage.setItem('assurance-forge.export-split.v1', '{not json');
     expect(loadSplit('a', '')).toEqual(NO_SPLIT);
-  });
-});
-
-describe('exportStem', () => {
-  it('names the files after the case file, as the core does', () => {
-    expect(exportStem('brake.sacm.xmi')).toBe('brake');
-    expect(exportStem('Brake.XMI')).toBe('Brake');
-    expect(exportStem('.sacm.xmi')).toBe('diagram');
   });
 });

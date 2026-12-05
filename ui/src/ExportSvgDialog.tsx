@@ -9,7 +9,7 @@
 
 import { useMemo, useState } from 'react';
 
-import type { Diagram, ExportScope, ExportTheme, OutlineRow } from './core/Core';
+import type { Diagram, ExportScope, ExportSplitOffer, ExportTheme, OutlineRow } from './core/Core';
 import { Button, Checkbox, Dialog, Field, SegmentedControl } from './design';
 import { SplitPicture } from './export/SplitPicture';
 import { candidates as cutCandidates, keptAgainst, toggleCut, type KeptSplit } from './exportSplit';
@@ -28,7 +28,7 @@ export function ExportSvgDialog({
   diagram,
   outline,
   kept,
-  stem,
+  offer,
   t,
   onExport,
   onClose,
@@ -43,14 +43,15 @@ export function ExportSvgDialog({
   outline: readonly OutlineRow[];
   /** The split kept for this case's diagram shown, from the last export. */
   kept: KeptSplit;
-  /** The start of the files' names: `brake` of `brake-1.svg`. */
-  stem: string;
+  /** What the core offers to split the diagram shown at, and the start of the files' names: `brake` of `brake-1.svg`. */
+  offer: ExportSplitOffer;
   t: T;
   /** Export, with the split as the dialog leaves it, to be kept. */
   onExport: (scope: ExportScope, theme: ExportTheme, split: KeptSplit) => void;
   onClose: () => void;
 }) {
-  const offered = useMemo(() => (diagram ? cutCandidates(diagram, outline) : []), [diagram, outline]);
+  const offered = useMemo(() => (diagram ? cutCandidates(diagram, outline, offer.cuts) : []), [diagram, outline, offer]);
+  const stem = offer.stem;
   // The cuts kept, against the diagram now: one whose node is gone is dropped, and said so.
   const [{ split: initial, dropped }] = useState(() => keptAgainst(kept, offered));
   const [scope, setScope] = useState<ExportScope>('shown');

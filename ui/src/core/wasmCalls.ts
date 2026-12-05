@@ -31,6 +31,7 @@ import type {
   OpenResult,
   Outline,
   Package,
+  ExportSplitOffer,
   Problems,
   RelationshipDetails,
   ConnectTargets,
@@ -203,6 +204,7 @@ export function createWasmCalls(
     element: async (id) => parse<ElementDetails>(core.element(id)),
     relationship: async (id) => parse<RelationshipDetails>(core.relationship(id)),
     outline: async () => parse<Outline>(core.outline()),
+    exportSplitOffer: async (file) => parse<ExportSplitOffer>(core.exportSplitOffer(file)),
     packages: async () => answered<Package[]>(core.packages()),
     evidence: async () => checked(() => parse<EvidenceRegister>(core.evidence())),
     setEvidenceLocation: async (evidence, resource, newPackageName, text) =>
