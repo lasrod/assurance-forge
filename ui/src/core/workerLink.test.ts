@@ -120,11 +120,11 @@ describe('the link to the worker', () => {
   it('tells each phase of an open the worker says, and answers the open after', async () => {
     const worker = fakePort();
     const heard: string[] = [];
-    const link = createLink(worker.port, (phase) => heard.push(phase));
+    const link = createLink(worker.port, (phase, open) => heard.push(`${phase}/${open}`));
     const opened = link.call('open', [new Uint8Array([1])]);
-    worker.answer({ phase: 'AF-OPEN-001' });
-    worker.answer({ phase: 'AF-OPEN-002' });
-    expect(heard).toEqual(['AF-OPEN-001', 'AF-OPEN-002']);
+    worker.answer({ phase: 'AF-OPEN-001', open: 1 });
+    worker.answer({ phase: 'AF-OPEN-002', open: 1 });
+    expect(heard).toEqual(['AF-OPEN-001/1', 'AF-OPEN-002/1']);
     worker.answer({ id: worker.sent[0].id, ok: true, value: { result: 'opened' } });
     expect(await opened).toEqual({ result: 'opened' });
   });
@@ -143,7 +143,7 @@ describe('the link to the worker', () => {
     expect(await opened).toEqual({ result: 'refused', code: 'AF-OPEN-004' });
     expect(old.terminated()).toBe(true);
     // Nothing the stopped worker says is heard: a late phase or answer.
-    old.answer({ phase: 'AF-OPEN-003' });
+    old.answer({ phase: 'AF-OPEN-003', open: 1 });
     old.answer({ id: old.sent[1].id, ok: true, value: { revision: 9 } });
     expect(heard).toEqual([]);
     // A call made while the new worker starts waits with the rest.
@@ -262,7 +262,7 @@ describe('the browser core on the page', () => {
     // No open on its way: the worker is kept.
     expect(made).toBe(1);
     const opened = core.open(new Uint8Array([1]), 'case.sacm');
-    first.answer({ phase: 'AF-OPEN-001' });
+    first.answer({ phase: 'AF-OPEN-001', open: 1 });
     expect(heard).toEqual(['AF-OPEN-001']);
     await core.cancelOpen();
     expect(await opened).toEqual({ result: 'refused', code: 'AF-OPEN-004', template: '', arguments: [], line: null, column: null });
@@ -276,6 +276,32 @@ describe('the browser core on the page', () => {
       ['setLanguage', ['ja']],
       ['setLanguage', ['ja']],
     ]);
+  });
+
+  it('hears the phases of the last open sent alone, not of one given up for another, and counts again in a new worker', async () => {
+    const workers = [fakePort(), fakePort()];
+    let made = 0;
+    const starting = createWasmCore(fonts, 'en', () => workers[made++].port);
+    const [first, second] = workers;
+    first.answer({ id: first.sent[0].id, ok: true, value: undefined });
+    const core = await starting;
+    const heard: string[] = [];
+    core.onOpenPhase(({ phase }) => heard.push(phase));
+    void core.open(new Uint8Array([1]), 'first.sacm');
+    first.answer({ phase: 'AF-OPEN-001', open: 1 });
+    // A new case, then a second file: the first open's later phases are not heard.
+    void core.newCase('new.sacm', 'Case', 'Package');
+    void core.open(new Uint8Array([2]), 'second.sacm');
+    first.answer({ phase: 'AF-OPEN-002', open: 1 });
+    first.answer({ phase: 'AF-OPEN-001', open: 3 });
+    expect(heard).toEqual(['AF-OPEN-001', 'AF-OPEN-001']);
+    // Cancelled: the new worker numbers its opens from 1.
+    await core.cancelOpen();
+    second.answer({ id: second.sent[0].id, ok: true, value: undefined });
+    void core.open(new Uint8Array([3]), 'third.sacm');
+    first.answer({ phase: 'AF-OPEN-003', open: 3 });
+    second.answer({ phase: 'AF-OPEN-002', open: 1 });
+    expect(heard).toEqual(['AF-OPEN-001', 'AF-OPEN-001', 'AF-OPEN-002']);
   });
 
   it('fails to start, not hangs, when the worker fails before it answers', async () => {

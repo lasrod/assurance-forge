@@ -20,6 +20,9 @@ vi.mock('../wasm/af_wasm', () => ({
       for (const phase of ['AF-OPEN-001', 'AF-OPEN-002', 'AF-OPEN-003']) tell(phase);
       return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
     }
+    newCase(): string {
+      return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
+    }
     write(): string {
       return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
     }
@@ -106,15 +109,22 @@ describe('the core in its worker', () => {
     expect(saves).toEqual([1]);
   });
 
-  it('tells the page each phase of an open as it starts, before the open is answered (RS9)', async () => {
+  it('tells the page each phase of an open as it starts, with the open’s number, before the open is answered (RS9)', async () => {
     const before = posted.length;
     expect(await send(25, 'open', [new Uint8Array([1]), 'phases.sacm'])).toMatchObject({ ok: true });
-    expect(posted.slice(before)).toEqual([
-      { phase: 'AF-OPEN-001' },
-      { phase: 'AF-OPEN-002' },
-      { phase: 'AF-OPEN-003' },
+    const told = posted.slice(before) as { open?: number }[];
+    const open = told[0].open ?? 0;
+    expect(told).toEqual([
+      { phase: 'AF-OPEN-001', open },
+      { phase: 'AF-OPEN-002', open },
+      { phase: 'AF-OPEN-003', open },
       expect.objectContaining({ id: 25, ok: true }),
     ]);
+    // The next open is the next number; a new case is counted too.
+    expect(await send(26, 'newCase', ['new.sacm', 'Case', 'Package'])).toMatchObject({ ok: true });
+    const next = posted.length;
+    expect(await send(27, 'open', [new Uint8Array([1]), 'phases.sacm'])).toMatchObject({ ok: true });
+    expect(posted[next]).toEqual({ phase: 'AF-OPEN-001', open: open + 2 });
   });
 
   it('marks nothing saved for a download written from a case opened before another', async () => {

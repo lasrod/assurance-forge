@@ -1173,9 +1173,13 @@ In order; each is small and checked on its own.
       another). The page also cancels the open on its own side: whatever
       of it is still to come, the file it is fetching or reading or the
       answers it is reading after, is dropped, and the core closes what it
-      may have opened. A phase of an open the page no longer shows (one
-      given up by File ▸ Close) shows nothing; only the desktop's open
-      dialog's open is first heard of by its phases. The
+      may have opened. A phase is shown only of the open the page last
+      sent, and only while that open is of its latest request: not one
+      given up by File ▸ Close, nor an older open's while the next file
+      waits behind it (the worker numbers the opens as they arrive and
+      tells each phase with its open's number; the desktop sends the
+      ticket). Only the desktop's open dialog's open is first heard of by
+      its phases. The
       page (`ui/src/OpeningProgress.tsx`) shows nothing for 300 ms; then
       "Opening safety-case.sacm…" with DATUM's progress bar, its value the
       phase's step, in the status bar and, while no case is shown, in the
@@ -1213,7 +1217,8 @@ In order; each is small and checked on its own.
       Cancel while the page still fetches the file (held by the test)
       leaving the welcome when the bytes come; a case closed while another
       opens leaving the welcome, the other's later phases showing nothing;
-      and the same in Japanese. In Chromium, then that spec in Firefox and
+      a file chosen while another opens showing its own three phases
+      alone; and the same in Japanese. In Chromium, then that spec in Firefox and
       WebKit. Each was seen to fail with its part broken: the
       check after the last phase taken out (a Cancel during the layout
       opened the case), `cancel_open` run off the main thread (queued
@@ -1222,7 +1227,8 @@ In order; each is small and checked on its own.
       the problem list read before the first paint, Cancel doing nothing,
       the progress shown at once, Cancel offered at 1 s, the phase never
       moving on, a Japanese phase worded otherwise, Cancel left to the
-      core alone, and a phase making a progress for any open; one Cancel
+      core alone, a phase making a progress for any open, and either
+      filter of the phases (the open's number, the request) taken out; one Cancel
       replacing another's, and a held call that cannot be copied after a
       restart. A problem list that cannot be read has no browser test: the
       build has no way to fail a read.

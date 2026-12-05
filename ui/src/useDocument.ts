@@ -226,6 +226,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // and offers to cancel after 2 s (RS8, RS9); null when none is.
   const [opening, setOpening] = useState<Opening | null>(null);
   const openings = useRef(0);
+  // The request whose open the page last sent the core (the shell's open
+  // dialog included): a phase the core tells is of that open, and shown
+  // only while that request is the page's latest (RS9).
+  const sentFor = useRef<number | null>(null);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
   // What the document on screen says of itself when it is a pattern (R24,
@@ -403,6 +407,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         core,
         async () => {
           // The name goes too: an agent's answers name the case by it (DL13).
+          sentFor.current = request;
           const result = await core.open(bytes, name);
           // A file the page read itself: the shell keeps it as a recent file
           // if it can. The diagram does not wait for the copy to be written.
@@ -509,23 +514,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     };
   }, [core, show, refreshRecent]);
 
-  // The request the desktop's open dialog was asked in, while it is open
-  // and its file opens; null when it is not.
-  const dialogAt = useRef<number | null>(null);
-
-  // Each phase of an open on its way, as the core starts it (RS9). A file
-  // the desktop's open dialog chose is first heard of here, with its name;
-  // a phase of any other open the page no longer shows is not.
+  // Each phase of an open on its way, as the core starts it (RS9), shown
+  // only while the open the page last sent is of its latest request: not
+  // an older open's while the page still reads the next file, nor one given
+  // up by File ▸ Close or Cancel. A file the desktop's open dialog chose is
+  // first heard of here, with its name.
   useEffect(
     () =>
-      core?.onOpenPhase(({ phase, name }) =>
+      core?.onOpenPhase(({ phase, name }) => {
+        if (sentFor.current !== latest.current) return;
         setOpening((now) => {
           if (now) return { ...now, phase, name: now.name ?? name };
-          if (dialogAt.current === null || dialogAt.current !== latest.current) return now;
           openings.current += 1;
           return { id: openings.current, name, phase };
-        }),
-      ),
+        });
+      }),
     [core],
   );
 
@@ -584,6 +587,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     (name: string, caseName: string, packageName: string) => {
       if (!core) return;
       const request = begin(name);
+      sentFor.current = request;
       void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
     },
     [core, show],
@@ -598,6 +602,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     (name: string, patternName: string, packageName: string, identifier: string, version: string) => {
       if (!core) return;
       const request = begin(name);
+      sentFor.current = request;
       void show(core, async () => ({ name, result: await core.newPattern(name, patternName, packageName, identifier, version) }), request);
     },
     [core, show],
@@ -606,6 +611,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const openRecent = (id: string) => {
     if (!core) return;
     const request = begin(recent.find((file) => file.id === id)?.name ?? null);
+    sentFor.current = request;
     core.recent.open(id, () => request === latest.current).then(
       (file) => {
         if (file) {
@@ -665,11 +671,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // progress alone. The core has read the file by then. An open the user
       // cancelled meanwhile, or gave up for another, is not shown.
       const asked = latest.current;
-      dialogAt.current = asked;
-      const done = () => {
-        if (dialogAt.current === asked) dialogAt.current = null;
-        return latest.current === asked;
-      };
+      sentFor.current = asked;
+      const done = () => latest.current === asked;
       dialog().then(
         (file) => {
           if (done() && file) void show(core, async () => file, begin());

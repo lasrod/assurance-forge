@@ -60,7 +60,7 @@ async function start(fonts: FontBytes, language: string, slowTexts: number, slow
   // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
   const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
   // An open's phases are told to the page as each starts, while the open runs (RS9).
-  const tell = (phase: string) => self.postMessage({ phase } satisfies Phase);
+  const tell = (phase: string, open: number) => self.postMessage({ phase, open } satisfies Phase);
   calls = createWasmCalls(guarded(core), slowTexts, slowChecks, slowOpen, tell);
 }
 

@@ -193,6 +193,32 @@ test('a case closed while another opens leaves the welcome, not the other open�
   await expect(page.getByTestId('opening-card')).toHaveCount(0);
 });
 
+test('a file chosen while another opens shows its own phases alone, not the other’s', async ({ page }) => {
+  await welcome(page, `slowOpen=${PHASE}`);
+  await open(page, LARGE);
+  const card = page.getByTestId('opening-card');
+  await expect(card).toContainText(`Opening ${LARGE}…`);
+  // The phases the card shows, each time it changes.
+  await page.evaluate(() => {
+    const shown: string[] = [];
+    window.__openSeen = shown;
+    const look = () => {
+      const phase = document.querySelector('[data-testid="opening-card"]')?.getAttribute('data-phase');
+      if (phase && shown[shown.length - 1] !== phase) shown.push(phase);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  // The second file waits behind the first, whose later phases come meanwhile.
+  await open(page, SAMPLE);
+  await expect(card).toContainText(`Opening ${SAMPLE}…`);
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 8 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  const shown = await seen(page);
+  // Its own three, in order, from the first: none of the first file's.
+  expect(shown.slice(shown.lastIndexOf('AF-OPEN-001'))).toEqual(['AF-OPEN-001', 'AF-OPEN-002', 'AF-OPEN-003']);
+  expect(shown.indexOf('AF-OPEN-002')).toBe(shown.lastIndexOf('AF-OPEN-002'));
+});
+
 test('in Japanese: the phases, the step, Cancel and what it says', async ({ page }) => {
   await welcome(page, `lang=ja&slowOpen=${PHASE}`);
   await open(page, SAMPLE);

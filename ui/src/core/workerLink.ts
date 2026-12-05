@@ -34,9 +34,14 @@ export interface Poisoned {
   poisoned: true;
 }
 
-/** An open's phase as it starts in the worker (RS9): its code, told while the open runs. */
+/**
+ * An open's phase as it starts in the worker (RS9): its code, told while
+ * the open runs, and the open's number, counted from 1 as the opens (a
+ * file, a new case or pattern) arrive in this worker.
+ */
 export interface Phase {
   phase: string;
+  open: number;
 }
 
 /** What the worker sends the page. */
@@ -102,8 +107,8 @@ interface Waiting {
   reject: (error: unknown) => void;
 }
 
-/** `port`, the worker, linked to the page. `phase` hears each phase of an open the worker tells (RS9). */
-export function createLink(port: Port, phase: (code: string) => void = () => undefined): Link {
+/** `port`, the worker, linked to the page. `phase` hears each phase of an open the worker tells (RS9), with the open's number. */
+export function createLink(port: Port, phase: (code: string, open: number) => void = () => undefined): Link {
   const waiting = new Map<number, Waiting>();
   // The ids of the calls a restart makes of its own (the new worker's start and settings).
   const own = new Set<number>();
@@ -140,7 +145,7 @@ export function createLink(port: Port, phase: (code: string) => void = () => und
         return;
       }
       if ('phase' in answer) {
-        phase(answer.phase);
+        phase(answer.phase, answer.open);
         return;
       }
       const caller = waiting.get(answer.id);

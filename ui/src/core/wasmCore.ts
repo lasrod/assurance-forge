@@ -158,7 +158,12 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   const ports = typeof port === 'function' ? port : port ? () => port : newWorker;
   // Each phase of an open heard, from whichever worker runs it (RS9).
   const hearing = new Set<(heard: OpenPhaseHeard) => void>();
-  const link = createLink(ports(), (phase) => {
+  // The opens sent to the worker running now, counted as it counts them:
+  // a phase is heard only of the last, not of one the page has since
+  // given up for another (RS9).
+  let opens = 0;
+  const link = createLink(ports(), (phase, open) => {
+    if (open !== opens) return;
     for (const heard of hearing) heard({ phase: phase as OpenPhase, name: null });
   });
   // The fonts are copied to the worker: the page draws with the same bytes.
@@ -181,7 +186,10 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     };
   /** The worker's own call `method`, as the page calls it. */
   const worker = <K extends keyof WasmCalls>(method: K) => ((...args: unknown[]) => link.call(method, args)) as WasmCalls[K];
-  const calls = forwarded(link.call);
+  const calls = forwarded((method, args) => {
+    if (OPENS.has(method)) opens += 1;
+    return link.call(method, args);
+  });
   return {
     ...calls,
     setLanguage: setting('setLanguage') as Core['setLanguage'],
@@ -199,6 +207,9 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     cancelOpen: async () => {
       if (!link.waitingFor(OPENS)) return;
       const then = [...settings].map(([method, args]) => ({ method, args }));
+      // The opens on their way are answered here, not sent again: the new
+      // worker counts from the next.
+      opens = 0;
       link.restart(ports(), start, then, (call) => (OPENS.has(call.method) ? { value: CANCELLED } : null));
     },
     newCaseShortcut: false,
