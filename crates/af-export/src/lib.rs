@@ -37,6 +37,11 @@ const LICENCE: &str = include_str!("../fonts/OFL.txt");
 pub enum Refusal {
     /// A face is not a TrueType face the subsetter reads.
     Face(FaceName),
+    /// Text drawn with a face shapes beyond what a subset carries (a
+    /// character map, ligatures and kerning pairs): marks placed on other
+    /// glyphs, contextual substitutions, a pair kerned two ways. The file
+    /// would draw it otherwise than the layout measured, so it is not made.
+    Shaping(FaceName),
 }
 
 /// The family and style a face is embedded as.
@@ -55,7 +60,8 @@ fn naming(face: FaceName) -> (&'static str, &'static str) {
 ///
 /// # Errors
 ///
-/// [`Refusal::Face`] when a face drawn with cannot be subset.
+/// [`Refusal::Face`] when a face drawn with cannot be subset, and
+/// [`Refusal::Shaping`] when its text shapes beyond what a subset carries.
 pub fn font_faces(engine: &Engine, diagram: &Diagram) -> Result<String, Refusal> {
     let used = engine.text_use(diagram);
     let mut rules = String::new();
@@ -63,6 +69,9 @@ pub fn font_faces(engine: &Engine, diagram: &Diagram) -> Result<String, Refusal>
         let face_use = used.face(face);
         if face_use.is_empty() {
             continue;
+        }
+        if face_use.complex {
+            return Err(Refusal::Shaping(face));
         }
         let (family, style) = naming(face);
         let subset = subset::subset(
@@ -111,7 +120,7 @@ fn licence(notice: &str) -> String {
 ///
 /// # Errors
 ///
-/// [`Refusal::Face`] when a face drawn with cannot be subset.
+/// As [`font_faces`].
 pub fn picture(
     engine: &Engine,
     diagram: &Diagram,
@@ -229,8 +238,9 @@ pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
 
 /// `name` as the start of a file name that every system takes: without
 /// the characters a system forbids, without spaces and dots at its ends,
-/// at most 80 characters, and never a name Windows keeps for a device.
-/// `None` when nothing is left.
+/// at most 80 characters and 160 bytes of UTF-8 (a file name is 255 bytes
+/// on most systems, and an extension and a number may follow), and never a
+/// name Windows keeps for a device. `None` when nothing is left.
 pub fn file_stem(name: &str) -> Option<String> {
     let cleaned: String = name
         .chars()
@@ -243,7 +253,13 @@ pub fn file_stem(name: &str) -> Option<String> {
         })
         .collect();
     let words: Vec<&str> = cleaned.split_whitespace().collect();
-    let mut stem: String = words.join(" ").chars().take(80).collect();
+    let mut stem = String::new();
+    for c in words.join(" ").chars().take(80) {
+        if stem.len() + c.len_utf8() > 160 {
+            break;
+        }
+        stem.push(c);
+    }
     stem = stem.trim_matches(|c: char| c == '.' || c == ' ').to_owned();
     if stem.is_empty() {
         return None;
@@ -253,8 +269,9 @@ pub fn file_stem(name: &str) -> Option<String> {
         || ((device.starts_with("COM") || device.starts_with("LPT"))
             && device.len() == 4
             && device.as_bytes()[3].is_ascii_digit());
+    // Windows reads the name before the first dot as the device's.
     if reserved {
-        stem.push('_');
+        stem.insert(device.len(), '_');
     }
     Some(stem)
 }
@@ -342,7 +359,11 @@ mod tests {
         );
         assert_eq!(file_stem("  ..case..  ").as_deref(), Some("case"));
         assert_eq!(file_stem("con").as_deref(), Some("con_"));
-        assert_eq!(file_stem("COM1.case").as_deref(), Some("COM1.case_"));
+        assert_eq!(file_stem("COM1.case").as_deref(), Some("COM1_.case"));
+        assert_eq!(file_stem("lpt9").as_deref(), Some("lpt9_"));
+        // Bounded in bytes: 80 characters of four bytes each would be 320.
+        let wide = file_stem(&"\u{1F600}".repeat(80)).unwrap_or_default();
+        assert_eq!((wide.chars().count(), wide.len()), (40, 160));
         assert_eq!(file_stem("ブレーキ").as_deref(), Some("ブレーキ"));
         assert_eq!(file_stem(" / "), None);
     }

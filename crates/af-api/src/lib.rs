@@ -1839,7 +1839,8 @@ impl Core {
     /// not been handed in (`AF-EXPORT-001`), a proposal is shown, which is
     /// not the case (`AF-EXPORT-002`), a face could not be subset
     /// (`AF-EXPORT-003`), or every module was asked of a case with none
-    /// (`AF-EXPORT-004`).
+    /// (`AF-EXPORT-004`), or text shapes beyond what a subset of its face
+    /// carries (`AF-EXPORT-006`).
     pub fn export_svg(
         &mut self,
         request: &contract::SvgExport,
@@ -1941,7 +1942,10 @@ impl Core {
                         .and_then(|node| af_export::node_title(node))
                 },
             )
-            .map_err(|_| EXPORT_FACE_NOT_SUBSET)?;
+            .map_err(|refusal| match refusal {
+                af_export::Refusal::Face(_) => EXPORT_FACE_NOT_SUBSET,
+                af_export::Refusal::Shaping(_) => EXPORT_SHAPING,
+            })?;
             Ok(af_export::write(&picture))
         };
         match request.scope {
@@ -3687,6 +3691,9 @@ const EXPORT_PROPOSAL_SHOWN: &str = "AF-EXPORT-002";
 const EXPORT_FACE_NOT_SUBSET: &str = "AF-EXPORT-003";
 /// AF-EXPORT-004: every module was asked of a case that has none.
 const EXPORT_NO_MODULES: &str = "AF-EXPORT-004";
+/// AF-EXPORT-006: text shapes beyond what a subset of its face carries, so
+/// the file would not draw it as the canvas does.
+const EXPORT_SHAPING: &str = "AF-EXPORT-006";
 /// AF-SAVE-002: libSACM refused to write the document.
 const SAVE_NOT_WRITTEN: &str = "AF-SAVE-002";
 /// AF-SAVE-003: what was written does not read back as the document.

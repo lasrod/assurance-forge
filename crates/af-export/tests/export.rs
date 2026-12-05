@@ -64,6 +64,58 @@ fn laid_out(file: &str, language: &str) -> (Engine, af_gsn::view::View, Diagram)
     (engine, view, diagram)
 }
 
+/// A case of one goal stating `statement`, laid out with the test faces.
+fn stating(statement: &str) -> (Engine, Diagram) {
+    let xmi = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case" />
+  <argumentPackage xmi:id="pkg">
+    <name content="Argument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="{statement}" /></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
+"#
+    );
+    let document = xmi::read(
+        xmi.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("setup: {}", error.code().as_str()));
+    let view = af_gsn::view::view(document.document(), "en");
+    let mut engine = engine(face_files());
+    let diagram = engine.layout(&view);
+    (engine, diagram)
+}
+
+#[test]
+fn text_a_subset_cannot_shape_as_measured_is_refused() {
+    let words = Words {
+        title: "t",
+        description: "d",
+        language: "en",
+    };
+    // Ligatures and kerning are carried.
+    let (engine, diagram) = stating("The first office: AVATAR.");
+    assert!(af_export::picture(&engine, &diagram, Theme::Light, &words, "", |_| None).is_ok());
+    // An accent placed over a letter by the face is not.
+    let (engine, diagram) = stating("Re\u{0301}sume\u{0301} of x\u{0301}.");
+    assert!(
+        engine
+            .text_use(&diagram)
+            .face(FaceName::SansRegular)
+            .complex,
+        "setup: placed marks"
+    );
+    assert_eq!(
+        af_export::picture(&engine, &diagram, Theme::Light, &words, "", |_| None).err(),
+        Some(af_export::Refusal::Shaping(FaceName::SansRegular))
+    );
+}
+
 fn exported(engine: &Engine, view: &af_gsn::view::View, diagram: &Diagram, theme: Theme) -> String {
     let words = Words {
         title: "Case <one> & \"two\"",

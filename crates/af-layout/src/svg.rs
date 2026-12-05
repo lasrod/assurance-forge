@@ -324,7 +324,7 @@ pub fn drawing(
         edges = edges.child(draw_edge(edge));
     }
     let mut nodes = Element::new("g").with("class", "af-nodes");
-    let mut ids = HashSet::new();
+    let mut ids = reserved_ids();
     for node in &diagram.nodes {
         let id = unique_id(&node.id, &mut ids);
         nodes = nodes.child(draw_node(node, id, titles(node)));
@@ -347,6 +347,12 @@ pub fn node_id(id: &str) -> String {
         }
     }
     name
+}
+
+/// The ids the drawing gives before its nodes': a node whose id is `title`
+/// or `desc` is not given the title's or the description's.
+fn reserved_ids() -> HashSet<String> {
+    [TITLE_ID, DESCRIPTION_ID].map(str::to_owned).into()
 }
 
 fn unique_id(id: &str, taken: &mut HashSet<String>) -> String {
@@ -679,7 +685,16 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
 
 #[cfg(test)]
 mod tests {
-    use super::{Element, node_id, num};
+    use super::{Element, node_id, num, reserved_ids, unique_id};
+
+    #[test]
+    fn a_node_is_never_given_the_title_s_or_the_description_s_id() {
+        let mut ids = reserved_ids();
+        assert_eq!(unique_id("title", &mut ids), "af-title-2");
+        assert_eq!(unique_id("desc", &mut ids), "af-desc-2");
+        assert_eq!(unique_id("G1", &mut ids), "af-G1");
+        assert_eq!(unique_id("G1", &mut ids), "af-G1-2");
+    }
 
     #[test]
     fn numbers_are_written_to_a_hundredth_without_trailing_zeros() {

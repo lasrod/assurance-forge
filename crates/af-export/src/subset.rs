@@ -692,7 +692,15 @@ impl Face {
         let mut offset = 12 + 16 * self.tables.len();
         for (tag, data) in &self.tables {
             out.extend_from_slice(tag);
-            out.extend_from_slice(&checksum(data).to_be_bytes());
+            // `head`'s own checksum is taken with its adjustment as zero.
+            let sum = if tag == b"head" && data.len() >= 12 {
+                let mut zeroed = data.clone();
+                zeroed[8..12].fill(0);
+                checksum(&zeroed)
+            } else {
+                checksum(data)
+            };
+            out.extend_from_slice(&sum.to_be_bytes());
             out.extend_from_slice(&(offset as u32).to_be_bytes());
             out.extend_from_slice(&(data.len() as u32).to_be_bytes());
             offset += data.len().div_ceil(4) * 4;
@@ -709,6 +717,9 @@ impl Face {
     /// Sets `head`'s checksum adjustment, so the whole file sums to the
     /// number TrueType asks.
     fn set_checksum_adjustment(&mut self) {
+        if let Some((_, head)) = self.tables.iter_mut().find(|(tag, _)| tag == b"head") {
+            head[8..12].fill(0);
+        }
         let sum = checksum(&self.to_ttf());
         if let Some((_, head)) = self.tables.iter_mut().find(|(tag, _)| tag == b"head") {
             head[8..12].copy_from_slice(&0xB1B0_AFBAu32.wrapping_sub(sum).to_be_bytes());
@@ -720,7 +731,28 @@ impl Face {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{cmap, kern, largest_power_of_two};
+    use super::{Face, checksum, cmap, kern, largest_power_of_two};
+
+    #[test]
+    fn the_whole_file_sums_as_truetype_asks_and_head_s_own_sum_leaves_out_its_adjustment() {
+        let mut head = vec![0u8; 54];
+        head[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+        head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+        // An adjustment left from the whole face is not counted.
+        head[8..12].copy_from_slice(&0x1234_5678u32.to_be_bytes());
+        let mut face = Face {
+            tables: vec![(*b"OS/2", vec![7; 10]), (*b"head", head)],
+        };
+        face.set_checksum_adjustment();
+        let ttf = face.to_ttf();
+        assert_eq!(checksum(&ttf), 0xB1B0_AFBA);
+        // The directory's entry for head: its tag, its checksum.
+        let entry = 12 + 16;
+        assert_eq!(&ttf[entry..entry + 4], b"head");
+        let mut zeroed = face.tables[1].1.clone();
+        zeroed[8..12].fill(0);
+        assert_eq!(&ttf[entry + 4..entry + 8], &checksum(&zeroed).to_be_bytes());
+    }
 
     #[test]
     fn a_character_map_joins_runs_of_characters_whose_glyphs_run_too() {
