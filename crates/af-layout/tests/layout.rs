@@ -2604,7 +2604,10 @@ fn mx16_the_public_fixtures_are_held_by_the_geometry_check_in_both_languages() {
             "modular.sacm.xmi",
             ["BG1", "BG2", "BA1", "BJ1", "BSn1", "BC1"].as_slice(),
         ),
-        ("modular-public.sacm.xmi", ["BG1", "BA1"].as_slice()),
+        (
+            "modular-public.sacm.xmi",
+            ["BG1", "BA1", "away_through"].as_slice(),
+        ),
     ] {
         for language in ["en", "ja"] {
             let diagram = engine().layout(&sample_view(sample, language));
@@ -2686,6 +2689,30 @@ fn mx16_on_a_curved_shape_the_decorator_is_outside_up_and_right_of_its_top_right
             );
         }
     }
+}
+
+#[test]
+fn mx16_on_an_away_assumption_the_decorator_goes_beyond_its_letter() {
+    // Its dome's top right holds the letter A (Table 1:4-1): the decorator
+    // is beyond it, outside the shape, its foot on the letter's baseline.
+    let diagram = engine().layout(&sample_view("modular-public.sacm.xmi", "en"));
+    let drawn = node(&diagram, "away_through");
+    let (x, baseline) = drawn
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            Decorator::Letter { x, baseline, .. } => Some((*x, *baseline)),
+            _ => None,
+        })
+        .expect("its letter");
+    let (symbol, tab) = public_mark(&diagram, "away_through");
+    assert!(symbol.x > x && tab.x > x, "{symbol:?} {x}");
+    assert!(symbol.x >= drawn.shape.rect.right(), "{symbol:?}");
+    assert!(
+        (symbol.bottom() - baseline).abs() < 0.01,
+        "{symbol:?} {baseline}"
+    );
+    assert!(check(&diagram).public_overlaps.is_empty());
 }
 
 #[test]

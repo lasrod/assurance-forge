@@ -468,9 +468,14 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
     // AF-GSN-016: once per away element citing what its module's
     // interfaces do not publish (§2:9.6.7, MX16).
     let interfaced = crate::interfaces::Interfaced::of(document);
+    let public: HashMap<&str, bool> = view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.public))
+        .collect();
     for node in &view.nodes {
         if let Some(away) = &node.away {
-            if not_published(view, &interfaced, document, away) {
+            if not_published(&public, &interfaced, document, away) {
                 findings.push(Finding {
                     rule: Rule::AwayNotPublished,
                     nodes: vec![node.id.clone()],
@@ -493,28 +498,28 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
 /// interface implements, and no interface publishes it (R26). One read
 /// through an interface citation is published by it (R20).
 fn not_published(
-    view: &View,
+    public: &HashMap<&str, bool>,
     interfaced: &crate::interfaces::Interfaced,
     document: &Document,
     away: &crate::view::Away,
 ) -> bool {
-    let public = view
-        .nodes
-        .iter()
-        .find(|node| node.id == away.cites)
-        .is_some_and(|node| node.public);
-    !public && interfaced.holds(document, &away.cites)
+    !public.get(away.cites.as_str()).copied().unwrap_or(false)
+        && interfaced.holds(document, &away.cites)
 }
 
-/// The module identifier (MX5) of the argument package that holds what an
-/// AF-GSN-016 finding's away element cites: the problem's `module`.
+/// The module identifier (MX5) of the module whose interfaces do not
+/// publish what an AF-GSN-016 finding's away element cites: the nearest
+/// argument package holding it that an interface implements, which may
+/// hold the cited element's own package (§1:4.6.5). The problem's
+/// `module`.
 pub fn unpublished_module(document: &Document, view: &View, finding: &Finding) -> Option<String> {
     let away = finding
         .nodes
         .first()
         .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
         .and_then(|node| node.away.as_ref())?;
-    crate::view::module_identifier(document, &away.package)
+    let module = crate::interfaces::Interfaced::of(document).module(document, &away.cites)?;
+    crate::view::module_identifier(document, &module)
 }
 
 /// AF-GSN-011 to 013: the Pattern Extension (pattern plan PT12). Per node

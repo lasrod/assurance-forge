@@ -150,8 +150,9 @@ impl From<BatchError> for Failure {
 struct Plan {
     /// The nodes, as [`Removal::nodes`].
     nodes: Vec<String>,
-    /// Every element to delete: the relationships, then the nodes, then the
-    /// placeholders of the Strategies that go.
+    /// Every element to delete: the citations in interfaces that publish a
+    /// node that goes (MX16), then the relationships, then the nodes, then
+    /// the placeholders of the Strategies that go.
     deleted: Vec<ElementId>,
     /// The ids of those elements and of everything they hold: what libSACM
     /// may delete.

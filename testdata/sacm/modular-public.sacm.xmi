@@ -38,6 +38,13 @@
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_vehicle" source="away_solution_unpublished" target="G1">
       <name content="ev_vehicle" />
     </argumentElement>
+    <!-- The vehicle module's interface lists the away assumption as a dependency (GSN v3 1:4.6.3 item 6): it is public too (R26), and its decorator clears its letter. -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_vehicle" implements="pkg_vehicle">
+      <name content="VehicleInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_away_through" isCitation="true" citedElement="away_through" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
   </argumentPackage>
   <!-- A module with an interface: what it publishes is public (R26); what it does not is not cited (MX6). -->
   <argumentPackage xmi:id="pkg_braking">

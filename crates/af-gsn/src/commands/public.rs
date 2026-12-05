@@ -24,8 +24,8 @@ use crate::view::{NodeKind, View, is_module};
 ///
 /// # Errors
 ///
-/// [`Refusal::NotANode`]; [`Refusal::KindUnknown`] for a node drawn
-/// neutral. When setting it, [`Refusal::NotPublishable`] for a node no
+/// [`Refusal::NotANode`]. When setting it, [`Refusal::KindUnknown`] for a
+/// node drawn neutral, [`Refusal::NotPublishable`] for a node no
 /// away element may repeat (MX7, MX9), [`Refusal::NoPackage`] for one in
 /// no argument package, and [`Refusal::SeveralInterfaces`] when several
 /// interfaces implement its package. When clearing it,
@@ -44,13 +44,15 @@ pub fn public_change(
         .find(|node| node.id == id)
         .ok_or(Refusal::NotANode)?;
     let element = document.get(id).ok_or(Refusal::NotANode)?;
-    if node.kind == NodeKind::Neutral {
-        return Err(Refusal::KindUnknown);
-    }
     if node.public == public {
         return Ok(false);
     }
     if public {
+        // A node drawn neutral is not made public; one an interface
+        // publishes is still made private, which needs no kind.
+        if node.kind == NodeKind::Neutral {
+            return Err(Refusal::KindUnknown);
+        }
         // GSN v3 Table 1:4-1: the decorator says the element "can be
         // referenced as an away element", so it goes only on what one may
         // repeat (MX7): not a Strategy, a counter goal or counter evidence,

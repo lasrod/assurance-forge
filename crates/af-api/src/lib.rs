@@ -1216,6 +1216,7 @@ impl Core {
                     .filter_map(|(element, citation)| {
                         let interface = document.get(citation)?.parent()?;
                         Some(contract::RemovalPublication {
+                            citation: citation.clone(),
                             element: element.clone(),
                             identifier: view
                                 .nodes

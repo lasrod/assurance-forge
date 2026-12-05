@@ -91,16 +91,6 @@ pub fn published(document: &Document) -> HashSet<String> {
         .collect()
 }
 
-/// Whether some interface publishes the element `id` (R26).
-pub fn is_public(document: &Document, id: &str) -> bool {
-    interface_citations(document, id).iter().any(|citation| {
-        document
-            .get(citation.as_str())
-            .and_then(|citation| published_by(document, citation))
-            .is_some_and(|element| element.id().as_str() == id)
-    })
-}
-
 /// Whether an interface implements an argument package that holds the
 /// element `id`, at any depth: its module has an interface, so what may be
 /// cited of it is what an interface publishes (MX6 c, GSN v3 §2:9.6.7).
@@ -129,19 +119,33 @@ impl Interfaced {
     /// [`has_interface`] of the element `id`: an argument package that
     /// holds it, at any depth, is implemented by an interface.
     pub fn holds(&self, document: &Document, id: &str) -> bool {
+        self.module(document, id).is_some()
+    }
+
+    /// The nearest argument package that holds the element `id`, at any
+    /// depth, and that an interface implements: the module whose
+    /// interfaces say what of it may be cited.
+    pub fn module(&self, document: &Document, id: &str) -> Option<String> {
         if self.packages.is_empty() {
-            return false;
+            return None;
         }
         let mut holder = document.get(id).and_then(|element| element.parent());
         while let Some(container) = holder {
             if container.kind() == SacmKind::ArgumentPackage
                 && self.packages.contains(container.id().as_str())
             {
-                return true;
+                return Some(container.id().as_str().to_owned());
             }
             holder = container.parent();
         }
-        false
+        None
+    }
+
+    /// Whether the argument package `package`, or one that holds it, is
+    /// implemented by an interface: what of it may be cited is what an
+    /// interface publishes.
+    pub fn covers(&self, document: &Document, package: &str) -> bool {
+        self.packages.contains(package) || self.holds(document, package)
     }
 }
 

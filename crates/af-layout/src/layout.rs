@@ -609,6 +609,9 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             height: DIAMOND,
         });
     }
+    // The letter's box as the geometry check measures it, which the public
+    // decorator keeps clear of.
+    let mut letter_box: Option<Rect> = None;
     let letter = match node.kind {
         NodeKind::Assumption => Some('A'),
         NodeKind::Justification => Some('J'),
@@ -636,6 +639,12 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             baseline,
             size,
         });
+        letter_box = Some(Rect {
+            x,
+            y: baseline - size,
+            width: letter_width.max(size),
+            height: size * 1.25,
+        });
         footprint = footprint.union(&Rect {
             x,
             y: baseline - ascent * size,
@@ -646,7 +655,20 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
 
     // The public decorator (R26), at the top right.
     if node.public {
-        let (symbol, tab) = public_mark(&shape, inside);
+        let (mut symbol, mut tab) = public_mark(&shape, inside);
+        // An away assumption's or justification's letter is at its dome's
+        // top right, where the decorator would go: it goes beyond the
+        // letter, outside the shape, its foot on the letter's baseline.
+        if let Some(letter) =
+            letter_box.filter(|letter| letter.overlaps(&symbol) || letter.overlaps(&tab))
+        {
+            let left = letter.right() + PUBLIC_GAP;
+            let bottom = letter.y + letter.height * 0.8;
+            symbol.x = left;
+            tab.x = left;
+            symbol.y = bottom - SYMBOL_HEIGHT;
+            tab.y = symbol.y - TAB_HEIGHT;
+        }
         decorators.push(Decorator::Public { symbol, tab });
         footprint = footprint.union(&tab).union(&symbol);
     }

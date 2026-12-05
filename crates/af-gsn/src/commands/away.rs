@@ -27,7 +27,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, plan};
 use crate::ElementKind;
-use crate::interfaces::{Interfaced, has_interface, package_interfaces};
+use crate::interfaces::{Interfaced, has_interface};
 use crate::view::{EdgeKind, Node, NodeKind, PLACEHOLDER_KEY, View, module_identifier};
 
 /// The kinds an away element repeats (MX7), in the order the add menu
@@ -431,7 +431,8 @@ fn modules(
         .elements()
         .filter(|element| element.kind() == SacmKind::ArgumentPackage && element.id() != home)
     {
-        let interface = !package_interfaces(document, package.id().as_str()).is_empty();
+        // Its own interface, or one of a module that holds it (§1:4.6.5).
+        let interface = interfaced.covers(document, package.id().as_str());
         let elements: Vec<String> = view
             .nodes
             .iter()

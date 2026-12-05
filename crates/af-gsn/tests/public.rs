@@ -117,10 +117,13 @@ fn interface(id: &str, implements: &str, body: &str) -> String {
 fn r26_what_an_interface_cites_is_public_and_nothing_else() {
     let document = fixture();
     let shown = view(&document, "en");
-    // BG1 and BA1, which Braking's interface cites; not BG2, BSn1 or BC1,
-    // which it does not, nor Steering's, which has no interface, nor the
-    // away elements, which no interface cites.
-    assert_eq!(public(&shown), ["BG1", "BA1"]);
+    // BG1 and BA1, which Braking's interface cites, and the away assumption
+    // Vehicle's interface lists as a dependency (§1:4.6.3 item 6); not BG2,
+    // BSn1 or BC1, which no interface cites, nor Steering's, which has no
+    // interface, nor the other away elements.
+    let mut listed = public(&shown);
+    listed.sort_unstable();
+    assert_eq!(listed, ["BA1", "BG1", "away_through"]);
     // The interface's own citations are not drawn: they are no nodes.
     assert!(!shown.nodes.iter().any(|node| node.id.starts_with("api_")));
 }
@@ -192,9 +195,10 @@ fn w67_setting_it_cites_the_element_in_its_module_s_interface() {
             .elements()
             .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
             .count(),
-        1
+        2,
+        "Braking's and Vehicle's, as before"
     );
-    assert_eq!(public(&view(&document, "en")), ["BG1", "BG2", "BA1"]);
+    assert!(is_public(&document, "BG2") && is_public(&document, "BG1"));
     reads_back(&document);
 }
 
@@ -243,8 +247,8 @@ fn w67_setting_it_in_a_module_without_an_interface_makes_one_that_names_no_modul
     );
     assert!(is_public(&document, "SSn1"));
     reads_back(&document);
-    // Again, after it is cleared: the interface stays, and a second
-    // element of the module goes into it.
+    // A second element of the module goes into the interface made: no
+    // other is made.
     let shown = view(&document, "en");
     set_public(&mut document, &shown, "SG1", true).expect("set");
     assert_eq!(
@@ -252,7 +256,8 @@ fn w67_setting_it_in_a_module_without_an_interface_makes_one_that_names_no_modul
             .elements()
             .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
             .count(),
-        2
+        3,
+        "Braking's, Vehicle's and the one made"
     );
     assert!(is_public(&document, "SG1"));
     reads_back(&document);
@@ -343,6 +348,76 @@ fn w67_a_neutral_node_is_refused() {
         .expect("setup");
     assert_eq!(odd.kind, af_gsn::view::NodeKind::Neutral, "setup");
     refused(&mut document, "odd", true, Refusal::KindUnknown);
+}
+
+#[test]
+fn w67_a_neutral_node_an_interface_publishes_is_made_private() {
+    // Clearing needs no kind: the publication is removed as any other.
+    let vehicle = [
+        claim("g"),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="odd"><name content="odd"/></argumentElement>"#.to_owned(),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="odd" target="g"><name content="i"/></argumentElement>"#.to_owned(),
+        interface(
+            "api_vehicle",
+            "vehicle",
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_odd" isCitation="true" citedElement="odd"><name content=""/></argumentElement>"#,
+        ),
+    ]
+    .concat();
+    let mut document = case(&vehicle, &claim("bg"), "");
+    let shown = view(&document, "en");
+    let odd = shown
+        .nodes
+        .iter()
+        .find(|node| node.id == "odd")
+        .expect("setup");
+    assert!(
+        odd.kind == af_gsn::view::NodeKind::Neutral && odd.public,
+        "setup"
+    );
+    set_public(&mut document, &shown, "odd", false).expect("cleared");
+    assert!(!document.contains("api_odd") && !is_public(&document, "odd"));
+    reads_back(&document);
+}
+
+#[test]
+fn mx6_a_module_held_in_one_with_an_interface_offers_only_what_that_publishes() {
+    // §1:4.6.5: Braking's interface says what of Braking, and of the module
+    // it holds, is cited. Inner has none of its own.
+    let inner = format!(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="inner"><name content="Inner"/>{}</argumentElement>"#,
+        claim("deep")
+    );
+    let braking = format!(
+        "{}{inner}{}",
+        claim("bg"),
+        interface("api_braking", "braking", &citation("api_bg", "bg"))
+    );
+    let vehicle = [
+        claim("g"),
+        citation("away", "deep"),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="away" target="g"><name content="i"/></argumentElement>"#.to_owned(),
+    ]
+    .concat();
+    let document = case(&vehicle, &braking, "");
+    let shown = view(&document, "en");
+    let inner = away_choices(&document, &shown, "g")
+        .modules
+        .into_iter()
+        .find(|module| module.package == "inner")
+        .expect("Inner listed");
+    assert!(inner.interface && inner.elements.is_empty(), "{inner:?}");
+    // The away element citing it is warned of, naming the module whose
+    // interface does not publish it.
+    let found: Vec<Finding> = wellformed::check(&document, &shown)
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::AwayNotPublished)
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        wellformed::unpublished_module(&document, &shown, &found[0]).as_deref(),
+        Some("Braking")
+    );
 }
 
 // ===== W67: clear =====

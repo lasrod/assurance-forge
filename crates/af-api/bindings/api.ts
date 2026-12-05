@@ -789,6 +789,10 @@ publications: Array<RemovalPublication>, };
 
 export type RemovalPublication = { 
 /**
+ * The SACM id of the citation in the interface.
+ */
+citation: string, 
+/**
  * The SACM id of the node it publishes.
  */
 element: string, 

@@ -67,7 +67,7 @@ export function RemoveDialog({
         ))}
         {/* A public element's citations in interfaces go with it (MX16). */}
         {removal?.publications.map((publication) => (
-          <li key={`publication ${publication.element} ${publication.interface}`} data-testid="remove-publication">
+          <li key={`publication ${publication.citation}`} data-testid="remove-publication">
             <span className="af-remove-id">{t('publicationGoes', { identifier: publication.identifier, module: publication.interface })}</span>
           </li>
         ))}
