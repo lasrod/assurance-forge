@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CsePairing } from './core/Core';
-import { acps, chosenPairing, claimText, evidenceSideText, pairingId, shares, sortedPairings, stanceText } from './CsePanel';
+import { acps, awayText, chosenPairing, claimText, evidenceSideText, pairingId, shares, sortedPairings, stanceText } from './CsePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -19,6 +19,7 @@ function pairing(evidence: string, claim: string, relationship: string, fields: 
     via: null,
     acps: [],
     package: null,
+    away: null,
     ...fields,
   };
 }
@@ -66,6 +67,41 @@ describe('what a pairing says (CS5)', () => {
     // other pairing is its own evidence, so its claim is named too.
     const toG3 = { ...sn4, claim: node('G3'), claimStatement: 'G3 says' };
     expect(shares(sn4, [sn4, toG3], t)).toBe('Sn4 for G3 G3 says');
+  });
+});
+
+describe('a pairing through an away solution (MX20)', () => {
+  // The modular sample (crates/af-registers/tests/away.rs): BSn1 of the
+  // braking module, for its own goal and, through two away solutions, for
+  // the vehicle module's G1, one cited through the braking interface.
+  const own = pairing('BSn1', 'BG1', 'ev_braking');
+  const away = pairing('BSn1', 'G1', 'ev_vehicle', {
+    line: { relationship: 'ev_vehicle', from: 'G1', to: 'away_solution' },
+    away: { id: 'away_solution', module: 'Braking' },
+  });
+  const through = pairing('BSn1', 'G1', 'ev_vehicle', {
+    line: { relationship: 'ev_vehicle', from: 'G1', to: 'away_solution_interface' },
+    away: { id: 'away_solution_interface', module: 'BrakingInterface' },
+  });
+  const rows = [own, away, through];
+
+  it('is marked as away, from the module its compartment names, in either language', () => {
+    expect(awayText(own, t)).toBe('');
+    expect(awayText(away, t)).toBe('Away, from Braking');
+    expect(awayText(through, words('ja'))).toBe('外部（BrakingInterface から）');
+  });
+
+  it('is a row of its own, its line the away solution’s, and names the other away pairing it shares a relationship with', () => {
+    expect(new Set(rows.map(pairingId)).size).toBe(3);
+    expect(chosenPairing(rows, 'ev_vehicle G1 away_solution_interface')).toBe(pairingId(through));
+    expect(shares(away, rows, t)).toBe('BSn1 (away, from BrakingInterface)');
+    expect(shares(through, rows, t)).toBe('BSn1 (away, from Braking)');
+    expect(shares(own, rows, t)).toBe('');
+  });
+
+  it('sorts by its evidence with where it is from', () => {
+    const sorted = sortedPairings([through, own, away], { column: 'evidence', direction: 'ascending' }, 'en', t);
+    expect(sorted.map((row) => row.line.to)).toEqual(['BSn1', 'away_solution', 'away_solution_interface']);
   });
 });
 

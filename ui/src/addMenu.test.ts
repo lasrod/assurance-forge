@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AddChoice, ElementKind } from './core/Core';
-import { addItems, refusalText } from './addMenu';
+import type { AddChoice, ElementKind, RemovalCiter } from './core/Core';
+import { addItems, citerNames, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -47,5 +47,19 @@ describe('the add menu', () => {
     expect(refusalText('AF-TERM-012', null, en)).toBe('AF-TERM-012');
     expect(refusalText('AF-EVID-010', null, en)).toBe('AF-EVID-010');
     expect(addItems(choices(() => null), ja)[0].label).toBe('ゴールを追加');
+  });
+
+  it('names the away elements a removal is refused for, telling apart two that would read the same (W63)', () => {
+    const citer = (id: string, module: string): RemovalCiter => ({ id, kind: 'solution', identifier: 'BSn1', module });
+    // Two of one module citing one element: the same identifier and module.
+    const twins = [citer('away_solution', 'Vehicle'), citer('away_solution_interface', 'Vehicle')];
+    expect(citerNames(twins, en)).toBe('BSn1 (Vehicle, SACM ID away_solution), BSn1 (Vehicle, SACM ID away_solution_interface)');
+    expect(citerNames(twins, ja)).toBe('BSn1 (Vehicle、SACM ID away_solution), BSn1 (Vehicle、SACM ID away_solution_interface)');
+    // Apart already: each by its identifier and module alone.
+    expect(citerNames([citer('a1', 'Vehicle'), citer('a2', 'Steering')], en)).toBe('BSn1 (Vehicle), BSn1 (Steering)');
+    expect(citerNames([], en)).toBe('');
+    expect(refusalText('AF-EDIT-068', null, en, citerNames(twins, en))).toBe(
+      'Away elements cite it or what goes with it: BSn1 (Vehicle, SACM ID away_solution), BSn1 (Vehicle, SACM ID away_solution_interface). Remove them first.',
+    );
   });
 });

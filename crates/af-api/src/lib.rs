@@ -2074,6 +2074,8 @@ impl Core {
                     package: row.package,
                     supports: row.supports.into_iter().map(evidence_target).collect(),
                     challenges: row.challenges.into_iter().map(evidence_target).collect(),
+                    away_supports: row.away_supports.into_iter().map(evidence_away).collect(),
+                    away_challenges: row.away_challenges.into_iter().map(evidence_away).collect(),
                     cites: row
                         .cites
                         .into_iter()
@@ -2236,6 +2238,10 @@ impl Core {
                     })
                     .collect(),
                 package: pairing.package,
+                away: pairing.away.map(|away| contract::CseAway {
+                    id: away.id,
+                    module: away.module_name,
+                }),
             })
             .collect();
         Some(contract::CseRegister {
@@ -3774,6 +3780,16 @@ fn mark_terms(
 fn refused(code: &str) -> EditResult {
     EditResult::Refused {
         code: code.to_owned(),
+    }
+}
+
+/// What a piece of evidence supports or challenges through an away
+/// solution, in the contract's form.
+fn evidence_away(through: af_registers::evidence::ThroughAway) -> contract::EvidenceAway {
+    contract::EvidenceAway {
+        target: evidence_target(through.target),
+        away: through.away,
+        module: through.module,
     }
 }
 

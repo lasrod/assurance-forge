@@ -4,7 +4,10 @@
 // turns it on from the View menu (CS11). It is read-only. The core sends the
 // pairings in document order and the table sorts them (CS6). A pairing is
 // drawn as a line: choosing a row selects that line, and a line selected on
-// the diagram is the row chosen here (CS7).
+// the diagram is the row chosen here (CS7). A pairing through an away
+// solution pairs the evidence it cites with the claim of the away solution's
+// module, on the away solution's line, and says where the evidence is from
+// (modular plan MX20).
 
 import { useMemo, useState } from 'react';
 import { edgeKey } from './canvas/draw';
@@ -57,6 +60,20 @@ export function evidenceSideText(side: CseSide): string {
   return [side.identifier, saidBeside(side.identifier, side.name, side.statement)].filter(Boolean).join(' ');
 }
 
+/**
+ * A pairing made through an away solution (MX20): the evidence is of the
+ * module its compartment names, the line of the module that cites it. Empty
+ * for the evidence's own lines.
+ */
+export function awayText(pairing: CsePairing, t: T): string {
+  return pairing.away ? t('cseAway', { module: pairing.away.module }) : '';
+}
+
+/** The evidence as another row names it: its identifier, and where it is from when the row is away. */
+function evidenceLabel(pairing: CsePairing, t: T): string {
+  return pairing.away ? t('cseAwayEvidence', { evidence: pairing.evidence.identifier, module: pairing.away.module }) : pairing.evidence.identifier;
+}
+
 /** For or against, and the Strategy it supports through (CS2, CS3). */
 export function stanceText(pairing: CsePairing, t: T): string {
   if (pairing.counter) return t('cseChallenges');
@@ -70,17 +87,18 @@ export function acps(pairing: CsePairing): string {
 
 /**
  * The other pairings its relationship carries (CS4), each by its evidence,
- * or, when that is this row's evidence too (a Strategy's inference with
- * several targets), by its evidence and its claim. Empty when there are none.
+ * marked when it is through an away solution (MX20), or, when that is this
+ * row's evidence too for another claim (a Strategy's inference with several
+ * targets), by its evidence and its claim. Empty when there are none.
  */
 export function shares(pairing: CsePairing, all: readonly CsePairing[], t: T): string {
   const own = pairingId(pairing);
   const named = all
     .filter((other) => other.line.relationship === pairing.line.relationship && pairingId(other) !== own)
     .map((other) =>
-      other.evidence.id === pairing.evidence.id
-        ? t('cseSharedFor', { evidence: other.evidence.identifier, claim: claimText(other, t) })
-        : other.evidence.identifier,
+      other.evidence.id === pairing.evidence.id && targetId(other.claim) !== targetId(pairing.claim)
+        ? t('cseSharedFor', { evidence: evidenceLabel(other, t), claim: claimText(other, t) })
+        : evidenceLabel(other, t),
     );
   return [...new Set(named)].join(', ');
 }
@@ -91,7 +109,7 @@ type SortKey = (row: CsePairing) => string;
 export function cseSortKeys(all: readonly CsePairing[], t: T): Record<string, SortKey> {
   return {
     claim: (row) => claimText(row, t),
-    evidence: (row) => evidenceSideText(row.evidence),
+    evidence: (row) => [evidenceSideText(row.evidence), awayText(row, t)].filter(Boolean).join(' '),
     stance: (row) => stanceText(row, t),
     acps,
     shares: (row) => shares(row, all, t),
@@ -150,7 +168,19 @@ export function CsePanel({
       {
         id: 'evidence',
         header: t('cseEvidence'),
-        cell: (row) => named(row.evidence.identifier, saidBeside(row.evidence.identifier, row.evidence.name, row.evidence.statement)),
+        cell: (row) => (
+          <>
+            {named(row.evidence.identifier, saidBeside(row.evidence.identifier, row.evidence.name, row.evidence.statement))}
+            {row.away && (
+              <>
+                {' '}
+                <span className="datum-meta" data-testid="cse-away">
+                  {awayText(row, t)}
+                </span>
+              </>
+            )}
+          </>
+        ),
         icon: (row) =>
           row.counter ? (
             <span className="af-evidence-counter" role="img" aria-label={t('evidenceCounter')} title={t('evidenceCounter')}>

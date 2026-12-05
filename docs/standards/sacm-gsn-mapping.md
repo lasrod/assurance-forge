@@ -641,15 +641,16 @@ fixture is `testdata/sacm/evidence.sacm.xmi`, held by
 
 | Rule | Part | Read from | Status | Evidence |
 |---|---|---|---|---|
-| V1 | A piece of evidence | Each node the view draws as a Solution (R1, R9), in document order, counter evidence included. Not evidence: a Context or a term context (R10, T4), a citation (R12), an `ArtifactReference` reached by nothing or in another way (R11), and the `Artifact`s and `Resource`s of an artifact package, which evidence cites | Decided by the user on 30 November 2026 (EV1 to EV3) | R1 and R9 already decide what a Solution is, so nothing is derived again. SACM 2.3 §12.1: "AssertedEvidence with isCounter = true/false"; GSN v3 §1:6.3.5 counter evidence. R11: a reference reached by nothing is neither evidence nor context in the file; it stays an AF-VIEW-003 problem |
-| V2 | What it supports and challenges | Supports: the node at the upper end of each `SupportedBy` line that ends at it. Challenges: the end of each challenge line that starts at it (E5): a node, or a line, given as its relationship and its first line, from a node to what its arrow points at, which for a challenge of a line is that line in turn; a relationship with no line is given by its id alone. Neither: linked to nothing, which only a Solution by its recorded type can be (R1). Counter evidence is evidence that challenges something, or that is the source of a relationship with `isCounter` set whose line the view does not draw | Decided (EV2) | E3, E5. SACM 2.3 §11.15: an `ArtifactReference` may provide evidence for more than one Claim |
+| V1 | A piece of evidence | Each node the view draws as a Solution (R1, R9), in document order, counter evidence included. Not evidence: a Context or a term context (R10, T4), a citation (R12), an away solution among them (R25: the Solution it cites is evidence where it is, MX20), an `ArtifactReference` reached by nothing or in another way (R11), and the `Artifact`s and `Resource`s of an artifact package, which evidence cites | Decided by the user on 30 November 2026 (EV1 to EV3) | R1 and R9 already decide what a Solution is, so nothing is derived again. SACM 2.3 §12.1: "AssertedEvidence with isCounter = true/false"; GSN v3 §1:6.3.5 counter evidence. R11: a reference reached by nothing is neither evidence nor context in the file; it stays an AF-VIEW-003 problem |
+| V2 | What it supports and challenges | Supports: the node at the upper end of each `SupportedBy` line that ends at it. Challenges: the end of each challenge line that starts at it (E5): a node, or a line, given as its relationship and its first line, from a node to what its arrow points at, which for a challenge of a line is that line in turn; a relationship with no line is given by its id alone. Neither: linked to nothing, which only a Solution by its recorded type can be (R1). Counter evidence is evidence that challenges something, or that is the source of a relationship with `isCounter` set whose line the view does not draw. Through an away solution (R25) that cites it: what the away solution's lines support and challenge, after its own, each marked as away with the module identifier of the away solution's module (MX5), as V32 pairs it; challenging through one makes it counter evidence | Decided (EV2); through an away solution decided on 5 December 2026 (modular plan MX20, M5) | E3, E5. SACM 2.3 §11.15: an `ArtifactReference` may provide evidence for more than one Claim |
 | V3 | What it cites (its kind) | Each id in its `referencedArtifactElement`, in order and as written: the element's SACM class and its name as T2 reads it (the term's value for an `ExpressionLangString`, L8; a term's value when it has none), or no class for an id of no element; each `href`, as written, unresolved. Nothing cited is said as such | Decided by the user on 30 November 2026 (EV5) | SACM 2.3 §11.9: `referencedArtifactElement:ArtifactElement[0..*]`. §12.7 gives an `Artifact` a `version` and a `date` and names its forms (a diagram, a plan, a report) only in prose: there is no kind of evidence in SACM. The C++ application's `assuranceForge.evidence.type` tag is not read |
 | V4 | Where it is | The `location` of each `Resource` it cites directly, each `Resource` once, in the order first cited, read as T3 reads a text (L8 for an `ExpressionLangString`). A `Resource` other evidence cites too is said to be shared, with their identifiers (EV8). An `Artifact` has no location, and nothing joined to a cited element by an `ArtifactAssetRelationship` is read | Decided by the user on 30 November 2026 (EV6) | SACM 2.3 §12.10: "location: Base::MultiLangString (composition) - the path or URL specifying the location of the Resource". The machine-readable model (ptc/22-03-13) omits it; libSACM follows the text (its metamodel inventory). §12.14: an `ArtifactAssetRelationship`'s meaning is its name, so reading through one would guess it |
 
 ### Claims and evidence
 
 What the CSE register lists (milestone 3, step 3;
-[its plan](../roadmap/milestone-3-cse.md), CS1 to CS4 and CS8).
+[its plan](../roadmap/milestone-3-cse.md), CS1 to CS4 and CS8; V32 from the
+[modular plan](../roadmap/modular-extension.md)'s MX20).
 `af-registers` (`cse`) reads it from the view; the fixture is
 `testdata/sacm/cse.sacm.xmi`, held by `crates/af-registers/tests/cse.rs`.
 
@@ -660,6 +661,7 @@ What the CSE register lists (milestone 3, step 3;
 | V7 | What carries it | The relationship of its line, which every pairing of that relationship shares: several pieces of evidence for one claim, or the premises of one Strategy. A relationship has one `target` (§11.13), so a relationship never pairs evidence with two claims. The pairing is drawn as its line, which the interface selects | Decided (CS4, CS7) | §11.13: `source[1..*]`, `target[1]`. What is judged is the support |
 | V8 | Its assurance claim points | The ACPs of its relationship (E11), shared with the other pairings of that relationship; the diagram draws them on the relationship's first line, which may be another pairing's or, through a Strategy, the line into the Strategy | Decided | E11. An ACP is about the relationship's support, which is what a pairing's assessment judges (V9) |
 | V9 | An assessment, once it is edited | A confidence `Claim` in the `metaClaim` of the pairing's relationship: an ACP on its line, written as W34 writes one. Left open for the step that builds it: what an assessment's status is and where it goes (a confidence Claim's `assertionDeclaration` is the nearest standard carrier, but reading it as a status is a mapping of its own); where an owner goes (a `Participant`, §12.13, is joined to an argument element by nothing standard); how a counter pairing is assessed, since GSN puts no ACP on a challenge (W33, AF-EDIT-029); and that the pairings of one Strategy share the inference's ACPs | Decided, not built (CS8) | Decided by the user on 30 November 2026. §11.10: every `Assertion` has `metaClaim:Claim[0..*]`, claims about it; GSN v3 §1:5 argues confidence in a goal's solution by an ACP on their line. The C++ application's `assuranceForge.cse.*` tagged values were not chosen: other tools keep them without understanding them |
+| V32 | Through an away solution | Each line V5 would read at an away solution (R25), drawn in its module: a pairing of the Solution it cites (V1), as that Solution is, with the line's claim (V5, V6), marked as away with the away solution and the module its compartment names (MX5). Listed after the cited Solution's own pairings, the away solutions in the view's order. The pairing is drawn as the away solution's line, which the interface selects; its relationship and ACPs are that line's (V7, V8) | Decided by the user on 3 December 2026 (modular plan MX20); built 5 December 2026 (M5) | GSN v3 Table 1:4-1: an away solution "repeats a reference to evidence items" of another module; Table 1:4-2 joins it to a goal as goal-to-away_solution. MX20: the away solution says the cited evidence supports this claim, which is a pairing; the evidence itself is one row, where it is |
 
 ### SCCG element roles
 
@@ -674,7 +676,7 @@ holds it to the samples.
 | V11 | Strategy, Solution, Context, Assumption, Justification | `strategy`, `evidence`, `context`, `assumption`, `justification`, by the view's kind (R1 to R16) | Decided (SG3) | SCCG 0.11.0 `selectable_elements` |
 | V12 | Counter evidence | `evidence`: a Solution that challenges keeps its kind's role, and is reviewed with `evidence_review`, whose packages it fills | Decided (SG3); our reading | SCCG lists only the counter claim as a challenge; counter evidence is a Solution (GSN v3 §1:6.3.5, E5) |
 | V13 | An undeveloped node | Its kind's role: undeveloped is a field of its packages (`undeveloped`), not a role | Decided (SG3) | SCCG 0.11.0 `data_packages` (`SELECTED_CLAIM` and others carry `undeveloped`); `check-evidence-trace` reads it |
-| V14 | A neutral node, and a node of another package drawn in this one | No role, and no profile: a neutral node's GSN type is not known (R11), and a node drawn from elsewhere is reviewed where it belongs | Decided (SG3); our reading | SCCG gives no role for an element whose type is unknown; a review is of one element, in its own argument |
+| V14 | A neutral node, a node of another package drawn in this one, and an away element (R19, R25) | No role, and no profile: a neutral node's GSN type is not known (R11), and a node drawn from elsewhere, or repeated from another module, is reviewed where it belongs | Decided (SG3); our reading. An away element decided by the user on 3 December 2026 (modular plan MX20), built 5 December 2026 (M5) | SCCG gives no role for an element whose type is unknown; a review is of one element, in its own argument. GSN v3 Table 1:4-1: an away element "repeats" one of another module |
 
 ### SCCG pre-checks
 
@@ -688,7 +690,7 @@ interface language. Each result is a candidate, listed as information.
 | Rule | Check | Read from | Status | Evidence |
 |---|---|---|---|---|
 | V15 | `check-explicit-strategy` (AR.2) | A claim (V10) with a `SupportedBy` line to a node drawn as a Goal: a sub-claim with no Strategy between. A claim supported directly by evidence does not fire | Decided by the user on 30 November 2026 | `fires_when` as published in SCCG 0.11.0, which narrowed 0.10.0's "supporting child element" to sub-claims ([SCCG issue #26](https://github.com/lasrod/safety-case-core-guidelines/issues/26)); evidence beside a sub-claim does not change the result |
-| V16 | `check-evidence-trace` (EV.1) | A claim not marked undeveloped from which no node drawn as a Solution is reached by `SupportedBy` lines, through Strategies and claims at any depth. Challenges and context are not support. A node drawn neutral below it counts as reached: its kind is not known. A claim whose only paths end in undeveloped claims fires: only the claim's own mark is read, as published | Decided | `fires_when` as published; undeveloped is R3; neutral is R11 |
+| V16 | `check-evidence-trace` (EV.1) | A claim not marked undeveloped from which no node drawn as a Solution is reached by `SupportedBy` lines, through Strategies and claims at any depth. Challenges and context are not support. A node drawn neutral below it counts as reached: its kind is not known. A claim whose only paths end in undeveloped claims fires: only the claim's own mark is read, as published. At an away goal (R19) the trace follows the citation: it goes on from the goal cited, in its own module, read through interface citations (R20, MX9), so a claim supported by an away goal fires only when the goal cited reaches no Solution either. Each node is walked once, so a cycle of support or of citations ends. An away goal has no role (V14), so it is never a candidate itself | Decided; at an away goal, decided by the user on 5 December 2026 | `fires_when` as published; undeveloped is R3; neutral is R11 |
 | V17 | `check-evidence-citation-precision` (EV.4) | Evidence that cites something (a `referencedArtifactElement` or an `href`), none of whose texts holds one of EV.4's `citation_precision_marker` terms as a word: its name (when it is not its identifier again), its statement, its `Resource`s' locations and its `href`s. V18 and V19 read the same texts. `cited_section` has no SACM carrier; the text stands for it. Nor does it fire when it cites at least one located `Resource` and every one says where in it by a fragment (RFC 3986, 3.5): after the last `#`, something with no space that is not only a PDF viewer's open parameter (`zoom`, `view`, `toolbar`, …) or `top`; before it, a path or URL (a separator, a scheme or an extension), not a label in prose such as `Report#5`. So `tests/core.rs#L217`, `report.html#sec-6`, `vr-04.pdf#page=12`. An `href`'s fragment names an element of another file, not a part of it, and does not count; nor does an `Artifact`, which has no location | Decided (SG7); the fragment decided by the user on 3 December 2026 | `fires_when` ("identifies a section, clause, table, figure, dataset, or test identifier within it"); RFC 3986, 3.5: a fragment identifies a secondary resource, a part of the primary one. The markers are the catalogue's (no word list of our own); the fragment is a structure, not a word |
 | V18 | `check-evidence-control-attributes` (EV.7) | Evidence that cites something, and has no location (a cited `Resource`'s location, or an `href`), no cited `Artifact` with a `version` or a `date`, and none of EV.7's `control_attribute_marker` terms in its texts. Owner and status have no SACM carrier, and count as given only when the text states them. The candidate names all five fields as missing | Decided by the user on 30 November 2026 (SG7) | §12.7 `Artifact.version` and `date` (cited as §12.4, the package binding, until 3 December 2026); §12.10 `Resource.location` |
 | V19 | `check-evidence-state-fixed` (EV.8) | Evidence whose texts hold one of EV.8's `mutable_source_marker` terms and none of its `fixing_marker` terms, and that cites no `Artifact` with a `version` | Decided (SG7) | `fires_when`; an `Artifact`'s version is the fixed state the marker would say |
@@ -900,7 +902,8 @@ of the citing module with `isCitation` and a `citedElement` (R25), with no
 declaration, which an `ArtifactReference` does not have. It holds no text of its own: what is drawn is the cited
 element's, read at every revision, so it is "an exact repetition" (Table
 1:4-1) by construction and never goes stale. A file that gives it text keeps
-it; the view does not draw it, and a GSN check will warn when it differs (M5).
+it; the view does not draw it, and AF-GSN-015 warns when it differs (M5, "The
+checks" below).
 
 **What is repeated.** The cited element as the view draws it: an away goal is
 the cited `Claim` drawn as a Goal, an away assumption an Assumption, an away
@@ -972,11 +975,33 @@ declaration as it is (R19's mark is the cited goal's):
 - W38's renumbering leaves an away element out, as AF-GSN-009 does.
 
 - An away solution's location, version and date are the cited one's, set
-  there (W45, W53, AF-EVID-001), and it is no row of the evidence or CSE
-  registers (V1: a citation is not evidence).
+  there (W45, W53, AF-EVID-001), and it is no row of the evidence register
+  (V1: a citation is not evidence): the Solution it cites is, where it is.
+  The CSE register pairs that Solution with the claim of the away
+  solution's module through the away solution's line, marked as away
+  (V32; the plan's MX20, built in its M5 on 5 December 2026). The
+  evidence register lists what the Solution supports and challenges
+  through each away solution, marked as away (V2), so a Solution
+  supporting or challenging only through away solutions is not evidence
+  for nothing (AF-REG-001).
 
-SCCG gives an away element no role, so no profile, packet or pre-check,
-until the plan's MX20 is decided (M5).
+SCCG gives an away element no role, so no profile, packet or pre-check
+(V14, MX20): what it repeats is reviewed in its own module. EV.1's
+evidence trace follows an away goal to the goal it cites (V16). Nor does the CSE
+register report an away goal as a claim with nothing under it
+(AF-REG-004): it is supported where it is cited from, and nothing goes under
+it here.
+
+**The checks** (the plan's "The codes", built in its M5 on 5 December 2026),
+in `af-gsn` (`wellformed`), on what the view draws. Each names the
+requirement of the kind of away element it is about, as the C++ application
+did: GSN3-MOD-003 for an away goal, 004 an away solution, 005 an away
+context, 006 an away assumption, 007 an away justification.
+
+| Code | Severity | Reported |
+|---|---|---|
+| AF-GSN-014 | Error | Each `SupportedBy` or `InContextOf` line from an away element outside a contract module, once per line: GSN v3 §1:4.3.2, "decomposition needs to occur within the referenced argument module", and Table 1:4-2 lists lines from an away goal only in a contract module (MX8). A line from an away solution, context, assumption or justification is AF-GSN-002 or 003, which hold in a contract module too, so in practice this is an away goal's. A contract module is an `ArgumentPackageBinding` (the ContractModule row); the view does not draw a binding's elements yet (R15), so today every away element drawn is outside one, and the check already leaves out one held in a binding, for when bindings are read (CA5 of the [contracts plan](../roadmap/modular-contracts.md)). Nothing is reported at a neutral node. Repaired by removing the line (W37), as AF-GSN-002 is. An away goal citing an undeveloped goal is not also AF-GSN-010: its mark is the cited goal's, which W26 refuses to clear here (W62) |
+| AF-GSN-015 | Warning | Once per away element whose own text, given in the file, differs from the element it cites (Table 1:4-1: "an exact repetition of the text of the referenced element", and its identifier; MX4): its `assuranceForge.gsn.identifier` tag against the cited identifier (T1), its name against the cited name (T2), and each value of its first statement against the cited statement as T3 reads it in that value's language. A cited term context with no name or statement of its own is drawn with its term's label and definition (T4), so those are what an away context repeats. A text that reads as nothing once trimmed is none, and space around a text is not read, so an away element as this editor writes it (W60, W66) is never reported; nor is its SACM id, which T1 falls back to. The same in every interface language. The problem's argument `differs` names which: `identifier`, `name`, `statement`. No repair: no command changes an away element's own text (W62) |
 
 ### Codes
 

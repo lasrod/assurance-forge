@@ -1481,6 +1481,10 @@ pub struct EvidenceRow {
     pub supports: Vec<EvidenceTarget>,
     /// What it challenges, nodes or lines (V2).
     pub challenges: Vec<EvidenceTarget>,
+    /// What it supports, and challenges, through an away solution's line,
+    /// in another module (V32; modular plan MX20).
+    pub away_supports: Vec<EvidenceAway>,
+    pub away_challenges: Vec<EvidenceAway>,
     /// What its reference cites, in order (V3).
     pub cites: Vec<EvidenceCited>,
     /// What it cites in another document, as written; not resolved (V3).
@@ -1499,6 +1503,20 @@ pub struct EvidenceRow {
 pub struct EvidenceNode {
     pub id: String,
     pub identifier: String,
+}
+
+/// What a piece of evidence supports or challenges through an away
+/// solution's line (V32).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceAway {
+    pub target: EvidenceTarget,
+    /// The SACM id of the away solution.
+    pub away: String,
+    /// The module identifier (MX5) of the module the away solution is in,
+    /// not a SACM id.
+    pub module: String,
 }
 
 /// What a piece of evidence supports or challenges.
@@ -1609,6 +1627,23 @@ pub struct CsePairing {
     pub acps: Vec<CseAcp>,
     /// The SACM id of the argument package that holds the evidence.
     pub package: Option<String>,
+    /// The away solution it is paired through (modular plan MX20): its
+    /// line is the one above, in the module that cites the evidence. Null
+    /// for the evidence's own lines.
+    pub away: Option<CseAway>,
+}
+
+/// The away solution a pairing is made through (MX20).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseAway {
+    /// The SACM id of the away solution.
+    pub id: String,
+    /// The module identifier its compartment shows (MX5), not a SACM id, as
+    /// `ElementAway::module`: of the package that holds the evidence, or of
+    /// the interface it is cited through.
+    pub module: String,
 }
 
 /// One edge of the diagram: a relationship's line from one end to the other.
@@ -2740,6 +2775,7 @@ pub fn typescript() -> String {
         EvidenceRow::decl(&cfg),
         EvidenceNode::decl(&cfg),
         EvidenceTarget::decl(&cfg),
+        EvidenceAway::decl(&cfg),
         EvidenceCited::decl(&cfg),
         EvidenceLocation::decl(&cfg),
         EvidenceArtifact::decl(&cfg),
@@ -2747,6 +2783,7 @@ pub fn typescript() -> String {
         CseRegister::decl(&cfg),
         CsePairing::decl(&cfg),
         CseLine::decl(&cfg),
+        CseAway::decl(&cfg),
         CseSide::decl(&cfg),
         CseAcp::decl(&cfg),
         GlossaryPackage::decl(&cfg),

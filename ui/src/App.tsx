@@ -10,7 +10,7 @@ import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, kindName, refusalText } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, kindName, refusalText } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
@@ -378,7 +378,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('redone') };
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
-      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t, state.names);
+      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t, state.citedBy && citerNames(state.citedBy, t));
       return { text: t('editRefused', { reason }), tone: 'error' };
     }
     case 'saved':

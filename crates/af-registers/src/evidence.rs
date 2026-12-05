@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use af_gsn::view::{Edge, EdgeKind, NodeKind, View, argument_package_of};
+use af_gsn::view::{Edge, EdgeKind, NodeKind, View, argument_package_of, module_identifier};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 /// A piece of evidence: a node the view draws as a Solution (V1).
@@ -32,6 +32,11 @@ pub struct Evidence {
     pub supports: Vec<Target>,
     /// What it challenges, a node or a line (V2, E5).
     pub challenges: Vec<Target>,
+    /// What it supports, and what it challenges, through the lines of an
+    /// away solution that cites it, in the view's order (V2, V32; modular
+    /// plan MX20): what the CSE register pairs it with there.
+    pub away_supports: Vec<ThroughAway>,
+    pub away_challenges: Vec<ThroughAway>,
     /// What its `referencedArtifactElement` cites, by id, as written (V3).
     pub cites: Vec<Cited>,
     /// What it cites in another document, as written (V3): not resolved.
@@ -42,6 +47,18 @@ pub struct Evidence {
     /// Each `Artifact` it cites directly, once, in the order first cited,
     /// with its version and date as written (§12.7, W53).
     pub artifacts: Vec<ArtifactDates>,
+}
+
+/// What a piece of evidence supports or challenges through an away
+/// solution's line (V32; MX20).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThroughAway {
+    pub target: Target,
+    /// The SACM id of the away solution.
+    pub away: String,
+    /// The module identifier (MX5) of the argument package that holds the
+    /// away solution, where the line is.
+    pub module: String,
 }
 
 /// An `Artifact` a piece of evidence cites, with its version and date
@@ -141,6 +158,38 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
         }
     }
     let line = |relationship: &str| line(relationship, &first_line, &node_ref, 0);
+    let challenged = |id: &str| -> Vec<Target> {
+        challenging
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(|edge| {
+                if edge.to_relationship {
+                    line(&edge.to)
+                } else {
+                    Target::Node(node_ref(&edge.to))
+                }
+            })
+            .collect()
+    };
+    // V32: the away solutions citing each piece of evidence, in the view's
+    // order, with the module each is in.
+    let mut citing: HashMap<&str, Vec<(&str, String)>> = HashMap::new();
+    for node in view
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Solution)
+    {
+        if let Some(away) = &node.away {
+            let module = argument_package_of(document, &node.id)
+                .and_then(|package| module_identifier(document, &package))
+                .unwrap_or_default();
+            citing
+                .entry(away.cites.as_str())
+                .or_default()
+                .push((node.id.as_str(), module));
+        }
+    }
 
     // V1: a citation is no evidence, an away solution (R25) included: the
     // evidence it repeats is listed where it is (modular plan MX20, M5).
@@ -181,18 +230,24 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
         .iter()
         .map(|node| {
             let element = document.get(&node.id);
-            let challenges: Vec<Target> = challenging
-                .get(node.id.as_str())
-                .into_iter()
-                .flatten()
-                .map(|edge| {
-                    if edge.to_relationship {
-                        line(&edge.to)
-                    } else {
-                        Target::Node(node_ref(&edge.to))
-                    }
-                })
-                .collect();
+            let challenges = challenged(&node.id);
+            let mut away_supports = Vec::new();
+            let mut away_challenges = Vec::new();
+            for (away, module) in citing.get(node.id.as_str()).into_iter().flatten() {
+                let through = |target: Target| ThroughAway {
+                    target,
+                    away: (*away).to_owned(),
+                    module: module.clone(),
+                };
+                away_supports.extend(
+                    supporting
+                        .get(away)
+                        .into_iter()
+                        .flatten()
+                        .map(|from| through(Target::Node(node_ref(from)))),
+                );
+                away_challenges.extend(challenged(away).into_iter().map(through));
+            }
             let counter_in_file = document.referrers(&node.id).iter().any(|referrer| {
                 referrer.end() == ReferenceEnd::Source && referrer.holder().is_counter()
             });
@@ -201,7 +256,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                 identifier: node.identifier.clone(),
                 name: node.name.clone(),
                 statement: node.statement.clone(),
-                counter: !challenges.is_empty() || counter_in_file,
+                counter: !challenges.is_empty() || !away_challenges.is_empty() || counter_in_file,
                 package: argument_package_of(document, &node.id),
                 supports: supporting
                     .get(node.id.as_str())
@@ -210,6 +265,8 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                     .map(|from| Target::Node(node_ref(from)))
                     .collect(),
                 challenges,
+                away_supports,
+                away_challenges,
                 cites: element
                     .map(|element| element.references(ReferenceEnd::ReferencedArtifactElement))
                     .unwrap_or_default()

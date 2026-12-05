@@ -37,7 +37,9 @@ impl Role {
 /// evidence, counter evidence too; each other kind is its own. An
 /// undeveloped node keeps its role. A neutral node, a node of another
 /// package drawn in this one, and an away element, have none here: an away
-/// element's role is the modular plan's MX20, not decided yet.
+/// element repeats one of another module, which is reviewed where it
+/// belongs, so it has no role, profile, packet or pre-check (modular plan
+/// MX20).
 pub fn role(view: &View, node: &Node) -> Option<Role> {
     if node.elsewhere.is_some() || node.away.is_some() {
         return None;

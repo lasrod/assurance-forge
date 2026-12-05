@@ -953,6 +953,11 @@ supports: Array<EvidenceTarget>,
  */
 challenges: Array<EvidenceTarget>, 
 /**
+ * What it supports, and challenges, through an away solution's line,
+ * in another module (V32; modular plan MX20).
+ */
+awaySupports: Array<EvidenceAway>, awayChallenges: Array<EvidenceAway>, 
+/**
  * What its reference cites, in order (V3).
  */
 cites: Array<EvidenceCited>, 
@@ -973,6 +978,17 @@ artifacts: Array<EvidenceArtifact>, };
 export type EvidenceNode = { id: string, identifier: string, };
 
 export type EvidenceTarget = { "type": "node", id: string, identifier: string, } | { "type": "line", relationship: string, from: EvidenceNode, to: EvidenceTarget, } | { "type": "relationship", relationship: string, };
+
+export type EvidenceAway = { target: EvidenceTarget, 
+/**
+ * The SACM id of the away solution.
+ */
+away: string, 
+/**
+ * The module identifier (MX5) of the module the away solution is in,
+ * not a SACM id.
+ */
+module: string, };
 
 export type EvidenceCited = { 
 /**
@@ -1054,9 +1070,27 @@ acps: Array<CseAcp>,
 /**
  * The SACM id of the argument package that holds the evidence.
  */
-package: string | null, };
+package: string | null, 
+/**
+ * The away solution it is paired through (modular plan MX20): its
+ * line is the one above, in the module that cites the evidence. Null
+ * for the evidence's own lines.
+ */
+away: CseAway | null, };
 
 export type CseLine = { relationship: string, from: string, to: string, };
+
+export type CseAway = { 
+/**
+ * The SACM id of the away solution.
+ */
+id: string, 
+/**
+ * The module identifier its compartment shows (MX5), not a SACM id, as
+ * `ElementAway::module`: of the package that holds the evidence, or of
+ * the interface it is cited through.
+ */
+module: string, };
 
 export type CseSide = { id: string, identifier: string, name: string | null, statement: string | null, };
 

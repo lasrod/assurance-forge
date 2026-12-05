@@ -89,7 +89,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Public decorator; private is its absence (§1:4.7.4) | Not built | — | A TaggedValue (attribute table); the plan decides a citation in an interface (MX16) | Not built (AF-MOD-011) | Modular plan M7 |
 | To be supported by contract | Not built | — | `needsSupport` and a TaggedValue (attribute table) | Not built (AF-MOD-012) | Modular plan M9 |
 | Architecture view, module relationships, interface connectors (§1:4.4, §1:4.5) | Not built | — | Derived, nothing stored; SACM 2.4 draft §15.3 (gap row 11) | Not built (AF-MOD-010; module relationships AF-MOD-002) | [Contracts and architecture plan](modular-contracts.md), K3, decided (5 December 2026) |
-| Away goals not developed in their module, and the cross-module checks (§1:4.3.2, §2:9.4.2) | Not built | — | n/a | Partial: an unresolved citation, an away goal argued here (GSN3-MOD-014 absent) | Modular plan M5 |
+| Away goals not developed in their module, and the cross-module checks (§1:4.3.2, §2:9.4.2) | Built: a line from an away element (AF-GSN-014, error), an away element's own text that differs from the cited element's (AF-GSN-015, warning), each under its kind's requirement; a citation that names nothing or another file drawn neutral with its code (AF-VIEW-019, 020). Circular support across modules and the contract checks are the contracts plan's | `wellformed.rs`, `crates/af-gsn/tests/away_checks.rs`, `ui/e2e/away-checks.spec.ts` | n/a | Partial: an unresolved citation, an away goal argued here (GSN3-MOD-014 absent) | Modular plan M5 (built); [contracts plan](modular-contracts.md) K4 |
 | Identifiers unique per module (§1:4.2.2) | Stricter: unique in the whole file | W10, AF-GSN-009 | n/a | Whole file | Modular plan MX22 (decided 5 December 2026), M11 |
 | Modules in separate files (§2:9.7.1) | Not built | — | A `citedElement` `href` (libSACM ADR 0040) | Not built (#454: one file) | [Module files plan](modular-files.md): linked files, read-only (SF1, decided 5 December 2026) |
 
@@ -185,7 +185,7 @@ the standards feedback is tracked in issue #200.
    2026); M2, which makes a second module, is built (4 December 2026);
    M3, which adds away elements, is built (4 December 2026).
 3. **Modular M4 to M6.** Away solutions and contexts, the checks, and what
-   an agent sees. M4 is built (5 December 2026).
+   an agent sees. M4 and M5 are built (5 December 2026).
 4. **SVG export, with the off-diagram decorator.** Milestone 1 named the
    export, and the decorator is decided (#454) and waits only for it.
    Planned in the [diagram export plan](diagram-export.md), with the

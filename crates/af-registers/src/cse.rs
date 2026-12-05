@@ -8,6 +8,11 @@
 //! for, which other pairings may share (CS4); its assurance claim points
 //! are that relationship's (E11), the carrier of an assessment once one is
 //! written (CS8).
+//!
+//! An away solution (R25) is no evidence of its own: it says the evidence
+//! it cites supports a claim of its module. So its lines pair that evidence,
+//! where it is, with the claim, each pairing marked as away (MX20 of
+//! `docs/roadmap/modular-extension.md`).
 
 use std::collections::HashMap;
 
@@ -71,11 +76,29 @@ pub struct Pairing {
     pub acps: Vec<Acp>,
     /// The SACM id of the argument package that holds the evidence.
     pub package: Option<String>,
+    /// The away solution it is paired through (modular plan MX20): the
+    /// line is the away solution's, in the module that cites the evidence;
+    /// `None` for the evidence's own lines.
+    pub away: Option<AwayLine>,
+}
+
+/// The away solution a pairing is made through (MX20): it says the evidence
+/// it cites supports, or challenges, a claim of its own module.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AwayLine {
+    /// The SACM id of the away solution.
+    pub id: String,
+    /// The module its compartment names (MX5): the package that holds the
+    /// evidence, or the interface it is cited through.
+    pub module_name: String,
 }
 
 /// The pairings of `document`, as `view` (its view) draws them: for each
 /// piece of evidence in document order, its support lines, then its
-/// challenge lines, in the view's order.
+/// challenge lines, in the view's order; then, for each away solution that
+/// cites it, in the view's order, that away solution's lines the same way,
+/// each pairing the evidence with a claim of the away solution's module
+/// (MX20).
 pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
     let nodes: HashMap<&str, &Node> = view
         .nodes
@@ -133,59 +156,89 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
         )
     };
 
+    // MX20: the away solutions citing each piece of evidence, in the view's
+    // order.
+    let mut citing: HashMap<&str, Vec<&Node>> = HashMap::new();
+    for node in &view.nodes {
+        if let Some(away) = node
+            .away
+            .as_ref()
+            .filter(|_| node.kind == NodeKind::Solution)
+        {
+            citing.entry(away.cites.as_str()).or_default().push(node);
+        }
+    }
+
     let mut found = Vec::new();
     // V1: an away solution is no evidence here; the evidence it repeats is
-    // of its own module (modular plan MX20, M5).
+    // paired through its lines, marked as away (modular plan MX20).
     for evidence in view
         .nodes
         .iter()
         .filter(|node| node.kind == NodeKind::Solution && node.away.is_none())
     {
         let package = argument_package_of(document, &evidence.id);
-        let mut pair = |edge: &Edge,
-                        claim: (Target, Option<String>, Option<String>),
-                        counter: bool,
-                        via: Option<NodeRef>| {
-            let (claim, claim_name, claim_statement) = claim;
-            found.push(Pairing {
-                line: Line {
-                    relationship: edge.relationship.clone(),
-                    from: edge.from.clone(),
-                    to: edge.to.clone(),
-                },
-                evidence: side(evidence),
-                claim,
-                claim_name,
-                claim_statement,
-                counter,
-                via,
-                acps: acps
-                    .get(edge.relationship.as_str())
-                    .cloned()
-                    .unwrap_or_default(),
-                package: package.clone(),
-            });
-        };
-        for edge in ending.get(evidence.id.as_str()).into_iter().flatten() {
-            let above = nodes.get(edge.from.as_str());
-            let targets = into.get(&(edge.relationship.as_str(), edge.from.as_str()));
-            match (above.map(|node| node.kind), targets) {
-                // Through a Strategy: the inference's targets are its claims (CS3).
-                (Some(NodeKind::Strategy), Some(targets)) => {
-                    for target in targets {
-                        pair(edge, claim_node(target), false, Some(node_ref(&edge.from)));
-                    }
-                }
-                _ => pair(edge, claim_node(&edge.from), false, None),
-            }
-        }
-        for edge in starting.get(evidence.id.as_str()).into_iter().flatten() {
-            let claim = if edge.to_relationship {
-                (line(&edge.to, &first_line, &node_ref, 0), None, None)
-            } else {
-                claim_node(&edge.to)
+        // The evidence's own lines, then each away solution's.
+        let carriers = std::iter::once((evidence, None)).chain(
+            citing
+                .get(evidence.id.as_str())
+                .into_iter()
+                .flatten()
+                .map(|node| {
+                    let away = node.away.as_ref().map(|away| AwayLine {
+                        id: node.id.clone(),
+                        module_name: away.module_name.clone(),
+                    });
+                    (*node, away)
+                }),
+        );
+        for (carrier, away) in carriers {
+            let mut pair = |edge: &Edge,
+                            claim: (Target, Option<String>, Option<String>),
+                            counter: bool,
+                            via: Option<NodeRef>| {
+                let (claim, claim_name, claim_statement) = claim;
+                found.push(Pairing {
+                    line: Line {
+                        relationship: edge.relationship.clone(),
+                        from: edge.from.clone(),
+                        to: edge.to.clone(),
+                    },
+                    evidence: side(evidence),
+                    claim,
+                    claim_name,
+                    claim_statement,
+                    counter,
+                    via,
+                    acps: acps
+                        .get(edge.relationship.as_str())
+                        .cloned()
+                        .unwrap_or_default(),
+                    package: package.clone(),
+                    away: away.clone(),
+                });
             };
-            pair(edge, claim, true, None);
+            for edge in ending.get(carrier.id.as_str()).into_iter().flatten() {
+                let above = nodes.get(edge.from.as_str());
+                let targets = into.get(&(edge.relationship.as_str(), edge.from.as_str()));
+                match (above.map(|node| node.kind), targets) {
+                    // Through a Strategy: the inference's targets are its claims (CS3).
+                    (Some(NodeKind::Strategy), Some(targets)) => {
+                        for target in targets {
+                            pair(edge, claim_node(target), false, Some(node_ref(&edge.from)));
+                        }
+                    }
+                    _ => pair(edge, claim_node(&edge.from), false, None),
+                }
+            }
+            for edge in starting.get(carrier.id.as_str()).into_iter().flatten() {
+                let claim = if edge.to_relationship {
+                    (line(&edge.to, &first_line, &node_ref, 0), None, None)
+                } else {
+                    claim_node(&edge.to)
+                };
+                pair(edge, claim, true, None);
+            }
         }
     }
     found

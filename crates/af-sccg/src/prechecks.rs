@@ -134,7 +134,11 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
 /// lines, through Strategies and claims at any depth, in one walk back up
 /// from every Solution. A node drawn neutral counts as reached: its kind is
 /// not known, so it may be evidence, and "no evidence" cannot be said.
-/// Challenges are not support.
+/// Challenges are not support. An away goal is reached when the goal it
+/// cites is, in its own module, read through interface citations (R20,
+/// MX9): the trace follows the citation (V16, decided by the user on 5
+/// December 2026). Each node is walked once, so a cycle of support or of
+/// citations ends.
 fn reaching_evidence(view: &View) -> HashSet<&str> {
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in view
@@ -146,6 +150,14 @@ fn reaching_evidence(view: &View) -> HashSet<&str> {
             .entry(edge.to.as_str())
             .or_default()
             .push(edge.from.as_str());
+    }
+    for node in view.nodes.iter().filter(|node| node.kind == NodeKind::Goal) {
+        if let Some(away) = &node.away {
+            parents
+                .entry(away.cites.as_str())
+                .or_default()
+                .push(node.id.as_str());
+        }
     }
     let mut reached: HashSet<&str> = HashSet::new();
     let mut stack: Vec<&str> = view

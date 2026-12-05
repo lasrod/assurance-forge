@@ -325,10 +325,13 @@ test('an away goal may be joined as context, and an away assumption is joined as
   await expect.poll(() => nodes(page)).toBe(before);
 });
 
-test('a removal is refused while away elements cite what it would delete, naming them', async ({ page }) => {
+test('a removal is refused while away elements cite what it would delete, naming them apart', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   await (await menuOf(page, 'BJ1')).getByRole('menuitem', { name: 'Remove' }).click();
-  await expect(status(page)).toHaveText('Nothing changed. Away elements cite it or what goes with it: BJ1 (Vehicle), BJ1 (Vehicle). Remove them first.');
+  // Two of one module citing one element read the same, so each says its SACM ID.
+  await expect(status(page)).toHaveText(
+    'Nothing changed. Away elements cite it or what goes with it: BJ1 (Vehicle, SACM ID away_justification_cited), BJ1 (Vehicle, SACM ID away_justification_axiomatic). Remove them first.',
+  );
   expect(await revision(page)).toBe(1);
 });
 
@@ -430,10 +433,13 @@ test('an away solution and an away context are added, read-only, opened in their
   await expect.poll(() => nodes(page)).toBe(before);
 });
 
-test('removing a solution that away solutions cite is refused, naming them', async ({ page }) => {
+test('removing a solution that away solutions cite is refused, naming them apart', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   await (await menuOf(page, 'BSn1')).getByRole('menuitem', { name: 'Remove' }).click();
-  await expect(status(page)).toHaveText('Nothing changed. Away elements cite it or what goes with it: BSn1 (Vehicle), BSn1 (Vehicle). Remove them first.');
+  // Two of one module citing one element read the same, so each says its SACM ID.
+  await expect(status(page)).toHaveText(
+    'Nothing changed. Away elements cite it or what goes with it: BSn1 (Vehicle, SACM ID away_solution), BSn1 (Vehicle, SACM ID away_solution_interface). Remove them first.',
+  );
   expect(await revision(page)).toBe(1);
 });
 

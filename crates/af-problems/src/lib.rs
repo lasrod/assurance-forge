@@ -129,7 +129,7 @@ pub fn problems(
     };
     let mut list: Vec<Problem> = wellformed::check(document, view)
         .into_iter()
-        .map(gsn)
+        .map(|finding| gsn(document, view, finding))
         .chain(validation.iter().map(|d| diagnostic(Source::Sacm, d)))
         .chain(read.iter().map(|d| diagnostic(Source::Read, d)))
         .chain(diagram(view))
@@ -154,7 +154,25 @@ pub fn problems(
     list
 }
 
-fn gsn(finding: wellformed::Finding) -> Problem {
+/// A GSN finding of `view`, the view of `document`, as a problem: with its
+/// requirement, and for an away element's own text (AF-GSN-015) the
+/// argument `differs`, which of its texts differ, by
+/// [`wellformed::OwnText::as_str`], separated by spaces.
+fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Problem {
+    let arguments = if finding.rule == wellformed::Rule::AwayTextDiffers {
+        let differs: Vec<&str> = finding
+            .nodes
+            .first()
+            .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
+            .map(|node| wellformed::differing_texts(document, node))
+            .unwrap_or_default()
+            .into_iter()
+            .map(wellformed::OwnText::as_str)
+            .collect();
+        vec![("differs".to_owned(), Value::Text(differs.join(" ")))]
+    } else {
+        Vec::new()
+    };
     Problem {
         source: Source::Gsn,
         severity: match finding.rule.severity() {
@@ -163,9 +181,9 @@ fn gsn(finding: wellformed::Finding) -> Problem {
             wellformed::Severity::Info => Severity::Info,
         },
         code: finding.rule.code().to_owned(),
-        requirement: Some(finding.rule.requirement().to_owned()),
+        requirement: Some(finding.requirement(view).to_owned()),
         template: None,
-        arguments: Vec::new(),
+        arguments,
         elements: finding.nodes,
         relationship: finding.relationship,
         line: None,
