@@ -15,7 +15,7 @@ git submodule update --init external/safety-case-core-guidelines   # first: af-s
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
+cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
 ```
 
 A change to the dependencies is checked as the Security workflow checks it
@@ -37,7 +37,7 @@ and `e2e` in Chromium on a pull request and in all three browsers on `main`;
 
 ```bash
 pnpm --dir ui install
-pnpm --dir ui wasm       # build crates/af-wasm into ui/src/wasm/
+pnpm --dir ui wasm       # build crates/af-wasm into ui/src/wasm/ and af-export-wasm into ui/src/wasm-export/
 pnpm --dir ui check      # types, lint, unit tests
 pnpm --dir ui e2e        # browser tests against the production build
 pnpm --dir ui dev        # http://localhost:5183; add /?sample=sacm_example_core_argument.sacm.xmi to open a sample

@@ -24,7 +24,7 @@ use std::time::Instant;
 use af_layout::{Engine, Fonts, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
 
-/// DATUM's measured faces, as `common/svg.rs` names them for the gallery.
+/// DATUM's measured faces, as the gallery names them.
 const FACE_FILES: [&str; 5] = [
     "IBMPlexSans-Regular.ttf",
     "IBMPlexSans-SemiBold.ttf",

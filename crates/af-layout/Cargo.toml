@@ -1,6 +1,6 @@
 [package]
 name = "af-layout"
-description = "Text measurement, GSN diagram layout and the render model the canvas and the SVG export draw."
+description = "Text measurement, GSN diagram layout, the render model the canvas draws, and its drawing as SVG."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,8 @@ rustybuzz = "0.20.1"
 unicode-linebreak = "0.1.5"
 
 [dev-dependencies]
+# The gallery and the preview write the SVG export's files.
+af-export = { path = "../af-export", features = ["pack"] }
 # Reads the samples in tests.
 sacm = "0.5.2"
 

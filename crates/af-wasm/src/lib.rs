@@ -44,6 +44,15 @@ pub struct WasmCore {
     core: Core,
 }
 
+/// An export drawn, its faces not yet embedded: `af_export::Export` as
+/// JSON, which the page's export module (af-export-wasm), loaded on the
+/// first export, packs (DX3). `refused` is the code of why there is none.
+#[wasm_bindgen(getter_with_clone)]
+pub struct ExportDrawn {
+    pub refused: Option<String>,
+    pub unpacked: String,
+}
+
 /// The contract's JSON. A failure is the core's, not the file's: the page
 /// hears it as an error named `core-serialize`.
 fn json<T: Serialize>(value: &T) -> Result<String, JsError> {
@@ -1024,6 +1033,40 @@ impl WasmCore {
     #[wasm_bindgen(js_name = markSaved)]
     pub fn mark_saved(&mut self, revision: u32) -> bool {
         self.core.mark_saved(revision)
+    }
+
+    /// File ▸ Export ▸ Diagram as SVG…: the file `request` (an `SvgExport`
+    /// as JSON) asks for, its faces not yet embedded, or why there is none.
+    /// The export module packs it, and the page downloads that.
+    ///
+    /// # Errors
+    ///
+    /// When `request` is not an `SvgExport`: `core-request`.
+    #[wasm_bindgen(js_name = exportSvg)]
+    pub fn export_svg(&mut self, request: &str) -> Result<ExportDrawn, JsError> {
+        let request: af_api::contract::SvgExport =
+            serde_json::from_str(request).map_err(|_| JsError::new("core-request"))?;
+        Ok(match self.core.export_svg(&request) {
+            Ok(export) => ExportDrawn {
+                refused: None,
+                unpacked: json(&export)?,
+            },
+            Err(code) => ExportDrawn {
+                refused: Some(code.to_owned()),
+                unpacked: String::new(),
+            },
+        })
+    }
+
+    /// The bytes of the face at `index` of `FaceName::ALL`, as handed in:
+    /// what the export module subsets. Empty for no such face.
+    #[wasm_bindgen(js_name = fontBytes)]
+    pub fn font_bytes(&self, index: usize) -> Vec<u8> {
+        af_layout::FaceName::ALL
+            .get(index)
+            .and_then(|face| self.core.font_bytes(*face))
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default()
     }
 
     /// `ReviewWrite` as JSON: the review as a report, saved with the case

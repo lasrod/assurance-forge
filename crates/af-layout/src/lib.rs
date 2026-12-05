@@ -23,6 +23,7 @@ pub mod check;
 mod layout;
 mod model;
 mod route;
+pub mod svg;
 mod text;
 
 use std::collections::HashMap;
@@ -33,7 +34,7 @@ pub use model::{
     AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
     MultiplicityMark, Placement, Point, Rect, Shape, ShapeKind, TermMark, TextLine, TextRole,
 };
-pub use text::{FaceName, Font, FontError, Fonts, Line, Weight};
+pub use text::{FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
 
 /// Text sizes, in CSS pixels. They come from DATUM's type tokens and follow
 /// the user's text size, so the shell passes them in.
@@ -171,6 +172,42 @@ impl Engine {
             shaper: None,
             widths: &mut self.widths,
         }
+    }
+
+    /// The faces the engine measures with.
+    pub fn fonts(&self) -> &Fonts {
+        &self.fonts
+    }
+
+    /// What each face draws of `diagram`'s text, shaped as it was measured:
+    /// what the SVG export's subsets of the faces hold (DX3 of the diagram
+    /// export plan).
+    pub fn text_use(&self, diagram: &Diagram) -> TextUse {
+        let shaper = text::Shaper::new(&self.fonts);
+        let mut using = TextUse::default();
+        let mut add = |line: &TextLine| shaper.text_use(&line.text, line.role.font(), &mut using);
+        for node in &diagram.nodes {
+            node.text.iter().for_each(&mut add);
+            node.away
+                .iter()
+                .flat_map(|away| &away.label)
+                .for_each(&mut add);
+        }
+        for edge in &diagram.edges {
+            edge.acps.iter().map(|acp| &acp.label).for_each(&mut add);
+            edge.multiplicity
+                .iter()
+                .filter_map(|ball| ball.label.as_ref())
+                .for_each(&mut add);
+        }
+        for node in &diagram.nodes {
+            for decorator in &node.decorators {
+                if let Decorator::Letter { text, .. } = decorator {
+                    shaper.text_use(&text.to_string(), Font::SemiBold, &mut using);
+                }
+            }
+        }
+        using
     }
 
     /// `text` wrapped to `max_width`, as the diagram wraps it.

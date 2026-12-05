@@ -180,7 +180,7 @@ function New-Step($Name, $Title, $Minutes, $Needs, $Command, $Summarize, $Script
 }
 
 function Get-Steps {
-    $wasmCrates = '-p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm'
+    $wasmCrates = '-p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm'
     return @(
         (New-Step 'ui-install' 'Interface dependencies and browsers' 30 @() `
             "pnpm --dir ui install --frozen-lockfile && pnpm --dir ui exec playwright install chromium firefox webkit" $null $null $null),

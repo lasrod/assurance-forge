@@ -15,6 +15,7 @@ import type {
   BallGone,
   ReviewOpened,
   SaveResult,
+  SvgExport,
   AcpRemoval,
   AcpKind,
   AddChoice,
@@ -149,6 +150,9 @@ export type DocumentState =
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
   | { kind: 'reviewSaveRefused'; code: string }
+  /** The diagram exported as SVG (X1 of the diagram export plan): the file's name. */
+  | { kind: 'svgExported'; name: string; downloaded: boolean }
+  | { kind: 'svgExportRefused'; code: string }
   /** A review report opened in place of the review (RR6), with what came back. */
   | { kind: 'reviewOpened'; findings: number; marks: number; proposals: number; stale: number; orphaned: number }
   | { kind: 'reviewOpenRefused'; code: string; arguments: string[] }
@@ -1667,6 +1671,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [fileName],
   );
+  /** File ▸ Export ▸ Diagram as SVG… (X1): the file the core makes for `request`. */
+  const exportSvg = useCallback(
+    async (request: Omit<SvgExport, 'file'>): Promise<void> => {
+      const on = coreRef.current;
+      if (!on || fileName === null) return;
+      let result: SaveResult;
+      try {
+        result = await on.exportSvg({ ...request, file: fileName });
+      } catch {
+        result = { result: 'refused', code: 'AF-EXPORT-005' };
+      }
+      if (result.result === 'cancelled') return;
+      if (result.result === 'refused') setState({ kind: 'svgExportRefused', code: result.code });
+      else setState({ kind: 'svgExported', name: result.name, downloaded: on.saveAs === null });
+    },
+    [fileName],
+  );
   /**
    * A review report opened in place of the review (RR6), by `read`: the
    * shell's dialog, the report beside the case, or bytes the page read.
@@ -2030,6 +2051,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     save,
     saveReview,
     saveReviewMarkdown,
+    exportSvg,
     openReview,
     recovery,
     restoreRecovery,

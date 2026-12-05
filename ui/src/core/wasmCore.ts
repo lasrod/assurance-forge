@@ -13,8 +13,8 @@ import type { Forwarded, WasmCalls, Written } from './wasmCalls';
 import { createLink, type Port } from './workerLink';
 
 /** Hands `text` to the browser as a download named `name`: where the browser keeps downloads. */
-export function download(text: string, name: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/xml' }));
+export function download(content: string | Uint8Array<ArrayBuffer>, name: string, type = 'application/xml'): void {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = name;
@@ -224,6 +224,14 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       const name = reviewName(caseName, 'md');
       download(text, name);
       return { result: 'saved', revision: 0, name };
+    },
+    // The core makes the file in the worker; the page downloads it. Nothing
+    // leaves the machine.
+    exportSvg: async (request): Promise<SaveResult> => {
+      const file = await worker('exportSvgFile')(request);
+      if (file.result === 'refused') return file;
+      download(file.bytes as Uint8Array<ArrayBuffer>, file.name, file.name.endsWith('.zip') ? 'application/zip' : 'image/svg+xml');
+      return { result: 'saved', revision: 0, name: file.name };
     },
     closeGuard: null,
     // The browser's link to agents is step 3. The browser tests stand one

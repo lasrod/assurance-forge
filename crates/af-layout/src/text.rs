@@ -11,6 +11,8 @@
 
 use rustybuzz::ttf_parser::Tag;
 use rustybuzz::{Face, Feature, UnicodeBuffer};
+use std::collections::{BTreeMap, BTreeSet};
+
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
 /// A font weight the diagram uses.
@@ -59,14 +61,93 @@ const JAPANESE_REGULAR: usize = 2;
 const JAPANESE_SEMIBOLD: usize = 3;
 const MONO_REGULAR: usize = 4;
 
-/// Which face could not be read, for [`FontError`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One of the five faces: which could not be read, for [`FontError`], and
+/// which a [`TextUse`] is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FaceName {
     SansRegular,
     SansSemiBold,
     JapaneseRegular,
     JapaneseSemiBold,
     MonoRegular,
+}
+
+impl FaceName {
+    /// The five, in the order [`Fonts::new`] takes them.
+    pub const ALL: [FaceName; 5] = [
+        FaceName::SansRegular,
+        FaceName::SansSemiBold,
+        FaceName::JapaneseRegular,
+        FaceName::JapaneseSemiBold,
+        FaceName::MonoRegular,
+    ];
+
+    /// Its index among the shaper's faces.
+    fn index(self) -> usize {
+        match self {
+            FaceName::SansRegular => SANS_REGULAR,
+            FaceName::SansSemiBold => SANS_SEMIBOLD,
+            FaceName::JapaneseRegular => JAPANESE_REGULAR,
+            FaceName::JapaneseSemiBold => JAPANESE_SEMIBOLD,
+            FaceName::MonoRegular => MONO_REGULAR,
+        }
+    }
+
+    /// The weight it draws at.
+    pub fn weight(self) -> Weight {
+        match self {
+            FaceName::SansSemiBold | FaceName::JapaneseSemiBold => Weight::SemiBold,
+            _ => Weight::Regular,
+        }
+    }
+}
+
+/// What one face draws of some texts, as the layout shaped them: what a
+/// subset of the face must hold to draw them the same (DX3 of the diagram
+/// export plan).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FaceUse {
+    /// Each character the face draws, and its glyph in the face's
+    /// character map.
+    pub glyphs: BTreeMap<char, u16>,
+    /// Glyphs drawn in place of several characters side by side (a
+    /// ligature, such as `fi`): their glyphs in the character map, and the
+    /// glyph drawn.
+    pub ligatures: BTreeMap<Vec<u16>, u16>,
+    /// What shaping added to a glyph's advance, in the face's units, when
+    /// the second glyph follows it: the face's kerning of each pair drawn
+    /// side by side, 0 included.
+    pub kerning: BTreeMap<(u16, u16), i32>,
+    /// Characters drawn with the face's missing glyph, since no face of
+    /// their stack has them: a subset cannot map them, and a browser draws
+    /// them with a face of its own.
+    pub missing: BTreeSet<char>,
+    /// Whether shaping did what a character map, ligatures and the kerning
+    /// of pairs cannot say: a glyph put in place of one character, several
+    /// glyphs for one, a glyph moved off its place, or one pair kerned two
+    /// ways. A subset made from this use may then draw some text a little
+    /// differently.
+    pub complex: bool,
+}
+
+impl FaceUse {
+    /// Whether the face draws nothing of the texts.
+    pub fn is_empty(&self) -> bool {
+        self.glyphs.is_empty() && self.ligatures.is_empty()
+    }
+}
+
+/// What each face draws of some texts ([`crate::Engine::text_use`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextUse {
+    /// In the order of [`FaceName::ALL`].
+    faces: [FaceUse; 5],
+}
+
+impl TextUse {
+    pub fn face(&self, face: FaceName) -> &FaceUse {
+        &self.faces[face.index()]
+    }
 }
 
 /// A font file that is not a face the shaper can read.
@@ -116,6 +197,11 @@ impl Fonts {
             }
         }
         Ok(Self { faces })
+    }
+
+    /// The file of `face`, as it was handed in.
+    pub fn bytes(&self, face: FaceName) -> &[u8] {
+        &self.faces[face.index()]
     }
 }
 
@@ -170,6 +256,21 @@ impl<'a> Shaper<'a> {
     /// The width of `text` on one line, in CSS pixels at `size`.
     pub(crate) fn width(&self, text: &str, size: f32, font: Font) -> f32 {
         let mut total = 0.0;
+        self.each_run(text, font, |run, key| {
+            total += self.run_width(run, key, size)
+        });
+        total
+    }
+
+    /// `text` as runs of one face each, as it is measured, each given to
+    /// `each` with its face and whether it is kana, which is shaped without
+    /// kerning.
+    fn each_run<'t>(
+        &self,
+        text: &'t str,
+        font: Font,
+        mut each: impl FnMut(&'t str, (usize, bool)),
+    ) {
         let mut start = 0;
         let mut current: Option<(usize, bool)> = None;
         for (index, c) in text.char_indices() {
@@ -177,7 +278,7 @@ impl<'a> Shaper<'a> {
             match current {
                 Some(run) if run == key => {}
                 Some(run) => {
-                    total += self.run_width(&text[start..index], run, size);
+                    each(&text[start..index], run);
                     start = index;
                     current = Some(key);
                 }
@@ -185,26 +286,115 @@ impl<'a> Shaper<'a> {
             }
         }
         if let Some(run) = current {
-            total += self.run_width(&text[start..], run, size);
+            each(&text[start..], run);
         }
-        total
     }
 
-    fn run_width(&self, run: &str, (face, kana): (usize, bool), size: f32) -> f32 {
+    fn shape(&self, run: &str, (face, kana): (usize, bool)) -> rustybuzz::GlyphBuffer {
         let face = &self.faces[face];
         let mut buffer = UnicodeBuffer::new();
         buffer.push_str(run);
         buffer.guess_segment_properties();
         let no_kern = [Feature::new(Tag::from_bytes(b"kern"), 0, ..)];
         let features: &[Feature] = if kana { &no_kern } else { &[] };
-        let shaped = rustybuzz::shape(face, features, buffer);
+        rustybuzz::shape(face, features, buffer)
+    }
+
+    fn run_width(&self, run: &str, key: (usize, bool), size: f32) -> f32 {
+        let shaped = self.shape(run, key);
         let advance: i64 = shaped
             .glyph_positions()
             .iter()
             .map(|position| i64::from(position.x_advance))
             .sum();
-        let units = (face.units_per_em() as f32).max(1.0);
+        let units = (self.faces[key.0].units_per_em() as f32).max(1.0);
         advance as f32 * size / units
+    }
+
+    /// Adds what drawing `text` in `font` takes of each face to `using`:
+    /// each run shaped as [`Shaper::width`] shapes it.
+    pub(crate) fn text_use(&self, text: &str, font: Font, using: &mut TextUse) {
+        let mut runs = Vec::new();
+        self.each_run(text, font, |run, key| runs.push((run, key)));
+        for (run, key) in runs {
+            let face = &self.faces[key.0];
+            let used = &mut using.faces[key.0];
+            let shaped = self.shape(run, key);
+            let infos = shaped.glyph_infos();
+            let positions = shaped.glyph_positions();
+            // The run's characters by their byte offset, which a glyph's
+            // cluster names.
+            let chars: Vec<(usize, char)> = run.char_indices().collect();
+            let mapped = |c: char| face.glyph_index(c).map(|glyph| glyph.0);
+            for &(_, c) in &chars {
+                match mapped(c) {
+                    Some(glyph) => {
+                        used.glyphs.insert(c, glyph);
+                    }
+                    None => {
+                        used.missing.insert(c);
+                    }
+                }
+            }
+            // Each cluster: the glyphs that share it, and the characters
+            // from its offset to the next cluster's.
+            let mut at = 0;
+            while at < infos.len() {
+                let cluster = infos[at].cluster as usize;
+                let mut end = at + 1;
+                while end < infos.len() && infos[end].cluster as usize == cluster {
+                    end += 1;
+                }
+                let next = infos
+                    .get(end)
+                    .map_or(run.len(), |info| info.cluster as usize);
+                let characters: Vec<char> = chars
+                    .iter()
+                    .filter(|(offset, _)| *offset >= cluster && *offset < next)
+                    .map(|(_, c)| *c)
+                    .collect();
+                let glyphs: Vec<u16> = infos[at..end]
+                    .iter()
+                    .map(|info| info.glyph_id as u16)
+                    .collect();
+                let wanted: Option<Vec<u16>> = characters.iter().map(|c| mapped(*c)).collect();
+                match wanted {
+                    // A character no face has: drawn as nothing a subset
+                    // can say.
+                    None => {}
+                    Some(wanted) if wanted == glyphs => {}
+                    Some(wanted) if glyphs.len() == 1 && wanted.len() > 1 => {
+                        if *used.ligatures.entry(wanted).or_insert(glyphs[0]) != glyphs[0] {
+                            used.complex = true;
+                        }
+                    }
+                    _ => used.complex = true,
+                }
+                at = end;
+            }
+            // The kerning: what each glyph's advance has beyond its own.
+            for (index, (info, position)) in infos.iter().zip(positions).enumerate() {
+                if position.x_offset != 0 || position.y_offset != 0 || position.y_advance != 0 {
+                    used.complex = true;
+                }
+                let glyph = info.glyph_id as u16;
+                let own = face
+                    .glyph_hor_advance(rustybuzz::ttf_parser::GlyphId(glyph))
+                    .map_or(0, i32::from);
+                let added = position.x_advance - own;
+                match infos.get(index + 1) {
+                    Some(next) => {
+                        let pair = (glyph, next.glyph_id as u16);
+                        if *used.kerning.entry(pair).or_insert(added) != added {
+                            used.complex = true;
+                        }
+                    }
+                    // The last glyph of a run has nothing after it to kern.
+                    None if added != 0 => used.complex = true,
+                    None => {}
+                }
+            }
+        }
     }
 
     /// `text` wrapped to `max_width`, by the Unicode line breaking algorithm.

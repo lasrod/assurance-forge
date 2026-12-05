@@ -16,6 +16,7 @@ typescript = ["dep:ts-rs"]
 
 [dependencies]
 af-agent = { path = "../af-agent" }
+af-export = { path = "../af-export" }
 af-gsn = { path = "../af-gsn" }
 af-layout = { path = "../af-layout" }
 af-problems = { path = "../af-problems" }
@@ -32,6 +33,8 @@ ts-rs = { version = "12.0.1", optional = true }
 
 [dev-dependencies]
 af-api = { path = ".", features = ["typescript"] }
+# Packs the exports in tests, as the shells do.
+af-export = { path = "../af-export", features = ["pack"] }
 # Counts the bytes allocated, for the bench's memory of the undo history
 # (`examples/bench.rs`): a global allocator needs no unsafe code this way.
 cap = "0.1.2"

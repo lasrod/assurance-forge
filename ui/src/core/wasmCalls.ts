@@ -38,6 +38,7 @@ import type {
   MultiplicityChoices,
   Removal,
   SaveResult,
+  SvgExport,
   WriteResult,
 } from './Core';
 import { reviewName } from '../reviewFile';
@@ -60,6 +61,7 @@ type OnThePage =
   | 'initialFile'
   | 'openDialog'
   | 'saveReviewMarkdown'
+  | 'exportSvg'
   | 'save'
   | 'saveReview'
   | 'onOpenPhase'
@@ -75,6 +77,16 @@ export type Forwarded = Exclude<keyof Core, OnThePage>;
  */
 export type Written = { result: 'written'; revision: number; opening: number; name: string; text: string } | { result: 'refused'; code: string };
 
+/** A file the core made for the page to download (`Core.exportSvg`), or why there is none. */
+export type Exported = { result: 'exported'; name: string; bytes: Uint8Array } | { result: 'refused'; code: string };
+
+/**
+ * An export af-wasm drew, its faces not yet embedded (`af_export::Export` as
+ * JSON), packed by the export module (crates/af-export-wasm), which the
+ * worker loads the first time someone exports (DX3).
+ */
+export type Pack = (unpacked: string) => Promise<Exported>;
+
 /** What the worker answers, by name: the calls of `Core`, a save's two halves and the recovery copy's. */
 export interface WasmCalls extends Pick<Core, Forwarded> {
   /** `Core.save`'s first half: the case written and checked, at `revision`; nothing is marked saved. */
@@ -85,6 +97,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   writeReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<Written>;
   /** Its second half, once the page has downloaded the report at `reviewRevision`. */
   reviewSaved(caseName: string, reviewRevision: number, opening: number): Promise<SaveResult>;
+  /** `Core.exportSvg`'s file, which the page downloads. */
+  exportSvgFile(request: SvgExport): Promise<Exported>;
   recoveryFound: Core['recovery']['found'];
   recoveryRestore: Core['recovery']['restore'];
   recoveryDiscard: Core['recovery']['discard'];
@@ -104,6 +118,7 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
  */
 export function createWasmCalls(
   core: WasmCore,
+  pack: Pack,
   slowTexts: number,
   slowChecks = 0,
   slowOpen = 0,
@@ -324,6 +339,17 @@ export function createWasmCalls(
       const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);
       return { result: 'saved', revision: reviewRevision, name };
+    },
+    exportSvgFile: async (request): Promise<Exported> => {
+      const drawn = core.exportSvg(JSON.stringify(request));
+      let unpacked: string;
+      try {
+        if (drawn.refused !== undefined && drawn.refused !== null) return { result: 'refused', code: drawn.refused };
+        unpacked = drawn.unpacked;
+      } finally {
+        drawn.free();
+      }
+      return pack(unpacked);
     },
     openReviewBytes: async (bytes, at) => answered<ReviewOpened>(core.openReview(bytes, at)),
     setLanguage: async (language) => core.setLanguage(language),

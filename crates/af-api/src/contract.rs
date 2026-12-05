@@ -2727,6 +2727,66 @@ impl From<&ReviewAsk> for af_agent::AskedReview {
     }
 }
 
+/// File ▸ Export ▸ Diagram as SVG… as the page asks it (X1 of
+/// `docs/roadmap/diagram-export.md`).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SvgExport {
+    pub scope: ExportScope,
+    pub theme: ExportTheme,
+    /// The open case's file name, which the export is named after: `brake.svg`
+    /// for `brake.sacm.xmi`, as the review's report is named beside it.
+    pub file: String,
+    pub words: ExportWords,
+}
+
+/// What one export draws (DX6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ExportScope {
+    /// The diagram shown: the whole case, or the argument package shown. One
+    /// `.svg`.
+    Shown,
+    /// Every argument package, a file each, in one `.zip`.
+    Modules,
+}
+
+/// The look of the SVG (DX5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ExportTheme {
+    Light,
+    Dark,
+}
+
+/// The words an exported file holds (DX4), in the interface's language: the
+/// core sends codes, not sentences, so the page hands them in. Each is a
+/// template whose `{name}`s the core fills.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportWords {
+    /// The title of the whole case's diagram: `{case}`, the case's name.
+    pub case_title: String,
+    /// The title of an argument package's diagram: `{case}` and `{module}`.
+    pub module_title: String,
+    /// The description: `{goals}`, `{strategies}`, `{solutions}` and
+    /// `{undeveloped}`, the counts drawn, away elements left out.
+    pub description: String,
+    /// The name of a case that has none.
+    pub unnamed_case: String,
+    /// The name of an argument package that has none.
+    pub unnamed_module: String,
+    /// What the file says of the faces it carries, before their licence (the
+    /// SIL Open Font License, in English as written): `{version}`, the
+    /// application's, and `{sans}`, `{sansJp}` and `{mono}`, the names the
+    /// faces are embedded as.
+    pub notice: String,
+}
+
 /// The TypeScript declarations of every type above, in one module, as
 /// `bindings/api.ts` holds them.
 #[cfg(feature = "typescript")]
@@ -2887,6 +2947,10 @@ pub fn typescript() -> String {
         ReviewScope::decl(&cfg),
         ReviewRequestKept::decl(&cfg),
         ReviewRequestStatus::decl(&cfg),
+        SvgExport::decl(&cfg),
+        ExportScope::decl(&cfg),
+        ExportTheme::decl(&cfg),
+        ExportWords::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

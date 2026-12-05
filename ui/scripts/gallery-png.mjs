@@ -1,6 +1,6 @@
-// Renders the layout gallery's SVGs to PNG in Chromium, with the measured
-// faces the SVGs load from their fonts/ folder, so they can be looked at and
-// put beside each other.
+// Renders the layout gallery's SVGs to PNG in Chromium, with the faces each
+// SVG embeds as the export does, so they can be looked at and put beside each
+// other.
 //
 //   node scripts/gallery-png.mjs <gallery-dir> [max-width]
 //

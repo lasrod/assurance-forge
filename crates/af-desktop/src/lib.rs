@@ -39,7 +39,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use af_api::contract::{
     DiagnosticCounts, EditResult, FoundRecovery, KeepResult, OpenResult, OpenedFile as Opened,
-    RecoveryCopy, ReviewOpened, ReviewWrite, SaveResult, WriteResult,
+    RecoveryCopy, ReviewOpened, ReviewWrite, SaveResult, SvgExport, WriteResult,
 };
 use af_api::{Core, OpenWatch, Unwatched};
 use af_layout::{FaceName, Fonts, Style};
@@ -147,6 +147,15 @@ pub fn unpack_fonts(body: &[u8], lengths: &str) -> Result<Fonts, String> {
         mono_regular,
     )
     .map_err(|error| format!("font-unreadable:{}", face_name(error.face)))
+}
+
+/// `face`'s place in [`FaceName::ALL`], the order the export's faces are
+/// held in.
+fn face_index(face: FaceName) -> usize {
+    FaceName::ALL
+        .iter()
+        .position(|each| *each == face)
+        .unwrap_or_default()
 }
 
 fn face_name(face: FaceName) -> &'static str {
@@ -1234,6 +1243,61 @@ async fn save_review_markdown(
         return Ok(SaveResult::Cancelled);
     };
     if write_whole(&path, text.as_bytes()).is_err() {
+        return Ok(save_refused(NOT_WRITABLE));
+    }
+    Ok(SaveResult::Saved {
+        revision: 0,
+        name: file_name(&path),
+    })
+}
+
+/// File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
+/// file `request` asks for, made by the core, to where the user chooses,
+/// beside the case by default, whole or not at all (DX17).
+#[tauri::command]
+async fn export_svg(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    request: SvgExport,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    // Drawn while the core is held; its faces embedded after, so the page's
+    // calls and the agent's are not kept waiting while they are compressed.
+    let (drawn, fonts, beside) = {
+        let mut desktop = lock(&state)?;
+        let drawn = desktop.core.export_svg(&request);
+        let fonts = FaceName::ALL.map(|face| {
+            desktop
+                .core
+                .font_bytes(face)
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default()
+        });
+        let folder = desktop
+            .file
+            .as_ref()
+            .and_then(|file| file.path.parent().map(Path::to_owned));
+        (drawn, fonts, folder)
+    };
+    let export = match drawn {
+        Ok(export) => export,
+        Err(code) => return Ok(save_refused(code)),
+    };
+    let bytes = match af_export::pack(&export, |face| &fonts[face_index(face)]) {
+        Ok(bytes) => bytes,
+        Err(refusal) => return Ok(save_refused(refusal.code())),
+    };
+    let name = export.name();
+    let filter: (&str, &[&str]) = if name.ends_with(".zip") {
+        ("ZIP", &["zip"])
+    } else {
+        ("SVG", &["svg"])
+    };
+    let start = beside.map(|folder| folder.join(name));
+    let Some(path) = choose_path(&app, &window, start, name, filter) else {
+        return Ok(SaveResult::Cancelled);
+    };
+    if write_whole(&path, &bytes).is_err() {
         return Ok(save_refused(NOT_WRITABLE));
     }
     Ok(SaveResult::Saved {
@@ -2338,6 +2402,7 @@ pub fn run(args: Args) -> i32 {
             review_beside,
             open_review_beside,
             save_review_markdown,
+            export_svg,
             connect_targets,
             connect_node,
             set_undeveloped,

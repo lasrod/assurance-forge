@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { WasmCore } from '../wasm/af_wasm';
+import type { Pack } from './wasmCalls';
 import type { Answer, Call, Lost, Phase, Poisoned } from './workerLink';
 
 /** What the stand-in core was told was saved: the case's revisions, the review's. */
@@ -57,10 +59,11 @@ const scope = globalThis as unknown as {
   };
 };
 let trapped: (error: unknown) => boolean;
+let packing: (core: WasmCore, load: () => Promise<typeof import('../wasm-export/af_export_wasm')>) => Pack;
 
 beforeAll(async () => {
   scope.self = { location: { origin: ORIGIN }, onmessage: null, onmessageerror: null, postMessage: (message) => void posted.push(message) };
-  ({ trapped } = await import('./wasm.worker'));
+  ({ trapped, packing } = await import('./wasm.worker'));
 });
 
 const answerTo = (id: number) => posted.find((message): message is Answer => 'id' in message && message.id === id);
@@ -159,5 +162,63 @@ describe('the core in its worker', () => {
   it('says a call it could not read is lost, so the page fails the calls waiting', () => {
     scope.self.onmessageerror?.();
     expect(posted.at(-1)).toEqual({ lost: true });
+  });
+
+  it('loads the export module on the first export only, and again after a load that failed', async () => {
+    // af-wasm's faces, copied into the module once.
+    const core = { fontBytes: (face: number) => new Uint8Array([face]) } as unknown as WasmCore;
+    const handed: Uint8Array[][] = [];
+    let loads = 0;
+    let reachable = false;
+    const load = async () => {
+      loads += 1;
+      if (!reachable) throw new TypeError('Failed to fetch dynamically imported module');
+      return {
+        default: async () => undefined,
+        Packer: class {
+          constructor(...fonts: Uint8Array[]) {
+            handed.push(fonts);
+          }
+          pack(unpacked: string) {
+            return unpacked === 'unsubsettable'
+              ? { refused: 'AF-EXPORT-003', name: '', bytes: new Uint8Array(), free: () => undefined }
+              : { refused: undefined, name: 'case.svg', bytes: new TextEncoder().encode(unpacked), free: () => undefined };
+          }
+        },
+      } as unknown as typeof import('../wasm-export/af_export_wasm');
+    };
+    const pack = packing(core, load);
+    expect(loads).toBe(0);
+    expect(await pack('{}')).toEqual({ result: 'refused', code: 'AF-EXPORT-007' });
+    reachable = true;
+    expect(await pack('first')).toEqual({ result: 'exported', name: 'case.svg', bytes: new TextEncoder().encode('first') });
+    expect(await pack('unsubsettable')).toEqual({ result: 'refused', code: 'AF-EXPORT-003' });
+    expect(await pack('second')).toMatchObject({ result: 'exported' });
+    expect(loads).toBe(2);
+    expect(handed).toEqual([[0, 1, 2, 3, 4].map((face) => new Uint8Array([face]))]);
+  });
+
+  it('calls an export module that trapped no more, and asks for a reload', async () => {
+    const core = { fontBytes: () => new Uint8Array() } as unknown as WasmCore;
+    const packed: string[] = [];
+    const load = async () =>
+      ({
+        default: async () => undefined,
+        Packer: class {
+          pack(unpacked: string) {
+            packed.push(unpacked);
+            if (unpacked === 'trap') throw new WebAssembly.RuntimeError('unreachable');
+            if (unpacked === 'not json') throw new Error('export-unpacked');
+            return { refused: undefined, name: 'case.svg', bytes: new Uint8Array(), free: () => undefined };
+          }
+        },
+      }) as unknown as typeof import('../wasm-export/af_export_wasm');
+    const pack = packing(core, load);
+    // Its own refusal is the call's error, as af-wasm's are.
+    await expect(pack('not json')).rejects.toThrow('export-unpacked');
+    expect(await pack('first')).toMatchObject({ result: 'exported' });
+    expect(await pack('trap')).toEqual({ result: 'refused', code: 'AF-EXPORT-008' });
+    expect(await pack('after')).toEqual({ result: 'refused', code: 'AF-EXPORT-008' });
+    expect(packed).toEqual(['not json', 'first', 'trap']);
   });
 });

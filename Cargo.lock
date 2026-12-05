@@ -26,6 +26,7 @@ version = "0.4.0-dev"
 dependencies = [
  "af-agent",
  "af-api",
+ "af-export",
  "af-gsn",
  "af-layout",
  "af-problems",
@@ -48,6 +49,7 @@ version = "0.4.0-dev"
 dependencies = [
  "af-agent",
  "af-api",
+ "af-export",
  "af-files",
  "af-layout",
  "af-link",
@@ -59,6 +61,31 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "af-export"
+version = "0.4.0-dev"
+dependencies = [
+ "af-export",
+ "af-gsn",
+ "af-layout",
+ "brotli",
+ "roxmltree",
+ "rustybuzz",
+ "sacm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "af-export-wasm"
+version = "0.4.0-dev"
+dependencies = [
+ "af-export",
+ "af-layout",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -82,6 +109,7 @@ dependencies = [
 name = "af-layout"
 version = "0.4.0-dev"
 dependencies = [
+ "af-export",
  "af-gsn",
  "rustybuzz",
  "sacm",

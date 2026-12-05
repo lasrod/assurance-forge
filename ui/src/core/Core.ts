@@ -48,6 +48,7 @@ import type {
   TermField,
   TermUses,
   SaveResult,
+  SvgExport,
   TextField,
 } from '../../../crates/af-api/bindings/api';
 
@@ -588,6 +589,13 @@ export interface Core {
   readonly reviewBeside: { exists(): Promise<boolean>; open(at: number): Promise<ReviewOpened | null> } | null;
   /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made, as `<case>.review.md`. */
   saveReviewMarkdown(caseName: string, text: string): Promise<SaveResult>;
+  /**
+   * File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
+   * file the core makes for `request`, saved where the user chooses in the
+   * desktop and downloaded in the browser. `saved` names it; nothing of the
+   * case changes.
+   */
+  exportSvg(request: SvgExport): Promise<SaveResult>;
   /**
    * The desktop window is to close while changes are not saved: the shell
    * holds it and calls `ask`, which answers with `quit` or not at all. Null

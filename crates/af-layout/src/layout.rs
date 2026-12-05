@@ -232,18 +232,13 @@ fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
 }
 
 fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
-    match role {
-        TextRole::Identifier
-        | TextRole::Package
-        | TextRole::Acp
-        | TextRole::Multiplicity
-        | TextRole::Module => (
+    match role.font() {
+        Font::Mono => (
             style.identifier_size,
             style.identifier_line_height,
             Font::Mono,
         ),
-        TextRole::Name => (style.text_size, style.text_line_height, Font::SemiBold),
-        TextRole::Statement => (style.text_size, style.text_line_height, Font::Regular),
+        font => (style.text_size, style.text_line_height, font),
     }
 }
 
