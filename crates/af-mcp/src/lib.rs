@@ -366,14 +366,17 @@ impl Server {
     /// # Errors
     ///
     /// [`codes::NOT_ALLOWED`], naming the report, for a folder outside or a
-    /// report that is a link.
+    /// report that is a link; [`NOT_WRITABLE`], naming it as `save_review`
+    /// does, for a folder no longer there.
     fn report_at(&self, report: &Path) -> Result<PathBuf, Refusal> {
         let refused = || Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]);
         let folder = report
             .parent()
             .and_then(|parent| std::fs::canonicalize(parent).ok())
-            .filter(|folder| self.allowed_holds(folder))
-            .ok_or_else(refused)?;
+            .ok_or_else(|| Refusal::new(NOT_WRITABLE, vec![report_name(report)]))?;
+        if !self.allowed_holds(&folder) {
+            return Err(refused());
+        }
         let at = folder.join(report.file_name().ok_or_else(refused)?);
         if std::fs::symlink_metadata(&at).is_ok_and(|found| found.file_type().is_symlink()) {
             return Err(refused());
@@ -536,7 +539,9 @@ impl Server {
         if std::fs::read(&beside).ok() != seen {
             return Err(Refusal::new(codes::REPORT_CHANGED, vec![name]));
         }
-        af_files::write_whole(&beside, json.as_bytes())
+        // At the path checked: a link put there since is replaced, not
+        // followed.
+        af_files::replace_whole(&beside, json.as_bytes())
             .map_err(|_| Refusal::new(NOT_WRITABLE, vec![name.clone()]))?;
         self.core.mark_review_saved(revision);
         if let Some(open) = self.open.as_mut() {

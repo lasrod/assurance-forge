@@ -26,7 +26,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-002",
-        "The path is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists.",
+        "The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file.",
     ),
     (
         "AF-MCP-003",
