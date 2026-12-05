@@ -1,0 +1,1415 @@
+{
+  "schema": 1,
+  "source": "docs/capabilities.toml",
+  "capabilities": [
+    {
+      "id": "AF-STD-002",
+      "title": "Open a SACM 2.3 file",
+      "description": "A SACM 2.3 XMI file opens in the desktop or the web application, and a file that cannot be read is refused with the reason and the place in the file.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-api/tests/core.rs::opening_the_core_sample_gives_its_counts_and_diagram",
+        "crates/af-api/tests/core.rs::a_refused_file_gives_its_code_template_arguments_and_location_and_no_diagram",
+        "ui/e2e/open.spec.ts::the core sample draws 8 nodes and 7 edges",
+        "ui/e2e/open.spec.ts::a refused file shows its code and place, and no diagram"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-GSN-001",
+      "title": "Goal",
+      "description": "A SACM claim that is asserted is drawn as a GSN goal.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::r2_to_r5_and_r7_a_claim_is_drawn_by_its_declaration"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-002",
+      "title": "Strategy",
+      "description": "The reasoning of a SACM inference is drawn as a GSN strategy between a goal and the goals that support it.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::e1_one_strategy_named_by_two_inferences_is_one_node",
+        "crates/af-gsn/tests/view.rs::e8_an_inference_whose_reasoning_cannot_be_placed_is_drawn_directly"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-003",
+      "title": "Solution",
+      "description": "A SACM artifact reference given as evidence is drawn as a GSN solution.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::r9_to_r11_an_artifact_reference_is_drawn_by_how_it_is_reached"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-004",
+      "title": "Context",
+      "description": "A SACM artifact reference given as context is drawn as a GSN context beside the element it is the context of.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::r9_to_r11_an_artifact_reference_is_drawn_by_how_it_is_reached",
+        "crates/af-layout/tests/layout.rs::context_takes_both_sides_and_stacks_from_its_node_down"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-005",
+      "title": "Assumption",
+      "description": "A SACM claim that is assumed is drawn as a GSN assumption.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::r2_to_r5_and_r7_a_claim_is_drawn_by_its_declaration"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-006",
+      "title": "Justification",
+      "description": "A SACM claim that is axiomatic is drawn as a GSN justification, however it is reached.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::r2_to_r5_and_r7_a_claim_is_drawn_by_its_declaration",
+        "crates/af-gsn/tests/view.rs::r5_and_r6_how_a_claim_is_reached_does_not_change_it"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-007",
+      "title": "SupportedBy relationship",
+      "description": "SACM inferences and evidence are drawn as GSN support lines, from the conclusion down to what supports it.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::e2_and_e3_support_without_a_strategy_runs_from_conclusion_to_premise"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-008",
+      "title": "InContextOf relationship",
+      "description": "SACM context relationships are drawn as GSN context lines to the side of their element.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::r5_and_r6_how_a_claim_is_reached_does_not_change_it",
+        "crates/af-layout/tests/layout.rs::context_takes_both_sides_and_stacks_from_its_node_down"
+      ],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-015",
+      "title": "GSN identifiers apart from storage ids",
+      "description": "Each element shows its GSN identifier, such as G1, kept apart from the id the file stores it by.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::t1_the_gsn_identifier_tag_wins_over_the_sacm_id"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-017",
+      "title": "Automatic diagram layout",
+      "description": "The argument is laid out as a GSN diagram automatically, with no nodes overlapping and no line drawn through a node.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-layout/tests/layout.rs::no_two_nodes_overlap",
+        "crates/af-layout/tests/layout.rs::no_line_crosses_a_node",
+        "crates/af-layout/tests/layout.rs::the_layout_is_deterministic"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-009",
+      "title": "Pan, zoom and select on the diagram",
+      "description": "The diagram is panned, zoomed, fitted to the window and its nodes and lines selected with the mouse, touch or the keyboard.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "ui/e2e/interaction.spec.ts::Pan: a drag on empty canvas, a middle-button drag and the wheel move the view, and select nothing; a drag on a node does not pan",
+        "ui/e2e/interaction.spec.ts::Zoom: Ctrl and the wheel zoom about the pointer, + and − about the centre, from 10% to 400%, shown in the status bar",
+        "ui/e2e/interaction.spec.ts::Select: a click outlines the node, and Element Properties shows what it is",
+        "ui/e2e/relationships.spec.ts::a click on a line selects that line, and Element Properties shows it and its relationship"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-101",
+      "title": "Argument Navigator",
+      "description": "The Argument Navigator shows the argument as a tree in the order of the diagram, and a row chosen there selects its node.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-api/tests/core.rs::the_outline_is_the_diagrams_tree_with_context_before_what_supports",
+        "ui/e2e/navigator.spec.ts::the Argument Navigator shows the argument as the diagram places it",
+        "ui/e2e/navigator.spec.ts::a row chosen in the tree is selected on the canvas and shown in Element Properties"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-010",
+      "title": "Packages and the Case Explorer",
+      "description": "The Case Explorer lists the file and its packages, and each argument package opens as a diagram of its own.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/package_view.rs::a_package_draws_its_nodes_and_marks_the_ones_its_lines_reach_elsewhere",
+        "ui/e2e/navigator.spec.ts::the Case Explorer shows the file and its packages, in words",
+        "ui/e2e/packages.spec.ts::a package row shows that package, and the file row the whole case"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-102",
+      "title": "Element Properties",
+      "description": "Element Properties shows what the selected element or relationship is and what it says.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-api/tests/core.rs::element_gives_the_details_panel_content",
+        "crates/af-api/tests/core.rs::relationship_gives_the_details_panel_content",
+        "ui/e2e/interaction.spec.ts::Select: a click outlines the node, and Element Properties shows what it is"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-METH-001",
+      "title": "Problems panel",
+      "description": "The Problems panel lists what is wrong with the case by severity and source, marks it on the diagram, and follows each edit.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-problems/tests/problems.rs::the_list_is_ordered_by_severity_then_source_and_the_same_each_time",
+        "ui/e2e/problems.spec.ts::the list follows an edit and its undo",
+        "ui/e2e/problem-marks.spec.ts::a node with an error or a warning is marked in its worst severity; information marks nothing",
+        "ui/e2e/problem-filters.spec.ts::each severity and source is a toggle with its count, all on at first"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-1-problems.md"
+      ]
+    },
+    {
+      "id": "AF-STD-009",
+      "title": "SACM validation and read diagnostics",
+      "description": "What libSACM reports while reading the file, and what its validation finds, are listed as problems with where they are.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-problems/tests/problems.rs::what_libsacm_reports_keeps_its_code_template_arguments_ids_and_place",
+        "crates/af-problems/tests/problems.rs::a_read_diagnostic_is_listed_with_where_it_is_in_the_file"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-METH-010",
+      "title": "GSN well-formedness checks",
+      "description": "The argument is checked against the rules of GSN v3, such as the connections it permits and unique identifiers, and each problem names the rule.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/wellformed.rs::every_rule_has_a_code_a_requirement_and_a_severity",
+        "crates/af-gsn/tests/wellformed.rs::a_strategy_supported_by_a_strategy_is_reported_and_so_is_the_one_at_the_end",
+        "crates/af-gsn/tests/wellformed.rs::nodes_sharing_an_identifier_are_reported_once"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-METH-008",
+      "title": "Circular argument detection",
+      "description": "Elements that support each other in a circle are reported as one problem.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-gsn/tests/wellformed.rs::nodes_that_support_each_other_are_one_cycle_and_a_node_that_supports_itself_another",
+        "crates/af-gsn/tests/wellformed.rs::context_does_not_make_a_cycle"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-004",
+      "title": "English and Japanese",
+      "description": "The interface is in English or Japanese, and a case's texts are shown in the language chosen where the file has them.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-api/tests/core.rs::changing_the_language_changes_the_text_and_keeps_the_revision",
+        "crates/af-gsn/tests/view.rs::t1_to_t3_text_follows_the_interface_language",
+        "ui/e2e/menu.spec.ts::View ▸ Appearance ▸ Theme and Language switch them",
+        "ui/e2e/navigator.spec.ts::the trees follow the language"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-005",
+      "title": "Dark and light themes",
+      "description": "The interface and the diagram are drawn in a dark or a light theme.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "ui/e2e/menu.spec.ts::View ▸ Appearance ▸ Theme and Language switch them",
+        "ui/e2e/drawing.spec.ts::switching the theme draws the canvas again in its colours"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-011",
+      "title": "Status bar",
+      "description": "The status bar says whether there are changes not saved and counts the problems, opening the Problems panel.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "ui/e2e/problems.spec.ts::the status bar counts the problems and opens the panel, which lists them errors first",
+        "ui/e2e/save.spec.ts::a case opened is saved; a change marks the title and the status bar, and File ▸ Save downloads it and clears the mark"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-103",
+      "title": "Desktop application",
+      "description": "Assurance Forge runs as a desktop application, built with Tauri, on case files on the user's machine.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "crates/af-desktop/tests/smoke.rs::the_application_starts_with_the_sample_and_logs_what_it_read"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-104",
+      "title": "Web application",
+      "description": "The same interface runs in the browser on the core compiled to WebAssembly, and the case stays on the user's machine.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "ui/e2e/open.spec.ts::a file chosen in the picker opens",
+        "ui/e2e/save.spec.ts::what was saved opens again as the case it was"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-015",
+      "title": "Welcome page with an example case",
+      "description": "With no case open, the welcome page opens a file, an example case or a recent file, or starts a new case.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "ui/e2e/welcome.spec.ts::with nothing open the window shows the welcome page, and no empty panels",
+        "ui/e2e/welcome.spec.ts::the example opens, File ▸ Close returns to the welcome page, and the file is recent"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-105",
+      "title": "Recent files",
+      "description": "Recently opened files are listed most recent first and open again from the list.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "ui/e2e/welcome.spec.ts::a recent file opens again after the page is loaded again, most recent first",
+        "ui/e2e/welcome.spec.ts::a recent file that is gone is said so, and the file that is open stays open"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-106",
+      "title": "Workspace of panels",
+      "description": "The panels sit in docks around the diagram, and View ▸ Panels turns each on and off, kept for the user.",
+      "status": "available",
+      "milestone": 1,
+      "tests": [
+        "ui/e2e/workspace.spec.ts::the Case Explorer is stacked above the Argument Navigator, and each hides on its own",
+        "ui/e2e/panels.spec.ts::unchecked, a panel goes, tab and all; checked again, it comes back in its dock, shown and chosen",
+        "ui/e2e/panels.spec.ts::the panels on and off are kept for the user across a reload"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-005",
+      "title": "SVG diagram export",
+      "description": "The diagram is exported as an SVG file drawn with the same geometry as the canvas, for reports and printing.",
+      "status": "planned",
+      "milestone": 1,
+      "tests": [],
+      "docs": [
+        "docs/roadmap/diagram-export.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-101",
+      "title": "Add elements",
+      "description": "An element's menu adds only the elements and relationships GSN allows there, and the new element is selected with its name ready to type.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/commands.rs::the_menu_offers_what_gsn_allows_on_each_kind_of_node",
+        "crates/af-gsn/tests/commands.rs::w2_a_strategy_is_added_alone_and_its_first_goal_takes_the_place_it_holds",
+        "crates/af-api/tests/core.rs::an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back",
+        "ui/e2e/editing.spec.ts::a leaf offers nothing to add, only its counters, an ACP, Move and Remove",
+        "ui/e2e/editing.spec.ts::a Strategy is added alone, takes only Goals under it, and develops an undeveloped goal"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-add-elements.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-012",
+      "title": "GSN identifiers for new elements",
+      "description": "A new element is given the next free identifier of its kind, such as G3 or Sn2.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/commands.rs::w10_an_identifier_is_the_lowest_number_above_those_of_its_prefix",
+        "crates/af-gsn/tests/challenge.rs::w31_a_counter_takes_the_next_cg_or_csn_identifier"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-102",
+      "title": "Edit identifiers, names and statements",
+      "description": "An element's identifier, name and statement are changed in Element Properties, each change one undo step, and an identifier already taken is refused.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/set_text.rs::w15_an_identifier_that_is_empty_or_taken_is_refused",
+        "crates/af-gsn/tests/set_text.rs::w17_a_statement_is_set_in_the_language_shown_and_the_others_stay",
+        "ui/e2e/editing.spec.ts::Element Properties changes an element’s ID, name and description; each is one undo step, and a refused ID changes nothing"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-103",
+      "title": "Remove elements",
+      "description": "An element is removed with what is under it, after the user has seen the list of what goes.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/remove.rs::w18_what_is_under_a_node_goes_with_it_unless_it_is_also_under_one_that_stays",
+        "crates/af-gsn/tests/remove.rs::every_removal_deletes_what_it_lists_on_every_sample",
+        "ui/e2e/editing.spec.ts::removing a node with elements under it lists them and asks first; Cancel keeps them"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-104",
+      "title": "Move elements",
+      "description": "An element is moved with what is under it to another goal or strategy, or to the top level, by dragging it or from Move… in its menu.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/move_node.rs::w22_where_a_goal_may_go",
+        "crates/af-gsn/tests/move_node.rs::a_move_in_each_sample_keeps_the_file_valid",
+        "ui/e2e/drag.spec.ts::a node dragged onto a goal moves under it, and Undo takes it back",
+        "ui/e2e/move.spec.ts::Move… then a click on a goal moves the node under it, and Undo takes it back"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-move.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-105",
+      "title": "A second parent",
+      "description": "An element is put under another goal or strategy as well, as GSN v3 allows, from Connect to another parent… in its menu.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/connect.rs::w48_where_a_node_may_be_connected",
+        "crates/af-gsn/tests/connect.rs::a_connection_in_each_sample_keeps_the_file_valid",
+        "ui/e2e/connect.spec.ts::Connect… then a click on a goal puts the node under it too, and Undo takes it back"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-106",
+      "title": "Remove a relationship",
+      "description": "A support or context line is removed from its menu or with Delete, and the elements at its ends stay as they were.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/remove_line.rs::w37_an_assumptions_line_goes_and_it_stays_an_assumption",
+        "crates/af-gsn/tests/remove_line.rs::every_line_of_every_sample_is_removed_or_refused_as_said",
+        "ui/e2e/remove-line.spec.ts::a line is removed from its menu, its ends stay, and Undo brings it back"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-repair.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-009",
+      "title": "Undeveloped decorator",
+      "description": "A goal with no support is marked undeveloped, and the mark cleared, from its menu or Element Properties.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/repair.rs::w26_a_goal_with_no_support_is_marked_undeveloped_and_cleared",
+        "ui/e2e/undeveloped-repair.spec.ts::a goal with no support is marked from its menu and from Element Properties; other elements have no mark"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-mark-and-repair.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-007",
+      "title": "Undo and redo",
+      "description": "Every edit is one step that Edit ▸ Undo takes back and Redo brings again.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-session/tests/session.rs::undo_returns_the_document_to_what_it_was_and_redo_brings_the_add_back",
+        "crates/af-session/tests/session.rs::undo_takes_back_the_last_hundred_commands",
+        "ui/e2e/editing.spec.ts::Ctrl+Z held down undoes every add and ends on Undone, not on a refusal"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-STD-003",
+      "title": "Save as SACM 2.3 XMI",
+      "description": "File ▸ Save and Save As… write the case as SACM 2.3 XMI once it reads back as the case, and the window asks before changes not saved are lost.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-api/tests/save.rs::every_sample_written_reads_back_as_itself_before_and_after_edits",
+        "ui/e2e/save.spec.ts::a case opened is saved; a change marks the title and the status bar, and File ▸ Save downloads it and clears the mark",
+        "ui/e2e/save.spec.ts::closing with changes not saved asks first: Cancel keeps the case, Don’t save closes it, Save saves and closes"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-save.md"
+      ]
+    },
+    {
+      "id": "AF-STD-004",
+      "title": "Round trip without loss",
+      "description": "A file opened, edited and saved reads back as the same SACM document, with nothing lost or reinterpreted.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-api/tests/save.rs::every_sample_written_reads_back_as_itself_before_and_after_edits",
+        "crates/af-gsn/tests/set_text.rs::every_text_reads_back_as_set_on_every_sample",
+        "ui/e2e/save.spec.ts::what was saved opens again as the case it was"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-STD-011",
+      "title": "Refusing an edit that cannot be made correctly",
+      "description": "An edit the file cannot take as GSN means it is refused with the reason, and the case is left as it was.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/commands.rs::a_refused_add_changes_nothing",
+        "crates/af-gsn/tests/remove.rs::w19_a_reference_the_diagram_does_not_draw_refuses_the_removal",
+        "crates/af-gsn/tests/connect.rs::refusals_leave_the_document_as_it_was"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-PLAT-107",
+      "title": "Recovery copy",
+      "description": "While changes are not saved, a copy of the case is kept, and after a crash opening the file offers it back as one change that undo takes back.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-api/tests/recovery.rs::a_copy_of_every_sample_edited_restores_to_the_document_copied",
+        "ui/e2e/recovery.spec.ts::a copy a crash left is offered on open; Restore makes one change that Undo takes back"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-recovery.md"
+      ]
+    },
+    {
+      "id": "AF-PLAT-108",
+      "title": "New case",
+      "description": "File ▸ New Case starts a case of one top-level goal, G1, to build under, saved to a file of the user's choosing.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-api/tests/new_case.rs::a_new_case_opens_as_one_goal_g1_saved_until_it_changes",
+        "crates/af-gsn/tests/new_case.rs::a_new_case_reads_back_strictly_is_valid_and_writes_the_same_again",
+        "ui/e2e/new-case.spec.ts::New case on the welcome page opens a case of one goal, G1, which the user builds under and saves"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ACP-001",
+      "title": "Assurance claim point on a support line",
+      "description": "An assurance claim point is added to a support line with a description or a confidence argument, and removed again.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/acps.rs::w33_a_support_or_context_line_takes_an_acp_on_its_first_line_only",
+        "crates/af-gsn/tests/acps.rs::w35_a_confidence_argument_is_kept_or_deleted_with_its_acp",
+        "ui/e2e/acps.spec.ts::a line takes an ACP with a description, whose text is ready to type, and Undo takes it back",
+        "ui/e2e/acps.spec.ts::an ACP with a description is removed from its line’s menu, or by Delete once selected, and Undo brings it back"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-acps.md"
+      ]
+    },
+    {
+      "id": "AF-ACP-002",
+      "title": "Assurance claim point on a context line",
+      "description": "An assurance claim point is added to a context line as it is to a support line.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/acps.rs::e11_a_meta_claim_of_a_support_or_context_line_is_an_acp",
+        "crates/af-gsn/tests/acps.rs::w33_a_support_or_context_line_takes_an_acp_on_its_first_line_only"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-acps.md"
+      ]
+    },
+    {
+      "id": "AF-ACP-003",
+      "title": "Assurance claim point identifiers",
+      "description": "Each assurance claim point is drawn on its line with its identifier, such as ACP1.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/acps.rs::e11_a_meta_claim_of_a_support_or_context_line_is_an_acp",
+        "crates/af-api/tests/core.rs::every_acp_square_is_on_its_line_however_many_it_carries"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ACP-008",
+      "title": "Confidence argument in a package of its own",
+      "description": "An assurance claim point's confidence argument is made as a new package, or linked to the top goal of another package, and opens from a click on the point.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/acps.rs::w34_a_confidence_argument_is_a_new_package_beside_the_lines",
+        "crates/af-gsn/tests/acps.rs::w36_a_line_may_name_the_top_goal_of_another_package",
+        "ui/e2e/acps.spec.ts::a confidence argument is a package of its own, shown with its goal named",
+        "ui/e2e/acps.spec.ts::a click on an ACP shows its confidence argument, or its description"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ACP-009",
+      "title": "Assurance claim point naming its module",
+      "description": "An assurance claim point whose argument is in another package is labelled with it, as ACP1[Module].",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/away.rs::mx5_the_a6_mark_and_an_acp_label_name_a_package_the_same_way"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-DIA-001",
+      "title": "Challenges",
+      "description": "An element is challenged by a counter goal or counter evidence from its menu, and a challenge is moved onto another element or line.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/challenge.rs::w29_each_kind_of_node_and_line_is_challenged_by_a_goal_and_by_evidence",
+        "crates/af-gsn/tests/challenge.rs::w32_a_counter_goal_moves_its_challenge_to_a_node_or_a_first_line",
+        "ui/e2e/challenge.spec.ts::a node is challenged by a Goal from its menu, and Undo takes it back",
+        "ui/e2e/challenge.spec.ts::a counter goal dragged onto a node challenges it instead, and Undo takes it back"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-challenges.md"
+      ]
+    },
+    {
+      "id": "AF-DIA-002",
+      "title": "Counter goals and counter evidence drawn",
+      "description": "A counter goal or counter evidence is drawn beside what it challenges, with a line pointing at it.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/view.rs::e5_a_counter_relationship_points_at_what_it_challenges",
+        "crates/af-layout/tests/layout.rs::a_challenge_sits_by_what_it_challenges_and_points_at_it"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-DIA-003",
+      "title": "Challenging a relationship",
+      "description": "A support or context line is challenged from its menu, as an element is.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/challenge.rs::w29_each_kind_of_node_and_line_is_challenged_by_a_goal_and_by_evidence",
+        "ui/e2e/challenge.spec.ts::a line is challenged by a Solution from its menu, by a right-click or the menu key"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-DIA-004",
+      "title": "Challenging a challenge",
+      "description": "A challenge is itself challenged, and challenges that point at each other are still drawn.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/challenge.rs::w29_each_kind_of_node_and_line_is_challenged_by_a_goal_and_by_evidence",
+        "crates/af-layout/tests/layout.rs::challenges_that_point_at_each_other_are_still_drawn"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-METH-011",
+      "title": "Repairing GSN problems",
+      "description": "A GSN problem offers its repairs, such as removing a line of a cycle or renumbering a shared identifier, each one undo step.",
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/repairs.rs::every_repair_offered_on_the_samples_clears_its_problem",
+        "ui/e2e/repairs.spec.ts::a cycle offers each of its lines, and one removed breaks it",
+        "ui/e2e/repairs.spec.ts::a shared identifier is renumbered from its problem, and Undo takes it back"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-2-repair.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-012",
+      "title": "Content in several languages",
+      "description": "A case's texts are shown in English or Japanese where the file has both, and an edit changes the one shown; choosing a case's languages is not built yet.",
+      "status": "in-progress",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/set_text.rs::w17_a_statement_is_set_in_the_language_shown_and_the_others_stay",
+        "ui/e2e/evidence.spec.ts::in Japanese, the location changed is the Japanese one, the English kept"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-010",
+      "title": "Glossary",
+      "description": "The Glossary tab lists the case's terms and categories, which are added, changed and removed there.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-terms/tests/glossary.rs::l1_l2_every_term_and_expression_of_every_package_grouped_by_package",
+        "crates/af-terms/tests/edit.rs::w40_a_term_is_added_to_the_package_chosen_as_a_term",
+        "crates/af-terms/tests/edit.rs::w43_a_term_or_a_category_is_removed_only_when_nothing_refers_to_it",
+        "ui/e2e/glossary.spec.ts::a term is added to the package chosen, changed, and taken back one step at a time"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-3-terminology.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-011",
+      "title": "Terms found in statements, and added as context",
+      "description": "The terms a statement uses are underlined on the diagram with their definitions, and a term is added as a context of its element.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-terms/tests/glossary.rs::l3_the_statements_use_the_terms_as_the_rules_say",
+        "crates/af-gsn/tests/term_context.rs::w44_a_term_is_added_as_context_of_a_goal_and_of_a_strategy",
+        "ui/e2e/terms.spec.ts::Element Properties lists the terms a statement uses, each once, with its definition",
+        "ui/e2e/term-context.spec.ts::a term is added as context of its node, which stays selected, the Context shown and focused"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-008",
+      "title": "Evidence register",
+      "description": "The Evidence tab lists each solution with what it cites, where it is and what it supports or challenges.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-registers/tests/evidence.rs::v1_a_row_is_each_node_drawn_as_a_solution_counter_evidence_included",
+        "crates/af-registers/tests/evidence.rs::v2_what_it_supports_and_challenges",
+        "ui/e2e/evidence.spec.ts::each Solution is a row, counter evidence marked, with what it cites, where it is and what it argues"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-3-evidence.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-107",
+      "title": "Evidence locations, versions and dates",
+      "description": "Where a piece of evidence is, and the version and date of what it cites, are given, changed and cleared in Element Properties.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-registers/tests/edit.rs::w45_a_location_is_changed_in_its_resource_keeping_its_ids",
+        "crates/af-registers/tests/artifact.rs::w53_the_artifact_cited_is_given_a_version_and_a_date_each_cleared_alone",
+        "ui/e2e/evidence.spec.ts::a location is changed in Element Properties, the row follows, and Undo takes it back",
+        "ui/e2e/evidence.spec.ts::a version and a date are given to the artifact the evidence cites, and Undo takes one back"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-ENG-009",
+      "title": "Claims and evidence (CSE) register",
+      "description": "The Claims and evidence tab lists, read-only, each pairing of a piece of evidence with a claim it supports or challenges.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-registers/tests/cse.rs::v5_a_pairing_is_each_support_or_challenge_line_of_a_solution",
+        "ui/e2e/cse.spec.ts::each pairing is a row: its claim, its evidence, for or against, its ACPs and the pairings it shares its relationship with"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-3-cse.md"
+      ]
+    },
+    {
+      "id": "AF-METH-002",
+      "title": "SCCG guideline catalogue",
+      "description": "The Guidelines tab shows the Safety Case Core Guidelines built in, by category or by element role, each guideline whole.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-sccg/tests/catalogue.rs::sg1_the_built_in_catalogue_is_sccg_0_11_0",
+        "ui/e2e/guidelines.spec.ts::the 45 guidelines by category, and one chosen shown whole",
+        "ui/e2e/guidelines.spec.ts::by element role: a group for each role, a guideline under each that reviews it, the one chosen kept"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-3-sccg.md"
+      ]
+    },
+    {
+      "id": "AF-METH-101",
+      "title": "SCCG role and review profile of an element",
+      "description": "Element Properties shows the selected element's SCCG role and the review profile that applies to it, with its guidelines a click away.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-sccg/tests/catalogue.rs::sg3_each_kind_of_node_has_its_role_and_profile",
+        "ui/e2e/element-guidelines.spec.ts::a claim: its role and profile on one line, and no list of its 33 guidelines"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-METH-102",
+      "title": "SCCG pre-checks",
+      "description": "SCCG's published pre-checks run on the case, and what they find is listed as candidates a reviewer can file as findings.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-sccg/tests/prechecks.rs::each_check_fires_where_it_says_and_nowhere_else",
+        "ui/e2e/prechecks.spec.ts::the candidates are information in a Guidelines source, by check and guideline",
+        "ui/e2e/findings.spec.ts::a candidate is filed as a finding with its guideline and words"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-METH-103",
+      "title": "Problems of the registers and the glossary",
+      "description": "The Problems panel also lists the problems of the evidence register, the glossary and, when its tab is on, the claims and evidence register.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-problems/tests/registers.rs::the_evidence_register_reports_evidence_for_nothing_no_location_and_a_resource_cited_by_nothing",
+        "crates/af-problems/tests/registers.rs::the_glossary_reports_one_text_of_several_terms_a_term_with_no_definition_and_undefined_acronyms",
+        "ui/e2e/register-problems.spec.ts::the evidence register and the glossary list their problems, a warning before information"
+      ],
+      "docs": [
+        "docs/roadmap/milestone-3-problems.md"
+      ]
+    },
+    {
+      "id": "AF-METH-104",
+      "title": "Review findings",
+      "description": "A reviewer files findings on an element citing the guidelines of its SCCG profile, and resolves, reopens and edits them in the Review tab.",
+      "status": "available",
+      "milestone": 4,
+      "tests": [
+        "crates/af-review/tests/findings.rs::fi1_a_finding_records_its_node_guidelines_pass_and_catalogue",
+        "crates/af-review/tests/findings.rs::fi4_a_finding_goes_stale_with_its_node_and_undo_brings_it_back",
+        "ui/e2e/findings.spec.ts::a finding filed from Element Properties is listed on its node and in the Problems list",
+        "ui/e2e/review.spec.ts::resolved with a note, hidden until asked for, and reopened; edited through the dialog",
+        "ui/e2e/review-tab.spec.ts::one list: proposals to decide first, a proposal under the finding it answers, kind as a filter"
+      ],
+      "docs": [
+        "docs/roadmap/review-and-agents.md"
+      ]
+    },
+    {
+      "id": "AF-METH-004",
+      "title": "Review proposals",
+      "description": "A proposed change is previewed on the diagram, then accepted as one undo step or rejected with a note.",
+      "status": "available",
+      "milestone": 4,
+      "tests": [
+        "crates/af-review/tests/proposals.rs::pp5_an_accept_is_one_undo_step_and_resolves_the_finding_it_answers",
+        "crates/af-review/tests/proposals.rs::pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept",
+        "ui/e2e/proposals.spec.ts::a proposal answering a finding shows the case as it leaves it, marked, and closing keeps the case as it was",
+        "ui/e2e/proposals.spec.ts::accepting resolves the finding it answers, as one change Undo takes back"
+      ],
+      "docs": [
+        "docs/roadmap/review-and-agents.md"
+      ]
+    },
+    {
+      "id": "AF-METH-105",
+      "title": "Review packets",
+      "description": "In Development mode, an element's review packet shows what SCCG says its reviewer is given, pass by pass, and a pass is marked as having found nothing.",
+      "status": "available",
+      "milestone": 4,
+      "tests": [
+        "crates/af-review/tests/packets.rs::pk1_the_packet_holds_the_profile_passes_and_guidelines_as_published",
+        "ui/e2e/packets.spec.ts::the top claim’s packet: its profile, passes, packages and pre-checks",
+        "ui/e2e/packets.spec.ts::a pass marked as having found nothing; a finding filed in it takes the mark away"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-METH-106",
+      "title": "Review reports",
+      "description": "The review is saved as a report beside the case, opened again later, and exported as Markdown to read.",
+      "status": "available",
+      "milestone": 4,
+      "tests": [
+        "crates/af-review/tests/reports.rs::rr1_rr5_a_review_reads_back_with_nothing_lost",
+        "ui/e2e/reports.spec.ts::Save Review downloads the report beside the case, and the review is saved until it changes",
+        "ui/e2e/reports.spec.ts::Open Review… replaces the review, asking first when it has changes not saved",
+        "ui/e2e/reports.spec.ts::Export Review as Markdown… downloads a readable report by node"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-007",
+      "title": "Your own AI agent reads a case over MCP",
+      "description": "The user's own AI agent opens a case file in the folders the user allows and reads it over MCP, with no API key in Assurance Forge.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-mcp/tests/stdio.rs::both_revisions_list_the_tools_with_their_schemas",
+        "crates/af-mcp/tests/stdio.rs::a_path_out_of_the_allowed_folders_is_refused",
+        "crates/af-api/tests/agent.rs::the_overview_and_an_element_name_their_case"
+      ],
+      "docs": [
+        "docs/roadmap/review-and-agents.md"
+      ]
+    },
+    {
+      "id": "AF-AI-101",
+      "title": "An agent reviews an element against SCCG",
+      "description": "An agent reads an element's review packet and files findings or marks each pass as having found nothing, for the user to judge.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/agent.rs::a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it",
+        "crates/af-api/tests/agent.rs::a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused",
+        "crates/af-mcp/tests/stdio.rs::a_finding_is_saved_beside_the_case_and_read_back"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-009",
+      "title": "An agent proposes changes",
+      "description": "An agent files a proposal made of the editor's own commands, which the user previews and accepts or rejects.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/agent.rs::a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays",
+        "crates/af-agent/tests/tools.rs::propose_takes_the_editors_commands_as_their_types_describe_them",
+        "ui/e2e/agents.spec.ts::a proposal an agent files is announced, and View chooses it in the Review tab, previewing it"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-010",
+      "title": "SCCG guidance for an agent",
+      "description": "The SCCG catalogue is served to an agent as resources, and the review method as prompts.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-mcp/tests/stdio.rs::the_catalogue_is_served_and_the_method_given_as_prompts",
+        "crates/af-api/tests/agent.rs::guidelines_are_whole_only_by_id_and_given_before_a_case"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-020",
+      "title": "Assurance claim points for an agent",
+      "description": "An agent reading an element is told the assurance claim points on its lines.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/agent.rs::an_element_says_the_acps_on_its_lines"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-008",
+      "title": "An agent works on the case open in the desktop application",
+      "description": "With the desktop application open, the agent works on the case the user has open, over a local link only the user's account can reach.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-link/tests/link.rs::a_wrong_token_or_another_instance_is_not_let_in",
+        "crates/af-mcp/tests/stdio.rs::with_the_application_open_the_agent_works_on_its_case",
+        "crates/af-desktop/tests/link.rs::an_agent_reads_and_files_only_as_the_user_lets_it"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-102",
+      "title": "The user lets each agent read and file",
+      "description": "The application asks before an agent reads the case and, apart, before it files anything, and keeps the answer per client when asked to.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-agent/tests/grants.rs::reading_is_asked_once_and_once_is_for_the_session_that_asked",
+        "crates/af-agent/tests/grants.rs::filing_is_asked_apart_and_always_is_kept_for_the_client",
+        "ui/e2e/agents.spec.ts::the user is asked before an agent reads the case, and Escape is Not now"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-103",
+      "title": "Ask an agent to review",
+      "description": "Ask an agent to review… records a request for an element and what is under it, or the whole case, which the agent reads and the diagram marks as it is checked.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/requests.rs::dl16_a_request_is_a_change_to_the_review_the_next_replacing_it",
+        "crates/af-desktop/tests/link.rs::review_request_reads_what_the_user_asked_and_the_selection_once_granted",
+        "ui/e2e/ask-review.spec.ts::asking records the request, shows it in the Review tab and on the diagram, and copies nothing"
+      ],
+      "docs": []
+    },
+    {
+      "id": "AF-AI-104",
+      "title": "Proposals kept current as the case changes",
+      "description": "After each change of the case, every open proposal is made again on it, and one that no longer applies says why.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/rebase.rs::au2_an_edit_elsewhere_keeps_a_proposal_current_and_the_review_unchanged",
+        "crates/af-api/tests/rebase.rs::au2_an_edit_to_a_node_a_proposal_changes_holds_it_stale_naming_the_node",
+        "ui/e2e/proposals-list.spec.ts::an edit elsewhere keeps a proposal current; one to its node holds it stale with why, and it is made again on the case as it is"
+      ],
+      "docs": [
+        "docs/roadmap/agent-authoring.md"
+      ]
+    },
+    {
+      "id": "AF-AI-105",
+      "title": "An agent builds a case through proposals",
+      "description": "An agent builds a case from the user's files as a chain of proposals, each built on the one before and accepted with it; the trial on a new case is still to come.",
+      "status": "in-progress",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/chains.rs::au4_a_chain_is_accepted_as_one_undo_step_each_recorded_accepted",
+        "ui/e2e/chains.spec.ts::each says what it is built on, and the first accepts the chain as one change"
+      ],
+      "docs": [
+        "docs/roadmap/agent-authoring.md"
+      ]
+    },
+    {
+      "id": "AF-AI-106",
+      "title": "Agents in the web application",
+      "description": "The user's agent reaches the case open in the web application, as it reaches the desktop application.",
+      "status": "planned",
+      "milestone": 5,
+      "tests": [],
+      "docs": [
+        "docs/roadmap/review-and-agents.md"
+      ]
+    },
+    {
+      "id": "AF-AI-107",
+      "title": "Agent setup in one step",
+      "description": "The MCP server ships with the desktop application, with a bundle and a plugin that set it up in the user's AI client.",
+      "status": "planned",
+      "milestone": 5,
+      "tests": [],
+      "docs": [
+        "docs/roadmap/review-and-agents.md"
+      ]
+    },
+    {
+      "id": "AF-PLAT-109",
+      "title": "Installable desktop packages",
+      "description": "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it.",
+      "status": "planned",
+      "milestone": 5,
+      "tests": [],
+      "docs": [
+        "docs/roadmap/review-and-agents.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-001",
+      "title": "Uninstantiated decorator",
+      "description": "An element of a pattern still to be instantiated is drawn with GSN's hollow triangle.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/view.rs::r13_every_kind_of_node_carries_the_uninstantiated_mark",
+        "ui/e2e/uninstantiated.spec.ts::a goal is marked uninstantiated from its menu, drawn with the triangle, and undo takes it back"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-002",
+      "title": "Undeveloped and uninstantiated together",
+      "description": "A goal both undeveloped and uninstantiated is drawn with GSN's combined decorator.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "ui/e2e/uninstantiated.spec.ts::an undeveloped goal takes the combined mark, and a strategy, a solution and a context the triangle"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-009",
+      "title": "Marking an element uninstantiated",
+      "description": "In a pattern, an element is marked uninstantiated, and the mark cleared, from its menu.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/uninstantiated.rs::w54_every_gsn_element_is_marked_and_cleared",
+        "crates/af-gsn/tests/pattern_file.rs::a_pattern_file_takes_the_mark_a_ball_and_a_label"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-003",
+      "title": "Multiplicity",
+      "description": "In a pattern, a support or context line carries GSN's solid ball of multiplicity with its label, drawn and set from the line's menu.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/multiplicity.rs::r18_the_99_command_pattern_draws_its_balls_and_labels",
+        "crates/af-gsn/tests/set_multiplicity.rs::a_solid_ball_set_on_a_premise_marks_it_and_draws_on_its_line",
+        "ui/e2e/set-multiplicity.spec.ts::a solid ball is set from the line’s menu with the mark, labelled in Element Properties, and each is one undo step"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-004",
+      "title": "Optionality",
+      "description": "In a pattern, a support or context line carries GSN's hollow ball of optionality, drawn and set from the line's menu.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/set_multiplicity.rs::a_hollow_ball_takes_no_label_and_none_removes_the_ball_and_its_label",
+        "ui/e2e/set-multiplicity.spec.ts::a hollow ball takes no label, None removes the ball and leaves the mark, and a context line takes one too"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-101",
+      "title": "Pattern notation checked",
+      "description": "Pattern notation in a case, and a ball or label out of place, are reported as problems with their repairs.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/wellformed.rs::a_ball_on_a_node_that_is_not_uninstantiated_is_reported",
+        "crates/af-gsn/tests/pattern_file.rs::af_gsn_011_is_raised_in_a_case_and_not_in_a_pattern_file",
+        "ui/e2e/pattern-checks.spec.ts::in a case, a ball on a node that is not uninstantiated is a warning, repaired by removing the ball"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-102",
+      "title": "Pattern files",
+      "description": "File ▸ New Pattern… makes a pattern with its name, identifier and version, kept apart from cases, which only remove pattern notation.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/pattern_file.rs::a_new_pattern_is_an_abstract_case_package_with_its_identifier_and_version",
+        "crates/af-gsn/tests/pattern_file.rs::a_case_refuses_every_adding_command_and_is_left_byte_identical",
+        "ui/e2e/pattern-file.spec.ts::File ▸ New Pattern… asks for the name, identifier and version, and opens a pattern the window names"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-templates.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-007",
+      "title": "A library of patterns",
+      "description": "Patterns are kept in a library and chosen from it.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/pattern-templates.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-010",
+      "title": "Using a pattern in a case",
+      "description": "A pattern is instantiated into a case, its uninstantiated elements filled in.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/pattern-templates.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-008",
+      "title": "Choice",
+      "description": "GSN's choice, with its \"m of n\", is drawn and made in patterns.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md"
+      ]
+    },
+    {
+      "id": "AF-PAT-005",
+      "title": "Template arguments with instantiation data",
+      "description": "A pattern carries the instantiation data GSN's template arguments name.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-101",
+      "title": "Modules",
+      "description": "A module is added beside another from the Case Explorer, renamed, and removed while it holds nothing.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/module.rs::a_module_is_added_beside_the_one_shown_empty_and_named_as_typed",
+        "crates/af-gsn/tests/module.rs::a_module_that_holds_anything_or_that_anything_refers_into_is_not_removed",
+        "ui/e2e/modules.spec.ts::a new module is added beside the one shown, shown empty, and taken back by one undo"
+      ],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-003",
+      "title": "Away goals",
+      "description": "An away goal cites a goal of another module, is drawn with its texts and module, and is added from an element's menu.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/away.rs::r19_an_away_element_draws_the_cited_texts_not_its_own",
+        "crates/af-gsn/tests/away_add.rs::w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element",
+        "ui/e2e/away-add.spec.ts::an away goal is added from a module and a row of its table, read-only, opened in its module, and taken back by one undo"
+      ],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-006",
+      "title": "Away assumptions and away justifications",
+      "description": "An away assumption or justification cites one of another module and is drawn and added as an away goal is.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/away_add.rs::w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element",
+        "ui/e2e/away-add.spec.ts::an away goal may be joined as context, and an away assumption is joined as one, each taken back by undo"
+      ],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-001",
+      "title": "GSN module notation",
+      "description": "The module symbol is drawn in an away element's compartment; module references drawn with it are still to come.",
+      "status": "in-progress",
+      "milestone": "later",
+      "tests": [
+        "ui/e2e/away.spec.ts::each away element is drawn with the cited texts and its module below a line"
+      ],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-004",
+      "title": "Away solutions",
+      "description": "An away solution cites evidence of another module and is drawn and added as an away goal is.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-005",
+      "title": "Away contexts",
+      "description": "An away context cites a context of another module and is drawn and added as an away goal is.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-102",
+      "title": "Checks across modules",
+      "description": "Problems between modules, such as an away goal its own module does not develop, are reported.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-009",
+      "title": "Module interfaces",
+      "description": "A module's interface says which of its elements other modules may cite.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-011",
+      "title": "Public decorator",
+      "description": "An element other modules may cite is drawn with GSN's public decorator.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-007",
+      "title": "Module references",
+      "description": "A module reference stands for a whole module in an argument and is drawn with the module symbol.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-012",
+      "title": "To be supported by contract",
+      "description": "A goal to be supported through a contract with another module is drawn with GSN's decorator for it.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-008",
+      "title": "Contract modules",
+      "description": "Contract modules and contract references join modules as GSN's modular extension describes.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-010",
+      "title": "Architecture view",
+      "description": "An architecture view shows the case's modules and the relationships between them.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-DIA-005",
+      "title": "Defeated decorator",
+      "description": "A claim or relationship a challenge has defeated is marked as defeated.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/gsn-coverage.md"
+      ]
+    },
+    {
+      "id": "AF-GSN-013",
+      "title": "Off-diagram decorator in a split export",
+      "description": "An SVG export split across several files marks where each part continues with GSN's off-diagram decorator.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/diagram-export.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-108",
+      "title": "Interactive diagram for documentation sites",
+      "description": "The diagram is exported as an interactive page for a documentation site, to pan, zoom and read each element.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/diagram-export.md"
+      ]
+    },
+    {
+      "id": "AF-METH-005",
+      "title": "Guided top-down development",
+      "description": "The tool guides the user through building an argument from its top goal down.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/rust-rebuild-phase-0.md"
+      ]
+    },
+    {
+      "id": "AF-METH-006",
+      "title": "Guided bottom-up development",
+      "description": "The tool guides the user through building an argument up from the evidence.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/rust-rebuild-phase-0.md"
+      ]
+    }
+  ]
+}
