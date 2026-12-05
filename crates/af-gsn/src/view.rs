@@ -1360,6 +1360,35 @@ fn node(
         builder.finding(Code::StructureNotDrawn, id, None);
     }
 
+    let (name, statement, term) = drawn_texts(document, element, kind, language);
+
+    builder.nodes.push(Node {
+        id: id.to_owned(),
+        elsewhere: None,
+        kind,
+        undeveloped,
+        uninstantiated: element.is_abstract(),
+        identifier: tagged_value(element, GSN_IDENTIFIER_KEY)
+            .filter(|identifier| !identifier.is_empty())
+            .unwrap_or(id)
+            .to_owned(),
+        name,
+        statement,
+        term,
+        away: None,
+    });
+}
+
+/// The name (T2) and statement (T3, in `language`) the view draws for
+/// `element`, drawn as `kind`, and its term when it is a term context: each
+/// text a term context has none of is its term's, label and definition
+/// (T4). AF-GSN-015 compares an away element's own texts with these.
+pub(crate) fn drawn_texts(
+    document: &Document,
+    element: SacmElement<'_>,
+    kind: NodeKind,
+    language: &str,
+) -> (Option<String>, Option<String>, Option<TermContext>) {
     let mut name = element
         .name()
         .and_then(|name| name.content())
@@ -1390,28 +1419,13 @@ fn node(
                 statement: !own_statement,
             }
         });
-
-    builder.nodes.push(Node {
-        id: id.to_owned(),
-        elsewhere: None,
-        kind,
-        undeveloped,
-        uninstantiated: element.is_abstract(),
-        identifier: tagged_value(element, GSN_IDENTIFIER_KEY)
-            .filter(|identifier| !identifier.is_empty())
-            .unwrap_or(id)
-            .to_owned(),
-        name,
-        statement,
-        term,
-        away: None,
-    });
+    (name, statement, term)
 }
 
 /// T4: the term an `ArtifactReference` drawn as a Context names, when it
 /// names exactly one element, by id and with no `href`, and that element is
 /// a `Term` or an `Expression` of the document.
-pub(crate) fn context_term(
+fn context_term(
     document: &Document,
     element: SacmElement<'_>,
     language: &str,

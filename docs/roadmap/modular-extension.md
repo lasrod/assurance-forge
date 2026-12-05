@@ -436,9 +436,13 @@ As decided:
       repair. The CSE register pairs the Solution an away solution cites
       with the claim of the away solution's module, on the away solution's
       line, after that Solution's own pairings, marked "Away, from" the
-      module its compartment names; the evidence register is unchanged
-      (V1), but a Solution used only through away solutions is not
-      evidence for nothing (AF-REG-001). An away goal is not reported as a claim with nothing under it
+      module its compartment names. The evidence register lists the
+      Solution once (V1), with what it supports and challenges through
+      each away solution marked "away, in" that solution's module (V2,
+      decided on 5 December 2026), so one used only through away
+      solutions is not evidence for nothing (AF-REG-001). EV.1's evidence
+      trace follows an away goal to the goal it cites (V16, decided by the
+      user on 5 December 2026). An away goal is not reported as a claim with nothing under it
       (AF-REG-004). SCCG gives an away element no role, as M1 and M4
       already did (V14). A removal refused for away elements (AF-EDIT-068)
       names each by its identifier and module, and, where two would read

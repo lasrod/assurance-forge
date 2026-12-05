@@ -4,7 +4,7 @@
 
 use af_gsn::view::view;
 use af_sccg::built_in;
-use af_sccg::prechecks::{Candidate, prechecks};
+use af_sccg::prechecks::{Candidate, EVIDENCE_TRACE, prechecks};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -314,4 +314,74 @@ fn mx20_no_pre_check_runs_at_an_away_element_but_the_cited_module_is_checked() {
         found.iter().any(|candidate| candidate.element == "BG1"),
         "{found:?}"
     );
+}
+
+/// Two modules: `a` holds a goal `top` supported by an away goal citing
+/// `g` of module `b`, which holds `b`.
+fn citing(a: &str, b: &str) -> Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away" isCitation="true" citedElement="g" assertionDeclaration="asCited"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="into" source="away" target="top"><name content="into"/></argumentElement>
+    {a}
+  </argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement>
+    {b}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+    .into_document()
+}
+
+fn traced(document: &Document) -> Vec<String> {
+    let shown = view(document, "en");
+    let away = shown
+        .nodes
+        .iter()
+        .find(|node| node.id == "away")
+        .expect("away");
+    assert!(away.away.is_some(), "setup: an away goal");
+    let catalogue = built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    prechecks(document, &shown, catalogue)
+        .into_iter()
+        .filter(|candidate| candidate.check == EVIDENCE_TRACE)
+        .map(|candidate| candidate.element)
+        .collect()
+}
+
+#[test]
+fn v16_ev_1_follows_an_away_goal_to_the_goal_it_cites() {
+    // Decided by the user on 5 December 2026: the trace goes on from the
+    // cited goal, in its own module.
+    let evidenced = citing(
+        "",
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="sn"><name content="sn"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev" source="sn" target="g"><name content="ev"/></argumentElement>"#,
+    );
+    assert_eq!(traced(&evidenced), Vec::<String>::new());
+    // The cited goal reaches no Solution either: both fire, the away goal
+    // having no role of its own (MX20).
+    assert_eq!(traced(&citing("", "")), ["top", "g"]);
+}
+
+#[test]
+fn v16_ev_1_ends_on_a_cycle_of_citations() {
+    // `g` is supported by an away goal citing `top`, which is supported by
+    // one citing `g`: no Solution, and the walk ends.
+    let document = citing(
+        "",
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="back" isCitation="true" citedElement="top" assertionDeclaration="asCited"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="up" source="back" target="g"><name content="up"/></argumentElement>"#,
+    );
+    assert_eq!(traced(&document), ["top", "g"]);
 }

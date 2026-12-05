@@ -1481,6 +1481,10 @@ pub struct EvidenceRow {
     pub supports: Vec<EvidenceTarget>,
     /// What it challenges, nodes or lines (V2).
     pub challenges: Vec<EvidenceTarget>,
+    /// What it supports, and challenges, through an away solution's line,
+    /// in another module (V32; modular plan MX20).
+    pub away_supports: Vec<EvidenceAway>,
+    pub away_challenges: Vec<EvidenceAway>,
     /// What its reference cites, in order (V3).
     pub cites: Vec<EvidenceCited>,
     /// What it cites in another document, as written; not resolved (V3).
@@ -1499,6 +1503,20 @@ pub struct EvidenceRow {
 pub struct EvidenceNode {
     pub id: String,
     pub identifier: String,
+}
+
+/// What a piece of evidence supports or challenges through an away
+/// solution's line (V32).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceAway {
+    pub target: EvidenceTarget,
+    /// The SACM id of the away solution.
+    pub away: String,
+    /// The module identifier (MX5) of the module the away solution is in,
+    /// not a SACM id.
+    pub module: String,
 }
 
 /// What a piece of evidence supports or challenges.
@@ -2757,6 +2775,7 @@ pub fn typescript() -> String {
         EvidenceRow::decl(&cfg),
         EvidenceNode::decl(&cfg),
         EvidenceTarget::decl(&cfg),
+        EvidenceAway::decl(&cfg),
         EvidenceCited::decl(&cfg),
         EvidenceLocation::decl(&cfg),
         EvidenceArtifact::decl(&cfg),

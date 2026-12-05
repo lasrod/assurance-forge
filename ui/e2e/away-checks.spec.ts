@@ -118,3 +118,18 @@ test('the Claims and evidence tab pairs the cited evidence with the local claim 
   await expect(page.getByTestId('cse-panel')).toBeVisible();
   await expect(cseRow(page, away, '主張と証拠').getByTestId('cse-away')).toHaveText('外部（Braking から）');
 });
+
+test('the Evidence tab lists what the cited evidence supports through away solutions, marked as away, in either language', async ({ page }) => {
+  // V32: as the Claims and evidence tab pairs it, and AF-REG-001 counts it.
+  await opened(page, MODULAR, '&lang=en');
+  await page.getByRole('button', { name: 'Evidence', exact: true }).click();
+  await expect(page.getByTestId('evidence-panel')).toBeVisible();
+  const row = page.getByRole('grid', { name: 'Evidence' }).locator('tbody tr[data-id="BSn1"]');
+  await expect(row).toContainText('BG1, G1 (away, in Vehicle)');
+  await expect(page.getByRole('grid', { name: 'Evidence' }).locator('tbody tr[data-id]')).toHaveCount(1);
+
+  await opened(page, MODULAR, '&lang=ja');
+  // Kept open for the user: its tab.
+  await page.getByRole('tab', { name: '証拠' }).click();
+  await expect(page.getByRole('grid', { name: '証拠' }).locator('tbody tr[data-id="BSn1"]')).toContainText('BG1, G1（外部、Vehicle 内）');
+});

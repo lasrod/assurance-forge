@@ -16,6 +16,8 @@ function row(id: string, fields: Partial<EvidenceRow> = {}): EvidenceRow {
     package: null,
     supports: [],
     challenges: [],
+    awaySupports: [],
+    awayChallenges: [],
     cites: [],
     hrefs: [],
     locations: [],
@@ -43,6 +45,22 @@ describe('what a piece of evidence supports or challenges (V2)', () => {
     expect(arguesText(row('CE1', { counter: true, challenges: [node('G1')] }), t)).toBe('Challenges G1');
     expect(arguesText(row('Sn9'), t)).toBe('Linked to nothing');
     expect(arguesText(row('CE1', { challenges: [node('G1')] }), words('ja'))).toBe('G1 に異議');
+  });
+});
+
+describe('what it supports and challenges through away solutions (V32)', () => {
+  const away = (target: string, id: string, module: string) => ({ target: node(target), away: id, module });
+
+  it('lists them after its own, marked as away with the module each is in, one that reads the same once', () => {
+    const cited = row('BSn1', {
+      supports: [node('BG1')],
+      awaySupports: [away('G1', 'away_solution', 'Vehicle'), away('G1', 'away_solution_interface', 'Vehicle')],
+    });
+    expect(arguesText(cited, t)).toBe('BG1, G1 (away, in Vehicle)');
+    expect(arguesText(cited, words('ja'))).toBe('BG1, G1（外部、Vehicle 内）');
+    // Supporting nothing in its own module, it is not linked to nothing.
+    expect(arguesText(row('BSn1', { awaySupports: [away('G1', 'a', 'Vehicle')] }), t)).toBe('G1 (away, in Vehicle)');
+    expect(arguesText(row('BSn1', { counter: true, awayChallenges: [away('G2', 'a', 'Vehicle')] }), t)).toBe('Challenges G2 (away, in Vehicle)');
   });
 });
 

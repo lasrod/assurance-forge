@@ -35,7 +35,7 @@ use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
 use crate::view::{
     EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind, Node, NodeKind, View,
-    context_term, tagged_value,
+    drawn_texts, tagged_value,
 };
 
 /// A GSN rule this module checks.
@@ -554,11 +554,11 @@ fn labelled(element: sacm::model::SacmElement<'_>) -> bool {
 /// name, statement: each text it gives, one that reads as something once
 /// trimmed, that is not the cited element's, trimmed. Its identifier is its
 /// `assuranceForge.gsn.identifier` tag, against the cited element's (T1);
-/// its name against the cited name (T2); each value of its first
-/// statement against the cited statement as T3 reads it in that value's
-/// language, so the check is the same whatever language is shown. A cited
-/// term context with no name or statement of its own is drawn with its
-/// term's label and definition (T4), and those are what is repeated. Empty for
+/// its name against the name the view draws on it, the cited one's (T2);
+/// each value of its first statement against the cited statement as the
+/// view draws it in that value's language (T3), so the check is the same
+/// whatever language is shown. A cited term context's texts are its
+/// term's where it has none of its own (T4), as the view draws them. Empty for
 /// a node that is no away element, and for one that gives no text, as the
 /// editor writes it (W60).
 pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
@@ -581,15 +581,9 @@ pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
     {
         differs.push(OwnText::Identifier);
     }
-    // T4: a cited term context is drawn with its term's texts where it
-    // has none of its own.
-    let term = |language: &str| {
-        (node.kind == NodeKind::Context)
-            .then(|| context_term(document, cited, language))
-            .flatten()
-    };
-    let cited_name = name(cited).or_else(|| term("").and_then(|term| given(Some(term.label()))));
-    if name(own).is_some_and(|text| Some(text) != cited_name) {
+    // The name drawn is the cited element's, a term context's term's
+    // label where it has none (T4), the same in every language.
+    if name(own).is_some_and(|text| Some(text) != given(node.name.as_deref())) {
         differs.push(OwnText::Name);
     }
     let values = |element: SacmElement<'_>| {
@@ -600,17 +594,11 @@ pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
             .map(|content| content.values().to_vec())
             .unwrap_or_default()
     };
-    let (own_values, cited_values) = (values(own), values(cited));
-    let statement_differs = own_values.iter().any(|value| {
+    let statement_differs = values(own).iter().any(|value| {
         given(af_terms::text::value_text(document, value)).is_some_and(|text| {
             let language = value.lang().unwrap_or_default();
-            let repeated = given(af_terms::text::in_language(
-                document,
-                &cited_values,
-                language,
-            ))
-            .or_else(|| term(language).and_then(|term| given(term.definition.as_deref())));
-            repeated != Some(text)
+            let (_, drawn, _) = drawn_texts(document, cited, node.kind, language);
+            given(drawn.as_deref()) != Some(text)
         })
     });
     if statement_differs {

@@ -12,7 +12,7 @@ use af_registers::edit::{
     ArtifactField, ArtifactPlace, LocationError, Place, Refusal, set_artifact, set_location,
 };
 use af_registers::evidence::evidence;
-use af_registers::evidence::{NodeRef, Target};
+use af_registers::evidence::{NodeRef, Target, ThroughAway};
 use af_registers::problems::{
     Rule as RegisterRule, cse as cse_problems, evidence as evidence_problems,
 };
@@ -122,6 +122,81 @@ fn mx20_the_cse_register_pairs_the_cited_evidence_with_the_local_claim_through_e
         assert!(!pairing.counter);
     }
     assert_eq!(found[1].claim_name.as_deref(), Some("VehicleSafe"));
+}
+
+#[test]
+fn v32_the_evidence_register_lists_what_it_supports_through_each_away_solution() {
+    // Decided on 5 December 2026: the Supports column agrees with the CSE
+    // register and AF-REG-001, each marked as away with the module the away
+    // solution is in.
+    let document = sample();
+    let shown = view(&document, "en");
+    let rows = evidence(&document, &shown, "en");
+    let [row] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    let node = |id: &str| {
+        Target::Node(NodeRef {
+            id: id.into(),
+            identifier: id.into(),
+        })
+    };
+    assert_eq!(row.supports, [node("BG1")]);
+    let through = |away: &str| ThroughAway {
+        target: node("G1"),
+        away: away.into(),
+        module: "Vehicle".into(),
+    };
+    assert_eq!(
+        row.away_supports,
+        [through("away_solution"), through("away_solution_interface")]
+    );
+    assert_eq!(row.away_challenges, []);
+    assert!(!row.counter);
+}
+
+#[test]
+fn v32_an_away_solution_that_challenges_makes_what_it_cites_counter_evidence() {
+    let document = modules(
+        &[
+            element("Claim", "g1", ""),
+            element(
+                "ArtifactReference",
+                "against",
+                r#" isCitation="true" citedElement="sn""#,
+            ),
+            element(
+                "AssertedEvidence",
+                "counter",
+                r#" source="against" target="g1" isCounter="true""#,
+            ),
+        ]
+        .concat(),
+        &[
+            element("Claim", "g", ""),
+            element("ArtifactReference", "sn", ""),
+            element("AssertedEvidence", "ev", r#" source="sn" target="g""#),
+        ]
+        .concat(),
+    );
+    let shown = view(&document, "en");
+    let rows = evidence(&document, &shown, "en");
+    let [row] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!(row.away_supports, []);
+    assert_eq!(
+        row.away_challenges,
+        [ThroughAway {
+            target: Target::Node(NodeRef {
+                id: "g1".into(),
+                identifier: "g1".into(),
+            }),
+            away: "against".into(),
+            module: "A".into(),
+        }]
+    );
+    assert!(row.counter);
 }
 
 fn modules(a: &str, b: &str) -> Document {

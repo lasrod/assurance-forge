@@ -8,7 +8,7 @@
 // location in Element Properties (EV10).
 
 import { useMemo } from 'react';
-import type { EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
+import type { EvidenceAway, EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
 import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { actionable, type Freshness } from './checking';
@@ -46,11 +46,22 @@ export function targetText(target: EvidenceTarget, t: T): string {
   }
 }
 
-/** What a row supports, then what it challenges (V2); empty when it is linked to nothing. */
+/** Its own targets, then those through away solutions, marked with the module each is in (V32); one that reads the same as another once. */
+function targetsText(own: readonly EvidenceTarget[], away: readonly EvidenceAway[], t: T): string {
+  const texts = [
+    ...own.map((target) => targetText(target, t)),
+    ...new Set(away.map((through) => t('evidenceAway', { target: targetText(through.target, t), module: through.module }))),
+  ];
+  return texts.join(', ');
+}
+
+/** What a row supports, then what it challenges (V2), each also through away solutions (V32); empty when it is linked to nothing. */
 export function argues(row: EvidenceRow, t: T): string {
   const parts: string[] = [];
-  if (row.supports.length > 0) parts.push(row.supports.map((target) => targetText(target, t)).join(', '));
-  if (row.challenges.length > 0) parts.push(t('evidenceChallenges', { targets: row.challenges.map((target) => targetText(target, t)).join(', ') }));
+  if (row.supports.length + row.awaySupports.length > 0) parts.push(targetsText(row.supports, row.awaySupports, t));
+  if (row.challenges.length + row.awayChallenges.length > 0) {
+    parts.push(t('evidenceChallenges', { targets: targetsText(row.challenges, row.awayChallenges, t) }));
+  }
   return parts.join('; ');
 }
 

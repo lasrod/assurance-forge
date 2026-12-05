@@ -961,6 +961,59 @@ fn r25_a_cited_term_context_is_repeated_with_the_term_s_text() {
 }
 
 #[test]
+fn r25_af_gsn_015_an_away_context_repeating_a_term_context_s_drawn_text_is_no_problem() {
+    // As r25_a_cited_term_context_is_repeated_with_the_term_s_text, with an
+    // away context that writes out the name and statement the cited one
+    // draws, its term's (T4): an exact repetition (Table 1:4-1).
+    let document = |name: &str, statement: &str| {
+        let away = format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away" isCitation="true" citedElement="c"><name content="{name}"/><description xmi:id="d_away"><content><value lang="en" content="{statement}"/></content></description></argumentElement>"#
+        );
+        let text = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="glossary"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term" value="ODD"><name content="ODD"/><description xmi:id="d_term"><content><value lang="en" content="Operational design domain."/></content></description></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="a"><name content="A"/>{}</argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/>{}{}{}</argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+            away,
+            claim("g", ""),
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="c" referencedArtifactElement="term"><name content=""/></argumentElement>"#,
+            element("AssertedContext", "cx", r#" source="c" target="g""#, ""),
+        );
+        read(text.as_bytes())
+    };
+    let repeated = document("ODD", "Operational design domain.");
+    for language in ["en", "ja"] {
+        let view = view(&repeated, language);
+        assert!(node(&view, "c").term.is_some(), "setup: a term context");
+        let away = node(&view, "away");
+        assert_eq!(away.kind, NodeKind::Context, "setup");
+        assert_eq!(
+            wellformed::differing_texts(&repeated, away),
+            [],
+            "{language}"
+        );
+        assert!(
+            !wellformed::check(&repeated, &view)
+                .iter()
+                .any(|finding| finding.rule == Rule::AwayTextDiffers),
+            "{language}"
+        );
+    }
+    // What the term does not say differs.
+    let stale = document("Domain", "Where it runs.");
+    let view = view(&stale, "en");
+    assert_eq!(
+        wellformed::differing_texts(&stale, node(&view, "away")),
+        [wellformed::OwnText::Name, wellformed::OwnText::Statement]
+    );
+}
+
+#[test]
 fn r25_r1_a_recorded_type_on_an_away_reference_is_checked_against_its_class() {
     // R1: Solution and Context agree with an ArtifactReference, whatever it
     // cites; a recorded away type is not used. Either way it is away.

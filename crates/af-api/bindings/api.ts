@@ -953,6 +953,11 @@ supports: Array<EvidenceTarget>,
  */
 challenges: Array<EvidenceTarget>, 
 /**
+ * What it supports, and challenges, through an away solution's line,
+ * in another module (V32; modular plan MX20).
+ */
+awaySupports: Array<EvidenceAway>, awayChallenges: Array<EvidenceAway>, 
+/**
  * What its reference cites, in order (V3).
  */
 cites: Array<EvidenceCited>, 
@@ -973,6 +978,17 @@ artifacts: Array<EvidenceArtifact>, };
 export type EvidenceNode = { id: string, identifier: string, };
 
 export type EvidenceTarget = { "type": "node", id: string, identifier: string, } | { "type": "line", relationship: string, from: EvidenceNode, to: EvidenceTarget, } | { "type": "relationship", relationship: string, };
+
+export type EvidenceAway = { target: EvidenceTarget, 
+/**
+ * The SACM id of the away solution.
+ */
+away: string, 
+/**
+ * The module identifier (MX5) of the module the away solution is in,
+ * not a SACM id.
+ */
+module: string, };
 
 export type EvidenceCited = { 
 /**
