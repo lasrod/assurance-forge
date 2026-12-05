@@ -523,6 +523,7 @@ impl Server {
         let case_name = open.name.clone();
         let report = open.report.clone();
         let seen = open.seen.clone();
+        self.core.settle_proposals();
         let (revision, json) = match self.core.write_review(&case_name, at) {
             ReviewWrite::Written {
                 review_revision,

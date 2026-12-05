@@ -1123,6 +1123,20 @@ pub struct History {
     /// that changes the root packages is followed (TP19). Null for a case,
     /// or nothing open.
     pub pattern: Option<PatternFile>,
+    /// How many open proposals wait to be made again on the case as it is
+    /// (RS6): the shell asks for each ([`crate::Core::rebase_next`]).
+    pub rebasing: u32,
+}
+
+/// What [`crate::Core::rebase_next`] did: how many open proposals still
+/// wait to be made again on the case as it is, and the review's revision,
+/// which goes up once every one is made again if one of them changed (RS6).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Rebasing {
+    pub waiting: u32,
+    pub review_revision: u32,
 }
 
 /// What [`crate::Core::write_review`] gave: the review as a report (RR1).
@@ -2187,8 +2201,13 @@ pub struct ReviewProposal {
     pub made_at: f64,
     pub edited_at: Option<f64>,
     pub status: ProposalStatus,
-    /// Against the case as it is (PP2), whatever its status.
+    /// Against the case as it is (PP2), whatever its status; while it is
+    /// `checking`, as it was last judged.
     pub state: ProposalState,
+    /// Open and waiting to be made again on the case as it is, after a
+    /// change of it (RS6): its state and why it is stale are as last
+    /// judged until it is.
+    pub checking: bool,
     /// Why the case's last change left it stale, when it did (AU2): a code
     /// and its arguments, which the interface says in words.
     pub held: Option<ProposalHeld>,
@@ -2735,6 +2754,7 @@ pub fn typescript() -> String {
         ProblemRepair::decl(&cfg),
         EditResult::decl(&cfg),
         History::decl(&cfg),
+        Rebasing::decl(&cfg),
         ReviewWrite::decl(&cfg),
         ReviewOpened::decl(&cfg),
         WriteResult::decl(&cfg),

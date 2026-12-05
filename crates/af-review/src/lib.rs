@@ -35,9 +35,10 @@ pub use packet::{
     check_from_packet, packet,
 };
 pub use proposal::{
-    COMMAND_REFUSED, ELEMENT_UNKNOWN, Held, NotSince, PROPOSAL_CONFLICT, PROPOSAL_DECIDED,
-    PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_REACHES, PROPOSAL_STALE,
-    PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState, ProposalStatus, Rebased, Renamed, Since,
+    COMMAND_REFUSED, CaseNow, ELEMENT_UNKNOWN, Held, JudgedNow, NotSince, PROPOSAL_CONFLICT,
+    PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_REACHES,
+    PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSING, Proposal, ProposalState, ProposalStatus, Rebased,
+    Renamed, Since,
 };
 pub use request::{
     REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestStatus, Scope as RequestScope,
@@ -311,6 +312,10 @@ pub struct Review {
     /// opened, or closed with nothing in it changed (RT9). Not kept.
     #[serde(skip)]
     shown: u32,
+    /// The open proposals waiting to be made again on the case as it is,
+    /// one a slice (RS6 of `docs/roadmap/responsiveness.md`). Not kept.
+    #[serde(skip)]
+    rebasing: proposal::Rebase,
 }
 
 fn is_zero(number: &u32) -> bool {

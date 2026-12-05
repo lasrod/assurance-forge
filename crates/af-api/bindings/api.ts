@@ -1212,7 +1212,14 @@ reviewModified: boolean,
  * that changes the root packages is followed (TP19). Null for a case,
  * or nothing open.
  */
-pattern: PatternFile | null, };
+pattern: PatternFile | null, 
+/**
+ * How many open proposals wait to be made again on the case as it is
+ * (RS6): the shell asks for each ([`crate::Core::rebase_next`]).
+ */
+rebasing: number, };
+
+export type Rebasing = { waiting: number, reviewRevision: number, };
 
 export type ReviewWrite = { "result": "written", reviewRevision: number, json: string, } | { "result": "refused", code: string, };
 
@@ -1497,9 +1504,16 @@ client: string | null,
  */
 madeAt: number, editedAt: number | null, status: ProposalStatus, 
 /**
- * Against the case as it is (PP2), whatever its status.
+ * Against the case as it is (PP2), whatever its status; while it is
+ * `checking`, as it was last judged.
  */
 state: ProposalState, 
+/**
+ * Open and waiting to be made again on the case as it is, after a
+ * change of it (RS6): its state and why it is stale are as last
+ * judged until it is.
+ */
+checking: boolean, 
 /**
  * Why the case's last change left it stale, when it did (AU2): a code
  * and its arguments, which the interface says in words.

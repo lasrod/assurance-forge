@@ -1,0 +1,117 @@
+{
+  "format": "assurance-forge-review",
+  "version": 4,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "prechecks.sacm.xmi",
+    "digest": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0"
+  },
+  "savedAt": 1764000000000.0,
+  "reviewers": [],
+  "findings": [],
+  "marks": [],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": 1764000000000.0,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G3",
+          "field": "Statement",
+          "language": "en",
+          "text": "Detected within 50 ms."
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": 1764000000000.0,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "claim_1",
+            "tagged_value_1"
+          ],
+          "kind": "Goal",
+          "package": null,
+          "parent": "S1"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_1"
+          ],
+          "element": "claim_1",
+          "field": "Statement",
+          "language": "en",
+          "text": "Braking is released within 200 ms."
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": 1764000000000.0,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G5",
+          "field": "Statement",
+          "language": "en",
+          "text": "The driver is warned within 1 s."
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": 1764000000000.0,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "Sn5",
+          "field": "Statement",
+          "language": "en",
+          "text": "Brake test report BT-9."
+        }
+      ]
+    }
+  ],
+  "requests": [],
+  "next": {
+    "finding": 1,
+    "proposal": 5,
+    "request": 1
+  }
+}

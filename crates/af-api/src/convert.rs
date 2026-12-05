@@ -742,6 +742,7 @@ pub(crate) fn proposal(
             af_review::ProposalState::Current => ProposalState::Current,
             af_review::ProposalState::Stale => ProposalState::Stale,
         },
+        checking: false,
         // A reason only while it holds: undone back to the case it was
         // made against, the proposal is current again (PP2).
         held: proposal

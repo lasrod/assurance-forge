@@ -11,7 +11,9 @@
 // they reach the core in the order the page made them.
 //
 // The second lane holds the derived reads: the problem list, the registers,
-// the glossary, the term uses, the proposal open and the review. One is
+// the glossary, the term uses, the proposal open and the review, and the
+// open proposals made again after a change of the case, one a call (RS6,
+// P8): each is derived from the revision, and none is waited for. One is
 // sent at a time, and only while nothing of the first lane is on its way,
 // so an edit waits at most for the one derived read already sent. A read
 // asked at a revision is dropped, never sent, once another revision is on
@@ -21,7 +23,7 @@
 import type { Core } from './Core';
 
 /** The reads derived from a revision, which wait for the user's commands and their answers. */
-export const DERIVED = ['problems', 'evidence', 'cse', 'glossary', 'termUses', 'proposing', 'review'] as const;
+export const DERIVED = ['problems', 'evidence', 'cse', 'glossary', 'termUses', 'proposing', 'review', 'rebaseNext'] as const;
 export type Derived = (typeof DERIVED)[number];
 
 /** What a derived read answers when it was dropped: another revision came before it was sent. */

@@ -26,6 +26,9 @@ vi.mock('../wasm/af_wasm', () => ({
       return revision === 1;
     }
     // The review's revision starts again with each case: 1 in the first and the second.
+    reviewRevision(): number {
+      return 1;
+    }
     writeReview(): string {
       return JSON.stringify({ result: 'written', reviewRevision: 1, json: '{}' });
     }

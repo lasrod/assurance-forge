@@ -40,6 +40,7 @@ import type {
   Guidelines,
   PacketResult,
   Proposing,
+  Rebasing,
   Review,
   ReviewOpened,
   ReviewResult,
@@ -223,6 +224,13 @@ export interface Core {
    * the file: it has a revision of its own (FI6).
    */
   review(): Promise<Review | null>;
+  /**
+   * Makes the next open proposal that waits again on the case as it is,
+   * one a call (RS6 of docs/roadmap/responsiveness.md): after a change of
+   * the case the page asks for each in the second lane, until none waits
+   * (`History.rebasing`). How many still wait; null when nothing is open.
+   */
+  rebaseNext(): Promise<Rebasing | null>;
   /**
    * Files a finding on the node `node`, citing `guidelines` of its profile
    * (FI3); `at` is the time, milliseconds since 1970 (the core has no clock).
