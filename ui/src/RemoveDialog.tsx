@@ -71,6 +71,12 @@ export function RemoveDialog({
             <span className="af-remove-id">{t('publicationGoes', { identifier: publication.identifier, module: publication.interface })}</span>
           </li>
         ))}
+        {/* An interface the editor made, left with nothing, goes too: the module shares everything again (MX16). */}
+        {removal?.sharedAgain.map((module) => (
+          <li key={`shared ${module}`} data-testid="remove-shared-again">
+            <span className="af-remove-id">{t('removeSharedAgain', { module })}</span>
+          </li>
+        ))}
       </ul>
     </Dialog>
   );

@@ -3284,6 +3284,10 @@ fn the_details_say_what_a_public_mark_narrows_and_what_clearing_it_shares_again(
     let details = core.element("SSn1").expect("SSn1");
     assert_eq!(details.public_narrowing, None);
     assert_eq!(details.public_widening.as_deref(), Some("Steering"));
+    // Removed instead, the interface goes with it, and the removal says so.
+    let removal = core.removal("SSn1").expect("open");
+    assert_eq!(removal.shared_again, ["Steering"]);
+    assert!(core.removal("BG1").expect("open").shared_again.is_empty());
 }
 
 #[test]

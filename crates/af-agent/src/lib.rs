@@ -879,12 +879,14 @@ pub struct Proposed {
     /// drawn and is not given by its add: the Goal added next under the
     /// Strategy takes it, and gives it.
     pub created: Vec<Vec<String>>,
-    /// The away elements that cite what their module does not publish
-    /// (AF-GSN-016) once it is made, and did not before: making the first
-    /// element of a module public gives the module an interface, and from
-    /// then on it publishes only its public elements (GSN v3 2:9.6.7;
-    /// `setPublic`, MX16). The application asks the user before it does
-    /// this; an agent is told here instead.
+    /// The away elements AF-GSN-016 newly reports once it is made: each
+    /// cites what its module does not publish, and did not before. Chiefly
+    /// what a first public mark narrows: making the first element of a
+    /// module with no interface public gives the module one, and from then
+    /// on it publishes only its public elements (GSN v3 2:9.6.7;
+    /// `setPublic`, MX16). The application's menu asks the user before it
+    /// does this; an agent is told here instead. An away element the
+    /// proposal adds that cites what is not published is listed too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unpublished: Vec<String>,
 }

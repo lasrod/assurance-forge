@@ -869,6 +869,10 @@ pub struct Removal {
     /// The citations in interfaces that publish a node it deletes, which go
     /// with it (W18, MX16), in the order of `nodes`.
     pub publications: Vec<RemovalPublication>,
+    /// The modules whose interface, made by the editor and left holding
+    /// nothing by those citations, goes too, so they share everything
+    /// again (MX16), by their module identifiers.
+    pub shared_again: Vec<String>,
 }
 
 /// A citation in an interface that a removal takes with the node it

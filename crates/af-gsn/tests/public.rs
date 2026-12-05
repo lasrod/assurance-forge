@@ -707,6 +707,28 @@ fn mx16_clearing_the_last_mark_removes_the_interface_the_editor_made() {
 }
 
 #[test]
+fn mx16_removing_the_last_public_element_removes_the_interface_the_editor_made() {
+    let mut document = fixture();
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "SSn1", true).expect("set");
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "SG1", true).expect("set");
+    // Another public element left: the interface stays.
+    let shown = view(&document, "en");
+    let asked = removal(&document, &shown, "SSn1").expect("removable");
+    assert!(asked.interfaces.is_empty());
+    set_public(&mut document, &shown, "SG1", false).expect("cleared");
+    // The last: listed, and it goes with the element.
+    let shown = view(&document, "en");
+    let asked = removal(&document, &shown, "SSn1").expect("removable");
+    assert_eq!(asked.interfaces, ["pkg_steering_interface"]);
+    remove(&mut document, &shown, "SSn1").expect("removed");
+    assert!(!document.contains("pkg_steering_interface"));
+    assert!(!document.contains("SSn1"));
+    reads_back(&document);
+}
+
+#[test]
 fn mx16_clearing_the_last_mark_keeps_an_interface_the_file_gave() {
     let unnamed = |id: &str, body: &str| {
         format!(

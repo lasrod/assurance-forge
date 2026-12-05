@@ -731,7 +731,9 @@ impl Core {
             } else {
                 Vec::new()
             },
-            public_narrowing: if described.is_some() || node.public {
+            // MX16: what changing the mark does to its module, worked out
+            // only when it can change.
+            public_narrowing: if public_refusal.is_some() || node.public {
                 None
             } else {
                 let document = open.session.document();
@@ -743,17 +745,25 @@ impl Core {
                     }
                 })
             },
-            public_widening: if described.is_some() || !node.public {
+            public_widening: if public_refusal.is_some() || !node.public {
                 None
             } else {
+                // The element's own module, whose interface goes when an
+                // outer module's promotion goes too.
                 let document = open.session.document();
-                commands::public_widening(document, view, id)
-                    .first()
-                    .and_then(|interface| document.get(interface.as_str()))
-                    .and_then(|interface| interface.implements())
+                let own = view::argument_package_of(document, id);
+                let modules: Vec<String> = commands::public_widening(document, view, id)
+                    .iter()
+                    .filter_map(|interface| document.get(interface.as_str())?.implements())
+                    .map(|package| package.as_str().to_owned())
+                    .collect();
+                modules
+                    .iter()
+                    .find(|package| Some(*package) == own.as_ref())
+                    .or_else(|| modules.first())
                     .map(|package| {
-                        view::module_identifier(document, package.as_str())
-                            .unwrap_or_else(|| package.as_str().to_owned())
+                        view::module_identifier(document, package)
+                            .unwrap_or_else(|| package.clone())
                     })
             },
         })
@@ -1212,6 +1222,12 @@ impl Core {
         let view = &open.view;
         let document = open.session.document();
         let removal = commands::removal(document, view, id);
+        // MX16: the modules whose emptied interface goes with it, which
+        // then share everything again, by their identifiers (MX5).
+        let shared_again: Vec<String> = removal
+            .as_ref()
+            .map(|removal| shared_again(document, &removal.interfaces))
+            .unwrap_or_default();
         let (nodes, acps, publications, refusal) = match removal {
             Ok(removal) => (
                 {
@@ -1280,6 +1296,7 @@ impl Core {
             refusal,
             cited_by,
             publications,
+            shared_again,
         })
     }
 
@@ -4093,6 +4110,25 @@ fn mark_terms(
 /// (MX5) of the argument package it is in, which is not the cited
 /// element's: what a refused removal (W63) or a refused clearing of the
 /// public mark (W67) names.
+/// The module identifiers (MX5) of the argument packages the interfaces
+/// `interfaces` implement, each once, in order.
+fn shared_again(document: &sacm::model::Document, interfaces: &[String]) -> Vec<String> {
+    let mut modules: Vec<String> = Vec::new();
+    for interface in interfaces {
+        if let Some(package) = document
+            .get(interface.as_str())
+            .and_then(|interface| interface.implements())
+        {
+            let module = view::module_identifier(document, package.as_str())
+                .unwrap_or_else(|| package.as_str().to_owned());
+            if !modules.contains(&module) {
+                modules.push(module);
+            }
+        }
+    }
+    modules
+}
+
 fn citers(
     document: &sacm::model::Document,
     view: &view::View,

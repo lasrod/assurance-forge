@@ -107,6 +107,8 @@ test('removing a public element lists the citation in its interface that goes wi
   const asked = page.getByRole('alertdialog');
   await expect(asked).toBeVisible();
   await expect(asked.getByTestId('remove-publication')).toHaveText('Its citation in interface pkg_steering_interface: SSn1');
+  // The interface made for it, left with nothing, goes too (MX16).
+  await expect(asked.getByTestId('remove-shared-again')).toHaveText('The interface of Steering, left with nothing, goes too: Steering shares all its elements again');
   await asked.getByTestId('remove-confirm').click();
   await expect(asked).toBeHidden();
   await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === 'SSn1')).toBe(false);
