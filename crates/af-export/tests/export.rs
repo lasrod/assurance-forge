@@ -624,3 +624,56 @@ pub fn read_zip(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
     }
     files
 }
+
+#[test]
+fn a_public_node_is_drawn_with_the_miniature_module_symbol_where_the_layout_put_it() {
+    // R26 (modular plan M7): the decorator the canvas draws, in the one
+    // renderer, outlined as the other marks are.
+    let (engine, view, diagram) = laid_out("modular.sacm.xmi", "en");
+    let svg = exported(&engine, &view, &diagram, Theme::Light);
+    let document = roxmltree::Document::parse(&svg).expect("well formed");
+    let mut drawn = 0;
+    for node in &diagram.nodes {
+        for decorator in &node.decorators {
+            let af_layout::Decorator::Public { symbol, tab } = decorator else {
+                continue;
+            };
+            let id = af_layout::svg::node_id(&node.id);
+            let group = document
+                .descendants()
+                .find(|each| each.attribute("id") == Some(id.as_str()))
+                .unwrap_or_else(|| panic!("{} not drawn", node.id));
+            let public = group
+                .children()
+                .find(|child| child.attribute("class") == Some("af-public"))
+                .unwrap_or_else(|| panic!("{}: no public decorator", node.id));
+            let rects: Vec<(f32, f32, f32, f32)> = public
+                .children()
+                .filter(|child| child.has_tag_name("rect"))
+                .map(|rect| {
+                    assert_eq!(rect.attribute("class"), Some("af-mark"));
+                    (
+                        attr(rect, "x"),
+                        attr(rect, "y"),
+                        attr(rect, "width"),
+                        attr(rect, "height"),
+                    )
+                })
+                .collect();
+            let near = |a: (f32, f32, f32, f32), r: af_layout::Rect| {
+                (a.0 - r.x).abs() < 0.01
+                    && (a.1 - r.y).abs() < 0.01
+                    && (a.2 - r.width).abs() < 0.01
+                    && (a.3 - r.height).abs() < 0.01
+            };
+            assert_eq!(rects.len(), 2, "{}", node.id);
+            assert!(
+                near(rects[0], *tab) && near(rects[1], *symbol),
+                "{}",
+                node.id
+            );
+            drawn += 1;
+        }
+    }
+    assert!(drawn > 0, "the fixture has public nodes");
+}
