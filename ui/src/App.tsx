@@ -2636,6 +2636,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               views: [{ id: 'elementProperties', label: t('elementProperties'), content: (
                     <ElementProperties
                       details={details}
+                      selected={selected}
                       t={t}
                       onText={setText}
                       onUndeveloped={setUndeveloped}

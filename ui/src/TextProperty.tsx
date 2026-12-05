@@ -30,10 +30,16 @@ export interface TextPropertyProps {
   placeholder?: string;
   /** Shown, not edited: an away element's texts are the cited element's (W62). */
   readOnly?: boolean;
+  /**
+   * Shown, not edited for now: the panel still shows the element selected
+   * before, while the details of the one selected are read (#737). Nothing
+   * new is typed in; a draft typed before is still applied, to its own element.
+   */
+  waiting?: boolean;
   'data-testid'?: string;
 }
 
-export function TextProperty({ label, value, of, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, 'data-testid': testId }: TextPropertyProps) {
+export function TextProperty({ label, value, of, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, waiting = false, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
@@ -116,7 +122,7 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
     value: draft,
     spellCheck: multiline,
     placeholder,
-    readOnly,
+    readOnly: readOnly || waiting,
     'aria-describedby': `${id}-hint`,
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,
