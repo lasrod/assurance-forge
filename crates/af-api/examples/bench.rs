@@ -27,7 +27,8 @@
 //! (all six: plain, glossary, second-parents, proposals,
 //! findings-duplicates, japanese). `--release-sizes` adds 10,000 nodes, run
 //! for major releases only (the user's decision of 4 December 2026): its
-//! cases take most of an hour to make, and its undo history over 3 GB.
+//! cases take most of an hour to make (and its undo history held over 3 GB
+//! before libSACM 0.5.1).
 //!
 //! Making the cases is most of the time: every node is two commands, each
 //! made on the whole case as the editor makes it, so a case of 10,000
@@ -153,7 +154,9 @@ const MIN_SIZE: usize = 1_000;
 const LARGE: usize = 5_000;
 
 /// The size from which only the plain case's undo history is counted: it
-/// holds gigabytes there.
+/// held gigabytes there with libSACM 0.5.0, a whole clone an edit. Since
+/// 0.5.1 a snapshot shares what did not change (LIB-EDIT-027); the rule
+/// stays until 10,000 nodes are run again, for a major release.
 const HISTORY_ALL: usize = 10_000;
 
 /// The probe of routing (H6): a case of 500 nodes with 10 second parents
@@ -454,7 +457,9 @@ fn memory(
         .into_document();
     measured.document = live().saturating_sub(before);
     measured.elements = document.elements().count();
-    // A snapshot of the history is a clone of the document.
+    // A snapshot of the history is a clone of the document: since libSACM
+    // 0.5.1 it shares everything with the original until an edit copies
+    // what it changes.
     let before = live();
     let snapshot = document.clone();
     measured.snapshot = live().saturating_sub(before);
@@ -534,6 +539,10 @@ fn thousands(value: u64) -> String {
 
 fn mb(bytes: usize) -> String {
     format!("{:.1}", bytes as f64 / (1024.0 * 1024.0))
+}
+
+fn kb(bytes: usize) -> String {
+    format!("{:.1}", bytes as f64 / 1024.0)
 }
 
 fn case_name(case: &Case) -> String {
@@ -876,9 +885,8 @@ fn run_all() -> Result<(), String> {
             ..Measured::default()
         };
         // The proposals' rebase in each of the 100 edits would take as long
-        // as the rest of the bench. At 10,000 nodes the history holds
-        // gigabytes, so only the plain case's is counted: every other
-        // case's is a clone of its document an edit.
+        // as the rest of the bench. At 10,000 nodes only the plain case's
+        // history is counted (`HISTORY_ALL`).
         let history = case.key != Variant::Proposals.key()
             && case.key != LARGE_PROPOSALS
             && (case.size.is_none_or(|size| size < HISTORY_ALL)
@@ -1019,17 +1027,13 @@ fn run_all() -> Result<(), String> {
     let _ = writeln!(md, "\n## Memory, MB\n");
     let _ = writeln!(
         md,
-        "| Case | Document as read | A clone of it | Open core | Review | Undo history after {EDITS} edits | Per edit | Per edit ÷ clone |\n|---|--:|--:|--:|--:|--:|--:|--:|"
+        "| Case | Document as read | A clone of it | Open core | Review | Undo history after {EDITS} edits | Per edit, KB |\n|---|--:|--:|--:|--:|--:|--:|"
     );
     for (case, measured) in cases.iter().zip(&results) {
         let per_edit = measured.history.map(|history| history / EDITS);
-        let ratio = per_edit.filter(|_| measured.snapshot > 0).map_or_else(
-            || "–".to_owned(),
-            |per_edit| format!("{:.2}", per_edit as f64 / measured.snapshot as f64),
-        );
         let _ = writeln!(
             md,
-            "| {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} |",
             case_name(case),
             mb(measured.document),
             mb(measured.snapshot),
@@ -1038,8 +1042,7 @@ fn run_all() -> Result<(), String> {
             measured
                 .history
                 .map_or_else(|| "not measured".to_owned(), mb),
-            per_edit.map_or_else(|| "–".to_owned(), mb),
-            ratio,
+            per_edit.map_or_else(|| "–".to_owned(), kb),
         );
     }
     let _ = writeln!(md, "\n## What each operation times\n");
@@ -1052,11 +1055,13 @@ fn run_all() -> Result<(), String> {
         "\nMemory is the bytes live, counted by a global allocator (`cap`): the document as \
          libSACM reads it; the core after open, with its view and problem list and no \
          diagram (the review apart); the review the report opened; and what {EDITS} \
-         statement sets add, each keeping a snapshot of the whole document, the problem \
-         list held before and after; beside them, a clone of the document, which is what a \
-         snapshot is. The proposals variant's history is not measured: each of the \
-         {EDITS} edits would make the 50 proposals again. At 10,000 nodes only the plain \
-         case's is, as it holds gigabytes."
+         statement sets add, each keeping a snapshot of the document, the problem list held \
+         before and after; beside them, what a clone of the document allocates, which is \
+         what a snapshot is. Since libSACM 0.5.1 a clone shares everything with the \
+         original and an edit copies only what it changes, so a snapshot holds about what \
+         its edit changed (LIB-EDIT-027). The proposals variant's history is not measured: \
+         each of the {EDITS} edits would make the 50 proposals again. At 10,000 nodes only \
+         the plain case's is."
     );
     write(&format!("{out}/bench.md"), &md)?;
     eprintln!("[{elapsed:>6.1}s] done: {out}/bench.md");
