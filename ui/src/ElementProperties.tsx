@@ -629,13 +629,21 @@ function ElementSection({
   const term = details.term;
   // The undeveloped mark as the checkbox asked for it, shown at once: the
   // core answers after the click, in its worker (P5) or the desktop's. Kept
-  // until the core answers; once applied, until the details are read again.
-  // Not applied, the box shows the mark as it is.
-  const [marking, setMarking] = useState<{ id: string; undeveloped: boolean; applied: boolean } | null>(null);
+  // until the core answers; not applied, the box shows the mark as it is.
+  // Applied, it is kept until details read again agree with it, or are of
+  // a revision it cannot have made: a text left by the click is applied the
+  // revision before it, and its details can come after the mark's answer.
+  const [marking, setMarking] = useState<{ id: string; revision: number; undeveloped: boolean; applied: boolean } | null>(null);
   const undeveloped = marking?.id === details.id ? marking.undeveloped : details.undeveloped;
-  useEffect(() => setMarking((now) => (now?.applied ? null : now)), [details]);
+  useEffect(
+    () =>
+      setMarking((now) =>
+        now?.applied && (now.id !== details.id || now.undeveloped === details.undeveloped || revision !== now.revision + 1) ? null : now,
+      ),
+    [details, revision],
+  );
   const markUndeveloped = (to: boolean) => {
-    const asked = { id: details.id, undeveloped: to, applied: false };
+    const asked = { id: details.id, revision, undeveloped: to, applied: false };
     setMarking(asked);
     const answered = (outcome: TextOutcome | null) =>
       setMarking((now) => (now !== asked ? now : outcome === 'applied' ? { ...asked, applied: true } : null));
@@ -755,7 +763,7 @@ function ElementSection({
                 onChange={(event) => markUndeveloped(event.target.checked)}
               />
               <p className="datum-meta af-undeveloped-hint">
-                {t(!details.supported ? 'undevelopedHint' : details.undeveloped ? 'undevelopedStale' : 'undevelopedSupported')}
+                {t(!details.supported ? 'undevelopedHint' : undeveloped ? 'undevelopedStale' : 'undevelopedSupported')}
               </p>
             </div>
           )}

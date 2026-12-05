@@ -50,6 +50,9 @@ const SOURCE_WORDS: Record<SourceFilter, MessageKey> = {
   cse: 'filterCse',
 };
 
+/** How many frames a problem asked for from the diagram waits for its row to be shown. */
+const REVEAL_FRAMES = 10;
+
 /** The problems about a term (AF-GLOS-001, 002): opened in the Glossary tab (PL13). */
 const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002']);
 
@@ -136,12 +139,24 @@ export function ProblemsPanel({
   // Once the row is drawn chosen, after the render that chose it: brought
   // into view, and only then is the request done. Not on the next frame:
   // nothing makes that render come before it, and with the core in a worker
-  // (P5) it came after, so the list did not move.
+  // (P5) it came after, so the list did not move. A row not shown yet, in a
+  // panel its dock shows after this render, is waited for a few frames.
   useEffect(() => {
     if (!revealing) return;
-    document.querySelector('.af-problems [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-    setRevealing(null);
-    onRevealed?.();
+    let frame = 0;
+    let waited = 0;
+    const bring = () => {
+      const row = document.querySelector('.af-problems [aria-selected="true"]');
+      if (row && row.getClientRects().length === 0 && waited++ < REVEAL_FRAMES) {
+        frame = requestAnimationFrame(bring);
+        return;
+      }
+      row?.scrollIntoView({ block: 'nearest' });
+      setRevealing(null);
+      onRevealed?.();
+    };
+    bring();
+    return () => cancelAnimationFrame(frame);
   }, [revealing, onRevealed]);
   if (!problems || problems.problems.length === 0) {
     return (
