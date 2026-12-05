@@ -241,7 +241,8 @@ impl Core {
                 let of = self.of(&context)?;
                 // An agent is told of each proposal as it is against the case
                 // now: those waiting are made again first (RS6).
-                self.settle_proposals();
+                // The case is in view here, a proposal open or not.
+                self.settle(None, true);
                 self.agent_review(of, asked).map(Answer::Review)
             }
             Request::ReviewPacket(asked) => {
@@ -260,7 +261,7 @@ impl Core {
                 let of = self.of(&context)?;
                 // Built on another, on that one as the case is now (RS6).
                 if let Some(after) = asked.after.clone() {
-                    self.settle_proposal(&after);
+                    self.settle(Some(&after), true);
                 }
                 self.agent_propose(of, asked, context)
             }

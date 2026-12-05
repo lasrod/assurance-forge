@@ -33,15 +33,24 @@ const accept = (page: Page) => page.getByTestId('review-proposal-accept');
 const sent = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ?? []).map((call) => `${call.lane}:${call.method}`));
 
 /** The sample, slowed, with the report's four proposals in the Review tab, each current, and G3 selected. */
-async function opened(page: Page) {
+async function opened(page: Page, recent = false) {
   test.setTimeout(60 * SLOW);
   await page.setViewportSize({ width: 1280, height: 1100 });
   // A dock tall enough to show the list beside the detail.
   await page.addInitScript(() =>
     localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 26 } })),
   );
-  await page.goto(`/?sample=${SAMPLE}&lang=en&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  if (recent) {
+    // Opened from files, so each is a recent file: another first, then the sample.
+    await page.goto(`/?lang=en&slowChecks=${SLOW}`);
+    await page.getByTestId('open-file').setInputFiles('../testdata/sacm/sample.sacm.xmi');
+    await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+    await page.getByTestId('open-file').setInputFiles(`../testdata/sacm/${SAMPLE}`);
+    await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / Sn6$/ })).not.toHaveCount(0, { timeout: 20 * SLOW });
+  } else {
+    await page.goto(`/?sample=${SAMPLE}&lang=en&slowChecks=${SLOW}`);
+    await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  }
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(REPORT) });
   const name = /^Review( \(\d+\))?$/;
   await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
@@ -146,7 +155,7 @@ test('a proposal asked for before it is made again is made again first: one stal
   // The clock let go: the rest are made again on the case as it is now.
   await page.clock.resume();
   await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 30 * SLOW });
-  await expect(row(page, 'P2')).toHaveCount(0);
+  await expect(row(page, 'P2')).toHaveCount(0, { timeout: 20 * SLOW });
   for (const id of ['P3', 'P4']) {
     await expect(row(page, id)).not.toContainText('checking against the case', { timeout: 30 * SLOW });
     await expect(row(page, id)).not.toContainText('case edited since');
@@ -172,6 +181,50 @@ test('Save Review while the proposals are made again saves them made again on th
   expect(proposal.P1.against).toBe(was);
   for (const id of ['P2', 'P3', 'P4']) expect([id, proposal[id].against]).toEqual([id, report.case.digest]);
   await expect(page.getByTestId('status')).toHaveText('Downloaded prechecks.review.json. The browser keeps it with your downloads.');
+  // The page shows them as saved, the slices it was asking for no longer needed.
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 20 * SLOW });
+  for (const id of ['P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
+});
+
+test('a recent file chosen and gone while the proposals are made again leaves them made again', async ({ page }) => {
+  await opened(page, true);
+  // The revisions go on from the file opened first.
+  const at = (await revision(page)) ?? 0;
+  await rename(page, 'Braking');
+  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(at + 1);
+  // Said once the review of the revision is read, behind the slowed reads of the opening.
+  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: 10 * SLOW });
+  // The other recent file's copy taken away, as clearing site data elsewhere would; then chosen.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('assurance-forge');
+        opening.onsuccess = () => {
+          const transaction = opening.result.transaction('recent-bytes', 'readwrite');
+          transaction.objectStore('recent-bytes').delete('sample.sacm.xmi');
+          transaction.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+          transaction.onerror = () => reject(transaction.error);
+        };
+        opening.onerror = () => reject(opening.error);
+      }),
+  );
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Open Recent' }).click();
+  await page.getByRole('menuitem', { name: 'sample.sacm.xmi' }).click();
+  // Asked about the changes not saved: the review's, if it is asked, then the case's.
+  const losing = page.getByTestId('losing-close');
+  const unsaved = page.getByTestId('unsaved-discard');
+  await expect(losing.or(unsaved)).toBeVisible();
+  if (await losing.isVisible()) await losing.click();
+  await unsaved.click();
+  await expect(page.getByTestId('status')).toContainText('That file is no longer there', { timeout: 10 * SLOW });
+  // The case stays open, and its proposals are made again all the same.
+  expect(await revision(page)).toBe(at + 1);
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 30 * SLOW });
+  for (const id of ['P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
 });
 
 /** The proposals of the recovery copy the browser keeps of the sample, each with whether it was current. */

@@ -542,9 +542,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (request !== latest.current) return;
         // No longer there: off the list, and said so. The core was not
         // touched, so what was open stays open, and its problem list, which
-        // this request dropped if it was on its way, is read again.
+        // this request dropped if it was on its way, is read again, and its
+        // history, so the proposals still to be made again are asked for
+        // again (RS6): what was asked for the earlier request is dropped.
         refreshRecent(core);
         readProblems(core, request);
+        core.history().then(
+          (past) => {
+            if (request === latest.current) setHistory(past);
+          },
+          () => undefined,
+        );
         setReading(false);
         setState({ kind: 'recentGone' });
       },
@@ -1671,15 +1679,26 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The review's revision the last rebase left, of the opening it was
   // made in: Save Review saves it before the problem list brings it.
   const rebasedReview = useRef<{ request: number; revision: number } | null>(null);
+  // The opening whose slices were being asked and not all answered.
+  const underway = useRef<number | null>(null);
   useEffect(() => {
     rebaseAsked.current += 1;
     const mine = rebaseAsked.current;
     const on = coreRef.current;
     if (!on || !history || history.rebasing === 0 || history.revision !== shown.current) {
+      // Every one made again by another call while the slices were asked
+      // (Save Review, an accept, an agent's review): none is left to say
+      // so, so the review and the problem list are read again here.
+      if (on && history && history.rebasing === 0 && history.revision === shown.current && underway.current === latest.current) {
+        readProblems(on, latest.current);
+        setRebased((count) => count + 1);
+      }
+      underway.current = null;
       setRebasing(false);
       return;
     }
     const request = latest.current;
+    underway.current = request;
     const revision = history.revision;
     const wanted = () => mine === rebaseAsked.current && request === latest.current;
     setRebasing(true);
@@ -1698,6 +1717,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
             return;
           }
           setRebasing(false);
+          underway.current = null;
           // The review moved: the problem list brings its revision, and the
           // review is read again with it. Otherwise it is read again here,
           // no proposal being checked now.

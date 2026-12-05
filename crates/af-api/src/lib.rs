@@ -179,11 +179,16 @@ impl Open {
 
     /// The case's document and the review, borrowed apart: what the rebase
     /// reads and what it changes (RS6), with no copy of the case.
-    fn case_and_review(&mut self) -> (&sacm::model::Document, &mut af_review::Review) {
-        let case = self
-            .proposed
-            .as_ref()
-            .map_or(&self.session, |proposed| &proposed.case);
+    /// `in_view`: the case's session is in `session` while a proposal is
+    /// open, as an agent's answer puts it (`agent.rs`, `case_in_view`).
+    fn case_and_review(
+        &mut self,
+        in_view: bool,
+    ) -> (&sacm::model::Document, &mut af_review::Review) {
+        let case = match self.proposed.as_ref() {
+            Some(proposed) if !in_view => &proposed.case,
+            _ => &self.session,
+        };
         (case.document(), &mut self.review)
     }
 
@@ -246,7 +251,7 @@ impl Core {
         let waiting = if open.review.waiting() == 0 {
             0
         } else {
-            let (case, review) = open.case_and_review();
+            let (case, review) = open.case_and_review(false);
             review.rebase_next(case, &language)
         };
         if open.review.revision() != before {
@@ -262,24 +267,21 @@ impl Core {
     /// review is written to a report, whose proposals are current only on
     /// the case they were made against.
     pub fn settle_proposals(&mut self) {
-        let language = self.language.clone();
-        let Some(open) = self.open.as_mut() else {
-            return;
-        };
-        if open.review.waiting() == 0 {
-            return;
-        }
-        let before = open.review.revision();
-        let (case, review) = open.case_and_review();
-        review.settle_all(case, &language);
-        if open.review.revision() != before {
-            open.problems = None;
-        }
+        self.settle(None, false);
     }
 
     /// Makes proposal `id` again now if it waits, with those built on the
     /// same (RS6).
     pub(crate) fn settle_proposal(&mut self, id: &str) {
+        self.settle(Some(id), false);
+    }
+
+    /// Makes proposal `id` again now if it waits, with those built on the
+    /// same, or every one for `None` (RS6): on the case, in `session`
+    /// with a proposal open when `in_view`, as an agent's answer has it.
+    /// The problem list, which carries the review's revision, is made
+    /// again if that moved.
+    pub(crate) fn settle(&mut self, id: Option<&str>, in_view: bool) {
         let language = self.language.clone();
         let Some(open) = self.open.as_mut() else {
             return;
@@ -288,8 +290,11 @@ impl Core {
             return;
         }
         let before = open.review.revision();
-        let (case, review) = open.case_and_review();
-        review.settle(id, case, &language);
+        let (case, review) = open.case_and_review(in_view);
+        match id {
+            Some(id) => review.settle(id, case, &language),
+            None => review.settle_all(case, &language),
+        }
         if open.review.revision() != before {
             open.problems = None;
         }
@@ -2359,8 +2364,12 @@ impl Core {
                         &documents_of(proposal),
                     );
                     made.checking = checking;
+                    // Why, only while it is stale: one held so and undone
+                    // back is current, and keeps its reason unshown (AU2).
                     let held = if checking {
-                        proposal.held.clone()
+                        (made.state == contract::ProposalState::Stale)
+                            .then(|| proposal.held.clone())
+                            .flatten()
                     } else {
                         open.review.stale_reason_now(proposal, &now)
                     };
@@ -2767,6 +2776,10 @@ impl Core {
 
     /// Makes the proposal `id` again on the case as it is (PP7).
     pub fn remake_proposal(&mut self, id: &str, at: f64) -> contract::ReviewResult {
+        // Made again as the rebase makes it first, if it waits to be (RS6):
+        // the problem list follows the review's revision even when Make
+        // again then refuses.
+        self.settle_proposal(id);
         let language = self.language.clone();
         self.reviewed(|review, case| {
             review

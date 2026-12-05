@@ -569,3 +569,81 @@ fn rs6_one_built_on_one_edited_since_is_not_offered_while_the_first_waits() {
     slices(&mut core);
     assert_eq!(states(&core), judged);
 }
+
+#[test]
+fn rs6_an_agent_has_them_made_again_on_the_case_not_on_the_proposal_previewed() {
+    let mut core = opened(true);
+    let ids = proposed(&mut core);
+    applied(&core.set_text("G1", TextField::Name, "Top"));
+    // The user previews the first: the others still wait.
+    assert!(matches!(
+        core.open_proposal(&ids[0]),
+        EditResult::Shown { .. }
+    ));
+    assert!(of(&core, &ids[2]).checking);
+    // An agent reads the review, and builds on the chain's first: each is
+    // made again on the case, not on what the preview shows.
+    let answer = core.answer(
+        Request::Review(af_agent::ReviewRequest::default()),
+        context(),
+    );
+    assert!(matches!(answer, Ok(Answer::Review(_))), "{answer:?}");
+    let named = serde_json::json!([{ "command": "setText", "element": "G5", "field": "Statement",
+        "text": "Warned.", "language": "en" }]);
+    propose(&mut core, &named, Some(&ids[4]));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    for id in [&ids[1], &ids[2], &ids[4], &ids[5], &ids[6]] {
+        let proposal = of(&core, id);
+        assert_eq!(proposal.state, ProposalState::Current, "{proposal:?}");
+    }
+}
+
+#[test]
+fn rs6_make_again_refused_after_making_the_last_one_again_moves_the_problem_list_on() {
+    let mut core = opened(true);
+    let id = proposal(&mut core, |core| {
+        applied(&core.set_text("Sn5", TextField::Statement, "Brake test report BT-9."));
+    });
+    applied(&core.remove("Sn5", core.revision()));
+    let before = core.problems().map(|problems| problems.review_revision);
+    assert_eq!(before, core.review_revision());
+    // Made again first, it is held stale; Make again then refuses, its
+    // element gone, and the problem list carries the review's revision.
+    assert!(matches!(
+        core.remake_proposal(&id, AT),
+        ReviewResult::Refused { .. }
+    ));
+    assert_ne!(core.review_revision(), before);
+    assert_eq!(
+        core.problems().map(|problems| problems.review_revision),
+        core.review_revision()
+    );
+}
+
+#[test]
+fn rs6_one_held_stale_and_undone_back_waits_current_with_no_reason() {
+    let mut core = opened(true);
+    let id = proposal(&mut core, |core| {
+        applied(&core.remove("G4", core.revision()));
+    });
+    // An add under G4 the removal now takes too: held stale.
+    added(core.add(Some("G4"), ElementKind::Solution, core.revision()));
+    slices(&mut core);
+    assert_eq!(of(&core, &id).state, ProposalState::Stale);
+    // Undone back: current again, its reason kept but not shown.
+    applied(&core.undo());
+    slices(&mut core);
+    let undone = of(&core, &id);
+    assert_eq!((undone.state, undone.held), (ProposalState::Current, None));
+    // A change elsewhere: while it waits, current with no reason.
+    applied(&core.set_text("G1", TextField::Name, "Top"));
+    let waiting = of(&core, &id);
+    assert!(waiting.checking);
+    assert_eq!(
+        (waiting.state, waiting.held),
+        (ProposalState::Current, None)
+    );
+    slices(&mut core);
+    let made = of(&core, &id);
+    assert_eq!((made.state, made.held), (ProposalState::Current, None));
+}

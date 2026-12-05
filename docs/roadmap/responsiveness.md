@@ -1040,11 +1040,14 @@ In order; each is small and checked on its own.
       again makes it, and those it is built with, first, in the same call:
       Accept (refused as stale, AF-REVIEW-013, if that run says so),
       Accept of a chain, Make again, an open, an agent's review and a
-      proposal built on another; Save Review and af-mcp's save make every
-      one first. Until made again a proposal is shown as last judged, on
+      proposal built on another, an agent's on the case even while the
+      user previews a proposal; Save Review and af-mcp's save make every
+      one first, and the page then reads the review and the problem list
+      again, as nothing else asks once none waits. Until made again a proposal is shown as last judged, on
       the case before the change that set it waiting while the session's
       history holds it (`Session::state_before_last`), with `checking`,
-      one built on another naming what that one made as it last did; once the rebase has lasted 300 ms each says "checking
+      one built on another naming what that one made as it last did, and
+      a reason held only while it is stale; once the rebase has lasted 300 ms each says "checking
       against the case" in the Review tab, its detail "Checking against
       the case…", in English and Japanese, and its preview, Accept, Accept
       of a chain and Make again wait for it (Reject and Remove do not). The
