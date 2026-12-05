@@ -951,6 +951,13 @@ impl WasmCore {
         json(&self.core.set_uninstantiated(id, uninstantiated, revision))
     }
 
+    /// Makes the node `id` public, or clears the mark (W67), as asked at
+    /// `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setPublic)]
+    pub fn set_public(&mut self, id: &str, public: bool, revision: u32) -> Result<String, JsError> {
+        json(&self.core.set_public(id, public, revision))
+    }
+
     /// Adds the term `term` as context of the node `node` (W44), as asked
     /// at `revision`. `EditResult` as JSON.
     #[wasm_bindgen(js_name = addTermContext)]

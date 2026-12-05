@@ -219,6 +219,9 @@ pub struct Node {
     /// names. Its kind, identifier, name, statement and undeveloped mark
     /// are then the cited element's (MX3, MX4). `None` for any other node.
     pub away: Option<Away>,
+    /// The public decorator (R26): an interface of its module cites it
+    /// (GSN v3 §2:9.6.2; modular plan MX16).
+    pub public: bool,
 }
 
 /// What an away goal, assumption, justification, solution or context
@@ -531,6 +534,13 @@ pub fn view(document: &Document, language: &str) -> View {
     let names = ModuleNames::new(document);
     for index in citations {
         away(document, &names, index, &mut builder);
+    }
+    // R26: what an interface publishes is public (MX16).
+    let published = crate::interfaces::published(document);
+    if !published.is_empty() {
+        for node in &mut builder.nodes {
+            node.public = published.contains(&node.id);
+        }
     }
     acps(document, &names, &mut builder);
     // What the view places as something else, a placeholder (R16) or an
@@ -1376,6 +1386,7 @@ fn node(
         statement,
         term,
         away: None,
+        public: false,
     });
 }
 

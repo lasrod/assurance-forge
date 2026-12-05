@@ -215,7 +215,7 @@ fn the_fixture_reads_each_away_kind_both_declarations_and_each_neutral_citation(
     // The C++ application's away justification: axiomatic with its role
     // tag, which agrees (MX3 b), so no AF-VIEW-001.
     assert!(codes_of(&view, "away_justification_axiomatic").is_empty());
-    // The interface and its citation are not drawn (R15).
+    // The interface and its citations are not drawn (R15).
     let unplaced: Vec<(&str, Code)> = view
         .unplaced
         .iter()
@@ -226,7 +226,11 @@ fn the_fixture_reads_each_away_kind_both_declarations_and_each_neutral_citation(
         [
             ("api_braking", Code::KindNotDrawn),
             ("api_BG2", Code::KindNotDrawn),
-            ("api_BSn1", Code::KindNotDrawn)
+            ("api_BSn1", Code::KindNotDrawn),
+            ("api_BG1", Code::KindNotDrawn),
+            ("api_BA1", Code::KindNotDrawn),
+            ("api_BJ1", Code::KindNotDrawn),
+            ("api_BC1", Code::KindNotDrawn)
         ]
     );
 }

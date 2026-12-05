@@ -632,6 +632,12 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
                 .with("font-size", num(*size))
                 .with("font-weight", weight(Weight::SemiBold))
                 .text(text.to_string()),
+            // Table 1:4-1's miniature module symbol (R26), outlined as the
+            // other marks are, not shaded as an away element's is.
+            Decorator::Public { symbol, tab } => Element::new("g")
+                .with("class", "af-public")
+                .child(rect("af-mark", *tab))
+                .child(rect("af-mark", *symbol)),
         });
     }
     if let Some(away) = &node.away {

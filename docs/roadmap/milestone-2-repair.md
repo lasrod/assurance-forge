@@ -101,6 +101,7 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-013 | A hollow ball has a label | Set the hollow ball again, which removes the label (W55) |
 | AF-GSN-014 | A line leaves an away element | Remove the line (F2), as for AF-GSN-002 |
 | AF-GSN-015 | An away element's own text differs from the cited element's | None: no command changes an away element's own text (W62) |
+| AF-GSN-016 | An away element cites what its module's interface does not publish | None: the module's author makes the element public (W67), or the citing argument cites something published |
 
 ## The pieces
 

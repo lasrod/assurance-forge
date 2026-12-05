@@ -119,12 +119,25 @@
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_braking_conditions" source="BC1" target="BG1">
       <name content="ctx_braking_conditions" />
     </argumentElement>
+    <!-- Its interface publishes every element the vehicle module cites, so each is public (R26) and may be cited (MX6). -->
     <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
       <name content="BrakingInterface" />
       <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG2" isCitation="true" citedElement="BG2" assertionDeclaration="asCited">
         <name content="" />
       </argumentElement>
       <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_BSn1" isCitation="true" citedElement="BSn1">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG1" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BA1" isCitation="true" citedElement="BA1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BJ1" isCitation="true" citedElement="BJ1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_BC1" isCitation="true" citedElement="BC1">
         <name content="" />
       </argumentElement>
     </argumentElement>

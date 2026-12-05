@@ -19,6 +19,7 @@ use sacm::edit::{
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
 use super::{AddError, Refusal, argument_package, placeholder};
+use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
 /// What removing a node would delete, as the diagram draws it.
@@ -32,6 +33,14 @@ pub struct Removal {
     /// from a line that stays, or whose line goes while its Claim stays
     /// (W19).
     pub acps: Vec<(String, String)>,
+    /// The citations in interfaces that publish a node it deletes, which go
+    /// with it (W18, MX16): each as the node and the citation, in the order
+    /// of `nodes`.
+    pub publications: Vec<(String, String)>,
+    /// The interfaces the editor made that those citations leave holding
+    /// nothing, which go with them, so their modules share everything
+    /// again (MX16, decided 6 December 2026).
+    pub interfaces: Vec<String>,
 }
 
 /// What a removal made.
@@ -56,6 +65,8 @@ pub fn removal(document: &Document, view: &View, id: &str) -> Result<Removal, Re
     Plan::of(document, view, id).map(|plan| Removal {
         nodes: plan.nodes,
         acps: plan.acps,
+        publications: plan.publications,
+        interfaces: plan.interfaces,
     })
 }
 
@@ -144,8 +155,9 @@ impl From<BatchError> for Failure {
 struct Plan {
     /// The nodes, as [`Removal::nodes`].
     nodes: Vec<String>,
-    /// Every element to delete: the relationships, then the nodes, then the
-    /// placeholders of the Strategies that go.
+    /// Every element to delete: the citations in interfaces that publish a
+    /// node that goes (MX16), then the relationships, then the nodes, then
+    /// the placeholders of the Strategies that go.
     deleted: Vec<ElementId>,
     /// The ids of those elements and of everything they hold: what libSACM
     /// may delete.
@@ -154,6 +166,10 @@ struct Plan {
     scrubbed: Vec<(ElementId, ReferenceEnd, ElementId)>,
     /// The ACPs that go, as the relationship and the confidence Claim.
     acps: Vec<(String, String)>,
+    /// The interface citations that go, as [`Removal::publications`].
+    publications: Vec<(String, String)>,
+    /// The emptied interfaces that go, as [`Removal::interfaces`].
+    interfaces: Vec<String>,
     /// An inference that stays with its Strategy and loses every Goal, and
     /// the package its placeholder goes into.
     held: Vec<(ElementId, ElementId)>,
@@ -300,9 +316,27 @@ impl Plan {
 
         let nodes = ordered(id, &nodes, &parents);
 
+        // MX16: what an interface publishes goes with it: the citations in
+        // interfaces that read through to a node that goes, each before
+        // what it cites, and before the nodes.
+        let mut publications: Vec<(String, String)> = Vec::new();
+        let mut deleted: Vec<ElementId> = Vec::new();
+        for node in &nodes {
+            for citation in interface_citations(document, node) {
+                if !deleted.contains(&citation) {
+                    publications.push(((*node).to_owned(), citation.as_str().to_owned()));
+                    deleted.push(citation);
+                }
+            }
+        }
+        let published: HashSet<ElementId> = deleted.iter().cloned().collect();
+        // MX16: an interface the editor made, left holding nothing, goes
+        // after its citations, as clearing the last public mark takes it.
+        let emptied = emptied_interfaces(document, &deleted);
+        deleted.extend(emptied.iter().cloned());
+
         // The relationships in document order, then the nodes, then the
         // placeholders the deleted inferences held.
-        let mut deleted: Vec<ElementId> = Vec::new();
         let mut placeholders_going: Vec<ElementId> = Vec::new();
         for element in document.elements() {
             let element_id = element.id().as_str();
@@ -340,6 +374,26 @@ impl Plan {
             }
         }
         let all: HashSet<&str> = deleted.iter().map(ElementId::as_str).collect();
+        // MX16: a citation in an interface that something else names, such
+        // as a binding's relationship (R15), which the diagram does not
+        // draw, would change unseen: refused, as W19 refuses. An away
+        // element citing one is refused above (W63). Between the citations
+        // themselves only a promotion's citedElement is part of what goes;
+        // one naming another by any other link, such as a metaClaim, is
+        // refused too.
+        for citation in &published {
+            for referrer in document.referrers(citation.as_str()) {
+                let holder = referrer.holder().id();
+                let goes = if published.contains(holder) {
+                    referrer.end() == ReferenceEnd::CitedElement
+                } else {
+                    all.contains(holder.as_str())
+                };
+                if !goes {
+                    return Err(Refusal::Entangled);
+                }
+            }
+        }
         // W19: a relationship that goes takes its metaClaim links; one the
         // diagram does not draw as an ACP would go unseen: refused.
         for id in &relationships.deleted {
@@ -376,9 +430,11 @@ impl Plan {
             let Some(element) = document.get(element_id.as_str()) else {
                 continue;
             };
-            if element
-                .children()
-                .any(|child| !child.kind().is_a(AbstractClass::UtilityElement))
+            // An emptied interface holds only the citations that go first.
+            if !emptied.contains(element_id)
+                && element
+                    .children()
+                    .any(|child| !child.kind().is_a(AbstractClass::UtilityElement))
             {
                 return Err(Refusal::Entangled);
             }
@@ -468,6 +524,11 @@ impl Plan {
                 acps.dedup();
                 acps
             },
+            publications,
+            interfaces: emptied
+                .iter()
+                .map(|interface| interface.as_str().to_owned())
+                .collect(),
             held,
             parent,
         })

@@ -110,7 +110,9 @@ pub enum Repair {
 /// does not say which Goal it reasons for; and for pattern notation
 /// (AF-GSN-011), which instantiating would repair, and no command does yet
 /// (pattern plan PT13); and for an away element's own text (AF-GSN-015),
-/// which no command changes (W62). A line from an away element (AF-GSN-014)
+/// which no command changes (W62); and for an away element citing what its
+/// module does not publish (AF-GSN-016), which the author of that module
+/// decides (W67). A line from an away element (AF-GSN-014)
 /// is removed, as a line under a Solution is (AF-GSN-002). A ball on a concrete node (AF-GSN-012) and a label on
 /// a hollow ball (AF-GSN-013) are repaired in a pattern file by adding the
 /// notation they lack, and in a case by removing what is wrong, the ball or
@@ -259,7 +261,10 @@ fn found<'v>(
             .collect(),
         // An away element's own text: no command changes it (W62 refuses
         // its texts, AF-EDIT-067), so none repairs it here.
-        Rule::StrategyUnsupported | Rule::PatternNotation | Rule::AwayTextDiffers => Vec::new(),
+        Rule::StrategyUnsupported
+        | Rule::PatternNotation
+        | Rule::AwayTextDiffers
+        | Rule::AwayNotPublished => Vec::new(),
         // W65 (TP20): in a case, the ball goes, with its label.
         Rule::BallOnInstantiated if !pattern => {
             match (finding.relationship.as_deref(), finding.nodes.as_slice()) {

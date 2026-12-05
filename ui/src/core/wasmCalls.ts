@@ -286,6 +286,7 @@ export function createWasmCalls(
     moveToLine: async (id, line, revision) => answered<EditResult>(core.moveToLine(id, line.relationship, line.from, line.to, revision)),
     setUndeveloped: async (id, undeveloped, revision) => answered<EditResult>(core.setUndeveloped(id, undeveloped, revision)),
     setUninstantiated: async (id, uninstantiated, revision) => answered<EditResult>(core.setUninstantiated(id, uninstantiated, revision)),
+    setPublic: async (id, isPublic, revision) => answered<EditResult>(core.setPublic(id, isPublic, revision)),
     addTermContext: async (node, term, revision) => answered<EditResult>(core.addTermContext(node, term, revision)),
     repairJoin: async (id, relationship, revision) => answered<EditResult>(core.repairJoin(id, relationship, revision)),
     setText: async (id, field, text) => {

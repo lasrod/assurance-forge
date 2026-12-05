@@ -332,6 +332,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-015",
         "The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. No command changes an away element's own text: removing it and adding it again from the cited element writes none.",
     ),
+    (
+        "AF-GSN-016",
+        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -509,6 +513,24 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-069",
         "Pattern notation is added only in a pattern file, one whose top packages are all abstract (case_overview says pattern): in a case the uninstantiated mark is not set, no multiplicity or optionality ball is put on a line, and no ball is given a label. A case only removes them: the mark cleared, the ball set to none, an empty label.",
+    ),
+    // The public decorator set or cleared (W67; modular plan MX16), as
+    // propose's refusal names it.
+    (
+        "AF-EDIT-070",
+        "Only what an away element may repeat is made public: a goal, solution, context, assumption or justification that is not itself an away element, not a counter goal or counter evidence, and not a placeholder. A strategy, and anything else, is not published (GSN v3 Table 1:4-1).",
+    ),
+    (
+        "AF-EDIT-071",
+        "The element's module has several interfaces, so which one is to publish it cannot be told: the element is not made public here. Add its citation to the interface meant in another tool.",
+    ),
+    (
+        "AF-EDIT-072",
+        "Away elements in other modules cite the element through its module's interface, so its public mark is not cleared: remove those away elements first. A proposal's refusal names their ids after the code.",
+    ),
+    (
+        "AF-EDIT-073",
+        "The element's module has an interface, and no interface of it publishes the element, so no away element cites it (GSN v3 2:9.6.7): make it public first (setPublic), in its own module.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

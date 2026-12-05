@@ -127,6 +127,18 @@ describe('problem words', () => {
     );
     expect(wordProblem(stale, 'ja')).toContain('（ID、説明）');
     expect(problemMeta(stale, 'en')).toBe('AF-GSN-015 · GSN3-MOD-004');
+    // M7: an away element citing what its module's interface does not publish.
+    const unpublished = problem({
+      code: 'AF-GSN-016',
+      severity: 'warning',
+      requirement: 'GSN3-MOD-003',
+      elements: [element('away', 'BG2', 'goal')],
+      arguments: [{ name: 'module', value: { type: 'text', value: 'Braking' } }],
+    });
+    expect(wordProblem(unpublished, 'en')).toBe(
+      'Goal BG2 is an away element citing an element that Braking does not publish: the module has an interface, and only what an interface publishes is cited (GSN 2:9.6.7).',
+    );
+    expect(wordProblem(unpublished, 'ja')).toMatch(/^ゴール BG2 は、Braking が公開していない要素/);
   });
 
   it('shows the code, the requirement and the line as meta', () => {
@@ -135,9 +147,9 @@ describe('problem words', () => {
   });
 
   it('has words for every GSN rule in both languages', () => {
-    // AF-GSN-011 to 013: the Pattern Extension's (PT12); 014 and 015 the
-    // Modular Extension's (modular plan M5).
-    for (let n = 1; n <= 15; n += 1) {
+    // AF-GSN-011 to 013: the Pattern Extension's (PT12); 014 to 016 the
+    // Modular Extension's (modular plan M5, M7).
+    for (let n = 1; n <= 16; n += 1) {
       const code = `AF-GSN-${String(n).padStart(3, '0')}`;
       const twoElements = problem({ code, elements: [element('x', 'X1', 'goal'), element('y', 'Y1', 'goal')] });
       for (const language of ['en', 'ja'] as const) {

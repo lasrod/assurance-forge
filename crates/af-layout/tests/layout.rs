@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 15] = [
+const SAMPLES: [&str; 16] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -30,8 +30,10 @@ const SAMPLES: [&str; 15] = [
     // tool's file.
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
-    // Modules: away elements (the modular plan's M1).
+    // Modules: away elements (the modular plan's M1), and the public
+    // decorator (M7).
     "modular.sacm.xmi",
+    "modular-public.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -2579,4 +2581,182 @@ fn a_diagram_marked_at_once_keeps_each_width_to_its_font_and_size() {
             .collect();
         assert_eq!(kept, measured);
     }
+}
+
+// ===== The public decorator (R26; MX16 of the modular plan) =====
+
+/// The public decorator's two rectangles, symbol and tab, of the node `id`.
+fn public_mark(diagram: &Diagram, id: &str) -> (af_layout::Rect, af_layout::Rect) {
+    node(diagram, id)
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            Decorator::Public { symbol, tab } => Some((*symbol, *tab)),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{id}: no public decorator"))
+}
+
+#[test]
+fn mx16_the_public_fixtures_are_held_by_the_geometry_check_in_both_languages() {
+    for (sample, public) in [
+        (
+            "modular.sacm.xmi",
+            ["BG1", "BG2", "BA1", "BJ1", "BSn1", "BC1"].as_slice(),
+        ),
+        (
+            "modular-public.sacm.xmi",
+            ["BG1", "BA1", "away_through"].as_slice(),
+        ),
+    ] {
+        for language in ["en", "ja"] {
+            let diagram = engine().layout(&sample_view(sample, language));
+            let report = check(&diagram);
+            assert!(report.is_valid(), "{sample} {language}: {report:?}");
+            let mut drawn: Vec<&str> = diagram
+                .nodes
+                .iter()
+                .filter(|node| {
+                    node.decorators
+                        .iter()
+                        .any(|decorator| matches!(decorator, Decorator::Public { .. }))
+                })
+                .map(|node| node.id.as_str())
+                .collect();
+            drawn.sort_unstable();
+            let mut expected = public.to_vec();
+            expected.sort_unstable();
+            assert_eq!(drawn, expected, "{sample} {language}");
+        }
+    }
+}
+
+#[test]
+fn mx16_on_a_box_the_decorator_is_inside_at_the_top_right_with_the_text_below_it() {
+    // Table 1:4-1: "superimposed on" the symbol, "at the top right ...
+    // within the element shape".
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    for id in ["BG1", "BC1"] {
+        let drawn = node(&diagram, id);
+        let rect = drawn.shape.rect;
+        let (symbol, tab) = public_mark(&diagram, id);
+        // Inside, nearer the right than the left, at the top.
+        for part in [symbol, tab] {
+            assert!(
+                part.x > rect.x + rect.width / 2.0 && part.right() < rect.right(),
+                "{id}: {part:?}"
+            );
+            assert!(
+                part.y > rect.y && part.bottom() < rect.y + rect.height / 2.0,
+                "{id}: {part:?}"
+            );
+        }
+        // The tab on the symbol, at its left.
+        assert!(
+            (tab.bottom() - symbol.y).abs() < 0.01 && (tab.x - symbol.x).abs() < 0.01,
+            "{id}"
+        );
+        // Every line of text starts below the symbol.
+        for line in &drawn.text {
+            assert!(
+                line.baseline - line.size >= symbol.bottom(),
+                "{id}: {line:?} under {symbol:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mx16_on_a_curved_shape_the_decorator_is_outside_up_and_right_of_its_top_right() {
+    // "Where this is not practical": an ellipse's or a circle's top right
+    // leaves no room inside, so it is drawn just outside, there.
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    for id in ["BA1", "BJ1", "BSn1"] {
+        let drawn = node(&diagram, id);
+        let rect = drawn.shape.rect;
+        let corner = drawn.shape.outline_point(rect.width, -rect.height);
+        let (symbol, tab) = public_mark(&diagram, id);
+        assert!(
+            symbol.x > corner.x && symbol.bottom() < corner.y,
+            "{id}: {symbol:?} {corner:?}"
+        );
+        assert!(tab.x > corner.x && tab.bottom() <= symbol.y + 0.01, "{id}");
+        // Within the node's bounds, so nothing is laid over it.
+        for part in [symbol, tab] {
+            assert!(
+                part.right() <= drawn.bounds.right() && part.y >= drawn.bounds.y,
+                "{id}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mx16_on_an_away_assumption_the_decorator_goes_beyond_its_letter() {
+    // Its dome's top right holds the letter A (Table 1:4-1): the decorator
+    // is beyond it, outside the shape, its foot on the letter's baseline.
+    let diagram = engine().layout(&sample_view("modular-public.sacm.xmi", "en"));
+    let drawn = node(&diagram, "away_through");
+    let (x, baseline) = drawn
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            Decorator::Letter { x, baseline, .. } => Some((*x, *baseline)),
+            _ => None,
+        })
+        .expect("its letter");
+    let (symbol, tab) = public_mark(&diagram, "away_through");
+    assert!(symbol.x > x && tab.x > x, "{symbol:?} {x}");
+    assert!(symbol.x >= drawn.shape.rect.right(), "{symbol:?}");
+    assert!(
+        (symbol.bottom() - baseline).abs() < 0.01,
+        "{symbol:?} {baseline}"
+    );
+    assert!(check(&diagram).public_overlaps.is_empty());
+}
+
+#[test]
+fn mx16_the_geometry_check_finds_a_public_decorator_over_the_text() {
+    let valid = engine().layout(&sample_view("modular-public.sacm.xmi", "en"));
+    assert!(check(&valid).public_overlaps.is_empty());
+    let mut moved = valid.clone();
+    let bg1 = moved
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == "BG1")
+        .unwrap_or_else(|| panic!("setup: BG1"));
+    let (x, top) = (bg1.text[0].x, bg1.text[0].baseline - bg1.text[0].size);
+    for decorator in &mut bg1.decorators {
+        if let Decorator::Public { symbol, tab } = decorator {
+            symbol.x = x;
+            symbol.y = top;
+            tab.x = x;
+            tab.y = top - tab.height;
+        }
+    }
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert_eq!(report.public_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.public_overlaps[0].node, "BG1");
+    // Half in and half out of an ellipse is found too.
+    let mut moved = valid.clone();
+    let ba1 = moved
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == "BA1")
+        .unwrap_or_else(|| panic!("setup: BA1"));
+    let corner = ba1
+        .shape
+        .outline_point(ba1.shape.rect.width, -ba1.shape.rect.height);
+    for decorator in &mut ba1.decorators {
+        if let Decorator::Public { symbol, tab } = decorator {
+            symbol.x = corner.x - symbol.width / 2.0;
+            symbol.y = corner.y - symbol.height / 2.0;
+            tab.x = symbol.x;
+            tab.y = symbol.y - tab.height;
+        }
+    }
+    let report = check(&moved);
+    assert_eq!(report.public_overlaps.len(), 1, "{report:?}");
+    assert_eq!(report.public_overlaps[0].node, "BA1");
 }

@@ -27,7 +27,9 @@
 //! `docs/roadmap/modular-extension.md`) are about away elements: one with a
 //! line from it outside a contract module (§1:4.3.2), and one whose own text
 //! differs from what it repeats (Table 1:4-1, MX4). Each names the
-//! requirement of its element's kind ([`Finding::requirement`]).
+//! requirement of its element's kind ([`Finding::requirement`]). AF-GSN-016
+//! (M7) is an away element citing what no interface of its module
+//! publishes, when that module has one (§2:9.6.7).
 
 use std::collections::{HashMap, HashSet};
 
@@ -83,6 +85,11 @@ pub enum Rule {
     /// element it cites (GSN v3 Table 1:4-1: "an exact repetition"; modular
     /// plan MX4).
     AwayTextDiffers,
+    /// AF-GSN-016: an away element cites an element that no interface of
+    /// its module publishes, when that module has one: "an away-goal
+    /// reference can only be made to a goal that exists in an interface"
+    /// (GSN v3 §2:9.6.7; modular plan M7, MX6, MX16).
+    AwayNotPublished,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -98,7 +105,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 15] = [
+    pub const ALL: [Rule; 16] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -114,6 +121,7 @@ impl Rule {
         Rule::LabelOnHollowBall,
         Rule::AwayDeveloped,
         Rule::AwayTextDiffers,
+        Rule::AwayNotPublished,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -134,6 +142,7 @@ impl Rule {
             Rule::LabelOnHollowBall => "AF-GSN-013",
             Rule::AwayDeveloped => "AF-GSN-014",
             Rule::AwayTextDiffers => "AF-GSN-015",
+            Rule::AwayNotPublished => "AF-GSN-016",
         }
     }
 
@@ -162,7 +171,7 @@ impl Rule {
             // Table 1:4-1 defines each away element, and §1:4.3.2 forbids
             // developing an away goal: the C++ application named the
             // element's own requirement for its away checks.
-            Rule::AwayDeveloped | Rule::AwayTextDiffers => "GSN3-MOD-003",
+            Rule::AwayDeveloped | Rule::AwayTextDiffers | Rule::AwayNotPublished => "GSN3-MOD-003",
         }
     }
 
@@ -178,7 +187,8 @@ impl Rule {
             | Rule::UndevelopedSupported
             | Rule::BallOnInstantiated
             | Rule::LabelOnHollowBall
-            | Rule::AwayTextDiffers => Severity::Warning,
+            | Rule::AwayTextDiffers
+            | Rule::AwayNotPublished => Severity::Warning,
             Rule::PatternNotation => Severity::Info,
             _ => Severity::Error,
         }
@@ -209,7 +219,10 @@ impl Finding {
     /// node (GSN v3 Table 1:4-1): GSN3-MOD-003 to 007 for an away goal,
     /// solution, context, assumption and justification.
     pub fn requirement(&self, view: &View) -> &'static str {
-        if !matches!(self.rule, Rule::AwayDeveloped | Rule::AwayTextDiffers) {
+        if !matches!(
+            self.rule,
+            Rule::AwayDeveloped | Rule::AwayTextDiffers | Rule::AwayNotPublished
+        ) {
             return self.rule.requirement();
         }
         let kind = self
@@ -452,6 +465,26 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
+    // AF-GSN-016: once per away element citing what its module's
+    // interfaces do not publish (§2:9.6.7, MX16).
+    let interfaced = crate::interfaces::Interfaced::of(document);
+    let public: HashMap<&str, bool> = view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.public))
+        .collect();
+    for node in &view.nodes {
+        if let Some(away) = &node.away {
+            if not_published(&public, &interfaced, document, away) {
+                findings.push(Finding {
+                    rule: Rule::AwayNotPublished,
+                    nodes: vec![node.id.clone()],
+                    relationship: None,
+                });
+            }
+        }
+    }
+
     // AF-GSN-001: cycles of support (P4).
     findings.extend(cycles(view).into_iter().map(|nodes| Finding {
         rule: Rule::Cycle,
@@ -459,6 +492,56 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         relationship: None,
     }));
     findings
+}
+
+/// AF-GSN-016: whether the element `away` repeats is in a module an
+/// interface implements, and no interface publishes it (R26). One read
+/// through an interface citation is published by it (R20).
+fn not_published(
+    public: &HashMap<&str, bool>,
+    interfaced: &crate::interfaces::Interfaced,
+    document: &Document,
+    away: &crate::view::Away,
+) -> bool {
+    !public.get(away.cites.as_str()).copied().unwrap_or(false)
+        && interfaced.holds(document, &away.cites)
+}
+
+/// The away elements AF-GSN-016 reports in `document`, as `view` draws
+/// it, in the view's order: each cites what its module's interfaces do not
+/// publish. What a proposal that gives a module its first interface tells
+/// an agent it narrows (W67; MX16, decided 6 December 2026).
+pub fn unpublished(document: &Document, view: &View) -> Vec<String> {
+    let interfaced = crate::interfaces::Interfaced::of(document);
+    let public: HashMap<&str, bool> = view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.public))
+        .collect();
+    view.nodes
+        .iter()
+        .filter(|node| {
+            node.away
+                .as_ref()
+                .is_some_and(|away| not_published(&public, &interfaced, document, away))
+        })
+        .map(|node| node.id.clone())
+        .collect()
+}
+
+/// The module identifier (MX5) of the module whose interfaces do not
+/// publish what an AF-GSN-016 finding's away element cites: the nearest
+/// argument package holding it that an interface implements, which may
+/// hold the cited element's own package (§1:4.6.5). The problem's
+/// `module`.
+pub fn unpublished_module(document: &Document, view: &View, finding: &Finding) -> Option<String> {
+    let away = finding
+        .nodes
+        .first()
+        .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
+        .and_then(|node| node.away.as_ref())?;
+    let module = crate::interfaces::Interfaced::of(document).module(document, &away.cites)?;
+    crate::view::module_identifier(document, &module)
 }
 
 /// AF-GSN-011 to 013: the Pattern Extension (pattern plan PT12). Per node

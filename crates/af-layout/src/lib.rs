@@ -28,7 +28,7 @@ mod text;
 
 use std::collections::HashMap;
 
-pub use check::{BallOverlap, Report, check};
+pub use check::{BallOverlap, PublicOverlap, Report, check};
 pub use layout::{OutlineRow, outline};
 pub use model::{
     AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,

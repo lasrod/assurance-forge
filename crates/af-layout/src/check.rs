@@ -42,6 +42,15 @@ pub struct BallOverlap {
     pub node: String,
 }
 
+/// A public decorator (R26) drawn over its node's text, its letter or its
+/// away compartment, or across its outline: it is drawn wholly inside the
+/// shape or wholly outside it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PublicOverlap {
+    /// The SACM id of the node.
+    pub node: String,
+}
+
 /// What [`check`] found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
@@ -57,6 +66,8 @@ pub struct Report {
     /// Balls and their labels drawn over a node, its marks included, or
     /// over an assurance claim point.
     pub ball_overlaps: Vec<BallOverlap>,
+    /// Public decorators over their node's text or across its outline.
+    pub public_overlaps: Vec<PublicOverlap>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
     /// The total length of every edge's line, in CSS px.
@@ -67,12 +78,14 @@ pub struct Report {
 
 impl Report {
     /// No overlap, no line through a node, no text outside its shape, no
-    /// ball or label over a node or an assurance claim point.
+    /// ball or label over a node or an assurance claim point, no public
+    /// decorator over its node's text or across its outline.
     pub fn is_valid(&self) -> bool {
         self.node_overlaps.is_empty()
             && self.edge_node_intersections.is_empty()
             && self.text_escapes.is_empty()
             && self.ball_overlaps.is_empty()
+            && self.public_overlaps.is_empty()
     }
 }
 
@@ -91,6 +104,14 @@ pub fn check(diagram: &Diagram) -> Report {
             if a.bounds.overlaps(&b.bounds) {
                 report.node_overlaps.push((a.id.clone(), b.id.clone()));
             }
+        }
+    }
+
+    for node in &diagram.nodes {
+        if !public_clear(node) {
+            report.public_overlaps.push(PublicOverlap {
+                node: node.id.clone(),
+            });
         }
     }
 
@@ -196,6 +217,86 @@ pub fn check(diagram: &Diagram) -> Report {
         }
     }
     report
+}
+
+/// Whether each public decorator of `node` is clear of its text, its
+/// letter and its away compartment, inside its node's bounds, and wholly
+/// inside or wholly outside its shape: sampled along its edges every pixel.
+fn public_clear(node: &DiagramNode) -> bool {
+    use crate::model::Decorator;
+    let mut taken: Vec<Rect> = node.text.iter().map(crate::TextLine::rough_box).collect();
+    for decorator in &node.decorators {
+        if let Decorator::Letter {
+            x, baseline, size, ..
+        } = *decorator
+        {
+            taken.push(Rect {
+                x,
+                y: baseline - size,
+                width: size,
+                height: size * 1.25,
+            });
+        }
+    }
+    if let Some(away) = &node.away {
+        taken.push(away.symbol);
+        taken.push(away.tab);
+        taken.extend(away.label.iter().map(crate::TextLine::rough_box));
+    }
+    node.decorators.iter().all(|decorator| {
+        let Decorator::Public { symbol, tab } = *decorator else {
+            return true;
+        };
+        let parts = [symbol, tab];
+        let inside_bounds = parts.iter().all(|part| {
+            part.x >= node.bounds.x
+                && part.y >= node.bounds.y
+                && part.right() <= node.bounds.right()
+                && part.bottom() <= node.bounds.bottom()
+        });
+        let over = parts
+            .iter()
+            .any(|part| taken.iter().any(|other| part.overlaps(other)));
+        let points: Vec<Point> = parts.iter().flat_map(|part| perimeter(*part)).collect();
+        let all_in = points.iter().all(|point| within(node, *point, 0.01));
+        let all_out = points.iter().all(|point| !within(node, *point, -0.5));
+        inside_bounds && !over && (all_in || all_out)
+    })
+}
+
+/// Points along the rectangle's edges, a pixel or less apart.
+fn perimeter(rect: Rect) -> Vec<Point> {
+    let along = |from: Point, to: Point| {
+        let steps = (to.x - from.x).hypot(to.y - from.y).ceil().max(1.0) as usize;
+        (0..=steps).map(move |step| {
+            let t = step as f32 / steps as f32;
+            Point {
+                x: from.x + (to.x - from.x) * t,
+                y: from.y + (to.y - from.y) * t,
+            }
+        })
+    };
+    let corners = [
+        Point {
+            x: rect.x,
+            y: rect.y,
+        },
+        Point {
+            x: rect.right(),
+            y: rect.y,
+        },
+        Point {
+            x: rect.right(),
+            y: rect.bottom(),
+        },
+        Point {
+            x: rect.x,
+            y: rect.bottom(),
+        },
+    ];
+    (0..4)
+        .flat_map(|i| along(corners[i], corners[(i + 1) % 4]))
+        .collect()
 }
 
 /// An edge's whole line: its points, and on to the arrowhead's tip.

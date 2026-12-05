@@ -1663,6 +1663,16 @@ fn set_uninstantiated(
 }
 
 #[tauri::command]
+fn set_public(
+    id: String,
+    public: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_public(&id, public, revision))
+}
+
+#[tauri::command]
 fn add_term_context(
     node: String,
     term: String,
@@ -2407,6 +2417,7 @@ pub fn run(args: Args) -> i32 {
             connect_node,
             set_undeveloped,
             set_uninstantiated,
+            set_public,
             add_term_context,
             repair_join,
             challenge_choices,

@@ -370,7 +370,7 @@ impl Core {
             steps.push(step);
         }
         let language = self.language.clone();
-        let (made, added, changed, removed, created) = {
+        let (made, added, changed, removed, created, unpublished) = {
             let open = self
                 .open
                 .as_ref()
@@ -442,13 +442,18 @@ impl Core {
             let on = base.as_ref().unwrap_or(case);
             let on_view = base.as_ref().map(|base| crate::view::view(base, &language));
             let shown_view = crate::view::view(made.document(), &language);
-            let (added, changed, removed) = crate::proposal_changes(
-                on,
-                made.document(),
-                &shown_view,
-                on_view.as_ref().unwrap_or(&open.view),
-            );
-            (made, added, changed, removed, created)
+            let on_view = on_view.as_ref().unwrap_or(&open.view);
+            let (added, changed, removed) =
+                crate::proposal_changes(on, made.document(), &shown_view, on_view);
+            // MX16: what a first public mark narrows, which the application
+            // asks the user about first.
+            let before = af_gsn::wellformed::unpublished(on, on_view);
+            let unpublished: Vec<String> =
+                af_gsn::wellformed::unpublished(made.document(), &shown_view)
+                    .into_iter()
+                    .filter(|id| !before.contains(id))
+                    .collect();
+            (made, added, changed, removed, created, unpublished)
         };
         let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
         if asked.preview == Some(true) {
@@ -459,6 +464,7 @@ impl Core {
                 changed,
                 removed,
                 created,
+                unpublished,
             }));
         }
         let answers = asked.answers;
@@ -485,6 +491,7 @@ impl Core {
                 changed,
                 removed,
                 created,
+                unpublished,
             })),
             contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
@@ -796,6 +803,7 @@ impl Core {
             statement: node.statement.clone(),
             undeveloped: node.undeveloped,
             uninstantiated: node.uninstantiated,
+            public: node.public,
             above,
             below,
             acps,
@@ -838,6 +846,12 @@ impl Core {
             .filter(|node| node.uninstantiated)
             .map(|node| node.id.as_str())
             .collect();
+        let public: HashSet<&str> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter(|node| node.public)
+            .map(|node| node.id.as_str())
+            .collect();
         let aways: HashMap<&str, &af_gsn::view::Away> = view
             .into_iter()
             .flat_map(|view| &view.nodes)
@@ -873,6 +887,7 @@ impl Core {
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
                 uninstantiated: uninstantiated.contains(row.id.as_str()),
+                public: public.contains(row.id.as_str()),
                 multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
                 away: aways.get(row.id.as_str()).map(|repeated| away(repeated)),
             });

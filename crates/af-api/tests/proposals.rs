@@ -315,6 +315,26 @@ fn pp4_a_first_statement_on_a_node_the_case_has_is_a_change_not_an_addition() {
 }
 
 #[test]
+fn pp4_making_a_node_public_or_private_changes_it() {
+    // Setting and clearing the mark write only citations in an interface,
+    // which no node draws (W67): the node itself is what changed.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    for (id, public) in [("SSn1", true), ("BG1", false)] {
+        let mut core = opened(&bytes);
+        shown(core.start_proposal(None, None, AT));
+        applied(&core.set_public(id, public, core.revision()));
+        let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+        assert_eq!(proposing.changed, vec![id.to_owned()], "{proposing:?}");
+        assert!(proposing.added.is_empty(), "{proposing:?}");
+        assert!(proposing.removed.is_empty(), "{proposing:?}");
+    }
+}
+
+#[test]
 fn pp5_accepting_the_open_proposal_that_changes_nothing_leaves_it_shown() {
     let mut core = opened(&sample());
     shown(core.start_proposal(None, None, AT));

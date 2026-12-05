@@ -526,6 +526,8 @@ export interface Core {
    * pattern element abstract (AF-EDIT-052).
    */
   setUninstantiated(id: string, uninstantiated: boolean, revision: number): Promise<EditResult>;
+  /** Makes the node public, or clears the mark: a citation of it in its module's interface (W67; modular plan MX16). */
+  setPublic(id: string, isPublic: boolean, revision: number): Promise<EditResult>;
   /**
    * Adds the term with SACM id `term` as context of the node `node` (W44),
    * as asked at `revision`; the new context is the element answered.

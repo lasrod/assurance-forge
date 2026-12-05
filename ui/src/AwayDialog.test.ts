@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AwayChoice, AwayChoices } from './core/Core';
-import { ALL_MODULES, awayCountText, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules } from './AwayDialog';
+import { ALL_MODULES, awayCountText, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, interfaceHint } from './AwayDialog';
 import { awayItems } from './addMenu';
 import { translate } from './i18n/messages';
 
@@ -21,8 +21,9 @@ const choices: AwayChoices = {
         { id: 'ba', kind: 'assumption', identifier: 'BA1', name: null, statement: null },
         { id: 'bg2', kind: 'goal', identifier: 'BG2', name: 'EmergencyStop', statement: 'Emergency braking stops the vehicle' },
       ],
+      interface: false,
     },
-    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }] },
+    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false },
   ],
 };
 
@@ -40,6 +41,25 @@ describe('an away element’s menu items (W60)', () => {
     const kinds = [choice('solution', null, null), choice('context', null, null)];
     expect(awayItems(kinds, en).map((item) => item.label)).toEqual(['Add Away Solution…', 'Add Away Context…']);
     expect(awayItems(kinds, ja).map((item) => item.label)).toEqual(['外部ソリューションを追加…', '外部コンテキストを追加…']);
+  });
+});
+
+describe('a module with an interface (MX6, MX16)', () => {
+  // The core lists of it only what its interface publishes; the dialog says so.
+  const published: AwayChoices = { ...choices, modules: choices.modules.map((module) => (module.id === 'c' ? { ...module, elements: [], interface: true } : module)) };
+
+  it('says, of it shown or of every module, that only what it publishes is listed, and nothing of a module without', () => {
+    const modules = awayModules(published, 'goal');
+    expect(interfaceHint(modules, 'c', en)).toBe(en('awayPublished'));
+    expect(interfaceHint(modules, ALL_MODULES, en)).toBe(en('awayPublishedAll'));
+    expect(interfaceHint(modules, 'b', en)).toBeNull();
+    expect(interfaceHint(awayModules(choices, 'goal'), ALL_MODULES, en)).toBeNull();
+    expect(interfaceHint(modules, 'c', ja)).toBe(ja('awayPublished'));
+  });
+
+  it('says it publishes none of the kind, where a module without says it has none', () => {
+    const [, group] = awayModuleOptions(awayModules(published, 'goal'), 'goal', en);
+    expect(group).toMatchObject({ options: [{ value: 'b' }, { value: 'c', unavailable: 'Publishes no goals' }] });
   });
 });
 
@@ -79,7 +99,7 @@ describe('the modules an away element may cite (MX7)', () => {
   });
 
   it('include a module with nothing to cite at all, as the core lists a new one, saying so', () => {
-    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [] }] };
+    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false }] };
     const modules = awayModules(withEmpty, 'goal');
     expect(modules.map((module) => [module.identifier, ids(module.rows)])).toEqual([
       ['Braking', ['BG1', 'BG2']],

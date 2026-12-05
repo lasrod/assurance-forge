@@ -1702,3 +1702,57 @@ fn af_edit_011_means_a_target_the_command_does_not_take_present_or_not() {
         );
     }
 }
+
+#[test]
+fn an_element_says_whether_it_is_public() {
+    // R26 (MX16): the element answer and the outline carry the decorator.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let public = |core: &mut Core, id: &str| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element.public,
+        other => panic!("{other:?}"),
+    };
+    assert!(public(&mut core, "BG1"));
+    assert!(!public(&mut core, "BG2"));
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_public("BG2", true, revision),
+        EditResult::Applied { .. }
+    ));
+    assert!(public(&mut core, "BG2"));
+}
+
+#[test]
+fn a_proposal_giving_a_module_its_first_interface_names_the_away_elements_it_narrows() {
+    // MX16 (decided 6 December 2026): the application asks the user before
+    // the first public mark of a module with no interface; an agent cannot
+    // be asked, so its answer names what that narrows.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let state = state(&mut core);
+    let narrowed = |core: &mut Core, element: &str| match propose(
+        core,
+        serde_json::json!([{ "command": "setPublic", "element": element, "public": true }]),
+        true,
+        &state,
+    ) {
+        Ok(Answer::Proposed(proposed)) => proposed.unpublished,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(narrowed(&mut core, "SSn1"), ["away_steering"]);
+    // Braking has an interface already: nothing is narrowed.
+    assert!(narrowed(&mut core, "BG2").is_empty());
+}

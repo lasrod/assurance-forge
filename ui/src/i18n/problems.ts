@@ -26,6 +26,7 @@ const en: Words = {
   'AF-GSN-012': 'The line from {a} to {b} has a multiplicity ball, but {b} is not uninstantiated: what is below a ball stands for many instances.',
   'AF-GSN-013': 'The line from {a} to {b} has a hollow ball (optional) with a label, but only a solid ball takes a label.',
   'AF-GSN-014': '{a} is an away element with a line from it to {b}, but in GSN an away element is developed in the module that holds what it cites, not where it is repeated (GSN 1:4.3.2).',
+  'AF-GSN-016': '{a} is an away element citing an element that {module} does not publish: the module has an interface, and only what an interface publishes is cited (GSN 2:9.6.7).',
   'AF-GSN-015': '{a} is an away element whose own text in the file does not match the element it cites ({differs}): GSN repeats that element’s exactly (GSN Table 1:4-1), and the diagram draws the cited element’s.',
   'AF-REG-001': '{a} is evidence for nothing: it supports and challenges nothing.',
   'AF-REG-002': '{a} has no location: it cites no resource with a location, and no other document.',
@@ -96,6 +97,7 @@ const ja: Words = {
   'AF-GSN-012': '{a} から {b} への線に多重度の丸がありますが、{b} は未具体化ではありません。丸の下の要素は多数のインスタンスを表します。',
   'AF-GSN-013': '{a} から {b} への線の白丸（任意）にラベルがありますが、ラベルを付けられるのは黒丸だけです。',
   'AF-GSN-014': '{a} は外部要素ですが、{b} への線が出ています。GSN では外部要素は引用先の要素を持つモジュールで展開し、繰り返した場所では展開しません（GSN 1:4.3.2）。',
+  'AF-GSN-016': '{a} は、{module} が公開していない要素を引用する外部要素です。このモジュールにはインターフェースがあり、引用できるのはインターフェースが公開する要素だけです（GSN 2:9.6.7）。',
   'AF-GSN-015': '{a} は外部要素ですが、ファイル内の自身の文が引用先の要素と一致しません（{differs}）。GSN では引用先をそのまま繰り返し（GSN 表 1:4-1）、図には引用先の要素の文を描いています。',
   'AF-REG-001': '{a} は何も支持せず、何にも異議を唱えていない証拠です。',
   'AF-REG-002': '{a} には場所がありません。場所のあるリソースも、他の文書も引用していません。',
@@ -228,6 +230,8 @@ export function wordProblem(problem: Problem, language: Language): string {
       client: String(argument('client') ?? ''),
       // An away element's own texts that differ (AF-GSN-015).
       differs: ownTexts(String(argument('differs') ?? ''), language),
+      // The module that does not publish what an away element cites (AF-GSN-016).
+      module: String(argument('module') ?? ''),
     };
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.

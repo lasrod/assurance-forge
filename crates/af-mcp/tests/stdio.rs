@@ -1210,6 +1210,28 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
             .contains("remove those away elements first"),
         "{said}"
     );
+    // The public mark (W67, MX16): not cleared while an away element cites
+    // the interface's citation, which the refusal names after the code.
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "setPublic", "element": "BG2", "public": false }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-072"), "{said}");
+    assert!(said.to_string().contains("away_goal_interface"), "{said}");
+    // A Strategy is not published (Table 1:4-1).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "setPublic", "element": "S1", "public": true }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-070"), "{said}");
     let _ = std::fs::remove_dir_all(&folder);
     let _ = std::fs::remove_dir_all(&dir);
 }

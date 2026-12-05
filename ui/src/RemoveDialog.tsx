@@ -7,8 +7,9 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
  * Asks before a node is removed with what is under it: it lists every
- * element that goes, the chosen one first, and removes them only when the
- * user says so. A node removed alone is not asked about: Undo brings it back.
+ * element that goes, the chosen one first, with the ACPs and the citations
+ * in interfaces that publish them, and removes them only when the user says
+ * so. A node removed alone is not asked about: Undo brings it back.
  */
 export function RemoveDialog({
   removal,
@@ -62,6 +63,18 @@ export function RemoveDialog({
         {removal?.acps.map((label) => (
           <li key={`acp ${label}`}>
             <span className="af-remove-id">{t('acpGoes', { label })}</span>
+          </li>
+        ))}
+        {/* A public element's citations in interfaces go with it (MX16). */}
+        {removal?.publications.map((publication) => (
+          <li key={`publication ${publication.citation}`} data-testid="remove-publication">
+            <span className="af-remove-id">{t('publicationGoes', { identifier: publication.identifier, module: publication.interface })}</span>
+          </li>
+        ))}
+        {/* An interface the editor made, left with nothing, goes too: the module shares everything again (MX16). */}
+        {removal?.sharedAgain.map((module) => (
+          <li key={`shared ${module}`} data-testid="remove-shared-again">
+            <span className="af-remove-id">{t('removeSharedAgain', { module })}</span>
           </li>
         ))}
       </ul>

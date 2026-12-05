@@ -6,7 +6,7 @@
 import type {
   AcpChoice,
   AcpGoal,
-  AcpKind, AddChoice, AwayChoice, ElementKind, NodeKind, RemovalCiter } from './core/Core';
+  AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, NodeKind, PublicNarrowing, RemovalCiter } from './core/Core';
 import { isMessageKey, type MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -28,13 +28,14 @@ export interface AddItem {
 
 /**
  * The words for an `AF-EDIT-*`, `AF-TERM-*` or `AF-EVID-*` code, about a node
- * of `kind` (null for the canvas); `names`, the away elements a removal is
- * refused for (AF-EDIT-068).
+ * of `kind` (null for the canvas); `names`, the away elements a removal, or
+ * clearing a public mark, is refused for (AF-EDIT-068, AF-EDIT-072).
  */
 export function refusalText(code: string, kind: NodeKind | null, t: T, names?: string): string {
   const known = /^AF-(EDIT|TERM|EVID)-\d{3}$/.test(code) && isMessageKey(code);
   if (!known) return code;
   if (code === 'AF-EDIT-068' && names) return t('citedByAwayNamed', { names });
+  if (code === 'AF-EDIT-072' && names) return t('publicCitedByAwayNamed', { names });
   return t(code, { kind: kind ? t(KINDS[kind]) : '' });
 }
 
@@ -56,6 +57,48 @@ export function citerNames(citedBy: readonly RemovalCiter[], t: T): string {
         : plain(citer),
     )
     .join(', ');
+}
+
+/** A node menu's public item (W67, MX16): to make the node public, or private, and why it cannot be. */
+export interface PublicOffer {
+  isPublic: boolean;
+  identifier: string;
+  /** The code that refuses the change, or null. */
+  refusal: string | null;
+  /** With AF-EDIT-072, the away elements that refuse it. */
+  citedBy: RemovalCiter[];
+  /** Making it public gives its module its first interface: asked first when away elements are affected (MX16). */
+  narrowing: PublicNarrowing | null;
+  /** Clearing it removes the interface the editor made: the module, which shares everything again (MX16). */
+  widening: string | null;
+}
+
+/**
+ * Refusals that say the node is not one to publish at all: no item is
+ * offered for it, as no item is for a kind GSN does not allow (MX16).
+ */
+const NOT_PUBLISHED = new Set(['AF-EDIT-002', 'AF-EDIT-005', 'AF-EDIT-011', 'AF-EDIT-070']);
+
+/**
+ * The public item a node's menu offers: to clear the mark of a public node,
+ * whether it can or not, saying why; to set it on a node that an away
+ * element may repeat, refused only when its module's interface cannot be
+ * told (AF-EDIT-071), and only in a case of more than one module (`modules`,
+ * its argument packages): with one, no other module could cite it, so
+ * making it public is not offered. Null for any other node.
+ */
+export function publicOffered(details: ElementDetails | null, modules: number): PublicOffer | null {
+  if (!details || details.acpDescription) return null;
+  if (!details.public && modules < 2) return null;
+  if (!details.public && details.publicRefusal !== null && NOT_PUBLISHED.has(details.publicRefusal)) return null;
+  return {
+    isPublic: details.public,
+    identifier: details.identifier,
+    refusal: details.publicRefusal,
+    citedBy: details.publicCitedBy,
+    narrowing: details.publicNarrowing ?? null,
+    widening: details.publicWidening ?? null,
+  };
 }
 
 export function kindName(kind: ElementKind | NodeKind, t: T): string {
