@@ -409,6 +409,157 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     let _ = std::fs::remove_dir_all(&other);
 }
 
+/// A link at `link` to the file `target`. Making one needs a right Windows
+/// gives only some users: false without it.
+fn link_file(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(target, link).is_ok();
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(target, link).is_ok();
+    linked
+}
+
+/// A link at `link` to the folder `target`: on Windows a junction, which
+/// needs no right, so this part of MF3 is held there too.
+fn link_folder(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(target, link).is_ok();
+    #[cfg(windows)]
+    let linked = Command::new("cmd")
+        .arg("/C")
+        .arg("mklink")
+        .arg("/J")
+        .arg(link)
+        .arg(target)
+        .output()
+        .is_ok_and(|made| made.status.success());
+    linked
+}
+
+/// What is in `folder`, by name.
+fn listed(folder: &Path) -> Vec<String> {
+    std::fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_case_linked_from_outside_has_no_report_there() {
+    // A link outside every allowed folder to a case inside one: the case
+    // resolves inside, but its report would go beside the link (#693).
+    let allowed = scratch("report-allowed", &["prechecks.sacm.xmi"]);
+    let other = scratch("report-other", &[]);
+    let link = other.join("brake.sacm.xmi");
+    if !link_file(&allowed.join("prechecks.sacm.xmi"), &link) {
+        eprintln!("no symbolic link made: skipped (Windows gives the right only to some users)");
+        let _ = std::fs::remove_dir_all(&allowed);
+        let _ = std::fs::remove_dir_all(&other);
+        return;
+    }
+    let mut client = Client::start(&[&allowed], LEGACY);
+    let (code, arguments) = client.refused("open_case", json!({ "path": text(&link) }));
+    assert_eq!(code, "AF-MCP-002");
+    assert!(arguments[0].ends_with("brake.review.json"), "{arguments:?}");
+    // Reached by `..` from the allowed folder, the same.
+    let up = format!(
+        "../{}/brake.sacm.xmi",
+        other.file_name().unwrap_or_default().to_string_lossy()
+    );
+    assert_eq!(
+        client.refused("open_case", json!({ "path": up })).0,
+        "AF-MCP-002"
+    );
+    assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-001");
+    assert_eq!(listed(&other), vec!["brake.sacm.xmi".to_owned()]);
+    let _ = std::fs::remove_dir_all(&allowed);
+    let _ = std::fs::remove_dir_all(&other);
+}
+
+#[test]
+fn a_report_is_not_written_through_a_folder_linked_out() {
+    let allowed = scratch("junction-allowed", &[]);
+    let other = scratch("junction-other", &[]);
+    let inner = allowed.join("brake");
+    assert!(std::fs::create_dir_all(&inner).is_ok());
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm/prechecks.sacm.xmi");
+    assert!(std::fs::copy(&from, inner.join("prechecks.sacm.xmi")).is_ok());
+    let mut client = Client::start(&[&allowed], LEGACY);
+    let opened = client.answered("open_case", json!({ "path": "brake/prechecks.sacm.xmi" }));
+    assert_eq!(opened["review"], Value::Null);
+    // The case's folder is made a link out since it was opened, with no
+    // report there yet: the report is not written through it.
+    assert!(std::fs::rename(&inner, allowed.join("moved")).is_ok());
+    if !link_folder(&other, &inner) {
+        eprintln!("no link to a folder made: skipped");
+        let _ = std::fs::remove_dir_all(&allowed);
+        let _ = std::fs::remove_dir_all(&other);
+        return;
+    }
+    let (code, arguments) = client.refused("save_review", json!({}));
+    assert_eq!(code, "AF-MCP-002");
+    assert!(
+        arguments[0].ends_with("prechecks.review.json"),
+        "{arguments:?}"
+    );
+    assert!(listed(&other).is_empty(), "{:?}", listed(&other));
+    // A case opened through a link to a folder inside is no way out: its
+    // report goes where the folder resolves.
+    assert!(link_folder(&allowed.join("moved"), &other.join("into")));
+    let through = other.join("into").join("prechecks.sacm.xmi");
+    client.answered(
+        "open_case",
+        json!({ "path": text(&through), "discard_review": true }),
+    );
+    let saved = client.answered("save_review", json!({}));
+    assert_eq!(saved["report"], "prechecks.review.json");
+    assert!(
+        allowed
+            .join("moved")
+            .join("prechecks.review.json")
+            .is_file()
+    );
+    assert_eq!(listed(&other), vec!["into".to_owned()]);
+    let _ = std::fs::remove_dir_all(&allowed);
+    let _ = std::fs::remove_dir_all(&other);
+}
+
+#[test]
+fn a_report_that_is_a_link_refuses_the_case() {
+    // Even to a report inside: the report is read and written only as a
+    // file of its own, never through a link (#693).
+    let folder = scratch("linked-report", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    client.answered("save_review", json!({}));
+    let report = folder.join("prechecks.review.json");
+    let kept = folder.join("kept.review.json");
+    assert!(std::fs::rename(&report, &kept).is_ok());
+    if !link_file(&kept, &report) {
+        eprintln!("no symbolic link made: skipped (Windows gives the right only to some users)");
+        let _ = std::fs::remove_dir_all(&folder);
+        return;
+    }
+    let written = std::fs::read(&kept).unwrap_or_default();
+    let (code, arguments) = client.refused(
+        "open_case",
+        json!({ "path": "prechecks.sacm.xmi", "discard_review": true }),
+    );
+    assert_eq!(code, "AF-MCP-002");
+    assert!(
+        arguments[0].ends_with("prechecks.review.json"),
+        "{arguments:?}"
+    );
+    // Put there after the case opened, it is refused at the save.
+    assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-002");
+    assert_eq!(std::fs::read(&kept).unwrap_or_default(), written);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn a_finding_is_saved_beside_the_case_and_read_back() {
     let folder = scratch("review", &["prechecks.sacm.xmi"]);
