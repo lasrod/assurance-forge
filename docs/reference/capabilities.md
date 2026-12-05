@@ -82,11 +82,13 @@ are codes of the core, with their own catalogue.
 A test is cited as `<path>::<name>`:
 
 - a Rust test, `crates/af-gsn/tests/away.rs::w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element`:
-  a `fn` of that name marked `#[test]`, and neither `#[ignore]` nor
-  `#[cfg_attr(…, ignore)]`;
+  a `fn` of that name, at the top of the file or in a module within it, marked
+  `#[test]`, and neither `#[ignore]` nor `#[cfg_attr(…, ignore)]`; the file is
+  parsed as Rust, so a `fn` in a string or a comment is not one;
 - an interface test, `ui/e2e/away-add.spec.ts::an away goal is added from a module and a row of its table, read-only, opened in its module, and taken back by one undo`:
-  a `test(` or `it(` whose title is the name, as written in the file, and
-  not in a comment.
+  a `test(` or `it(` call in the code, not in a comment, a string or a
+  template, whose first argument is a string or a template with the name as
+  its text, as written in the file.
 
 The check reads the files; it does not run the tests. CI runs the Rust tests;
 the interface's need DATUM and run locally and each night

@@ -192,8 +192,8 @@ fn safe_path(path: &str) -> bool {
 }
 
 /// Whether a citation, `<path>::<name>`, names a test there: a Rust `fn`
-/// marked `#[test]` and not `#[ignore]`, or a TypeScript `test(` or `it(`
-/// whose title is the name.
+/// marked `#[test]` and not ignored, or a TypeScript `test(` or `it(` whose
+/// title is the name.
 fn test_exists(citation: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<(), String> {
     let Some((path, name)) = citation.split_once("::") else {
         return Err("a test is cited as <path>::<name>".into());
@@ -205,7 +205,7 @@ fn test_exists(citation: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<
         return Err("there is no such file".into());
     };
     let found = if path.ends_with(".rs") {
-        rust_test(&text, name)
+        rust_test(&text, name)?
     } else if path.ends_with(".ts") || path.ends_with(".tsx") {
         script_test(&text, name)
     } else {
@@ -218,118 +218,221 @@ fn test_exists(citation: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<
     }
 }
 
-/// A `fn` of that name whose attributes hold `#[test]` (or a runner's
-/// `#[…::test]`) and neither `#[ignore]` nor `#[cfg_attr(…, ignore)]`. An
-/// attribute may run over several lines.
-fn rust_test(text: &str, name: &str) -> bool {
-    let mut test = false;
-    let mut ignored = false;
-    let mut attribute = String::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if !attribute.is_empty() || line.starts_with("#[") {
-            attribute.push_str(line);
-            attribute.push(' ');
-            if attribute.matches('[').count() <= attribute.matches(']').count() {
-                let inner = attribute.trim_start_matches("#[");
-                let path = inner.split([']', '(', '=', ' ']).next().unwrap_or_default();
-                test |= path == "test" || path.ends_with("::test");
-                ignored |= path == "ignore" || (path == "cfg_attr" && inner.contains("ignore"));
-                attribute.clear();
-            }
-            continue;
-        }
-        if line.is_empty() || line.starts_with("//") {
-            continue;
-        }
-        if test && !ignored && fn_name(line) == Some(name) {
-            return true;
-        }
-        test = false;
-        ignored = false;
-    }
-    false
+/// Whether the file, parsed as Rust, holds a `fn` of that name, at its top
+/// or in a module within it, marked `#[test]` (or a runner's `#[…::test]`)
+/// and neither `#[ignore]` nor `#[cfg_attr(…, ignore)]`. A `fn` in a string or
+/// a comment is no item, so it is not one.
+fn rust_test(text: &str, name: &str) -> Result<bool, String> {
+    let file =
+        syn::parse_file(text).map_err(|e| format!("the file does not parse as Rust: {e}"))?;
+    Ok(items_hold_test(&file.items, name))
 }
 
-fn fn_name(line: &str) -> Option<&str> {
-    let mut rest = line;
-    for prefix in ["pub(crate) ", "pub ", "async "] {
-        rest = rest.strip_prefix(prefix).unwrap_or(rest);
-    }
-    let rest = rest.strip_prefix("fn ")?;
-    let end = rest
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .unwrap_or(rest.len());
-    Some(&rest[..end])
+fn items_hold_test(items: &[syn::Item], name: &str) -> bool {
+    items.iter().any(|item| match item {
+        syn::Item::Fn(f) => f.sig.ident == name && is_test(&f.attrs),
+        syn::Item::Mod(m) => m
+            .content
+            .as_ref()
+            .is_some_and(|(_, items)| items_hold_test(items, name)),
+        _ => false,
+    })
 }
 
-/// A `test(` or `it(` whose first argument is a string of that title, not in
-/// a comment. A call such as `test.skip(` or `regex.test(` is not one.
+fn is_test(attrs: &[syn::Attribute]) -> bool {
+    let test = attrs.iter().any(|a| {
+        a.path()
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "test")
+    });
+    let ignored = attrs.iter().any(|a| {
+        a.path().is_ident("ignore") || (a.path().is_ident("cfg_attr") && cfg_attr_ignores(a))
+    });
+    test && !ignored
+}
+
+/// `#[cfg_attr(<predicate>, …, ignore, …)]`: an `ignore` among the
+/// attributes it gives, not in its predicate.
+fn cfg_attr_ignores(attr: &syn::Attribute) -> bool {
+    use syn::punctuated::Punctuated;
+    attr.parse_args_with(Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
+        .is_ok_and(|metas| {
+            metas
+                .iter()
+                .skip(1)
+                .any(|meta| meta.path().is_ident("ignore"))
+        })
+}
+
+/// A token of TypeScript, as far as finding a test needs: comments are
+/// dropped, and a string's or a template's text is one token.
+#[derive(Debug, PartialEq)]
+enum Token {
+    Word(String),
+    Text(String),
+    Punct(char),
+}
+
+/// Whether a `test(` or `it(` call in the code, not one such as `test.skip(`
+/// or `regex.test(`, has the title as its first argument, a string literal or
+/// a template as written.
 fn script_test(text: &str, title: &str) -> bool {
-    let text = &without_comments(text);
-    for call in ["test(", "it("] {
-        for (at, _) in text.match_indices(call) {
-            let before = text[..at].chars().next_back();
-            if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.' || c == '$') {
+    let tokens = script_tokens(text);
+    tokens.windows(3).enumerate().any(|(at, three)| {
+        let [Token::Word(call), Token::Punct('('), Token::Text(found)] = three else {
+            return false;
+        };
+        let after_dot = at > 0 && tokens[at - 1] == Token::Punct('.');
+        (call == "test" || call == "it") && !after_dot && found == title
+    })
+}
+
+/// Splits TypeScript into words, literal texts and punctuation, skipping
+/// comments and reading through strings, templates and regular expressions
+/// so that what they hold is never read as code.
+fn script_tokens(text: &str) -> Vec<Token> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if c.is_whitespace() {
+            i += 1;
+        } else if c == '/' && next == Some('/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && next == Some('*') {
+            i += 2;
+            while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                i += 1;
+            }
+            i += 2;
+        } else if c == '\'' || c == '"' {
+            let (value, end) = quoted(&chars, i + 1, c);
+            tokens.push(Token::Text(value));
+            i = end;
+        } else if c == '`' {
+            let (value, end) = template(&chars, i + 1);
+            tokens.push(Token::Text(value));
+            i = end;
+        } else if c == '/' && regex_may_start(tokens.last()) {
+            i = regex_end(&chars, i + 1);
+        } else if c.is_alphanumeric() || c == '_' || c == '$' {
+            let start = i;
+            while i < chars.len()
+                && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '$')
+            {
+                i += 1;
+            }
+            tokens.push(Token::Word(chars[start..i].iter().collect()));
+        } else {
+            tokens.push(Token::Punct(c));
+            i += 1;
+        }
+    }
+    tokens
+}
+
+/// The value of a string quoted by `quote`, from just after it, and where it
+/// ends.
+fn quoted(chars: &[char], mut i: usize, quote: char) -> (String, usize) {
+    let mut value = String::new();
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                match chars.get(i + 1) {
+                    Some('n') => value.push('\n'),
+                    Some('t') => value.push('\t'),
+                    Some(&other) => value.push(other),
+                    None => {}
+                }
+                i += 2;
+            }
+            c if c == quote || c == '\n' => return (value, i + 1),
+            c => {
+                value.push(c);
+                i += 1;
+            }
+        }
+    }
+    (value, i)
+}
+
+/// A template's text as written, its `${…}` included, from just after its
+/// backtick, and where it ends. A substitution is read through as code, so a
+/// backtick or a brace in a string within it does not end it.
+fn template(chars: &[char], mut i: usize) -> (String, usize) {
+    let start = i;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 2,
+            '`' => return (chars[start..i].iter().collect(), i + 1),
+            '$' if chars.get(i + 1) == Some(&'{') => i = substitution_end(chars, i + 2),
+            _ => i += 1,
+        }
+    }
+    (chars[start..i.min(chars.len())].iter().collect(), i)
+}
+
+/// Where the code of a `${…}` ends, from just after its brace.
+fn substitution_end(chars: &[char], mut i: usize) -> usize {
+    let mut depth = 1;
+    while i < chars.len() {
+        match chars[i] {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + 1;
+                }
+            }
+            '\'' | '"' => {
+                i = quoted(chars, i + 1, chars[i]).1;
                 continue;
             }
-            let rest = text[at + call.len()..].trim_start();
-            if string_literal(rest).as_deref() == Some(title) {
-                return true;
+            '`' => {
+                i = template(chars, i + 1).1;
+                continue;
             }
+            _ => {}
         }
+        i += 1;
     }
-    false
+    i
 }
 
-/// The text with its block comments, and its lines that are `//` comments,
-/// taken out; each line is kept, so nothing is joined across one.
-fn without_comments(text: &str) -> String {
-    let mut out = String::new();
-    let mut in_block = false;
-    for line in text.lines() {
-        let mut rest = line;
-        let mut kept = String::new();
-        loop {
-            if in_block {
-                let Some(end) = rest.find("*/") else { break };
-                rest = &rest[end + 2..];
-                in_block = false;
-            } else if let Some(start) = rest.find("/*") {
-                kept.push_str(&rest[..start]);
-                rest = &rest[start + 2..];
-                in_block = true;
-            } else {
-                kept.push_str(rest);
-                break;
-            }
+/// Whether a `/` after this token starts a regular expression rather than
+/// dividing: after an operator or an opening bracket, or at the start.
+fn regex_may_start(last: Option<&Token>) -> bool {
+    match last {
+        None => true,
+        Some(Token::Punct(c)) => !matches!(c, ')' | ']' | '}'),
+        Some(Token::Word(word)) => {
+            matches!(word.as_str(), "return" | "typeof" | "case" | "in" | "of")
         }
-        if !kept.trim_start().starts_with("//") {
-            out.push_str(&kept);
-        }
-        out.push('\n');
+        Some(Token::Text(_)) => false,
     }
-    out
 }
 
-/// The value of the string literal `text` starts with, quoted by `'`, `"` or
-/// a backtick; a template's `${…}` is kept as written.
-fn string_literal(text: &str) -> Option<String> {
-    let mut chars = text.chars();
-    let quote = chars.next().filter(|c| matches!(c, '\'' | '"' | '`'))?;
-    let mut value = String::new();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => match chars.next()? {
-                'n' => value.push('\n'),
-                't' => value.push('\t'),
-                other => value.push(other),
-            },
-            c if c == quote => return Some(value),
-            c => value.push(c),
+/// Where a regular expression ends, from just after its first `/`, a `/` in
+/// a character class not ending it.
+fn regex_end(chars: &[char], mut i: usize) -> usize {
+    let mut in_class = false;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 1,
+            '[' => in_class = true,
+            ']' => in_class = false,
+            '/' if !in_class => return i + 1,
+            '\n' => return i,
+            _ => {}
         }
+        i += 1;
     }
-    None
+    i
 }
 
 #[cfg(test)]
@@ -337,12 +440,12 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    const RUST: &str = "\
+    const RUST: &str = r#"
 #[test]
 fn opens_a_file() {}
 
 #[test]
-#[ignore = \"slow\"]
+#[ignore = "slow"]
 fn ignored_one() {}
 
 /// Not a test.
@@ -353,26 +456,52 @@ fn helper() {}
 pub fn documented() {}
 
 #[test]
-#[cfg_attr(target_os = \"linux\", ignore)]
+#[cfg_attr(target_os = "linux", ignore)]
 fn ignored_on_linux() {}
 
 #[test]
+#[cfg_attr(feature = "ignore", should_panic)]
+fn ignore_only_in_the_predicate() {}
+
+#[test]
 #[should_panic(
-    expected = \"x\"
+    expected = "x"
 )]
 fn panics() {}
+
+mod inner {
+    #[tokio::test]
+    async fn in_a_module() {}
+}
+
+const FIXTURE: &str = "
+#[test]
+fn only_in_a_string() {}
 ";
 
-    const SPEC: &str = "\
+/*
+#[test]
+fn only_in_a_block_comment() {}
+*/
+"#;
+
+    const SPEC: &str = r#"
 test('a file opens', async () => {});
-test(\"a Solution's ACP\", async () => {});
+test("a Solution's ACP", async () => {});
 test.skip('skipped', async () => {});
-  it('says \\'hello\\'', () => {});
+  it('says \'hello\'', () => {});
 const ok = /x/.test('not a test');
 // test('commented out', async () => {});
 /* test('in a block', async () => {});
    test('still in it', async () => {}); */ test('after a block', () => {});
-";
+const done = 1; // test('after code on the line', () => {});
+const text = `test('in a template', () => {})`;
+const built = `${name} test('in a substitution', () => {}) ${`test('nested')`}`;
+test('a /* literal title', () => {});
+test('a // literal title', () => {});
+const slash = /['"`]/; test('after a regular expression', () => {});
+test(`a ${theme} template title`, () => {});
+"#;
 
     fn files() -> BTreeMap<&'static str, &'static str> {
         BTreeMap::from([
@@ -400,13 +529,19 @@ const ok = /x/.test('not a test');
 
     #[test]
     fn rust_tests_are_found_by_their_attribute() {
-        assert!(rust_test(RUST, "opens_a_file"));
-        assert!(rust_test(RUST, "documented"));
-        assert!(!rust_test(RUST, "ignored_one"));
-        assert!(!rust_test(RUST, "helper"));
-        assert!(!rust_test(RUST, "opens_a"));
-        assert!(!rust_test(RUST, "ignored_on_linux"));
-        assert!(rust_test(RUST, "panics"));
+        let found = |name: &str| rust_test(RUST, name).unwrap();
+        assert!(found("opens_a_file"));
+        assert!(found("documented"));
+        assert!(found("panics"));
+        assert!(found("in_a_module"));
+        assert!(found("ignore_only_in_the_predicate"));
+        assert!(!found("ignored_one"));
+        assert!(!found("ignored_on_linux"));
+        assert!(!found("helper"));
+        assert!(!found("opens_a"));
+        assert!(!found("only_in_a_string"));
+        assert!(!found("only_in_a_block_comment"));
+        assert!(rust_test("fn broken(", "broken").is_err());
     }
 
     #[test]
@@ -421,6 +556,14 @@ const ok = /x/.test('not a test');
         assert!(!script_test(SPEC, "in a block"));
         assert!(!script_test(SPEC, "still in it"));
         assert!(script_test(SPEC, "after a block"));
+        assert!(!script_test(SPEC, "after code on the line"));
+        assert!(!script_test(SPEC, "in a template"));
+        assert!(!script_test(SPEC, "in a substitution"));
+        assert!(!script_test(SPEC, "nested"));
+        assert!(script_test(SPEC, "a /* literal title"));
+        assert!(script_test(SPEC, "a // literal title"));
+        assert!(script_test(SPEC, "after a regular expression"));
+        assert!(script_test(SPEC, "a ${theme} template title"));
     }
 
     #[test]
