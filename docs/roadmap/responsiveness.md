@@ -447,11 +447,63 @@ at 5,000 nodes (110 and 131 ms, over); Connect… at 2,000 nodes was 101 ms
 once, and hover took three frames at 5,000 nodes once. No quieter hour
 came while this was written: the machine was in use throughout.
 
+### The core in a worker, measured (P5)
+
+P2's timing spec (`ui/e2e/capture/timing.spec.ts`) at 5,000 nodes alone,
+on 5 December 2026, in Playwright's headless Chromium, the production build
+made with `--mode e2e`, on the machine of P1's table with other sessions at
+work on it: main at `141714ab` (the core on the page) and this branch (the
+core in its worker), each run with the same spec, one after the other. Each
+value is the median of three, in milliseconds; "longest task" is the
+longest task on the page's main thread from the input to the answer shown,
+of the three runs.
+
+| Measure | Main: the core on the page | P5: the core in a worker |
+|---|--:|--:|
+| Open to first paint | 7,325 | 4,900 |
+| The longest task during the open | 7,206 | 173 |
+| An edit to its diagram on screen: median of the fifteen | 340 | 199 |
+| An add, to its problem list and registers current | 417 | 346 |
+| The longest task in an edit | 434 | 64 |
+| Save (a download) | 251 | 222 |
+| The longest task in a Save | 247 | 0 |
+| The menus that ask the core: the add menu, Move…, Connect…, Remove, a line's | 70, 77, 75, 136, 96 | 67, 63, 113, 128, 106 |
+| Hover, selection shown | 2 frames, 1 frame | 2 frames, 1 frame |
+
+The core's work is off the main thread: the open's one task of 7 s is
+gone, the edit's of 300 to 430 ms and Save's are gone. **The check as
+written is not quite met**: 12 of the fifteen edits still had a task of 50
+to 64 ms, and the open one of 97 to 173. They are the page's own work, not
+the core's: the diagram's JSON parsed on the page (about 40 ms at 5,000
+nodes, from a profile of one add) and React drawing the panels, the Case
+Explorer's tree with every one of its 5,000 rows in the page (H10: DATUM's
+`Tree` renders every row, not only those in view). They are left to H10
+and P9.
+
+Two things in the spec counted Playwright's work as the page's, and both
+are off now. Its trace (`trace: 'retain-on-failure'` in the capture
+configuration) takes a snapshot of the page after each action, on the
+main thread: at 5,000 nodes each was a task of 300 to 500 ms, as long as
+an edit's, so P2's "longest task" figures above were partly the trace's.
+And an `expect` on a locator not met at its first look takes an ARIA
+snapshot of the page, 20 s at 5,000 nodes; with the core in a worker a
+menu opens a moment after the click, so the first look missed it. The
+spec runs without the trace and waits with `waitFor`. With the trace on,
+main's edits had tasks of 200 to 420 ms and the branch's of 300 to 470 ms,
+nearly all of them the trace's.
+
+The latency fell too, against the cost of sending each answer across:
+answers cross as the core's JSON text, which the page parses, because the
+same answers copied as objects (structured clone) took longer than the
+page's own parse, and an edit was then slower than on main.
+
 ### Where each operation runs, read from the code
 
-In the browser every core call is a synchronous WebAssembly call on the
-page's main thread, wrapped in a promise (`ui/src/core/wasmCore.ts`): while
-it runs, nothing is drawn and no input is handled. In the desktop
+Until P5, in the browser every core call was a synchronous WebAssembly
+call on the page's main thread, wrapped in a promise: while it ran, nothing
+was drawn and no input was handled. Since P5 the core runs in a Web Worker
+of its own (`ui/src/core/wasm.worker.ts`), each call a message, started in
+the order the page sent them (`ui/src/core/wasmCore.ts`). In the desktop
 application the page calls Tauri commands (`ui/src/core/tauriCore.ts`).
 Until P4, 106 of `af-desktop`'s 113 commands were not `async`, and Tauri ran
 them on the application's main thread; the page waited on a promise and kept
@@ -472,8 +524,8 @@ agent's call and the page's wait for each other
 | **Term matching** | Three times a revision: the diagram's term marks, `term_uses`, the glossary's problems; and in packets | `Matcher::find` tries, at each character, the terms that start with it (P3); the marks' widths are kept between diagrams |
 | **The registers** (evidence, CSE, glossary) | Each read | Linear, with the indexes libSACM keeps (`referrers` is indexed) |
 | **Menus that ask the core** | The add menu, Remove, Move…, Connect…, the start of a drag, a line's menu | Move and connect targets test every node, each looked up in an index (`onto`, P3). A removal orders and lists what goes through a map and an index (P3). Removal previews of a problem's repairs use the plan only (`line_removable`), cheap by design |
-| **Save** | File ▸ Save | The checked write: XMI written, read back strictly and compared (`checked_xmi`). Desktop: an `async` command; browser: on the main thread |
-| **The recovery copy** | About a second after each change not saved (`RECOVERY_DELAY`) | The same checked write, and the review as JSON; browser: on the main thread, then IndexedDB |
+| **Save** | File ▸ Save | The checked write: XMI written, read back strictly and compared (`checked_xmi`). Desktop: an `async` command; browser: in the core's worker since P5, the page downloading what it wrote |
+| **The recovery copy** | About a second after each change not saved (`RECOVERY_DELAY`) | The same checked write, and the review as JSON; browser: in the core's worker since P5, then IndexedDB from there |
 | **Undo and redo** | Each | A swap of whole-document snapshots: cheap. The history keeps 100 of them (`HISTORY`) |
 | **Drawing, pan, zoom, hit testing** | Each frame, each pointer move | Only what is in view is drawn; hit testing walks every node. In the page alone, never the core |
 | **The panels** | Each answer | The Argument Navigator and the Glossary (DATUM's `Tree`), Evidence and CSE (DATUM's `Table`), the Problems list. Whether they render only the rows in view is not known |
@@ -495,11 +547,11 @@ H4 to the last ranks.
 | 3 | H1 | **Opening a large case**: the first layout measures every text | Open and first diagram 1.3 s at 2,000 nodes and 3.6 s at 5,000, natively; in the browser (P2) 2.1 and 5.2 s to first paint, over the budgets of 1.5 and 3 s, nearly all of it one task on the main thread; about 7 s at 10,000 natively, inferred from those, the run there having repeated its text. Japanese text adds 9 to 24% to the first layout | Measured, native and browser; 10,000 inferred |
 | 4 | H3 | **Every edit derives and reads everything again** | An edit and the page's reads: 61 ms at 2,000 nodes and 231 at 5,000 natively after P3 (88 and 284 before); in the browser an edit's median of 116 and 278 ms, against 100 and 300, each one task on the main thread. The edit itself clones the whole document and derives the view; the problem list (17 and 92 ms) is still the largest read, made once a revision | Measured, native and browser |
 | 5 | H6 | **Routing lines to a second parent**, again at every layout, and every edit lays out again | Fixed in part (P3): the steps of a line's search read only what is near them. 200 second parents beside their first: every layout 70 ms at 2,000 nodes and 119 at 5,000, against 11 and 29 without (12.8 and 46 s before). Ten lines across a 500-node diagram: 0.1 s after an edit, 0.34 s for the first diagram (5.9 s before). What is left is the search itself, about 0.3 ms a line nearby and 10 ms a line across | Measured, native only |
-| 6 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively, but on the browser's main thread a second after each pause | Measured, native only |
+| 6 | H7 | **The recovery copy and Save** | 79, 250 and 474 ms at 2,000, 5,000 and 10,000 nodes: within 1 s natively; on the browser's main thread a second after each pause until P5, in the core's worker since | Measured, native only |
 | 7 | H8 | **The desktop's main thread and lock** | Fixed (P4): the commands run off the main thread. Before, an edit of 8 s (the 2,000-node case with 50 proposals) held the window's thread 8 s; after, it answered within 1.6 ms throughout. The lock is kept: the page's commands still wait for an agent's call, off the main thread now | Measured, the desktop application |
 | 8 | H4 | **Lookups that grew with the square of the case** | Fixed (P3): Move… 2.5 and 8 ms, Connect… 1.7 and 5 at 2,000 and 5,000 nodes; removing the top Goal's preview 15 and 56 ms (149 and 1,452 before); the problem list with 50 shared identifiers 36 and 109 ms (190 and 326). In the browser Connect…, Remove and a line's menu are still over at 5,000 nodes (141, 206 and 108 ms): the page's work, not the core's | Measured, native and browser |
 | 9 | H5 | **Term matching** | Fixed (P3): 500 terms, the term uses 12 and 28 ms (229 and 560 before), a diagram after an edit 35 and 80 ms (729 and 1,441), the page's reads again 4.7 and 12 ms (225 and 404) | Measured, native only |
-| 10 | H10 | **Panels with thousands of rows** | Not known whether DATUM's `Tree` and `Table` render only what is in view | Unknown |
+| 10 | H10 | **Panels with thousands of rows** | DATUM's `Tree` renders every row: at 5,000 nodes the Case Explorer holds 5,000 rows in the page (P5's measures, the ARIA snapshot of the page). With the core in a worker, the page's own work after an edit is still a task of 50 to 64 ms, this among it. Not known for `Table` | Read from the page; not timed apart |
 
 Not hot spots, on the evidence: validation and the view (under 1 ms at
 1,090 elements); the add menu (under 0.1 ms at 10,000 nodes), the removal
@@ -845,10 +897,33 @@ In order; each is small and checked on its own.
       the whole edit. The mouse itself was not used, the user being at the
       machine; an agent's long call takes the same lock from af-link's
       thread, which was off the main thread before.
-- [ ] **P5.** The browser's core in a Web Worker (RS3), `Core.ts`
+- [x] **P5.** The browser's core in a Web Worker (RS3), `Core.ts`
       unchanged, the recovery copy with it. Checked by no long task over
       50 ms on the main thread during P2's sequence at 5,000 nodes, and the
       browser tests in Chromium, Firefox and WebKit.
+      Built as a module worker (`ui/src/core/wasm.worker.ts`) holding
+      af-wasm and the recovery copy (`wasmCalls.ts`, IndexedDB from the
+      worker); the page sends each call as a message, in the order it
+      makes them, one queue as before (`workerLink.ts`), and keeps what
+      only a page can do: the downloads, the recent files (their bytes are
+      copied to the worker to open) and the agents' stand-in
+      (`wasmCore.ts`). Save is written, checked and marked saved in the
+      worker in one call, its copy removed, and the page downloads what it
+      wrote. A call that traps in the WebAssembly (a panic) poisons the
+      worker, and so does a worker that fails outside a call: every call
+      waiting and after is refused with `core-poisoned`, the desktop's
+      code (P4), none left to hang. The menu key's own contextmenu event,
+      which Windows sends on the key's release and which could now come
+      before the key's menu had opened, no longer replaces it
+      (`DiagramCanvas.tsx`). [Measured above](#the-core-in-a-worker-measured-p5):
+      the open's task of 7.2 s and the edits' of 300 to 430 ms are gone;
+      12 of the fifteen edits still had a task of 50 to 64 ms, the page's
+      own parse and render, left to H10 and P9. Browser tests: the 14 specs that reach the core, the
+      files, the recovery copy, the recent files, the agents' stand-in and
+      the test hooks (open, save, recovery, welcome, new case, reports,
+      editing, agents, pattern file, menu, ask review, drawing, review,
+      interaction): 122 tests, all passed in Chromium, Firefox and WebKit
+      (two skipped by design in Firefox and WebKit).
 - [ ] **P6.** The two lanes (RS5) and the answers being checked (RS10):
       "Checking…" in the status bar and the panels, actions unavailable
       while it shows. Browser tests with a build that slows the background
