@@ -1411,7 +1411,7 @@ fn node(
 /// T4: the term an `ArtifactReference` drawn as a Context names, when it
 /// names exactly one element, by id and with no `href`, and that element is
 /// a `Term` or an `Expression` of the document.
-fn context_term(
+pub(crate) fn context_term(
     document: &Document,
     element: SacmElement<'_>,
     language: &str,

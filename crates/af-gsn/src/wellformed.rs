@@ -35,7 +35,7 @@ use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
 use crate::view::{
     EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind, Node, NodeKind, View,
-    tagged_value,
+    context_term, tagged_value,
 };
 
 /// A GSN rule this module checks.
@@ -60,7 +60,8 @@ pub enum Rule {
     StrategyUnsupported,
     /// AF-GSN-009: two or more nodes have one identifier.
     DuplicateIdentifier,
-    /// AF-GSN-010: an undeveloped element is supported.
+    /// AF-GSN-010: an undeveloped element is supported; not an away element,
+    /// whose mark is the cited one's (AF-GSN-014).
     UndevelopedSupported,
     /// AF-GSN-011: a node is pattern notation: it is uninstantiated, or the
     /// line into it carries a ball of multiplicity or optionality (GSN v3
@@ -394,8 +395,14 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
                 relationship: None,
             });
         }
-        // Once per element, however many relationships support it.
-        if node.undeveloped && node.kind != NodeKind::Neutral && supports.contains(node.id.as_str())
+        // Once per element, however many relationships support it. An away
+        // element's mark is the cited element's and cannot be cleared here
+        // (W62): what goes under it is AF-GSN-014, repaired by removing the
+        // line.
+        if node.undeveloped
+            && node.kind != NodeKind::Neutral
+            && node.away.is_none()
+            && supports.contains(node.id.as_str())
         {
             findings.push(Finding {
                 rule: Rule::UndevelopedSupported,
@@ -549,7 +556,9 @@ fn labelled(element: sacm::model::SacmElement<'_>) -> bool {
 /// `assuranceForge.gsn.identifier` tag, against the cited element's (T1);
 /// its name against the cited name (T2); each value of its first
 /// statement against the cited statement as T3 reads it in that value's
-/// language, so the check is the same whatever language is shown. Empty for
+/// language, so the check is the same whatever language is shown. A cited
+/// term context with no name or statement of its own is drawn with its
+/// term's label and definition (T4), and those are what is repeated. Empty for
 /// a node that is no away element, and for one that gives no text, as the
 /// editor writes it (W60).
 pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
@@ -572,7 +581,15 @@ pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
     {
         differs.push(OwnText::Identifier);
     }
-    if name(own).is_some_and(|text| Some(text) != name(cited)) {
+    // T4: a cited term context is drawn with its term's texts where it
+    // has none of its own.
+    let term = |language: &str| {
+        (node.kind == NodeKind::Context)
+            .then(|| context_term(document, cited, language))
+            .flatten()
+    };
+    let cited_name = name(cited).or_else(|| term("").and_then(|term| given(Some(term.label()))));
+    if name(own).is_some_and(|text| Some(text) != cited_name) {
         differs.push(OwnText::Name);
     }
     let values = |element: SacmElement<'_>| {
@@ -587,11 +604,13 @@ pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
     let statement_differs = own_values.iter().any(|value| {
         given(af_terms::text::value_text(document, value)).is_some_and(|text| {
             let language = value.lang().unwrap_or_default();
-            given(af_terms::text::in_language(
+            let repeated = given(af_terms::text::in_language(
                 document,
                 &cited_values,
                 language,
-            )) != Some(text)
+            ))
+            .or_else(|| term(language).and_then(|term| given(term.definition.as_deref())));
+            repeated != Some(text)
         })
     });
     if statement_differs {

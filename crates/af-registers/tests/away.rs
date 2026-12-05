@@ -13,7 +13,9 @@ use af_registers::edit::{
 };
 use af_registers::evidence::evidence;
 use af_registers::evidence::{NodeRef, Target};
-use af_registers::problems::{Rule as RegisterRule, cse as cse_problems};
+use af_registers::problems::{
+    Rule as RegisterRule, cse as cse_problems, evidence as evidence_problems,
+};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -252,6 +254,52 @@ fn mx20_af_reg_004_is_not_reported_at_an_away_goal() {
             "{id}: {reported:?}"
         );
     }
+}
+
+#[test]
+fn mx20_af_reg_001_evidence_an_away_solution_supports_with_is_evidence_for_something() {
+    // The CSE register pairs it with the away solution's claim; the problem
+    // list does not call it evidence for nothing. An away solution with no
+    // line makes nothing of it.
+    let case = |line: &str| {
+        modules(
+            &[
+                element("Claim", "g", ""),
+                element(
+                    "ArtifactReference",
+                    "away",
+                    r#" isCitation="true" citedElement="sn""#,
+                ),
+                line.to_owned(),
+            ]
+            .concat(),
+            // Recorded as a Solution: no line in its own module places it.
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="sn"><name content="sn"/><taggedValue xmi:id="tv_sn"><key><value content="sacm.import.extensionType"/></key><content><value content="{http://acwg.org/3.0/gsn}Solution"/></content></taggedValue></argumentElement>"#,
+        )
+    };
+    let for_nothing = |document: &Document| -> Vec<String> {
+        let shown = view(document, "en");
+        assert!(
+            shown
+                .nodes
+                .iter()
+                .any(|node| node.id == "away" && node.away.is_some()),
+            "setup: an away solution"
+        );
+        evidence_problems(document, &shown)
+            .into_iter()
+            .filter(|finding| finding.rule == RegisterRule::EvidenceForNothing)
+            .map(|finding| finding.element)
+            .collect()
+    };
+    let supported = case(&element(
+        "AssertedEvidence",
+        "ev",
+        r#" source="away" target="g""#,
+    ));
+    assert_eq!(pairings(&supported, &view(&supported, "en")).len(), 1);
+    assert_eq!(for_nothing(&supported), Vec::<String>::new());
+    assert_eq!(for_nothing(&case("")), ["sn"]);
 }
 
 #[test]

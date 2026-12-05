@@ -1070,8 +1070,9 @@ export type CseAway = {
  */
 id: string, 
 /**
- * The module its compartment names (MX5): the package that holds the
- * evidence, or the interface it is cited through.
+ * The module identifier its compartment shows (MX5), not a SACM id, as
+ * `ElementAway::module`: of the package that holds the evidence, or of
+ * the interface it is cited through.
  */
 module: string, };
 

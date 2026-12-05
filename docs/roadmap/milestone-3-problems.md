@@ -109,7 +109,7 @@ sources that report through them):
 
 | Code | Source | Severity | Raised when | Names |
 |---|---|---|---|---|
-| AF-REG-001 | Evidence | Warning | A node drawn as a Solution supports and challenges nothing (V2 is empty), and is the source of no relationship in the file, drawn or not: it is evidence for nothing | The node |
+| AF-REG-001 | Evidence | Warning | A node drawn as a Solution supports and challenges nothing (V2 is empty), and is the source of no relationship in the file, drawn or not, itself or through an away solution that cites it (V32; modular plan MX20, M5): it is evidence for nothing | The node |
 | AF-REG-002 | Evidence | Information | A piece of evidence has no location: its reference cites no `Resource` with a location (EV6) and no other document (`href`) | The node |
 | AF-REG-003 | Evidence | Information | A `Resource` that nothing in the file refers to, by any reference libSACM knows (an evidence's citation, an `ArtifactAssetRelationship`, a tagged value) | The `Resource`, by its name when it has one |
 | AF-GLOS-001 | Glossary | Warning | Two or more terms have the same text (L2), so an occurrence of it (L3) could be any of them. One problem per text | Every term with that text |

@@ -316,6 +316,49 @@ fn af_gsn_014_a_line_to_an_away_element_and_a_local_goal_s_lines_are_no_problem(
 // ===== AF-GSN-015 =====
 
 /// Module `a` with `away` under a Goal `top`, joined as its kind is.
+#[test]
+fn af_gsn_014_an_away_goal_citing_an_undeveloped_goal_is_not_also_af_gsn_010() {
+    // Its mark is the cited goal's and cannot be cleared here (W62); the
+    // line under it is the problem, and removing it is the repair.
+    let document = modules(
+        &[
+            element("Claim", "top", "", ""),
+            away("Claim", "away", "u", "", ""),
+            element("Claim", "below", "", ""),
+            element(
+                "AssertedInference",
+                "into",
+                r#" source="away" target="top""#,
+                "",
+            ),
+            element(
+                "AssertedInference",
+                "under",
+                r#" source="below" target="away""#,
+                "",
+            ),
+        ]
+        .concat(),
+        &element("Claim", "u", r#" assertionDeclaration="needsSupport""#, ""),
+    );
+    let view = view(&document, "en");
+    let drawn = view
+        .nodes
+        .iter()
+        .find(|node| node.id == "away")
+        .expect("away");
+    assert!(drawn.away.is_some() && drawn.undeveloped, "setup");
+    assert_eq!(
+        found(&document, &view, Rule::AwayDeveloped),
+        [finding(
+            Rule::AwayDeveloped,
+            &["away", "below"],
+            Some("under")
+        )]
+    );
+    assert_eq!(found(&document, &view, Rule::UndevelopedSupported), []);
+}
+
 fn under_top(kind: &str, cites: &str, name: &str, body: &str) -> Document {
     let joined = match cites {
         "sn" => "AssertedEvidence",
@@ -491,6 +534,66 @@ fn af_gsn_015_a_citation_that_is_no_away_element_is_not_checked() {
     );
     let view = view(&document, "en");
     assert_eq!(found(&document, &view, Rule::AwayTextDiffers), []);
+}
+
+/// An away context, with `name` and `body` of its own, citing a term
+/// context of module `b` that has no text of its own, so is drawn with the
+/// term's label and definition (T4).
+fn citing_a_term_context(name: &str, body: &str) -> Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="glossary"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term" value="ODD"><name content="Operating domain"/><description xmi:id="d_term"><content><value lang="en" content="Where the system runs."/><value lang="ja" content="システムが動く範囲。"/></content></description></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="a"><name content="A"/>{}{}{}</argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/>{}{}{}</argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        element("Claim", "top", "", ""),
+        away("ArtifactReference", "away", "c", name, body),
+        element(
+            "AssertedContext",
+            "into",
+            r#" source="away" target="top""#,
+            ""
+        ),
+        element("Claim", "g", "", ""),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="c" referencedArtifactElement="term"><name content=""/></argumentElement>"#,
+        element("AssertedContext", "cx", r#" source="c" target="g""#, ""),
+    );
+    read(text.as_bytes())
+}
+
+#[test]
+fn af_gsn_015_a_cited_term_context_is_repeated_with_the_term_s_label_and_definition() {
+    // T4: what the cited context shows is its term's, and an away context
+    // that repeats it repeats what is drawn.
+    let drawn = view(&citing_a_term_context("", ""), "en");
+    let cited = drawn.nodes.iter().find(|node| node.id == "c").expect("c");
+    assert!(cited.term.is_some(), "setup: a term context");
+    let repeated = citing_a_term_context(
+        "Operating domain",
+        &statement(
+            "away",
+            &[
+                ("en", "Where the system runs."),
+                ("ja", "システムが動く範囲。"),
+            ],
+        ),
+    );
+    assert_eq!(differing(&repeated), []);
+    let view = view(&repeated, "ja");
+    assert_eq!(found(&repeated, &view, Rule::AwayTextDiffers), []);
+    // Anything else differs, the term's text in the other language too.
+    let stale = citing_a_term_context(
+        "ODD",
+        &statement(
+            "away",
+            &[("ja", "システムが動く範囲。"), ("en", "Where it runs.")],
+        ),
+    );
+    assert_eq!(differing(&stale), [OwnText::Name, OwnText::Statement]);
 }
 
 // ===== The fixture, and every other sample =====

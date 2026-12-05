@@ -17,7 +17,7 @@ use crate::evidence::evidence as evidence_rows;
 pub enum Rule {
     /// AF-REG-001: a node drawn as a Solution supports and challenges
     /// nothing, and is the source of no relationship in the file, drawn or
-    /// not.
+    /// not, itself or through an away solution that cites it (MX20).
     EvidenceForNothing,
     /// AF-REG-002: a piece of evidence has no location: it cites no
     /// `Resource` with one, and no other document.
@@ -59,14 +59,29 @@ pub struct Finding {
 pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
     // The language reads no location's presence: T3 falls back to any value.
     let mut found: Vec<Finding> = Vec::new();
-    for row in evidence_rows(document, view, "en") {
-        // A relationship the view does not draw (AF-VIEW-008, 009) still
-        // makes it evidence for something.
-        let source = document
-            .referrers(&row.id)
+    // A relationship the view does not draw (AF-VIEW-008, 009) still makes
+    // a node evidence for something.
+    let source = |id: &str| {
+        document
+            .referrers(id)
             .iter()
-            .any(|referrer| referrer.end() == ReferenceEnd::Source);
-        if row.supports.is_empty() && row.challenges.is_empty() && !source {
+            .any(|referrer| referrer.end() == ReferenceEnd::Source)
+    };
+    // MX20: evidence an away solution cites is evidence for what the away
+    // solution supports or challenges, as the CSE register pairs it.
+    let through_away: HashSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Solution && source(&node.id))
+        .filter_map(|node| node.away.as_ref())
+        .map(|away| away.cites.as_str())
+        .collect();
+    for row in evidence_rows(document, view, "en") {
+        if row.supports.is_empty()
+            && row.challenges.is_empty()
+            && !source(&row.id)
+            && !through_away.contains(row.id.as_str())
+        {
             found.push(Finding {
                 rule: Rule::EvidenceForNothing,
                 element: row.id.clone(),

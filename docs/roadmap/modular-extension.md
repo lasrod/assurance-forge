@@ -424,20 +424,25 @@ As decided:
       `ArgumentPackageBinding`, whose elements the view does not draw yet
       (R15), so today every away element drawn is outside one; the check
       already leaves out one held in a binding, for K1 of the
-      [contracts plan](modular-contracts.md). AF-GSN-015 compares each text
+      [contracts plan](modular-contracts.md). An away goal citing an
+      undeveloped goal is not also AF-GSN-010, whose repair W62 refuses.
+      AF-GSN-015 compares each text
       the away element gives (its identifier tag, its name, each value of
       its statement in that value's language), trimmed, so it is the same
-      in every interface language, and says which differ (`differs`); no
+      in every interface language, with what the cited element draws (a
+      term context's term's label and definition where it has none, T4),
+      and says which differ (`differs`); no
       command changes an away element's own text (W62), so it has no
       repair. The CSE register pairs the Solution an away solution cites
       with the claim of the away solution's module, on the away solution's
       line, after that Solution's own pairings, marked "Away, from" the
       module its compartment names; the evidence register is unchanged
-      (V1). An away goal is not reported as a claim with nothing under it
+      (V1), but a Solution used only through away solutions is not
+      evidence for nothing (AF-REG-001). An away goal is not reported as a claim with nothing under it
       (AF-REG-004). SCCG gives an away element no role, as M1 and M4
       already did (V14). A removal refused for away elements (AF-EDIT-068)
       names each by its identifier and module, and, where two would read
-      the same, its SACM ID too (decided by the user for this goal).
+      the same, its SACM ID too, which Element Properties shows.
 - [ ] **M6.** What an agent sees (MX19), with MF10's marked samples
       covering the new fields.
 - [ ] **M7.** The public decorator (MX16), and MX6's narrowing by

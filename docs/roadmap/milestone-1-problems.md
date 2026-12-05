@@ -83,7 +83,7 @@ problem names the element once, not once per relationship.
 | AF-GSN-007 | Error | GSN3-CORE-002 | A Strategy stands at an end of a relationship instead of as its reasoning (R8) |
 | AF-GSN-008 | Warning | GSN3-CORE-002 | A Strategy supports nothing |
 | AF-GSN-009 | Error | GSN3-CORE-010 | Two or more nodes have one identifier |
-| AF-GSN-010 | Warning | GSN3-CORE-009 | An undeveloped element is supported |
+| AF-GSN-010 | Warning | GSN3-CORE-009 | An undeveloped element is supported; not an away element, whose mark is the cited one's (AF-GSN-014 instead) |
 | AF-GSN-011 | Info | GSN3-PAT-014 | A node is pattern notation: uninstantiated, or below a ball ([pattern plan](pattern-multiplicity.md) PT12, G4) |
 | AF-GSN-012 | Warning | GSN3-PAT-001 | A ball of multiplicity or optionality is on a line to a node that is not uninstantiated (PT6, PT12) |
 | AF-GSN-013 | Warning | GSN3-PAT-004 | A hollow ball has a label (PT5, PT12) |
