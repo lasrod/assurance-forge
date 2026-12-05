@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use af_export::split::{Fragment, NotACut, can_cut, split};
+use af_export::split::{Fragment, NotACut, can_cut, cuttable_ids, split};
 use af_gsn::view::View;
 use af_layout::svg::{Theme, Words};
 use af_layout::{Decorator, Diagram, Engine, Fonts, OffDiagram, Style, TextRole, check};
@@ -140,34 +140,22 @@ fn holds(file: &str, view: &View, cuts: &[&str]) -> Vec<(Fragment, Diagram)> {
         }
     }
 
-    // Each line drawn once, in its source's home.
-    let key = |edge: &af_gsn::view::Edge| {
-        (
-            edge.relationship.clone(),
-            edge.from.clone(),
-            edge.to.clone(),
-        )
-    };
-    let mut lines: BTreeMap<_, usize> = BTreeMap::new();
+    // Each line from its source's home; a challenge of a relationship where
+    // that relationship is drawn, its challenger copied there if need be.
     for (n, fragment) in fragments.iter().enumerate() {
         for edge in &fragment.view.edges {
-            assert_eq!(whole[edge.from.as_str()], n, "{file}: {edge:?} from a copy");
-            *lines.entry(key(edge)).or_default() += 1;
-        }
-    }
-    let unsplit = engine().layout(view);
-    for edge in &unsplit.edges {
-        let drawn = view
-            .edges
-            .iter()
-            .find(|each| {
-                each.relationship == edge.relationship
-                    && each.from == edge.from
-                    && each.to == edge.to
-            })
-            .map(key);
-        if let Some(drawn) = drawn {
-            assert_eq!(lines.get(&drawn), Some(&1), "{file} {cuts:?}: {drawn:?}");
+            if edge.to_relationship {
+                assert!(
+                    fragment
+                        .view
+                        .edges
+                        .iter()
+                        .any(|line| line.relationship == edge.to),
+                    "{file} {cuts:?}: {edge:?} without its relationship"
+                );
+            } else {
+                assert_eq!(whole[edge.from.as_str()], n, "{file}: {edge:?} from a copy");
+            }
         }
     }
 
@@ -212,7 +200,7 @@ fn holds(file: &str, view: &View, cuts: &[&str]) -> Vec<(Fragment, Diagram)> {
     // Each fragment laid out with its decorators where §1:2.2.20 puts
     // them, clear of every other node and line.
     let mut engine = engine();
-    fragments
+    let laid: Vec<(Fragment, Diagram)> = fragments
         .into_iter()
         .map(|fragment| {
             let marks = marks(&fragment);
@@ -260,7 +248,27 @@ fn holds(file: &str, view: &View, cuts: &[&str]) -> Vec<(Fragment, Diagram)> {
             }
             (fragment, diagram)
         })
-        .collect()
+        .collect();
+
+    // Each line the whole diagram draws drawn once, in the fragments as
+    // laid out.
+    let key = |edge: &af_layout::DiagramEdge| {
+        (
+            edge.relationship.clone(),
+            edge.from.clone(),
+            edge.to.clone(),
+        )
+    };
+    let mut lines: BTreeMap<_, usize> = BTreeMap::new();
+    for (_, diagram) in &laid {
+        for edge in &diagram.edges {
+            *lines.entry(key(edge)).or_default() += 1;
+        }
+    }
+    for edge in &engine.layout(view).edges {
+        assert_eq!(lines.get(&key(edge)), Some(&1), "{file} {cuts:?}: {edge:?}");
+    }
+    laid
 }
 
 #[test]
@@ -412,7 +420,9 @@ fn the_context_of_a_cut_node_goes_with_it_and_a_challenge_with_what_it_challenge
                             .iter()
                             .find(|each| each.relationship == edge.to)
                             .unwrap_or_else(|| panic!("{file}: {edge:?}"));
-                        assert_eq!(home(&edge.from), home(&line.from), "{file}: {edge:?}");
+                        if edge.from != cut {
+                            assert_eq!(home(&edge.from), home(&line.from), "{file}: {edge:?}");
+                        }
                     }
                     _ => {}
                 }
@@ -519,4 +529,104 @@ fn the_svg_of_a_fragment_draws_the_shaded_triangle_and_names_the_other_fragment(
             assert!(face.glyphs.contains_key(&c), "{n}: {c}");
         }
     }
+}
+
+#[test]
+fn a_challenge_of_a_relationship_is_drawn_with_it_wherever_its_challenger_is() {
+    // G1 supported by G2 and G3, G3 by Gc, and Gc challenging the line
+    // from G1 to G2: the tree hangs Gc under G3 or beside the line, and
+    // the diagram is cut at every set of the nodes it may be cut at, Gc
+    // among them.
+    let sample = view_of("assurance-forge-example.sacm.xmi", "en");
+    let goal = sample
+        .nodes
+        .iter()
+        .find(|node| node.kind == af_gsn::view::NodeKind::Goal)
+        .expect("setup");
+    let node = |id: &str| af_gsn::view::Node {
+        id: id.to_owned(),
+        identifier: id.to_owned(),
+        away: None,
+        ..goal.clone()
+    };
+    let edge =
+        |relationship: &str, from: &str, to: &str, kind, to_relationship| af_gsn::view::Edge {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            to_relationship,
+            kind,
+            relationship: relationship.to_owned(),
+            multiplicity: None,
+        };
+    use af_gsn::view::EdgeKind::{Challenge, SupportedBy};
+    for supporting_first in [true, false] {
+        let mut edges = vec![
+            edge("r1", "G1", "G2", SupportedBy, false),
+            edge("r2", "G1", "G3", SupportedBy, false),
+            edge("r3", "G3", "Gc", SupportedBy, false),
+            edge("c1", "Gc", "r1", Challenge, true),
+        ];
+        if !supporting_first {
+            edges.reverse();
+        }
+        let view = View {
+            nodes: ["G1", "G2", "G3", "Gc"].map(node).to_vec(),
+            edges,
+            ..sample.clone()
+        };
+        let offered = candidates(&view);
+        assert!(offered.contains(&"Gc".to_owned()), "setup: {offered:?}");
+        for chosen in 1..(1 << offered.len()) {
+            let cuts: Vec<&str> = offered
+                .iter()
+                .enumerate()
+                .filter(|(n, _)| chosen & (1 << n) != 0)
+                .map(|(_, id)| id.as_str())
+                .collect();
+            let laid = holds("synthetic", &view, &cuts);
+            let with = laid
+                .iter()
+                .filter(|(_, diagram)| diagram.edges.iter().any(|line| line.relationship == "c1"))
+                .count();
+            assert_eq!(with, 1, "{cuts:?}");
+        }
+    }
+}
+
+#[test]
+fn where_a_loop_of_support_starts_the_tree_is_not_cut_at_though_supported() {
+    // G1 and G2 support each other and nothing else does: the tree starts
+    // at one of them, which the split cannot cut at; the other it can.
+    let sample = view_of("assurance-forge-example.sacm.xmi", "en");
+    let goal = sample
+        .nodes
+        .iter()
+        .find(|node| node.kind == af_gsn::view::NodeKind::Goal)
+        .expect("setup");
+    let node = |id: &str| af_gsn::view::Node {
+        id: id.to_owned(),
+        identifier: id.to_owned(),
+        away: None,
+        ..goal.clone()
+    };
+    let edge = |relationship: &str, from: &str, to: &str| af_gsn::view::Edge {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        to_relationship: false,
+        kind: af_gsn::view::EdgeKind::SupportedBy,
+        relationship: relationship.to_owned(),
+        multiplicity: None,
+    };
+    let view = View {
+        nodes: ["G1", "G2"].map(node).to_vec(),
+        edges: vec![edge("r1", "G1", "G2"), edge("r2", "G2", "G1")],
+        ..sample.clone()
+    };
+    let offered = cuttable_ids(&view);
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    for id in ["G1", "G2"] {
+        assert_eq!(can_cut(&view, id), offered.contains(&id.to_owned()), "{id}");
+        assert_eq!(split(&view, &[id]).is_ok(), can_cut(&view, id), "{id}");
+    }
+    holds("loop", &view, &[offered[0].as_str()]);
 }

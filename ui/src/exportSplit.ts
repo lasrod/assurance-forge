@@ -104,16 +104,15 @@ export interface Candidate {
 }
 
 /**
- * The nodes the diagram may be cut at (DX7): goals and strategies, not away
- * elements, that another node of the diagram supports; in the argument's
- * order, as the Argument Navigator lists it, then the diagram's. The core
- * refuses any other (AF-EXPORT-009).
+ * The nodes the diagram may be cut at (DX7), as the core offers them
+ * (`cuts`: goals and strategies, not away elements, that another node of
+ * the diagram supports, not where its tree starts), with their identifiers
+ * and names from the diagram; in the argument's order, as the Argument
+ * Navigator lists it, then the diagram's. The core refuses any other
+ * (AF-EXPORT-009).
  */
-export function candidates(diagram: Diagram, outline: readonly OutlineRow[]): Candidate[] {
-  const present = new Set(diagram.nodes.map((node) => node.id));
-  const supported = new Set(
-    diagram.edges.filter((edge) => edge.kind === 'supportedBy' && !edge.toRelationship && edge.from !== edge.to && present.has(edge.from)).map((edge) => edge.to),
-  );
+export function candidates(diagram: Diagram, outline: readonly OutlineRow[], cuts: readonly string[]): Candidate[] {
+  const offered = new Set(cuts);
   const order = new Map<string, number>();
   outline.forEach((row, index) => {
     if (!row.reference && !order.has(row.id)) order.set(row.id, index);
@@ -125,7 +124,7 @@ export function candidates(diagram: Diagram, outline: readonly OutlineRow[]): Ca
       .join(' ');
   return diagram.nodes
     .map((node, index) => ({ node, index }))
-    .filter(({ node }) => (node.kind === 'goal' || node.kind === 'strategy') && node.away === null && supported.has(node.id))
+    .filter(({ node }) => offered.has(node.id))
     .sort((a, b) => (order.get(a.node.id) ?? outline.length + a.index) - (order.get(b.node.id) ?? outline.length + b.index))
     .map(({ node }) => ({ id: node.id, identifier: text(node, 'identifier') || node.id, name: text(node, 'name') || text(node, 'statement') }));
 }
@@ -155,16 +154,4 @@ export function splitRequest(split: KeptSplit, fallback: (n: number) => string):
     first: split.first?.trim() || fallback(1),
     cuts: split.cuts.map((cut, index) => ({ node: cut.node, name: cut.name?.trim() || fallback(index + 2) })),
   };
-}
-
-/**
- * The start of an export's file names, as the core names them from the
- * case's file: `brake` for `brake.sacm.xmi`, `diagram` when nothing is left.
- * For the dialog to show the names; the core makes them.
- */
-export function exportStem(fileName: string): string {
-  const lower = fileName.toLowerCase();
-  const suffix = ['.sacm.xmi', '.sacm.xml', '.xmi', '.sacm', '.xml'].find((each) => lower.endsWith(each));
-  const stem = (suffix ? fileName.slice(0, -suffix.length) : fileName).trim();
-  return stem === '' ? 'diagram' : stem;
 }

@@ -50,7 +50,8 @@ export function SplitPicture({
   }, []);
 
   const viewport = useMemo(
-    () => (size.width > 0 && size.height > 0 ? fit(diagram.bounds, size.width, size.height) : null),
+    // The whole diagram, however small that makes it: the picture does not pan.
+    () => (size.width > 0 && size.height > 0 ? fit(diagram.bounds, size.width, size.height, 0) : null),
     [diagram, size],
   );
 

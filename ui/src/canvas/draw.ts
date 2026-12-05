@@ -211,11 +211,11 @@ const FIT_MARGIN = 16;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-/** The viewport that fits `bounds` in a `width` × `height` canvas, centred, at most 100%. */
-export function fit(bounds: Rect, width: number, height: number): Viewport {
+/** The viewport that fits `bounds` in a `width` × `height` canvas, centred, at most 100% and at least `least`. */
+export function fit(bounds: Rect, width: number, height: number, least = MIN_SCALE): Viewport {
   const room = (size: number) => Math.max(size - 2 * FIT_MARGIN, 1);
   // At most 100%: fitting never enlarges a small diagram.
-  const scale = Math.max(Math.min(room(width) / bounds.width, room(height) / bounds.height, 1), MIN_SCALE);
+  const scale = Math.max(Math.min(room(width) / bounds.width, room(height) / bounds.height, 1), least);
   return {
     scale,
     offsetX: (width - bounds.width * scale) / 2 - bounds.x * scale,
@@ -673,16 +673,42 @@ function drawCutMarks(context: CanvasRenderingContext2D, diagram: Diagram, palet
     context.beginPath();
     context.roundRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2, REQUESTED_RADIUS / scale);
     context.stroke();
-    const third = rect.width / 3;
-    const height = Math.min(third / 3, 14);
+    const [a, b, y] = cutEdge(node.shape);
+    const height = Math.min((b - a) / 3, 14);
     context.beginPath();
-    context.moveTo(rect.x, rect.y);
-    context.lineTo(rect.x + third, rect.y);
-    context.lineTo(rect.x + third / 2, rect.y - height);
+    context.moveTo(a, y);
+    context.lineTo(b, y);
+    context.lineTo((a + b) / 2, y - height);
     context.closePath();
     context.fill();
   }
   context.restore();
+}
+
+/**
+ * Where the export puts the off-diagram triangle on a cut node's top, as
+ * `af-layout` places it: a third of the straight stretch of the top edge, at
+ * its left; on a curved top, the centred chord a third of the width wide.
+ * Gives its left and right ends and their height.
+ */
+export function cutEdge(shape: Diagram['nodes'][number]['shape']): [number, number, number] {
+  const { x, y, width, height } = shape.rect;
+  switch (shape.type) {
+    case 'parallelogram':
+      return [x + shape.skew, x + shape.skew + (width - shape.skew) / 3, y];
+    case 'roundedRectangle':
+    case 'roundedTop':
+      return [x + shape.radius, x + shape.radius + (width - 2 * shape.radius) / 3, y];
+    case 'dome':
+      return [x + width / 3, x + (2 * width) / 3, y];
+    case 'ellipse':
+    case 'circle': {
+      const rise = (height / 2) * Math.sqrt(1 - 1 / 9);
+      return [x + width / 3, x + (2 * width) / 3, y + height / 2 - rise];
+    }
+    default:
+      return [x, x + width / 3, y];
+  }
 }
 
 /**

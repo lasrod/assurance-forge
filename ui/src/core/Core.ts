@@ -49,6 +49,7 @@ import type {
   TermUses,
   SaveResult,
   SvgExport,
+  ExportSplitOffer,
   TextField,
 } from '../../../crates/af-api/bindings/api';
 
@@ -228,6 +229,8 @@ export interface Core {
   outline(): Promise<Outline | null>;
   /** The open file's packages, depth first; empty when nothing is open. */
   packages(): Promise<Package[]>;
+  /** What the export dialog offers to split the diagram shown at, for the case's file `file` (X2); null when nothing is open. */
+  exportSplitOffer(file: string): Promise<ExportSplitOffer | null>;
   /** The evidence register: each node drawn as a Solution, with its locations; null when nothing is open. */
   evidence(): Promise<EvidenceRegister | null>;
   /**

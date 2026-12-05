@@ -60,7 +60,7 @@ pub struct Mark {
 }
 
 /// Why a split was not made: a node asked to be cut at is not one the
-/// argument can continue from (AF-EXPORT-007).
+/// argument can continue from (AF-EXPORT-009).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotACut(pub String);
 
@@ -69,24 +69,47 @@ pub struct NotACut(pub String);
 /// where the diagram's tree starts (DX7: the argument continues there in a
 /// diagram of its own). The interface offers these.
 pub fn can_cut(view: &View, node: &str) -> bool {
-    let Some(found) = view.nodes.iter().find(|each| each.id == node) else {
-        return false;
-    };
-    if !matches!(found.kind, NodeKind::Goal | NodeKind::Strategy) || found.away.is_some() {
-        return false;
-    }
+    cuttable(view, &af_layout::outline(view))
+        .iter()
+        .any(|&each| view.nodes[each].id == node)
+}
+
+/// The nodes [`can_cut`] allows, by SACM id, in the order of `view`.
+pub fn cuttable_ids(view: &View) -> Vec<String> {
+    let allowed = cuttable(view, &af_layout::outline(view));
+    view.nodes
+        .iter()
+        .enumerate()
+        .filter(|(n, _)| allowed.contains(n))
+        .map(|(_, node)| node.id.clone())
+        .collect()
+}
+
+/// The nodes [`can_cut`] allows, by index, from the diagram's outline.
+fn cuttable(view: &View, outline: &[af_layout::OutlineRow]) -> HashSet<usize> {
     let present: HashSet<&str> = view.nodes.iter().map(|each| each.id.as_str()).collect();
-    let supported = view.edges.iter().any(|edge| {
-        edge.kind == EdgeKind::SupportedBy
-            && !edge.to_relationship
-            && edge.to == node
-            && edge.from != node
-            && present.contains(edge.from.as_str())
-    });
-    supported
-        && af_layout::outline(view)
-            .iter()
-            .any(|row| !row.reference && row.level > 1 && view.nodes[row.node].id == node)
+    let supported: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.kind == EdgeKind::SupportedBy
+                && !edge.to_relationship
+                && edge.from != edge.to
+                && present.contains(edge.from.as_str())
+        })
+        .map(|edge| edge.to.as_str())
+        .collect();
+    outline
+        .iter()
+        .filter(|row| !row.reference && row.level > 1)
+        .map(|row| row.node)
+        .filter(|&node| {
+            let found = &view.nodes[node];
+            matches!(found.kind, NodeKind::Goal | NodeKind::Strategy)
+                && found.away.is_none()
+                && supported.contains(found.id.as_str())
+        })
+        .collect()
 }
 
 /// `view` split at `cuts`, in their order: the first fragment, then one
@@ -97,12 +120,6 @@ pub fn can_cut(view: &View, node: &str) -> bool {
 /// [`NotACut`] for the first node of `cuts` the diagram cannot be cut at
 /// ([`can_cut`]), or that is in `cuts` twice.
 pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
-    let mut seen = HashSet::new();
-    for cut in cuts {
-        if !seen.insert(*cut) || !can_cut(view, cut) {
-            return Err(NotACut((*cut).to_owned()));
-        }
-    }
     let count = view.nodes.len();
     let index: HashMap<&str, usize> = view
         .nodes
@@ -110,6 +127,15 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
         .enumerate()
         .map(|(i, node)| (node.id.as_str(), i))
         .collect();
+    let outline = af_layout::outline(view);
+    let allowed = cuttable(view, &outline);
+    let mut seen = HashSet::new();
+    for cut in cuts {
+        let fine = index.get(cut).is_some_and(|node| allowed.contains(node));
+        if !seen.insert(*cut) || !fine {
+            return Err(NotACut((*cut).to_owned()));
+        }
+    }
     let cut_of: HashMap<usize, usize> = cuts
         .iter()
         .enumerate()
@@ -120,7 +146,7 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
     // nearest row above it a level up, for the row that is not a reference.
     let mut parent: Vec<Option<usize>> = vec![None; count];
     let mut path: Vec<(usize, usize)> = Vec::new();
-    for row in af_layout::outline(view) {
+    for row in outline {
         while path.last().is_some_and(|&(_, level)| level >= row.level) {
             path.pop();
         }
@@ -131,8 +157,9 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
         path.push((row.node, row.level));
     }
     // A challenge of a relationship sits beside the line into the node the
-    // relationship reaches, so the tree hangs it there; it goes with the
-    // node the relationship leaves, in whose fragment the line is drawn.
+    // relationship reaches, so the tree mostly hangs it there; it goes with
+    // the node the relationship leaves, in whose fragment the line is drawn,
+    // wherever the tree hangs it.
     let mut belongs = parent.clone();
     for edge in &view.edges {
         if edge.kind != EdgeKind::Challenge || !edge.to_relationship {
@@ -141,11 +168,17 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
         let Some(&challenger) = index.get(edge.from.as_str()) else {
             continue;
         };
-        let challenged = view
-            .edges
-            .iter()
-            .filter(|each| each.relationship == edge.to && !each.to_relationship)
-            .find(|each| index.get(each.to.as_str()).copied() == parent[challenger]);
+        let lines = || {
+            view.edges.iter().filter(|each| {
+                each.relationship == edge.to
+                    && !each.to_relationship
+                    && index.contains_key(each.from.as_str())
+                    && index.contains_key(each.to.as_str())
+            })
+        };
+        let challenged = lines()
+            .find(|each| index.get(each.to.as_str()).copied() == parent[challenger])
+            .or_else(|| lines().next());
         if let Some(&from) = challenged.and_then(|each| index.get(each.from.as_str())) {
             belongs[challenger] = Some(from);
         }
@@ -179,6 +212,40 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
     }
     let home: Vec<usize> = home.into_iter().map(|each| each.unwrap_or(0)).collect();
 
+    // The fragment each relationship's line is drawn in: its first line's
+    // source's home, as a challenge of a relationship points at its first
+    // line. A challenge of a relationship is drawn there, its challenger a
+    // copy when its home is another fragment (a cut, or a node the tree
+    // hangs elsewhere); a challenge of that challenge goes with it.
+    let mut drawn_in: HashMap<&str, usize> = HashMap::new();
+    for edge in view.edges.iter().filter(|edge| !edge.to_relationship) {
+        if let (Some(&from), true) = (
+            index.get(edge.from.as_str()),
+            index.contains_key(edge.to.as_str()),
+        ) {
+            drawn_in
+                .entry(edge.relationship.as_str())
+                .or_insert(home[from]);
+        }
+    }
+    loop {
+        let mut more = false;
+        for edge in view.edges.iter().filter(|edge| edge.to_relationship) {
+            if drawn_in.contains_key(edge.relationship.as_str())
+                || !index.contains_key(edge.from.as_str())
+            {
+                continue;
+            }
+            if let Some(&fragment) = drawn_in.get(edge.to.as_str()) {
+                drawn_in.insert(edge.relationship.as_str(), fragment);
+                more = true;
+            }
+        }
+        if !more {
+            break;
+        }
+    }
+
     let ends = |edge: &af_gsn::view::Edge| -> Option<(usize, Option<usize>)> {
         let from = *index.get(edge.from.as_str())?;
         if edge.to_relationship {
@@ -205,14 +272,25 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                 down.push(to);
             }
         }
+        // The challengers of relationships drawn here whose home is not.
+        let challenges = |edge: &af_gsn::view::Edge| {
+            edge.to_relationship && drawn_in.get(edge.to.as_str()) == Some(&fragment)
+        };
+        for edge in view.edges.iter().filter(|edge| challenges(edge)) {
+            if let Some(&from) = index.get(edge.from.as_str()) {
+                if home[from] != fragment {
+                    copies.insert(from);
+                }
+            }
+        }
         drawn.extend(&copies);
         let edges: Vec<af_gsn::view::Edge> = view
             .edges
             .iter()
-            .filter(|edge| {
-                ends(edge).is_some_and(|(from, to)| {
-                    home[from] == fragment && to.is_none_or(|to| drawn.contains(&to))
-                })
+            .filter(|edge| match ends(edge) {
+                Some((_, None)) => challenges(edge),
+                Some((from, Some(to))) => home[from] == fragment && drawn.contains(&to),
+                None => false,
             })
             .cloned()
             .collect();
@@ -230,19 +308,29 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
             .collect();
         let cut = (fragment > 0).then(|| cuts[fragment - 1].to_owned());
         if let Some(cut) = &cut {
-            // The fragments it is repeated in: its tree parent's first.
+            // The fragments it is repeated in, under a node it supports:
+            // its tree parent's first.
             let node = index[cut.as_str()];
-            let mut from: Vec<usize> = parent[node].map(|p| home[p]).into_iter().collect();
-            for edge in &view.edges {
-                if edge.kind != EdgeKind::SupportedBy {
-                    continue;
-                }
-                let Some((p, Some(to))) = ends(edge) else {
-                    continue;
-                };
-                if to == node && home[p] != fragment && !from.contains(&home[p]) {
+            let mut supporting: Vec<usize> = view
+                .edges
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::SupportedBy)
+                .filter_map(|edge| match ends(edge) {
+                    Some((p, Some(to))) if to == node && home[p] != fragment => Some(p),
+                    _ => None,
+                })
+                .collect();
+            supporting.sort_by_key(|&p| Some(p) != parent[node]);
+            let mut from: Vec<usize> = Vec::new();
+            for p in supporting {
+                if !from.contains(&home[p]) {
                     from.push(home[p]);
                 }
+            }
+            // Supported only from within its own fragment, by a loop: where
+            // the tree hangs it.
+            if from.is_empty() {
+                from.extend(parent[node].map(|p| home[p]));
             }
             marks.insert(
                 0,

@@ -429,3 +429,39 @@ fn x2_a_split_is_refused_at_a_node_it_cannot_be_cut_at_and_of_every_module() {
     let mut modular = opened("modular.sacm.xmi");
     assert_eq!(modular.export_svg(&modules), Err("AF-EXPORT-010"));
 }
+
+#[test]
+fn x2_the_dialog_is_offered_every_node_the_split_takes_and_no_other() {
+    // The whole case of the example, a module shown, and a loop of support.
+    for (sample, package) in [
+        ("assurance-forge-example.sacm.xmi", None),
+        ("modular.sacm.xmi", Some("pkg_braking")),
+        ("gallery-roots-and-cycle.sacm.xmi", None),
+    ] {
+        let mut core = opened(sample);
+        assert!(core.show_package(package));
+        let offer = core
+            .export_split_offer("Brakes  v2.sacm.xmi")
+            .expect("open");
+        assert_eq!(offer.stem, af_export::case_stem("Brakes  v2.sacm.xmi"));
+        assert!(!offer.cuts.is_empty(), "setup: {sample}");
+        let diagram = core.diagram().expect("open").diagram;
+        let goals_and_strategies: Vec<String> = diagram
+            .nodes
+            .iter()
+            .filter(|node| {
+                matches!(
+                    node.kind,
+                    af_api::contract::NodeKind::Goal | af_api::contract::NodeKind::Strategy
+                )
+            })
+            .map(|node| node.id.clone())
+            .collect();
+        for node in &goals_and_strategies {
+            let taken = core.export_svg(&split_request(&[node])).is_ok();
+            assert_eq!(taken, offer.cuts.contains(node), "{sample}: {node}");
+        }
+    }
+    let none = Core::new(fonts(), Style::default(), "en");
+    assert_eq!(none.export_split_offer("brakes.sacm.xmi"), None);
+}
