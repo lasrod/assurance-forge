@@ -98,13 +98,14 @@ pub fn check(
         if !ids.insert(id.as_str()) {
             problems.push(format!("{id}: the id is given to more than one row"));
         }
-        if row.title.trim().is_empty() || row.title.contains('\n') {
-            problems.push(format!("{id}: the title is one line, not empty"));
-        }
-        let description = row.description.trim();
-        if description.is_empty() || description.contains('\n') || !description.ends_with('.') {
+        if !one_line(&row.title) {
             problems.push(format!(
-                "{id}: the description is one line, ending with a full stop"
+                "{id}: the title is one line, not empty, with no space at either end"
+            ));
+        }
+        if !one_line(&row.description) || !row.description.ends_with('.') {
+            problems.push(format!(
+                "{id}: the description is one line, with no space at either end, ending with a full stop"
             ));
         }
         match &row.milestone {
@@ -160,6 +161,12 @@ pub fn render_json(rows: &[Capability]) -> String {
     json
 }
 
+/// Text the website shows as it is: one line, not empty, nothing around it.
+fn one_line(text: &str) -> bool {
+    !text.is_empty() && text == text.trim() && !text.contains('\n')
+}
+
+/// `AF-<AREA>-<NNN>`: 001 to 099 the C++ matrix's, 101 and up new.
 fn well_formed_id(id: &str) -> bool {
     let mut parts = id.split('-');
     let (Some("AF"), Some(area), Some(number), None) =
@@ -167,7 +174,10 @@ fn well_formed_id(id: &str) -> bool {
     else {
         return false;
     };
-    AREAS.contains(&area) && number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit())
+    AREAS.contains(&area)
+        && number.len() == 3
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && !matches!(number, "000" | "100")
 }
 
 /// A path from the root, with forward slashes, that stays in the repository.
@@ -209,20 +219,24 @@ fn test_exists(citation: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<
 }
 
 /// A `fn` of that name whose attributes hold `#[test]` (or a runner's
-/// `#[…::test]`) and no `#[ignore]`.
+/// `#[…::test]`) and neither `#[ignore]` nor `#[cfg_attr(…, ignore)]`. An
+/// attribute may run over several lines.
 fn rust_test(text: &str, name: &str) -> bool {
     let mut test = false;
     let mut ignored = false;
+    let mut attribute = String::new();
     for line in text.lines() {
         let line = line.trim();
-        if let Some(attribute) = line.strip_prefix("#[") {
-            let path = attribute
-                .split([']', '(', '=', ' '])
-                .next()
-                .unwrap_or_default()
-                .trim();
-            test |= path == "test" || path.ends_with("::test");
-            ignored |= path == "ignore";
+        if !attribute.is_empty() || line.starts_with("#[") {
+            attribute.push_str(line);
+            attribute.push(' ');
+            if attribute.matches('[').count() <= attribute.matches(']').count() {
+                let inner = attribute.trim_start_matches("#[");
+                let path = inner.split([']', '(', '=', ' ']).next().unwrap_or_default();
+                test |= path == "test" || path.ends_with("::test");
+                ignored |= path == "ignore" || (path == "cfg_attr" && inner.contains("ignore"));
+                attribute.clear();
+            }
             continue;
         }
         if line.is_empty() || line.starts_with("//") {
@@ -249,9 +263,10 @@ fn fn_name(line: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-/// A `test(` or `it(` whose first argument is a string of that title. A call
-/// such as `test.skip(` or `regex.test(` is not one.
+/// A `test(` or `it(` whose first argument is a string of that title, not in
+/// a comment. A call such as `test.skip(` or `regex.test(` is not one.
 fn script_test(text: &str, title: &str) -> bool {
+    let text = &without_comments(text);
     for call in ["test(", "it("] {
         for (at, _) in text.match_indices(call) {
             let before = text[..at].chars().next_back();
@@ -265,6 +280,36 @@ fn script_test(text: &str, title: &str) -> bool {
         }
     }
     false
+}
+
+/// The text with its block comments, and its lines that are `//` comments,
+/// taken out; each line is kept, so nothing is joined across one.
+fn without_comments(text: &str) -> String {
+    let mut out = String::new();
+    let mut in_block = false;
+    for line in text.lines() {
+        let mut rest = line;
+        let mut kept = String::new();
+        loop {
+            if in_block {
+                let Some(end) = rest.find("*/") else { break };
+                rest = &rest[end + 2..];
+                in_block = false;
+            } else if let Some(start) = rest.find("/*") {
+                kept.push_str(&rest[..start]);
+                rest = &rest[start + 2..];
+                in_block = true;
+            } else {
+                kept.push_str(rest);
+                break;
+            }
+        }
+        if !kept.trim_start().starts_with("//") {
+            out.push_str(&kept);
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// The value of the string literal `text` starts with, quoted by `'`, `"` or
@@ -306,6 +351,16 @@ fn helper() {}
 #[test]
 /// Documented.
 pub fn documented() {}
+
+#[test]
+#[cfg_attr(target_os = \"linux\", ignore)]
+fn ignored_on_linux() {}
+
+#[test]
+#[should_panic(
+    expected = \"x\"
+)]
+fn panics() {}
 ";
 
     const SPEC: &str = "\
@@ -314,6 +369,9 @@ test(\"a Solution's ACP\", async () => {});
 test.skip('skipped', async () => {});
   it('says \\'hello\\'', () => {});
 const ok = /x/.test('not a test');
+// test('commented out', async () => {});
+/* test('in a block', async () => {});
+   test('still in it', async () => {}); */ test('after a block', () => {});
 ";
 
     fn files() -> BTreeMap<&'static str, &'static str> {
@@ -347,6 +405,8 @@ const ok = /x/.test('not a test');
         assert!(!rust_test(RUST, "ignored_one"));
         assert!(!rust_test(RUST, "helper"));
         assert!(!rust_test(RUST, "opens_a"));
+        assert!(!rust_test(RUST, "ignored_on_linux"));
+        assert!(rust_test(RUST, "panics"));
     }
 
     #[test]
@@ -357,6 +417,10 @@ const ok = /x/.test('not a test');
         assert!(!script_test(SPEC, "skipped"));
         assert!(!script_test(SPEC, "not a test"));
         assert!(!script_test(SPEC, "a file"));
+        assert!(!script_test(SPEC, "commented out"));
+        assert!(!script_test(SPEC, "in a block"));
+        assert!(!script_test(SPEC, "still in it"));
+        assert!(script_test(SPEC, "after a block"));
     }
 
     #[test]
@@ -414,6 +478,7 @@ const ok = /x/.test('not a test');
             row("AF-GSN-1", "planned", "\"soon\"", ""),
             row("AF-GSN-002", "available", "1", &format!("{cited}, {cited}")),
             row("AF-GSN-003", "planned", "1", "") + "docs = [\"docs/missing.md\"]\n",
+            row("AF-GSN-100", "planned", "1", "").replace("\"Open\"", "\" Open\""),
         ]);
         let problems = run(&source).unwrap_err();
         let expect = [
@@ -426,6 +491,8 @@ const ok = /x/.test('not a test');
             "AF-GSN-1: the milestone is 1 to 5",
             "AF-GSN-002: the test crates/a/tests/open.rs::opens_a_file is cited twice",
             "AF-GSN-003: the page docs/missing.md is not in the repository",
+            "AF-GSN-100: an id is",
+            "AF-GSN-100: the title is one line",
         ];
         assert_eq!(problems.len(), expect.len(), "{problems:#?}");
         for (problem, start) in problems.iter().zip(expect) {

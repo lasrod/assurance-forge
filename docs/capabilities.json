@@ -364,6 +364,17 @@
       ]
     },
     {
+      "id": "AF-PLAT-109",
+      "title": "Installable desktop packages",
+      "description": "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it.",
+      "status": "planned",
+      "milestone": 1,
+      "tests": [],
+      "docs": [
+        "docs/roadmap/rust-rebuild-phase-0.md"
+      ]
+    },
+    {
       "id": "AF-ENG-101",
       "title": "Add elements",
       "description": "An element's menu adds only the elements and relationships GSN allows there, and the new element is selected with its name ready to type.",
@@ -971,7 +982,7 @@
     {
       "id": "AF-AI-102",
       "title": "The user lets each agent read and file",
-      "description": "The application asks before an agent reads the case and, apart, before it files anything, and keeps the answer per client when asked to.",
+      "description": "In the desktop application, the user is asked before an agent reads the case and, apart, before it files anything, and the answer is kept per client when the user chooses.",
       "status": "available",
       "milestone": 5,
       "tests": [
@@ -984,7 +995,7 @@
     {
       "id": "AF-AI-103",
       "title": "Ask an agent to review",
-      "description": "Ask an agent to review… records a request for an element and what is under it, or the whole case, which the agent reads and the diagram marks as it is checked.",
+      "description": "In the desktop application, Ask an agent to review… records a request for an element and what is under it, or the whole case, which the agent reads and the diagram marks as it is checked.",
       "status": "available",
       "milestone": 5,
       "tests": [
@@ -1038,17 +1049,6 @@
       "id": "AF-AI-107",
       "title": "Agent setup in one step",
       "description": "The MCP server ships with the desktop application, with a bundle and a plugin that set it up in the user's AI client.",
-      "status": "planned",
-      "milestone": 5,
-      "tests": [],
-      "docs": [
-        "docs/roadmap/review-and-agents.md"
-      ]
-    },
-    {
-      "id": "AF-PLAT-109",
-      "title": "Installable desktop packages",
-      "description": "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it.",
       "status": "planned",
       "milestone": 5,
       "tests": [],

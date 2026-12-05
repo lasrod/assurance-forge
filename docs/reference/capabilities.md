@@ -42,20 +42,20 @@ change on the website.
 |---|---|
 | `schema` | The version of the shape, 1. |
 | `source` | The file it is made from. |
-| `capabilities` | The rows, in the order of the source: by milestone, then `later`. |
+| `capabilities` | The rows, in the order of the source, which keeps them by milestone, then `later`. |
 | `id` | `AF-<AREA>-<NNN>`, unique. See [Ids](#ids). |
 | `title` | A short name, for a user. |
 | `description` | One sentence, for a user, ending with a full stop. |
 | `status` | `available`, `in-progress` or `planned`. See [Status](#status). |
 | `milestone` | `1` to `5`, a number, or `"later"`, a string: the milestone of the [release plan](../roadmap/rust-rebuild-phase-0.md#releases) the capability belongs to. `later` is what comes after milestone 5, such as the GSN extensions. |
 | `tests` | The tests that show it, as `<path>::<name>` from the root of the repository. Always present; empty for a row that cites none. |
-| `docs` | Pages of the repository that say more, a path with an anchor allowed. Always present; often empty. |
+| `docs` | Pages of the repository that say more, a path with an anchor allowed; the page is checked, the anchor is not. Always present; often empty. |
 
 ## Status
 
 | Status | Means | Tests |
 |---|---|---|
-| `available` | Built and usable, in the desktop and the web application unless the description says otherwise | At least one, each of which exists |
+| `available` | Built and usable, in the desktop and the web application unless the description names one | At least one, each of which exists |
 | `in-progress` | Part of it is built; the description says which part is missing | Any; those cited exist |
 | `planned` | Not built; a plan or the release plan covers it | None. A planned row with a test has been overtaken |
 
@@ -82,9 +82,11 @@ are codes of the core, with their own catalogue.
 A test is cited as `<path>::<name>`:
 
 - a Rust test, `crates/af-gsn/tests/away.rs::w60_each_kind_is_added_joined_as_its_kind_and_reads_back_as_the_away_element`:
-  a `fn` of that name marked `#[test]`, and not `#[ignore]`;
+  a `fn` of that name marked `#[test]`, and neither `#[ignore]` nor
+  `#[cfg_attr(…, ignore)]`;
 - an interface test, `ui/e2e/away-add.spec.ts::an away goal is added from a module and a row of its table, read-only, opened in its module, and taken back by one undo`:
-  a `test(` or `it(` whose title is the name, as written in the file.
+  a `test(` or `it(` whose title is the name, as written in the file, and
+  not in a comment.
 
 The check reads the files; it does not run the tests. CI runs the Rust tests;
 the interface's need DATUM and run locally and each night
@@ -106,6 +108,6 @@ The check fails when an id is malformed or given twice, a field is unknown or
 missing, a status or milestone is not one of those above, an available row
 cites no test, a planned row cites one, a cited test or page does not exist,
 or the JSON is not the one the TOML makes. CI's **Capabilities** job runs it
-on a change to the file, to `crates/`, `ui/e2e/` or `ui/src/`, where the tests
-it cites live, or to the tool (`crates/xtask`); `cargo test -p xtask` runs it
-too.
+on a change to `docs/`, which holds the file and the pages it cites, to
+`crates/`, `ui/e2e/` or `ui/src/`, where the tests it cites live, or to the
+tool (`crates/xtask`); `cargo test -p xtask` runs it too.

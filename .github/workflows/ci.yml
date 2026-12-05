@@ -47,9 +47,9 @@ jobs:
           capabilities=false
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
-          # The capability file, the tests it cites (Rust and the interface's)
-          # and the tool that checks it.
-          if echo "$changed" | grep -qE '^(docs/capabilities\.(toml|json)$|crates/|ui/e2e/|ui/src/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
+          # The capability file and the pages it cites (docs/), the tests it
+          # cites (Rust and the interface's) and the tool that checks it.
+          if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
           echo "capabilities=$capabilities" >> "$GITHUB_OUTPUT"
@@ -79,8 +79,9 @@ jobs:
   # The capability file the website reads (issue #561): every available row
   # cites a test that exists, a planned row none, ids are unique, and
   # docs/capabilities.json is what docs/capabilities.toml makes. It builds
-  # crates/xtask alone, so it takes seconds, and runs on a change to the file,
-  # to the tests it may cite (crates/, ui/e2e/, ui/src/) or to the tool.
+  # crates/xtask alone, so it takes seconds, and runs on a change to docs/,
+  # which holds the file and the pages it cites, to the tests it may cite
+  # (crates/, ui/e2e/, ui/src/) or to the tool.
   capabilities:
     name: Capabilities (cited tests, JSON current)
     needs: changes
