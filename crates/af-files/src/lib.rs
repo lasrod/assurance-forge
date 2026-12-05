@@ -78,9 +78,68 @@ pub fn replace_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     written
 }
 
+/// What [`read_here`] found at a path.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Here {
+    /// Nothing is there.
+    Nothing,
+    /// A regular file, and what it holds.
+    File(Vec<u8>),
+    /// A link or another reparse point: not followed, not read.
+    Link,
+}
+
+/// Reads the file at `path` itself, never through a link: opened without
+/// following a final link (`O_NOFOLLOW` on Unix, the reparse point itself on
+/// Windows), checked to be a regular file from the handle opened, and read
+/// from that handle. For a path checked just before it is read, such as
+/// af-mcp's report in an allowed folder (MF3), so that a link put there
+/// since leads nowhere else.
+///
+/// # Errors
+///
+/// What the system refused, and `InvalidInput` for a folder or anything
+/// else not a regular file or a link.
+pub fn read_here(path: &Path) -> std::io::Result<Here> {
+    use std::io::Read as _;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, FILE_FLAG_OPEN_REPARSE_POINT);
+    let mut file = match options.open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Here::Nothing),
+        // On Unix a final link is refused by the open (ELOOP, or EMLINK on
+        // some systems): told by what is there, never followed.
+        Err(error) => {
+            return match std::fs::symlink_metadata(path) {
+                Ok(found) if found.file_type().is_symlink() => Ok(Here::Link),
+                _ => Err(error),
+            };
+        }
+    };
+    let found = file.metadata()?;
+    if found.file_type().is_symlink() {
+        return Ok(Here::Link);
+    }
+    if !found.is_file() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(Here::File(bytes))
+}
+
+/// Opens a reparse point itself, a link or junction, not what it names
+/// (`winbase.h`).
+#[cfg(windows)]
+const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
 #[cfg(test)]
 mod tests {
-    use super::{replace_whole, write_whole};
+    use super::{Here, read_here, replace_whole, write_whole};
     use std::path::{Path, PathBuf};
 
     fn scratch(test: &str) -> PathBuf {
@@ -168,6 +227,26 @@ mod tests {
         assert_eq!(std::fs::read(&elsewhere).ok(), Some(b"kept".to_vec()));
         assert_eq!(std::fs::read(&file).ok(), Some(b"again".to_vec()));
         assert!(std::fs::symlink_metadata(&temporary).is_err());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_file_is_read_where_it_is_never_through_a_link() {
+        let folder = scratch("read-here");
+        let file = folder.join("case.review.json");
+        assert_eq!(read_here(&file).ok(), Some(Here::Nothing));
+        assert!(std::fs::write(&file, b"report").is_ok());
+        assert_eq!(read_here(&file).ok(), Some(Here::File(b"report".to_vec())));
+        assert!(read_here(&folder).is_err(), "a folder is not read");
+        let link = folder.join("linked.review.json");
+        if !link_file(&file, &link) {
+            eprintln!(
+                "no symbolic link made: skipped (Windows gives the right only to some users)"
+            );
+            let _ = std::fs::remove_dir_all(&folder);
+            return;
+        }
+        assert_eq!(read_here(&link).ok(), Some(Here::Link));
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
