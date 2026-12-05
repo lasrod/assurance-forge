@@ -82,8 +82,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Away solution | Read: a semi-circle on a body and its compartment, with the cited solution's identifier and texts, directly or through an interface citation. Added under a Goal, joined as evidence; its location, version and date the cited one's; not a row of the evidence registers | R25, W66 | `ArtifactReference` [M] | Supported (AF-MOD-004) | Modular plan M4 (built) |
 | Away context | Read: a rectangle with its top corners rounded on its compartment, with the cited context's identifier and texts. Added under a Goal or a Strategy, joined as context | R25, W66 | Contested in the GSN ecores, left preserved [G]; in a SACM file an `ArtifactReference` citation (MX7) | Supported (AF-MOD-005) | Modular plan M4 (built) |
 | A relationship between nodes of two packages, as real files have (8 of 49 in `oasc-ja`, 23 of 128 in the large case) | Read: drawn as one argument, the node of the other package marked with its name in a package's diagram; never made by the editor (AF-EDIT-020) | A5, A6; W22, W48 | Legal SACM; no GSN construct | Not built (AF-MOD-002) | Modular plan MX12: kept as it is |
-| Module reference | Not built: an `ArtifactReference` naming a package would be drawn as a Solution or a Context (R9, R10); no sample has one | — | `ArtifactReference` [M] | Not built (AF-MOD-007) | Modular plan M8 |
-| Contract reference | Not built, as a module reference | — | `ArtifactReference` [M] | Not built (AF-MOD-008) | Modular plan M8 |
+| Module reference | Built: an `ArtifactReference` naming one argument package, drawn as a rectangle with a tab at the top left and the module identifier, which opens the module; added under a Goal in support or as context and under a Strategy as context; nothing under it; AF-GSN-017 and 019 | R27, W68, W69; `crates/af-gsn/tests/references.rs`, `crates/af-layout/tests/layout.rs` `mx17_…`, `ui/e2e/references.spec.ts` | `ArtifactReference` with `referencedArtifactElement` [M] | Not built (AF-MOD-007) | Modular plan M8 (built) |
+| Contract reference | Read: drawn with its two tabs and the binding's name; does not open, its contract module not drawn (AF-VIEW-022); not added by the editor; AF-GSN-017 and 018 | R28; as a module reference | `ArtifactReference` naming an `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | Modular plan M8 (read); added and opened with the [contracts plan](modular-contracts.md), K2 |
 | Contract module (§1:4.7) | Kept: a binding and what it holds are not drawn, AF-VIEW-006 | R15; `view.rs` `r14_and_r15_…` | `ArgumentPackageBinding` [M] | Not built (AF-MOD-008) | [Contracts and architecture plan](modular-contracts.md), K1 and K2; what it holds decided (CA4, 5 December 2026), the rest decided as a set (5 December 2026) |
 | Module interface (§1:4.6) | Kept, as a contract module; its citations are what the module publishes | R15, R26 | `ArgumentPackageInterface` (§11.6); GSN Metamodel v2.2 disables it, gap row 10 | Read for the public decorator; one made when a module has none (W67) | Modular plan M7 (built) |
 | Public decorator; private is its absence (§1:4.7.4) | Drawn at the node's top right: inside a Goal or Context, outside an ellipse or circle | R26, W67 | A citation in an `ArgumentPackageInterface` of its module (MX16) | Built: set and cleared from the node menu; with an interface only what it publishes is cited (AF-EDIT-073), and AF-GSN-016 warns of anything else | Modular plan M7 (built) |
@@ -141,11 +141,11 @@ which the modular plan keeps as they are (MX12).
 | Missing | Kind | Plan |
 |---|---|---|
 | Choice | Not built | Pattern G5 |
-| A second module made in the editor; the module symbol (AF-MOD-001) | Partly: a module added, renamed and removed (M2) | The symbol in a module reference, modular M8 |
+| A second module made in the editor; the module symbol (AF-MOD-001) | Built: a module added, renamed and removed (M2); the symbol in an away element (M1) and as a module reference (M8) | Modular M2, M8 |
 | A module holding modules drawn as one | Read | Modular MX21 (decided), M10; contracts and architecture K3 |
 | Cross-module checks | Not built | Modular M5 |
 | Public decorator, interfaces | Built: drawn, set and cleared; one interface per module edited, several read | Modular M7 |
-| Module and contract references | Not built | Modular M8 |
+| Module and contract references | Built: read, drawn and opened; a module reference added. A contract reference is not added or opened | Modular M8; contracts K2 |
 | To be supported by contract | Not built | Modular M9 |
 | Identifiers unique per module | Stricter | Modular MX22 (decided), M11 |
 | Modules in separate files | Not built | [Module files plan](modular-files.md) (decided) |

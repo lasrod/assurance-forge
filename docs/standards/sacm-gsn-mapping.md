@@ -1043,8 +1043,9 @@ what it names (MX5; for a binding, its name unless a module or another
 contract has that name or id), the "{module Identifier}" of the table; below
 it the reference's own statement, the "<module description>", which §2:5.2.6
 asks a module element to carry. The editor writes none, and Element
-Properties edits it as any statement. A click on a module reference's tab
-opens the diagram of the module it names, as the Case Explorer does; Element
+Properties edits it as any statement. A click on a module reference's tab, or
+on its module identifier, drawn as a link, opens the diagram of the module it
+names, as the Case Explorer does; Element
 Properties says which module and has Open module. A contract reference's
 binding is not drawn (R15), so it does not open (AF-VIEW-022, said in
 Element Properties instead of a link): the [contracts

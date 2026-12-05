@@ -319,6 +319,9 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 | AF-GSN-014 (M5) | An away element with a line from it outside a contract module (§1:4.3.2), error |
 | AF-GSN-015 (M5) | An away element's own text or identifier that differs from the cited element's (Table 1:4-1), warning |
 | AF-GSN-016 (M7) | An away element citing an element that no interface of its package publishes, when that package has one (§2:9.6.7: "an away-goal reference can only be made to a goal that exists in an interface that is directly visible to the module in which it is declared"), warning |
+| AF-GSN-017 (M8) | A `SupportedBy` or `InContextOf` line from a module or contract reference (Table 1:4-2 lists none), error |
+| AF-GSN-018 (M8) | A contract reference as context (Table 1:4-2: goal-to-contract_reference under SupportedBy only), error |
+| AF-GSN-019 (M8) | A module reference naming the module that holds it, or one that holds that (§1:4.3.7), error |
 | A GSN check, M9 | A goal to be supported by contract that is supported in its module (§1:4.3.2), error |
 
 ## What another tool reads, as decided
@@ -507,7 +510,49 @@ As decided:
       `public`. `modular.sacm.xmi`'s interface now publishes every element
       the vehicle module cites; `modular-public.sacm.xmi` is the check's
       fixture. In English and Japanese, Chromium, Firefox and WebKit.
-- [ ] **M8.** Module and contract references (MX17).
+- [x] **M8.** Module and contract references (MX17). Built on 6 December
+      2026: R27, R28, W68 and W69 of the mapping record, W59 and W38
+      amended, and AF-VIEW-022. An `ArtifactReference` naming exactly one
+      `ArgumentPackage` (or `ArgumentPackageBinding`) is read after R12 and
+      R1 and before R9 to R11, however a line reaches it, as a module (or
+      contract) reference: a rectangle with a tab adjoining it at the top
+      left (and, for a contract, an equal one at the bottom right; Table
+      1:4-1), one geometry in `af-layout`, drawn by the canvas and the
+      gallery SVG and held by `af_layout::check` (a tab that does not
+      adjoin its rectangle is reported). Its identifier is the module
+      identifier of what it names (MX5); its name and statement are its
+      own, the statement the module description of §2:5.2.6. A click on a
+      module reference's tab or module identifier opens the module's
+      diagram, and Element Properties has Open module; a contract
+      reference does not open (AF-VIEW-022: its binding is not drawn yet,
+      R15). The add menu's Add Module Reference… under a Goal (support or
+      context) and a Strategy (context only) opens a dialog choosing the
+      module and the join; the parent's module is not listed, and one that
+      holds it is listed as one that cannot be named (AF-EDIT-076).
+      Nothing goes under a reference and it is not challenged
+      (AF-EDIT-074); its identifier is refused (AF-EDIT-075). `propose`
+      takes `addModuleReference`; `element` and `argument_tree` give
+      `names` (the module or contract's id and identifier). The GSN
+      checks AF-GSN-017 (a line from a reference), 018 (a contract
+      reference as context) and 019 (a module reference naming its own
+      module or one that holds it), each an error under GSN3-MOD-008 or
+      009; CA7 (no reference inside a contract module) is the contracts
+      plan's, noted and not built. The SCCG gives a reference no role, as
+      an away element (MX20). No contract reference is added: its
+      contract module waits for K2. `modular-references.sacm.xmi` is the
+      fixture. In English and Japanese, Chromium, Firefox and WebKit.
+      Proposed with M8, not decided: the menu item's wording and its
+      dialog; a Strategy offered context only; the tab a third of the
+      width by 12 px; the module identifier as a link besides the tab; a
+      reference reached as the target of a relationship (AF-GSN-017) and
+      one reached by nothing read as a reference; an interface is no
+      module; a contract's identifier its name unless a module or another
+      contract has it; AF-EDIT-074 also refusing a challenge, and
+      AF-EDIT-076 also refusing a module that holds the parent's;
+      AF-GSN-019 counting an ancestor module and both joins; a reference
+      moved or connected keeping its evidence or context, one under no
+      parent not moved; no SCCG role; the choice folded into the away
+      choices of the add menu.
 - [ ] **M9.** To be supported by contract (MX18).
 
 ## Out of scope
