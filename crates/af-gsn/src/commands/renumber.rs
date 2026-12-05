@@ -283,7 +283,12 @@ fn prefix(identifier: &str, kind: NodeKind) -> String {
         NodeKind::Context => ElementKind::Context,
         NodeKind::Assumption => ElementKind::Assumption,
         NodeKind::Justification => ElementKind::Justification,
-        NodeKind::Goal | NodeKind::Neutral => ElementKind::Goal,
+        // A reference is never renumbered: its identifier is its module's
+        // (R27, R28), which AF-GSN-009 does not count.
+        NodeKind::Goal
+        | NodeKind::Neutral
+        | NodeKind::ModuleReference
+        | NodeKind::ContractReference => ElementKind::Goal,
     };
     kind.identifier_prefix().to_owned()
 }

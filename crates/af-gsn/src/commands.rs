@@ -29,6 +29,8 @@
 //! justification, solution or context citing an element of another module
 //! (W60 to W63, W66), only what an interface publishes when the module has
 //! one. [`set_public`] sets or clears a node's public mark (W67).
+//! [`add_module_reference`] adds a module reference naming another module
+//! (W68); [`AwayChoices::reference`] says where one can go.
 
 use std::fmt;
 
@@ -54,6 +56,7 @@ mod fold;
 #[cfg(test)]
 mod generated;
 mod module;
+mod module_reference;
 mod move_node;
 mod multiplicity;
 mod new_case;
@@ -79,6 +82,7 @@ pub use challenge::{
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, module_removal, remove_module, rename_module};
+pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
@@ -323,6 +327,19 @@ pub enum Refusal {
     /// publish it, so an away element does not cite it (W60, W66; MX6 c,
     /// GSN v3 §2:9.6.7).
     AwayNotPublished,
+    /// AF-EDIT-074: nothing is joined to a module or contract reference but
+    /// the line it is used by: nothing goes under it, and it is not
+    /// challenged (W69; GSN v3 Table 1:4-2 lists no line from either).
+    UnderReference,
+    /// AF-EDIT-075: a module or contract reference's identifier is the
+    /// module's it names (GSN v3 Table 1:4-1), changed by renaming that
+    /// module (W69; modular plan MX17).
+    ReferenceIdentifier,
+    /// AF-EDIT-076: the module a module reference is to name is not another
+    /// argument package of the file than the one it goes into, or one that
+    /// holds that one: its argument would support itself (W68; GSN v3
+    /// §1:4.3.7). Or there is no such module.
+    ReferenceNotElsewhere,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -400,6 +417,9 @@ impl Refusal {
             Refusal::SeveralInterfaces => "AF-EDIT-071",
             Refusal::PublicCitedByAway => "AF-EDIT-072",
             Refusal::AwayNotPublished => "AF-EDIT-073",
+            Refusal::UnderReference => "AF-EDIT-074",
+            Refusal::ReferenceIdentifier => "AF-EDIT-075",
+            Refusal::ReferenceNotElsewhere => "AF-EDIT-076",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -524,6 +544,16 @@ pub fn set_text(
         .any(|node| node.id == id && node.away.is_some())
     {
         return Err(AddError::Refused(Refusal::AwayRepeats));
+    }
+    // W69 (Table 1:4-1): a reference's identifier is its module's; its own
+    // name and statement, its module description (§2:5.2.6), are its own.
+    if field == TextField::Identifier
+        && view
+            .nodes
+            .iter()
+            .any(|node| node.id == id && node.reference.is_some())
+    {
+        return Err(AddError::Refused(Refusal::ReferenceIdentifier));
     }
     let element = document
         .get(id)
@@ -952,6 +982,11 @@ fn plan(
         NodeKind::Neutral => return Err(Refusal::KindUnknown),
         NodeKind::Solution | NodeKind::Context | NodeKind::Assumption | NodeKind::Justification => {
             return Err(Refusal::Leaf);
+        }
+        // W69 (Table 1:4-2): nothing goes under a module or contract
+        // reference; its module's argument is developed there.
+        NodeKind::ModuleReference | NodeKind::ContractReference => {
+            return Err(Refusal::UnderReference);
         }
         NodeKind::Goal => (
             Parent::Goal(element.id().clone()),

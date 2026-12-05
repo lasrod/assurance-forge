@@ -83,11 +83,15 @@ pub enum Code {
     /// AF-VIEW-021: a citation whose declaration is neither `asCited` nor
     /// the kind of the element it cites (R23).
     AwayDeclaration,
+    /// AF-VIEW-022: a contract reference, drawn; the contract module it
+    /// names, an `ArgumentPackageBinding`, is not drawn yet (R15), so it does
+    /// not open (R28).
+    ContractNotDrawn,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 21] = [
+    pub const ALL: [Code; 22] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -109,6 +113,7 @@ impl Code {
         Code::NotAway,
         Code::CitesAnotherFile,
         Code::AwayDeclaration,
+        Code::ContractNotDrawn,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -135,6 +140,7 @@ impl Code {
             Code::NotAway => "AF-VIEW-019",
             Code::CitesAnotherFile => "AF-VIEW-020",
             Code::AwayDeclaration => "AF-VIEW-021",
+            Code::ContractNotDrawn => "AF-VIEW-022",
         }
     }
 }
@@ -159,13 +165,22 @@ pub enum NodeKind {
     Context,
     Assumption,
     Justification,
+    /// A module reference (GSN v3 Table 1:4-1): an `ArtifactReference` that
+    /// names one `ArgumentPackage`, standing for the whole argument of that
+    /// module (R27; modular plan MX17).
+    ModuleReference,
+    /// A contract reference (GSN v3 Table 1:4-1): an `ArtifactReference`
+    /// that names one `ArgumentPackageBinding`, a contract module (R28;
+    /// MX17).
+    ContractReference,
     /// A neutral shape: the file does not say which GSN element it is, or
     /// says something this step does not draw. A [`Finding`] says which.
     Neutral,
 }
 
 impl NodeKind {
-    /// The GSN element kind, or `None` for [`NodeKind::Neutral`].
+    /// The GSN element kind, or `None` for [`NodeKind::Neutral`] and for a
+    /// module or contract reference, which is none of the six core kinds.
     pub fn element_kind(self) -> Option<ElementKind> {
         match self {
             NodeKind::Goal => Some(ElementKind::Goal),
@@ -174,8 +189,16 @@ impl NodeKind {
             NodeKind::Context => Some(ElementKind::Context),
             NodeKind::Assumption => Some(ElementKind::Assumption),
             NodeKind::Justification => Some(ElementKind::Justification),
-            NodeKind::Neutral => None,
+            NodeKind::ModuleReference | NodeKind::ContractReference | NodeKind::Neutral => None,
         }
+    }
+
+    /// A module or contract reference (R27, R28).
+    pub fn is_reference(self) -> bool {
+        matches!(
+            self,
+            NodeKind::ModuleReference | NodeKind::ContractReference
+        )
     }
 
     fn from_element_kind(kind: ElementKind) -> Self {
@@ -222,6 +245,23 @@ pub struct Node {
     /// The public decorator (R26): an interface of its module cites it
     /// (GSN v3 §2:9.6.2; modular plan MX16).
     pub public: bool,
+    /// A module or contract reference (R27, R28): what it names. Its
+    /// identifier is then the module's or contract's (Table 1:4-1). `None`
+    /// for any other node.
+    pub reference: Option<Reference>,
+}
+
+/// What a module or contract reference names (GSN v3 Table 1:4-1; R27 and
+/// R28 of the mapping record, modular plan MX17).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reference {
+    /// The SACM id of the `ArgumentPackage` (a module) or the
+    /// `ArgumentPackageBinding` (a contract module) it names: what opening
+    /// a module reference shows.
+    pub names: String,
+    /// The module or contract identifier drawn: [`module_identifier`] of
+    /// `names` (MX5).
+    pub identifier: String,
 }
 
 /// What an away goal, assumption, justification, solution or context
@@ -512,6 +552,7 @@ pub fn view(document: &Document, language: &str) -> View {
             builder.unplaced(id, Code::AcpDescription);
         }
     }
+    let names = ModuleNames::new(document);
     // R12: the citations, read once every other node is (R19 to R23).
     let mut citations: Vec<usize> = Vec::new();
     for element in &elements {
@@ -521,17 +562,23 @@ pub fn view(document: &Document, language: &str) -> View {
             if element.is_citation() {
                 citations.push(builder.nodes.len());
             }
-            node(document, *element, reached, language, &mut builder);
+            node(document, &names, *element, reached, language, &mut builder);
         } else if descriptions.contains(id) {
             // R17: built as a Goal is, and kept apart, not drawn. What the
             // building finds is said: it is about the element.
-            node(document, *element, Reach::default(), language, &mut builder);
+            node(
+                document,
+                &names,
+                *element,
+                Reach::default(),
+                language,
+                &mut builder,
+            );
             if let Some(described) = builder.nodes.pop() {
                 builder.descriptions.push(described);
             }
         }
     }
-    let names = ModuleNames::new(document);
     for index in citations {
         away(document, &names, index, &mut builder);
     }
@@ -775,6 +822,9 @@ fn is_acp_description(document: &Document, element: SacmElement<'_>) -> bool {
 struct Reach {
     evidence_source: bool,
     context_source: bool,
+    /// The target of a live relationship: what GSN draws a line from.
+    target: bool,
+    /// The source of any other live relationship.
     other: bool,
     /// The source of a counter `AssertedEvidence` the view draws: counter-
     /// evidence, a Solution (R9, decided 27 November 2026).
@@ -1083,7 +1133,7 @@ fn relationship<'a>(
     // Reached: only live relationships count.
     if style == Style::Live {
         if let Some(target) = target {
-            reach.entry(target).or_default().other = true;
+            reach.entry(target).or_default().target = true;
         }
         for source in sources {
             let entry = reach.entry(source).or_default();
@@ -1110,6 +1160,10 @@ pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
 /// for a view (MX5).
 struct ModuleNames {
     counts: HashMap<String, usize>,
+    /// How many contract modules (`ArgumentPackageBinding`s) have each
+    /// name: a contract identifier is unique among modules and contracts
+    /// both (R28).
+    contracts: HashMap<String, usize>,
     /// Every module's id: a name that is another module's id is not used,
     /// since that module may be named by its id.
     ids: HashSet<String>,
@@ -1118,17 +1172,26 @@ struct ModuleNames {
 impl ModuleNames {
     fn new(document: &Document) -> Self {
         let mut counts: HashMap<String, usize> = HashMap::new();
+        let mut contracts: HashMap<String, usize> = HashMap::new();
         let mut ids = HashSet::new();
-        for module in document
-            .elements()
-            .filter(|element| is_module(element.kind()))
-        {
+        for module in document.elements() {
+            let counted = if is_module(module.kind()) {
+                &mut counts
+            } else if module.kind() == SacmKind::ArgumentPackageBinding {
+                &mut contracts
+            } else {
+                continue;
+            };
             ids.insert(module.id().as_str().to_owned());
             if let Some(name) = module_name(module) {
-                *counts.entry(name.to_owned()).or_default() += 1;
+                *counted.entry(name.to_owned()).or_default() += 1;
             }
         }
-        ModuleNames { counts, ids }
+        ModuleNames {
+            counts,
+            contracts,
+            ids,
+        }
     }
 
     /// The module identifier of `module` (MX5): its name when no other
@@ -1139,6 +1202,24 @@ impl ModuleNames {
         match module_name(module) {
             Some(name)
                 if self.counts.get(name).copied().unwrap_or_default() <= 1
+                    && (name == own || !self.ids.contains(name)) =>
+            {
+                name.to_owned()
+            }
+            _ => own.to_owned(),
+        }
+    }
+
+    /// The contract identifier of the binding `contract` (R28): its name
+    /// when no module or other contract has that name or is that id, else
+    /// its id, as [`ModuleNames::of`] gives a module's (MX5).
+    fn of_contract(&self, contract: SacmElement<'_>) -> String {
+        let own = contract.id().as_str();
+        match module_name(contract) {
+            Some(name)
+                if self.counts.get(name).copied().unwrap_or_default()
+                    + self.contracts.get(name).copied().unwrap_or_default()
+                    <= 1
                     && (name == own || !self.ids.contains(name)) =>
             {
                 name.to_owned()
@@ -1330,6 +1411,7 @@ fn cited_through<'d>(
 /// Draws one node (R1 to R13) with its text (T1 to T3).
 fn node(
     document: &Document,
+    names: &ModuleNames,
     element: SacmElement<'_>,
     reached: Reach,
     language: &str,
@@ -1337,9 +1419,10 @@ fn node(
 ) {
     let id = element.id().as_str();
     let declaration = element.assertion_declaration();
+    let mut reference: Option<Reference> = None;
 
-    // R12, then R1, then R2 to R11. A citation is neutral until `away`
-    // reads it (R19 to R23), which sends its code.
+    // R12, then R1, then R27 and R28, then R2 to R11. A citation is neutral
+    // until `away` reads it (R19 to R23), which sends its code.
     let (kind, undeveloped) = if element.is_citation() {
         (NodeKind::Neutral, false)
     } else {
@@ -1351,13 +1434,28 @@ fn node(
                 None
             }
         };
-        match recorded {
-            Some(kind) => (
+        match (recorded, referenced_module(document, element, reached)) {
+            (Some(kind), _) => (
                 NodeKind::from_element_kind(kind),
                 kind == ElementKind::Goal
                     && declaration == Some(AssertionDeclaration::NeedsSupport),
             ),
-            None => by_class(element, declaration, reached, builder),
+            (None, Some((kind, named))) => {
+                // R28: what a contract reference names is not drawn yet
+                // (R15), so it is drawn and does not open.
+                let identifier = if kind == NodeKind::ContractReference {
+                    builder.finding(Code::ContractNotDrawn, id, None);
+                    names.of_contract(named)
+                } else {
+                    names.of(named)
+                };
+                reference = Some(Reference {
+                    names: named.id().as_str().to_owned(),
+                    identifier,
+                });
+                (kind, false)
+            }
+            (None, None) => by_class(element, declaration, reached, builder),
         }
     };
 
@@ -1371,6 +1469,16 @@ fn node(
     }
 
     let (name, statement, term) = drawn_texts(document, element, kind, language);
+    // T1, and for a module or contract reference the identifier of what it
+    // names (Table 1:4-1: "{module Identifier}"); its own is kept, not
+    // drawn.
+    let identifier = match &reference {
+        Some(reference) => reference.identifier.clone(),
+        None => tagged_value(element, GSN_IDENTIFIER_KEY)
+            .filter(|identifier| !identifier.is_empty())
+            .unwrap_or(id)
+            .to_owned(),
+    };
 
     builder.nodes.push(Node {
         id: id.to_owned(),
@@ -1378,16 +1486,49 @@ fn node(
         kind,
         undeveloped,
         uninstantiated: element.is_abstract(),
-        identifier: tagged_value(element, GSN_IDENTIFIER_KEY)
-            .filter(|identifier| !identifier.is_empty())
-            .unwrap_or(id)
-            .to_owned(),
+        identifier,
         name,
         statement,
         term,
         away: None,
         public: false,
+        reference,
     });
+}
+
+/// R27, R28 (modular plan MX17): the module or contract module an
+/// `ArtifactReference` names, read before R9 and R10, and what it is drawn
+/// as: a module reference when it names, by id and with no `href`, exactly
+/// one `ArgumentPackage`; a contract reference when that one element is an
+/// `ArgumentPackageBinding`. Reached only as the source of `AssertedEvidence`
+/// (support) or `AssertedContext` (context), either or both (Table 1:4-1:
+/// "in support and/or as context"), or not at all; as a target too, a line
+/// drawn from it as the file says, which AF-GSN-017 reports. As the source
+/// of any other relationship, or as counter-evidence, R9 to R11 read it as
+/// before. `None` for anything else.
+fn referenced_module<'d>(
+    document: &'d Document,
+    element: SacmElement<'d>,
+    reached: Reach,
+) -> Option<(NodeKind, SacmElement<'d>)> {
+    if element.kind() != SacmKind::ArtifactReference
+        || reached.other
+        || reached.counter_evidence_source
+        || !element
+            .hrefs(ReferenceEnd::ReferencedArtifactElement)
+            .is_empty()
+    {
+        return None;
+    }
+    let [named] = element.references(ReferenceEnd::ReferencedArtifactElement) else {
+        return None;
+    };
+    let named = document.get(named.as_str())?;
+    match named.kind() {
+        SacmKind::ArgumentPackage => Some((NodeKind::ModuleReference, named)),
+        SacmKind::ArgumentPackageBinding => Some((NodeKind::ContractReference, named)),
+        _ => None,
+    }
 }
 
 /// The name (T2) and statement (T3, in `language`) the view draws for
@@ -1485,7 +1626,7 @@ fn by_class(
         _ => match (
             reached.evidence_source || reached.counter_evidence_source,
             reached.context_source,
-            reached.other,
+            reached.other || reached.target,
         ) {
             (true, false, false) => (NodeKind::Solution, false),
             (false, true, false) => (NodeKind::Context, false),

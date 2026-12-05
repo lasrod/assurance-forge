@@ -91,7 +91,7 @@ because `ArgumentReasoning` extends `ArgumentAsset`.
 | Justification | `Claim` | [M] | ecore. Pure-SACM export: `assertionDeclaration = axiomatic` |
 | Module | `ArgumentPackage` | [M] | ecore |
 | ContractModule | `ArgumentPackageBinding` | [M] | ecore — *not* ArgumentPackage |
-| ModuleReference, ContractModuleReference | `ArtifactReference` | [M] | v2.2: "Modules are modelled as Artifacts" |
+| ModuleReference, ContractModuleReference | `ArtifactReference` | [M] | v2.2: "Modules are modelled as Artifacts". Its `referencedArtifactElement` is the one `ArgumentPackage` or `ArgumentPackageBinding` (modular plan MX17; read by R27 and R28, written by W68) |
 | AwayGoal, AwayAssumption, AwayJustification | `Claim` | [M] | ecore. Away\* carry `isCitation`/`citedElement` |
 | AwaySolution | `ArtifactReference` | [M] | ecore |
 | SupportedBy | `AssertedInference` **(endpoints swapped)** | [M] | v2.2 OCL + SACM 11.14 + real files |
@@ -518,7 +518,8 @@ it, so a challenged Solution stays a Solution.
 **Order.** For a node: R14, R15 and R16 first, since what is not drawn is not
 drawn whatever else it says; then R12, since a citation is read as an away
 element (R19 to R23) or drawn neutral, once every other node is read; then R1,
-a recorded type; then R2 to R11, by the element's class and declaration. R13 adds
+a recorded type; then R27 and R28, a module or contract reference, read before
+R9 and R10; then R2 to R11, by the element's class and declaration. R13 adds
 its code to whatever kind those give. For a relationship: R15 and E10 first;
 then E5, since a challenge is drawn as a challenge even when it is also cited or
 defeated; then E5a or E9; then E1 to E4. Every code whose condition holds is
@@ -556,6 +557,8 @@ E10) carries only its own code.
 | R24 | A file whose top-level elements are all `AssuranceCasePackage`s with `isAbstract` = true, at least one | A pattern file: opened in the pattern editor (W65), the window saying so with the pattern's identifier and version. It is read again at every revision (the history's `pattern`), so a recovery copy restored, an undo or a redo that changes the root packages is followed. Its name is the first root's `name`; its identifier and version are the `TaggedValue`s `assuranceForge.pattern.identifier` and `assuranceForge.pattern.version` of the first root that has each, without the space around them, an empty one being none. A file with a concrete root, an `ArgumentPackage` or another element at the top, or no root is a case, as is one whose abstract package is not at the top (a pattern package, T4 of the pattern templates plan). Nothing is drawn differently: the argument is read by the other rules, and AF-GSN-011 is not raised in it. No code: a file that is not a pattern is a case | Decided (pattern templates plan TP2, TP3, TP19, 4 December 2026); built 5 December 2026 (T1) | SACM 2.3 §8.2: `isAbstract` indicates "whether an element is part of a pattern or template", on any `ModelElement`, packages included; §9.2 makes the `AssuranceCasePackage` the exchanged unit. GSN v3 §1:3.4.1 asks a catalogue for "a unique {pattern identifier}", for which SACM has no attribute (TP3). `pattern-file.sacm.xmi` reads strictly with no diagnostic |
 | R25 | An `ArtifactReference` with `isCitation` whose `citedElement` names, directly or through interface citations (R20), an `ArtifactReference` the view draws as a Solution or a Context, in another argument package than its own, that is not counter evidence (the source of a challenge, E5) | An **away solution or context**: the kind the cited element is drawn as, however the away reference is itself reached, with the cited element's identifier (T1), name (T2) and statement (T3), read at every revision and in the language shown; its own uninstantiated mark (R13). No declaration is read: an `ArtifactReference` has none, so R23 does not apply. The module compartment names the module as R19's does (MX5). Its lines are drawn as the file says, as R19's are. A type R1 records on it is checked against its own class, as R1 checks any: one that agrees draws nothing more, one that does not sends AF-VIEW-001, and it is read by R25 either way. An `ArtifactReference` citing anything else is R22's | Decided by the user on 3 December 2026 (modular plan MX2, MX7, MX14); built 5 December 2026 (M4) | GSN v3 Table 1:4-1: an away solution "repeats a reference to evidence items", an away context "a reference to context", each with the referenced element's identifier and "an exact repetition" of its text; Table 1:4-2 joins them as goal-to-away_solution (SupportedBy) and goal-to-away_context, strategy-to-away_context (InContextOf). SACM 2.3 §8.2 `isCitation`/`citedElement`; §11.7 and §11.9: an `ArtifactReference` is an `ArgumentAsset`, not an `Assertion`, so it has no `assertionDeclaration`. The GSN ecore's `AwaySolution` is an `ArtifactReference`; its `AwayContext` is contested (the AwayContext note above), which this SACM reading does not meet (MX7). [Away elements](#away-elements-r12-r19-to-r23) below |
 | R26 | A node of an `ArgumentPackage` that a citation held in an `ArgumentPackageInterface` cites, directly or through further interface citations, each once (as R20 reads through them), every interface gone through implementing an argument package that holds the node, at any depth (§1:4.6.5) | The **public decorator**: a miniature module symbol, unshaded, at the top right of the node. Inside the shape on a Goal and a Context (a rectangle and a rectangle with rounded corners), with the text moved down to clear it; just outside, up and right of the outline's top right, on the shapes whose top right has no room inside: the ellipse of an Assumption or Justification and the circle of a Solution. Any node so cited is public, an away element included (§1:4.6.3 item 6 lists dependencies in an interface). The interface's own citations are not drawn (R15). A citation in an interface that names nothing, goes into another file, returns or implements no package holding what it names publishes nothing, and R22 codes it as before | Decided by the user on 3 December 2026 (modular plan MX16); built 5 December 2026 (M7) | GSN v3 Table 1:4-1: the public decorator is "a miniature module symbol superimposed on a goal, solution, context, assumption or justification symbol at the top right", "preferred location … within the element shape. Where this is not practical … positioning not important as long as association clear"; its meaning: "the element is publicly visible in one or more interfaces of the module and can be referenced as an away element"; §2:9.6.2: "all elements that appear in an interface of the module are public and should be rendered with the public decorator in all views". SACM 2.3 §11.6: an interface "refers to ArgumentationElements using isCitation=True that reside within the same ArgumentPackage" and `implements` its package; the §11.5 example has "an 'asCited' Claim" in an interface. `modular-public.sacm.xmi` and `modular.sacm.xmi` read strictly with no diagnostic |
+| R27 | An `ArtifactReference`, not a citation (R12 first) and with no recorded type R1 uses, whose `referencedArtifactElement` names exactly one element, by id with no `href`, and that element is an `ArgumentPackage`; reached only as the source of `AssertedEvidence` (support) or of `AssertedContext` (context), either or both, or as a target, or by nothing | A **module reference**: a rectangle with a smaller rectangle adjoining it at the top left (Table 1:4-1), its identifier the module identifier of the package it names (MX5), read at every revision, with its own name (T2) and its own statement (T3), the module description (§2:5.2.6: "the module element should carry a description of the nature of the argument contained within the argument module"); its own identifier tag is kept and not drawn. Its lines are drawn as the file says, a line from it too (AF-GSN-017 reports one). Reached as the source of any other relationship, or as counter evidence (E5), it is read by R9 to R11 as before; an `ArtifactReference` naming two elements, an interface, or anything other than a package or a binding is too | Decided by the user on 3 December 2026 (modular plan MX17 a); built 6 December 2026 (M8) | Mapping table [M], "Modules are modelled as Artifacts"; SACM 2.3 §11.1: "It is also possible within a package to cite elements contained within other argument packages (through ArtifactReference)", and §11.3 makes an `ArgumentPackage` an `ArtifactElement`. GSN v3 Table 1:4-1: a module reference "presents a reference to a module containing an argument … points to the totality of the argument contained in the referenced argument module, rather than just to an individual claim. A module reference may be used in support and/or as context for an argument"; Table 1:4-2: goal-to-module_reference under SupportedBy, goal-to-module_reference and strategy-to-module_reference under InContextOf; §1:4.3.7. No sample held one before `modular-references.sacm.xmi`, so no file draws differently. [Module and contract references](#module-and-contract-references-r27-r28) below |
+| R28 | As R27, the one element named an `ArgumentPackageBinding` | A **contract reference**: a rectangle with two smaller rectangles of equal size adjoining it at the top left and the bottom right (Table 1:4-1), its identifier the binding's name, or its id when it has none or a module or another contract has that name or id, with its own name and statement. Code AF-VIEW-022: the contract module it names is not drawn yet (R15), so the reference does not open; drawn all the same | Decided by the user on 3 December 2026 (MX17 a: "A contract reference names a binding the view does not draw yet (R15): drawn, and opening it waits for contract modules"); built 6 December 2026 (M8) | Mapping table [M]; GSN v3 Table 1:4-1: a contract reference "presents a reference to a contract module … points to the totality of the relationship contained in the referenced contract module"; Table 1:4-2: goal-to-contract_reference under SupportedBy only; the contracts plan's CA1 (a contract module is an `ArgumentPackageBinding`) |
 
 A recorded type agrees with the element when: Goal is a `Claim` declared
 `asserted` or `needsSupport`; Assumption, `assumed`; Justification, `axiomatic`;
@@ -1021,6 +1024,63 @@ context, 006 an away assumption, 007 an away justification.
 | AF-GSN-015 | Warning | Once per away element whose own text, given in the file, differs from the element it cites (Table 1:4-1: "an exact repetition of the text of the referenced element", and its identifier; MX4): its `assuranceForge.gsn.identifier` tag against the cited identifier (T1), its name against the cited name (T2), and each value of its first statement against the cited statement as T3 reads it in that value's language. A cited term context with no name or statement of its own is drawn with its term's label and definition (T4), so those are what an away context repeats. A text that reads as nothing once trimmed is none, and space around a text is not read, so an away element as this editor writes it (W60, W66) is never reported; nor is its SACM id, which T1 falls back to. The same in every interface language. The problem's argument `differs` names which: `identifier`, `name`, `statement`. No repair: no command changes an away element's own text (W62) |
 | AF-GSN-016 | Warning | Once per away element citing a node that no interface publishes (R26), in a module some interface implements, at any depth (MX6 c). GSN v3 §2:9.6.7: "In case 4, an away-goal reference can only be made to a goal that exists in an interface that is directly visible to the module in which it is declared" (case 4 of §2:9.6.5: "An away-goal may be included"); §1:4.7.3, of a contract module: its references "must be made using away elements … and can only be made to elements that exist in module interfaces that have been made visible to it". Where the whole argument is shared, with no interface, §2:9.2.2: sharing it "enables any reader to make reference to any element of the argument, though the author can indicate which elements are intended to be referenced by application of the public decorator": the decorator then indicates intent and nothing is reported. The standard requires public elements only where interfaces are used, and the check says no more (followed on 6 December 2026, the user asking that the standard decide). An away element citing through an interface is never reported, since the interface publishes what it reads through to; nor one citing a node of a module with no interface, where anything may be cited. The problem's argument `module` is the module identifier (MX5) of the module that does not publish it. No repair: the module's author makes the element public (W67), or the citing argument cites something the module publishes; which one is not the editor's choice (built 5 December 2026, M7) |
 
+### Module and contract references (R27, R28)
+
+Decided with the [modular plan](../roadmap/modular-extension.md) (MX17, option
+a) and read, drawn and added since its M8 (6 December 2026). A module
+reference is an `ArtifactReference` of the referring module whose
+`referencedArtifactElement` is exactly one `ArgumentPackage`; a contract
+reference the same with one `ArgumentPackageBinding`. Either is reached by
+`AssertedEvidence` (support) or `AssertedContext` (context), and both are read
+before R9 and R10, so neither is drawn as a Solution or a Context.
+
+**What is drawn** (Table 1:4-1). The module reference's rectangle with a tab
+at its top left, the contract reference's with a tab at its top left and
+another at its bottom right, in `af-layout`'s one geometry for the canvas and
+the SVG export, held by `af_layout::check` (a tab that does not adjoin its
+rectangle is reported). The identifier at the top is the module identifier of
+what it names (MX5; for a binding, its name unless a module or another
+contract has that name or id), the "{module Identifier}" of the table; below
+it the reference's own statement, the "<module description>", which §2:5.2.6
+asks a module element to carry. The editor writes none, and Element
+Properties edits it as any statement. A click on a module reference's tab
+opens the diagram of the module it names, as the Case Explorer does; Element
+Properties says which module and has Open module. A contract reference's
+binding is not drawn (R15), so it does not open (AF-VIEW-022, said in
+Element Properties instead of a link): the [contracts
+plan](../roadmap/modular-contracts.md) makes it open its contract module
+(CA8).
+
+**Identifiers.** A reference carries its module's identifier, so two
+references to one module share it: AF-GSN-009 does not count them, and W38
+does not renumber them, as with away elements (MX11). Its own identifier is
+not set (W69).
+
+**What the editor does near one** (W68, W69). Nothing is added, moved,
+connected or challenged under it (AF-EDIT-074); its identifier is refused
+(AF-EDIT-075); a module it names is not removed (W59, AF-EDIT-062). It is
+moved, and given a second parent, as a Solution is when it supports and as a
+Context is when it is context: its relationship is kept, or a new one of the
+same class made. A reference under no parent is not moved (AF-EDIT-017), as
+whether it would support or be context cannot be told.
+
+**The checks** (`af-gsn`, `wellformed`), each an error, naming GSN3-MOD-008
+for a module reference and GSN3-MOD-009 for a contract reference:
+
+| Code | Severity | Reported |
+|---|---|---|
+| AF-GSN-017 | Error | Each `SupportedBy` or `InContextOf` line from a module or contract reference, once per line: Table 1:4-2 lists no line from either, in any module, and Table 1:4-1 makes each stand for "the totality of the argument" of the module it names, developed there. Repaired by removing the line |
+| AF-GSN-018 | Error | Each `InContextOf` line to a contract reference: Table 1:4-2 joins one by SupportedBy only ("goal-to-contract_reference"), where a module reference may be context too. Repaired by removing the line |
+| AF-GSN-019 | Error | Once per module reference naming the argument package that holds it, at any depth: "the parent goal is supported by the entire argument made in the referenced argument module" (§1:4.3.7), which holds the parent goal, so the argument would support itself (GSN3-CORE-014's cycle, through a module). No repair: which module was meant is the author's |
+
+A module reference that supports a Strategy is AF-GSN-006 (a Strategy is
+supported only by Goals; Table 1:4-2 lists no strategy-to-module_reference
+under SupportedBy). A module reference as context of a goal or a strategy is
+not AF-GSN-005. "A module reference cannot be used within a contract module",
+nor a contract reference (Table 1:4-1; the contracts plan's CA7): a binding's
+elements are not drawn yet (R15), so the check waits for the contracts plan's
+K1, and the editor makes none there.
+
 ### Codes
 
 Each carries the id of the element or relationship as an argument.
@@ -1048,6 +1108,7 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-019 | A citation that is no away element: it names nothing, an element the view does not draw, an element of a kind no away element repeats, an ordinary away element, or a chain of interface citations that returns or leaves the package it publishes (R22) |
 | AF-VIEW-020 | A citation of an element of another file, by `href`, which the view does not open (R21) |
 | AF-VIEW-021 | A citation whose declaration is neither `asCited` nor the kind of the element it cites (R23) |
+| AF-VIEW-022 | A contract reference, drawn; the contract module it names, an `ArgumentPackageBinding`, is not drawn yet (R15), so it does not open (R28) |
 
 ## Writing GSN as SACM
 
@@ -1270,6 +1331,25 @@ an agent's `propose` takes it too. The tests are
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
 | W67 | Whether a node is public | **Set:** `CreateClaim` (for a node drawn from a `Claim`) or `CreateArtifactReference` (from an `ArtifactReference`) in the one `ArgumentPackageInterface` that implements the node's argument package, with an empty name; `SetFlag` `isCitation`; `SetReferences` `citedElement` to the node; a `Claim` also `SetAssertionDeclaration` `asCited`, as W60 cites, an `ArtifactReference` none, as W66. When no interface implements the package, first `CreateArgumentPackageInterface` in it, `implements` it, with no name and the id `<package>_interface` (or `_2`, `_3`, … the first that no element has and no module has as its name), so that MX5 identifies every module as before. The node menu offers it only in a case of more than one argument package: with one, no other module could cite it (Table 1:4-1, "can be referenced as an away element"); clearing a mark is always offered. Asked first when that interface narrows the module (MX6 c): the away elements in other modules that cite another of its elements, and would then be AF-GSN-016, are listed for the user to confirm or cancel; with none, nothing is asked and the status says the module now shares only its public elements; an agent's `propose` names them in `unpublished` instead. Only a node an away element may repeat is made public (MX7): a Goal, Solution, Context, Assumption or Justification that is not a held place, counter goal or counter evidence, or itself an away element (AF-EDIT-070); a neutral node is AF-EDIT-002, one in no package AF-EDIT-005; refused when several interfaces implement the package (AF-EDIT-071). **Cleared:** `DeleteElement` of each citation held in an interface that reads through to the node and publishes it (R26), the citing before the cited; a citation in an interface of another module, which publishes nothing (R26), stays. An interface the editor made that this leaves holding nothing (no name, the id `<package>_interface` or `<package>_interface_<n>` of the package it implements, nothing else held, a description included, no element of another file, no content libSACM keeps without reading, and nothing naming it) is deleted after them, in the same batch and undo step, so the module shares everything again; any other interface stays. Refused while an away element cites one of them, the answer naming those away elements (AF-EDIT-072, as W63 names them), and when anything else refers to one (AF-EDIT-015, as W19): the diagram does not draw it. Between those citations only one citing another (`citedElement`, a promotion) goes with them; one naming another by any other link, such as `metaClaim`, refuses it too. Any other interface left with no citation stays, so the module still has an interface (AF-GSN-016 then warns of an away element citing it directly) | Decided by the user on 3 December 2026 (MX16: "set from the node's menu: a citation in the package's interface; one is made when the package has none; refused when it has several. It is cleared by removing that citation"); built 5 December 2026 (M7). The question before the first mark, and the interface removed with the last, decided by the user on 6 December 2026 (MX16: "warn, and switch back") | R26. SACM 2.3 §11.6 (an interface "refers to ArgumentationElements using isCitation=True that reside within the same ArgumentPackage", `implements:ArgumentPackage[1]`); §11.5's "'asCited' Claim" in an interface; formal SACM 2.3 §11.4 has no `interface` end from the package (only ptc/22-03-13 has one), so only `implements` is written. It reads back as written, strictly, with no diagnostic and no AF-VIEW code beyond R15's for the interface |
+
+### A module reference added
+
+How the add menu adds a module reference under a node, and what the editor
+does near one: the inverse of R27, goal M8 of the
+[modular plan](../roadmap/modular-extension.md) (MX17), built on 6 December
+2026. `af-gsn` (`commands::add_module_reference`, with
+`commands::reference_choice` for where one goes, which `away_choices`
+carries for the add menu) applies it as one `sacm::edit::batch`, one undo
+step; it is a session command (`addModuleReference`), so an agent's
+`propose` takes it too. A contract reference is not added: it names a
+contract module, which the [contracts plan](../roadmap/modular-contracts.md)
+makes (K2, CA8). The tests are `crates/af-gsn/tests/references.rs` and
+`ui/e2e/references.spec.ts`.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W68 | A module reference under a Goal, in support or as context, or under a Strategy as context | `CreateArtifactReference` in the parent's argument package with an empty name; `SetReferences` `referencedArtifactElement` to the one `ArgumentPackage` chosen. No description, identifier, citation or declaration of its own. Then joined: in support by `CreateAssertedEvidence` to the Goal, as W4 joins a Solution, with W11 when the Goal was undeveloped; as context by `CreateAssertedContext`, as W5. Where it may go is where that join may: in support not under a Strategy (AF-EDIT-003), neither under a leaf (AF-EDIT-001), a neutral node (AF-EDIT-002), an away element (AF-EDIT-066) or a reference (AF-EDIT-074). What it may name: an `ArgumentPackage` of the file (AF-EDIT-060 for anything else, a binding included) other than the parent's and than one that holds the parent's, at any depth (AF-EDIT-076; AF-GSN-019's reason). The add menu offers Add Module Reference… where it can go and some module may be named, and its dialog lists the modules with one that may not be named marked so, and asks support or context where both are allowed | Decided (MX17 a); built 6 December 2026 (M8). The menu item, its dialog and its offer under a Strategy as context only are the builder's choice, proposed with M8 | R27; W4, W5, W11. GSN v3 Table 1:4-2: goal-to-module_reference under SupportedBy and InContextOf, strategy-to-module_reference under InContextOf. §1:4.3.7. It reads back as written, strictly, with no diagnostic and no AF-VIEW code |
+| W69 | Near a module or contract reference | An add, a move or a connection under one, and a challenge of one, are refused (AF-EDIT-074): Table 1:4-2 lists no line from either. Its identifier is refused (AF-EDIT-075): it is the module's, changed by renaming the module (W58); its name and statement are its own, set as W16 and W17 set any. A move keeps its relationship, as W23 keeps a Solution's or a Context's; a second parent (W49) is joined by `CreateAssertedEvidence` in support and `CreateAssertedContext` as context. One under no parent is not moved (AF-EDIT-017). The module it names is not removed (W59, AF-EDIT-062: something outside refers to it). W38 does not renumber it | Decided (MX17 a); built 6 December 2026 (M8) | Table 1:4-1 ("{module Identifier}"), Table 1:4-2; §2:5.2.6 for the module description |
 
 ### The undeveloped mark
 
@@ -1672,6 +1752,9 @@ was refused. Nothing changes.
 | AF-EDIT-071 | Several interfaces implement the element's argument package, so which one would publish it cannot be told (W67; MX16) |
 | AF-EDIT-072 | Away elements cite the interface citations clearing the public mark would remove; the answer names them (W67; MX16, MX13) |
 | AF-EDIT-073 | The element's module has an interface that does not publish it, so no away element cites it (W60, W66; MX6 c) |
+| AF-EDIT-074 | Nothing is joined to a module or contract reference but the line it is used by: no add, move or connection under it, and no challenge of it (W69; Table 1:4-2) |
+| AF-EDIT-075 | A module or contract reference's identifier is the module's it names, changed by renaming the module (W69; Table 1:4-1) |
+| AF-EDIT-076 | A module reference names another module than the one it goes into and than one that holds that one, whose argument would support itself; or there is no such module (W68; §1:4.3.7) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

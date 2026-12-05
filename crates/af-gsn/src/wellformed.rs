@@ -29,7 +29,10 @@
 //! differs from what it repeats (Table 1:4-1, MX4). Each names the
 //! requirement of its element's kind ([`Finding::requirement`]). AF-GSN-016
 //! (M7) is an away element citing what no interface of its module
-//! publishes, when that module has one (§2:9.6.7).
+//! publishes, when that module has one (§2:9.6.7). AF-GSN-017 to 019 (M8)
+//! are about module and contract references (Table 1:4-1, Table 1:4-2,
+//! §1:4.3.7): a line from one, a contract reference as context, and a
+//! module reference naming a module it is part of.
 
 use std::collections::{HashMap, HashSet};
 
@@ -90,6 +93,19 @@ pub enum Rule {
     /// reference can only be made to a goal that exists in an interface"
     /// (GSN v3 §2:9.6.7; modular plan M7, MX6, MX16).
     AwayNotPublished,
+    /// AF-GSN-017: a line from a module or contract reference: it stands
+    /// for the whole argument of the module it names, developed there (GSN
+    /// v3 Table 1:4-1; Table 1:4-2 lists no line from either).
+    ReferenceDeveloped,
+    /// AF-GSN-018: a contract reference given as context: Table 1:4-2 joins
+    /// a contract reference by `SupportedBy` only, from a goal.
+    ContractAsContext,
+    /// AF-GSN-019: a module reference naming the module that holds it, or
+    /// one that holds that: "the parent goal is supported by the entire
+    /// argument made in the referenced argument module" (GSN v3 §1:4.3.7),
+    /// which holds the parent goal itself, so the argument would support
+    /// itself.
+    ReferenceToOwnModule,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -105,7 +121,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 16] = [
+    pub const ALL: [Rule; 19] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -122,6 +138,9 @@ impl Rule {
         Rule::AwayDeveloped,
         Rule::AwayTextDiffers,
         Rule::AwayNotPublished,
+        Rule::ReferenceDeveloped,
+        Rule::ContractAsContext,
+        Rule::ReferenceToOwnModule,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -143,6 +162,9 @@ impl Rule {
             Rule::AwayDeveloped => "AF-GSN-014",
             Rule::AwayTextDiffers => "AF-GSN-015",
             Rule::AwayNotPublished => "AF-GSN-016",
+            Rule::ReferenceDeveloped => "AF-GSN-017",
+            Rule::ContractAsContext => "AF-GSN-018",
+            Rule::ReferenceToOwnModule => "AF-GSN-019",
         }
     }
 
@@ -172,6 +194,11 @@ impl Rule {
             // developing an away goal: the C++ application named the
             // element's own requirement for its away checks.
             Rule::AwayDeveloped | Rule::AwayTextDiffers | Rule::AwayNotPublished => "GSN3-MOD-003",
+            // Table 1:4-1 defines the module reference (GSN3-MOD-008) and
+            // the contract reference (GSN3-MOD-009); a line from one names
+            // its kind's ([`Finding::requirement`]).
+            Rule::ReferenceDeveloped | Rule::ReferenceToOwnModule => "GSN3-MOD-008",
+            Rule::ContractAsContext => "GSN3-MOD-009",
         }
     }
 
@@ -219,6 +246,18 @@ impl Finding {
     /// node (GSN v3 Table 1:4-1): GSN3-MOD-003 to 007 for an away goal,
     /// solution, context, assumption and justification.
     pub fn requirement(&self, view: &View) -> &'static str {
+        if self.rule == Rule::ReferenceDeveloped {
+            let contract = self
+                .nodes
+                .first()
+                .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
+                .is_some_and(|node| node.kind == NodeKind::ContractReference);
+            return if contract {
+                "GSN3-MOD-009"
+            } else {
+                self.rule.requirement()
+            };
+        }
         if !matches!(
             self.rule,
             Rule::AwayDeveloped | Rule::AwayTextDiffers | Rule::AwayNotPublished
@@ -315,6 +354,11 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
             continue;
         }
         let rule = match edge.kind {
+            // AF-GSN-017: nothing goes under a module or contract reference
+            // (Table 1:4-2).
+            EdgeKind::SupportedBy | EdgeKind::InContextOf if from.is_reference() => {
+                Some(Rule::ReferenceDeveloped)
+            }
             // A line from an away Solution, Context, Assumption or
             // Justification is the leaf's rule, which holds in a contract
             // module too; from an away goal, it is AF-GSN-014.
@@ -329,8 +373,16 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
                 Some(Rule::StrategySupportedByNonGoal)
             }
             EdgeKind::InContextOf if is_leaf(from) => Some(Rule::LeafHasContext),
+            // AF-GSN-018: Table 1:4-2 gives a contract reference no
+            // `InContextOf`; a module reference is context of a goal or a
+            // strategy.
+            EdgeKind::InContextOf if to == NodeKind::ContractReference => {
+                Some(Rule::ContractAsContext)
+            }
             EdgeKind::InContextOf
-                if !is_contextual(to) && !away_goals.contains(edge.to.as_str()) =>
+                if !is_contextual(to)
+                    && to != NodeKind::ModuleReference
+                    && !away_goals.contains(edge.to.as_str()) =>
             {
                 Some(Rule::NotContextual)
             }
@@ -427,14 +479,13 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
 
     // AF-GSN-009: identifiers, once per identifier shared. An away element
     // carries the identifier of the element it repeats (GSN v3 Table 1:4-1),
-    // so it is not counted (MX11).
+    // so it is not counted (MX11); nor is a module or contract reference,
+    // which carries its module's (R27, R28).
     let mut by_identifier: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut identifiers: Vec<&str> = Vec::new();
-    for node in view
-        .nodes
-        .iter()
-        .filter(|node| node.kind != NodeKind::Neutral && node.away.is_none())
-    {
+    for node in view.nodes.iter().filter(|node| {
+        node.kind != NodeKind::Neutral && node.away.is_none() && node.reference.is_none()
+    }) {
         let holders = by_identifier.entry(node.identifier.as_str()).or_default();
         if holders.is_empty() {
             identifiers.push(node.identifier.as_str());
@@ -485,6 +536,25 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
+    // AF-GSN-019: once per module reference naming a module it is part of
+    // (§1:4.3.7).
+    for node in &view.nodes {
+        let Some(reference) = node
+            .reference
+            .as_ref()
+            .filter(|_| node.kind == NodeKind::ModuleReference)
+        else {
+            continue;
+        };
+        if within(document, &node.id, &reference.names) {
+            findings.push(Finding {
+                rule: Rule::ReferenceToOwnModule,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+
     // AF-GSN-001: cycles of support (P4).
     findings.extend(cycles(view).into_iter().map(|nodes| Finding {
         rule: Rule::Cycle,
@@ -492,6 +562,20 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         relationship: None,
     }));
     findings
+}
+
+/// AF-GSN-019 (and W68's refusal): whether the element `id` is held, at any
+/// depth, in the package `module`: a module reference naming it would name
+/// an argument it is part of (§1:4.3.7).
+pub fn within(document: &Document, id: &str, module: &str) -> bool {
+    let mut holder = document.get(id).and_then(|element| element.parent());
+    while let Some(container) = holder {
+        if container.id().as_str() == module {
+            return true;
+        }
+        holder = container.parent();
+    }
+    false
 }
 
 /// AF-GSN-016: whether the element `away` repeats is in a module an

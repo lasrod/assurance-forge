@@ -264,6 +264,11 @@ impl Mover {
                 // inference: there is none to give a target.
                 NodeKind::Strategy => return Err(Refusal::StrategyAlone),
                 NodeKind::Neutral => return Err(Refusal::KindUnknown),
+                // A reference under nothing may be used in support or as
+                // context (Table 1:4-1): which is not known.
+                NodeKind::ModuleReference | NodeKind::ContractReference => {
+                    return Err(Refusal::JoinNotMoved);
+                }
             };
             return Ok(Mover {
                 id: element.id().clone(),
@@ -275,9 +280,14 @@ impl Mover {
             });
         };
         let role = match (edge.kind, node.kind) {
-            (EdgeKind::SupportedBy, NodeKind::Goal | NodeKind::Strategy | NodeKind::Solution) => {
-                Role::Support
-            }
+            (
+                EdgeKind::SupportedBy,
+                NodeKind::Goal
+                | NodeKind::Strategy
+                | NodeKind::Solution
+                | NodeKind::ModuleReference
+                | NodeKind::ContractReference,
+            ) => Role::Support,
             (EdgeKind::InContextOf, kind) if kind != NodeKind::Strategy => Role::Context,
             (
                 EdgeKind::SupportedBy,
@@ -386,6 +396,10 @@ impl Mover {
             | NodeKind::Context
             | NodeKind::Assumption
             | NodeKind::Justification => return Err(Refusal::Leaf),
+            // Table 1:4-2: nothing goes under a module or contract reference.
+            NodeKind::ModuleReference | NodeKind::ContractReference => {
+                return Err(Refusal::UnderReference);
+            }
             // The line a misjoined element keeps is a support line: under
             // an undeveloped Goal it would support it, and the move does not
             // develop a Goal by a line GSN does not allow (W21).
@@ -541,9 +555,14 @@ impl Mover {
                     (Role::Context, _) => {
                         CreateAssertedContext::new(package, name(), source, to.clone()).into()
                     }
-                    (Role::Support, NodeKind::Solution) => {
-                        CreateAssertedEvidence::new(package, name(), source, to.clone()).into()
-                    }
+                    // R9, R27, R28: evidence, as a reference is written
+                    // (W68).
+                    (
+                        Role::Support,
+                        NodeKind::Solution
+                        | NodeKind::ModuleReference
+                        | NodeKind::ContractReference,
+                    ) => CreateAssertedEvidence::new(package, name(), source, to.clone()).into(),
                     (Role::Support, _) => {
                         CreateAssertedInference::new(package, name(), source, to.clone()).into()
                     }

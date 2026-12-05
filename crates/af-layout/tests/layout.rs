@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 16] = [
+const SAMPLES: [&str; 17] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -30,10 +30,11 @@ const SAMPLES: [&str; 16] = [
     // tool's file.
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
-    // Modules: away elements (the modular plan's M1), and the public
-    // decorator (M7).
+    // Modules: away elements (the modular plan's M1), the public
+    // decorator (M7), and module and contract references (M8).
     "modular.sacm.xmi",
     "modular-public.sacm.xmi",
+    "modular-references.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -2852,4 +2853,81 @@ fn dx9_an_off_diagram_decorator_over_another_node_or_under_a_line_is_reported() 
             .flat_map(|node| &node.decorators)
             .all(|decorator| !matches!(decorator, Decorator::OffDiagram { .. }))
     );
+}
+
+// ===== Module and contract references (R27, R28; MX17 of the modular plan) =====
+
+#[test]
+fn mx17_references_are_drawn_with_their_tabs_and_held_by_the_check_in_both_languages() {
+    for language in ["en", "ja"] {
+        let diagram = engine().layout(&sample_view("modular-references.sacm.xmi", language));
+        let report = check(&diagram);
+        assert!(report.is_valid(), "{language}: {report:?}");
+        for (id, tabs) in [
+            ("ref_braking", 1),
+            ("ref_steering", 1),
+            ("ref_braking_context", 1),
+            ("ref_contract", 2),
+        ] {
+            let drawn = node(&diagram, id);
+            let rect = drawn.shape.rect;
+            let found = drawn.shape.tabs();
+            assert_eq!(found.len(), tabs, "{id}");
+            // Table 1:4-1: "a second smaller rectangle adjoining at the top
+            // left", and a contract reference's "at the top left and bottom
+            // right", of equal size.
+            let top = found[0];
+            assert!(
+                (top.x - rect.x).abs() < 0.01 && (top.bottom() - rect.y).abs() < 0.01,
+                "{id}"
+            );
+            assert!(
+                top.width < rect.width / 2.0,
+                "{id}: a line meets the middle of the top"
+            );
+            if let Some(bottom) = found.get(1) {
+                assert!((bottom.right() - rect.right()).abs() < 0.01, "{id}");
+                assert!((bottom.y - rect.bottom()).abs() < 0.01, "{id}");
+                assert_eq!((bottom.width, bottom.height), (top.width, top.height));
+            }
+            // Inside the bounds, so nothing is laid over them.
+            for tab in &found {
+                assert!(
+                    tab.y >= drawn.bounds.y && tab.bottom() <= drawn.bounds.bottom(),
+                    "{id}"
+                );
+            }
+            // The module identifier first (Table 1:4-1, "{module Identifier}").
+            assert_eq!(
+                drawn.text.first().map(|line| line.role),
+                Some(TextRole::Identifier),
+                "{id}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mx17_the_geometry_check_finds_a_tab_that_does_not_adjoin_its_rectangle() {
+    let valid = engine().layout(&sample_view("modular-references.sacm.xmi", "en"));
+    assert!(check(&valid).tabs_misplaced.is_empty());
+    let mut moved = valid.clone();
+    let index = moved
+        .nodes
+        .iter()
+        .position(|node| node.id == "ref_contract")
+        .expect("drawn");
+    // The rectangle moved down off its tabs, as a layout that forgot them
+    // would draw it.
+    moved.nodes[index].shape.rect.y += 4.0;
+    let report = check(&moved);
+    assert_eq!(
+        report
+            .tabs_misplaced
+            .iter()
+            .map(|tab| tab.node.as_str())
+            .collect::<Vec<_>>(),
+        vec!["ref_contract"]
+    );
+    assert!(!report.is_valid());
 }

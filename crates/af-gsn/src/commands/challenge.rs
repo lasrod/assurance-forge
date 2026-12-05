@@ -182,6 +182,11 @@ fn plan(
             let node = *lines.nodes.get(id).ok_or(Refusal::NotANode)?;
             match node.kind {
                 NodeKind::Neutral => return Err(Refusal::KindUnknown),
+                // GSN v3 joins nothing to a module or contract reference but
+                // the line it is used by (Table 1:4-2).
+                NodeKind::ModuleReference | NodeKind::ContractReference => {
+                    return Err(Refusal::UnderReference);
+                }
                 // A Strategy is challenged through the inference it is the
                 // reasoning of, as E5 draws a challenge of that inference at
                 // the Strategy (GSN v3 §1:6.3.12).

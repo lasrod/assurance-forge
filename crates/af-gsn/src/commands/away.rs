@@ -71,6 +71,9 @@ pub struct AwayModule {
     /// An interface implements the package: `elements` lists only what an
     /// interface publishes, which the dialog says (MX6 c, MX16).
     pub interface: bool,
+    /// A module reference under the node may name it: it does not hold the
+    /// node's package (W68, §1:4.3.7).
+    pub referable: bool,
 }
 
 /// What the add menu offers of away elements under a node.
@@ -83,6 +86,10 @@ pub struct AwayChoices {
     /// the dialog lists a module with nothing of a kind and says so. None
     /// for a node nothing may go under.
     pub modules: Vec<AwayModule>,
+    /// Whether a module reference can go under the node, in support and as
+    /// context (W68; modular plan M8), naming a module of `modules` that is
+    /// `referable`.
+    pub reference: super::ReferenceChoice,
 }
 
 /// The away kinds that can go under the node `parent`, where `view` is the
@@ -120,7 +127,12 @@ pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoic
             }
         })
         .collect();
-    AwayChoices { kinds, modules }
+    let reference = super::reference_choice(document, view, parent);
+    AwayChoices {
+        kinds,
+        modules,
+        reference,
+    }
 }
 
 /// Adds an away element of `kind` under the node `parent`, citing the
@@ -454,6 +466,7 @@ fn modules(
                 .unwrap_or_else(|| package.id().as_str().to_owned()),
             elements,
             interface,
+            referable: super::referable(document, home, package.id().as_str()),
         });
     }
     found
