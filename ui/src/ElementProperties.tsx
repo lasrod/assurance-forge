@@ -158,8 +158,9 @@ function TermsSection({
   onAdd,
   onShowContext,
   details,
+  behind,
   t,
-}: TermsShown & { terms: GlossaryTerm[]; details: ElementDetails; t: T }) {
+}: TermsShown & { terms: GlossaryTerm[]; details: ElementDetails; behind: boolean; t: T }) {
   const list = useRef<HTMLDListElement>(null);
   // The term just added, and the node it was added to: its Context's link
   // takes the focus from the button it replaces, so the keyboard is not left
@@ -227,7 +228,7 @@ function TermsSection({
                         aria-label={t('termAddAsContextLabel', { term: term.value, identifier: details.identifier })}
                         aria-describedby={refusal !== null ? why : undefined}
                         onClick={() => {
-                          if (refusal === null) add(term);
+                          if (refusal === null && !behind) add(term);
                         }}
                         data-testid="term-add-context"
                       >
@@ -691,6 +692,8 @@ function ElementSection({
   const undeveloped = marking && markingShown(marking, details.id, revision) ? marking.undeveloped : details.undeveloped;
   useEffect(() => setMarking((now) => (now && now.made !== null && !markingShown(now, details.id, revision) ? null : now)), [details, revision]);
   const markUndeveloped = (to: boolean) => {
+    // Inert already; never sent for an element the user has left.
+    if (behind) return;
     const asked: Marking = { id: details.id, revision, undeveloped: to, made: null };
     setMarking(asked);
     const answered = (made: number | null) => setMarking((now) => (now !== asked ? now : made !== null ? { ...asked, made } : null));
@@ -801,7 +804,7 @@ function ElementSection({
               <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
               <p className="af-text-value">{details.multiplicityLabel}</p>
               <p className="datum-meta af-term-context-hint">{t('multiplicityLabelCaseHint')}</p>
-              <Button onClick={() => onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
+              <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
                 {t('removeLabel')}
               </Button>
             </div>
@@ -833,7 +836,7 @@ function ElementSection({
         </div>
       </Section>
       {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
-      {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
+      {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>
   );

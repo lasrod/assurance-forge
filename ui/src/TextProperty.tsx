@@ -33,7 +33,8 @@ export interface TextPropertyProps {
   /**
    * Shown, not edited for now: the panel still shows the element selected
    * before, while the details of the one selected are read (#737). Nothing
-   * new is typed in; a draft typed before is still applied, to its own element.
+   * new is typed in. Unlike `readOnly`, it does not stop a commit: a draft
+   * typed before, applied as the field is left, goes to its own element.
    */
   waiting?: boolean;
   'data-testid'?: string;
