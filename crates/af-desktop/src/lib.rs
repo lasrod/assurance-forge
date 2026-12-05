@@ -33,8 +33,8 @@ pub mod recovery;
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, TryLockError};
 
 use af_api::Core;
 use af_api::contract::{
@@ -1203,6 +1203,18 @@ impl CloseHold {
     }
 }
 
+/// Whether a close of the window is held for the page to decide (S9, RR8):
+/// every close, but with the core poisoned. The page asks about changes not
+/// saved, to the case or to the review's report, from the history read
+/// after the commands on their way (`guardSettled` in `App.tsx`), and closes
+/// at once when there are none. Neither the lock nor the case is read here:
+/// an edit the main thread has queued may not hold the lock yet (P4), and
+/// one the page has sent may not have arrived; the page knows both. The
+/// main thread never waits for a command or an agent's call to close.
+pub fn close_wants_asking(state: &Mutex<Desktop>) -> bool {
+    !state.is_poisoned()
+}
+
 /// The page heard the window's close, and asks about the changes.
 #[tauri::command]
 fn close_heard(hold: State<'_, CloseHold>) {
@@ -2288,18 +2300,7 @@ pub fn run(args: Args) -> i32 {
             // Changes that are not saved: the page asks first (S9).
             WindowEvent::CloseRequested { api, .. } => {
                 let state = window.state::<Mutex<Desktop>>();
-                // Changes not saved, to the case or to the review's report
-                // (RR8): the page asks first. While a command or an agent's
-                // call holds the lock, the main thread does not wait for it
-                // (P4): the close is held as if there were changes, and the
-                // page asks from the history read after that call is done
-                // (`guardSettled` in `App.tsx`), or closes.
-                let unsaved = match state.try_lock() {
-                    Ok(desktop) => desktop.is_modified() || desktop.is_review_modified(),
-                    Err(TryLockError::WouldBlock) => true,
-                    Err(TryLockError::Poisoned(_)) => false,
-                };
-                if window.state::<CloseHold>().hold(unsaved) {
+                if window.state::<CloseHold>().hold(close_wants_asking(&state)) {
                     api.prevent_close();
                     let _ = window.emit(CLOSE_REQUESTED, ());
                 }
@@ -2886,6 +2887,54 @@ mod tests {
         // A page that hears again holds again.
         hold.heard();
         assert!(hold.hold(true));
+    }
+
+    #[test]
+    fn a_close_with_an_edit_queued_and_the_lock_free_is_held_for_the_page() {
+        // P4: the main thread has handed an edit to the commands' thread,
+        // which is still busy with the command before it: the lock is free
+        // and the case still saved, but the edit is on its way. Closed now,
+        // the window must wait for the page, which asks once it is made.
+        let (directory, copy) = scratch("queued-edit");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        let state = std::sync::Arc::new(Mutex::new(desktop));
+        let (open, gate) = std::sync::mpsc::channel::<()>();
+        let (done, made) = std::sync::mpsc::channel::<()>();
+        let gate = Mutex::new(gate);
+        let queue =
+            off_main::Queue::start("test-commands", move |job: Box<dyn FnOnce() + Send>| {
+                job();
+            })
+            .unwrap();
+        // The command before: held until the test lets it go.
+        queue
+            .push(Box::new(move || {
+                let _ = gate.lock().unwrap().recv();
+            }))
+            .ok()
+            .unwrap();
+        let editing = std::sync::Arc::clone(&state);
+        queue
+            .push(Box::new(move || {
+                change(&mut editing.lock().unwrap());
+                done.send(()).unwrap();
+            }))
+            .ok()
+            .unwrap();
+        {
+            let now = state.try_lock().expect("the lock is free");
+            assert!(!now.is_modified() && !now.is_review_modified());
+        }
+        assert!(close_wants_asking(&state));
+        assert!(CloseHold::default().hold(close_wants_asking(&state)));
+        // What the page then reads after the commands on their way: the
+        // edit, to ask about.
+        open.send(()).unwrap();
+        made.recv_timeout(std::time::Duration::from_secs(20))
+            .unwrap();
+        assert!(state.lock().unwrap().is_modified());
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]

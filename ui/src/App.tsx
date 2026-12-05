@@ -2212,10 +2212,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const save = useCallback(() => void saveWith(false), [saveWith]);
   const saveAs = useCallback(() => void saveWith(true), [saveWith]);
 
-  // The desktop window's close, held by the shell while changes are not saved,
-  // or while a call holds its core (P4): asked from the history read after the
-  // calls on their way, so an edit or an agent's filing still running is asked
-  // about, and a quit is not sent ahead of it.
+  // The desktop window's close, which the shell holds for the page (P4): asked
+  // from the history read after the calls on their way, so an edit queued or
+  // running, or an agent's filing, is asked about and a quit is not sent ahead
+  // of it; with nothing to lose, the window closes at once.
   useEffect(() => {
     const closing = core?.closeGuard;
     if (!closing) return;

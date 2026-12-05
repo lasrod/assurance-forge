@@ -816,11 +816,13 @@ In order; each is small and checked on its own.
       thread: it pairs with the window's close, which the main thread
       handles, and queued behind a long call it would let a second click
       on the close button close the window without asking. The window's
-      close no longer waits for the lock: while a call holds it, the close
-      is held for the page to ask about, as with changes not saved, and the
-      page asks from the history read after the calls on their way
-      (`guardSettled`), so an edit still running when the user closes is
-      asked about. Checked so: a case saved, an edit of 6 s, the window
+      close no longer reads the case or waits for the lock: every close is
+      held for the page (`close_wants_asking`), which asks from the history
+      read after the calls on their way (`guardSettled`) and closes at once
+      when nothing would be lost, so an edit still running, or queued and
+      not yet holding the lock, is asked about (a test queues one behind a
+      command held on a gate, and failed with the lock read instead).
+      Checked so: a case saved, an edit of 6 s, the window
       sent its close 1.9 s in: the question about the case's changes came
       at 6.2 s and the window stayed; with no edit, the window closed 64 ms
       after. A panic in a command answers `core-poisoned`, the code
