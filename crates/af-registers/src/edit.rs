@@ -160,7 +160,8 @@ pub struct Located {
 ///
 /// # Errors
 ///
-/// AF-EVID-001 when `evidence` is no Solution of `view`; AF-EVID-002 for a
+/// AF-EVID-001 when `evidence` is no Solution of `view`, or an away one
+/// (V1: its evidence is the cited one's); AF-EVID-002 for a
 /// `Resource` it does not cite; AF-EVID-003 for a value that is an
 /// `ExpressionLangString`; AF-EVID-004 for none named when it cites
 /// several; AF-EVID-005 when something refers to what a clear removes.
@@ -176,7 +177,7 @@ pub fn set_location(
     let is_solution = view
         .nodes
         .iter()
-        .any(|node| node.id == evidence && node.kind == NodeKind::Solution);
+        .any(|node| node.id == evidence && node.kind == NodeKind::Solution && node.away.is_none());
     let reference = document
         .get(evidence)
         .filter(|element| is_solution && element.kind() == SacmKind::ArtifactReference)
@@ -527,7 +528,8 @@ pub struct Dated {
 ///
 /// # Errors
 ///
-/// AF-EVID-001 when `evidence` is no Solution of `view`; AF-EVID-008 for
+/// AF-EVID-001 when `evidence` is no Solution of `view`, or an away one
+/// (V1); AF-EVID-008 for
 /// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
 /// several; and libSACM's refusal of a character a file cannot hold.
 pub fn set_artifact(
@@ -589,7 +591,7 @@ fn solution<'d>(
     let is_solution = view
         .nodes
         .iter()
-        .any(|node| node.id == evidence && node.kind == NodeKind::Solution);
+        .any(|node| node.id == evidence && node.kind == NodeKind::Solution && node.away.is_none());
     document
         .get(evidence)
         .filter(|element| is_solution && element.kind() == SacmKind::ArtifactReference)

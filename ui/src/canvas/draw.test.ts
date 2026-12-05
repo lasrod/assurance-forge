@@ -295,6 +295,15 @@ describe('hit testing', () => {
     expect(insideShape(dome, { x: 1, y: 45 })).toBe(true);
   });
 
+  it('follows a rounded top: its top corners round, its bottom square (an away context)', () => {
+    const top = shaped({ type: 'roundedTop', rect, radius: 20 });
+    expect(insideShape(top, { x: 2, y: 2 })).toBe(false);
+    expect(insideShape(top, { x: 98, y: 2 })).toBe(false);
+    expect(insideShape(top, { x: 50, y: 1 })).toBe(true);
+    expect(insideShape(top, { x: 1, y: 49 })).toBe(true);
+    expect(insideShape(top, { x: 99, y: 49 })).toBe(true);
+  });
+
   it("finds an away element's module, symbol or identifier, and nothing else of it", () => {
     const away: DiagramNode = {
       ...node('AG', 0),

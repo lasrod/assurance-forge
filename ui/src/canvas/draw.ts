@@ -254,6 +254,13 @@ export function insideShape(node: DiagramNode, point: Point): boolean {
       const dy = (point.y - (y + shape.dome)) / shape.dome;
       return dx * dx + dy * dy <= 1;
     }
+    case 'roundedTop': {
+      // In a top corner, inside its circle; anywhere else, the box.
+      const r = shape.radius;
+      if (point.y >= y + r) return true;
+      const cx = point.x < x + r ? x + r : point.x > x + width - r ? x + width - r : point.x;
+      return Math.hypot(point.x - cx, point.y - (y + r)) <= r;
+    }
     default:
       return true;
   }
@@ -876,8 +883,13 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
     case 'circle':
       context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
       break;
+    case 'roundedTop':
+      // Its top corners rounded, its bottom square: an away context.
+      context.roundRect(x, y, width, height, [shape.radius, shape.radius, 0, 0]);
+      break;
     case 'dome':
-      // A semi-ellipse on a rectangle: an away assumption or justification.
+      // A semi-ellipse on a rectangle: an away assumption or justification;
+      // a semi-circle, an away solution.
       context.ellipse(x + width / 2, y + shape.dome, width / 2, shape.dome, 0, Math.PI, Math.PI * 2);
       context.lineTo(x + width, y + height);
       context.lineTo(x, y + height);

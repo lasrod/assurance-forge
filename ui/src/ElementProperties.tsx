@@ -836,6 +836,15 @@ function ElementSection({
         </div>
       </Section>
       {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
+      {/* An away solution is no evidence of this module (V1): its location,
+          version and date are the cited solution's, given there. */}
+      {away && details.kind === 'solution' && (
+        <Section title={t('sectionEvidence')}>
+          <p className="datum-meta" data-testid="element-away-evidence">
+            {t('awayEvidenceHint')}
+          </p>
+        </Section>
+      )}
       {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>

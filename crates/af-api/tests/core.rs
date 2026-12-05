@@ -2879,8 +2879,9 @@ fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_the
     let OpenResult::Opened { view_codes, .. } = opened else {
         panic!("refused: {opened:?}");
     };
-    // The four neutral citations, and the interface and its citation (R15).
-    assert_eq!(view_codes, 6);
+    // The five neutral citations, and the interface and its two citations
+    // (R15).
+    assert_eq!(view_codes, 8);
     let at = core.diagram().unwrap_or_else(|| panic!("no diagram"));
     let away: Vec<(String, String, String, Vec<String>)> = at
         .diagram
@@ -2920,8 +2921,27 @@ fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_the
             row("away_assumption_assumed", "BA1", "Braking"),
             row("away_justification_cited", "BJ1", "Braking"),
             row("away_justification_axiomatic", "BJ1", "Braking"),
+            row("away_solution", "BSn1", "Braking"),
+            row("away_solution_interface", "BSn1", "BrakingInterface"),
+            row("away_context", "BC1", "Braking"),
         ]
     );
+    // GSN v3 Table 1:4-1: an away solution a semi-circle on a rectangle,
+    // an away context a rectangle with its top corners rounded.
+    let shape = |id: &str| {
+        at.diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(|node| node.shape)
+    };
+    let semicircle = shape("away_solution");
+    assert!(
+        matches!(semicircle, Some(Shape::Dome { rect, dome }) if (dome - rect.width / 2.0).abs() < 0.01),
+        "{semicircle:?}"
+    );
+    let top = shape("away_context");
+    assert!(matches!(top, Some(Shape::RoundedTop { .. })), "{top:?}");
     let dome = at
         .diagram
         .nodes
@@ -2934,6 +2954,7 @@ fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_the
         ("names_nothing", "AF-VIEW-019"),
         ("other_file", "AF-VIEW-020"),
         ("declared_otherwise", "AF-VIEW-021"),
+        ("reference_cites_goal", "AF-VIEW-019"),
     ] {
         let details = core.element(id).unwrap_or_else(|| panic!("no {id}"));
         let codes: Vec<&str> = details.codes.iter().map(|c| c.code.as_str()).collect();
@@ -3080,7 +3101,7 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
     core.open(&testdata("sacm/modular.sacm.xmi"));
     let revision = core.revision();
     // Under G1 of Vehicle: each kind, from Braking alone, its goals,
-    // assumption and justification (MX6, MX7).
+    // solution, context, assumption and justification (MX6, MX7).
     let choices = core.away_choices("G1").expect("open");
     assert_eq!(choices.revision, revision);
     let kinds: Vec<(ElementKind, Option<String>)> = choices
@@ -3092,6 +3113,8 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
         kinds,
         [
             (ElementKind::Goal, None),
+            (ElementKind::Solution, None),
+            (ElementKind::Context, None),
             (ElementKind::Assumption, None),
             (ElementKind::Justification, None)
         ]
@@ -3110,7 +3133,9 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
             ("BG1", NodeKind::Goal),
             ("BG2", NodeKind::Goal),
             ("BA1", NodeKind::Assumption),
-            ("BJ1", NodeKind::Justification)
+            ("BJ1", NodeKind::Justification),
+            ("BSn1", NodeKind::Solution),
+            ("BC1", NodeKind::Context)
         ]
     );
     assert_eq!(
@@ -3220,7 +3245,7 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
     assert_eq!(
         listed,
         [
-            ("pkg_braking", "Braking", 4),
+            ("pkg_braking", "Braking", 6),
             (empty.as_str(), "Steering", 0)
         ]
     );

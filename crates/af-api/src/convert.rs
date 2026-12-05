@@ -88,6 +88,7 @@ fn shape(shape: layout::Shape) -> Shape {
             rect: r,
             dome: height,
         },
+        layout::ShapeKind::RoundedTop { radius } => Shape::RoundedTop { rect: r, radius },
         layout::ShapeKind::Neutral => Shape::Neutral { rect: r },
     }
 }

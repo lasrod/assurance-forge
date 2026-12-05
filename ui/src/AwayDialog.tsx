@@ -1,5 +1,6 @@
-// An away goal, assumption or justification added from a node's menu (W60
-// to W62; modular plan MX6, MX7): an element of another module of this case,
+// An away goal, solution, context, assumption or justification added from a
+// node's menu (W60 to W62, W66; modular plan MX6, MX7): an element of another
+// module of this case,
 // of the kind chosen, from a table of a module's elements or of every
 // module's; for an away goal, whether it supports the node or is its context
 // (GSN v3 §1:4.3.8). A refusal is shown and the dialog stays.
@@ -82,6 +83,8 @@ export function awayFilter(rows: readonly AwayRow[], text: string): readonly Awa
 /** The nouns of a kind: one, and more than one. */
 const NOUNS: Partial<Record<ElementKind, [MessageKey, MessageKey]>> = {
   goal: ['awayGoalOne', 'awayGoalMany'],
+  solution: ['awaySolutionOne', 'awaySolutionMany'],
+  context: ['awayContextOne', 'awayContextMany'],
   assumption: ['awayAssumptionOne', 'awayAssumptionMany'],
   justification: ['awayJustificationOne', 'awayJustificationMany'],
 };
@@ -119,9 +122,11 @@ export function awayModuleOptions(modules: readonly AwayModuleRows[], kind: Elem
 /**
  * How an away element of the choice is joined: as context when its own join
  * is refused (an away goal under a Strategy of no one inference), and
- * whether the user may change it (an away goal with both joins allowed).
+ * whether the user may change it (an away goal with both joins allowed). An
+ * away solution is always evidence, the others always context.
  */
 export function awayJoin(choice: AwayChoice): { asContext: boolean; choosable: boolean } {
+  if (choice.kind === 'solution') return { asContext: false, choosable: false };
   if (choice.kind !== 'goal') return { asContext: true, choosable: false };
   const support = choice.refusal === null;
   const context = choice.contextRefusal === null;
@@ -133,8 +138,8 @@ const KIND_KEY: Record<ElementKind, MessageKey> = {
   assumption: 'awayAssumption',
   justification: 'awayJustification',
   strategy: 'awayGoal',
-  solution: 'awayGoal',
-  context: 'awayGoal',
+  solution: 'awaySolution',
+  context: 'awayContext',
 };
 
 const rowId = (row: AwayRow) => row.element.id;

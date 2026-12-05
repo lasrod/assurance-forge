@@ -134,10 +134,12 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
     };
 
     let mut found = Vec::new();
+    // V1: an away solution is no evidence here; the evidence it repeats is
+    // of its own module (modular plan MX20, M5).
     for evidence in view
         .nodes
         .iter()
-        .filter(|node| node.kind == NodeKind::Solution)
+        .filter(|node| node.kind == NodeKind::Solution && node.away.is_none())
     {
         let package = argument_package_of(document, &evidence.id);
         let mut pair = |edge: &Edge,

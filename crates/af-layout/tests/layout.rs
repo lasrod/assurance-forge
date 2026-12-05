@@ -2204,7 +2204,110 @@ fn mx14_the_modular_fixture_is_held_by_the_geometry_check_in_both_languages() {
             .iter()
             .filter(|node| node.away.is_some())
             .count();
-        assert_eq!(away, 7, "{language}");
+        assert_eq!(away, 10, "{language}");
+    }
+}
+
+#[test]
+fn mx14_an_away_solution_is_a_semicircle_on_a_body_and_its_compartment() {
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    for (id, module) in [
+        ("away_solution", "Braking"),
+        ("away_solution_interface", "BrakingInterface"),
+    ] {
+        let drawn = node(&diagram, id);
+        assert_eq!(drawn.kind, NodeKind::Solution, "{id}");
+        let af_layout::ShapeKind::Dome { height } = drawn.shape.kind else {
+            panic!("{id}: {:?}", drawn.shape.kind);
+        };
+        let rect = drawn.shape.rect;
+        let away = drawn.away.as_ref().expect("a compartment");
+        // Table 1:4-1: a semi-circle across the whole width, its ends run
+        // straight down to the compartment's line.
+        assert!((height - rect.width / 2.0).abs() < 0.01, "{id}: {height}");
+        assert!(away.divider >= rect.y + height, "{id}");
+        let label: Vec<&str> = away.label.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(label, [module], "{id}");
+        assert_eq!(away.cites, "BSn1", "{id}");
+        // The text is above the line, inside the shape; no letter.
+        for line in &drawn.text {
+            assert!(line.baseline < away.divider, "{id}: {line:?}");
+        }
+        assert!(
+            drawn
+                .decorators
+                .iter()
+                .all(|decorator| !matches!(decorator, Decorator::Letter { .. })),
+            "{id}"
+        );
+        // A line comes into the top of the arch, its middle.
+        let top = drawn.shape.outline_point(0.0, -1.0);
+        assert!((top.y - rect.y).abs() < 0.01, "{id}: {top:?}");
+    }
+}
+
+#[test]
+fn mx14_an_away_context_has_its_top_corners_rounded_and_its_compartment_square() {
+    let diagram = engine().layout(&sample_view("modular.sacm.xmi", "en"));
+    let drawn = node(&diagram, "away_context");
+    assert_eq!(drawn.kind, NodeKind::Context);
+    let af_layout::ShapeKind::RoundedTop { radius } = drawn.shape.kind else {
+        panic!("{:?}", drawn.shape.kind);
+    };
+    assert!(radius > 0.0);
+    let rect = drawn.shape.rect;
+    let away = drawn.away.as_ref().expect("a compartment");
+    assert!(away.divider > rect.y + radius && away.divider < rect.bottom());
+    for line in &drawn.text {
+        assert!(line.baseline < away.divider, "{line:?}");
+    }
+    let label: Vec<&str> = away.label.iter().map(|line| line.text.as_str()).collect();
+    assert_eq!(label, ["Braking"]);
+    // A local context's shape is unchanged.
+    assert!(matches!(
+        node(&diagram, "BC1").shape.kind,
+        af_layout::ShapeKind::RoundedRectangle { .. }
+    ));
+}
+
+#[test]
+fn mx14_a_rounded_top_s_outline_is_round_above_and_square_below() {
+    let shape = af_layout::Shape {
+        kind: af_layout::ShapeKind::RoundedTop { radius: 20.0 },
+        rect: af_layout::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 120.0,
+            height: 80.0,
+        },
+    };
+    let c = shape.rect.centre();
+    // To the corners: the bottom ones are reached, the top ones cut by the
+    // radius.
+    let bottom = shape.outline_point(60.0, 40.0);
+    assert!(
+        (bottom.x - 120.0).abs() < 0.01 && (bottom.y - 80.0).abs() < 0.01,
+        "{bottom:?}"
+    );
+    let top = shape.outline_point(60.0, -40.0);
+    assert!(top.x < 120.0 - 1.0 && top.y > 1.0, "{top:?}");
+    let (u, v) = (top.x - 100.0, top.y - 20.0);
+    assert!((u.hypot(v) - 20.0).abs() < 0.01, "{top:?}");
+    for step in 0..72 {
+        let angle = step as f32 * std::f32::consts::TAU / 72.0;
+        let point = shape.outline_point(angle.cos(), angle.sin());
+        let (x, y) = (point.x, point.y);
+        let in_corner = y < 20.0 && (x < 20.0 || x > 100.0);
+        let on_corner = in_corner && {
+            let cx = if x < 20.0 { 20.0 } else { 100.0 };
+            ((x - cx).hypot(y - 20.0) - 20.0).abs() < 0.01
+        };
+        let on_edge = !in_corner
+            && (x.abs() < 0.01
+                || (x - 120.0).abs() < 0.01
+                || y.abs() < 0.01
+                || (y - 80.0).abs() < 0.01);
+        assert!(on_corner || on_edge, "angle {angle}: {point:?} from {c:?}");
     }
 }
 

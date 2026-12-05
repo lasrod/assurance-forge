@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_vehicle">
   <name content="VehicleAssuranceCase" />
-  <description xmi:id="d_case"><content><value lang="en" content="Two modules: a vehicle argument that cites claims of the braking module as away goals, assumptions and justifications." /><value lang="ja" content="2 つのモジュール: 制動モジュールの主張を外部ゴール、外部前提、外部正当化として引用する車両の論証。" /></content></description>
+  <description xmi:id="d_case"><content><value lang="en" content="Two modules: a vehicle argument that cites claims of the braking module as away goals, assumptions and justifications, and its evidence and context as away solutions and contexts." /><value lang="ja" content="2 つのモジュール: 制動モジュールの主張を外部ゴール、外部前提、外部正当化として、その証拠とコンテキストを外部ソリューション、外部コンテキストとして引用する車両の論証。" /></content></description>
   <!-- The citing module. -->
   <argumentPackage xmi:id="pkg_vehicle">
     <name content="Vehicle" />
@@ -51,6 +51,19 @@
       <name content="" />
       <taggedValue xmi:id="tv_role"><key><value content="assuranceForge.gsn.role" /></key><content><value content="Justification" /></content></taggedValue>
     </argumentElement>
+    <!-- Away solutions and contexts: an ArtifactReference citing a Solution or a Context, directly and through the braking interface; and one citing a goal, which no away element is. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_solution" isCitation="true" citedElement="BSn1">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_solution_interface" isCitation="true" citedElement="api_BSn1">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_context" isCitation="true" citedElement="BC1">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="reference_cites_goal" isCitation="true" citedElement="BG1">
+      <name content="ReferenceCitesAGoal" />
+    </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="away_goal_cited away_goal_asserted away_goal_interface cites_own declared_otherwise" target="G1" reasoning="S1">
       <name content="inf_vehicle" />
     </argumentElement>
@@ -59,6 +72,12 @@
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_strategy" source="away_justification_cited away_justification_axiomatic" target="S1">
       <name content="ctx_strategy" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_vehicle" source="away_solution away_solution_interface reference_cites_goal" target="G1">
+      <name content="ev_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_vehicle_away" source="away_context" target="G1">
+      <name content="ctx_vehicle_away" />
     </argumentElement>
   </argumentPackage>
   <!-- The cited module, with its interface. -->
@@ -84,6 +103,10 @@
       <name content="BrakeTestReport" />
       <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
     </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BC1">
+      <name content="OperatingConditions" />
+      <description xmi:id="d_BC1"><content><value lang="en" content="Public roads, dry and wet." /><value lang="ja" content="乾いた路面と濡れた路面の公道。" /></content></description>
+    </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_braking" source="BG2" target="BG1">
       <name content="inf_braking" />
     </argumentElement>
@@ -93,9 +116,15 @@
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_braking" source="BA1 BJ1" target="BG1">
       <name content="ctx_braking" />
     </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_braking_conditions" source="BC1" target="BG1">
+      <name content="ctx_braking_conditions" />
+    </argumentElement>
     <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
       <name content="BrakingInterface" />
       <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG2" isCitation="true" citedElement="BG2" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_BSn1" isCitation="true" citedElement="BSn1">
         <name content="" />
       </argumentElement>
     </argumentElement>

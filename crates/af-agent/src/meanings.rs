@@ -430,7 +430,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-065",
-        "The element named is not one an away element of that kind repeats: an away goal cites a goal, an away assumption an assumption, an away justification a justification; not a strategy, solution, context, counter goal, placeholder or neutral node, and not an away element or an interface's citation (cite the element itself). Only goals, assumptions and justifications are cited this way.",
+        "The element named is not one an away element of that kind repeats: an away goal cites a goal, an away solution a solution, an away context a context, an away assumption an assumption, an away justification a justification; not a strategy, counter goal, counter evidence, placeholder or neutral node, and not an away element or an interface's citation (cite the element itself). A strategy has no away kind.",
     ),
     (
         "AF-EDIT-066",
@@ -454,7 +454,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // refusal names it.
     (
         "AF-EVID-001",
-        "The element is not a node drawn as a Solution, so it has no location, version or date.",
+        "The element is not a node drawn as a Solution, so it has no location, version or date; or it is an away solution, whose evidence is that of the solution it cites, given there.",
     ),
     (
         "AF-EVID-002",
@@ -516,7 +516,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-004",
-        "The element is a citation that is not an away element: it cites an element of its own argument package, or it is a cited relationship, or it is an away solution or context, which are not drawn yet. It is drawn neutral.",
+        "The element is a citation that is not an away element: it cites an element of its own argument package, or it is a cited relationship. It is drawn neutral.",
     ),
     (
         "AF-VIEW-005",
@@ -569,7 +569,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-019",
-        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away goal, assumption or justification repeats, an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
+        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
     ),
     (
         "AF-VIEW-020",

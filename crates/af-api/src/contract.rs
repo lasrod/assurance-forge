@@ -191,8 +191,8 @@ pub struct ElementDetails {
     /// 3, step 5; SG3, SG5); null for a node with no role, and for a
     /// confidence Claim shown as an ACP's description.
     pub sccg: Option<ElementSccg>,
-    /// An away goal, assumption or justification (R19): the element it
-    /// repeats and the module it names. Its identifier, name, statement and
+    /// An away goal, assumption, justification, solution or context (R19,
+    /// R25): the element it repeats and the module it names. Its identifier, name, statement and
     /// undeveloped mark are that element's, changed there (W62,
     /// `AF-EDIT-067`). Null for any other node.
     pub away: Option<ElementAway>,
@@ -415,10 +415,17 @@ pub enum Shape {
         rect: Rect,
     },
     /// A semi-ellipse `dome` tall across the whole width, on a rectangle:
-    /// an away assumption or justification (GSN v3 Table 1:4-1).
+    /// an away assumption or justification, and, `dome` half the width, a
+    /// semi-circle, an away solution (GSN v3 Table 1:4-1).
     Dome {
         rect: Rect,
         dome: f32,
+    },
+    /// A rectangle with its top corners rounded by `radius` and its bottom
+    /// corners square: an away context (GSN v3 Table 1:4-1).
+    RoundedTop {
+        rect: Rect,
+        radius: f32,
     },
     /// Drawn so it reads as no GSN element: dashed.
     Neutral {
@@ -517,8 +524,8 @@ pub struct DiagramNode {
     pub bounds: Rect,
 }
 
-/// The lower compartment of an away goal, assumption or justification
-/// (GSN v3 Table 1:4-1): a line across the shape at `divider`, and below it
+/// The lower compartment of an away goal, assumption, justification,
+/// solution or context (GSN v3 Table 1:4-1): a line across the shape at `divider`, and below it
 /// the module symbol and the module identifier.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -668,10 +675,11 @@ pub struct AddChoices {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct AwayChoice {
-    /// `goal`, `assumption` or `justification`.
+    /// `goal`, `solution`, `context`, `assumption` or `justification`.
     pub kind: ElementKind,
     /// Why it cannot be added joined as its kind is (an away goal by
-    /// support, the others as context), or null: `AF-EDIT-001` to
+    /// support, an away solution as evidence, the others as context), or
+    /// null: `AF-EDIT-001` to
     /// `AF-EDIT-006` as an add, `AF-EDIT-011`, `AF-EDIT-064` (no other
     /// module holds one), `AF-EDIT-066` (under an away element).
     pub refusal: Option<String>,
@@ -687,7 +695,8 @@ pub struct AwayChoice {
 pub struct AwayCandidate {
     /// The SACM id.
     pub id: String,
-    /// `goal`, `assumption` or `justification`: which away kind repeats it.
+    /// `goal`, `solution`, `context`, `assumption` or `justification`:
+    /// which away kind repeats it.
     pub kind: NodeKind,
     pub identifier: String,
     pub name: Option<String>,
@@ -714,7 +723,8 @@ pub struct AwayModule {
 #[serde(rename_all = "camelCase")]
 pub struct AwayChoices {
     pub revision: u32,
-    /// The away goal, assumption and justification, in that order.
+    /// The away goal, solution, context, assumption and justification, in
+    /// that order (GSN v3 Table 1:4-1's).
     pub kinds: Vec<AwayChoice>,
     /// Every module of the case other than the parent's, in document order,
     /// each with the elements one of them may cite, possibly none (MX6).

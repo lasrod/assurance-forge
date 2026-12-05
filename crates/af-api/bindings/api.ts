@@ -229,8 +229,8 @@ termContexts: Array<TermContextOf>,
  */
 sccg: ElementSccg | null, 
 /**
- * An away goal, assumption or justification (R19): the element it
- * repeats and the module it names. Its identifier, name, statement and
+ * An away goal, assumption, justification, solution or context (R19,
+ * R25): the element it repeats and the module it names. Its identifier, name, statement and
  * undeveloped mark are that element's, changed there (W62,
  * `AF-EDIT-067`). Null for any other node.
  */
@@ -381,7 +381,7 @@ export type Point = { x: number, y: number, };
 
 export type Rect = { x: number, y: number, width: number, height: number, };
 
-export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "neutral", rect: Rect, };
+export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "neutral", rect: Rect, };
 
 export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module";
 
@@ -631,12 +631,13 @@ choices: Array<AddChoice>, };
 
 export type AwayChoice = { 
 /**
- * `goal`, `assumption` or `justification`.
+ * `goal`, `solution`, `context`, `assumption` or `justification`.
  */
 kind: ElementKind, 
 /**
  * Why it cannot be added joined as its kind is (an away goal by
- * support, the others as context), or null: `AF-EDIT-001` to
+ * support, an away solution as evidence, the others as context), or
+ * null: `AF-EDIT-001` to
  * `AF-EDIT-006` as an add, `AF-EDIT-011`, `AF-EDIT-064` (no other
  * module holds one), `AF-EDIT-066` (under an away element).
  */
@@ -653,7 +654,8 @@ export type AwayCandidate = {
  */
 id: string, 
 /**
- * `goal`, `assumption` or `justification`: which away kind repeats it.
+ * `goal`, `solution`, `context`, `assumption` or `justification`:
+ * which away kind repeats it.
  */
 kind: NodeKind, identifier: string, name: string | null, 
 /**
@@ -673,7 +675,8 @@ identifier: string, elements: Array<AwayCandidate>, };
 
 export type AwayChoices = { revision: number, 
 /**
- * The away goal, assumption and justification, in that order.
+ * The away goal, solution, context, assumption and justification, in
+ * that order (GSN v3 Table 1:4-1's).
  */
 kinds: Array<AwayChoice>, 
 /**
