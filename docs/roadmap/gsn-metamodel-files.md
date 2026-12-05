@@ -46,8 +46,13 @@ InContextOf), in EMF's XMI dialect (LIB-COMPAT-005).
   type").
 - **What GSN Metamodel v2.2 cannot hold**: challenges, ACPs, defeat, choice
   cardinality and the rest of GSN v3 (gap report, rows 1 to 17). A file
-  written in it never has them, so reading loses nothing of GSN v3; writing
-  one would.
+  written in it never has them, and writing one would lose them.
+- **What SACM 2.3 cannot hold of such a file.** Some of what v2.2 holds has
+  no SACM 2.3 carrier: Context, Choice and AwayContext (above), and a
+  Strategy's own `undeveloped` attribute (v2.2 Figure 2; gap row 15, blocked).
+  Reading the file to draw it loses none of them, since libSACM keeps the
+  subclass and its attributes as preserved content. Importing it into SACM
+  2.3 would, unless each one is decided or the import refuses.
 
 ## Decisions
 
@@ -55,9 +60,9 @@ InContextOf), in EMF's XMI dialect (LIB-COMPAT-005).
 |---|---|---|---|---|---|
 | GM1 | **What is built** | (a) nothing, as now; (b) **opened read-only**: drawn as GSN, reviewed, nothing saved over it; (c) **imported**: made into a SACM 2.3 case, saved as a new file, after the user has decided each thing SACM 2.3 cannot carry; (d) also written back as a GSN Metamodel file | (b), then (c); not (d), decided | **Decided by the user on 5 December 2026** (Q-GM1) | (b) is reading only, and so cannot change an argument. (c) is where meaning could change: it waits for the user's choices (GM5) and for libSACM's LIB-EDIT-016. (d) writes a format that cannot hold what the editor makes (gap rows 1 to 17), so every save would refuse or lose |
 | GM2 | **How a file is read** | A tolerant read with the EMF dialect and a subclass declaration for each GSN class of the three namespaces, declared as its SACM class in the mapping table; a class with no SACM class (Context, Choice, AwayContext) not declared, so it stays preserved content | As listed | **The mapping record** for the classes; **proposed** for the read | ADR 0044 D3 is built for exactly this: "The crate names no foreign class: an application gives its own declarations" |
-| GM3 | **How it is drawn** | R1 reads a declared subclass as a recorded GSN type, as it reads `sacm.import.extensionType`: a `gsn_:Assumption` is an Assumption whatever its declaration says (v2.2 pins it to `asserted`). The GSN attributes held with it are read by the attribute table: undeveloped, uninstantiated, public, to be supported by contract, multiplicity. A Context, a Choice and an away context, which have no SACM class, are drawn neutral with a code; a Context's text is shown | As listed | **The mapping record** for the attributes and the undecidable Context; **proposed** for R1's extension | "Never invent a mapping"; Context "undecidable by design" |
+| GM3 | **How it is drawn** | R1 reads a declared subclass as a recorded GSN type, as it reads `sacm.import.extensionType`: a `gsn_:Assumption` is an Assumption whatever its declaration says (v2.2 pins it to `asserted`). The GSN attributes held with it are read by the attribute table: undeveloped, uninstantiated, public, to be supported by contract, multiplicity. A Context, a Choice and an away context, which have no SACM class, are drawn neutral with a code; a Context's text is shown. A Strategy's `undeveloped` is drawn from the attribute held with it: the view only reads it, so it needs no SACM carrier | As listed | **The mapping record** for the attributes and the undecidable Context; **proposed** for R1's extension | "Never invent a mapping"; Context "undecidable by design" |
 | GM4 | **What a read-only file allows** | Everything that only reads: the diagram, the Argument Navigator, the problem list, review and its findings, the registers, an agent's read tools. No edit command; the status says the file is open read-only and why | As listed | **Proposed** | One model: it is still the libSACM `Document`. The read-only state is the shells' and `af-api`'s, not a second representation |
-| GM5 | **Importing** (step c) | File ▸ Import GSN Metamodel File…: each Context, choice and away context listed for the user to decide (a Context as the editor writes one, W5, or as a Claim; a choice as pattern plan PT10; an away context as MX7), then a SACM 2.3 case written to a new file the user names, never over the original, and read back strictly | As listed, after GM1 (b) | **Proposed** | "Never silently change an argument": a human in the loop resolves what a parser may not (mapping record, "Context — undecidable by design") |
+| GM5 | **Importing** (step c) | File ▸ Import GSN Metamodel File…: each Context, choice and away context listed for the user to decide (a Context as the editor writes one, W5, or as a Claim; a choice as pattern plan PT10; an away context as MX7), then a SACM 2.3 case written to a new file the user names, never over the original, and read back strictly. A file with a Strategy marked undeveloped is refused, naming each such Strategy, until the user decides how that mark is carried (gap row 15, blocked); so is a file with any other GSN attribute the attribute table does not map. Read-back succeeding is not taken as proof that nothing was lost: the import checks each GSN attribute it drops | As listed, after GM1 (b) | **Proposed** | "Never silently change an argument": a human in the loop resolves what a parser may not (mapping record, "Context — undecidable by design"). Dropping the subclass of an undeveloped Strategy would erase the mark, and a strict read-back of the result would still succeed |
 | GM6 | **What it needs of libSACM** | LIB-EDIT-016, dropping a declared subclass and keeping the SACM element, raised with libSACM's maintainer before GM5 | As listed | **Proposed** | libSACM deferred it (ADR 0044); `sacm convert` refuses such files today |
 
 ### Decided by the user
@@ -83,4 +88,6 @@ and the GSN Metamodel cannot hold most of GSN v3.
       fixtures written from the GSN Metamodel v2.2 specification, not copied
       from another tool's output (as the mapping record's interop fixtures
       are).
-- [ ] **GF-2.** Imported (GM5, GM6), after libSACM's LIB-EDIT-016.
+- [ ] **GF-2.** Imported (GM5, GM6), after libSACM's LIB-EDIT-016. The
+      fixtures include a file with an undeveloped Strategy, which the import
+      refuses with the document unchanged and no file written.

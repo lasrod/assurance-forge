@@ -176,9 +176,12 @@ relationship (Table 1:6-2). SACM 2.3 holds it as the `defeated` literal of
 `AssertionDeclaration` (§11.8), on a Claim (§11.11, Annex C Figure C10) and on
 any `AssertedRelationship` (Figures C18, C26, C34).
 
-- **A relationship** is declared `defeated`. This is SACM 2.3's own form, and
-  the relationship's declaration has no other GSN meaning (E6) (the standard;
-  [challenges plan](../roadmap/milestone-2-challenges.md#defeat-proposed) DF1).
+- **A relationship** is declared `defeated`. This is SACM 2.3's own form (the
+  standard; [challenges plan](../roadmap/milestone-2-challenges.md#defeat-proposed)
+  DF1). A relationship may hold another declaration first (`needsSupport`,
+  `assumed`, `axiomatic` or `asCited`, drawn by E6 with AF-VIEW-008), which
+  `defeated` would replace. DF1 proposes recording it in the same tag as a
+  Claim's, below; that part is not yet decided.
 - **A Goal, an Assumption or a Justification** is declared `defeated`, and a
   `TaggedValue` `assuranceForge.gsn.declaration` records the declaration it
   replaced: `asserted`, `needsSupport`, `assumed` or `axiomatic`. Clearing the
@@ -272,7 +275,10 @@ D3). Context, Choice and AwayContext have no SACM class and stay preserved.
 **Decision: such a file is first opened read-only**, drawn, checked and
 reviewed, never saved over. **It is imported later**: written as a new SACM 2.3
 file after the user has decided each Context, choice and away context, once
-libSACM offers LIB-EDIT-016 (discarding a declared subclass). It is not written
+libSACM offers LIB-EDIT-016 (discarding a declared subclass). The import
+refuses a file with a Strategy marked undeveloped (v2.2's
+`Strategy.undeveloped`), which SACM 2.3 cannot hold (gap row 15), until the
+user decides how it is carried. It is not written
 back as a GSN Metamodel file. **Decided by the user on 5 December 2026**
 ([GSN Metamodel files plan](../roadmap/gsn-metamodel-files.md) GM1 b, then c).
 How a declared class is drawn (GM3, an extension of R1) is still proposed.
