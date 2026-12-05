@@ -51,7 +51,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Only the connections GSN permits | Built: the menus offer them, the file is checked, each problem has its repairs | W1 to W14, AF-GSN-002 to 008, W27, W37, W39; `wellformed.rs`, `repairs.rs` | n/a | Supported (GSN3-CORE-015) | Done |
 | Statements written as GSN asks (§1:2.3: a goal a proposition) | Not built as a check; SCCG's guidelines and review ask it of a person | `af-sccg`, `af-review` | n/a | Absent (GSN3-CORE-011) | No plan yet |
 | Context in scope below its node (§1:2.2.10, §1:2.2.11) | Read for review | V24 (`INHERITED_CONTEXT`) | n/a | n/a | Done for review |
-| Off-diagram decorator (§1:2.2.20) | Not built: an SVG export split (#454), and the application has no SVG export | `af-layout/examples` writes SVG for the gallery only | None: export only (decided 2026-09-19); gap row 14 | Absent (GSN3-CORE-012) | [Diagram export plan](diagram-export.md) X2 (proposed), after the SVG export (X1) |
+| Off-diagram decorator (§1:2.2.20) | Not built: an SVG export split (#454), and the application has no SVG export | `af-layout/examples` writes SVG for the gallery only | None: export only (decided 2026-09-19); gap row 14 | Absent (GSN3-CORE-012) | [Diagram export plan](diagram-export.md) X2, after the SVG export (X1), both after modular M4 to M6 (DX24) |
 
 ## Pattern Extension (§1:3)
 
@@ -123,7 +123,7 @@ with a context, or a strategy choice with the pattern's choice.
 
 | Construct | Rust tool | Evidence | Plan |
 |---|---|---|---|
-| SVG export (one geometry with the canvas) | Not built in the application; the gallery writes SVG from the render model | `crates/af-layout/examples/common/svg.rs` | [Diagram export plan](diagram-export.md) X1 (proposed): drawn in `af-layout` (ARCHITECTURE, "The planned shape"); its interactive sibling (issue #564) in X3 to X6 |
+| SVG export (one geometry with the canvas) | Not built in the application; the gallery writes SVG from the render model | `crates/af-layout/examples/common/svg.rs` | [Diagram export plan](diagram-export.md) X1, after modular M4 to M6 (DX24): drawn in `af-layout` (ARCHITECTURE, "The planned shape"); its interactive sibling (issue #564) in X3 to X6 |
 | GSN Metamodel files (`gsn_:` types) | Not built: libSACM keeps a foreign class only when the application declares it (its ADR 0044), and Assurance Forge declares none; a type recorded in a tag is read (R1) | R1 | No plan yet |
 
 ## What is missing
@@ -149,7 +149,7 @@ which the modular plan keeps as they are (MX12).
 | A goal of the local argument made or linked as an ACP's confidence argument | Read | No plan yet |
 | Risk and confidence arguments told apart (AF-ACP-010) | Not built | No plan yet |
 | Defeated decorator on claims and relationships | Kept | No plan yet |
-| Off-diagram decorator, SVG export | Not built | [Diagram export plan](diagram-export.md) X1, X2 (proposed) |
+| Off-diagram decorator, SVG export | Not built | [Diagram export plan](diagram-export.md) X1, X2, after modular M4 to M6 |
 | Pattern definitions, templates, instantiation | A pattern file built (T1); the rest not built | [Pattern templates plan](pattern-templates.md), decided; template arguments (§1:3.5) after it |
 | Statement form checked | Not built | No plan yet |
 | GSN Metamodel files read | Not built | No plan yet |
@@ -169,9 +169,9 @@ which the modular plan keeps as they are (MX12).
    an agent sees.
 4. **SVG export, with the off-diagram decorator.** Milestone 1 named the
    export, and the decorator is decided (#454) and waits only for it.
-   Planned in the [diagram export plan](diagram-export.md) (proposed), with
-   the interactive export for documentation sites after it; where it comes
-   in this order is a question to the user there (DX24).
+   Planned in the [diagram export plan](diagram-export.md), with the
+   interactive export for documentation sites after it. The user decided on
+   5 December 2026 that it comes here, after modular M4 to M6 (DX24).
 5. **A plan for the defeated decorator.** The challenges are built and
    defeat is half of what they are for; SACM24-12 may remove `defeated`, so
    the carrier is a decision for the gap report as much as for the code.

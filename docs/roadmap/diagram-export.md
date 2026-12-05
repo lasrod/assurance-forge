@@ -1,6 +1,6 @@
 # Diagram export: SVG, and an interactive diagram for the web
 
-**Authority: plan, proposed.** This page says how Assurance Forge exports a
+**Authority: plan, partly decided.** This page says how Assurance Forge exports a
 case's diagram, in two kinds: a static SVG, drawn with the canvas's own
 geometry and split across files with GSN's off-diagram decorator where the
 user asks; and an interactive diagram that a reader opens in a browser or
@@ -9,7 +9,10 @@ click away. Each decision below gives the options, the recommended answer
 and the reasons, and says whether it is **settled** (by an earlier decision,
 the standard or the rules of this repository), **proposed** (recommended
 here, waiting for the user's word) or a **question for the user** (no answer
-is obvious). Nothing on this page is built. What is decided is folded into
+is obvious), and, once the user has answered, **decided**. The user decided
+DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
+recommendation; DX20 stays open; the rest wait for the user's word. Nothing
+on this page is built. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -286,8 +289,8 @@ and a folder or a `.zip` in the desktop (DX17).
 | Outline | On | The argument as a nested list beside or below the diagram, the text alternative and what prints |
 | Evidence locations | Off | A Solution's location as a link, web addresses only (DX15) |
 | SACM details | Off | Each element's SACM class and declaration beside its GSN kind, which the website's GSN/SACM switch needs (#564) |
-| Problems | Off, if offered (DX16) | The problem list's errors and warnings on their nodes, as at the revision exported |
-| Review findings | Off, if offered (DX16) | Open findings on their nodes, without reviewers' or agents' names |
+| Problems | Off (DX16) | The problem list's errors and warnings on their nodes, as at the revision exported |
+| Review findings | Off (DX16) | Open findings on their nodes, without reviewers' or agents' names |
 
 The dialog shows the file's size before it is written (the fonts dominate,
 DX3), and a line saying what it holds: "The export holds the case's text
@@ -380,24 +383,24 @@ a command the website's build runs (X6).
 | DX4 | **Accessible SVG** | `role="img"`, `<title>` (the case's name and the view's), `<desc>` (counts: goals, strategies, solutions, undeveloped goals), `aria-labelledby`; each node a `<g>` with a stable id and its own `<title>` (identifier and name); `lang` from the export's language | As listed | The static form is a picture (O'Hara); per-node titles serve the forms where it is inline or in `<object>` | Proposed |
 | DX5 | **The SVG's look** | (a) light, with each colour a class whose rule is `var(--af-…, <value>)` inside the file; a dark export chosen in the dialog; (b) follows the reader's `prefers-color-scheme` | (a) | A figure in a report or README keeps the look it was given. A page that inlines the SVG can still set the custom properties. The values come from DX20 | Proposed |
 | DX6 | **What one export draws** | (a) the diagram shown: the whole case, or the argument package shown; (b) every argument package, a file (SVG) or a view (interactive) each | (a), and (b) as a choice; the interactive export carries every view when Modules is on | What the user sees is what they export; a modular case read on the web needs its modules, which the canvas opens from an away element's compartment (M1) | Proposed |
-| DX7 | **How a split is chosen** | (a) the user picks, in the dialog, the nodes where the argument continues in a diagram of its own (a goal or a strategy, §1:2.2.20 "typically"); each fragment holds a chosen node and what is under it down to the next chosen node; (b) automatically, to fit a page size; (c) at a depth the user gives; (d) at each argument package | **Question for the user.** Recommended: (a), with the diagram drawn in the dialog and the nodes clicked; (b) later if wanted | (a) is what §1:2.2.20 describes and what an author does by hand; it keeps each cut meaningful. (b) is an algorithm of its own and cuts mid-argument. (c) is crude. (d) is excluded by #454: a package is a module, reached by an away goal | Question |
-| DX8 | **Whether the split is remembered** | (a) not kept: chosen at each export; (b) kept per user and per case in the application's storage, as panel layout is, never in the file; (c) kept in the SACM file | (b) | #454: "nothing is stored in SACM or the project", and "an export split is regenerated rather than exchanged". A report made again after an edit should not need the cuts chosen again. A cut whose node is gone is dropped and said so | Proposed |
+| DX7 | **How a split is chosen** | (a) the user picks, in the dialog, the nodes where the argument continues in a diagram of its own (a goal or a strategy, §1:2.2.20 "typically"); each fragment holds a chosen node and what is under it down to the next chosen node; (b) automatically, to fit a page size; (c) at a depth the user gives; (d) at each argument package | (a), with the diagram drawn in the dialog and the nodes clicked; (b) later if wanted. Decided by the user on 5 December 2026 | (a) is what §1:2.2.20 describes and what an author does by hand; it keeps each cut meaningful. (b) is an algorithm of its own and cuts mid-argument. (c) is crude. (d) is excluded by #454: a package is a module, reached by an away goal | Decided |
+| DX8 | **Whether the split is remembered** | (a) not kept: chosen at each export; (b) kept per user and per case in the application's storage, as panel layout is, never in the file; (c) kept in the SACM file | (b). Decided by the user on 5 December 2026, with DX7 | #454: "nothing is stored in SACM or the project", and "an export split is regenerated rather than exchanged". A report made again after an edit should not need the cuts chosen again. A cut whose node is gone is dropped and said so | Decided |
 | DX9 | **How the decorator is drawn** | As §1:2.2.20 and Figure 1:2-12: the bottom element of a fragment gets a shaded triangle a third of its bottom edge wide, at its right, pointing down, labelled with the name of the fragment it continues in; that element is repeated as an exact copy at the top of that fragment, with the triangle a third of its top edge wide, at its left, pointing up, labelled with the fragment it comes from. Fragment names are given by the dialog in the interface's language ("Diagram 2"), editable, and sent to the core as text, as New Case sends its names; files are `<case>-<n>.svg`. A new `Decorator::OffDiagram` in the render model, laid out and checked by `af_layout::check` (the triangle and its label on no other node or line); the canvas never asks for it | As listed | The standard's preferred symbol, placed as its figure places it. The core sends no sentences: the label is text the interface gave | Proposed |
 | DX10 | **What a fragment holds when the argument is not a tree** | A context, assumption or justification of the cut node goes with it into its fragment; a node with a second parent in another fragment is drawn where its first parent is and repeated, with the decorator, under the other; a challenge goes with what it challenges | As listed, checked on the gallery's `shared-support` and `attachments` fixtures | §1:2.2.20 repeats the element at the cut, and §1:2.2.2 allows several parents. Each element is drawn whole in exactly one fragment | Proposed |
 | DX11 | **How the interactive viewer draws** | (a) the viewer builds SVG from the render model in TypeScript, a second renderer; (b) the data carries the drawing of DX1 as an SVG tree (element, attributes, children) and the viewer builds it with `createElementNS`, adding behaviour: pan, zoom, focus, selection, details, toggletips; (c) the viewer reuses the canvas's `draw.ts` | (b) | One drawing for both exports, made where the geometry is. The viewer stays small and has no drawing code to drift. Building with `createElementNS` and `textContent` passes a site's Trusted Types without a policy, which parsing an SVG string does not. A canvas (c) is one bitmap to a screen reader. #564 said the data is "the diagram the core already lays out"; (b) is that, drawn | Proposed |
 | DX12 | **The element** | `<af-diagram>`, an ES module defining it once (guarded); attributes `src`, `view` (an argument package), `show`, `highlight`, `selected`, `outline` (`beside`, `below`, `none`), `theme` (`auto`, `light`, `dark`), `lang`; the event `af-select`; colours as `--af-*` custom properties; parts for the toolbar, details and outline; a shadow root with its styles adopted, not inlined; ids prefixed per instance | As listed; the attribute list is #564's | #564's list, and the isolation and theming the research found missing in Mermaid. The tag name stays `af-diagram` across minor versions; a second major would be `af-diagram-2` only if two must share a page | Proposed |
 | DX13 | **Reading the argument without a mouse** | The diagram is one tab stop, a tree (`tree`, `treeitem`, `aria-level`, `aria-expanded`) in the argument's order, as the Argument Navigator nests it (a second parent's child a reference, SP8); arrow keys move, Enter opens details, Escape closes a toggletip; the focused node is panned into view clear of the details; buttons for zoom in, out, fit and pan; the outline beside it; focus visible at 2 px with 3:1 contrast; motion off under `prefers-reduced-motion`; system colours under `forced-colors` | As listed | WCAG 2.2 AA (2.1.1, 2.4.7, 2.4.11, 2.5.7, 2.5.8, 1.4.13), and #564: "reach every element by keyboard, and read the argument as an outline" | Proposed |
 | DX14 | **CSP and no network** | The interactive page carries `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:">` and its data as a JSON data block. The kit needs only `script-src 'self'`, `connect-src 'self'` and `font-src 'self'`: no inline script, style or `style=""`, fonts loaded from files beside the viewer, the data fetched from `src` and nothing else | As listed; that adopted stylesheets need no `'unsafe-inline'` is checked in Chromium, Firefox and WebKit in X3 | #564: "it loads nothing from the network", and the website's CSP. A policy in the file makes the promise enforced, not only kept | Proposed |
-| DX15 | **Evidence locations** | (a) never; (b) offered, off by default: a location that is an `https:`, `http:` or `mailto:` address is a link with `rel="noopener noreferrer"`; a path is shown as text, never a link; (c) on by default | **Question for the user.** Recommended: (b) | EV12 kept opening a location in the application for a step of its own, because a location arrives in a file the user may not have written. A reader's browser following a web address is not the application opening it, but a path would publish the author's disk layout, and a `file:` link resolves on nobody else's machine | Question |
-| DX16 | **Problems and review findings** | (a) never in an export; (b) offered, off by default, from the revision exported: problems on their nodes with their codes' meanings, open findings with their guidelines, without reviewers' or agents' names; (c) problems only | **Question for the user.** Recommended: (b), in a late step (X7) | A published diagram usually shows the argument, not its work in progress (PL6 kept marks out of the SVG). An internal review site may want both. Names are personal data and stay out. Review packets and agent data never go (DL18) | Question |
+| DX15 | **Evidence locations** | (a) never; (b) offered, off by default: a location that is an `https:`, `http:` or `mailto:` address is a link with `rel="noopener noreferrer"`; a path is shown as text, never a link; (c) on by default | (b). Decided by the user on 5 December 2026 | EV12 kept opening a location in the application for a step of its own, because a location arrives in a file the user may not have written. A reader's browser following a web address is not the application opening it, but a path would publish the author's disk layout, and a `file:` link resolves on nobody else's machine | Decided |
+| DX16 | **Problems and review findings** | (a) never in an export; (b) offered, off by default, from the revision exported: problems on their nodes with their codes' meanings, open findings with their guidelines, without reviewers' or agents' names; (c) problems only | (b), in a late step (X7). Decided by the user on 5 December 2026 | A published diagram usually shows the argument, not its work in progress (PL6 kept marks out of the SVG). An internal review site may want both. Names are personal data and stay out. Review packets and agent data never go (DL18) | Decided |
 | DX17 | **Files the export writes** | Desktop: one file, or a folder or a `.zip` for a split or a kit, chosen in the save dialog; browser: one file, or a `.zip`. Bytes made by the core and the interface; written by the shell (`af-files` `write_whole` in the desktop, a download in the browser) | As listed | Pure crates do no I/O; the review's Markdown already goes this way | Settled |
-| DX18 | **Plugins for documentation systems** | (a) none: the kit's README gives each system's snippet, and the Hugo shortcode as a file; (b) the viewer published to npm as well, at versioned URLs; (c) plugins published for MkDocs and Sphinx (PyPI) and Docusaurus (npm) | **Question for the user.** Recommended: (a) now; (b) and (c) only when users ask | Each plugin only emits the tag and loads the script, so it adds little to a snippet, and each is a package to publish, version and keep working | Question |
+| DX18 | **Plugins for documentation systems** | (a) none: the kit's README gives each system's snippet, and the Hugo shortcode as a file; (b) the viewer published to npm as well, at versioned URLs; (c) plugins published for MkDocs and Sphinx (PyPI) and Docusaurus (npm) | (a) now; (b) and (c) only when users ask. Decided by the user on 5 December 2026 | Each plugin only emits the tag and loads the script, so it adds little to a snippet, and each is a package to publish, version and keep working | Decided |
 | DX19 | **The website's diagrams** | (a) made by a command in CI from the example cases, with IBM's own Plex files checked by hash; (b) exported by hand from the application and committed to the website | (a) | #564: "the build also gives the viewer script and, for the example cases, their data files". DATUM never enters CI; the faces are IBM's, unchanged | Proposed |
-| DX20 | **What of DATUM an export carries** | (a) the colour values the diagram uses (a handful of fills, strokes and text colours, light and dark) copied as the defaults of the `--af-*` properties, and the Plex subsets (OFL); no DATUM code, stylesheet, component or token file; (b) a neutral palette of the viewer's own, not DATUM's; (c) no colours: everything from the host page | **Question for the user.** Recommended: (a) | #564: "an exported file is given away. The viewer should need only token values and the fonts." A colour value is not DATUM's code, but DATUM is the user's visual signature and private, so the user decides whether its values go into every export. A test fails if the viewer bundle imports anything of DATUM's | Question |
+| DX20 | **What of DATUM an export carries** | (a) the colour values the diagram uses (a handful of fills, strokes and text colours, light and dark) copied as the defaults of the `--af-*` properties, and the Plex subsets (OFL); no DATUM code, stylesheet, component or token file; (b) a neutral palette of the viewer's own, not DATUM's; (c) no colours: everything from the host page | **Question for the user.** Recommended: (a). Left open by the user on 5 December 2026, pending a decision about DATUM itself | #564: "an exported file is given away. The viewer should need only token values and the fonts." A colour value is not DATUM's code, but DATUM is the user's visual signature and private, so the user decides whether its values go into every export. A test fails if the viewer bundle imports anything of DATUM's | Question |
 | DX21 | **Links to a node** | `#<element id>.<GSN identifier>` (the element's `id` attribute, default `case`), else the SACM id where there is no identifier or it is shared; selection writes it with `replaceState`; opening a link selects and pans to the node, opening its module | As listed | Readers cite identifiers, and a page may hold several diagrams. An identifier can be renumbered, but the SACM id is meaningless to a reader | Proposed |
 | DX22 | **The data's version** | `{"format": "af-diagram", "version": 1, …}`, with a JSON Schema in `docs/reference/`; the viewer's file names its major version (`af-diagram-1.js`), reads every minor of its major, ignores fields it does not know, and refuses another major with a message in the diagram's place | As listed | #564: "the data's shape gets a version number, since the website and saved exports both depend on it" | Proposed |
 | DX23 | **The viewer's words** | The viewer's own labels (Fit, Zoom in, Outline, Details, the GSN kinds) are its frontend's, in English and Japanese, in the export's language unless the element's `lang` says otherwise; the data carries codes (kinds, marks) and the case's text, never sentences from the core | As listed | The core sends codes, not sentences | Settled |
-| DX24 | **Where it comes in the order of work** | (a) X1 and X2 next, after the performance fixes in hand, ahead of modular M4; then X3 to X5; (b) after modular M4 to M6, as the coverage inventory's order says; (c) the interactive export first | **Question for the user.** Recommended: (a) | The user asked for the SVG export with the decorator "to be done", and the interactive export builds on its drawing | Question |
+| DX24 | **Where it comes in the order of work** | (a) X1 and X2 next, after the performance fixes in hand, ahead of modular M4; then X3 to X5; (b) after modular M4 to M6, as the coverage inventory's order says; (c) the interactive export first | (b): X1 and X2 after modular M4 to M6, then X3 to X7. Decided by the user on 5 December 2026; this page had recommended (a) | The coverage inventory's order stands: modules first. The interactive export builds on the SVG's drawing, so it follows X1 | Decided |
 
 ## The pieces
 
@@ -463,10 +466,11 @@ As proposed:
 - [ ] **X6. The website's files** (DX19): the command, run in CI on the
       example cases with IBM's Plex checked by hash.
 - [ ] **X7. Evidence links, problems and review findings**, as DX15 and DX16
-      are answered.
+      decided: each offered, off by default; a link only for a web address;
+      no reviewer's or agent's name.
 
 X1 is shippable alone; X2 needs X1; X3 needs X1's drawing; X4 and X5 need
-X3; X6 needs X5.
+X3; X6 needs X5. X1 starts after modular M4 to M6 (DX24).
 
 ## Out of scope
 
@@ -482,33 +486,16 @@ X3; X6 needs X5.
 
 ## Questions for the user
 
-Each is a decision above whose status is **question**:
+Answered by the user on 5 December 2026, as recorded in the decisions:
+DX7 (a), with DX8 as proposed; DX15 (b); DX16 (b); DX18 (a); DX24 (b),
+against this page's recommendation.
 
-- **DX7: how a split is chosen.** Recommended: nodes picked in the dialog.
-- **DX15: evidence locations as links.** Recommended: offered, off by
-  default, web addresses only.
-- **DX16: problems and review findings.** Recommended: offered, off by
-  default, without names, late.
-- **DX18: plugins for documentation systems.** Recommended: none now; the
-  kit's snippets.
+Still open:
+
 - **DX20: what of DATUM an export carries.** Recommended: the diagram's
-  colour values and the Plex subsets, nothing else.
-- **DX24: when.** Recommended: X1 and X2 next.
+  colour values and the Plex subsets, nothing else. Left open pending a
+  decision about DATUM itself. Until it is answered, X1 is built with the
+  colour values behind one table, so the answer changes only that table.
 
 The other decisions are recommended here and wait for the user's word as a
 whole, as the modular and pattern plans did.
-
-## Open questions
-
-- **A subset of the argument in the viewer, with the decorator.** `show`
-  draws a subset at its places in the whole layout (DX12). Whether a subset's
-  edge should carry the off-diagram decorator where the argument continues,
-  which would need the subset laid out as a fragment (DX9).
-- **A second parent across fragments** (DX10) on real cases: the large
-  sanitized case is to be split by hand in X2 to see whether repeated
-  elements read well.
-- **The font subsetting crate** (DX3): it must build for
-  `wasm32-unknown-unknown`, keep advances and kerning, and write WOFF2 or a
-  compact TrueType; and pass `cargo deny`.
-- **Constructed stylesheets under a strict `style-src`** (DX14): believed
-  not to need `'unsafe-inline'`; to be shown in all three engines in X3.
