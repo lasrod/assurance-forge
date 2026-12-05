@@ -7,7 +7,7 @@
 //! ```
 //!
 //! `--fonts` names a folder with DATUM's measured faces (`FACE_FILES` in
-//! `common/svg.rs`), such as `ui/node_modules/@datum-ui/fonts/dist/measured`,
+//! `common/svg.rs`), such as `ui/node_modules/@assurance-forge/datum-fonts/dist/measured`,
 //! so the layout is the one the application makes and the SVGs draw with the
 //! same faces. Without it, the test faces in `testdata/fonts` are used, whose
 //! Japanese is only a subset.

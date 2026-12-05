@@ -6,7 +6,7 @@ hands `af-layout` DATUM's measured faces as bytes.
 
 | File | What it is |
 |---|---|
-| `IBMPlexSans-Regular.ttf`, `IBMPlexSans-SemiBold.ttf` | DATUM's measured faces (`@datum-ui/fonts`, `measured/`), unchanged: IBM's `@ibm/plex-sans` 1.1.0 |
+| `IBMPlexSans-Regular.ttf`, `IBMPlexSans-SemiBold.ttf` | DATUM's measured faces (`@assurance-forge/datum-fonts`, `measured/`), unchanged: IBM's `@ibm/plex-sans` 1.1.0 |
 | `IBMPlexMono-Regular.ttf` | DATUM's measured face for identifiers, unchanged: IBM's `@ibm/plex-mono` 1.1.0 |
 | `AFTestSansJP-Regular.ttf`, `AFTestSansJP-SemiBold.ttf` | Subsets of DATUM's measured IBM Plex Sans JP (`@ibm/plex-sans-jp` 3.0.0): only the characters of the sample cases' Japanese text, kana, CJK punctuation and full-width forms |
 

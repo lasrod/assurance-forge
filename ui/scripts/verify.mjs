@@ -1,6 +1,7 @@
 // Verifies the real application, with DATUM, and writes a compact report: what
-// was checked, against what, and what it showed. Public CI cannot do this,
-// because DATUM never enters it; the report is what goes in a pull request.
+// was checked, against what, and what it showed. CI runs the checks and the
+// browser tests; the captures, the timings against their budgets and the
+// gallery are what this adds, and the report is what goes in a pull request.
 //
 //   pnpm --dir ui verify [--quick] [--compare <earlier report folder>] [--out <folder>] [--trace] [--cases <folder>]
 //
@@ -21,7 +22,6 @@
 // verify: the nightly run's budget row checks them.
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
@@ -82,38 +82,26 @@ mkdirSync(join(out, 'logs'), { recursive: true });
 
 // ===== What is verified, and on what =====
 
+// DATUM's packages, as ui/package.json pins them (exact versions from npm), and
+// as installed.
 function datum() {
-  const vendor = join(ui, 'vendor', 'datum');
-  const manifestPath = join(vendor, 'manifest.json');
-  if (!existsSync(manifestPath)) return { present: false };
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  const recorded = JSON.parse(readFileSync(join(ui, 'datum.json'), 'utf8'));
-  const lock = readFileSync(join(ui, 'pnpm-lock.yaml'), 'utf8');
-  const packages = manifest.packages.map((entry) => {
-    const bytes = readFileSync(join(vendor, entry.file));
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
-    const locked = new RegExp(`'${entry.name.replace('/', '\\/')}@file:vendor/datum/${entry.file}':\\s*\\n\\s*resolution: \\{integrity: ([^,]+),`).exec(lock)?.[1];
-    let installed = null;
-    try {
-      installed = JSON.parse(readFileSync(join(ui, 'node_modules', ...entry.name.split('/'), 'package.json'), 'utf8')).version;
-    } catch {
-      installed = null;
-    }
-    return {
-      name: entry.name,
-      version: installed,
-      tarballMatchesManifest: sha256 === entry.sha256,
-      tarballMatchesLockfile: locked === integrity,
-    };
-  });
+  const manifest = JSON.parse(readFileSync(join(ui, 'package.json'), 'utf8'));
+  const packages = Object.entries(manifest.dependencies)
+    .filter(([name]) => name.startsWith('@assurance-forge/datum-'))
+    .map(([name, wanted]) => {
+      let installed = null;
+      try {
+        installed = JSON.parse(readFileSync(join(ui, 'node_modules', ...name.split('/'), 'package.json'), 'utf8')).version;
+      } catch {
+        installed = null;
+      }
+      return { name, wanted, version: installed };
+    });
+  const versions = [...new Set(packages.map((entry) => entry.version))];
   return {
-    present: true,
-    version: manifest.version,
-    commit: manifest.commit,
-    dirty: manifest.dirty,
-    recordedCommit: recorded.commit,
-    sameCommitAsRecorded: manifest.commit === recorded.commit,
+    present: packages.length > 0 && packages.every((entry) => entry.version !== null),
+    version: versions.join(', '),
+    matchesPackageJson: packages.every((entry) => entry.version === entry.wanted),
     packages,
   };
 }
@@ -168,7 +156,7 @@ function check(name, command, commandArgs, options = {}) {
 const lastLine = (pattern) => (output) => output.split('\n').filter((line) => pattern.test(line)).map((line) => line.trim()).join('; ');
 
 const cases = resolve(option('--cases') ?? process.env.AF_CASES_DIR ?? join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'responsiveness-cases'));
-const haveDatum = environment.datum.present && existsSync(join(ui, 'node_modules', '@datum-ui', 'react'));
+const haveDatum = environment.datum.present;
 if (haveDatum) {
   check('WebAssembly core', 'pnpm', ['wasm']);
   check('Interface: types, lint, unit tests', 'pnpm', ['check'], { summary: lastLine(/Tests\s+\d+/) });
@@ -188,7 +176,7 @@ if (haveDatum) {
     summary: lastLine(/^\s*\d+ (passed|failed)/),
   });
 }
-const faces = join(ui, 'node_modules', '@datum-ui', 'fonts', 'dist', 'measured');
+const faces = join(ui, 'node_modules', '@assurance-forge', 'datum-fonts', 'dist', 'measured');
 check('Layout gallery', 'cargo', ['run', '--release', '-q', '-p', 'af-layout', '--example', 'gallery', '--', join(out, 'gallery'), ...(existsSync(faces) ? ['--fonts', faces] : [])], {
   cwd: root,
   summary: lastLine(/invalid geometry/),
@@ -217,12 +205,8 @@ const timing = read(join(out, 'screens', 'timing.json'), null);
 const gallery = read(join(out, 'gallery', 'gallery.json'), []);
 
 const limitations = [];
-if (!haveDatum) limitations.push('DATUM is not installed (`pnpm --dir ui datum` and `pnpm --dir ui install`), so nothing of the interface was verified: only the layout gallery ran.');
-if (haveDatum && !environment.datum.sameCommitAsRecorded) limitations.push(`DATUM was packed from ${environment.datum.commit.slice(0, 7)}, but ui/datum.json records ${environment.datum.recordedCommit.slice(0, 7)}.`);
-if (haveDatum && environment.datum.dirty) limitations.push('DATUM was packed from a tree with uncommitted changes.');
-if (haveDatum && environment.datum.packages.some((entry) => !entry.tarballMatchesLockfile)) {
-  limitations.push(`The DATUM tarballs differ byte for byte from those pnpm-lock.yaml was made with (${environment.datum.packages.filter((entry) => !entry.tarballMatchesLockfile).map((entry) => entry.name).join(', ')}): packing the same commit again does not give the same bytes, so the lockfile's integrity cannot be met. What was tested is the tarball packed here.`);
-}
+if (!haveDatum) limitations.push('DATUM is not installed (`pnpm --dir ui install`), so nothing of the interface was verified: only the layout gallery ran.');
+if (haveDatum && !environment.datum.matchesPackageJson) limitations.push(`The installed DATUM (${environment.datum.version}) is not the version ui/package.json pins: run \`pnpm --dir ui install\`.`);
 if (flag('--quick')) limitations.push('--quick: the browser tests in three browsers did not run.');
 limitations.push('The desktop application (Tauri) is not driven by these checks; the browser build stands in for it. CI builds it on Windows and opens a sample over a placeholder page.');
 
@@ -239,8 +223,8 @@ md.push(`${environment.date} · Assurance Forge \`${commit.slice(0, 8)}\` on \`$
 if (timing) md.push(`Budgets: ${budgetResult.text}.`, '');
 md.push('## Environment', '', '| | |', '|---|---|');
 if (environment.datum.present) {
-  md.push(`| DATUM | ${environment.datum.version} at \`${environment.datum.commit.slice(0, 8)}\`${environment.datum.dirty ? ' (dirty)' : ''}; ui/datum.json records \`${environment.datum.recordedCommit.slice(0, 8)}\` |`);
-  md.push(`| DATUM packages | ${environment.datum.packages.map((entry) => `${entry.name} ${entry.version ?? 'not installed'}${entry.tarballMatchesManifest ? '' : ' (tarball ≠ manifest)'}${entry.tarballMatchesLockfile ? '' : ' (tarball ≠ lockfile)'}`).join('<br>')} |`);
+  md.push(`| DATUM | ${environment.datum.version} from npm${environment.datum.matchesPackageJson ? '' : ' (not what ui/package.json pins)'} |`);
+  md.push(`| DATUM packages | ${environment.datum.packages.map((entry) => `${entry.name} ${entry.version ?? 'not installed'}`).join('<br>')} |`);
 } else md.push('| DATUM | not present |');
 md.push(`| System | ${environment.os}, Node ${environment.node}, pnpm ${environment.pnpm}, ${environment.rustc} |`);
 md.push(`| Browsers | ${Object.entries(environment.browsers).map(([name, version]) => `${name} ${version}`).join(', ')} |`, '');

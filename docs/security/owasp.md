@@ -107,12 +107,12 @@ the rules in `CLAUDE.md`.
 | **cargo-deny** (`deny.toml`) | RustSec advisories (vulnerable, unsound, yanked, unmaintained direct dependencies); licences not allowed; crates from anywhere but crates.io | CI, every change and weekly |
 | **osv-scanner** (`osv-scanner.toml`) | Known vulnerabilities in `Cargo.lock` and `ui/pnpm-lock.yaml`, from osv.dev; results in code scanning | CI, every change and weekly |
 | **gitleaks** (`.gitleaksignore`) | Secrets anywhere in the history of every branch | CI, every change and weekly |
-| **CodeQL** (`security-extended`) | Rust and TypeScript, without a build, so the interface is analysed without DATUM | CI, every change and weekly; results in code scanning |
+| **CodeQL** (`security-extended`) | Rust and TypeScript, without a build | CI, every change and weekly; results in code scanning |
 | **Desktop configuration** (`.github/scripts/check_tauri_config.py`) | A CSP weakened or missing, a capability widened, a remote URL allowed to call the shell, a file association claiming another tool's extension (`.xmi`, `.xml`) | CI, every change |
 | **SBOM** | CycloneDX: one per Rust crate (`cargo cyclonedx`), one for the interface from its lockfile (`syft`) | CI, an artifact of every run, kept 90 days |
 | **OpenSSF Scorecard** | How the repository is run: pinned dependencies, token permissions, branch protection, code review, signed releases | CI, on `main` and weekly; published |
 | Rust tests | MF3, MF10, the grants, the link's token, everything else | CI (`ci.yml`) |
-| **OWASP ZAP baseline** | The web build's headers and passive findings | The local [nightly run](../testing/nightly.md): CI cannot build the interface, DATUM is private |
+| **OWASP ZAP baseline** | The web build's headers and passive findings | The local [nightly run](../testing/nightly.md), until the web application is deployed from CI (#562) |
 | **A real-agent MCP run** | af-mcp driven by a real agent (Claude Code, headless) reviewing one node of a sample case, checked by a scripted client | The local [nightly run](../testing/nightly.md) |
 
 An exception in `deny.toml`, `osv-scanner.toml` or `.gitleaksignore` names

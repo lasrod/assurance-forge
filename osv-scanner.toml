@@ -6,47 +6,6 @@
 # ships, and the issue that removes it. Each lapses on its date, when the
 # check fails again and the exception is looked at anew.
 
-# DATUM is private: its packages are local tarballs (file:vendor/datum/...),
-# never on npm and never in this repository or CI. OSV has nothing on them,
-# and leaving them out means their names are not sent to osv.dev either.
-# They are left out by name: a new @datum-ui package needs its entry here,
-# and the workflow refuses to scan until it has one.
-[[PackageOverrides]]
-name = "@datum-ui/charts"
-ecosystem = "npm"
-ignore = true
-reason = "DATUM: a private local package, not published"
-
-[[PackageOverrides]]
-name = "@datum-ui/css"
-ecosystem = "npm"
-ignore = true
-reason = "DATUM: a private local package, not published"
-
-[[PackageOverrides]]
-name = "@datum-ui/fonts"
-ecosystem = "npm"
-ignore = true
-reason = "DATUM: a private local package, not published"
-
-[[PackageOverrides]]
-name = "@datum-ui/quantity"
-ecosystem = "npm"
-ignore = true
-reason = "DATUM: a private local package, not published"
-
-[[PackageOverrides]]
-name = "@datum-ui/react"
-ecosystem = "npm"
-ignore = true
-reason = "DATUM: a private local package, not published"
-
-[[PackageOverrides]]
-name = "@datum-ui/tokens"
-ecosystem = "npm"
-ignore = true
-reason = "DATUM: a private local package, not published"
-
 # Rust.
 
 [[IgnoredVulns]]

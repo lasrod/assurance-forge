@@ -1,8 +1,8 @@
 # The nightly run
 
-Public CI cannot check the real interface, because DATUM is private and never
-enters it, and it cannot run an agent, because it holds no API key. The
-nightly run does both, on the maintainer's own Windows machine, every night
+CI checks the interface and runs its browser tests, but it does not run
+`verify`'s captures and timings, a real agent (it holds no API key) or a ZAP
+scan of the web build. The nightly run does those, on the maintainer's own Windows machine, every night
 at about 02:00, and opens an issue when something fails.
 
 Decided by the user on 3 December 2026:
@@ -14,7 +14,7 @@ Decided by the user on 3 December 2026:
   sample case. It uses the maintainer's own Claude usage, which the user
   accepted. No API key is anywhere in the repository or CI.
 - Reports stay on the machine. On a failure, a GitHub issue gets a text-only
-  summary: no screenshots, and nothing of DATUM.
+  summary: no screenshots.
 
 ## What runs
 
@@ -24,8 +24,7 @@ that fails does not stop the steps that do not need it.
 | Step | What | Limit |
 |---|---|--:|
 | checkout | Its own checkout, `C:\development\af-nightly`, reset to `origin/main` (cloned the first time), cleaned but for `ui/node_modules`, the SCCG submodule updated. Never the working checkout | 15 min |
-| datum | DATUM's tarballs copied from the working checkout's `ui/vendor/datum` (made there by `pnpm --dir ui datum`) | 2 min |
-| ui-install | `pnpm --dir ui install`, and Playwright's three browsers. `ui/package.json` and `ui/pnpm-lock.yaml` are restored afterwards, as pnpm writes Windows paths into them | 30 min |
+| ui-install | `pnpm --dir ui install --frozen-lockfile`, DATUM from npm among the rest, and Playwright's three browsers | 30 min |
 | fmt, clippy | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | 10, 60 min |
 | test | `cargo test --workspace`, af-mcp's stdio tests among them | 90 min |
 | wasm32 | The pure crates built for `wasm32-unknown-unknown`, as in `CLAUDE.md` | 30 min |
@@ -179,7 +178,7 @@ checkout, the last 14 runs kept:
 | `summary.md`, `summary.json` | Each step, its result (passed, failed, warned, skipped), time and detail, and the last lines of each failure's log |
 | `nightly.log` | What the run did, step by step |
 | `logs/` | Each step's output |
-| `verify/` | `pnpm verify`'s report, `report.md` and `index.html` with the screenshots. Private: DATUM is drawn in them |
+| `verify/` | `pnpm verify`'s report, `report.md` and `index.html` with the screenshots |
 | `budgets.md` | The browser's timings beside the responsiveness budgets: each within, over newly, a known over or worse than its baseline |
 | `agent/` | The agent's transcript, its result and the review it saved |
 | `zap/` | ZAP's report: `zap.html`, `zap.md`, `zap.json` |
@@ -191,8 +190,7 @@ checkout, the last 14 runs kept:
 The run opens an issue labelled `nightly` (the label is made if absent),
 titled "Nightly run failed on <date> (<sha>)", or comments on the `nightly`
 issue already open. The text is the summary table and the last 40 lines of
-each failing step's log, with the paths under the user's profile shortened
-and any line that names DATUM left out, as is the datum step's detail. After a failure, the first green run
+each failing step's log, with the paths under the user's profile shortened. After a failure, the first green run
 comments that it passed. The run never closes an issue: close it once the
 cause is understood.
 
@@ -228,6 +226,5 @@ was off (`-CatchUp` does). The desktop application is not driven: it needs
 an unlocked session, and CI builds it and opens a sample on Windows.
 
 It needs: git, Rust with the `wasm32-unknown-unknown` target, wasm-pack,
-Node and pnpm, `gh` signed in, Claude Code signed in, DATUM's tarballs in the
-working checkout, and, for the optional steps, cargo-deny and Docker
+Node and pnpm, `gh` signed in, Claude Code signed in, and, for the optional steps, cargo-deny and Docker
 Desktop. `-DryRun` checks each.
