@@ -5,7 +5,6 @@
   "description": "The Assurance Forge interface: React and DATUM, on the core as WebAssembly (browser) or through Tauri (desktop).",
   "packageManager": "pnpm@10.12.4",
   "scripts": {
-    "datum": "node scripts/pack-datum.mjs",
     "wasm": "wasm-pack build ../crates/af-wasm --release --target web --out-dir ../../ui/src/wasm --out-name af_wasm",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -15,12 +14,12 @@
     "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
-    "@datum-ui/charts": "file:vendor/datum/datum-ui-charts.tgz",
-    "@datum-ui/css": "file:vendor/datum/datum-ui-css.tgz",
-    "@datum-ui/fonts": "file:vendor/datum/datum-ui-fonts.tgz",
-    "@datum-ui/quantity": "file:vendor/datum/datum-ui-quantity.tgz",
-    "@datum-ui/react": "file:vendor/datum/datum-ui-react.tgz",
-    "@datum-ui/tokens": "file:vendor/datum/datum-ui-tokens.tgz",
+    "@assurance-forge/datum-charts": "0.4.0-rc.2",
+    "@assurance-forge/datum-css": "0.4.0-rc.2",
+    "@assurance-forge/datum-fonts": "0.4.0-rc.2",
+    "@assurance-forge/datum-quantity": "0.4.0-rc.2",
+    "@assurance-forge/datum-react": "0.4.0-rc.2",
+    "@assurance-forge/datum-tokens": "0.4.0-rc.2",
     "@tauri-apps/api": "2.12.4",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
@@ -42,14 +41,6 @@
     "vitest": "^3.2.4"
   },
   "pnpm": {
-    "overrides": {
-      "@datum-ui/charts": "file:vendor/datum/datum-ui-charts.tgz",
-      "@datum-ui/css": "file:vendor/datum/datum-ui-css.tgz",
-      "@datum-ui/fonts": "file:vendor/datum/datum-ui-fonts.tgz",
-      "@datum-ui/quantity": "file:vendor/datum/datum-ui-quantity.tgz",
-      "@datum-ui/react": "file:vendor/datum/datum-ui-react.tgz",
-      "@datum-ui/tokens": "file:vendor/datum/datum-ui-tokens.tgz"
-    },
     "onlyBuiltDependencies": [
       "esbuild"
     ]

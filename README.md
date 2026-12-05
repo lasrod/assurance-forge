@@ -16,7 +16,7 @@ XMI, with a recovery copy kept while changes are not saved.
 |---|---|
 | This branch | The Rust rebuild: a viewer and editor, with saving. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for what is built and the [plan](docs/roadmap/rust-rebuild-phase-0.md) for what comes. |
 | A tool you can use today | The C++ application: download [release 0.3.0-alpha.3](https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3), or read its source and documentation on the [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). It is alpha software. |
-| Licence | [MIT](LICENSE.md) |
+| Licence | [MIT](LICENSE.md); the interface's design system, DATUM, is under [its own licence](https://github.com/lasrod/datum-ui/blob/master/LICENSE) |
 
 ## What the tool does
 
@@ -72,9 +72,7 @@ cargo test --workspace
 
 ### Without the interface
 
-The interface in `ui/` is built with DATUM, a design system that is not
-public, so the application cannot be built from this repository alone. The
-core can: the layout gallery reads the sample cases in `testdata/sacm/`, lays
+The core runs without the interface: the layout gallery reads the sample cases in `testdata/sacm/`, lays
 each out and writes it as an SVG, with a table of what the geometry checks
 found, into a folder beside the repository.
 
@@ -84,12 +82,11 @@ cargo run --release -p af-layout --example gallery -- ../gallery-out
 
 ### With the interface
 
-This needs a checkout of DATUM, beside this repository as `../datum-ui` or
-named by `DATUM_DIR`, and Node.js, pnpm 10 and wasm-pack
-(`cargo install wasm-pack`).
+This needs Node.js, pnpm 10 and wasm-pack (`cargo install wasm-pack`). The
+interface's design system, DATUM, is installed from npm with the other
+dependencies.
 
 ```bash
-pnpm --dir ui datum      # pack DATUM into ui/vendor/, which git ignores
 pnpm --dir ui install
 pnpm --dir ui wasm       # build the core as WebAssembly for the browser
 ```
@@ -123,6 +120,18 @@ The commands are written for a POSIX shell or PowerShell; in `cmd.exe` the
 last is `target\release\af-desktop.exe` with the same argument.
 
 `CLAUDE.md` lists the checks to run before a pull request.
+
+## Licence
+
+Assurance Forge is under the [MIT licence](LICENSE.md). Its interface is
+built with [DATUM](https://github.com/lasrod/datum-ui), Assurance Forge's
+design system, which is under
+[its own licence](https://github.com/lasrod/datum-ui/blob/master/LICENSE): it
+may be used, changed and shared as part of Assurance Forge or a modified
+version of it, commercial use included, and not in other products. So the
+application as shipped is not wholly open source in the OSI's sense; the
+core, the shells and the interface's own code are.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the rest.
 
 ## Contributing
 

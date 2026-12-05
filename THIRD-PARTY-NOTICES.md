@@ -3,6 +3,22 @@
 Assurance Forge includes the following material from others, in the
 application and its source.
 
+## DATUM
+
+The interface is built with DATUM, Assurance Forge's design system: its
+styles, components, charts, tokens and fonts set-up, installed from npm as
+`@assurance-forge/datum-*` at the version `ui/package.json` pins, and
+compiled into the interface.
+
+- Copyright: © 2026 Jesper Brännström
+- Licence: [DATUM Licence 1.0 (Assurance Forge only)](https://github.com/lasrod/datum-ui/blob/master/LICENSE). It allows
+  use, copying, modification and redistribution as part of Assurance Forge or
+  a modified version of it, and nothing else.
+- Source: <https://github.com/lasrod/datum-ui>
+
+`@assurance-forge/datum-fonts` carries IBM Plex Sans, IBM Plex Sans JP and
+IBM Plex Mono, © IBM Corp., under the SIL Open Font License 1.1.
+
 ## Safety Case Core Guidelines (SCCG)
 
 The guideline catalogue, SCCG 0.11.0 (`dist/sccg.full.json`), is built into

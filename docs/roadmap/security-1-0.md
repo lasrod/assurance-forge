@@ -8,8 +8,8 @@ plan page that extends owasp.md and takes only #712's Priority 1 list for
 The same day the user decided SD21 and SD22, accepted every remaining
 proposal as a set (SD3's additions and SD4 to SD17), and decided SD18 and
 SD19 on a condition: DATUM is to become public under a licence tied to
-Assurance Forge, and until that change lands the repository's DATUM rules
-stand. The user also decided SD20: the web application is in 1.0's
+Assurance Forge. It did the same day ([lasrod/datum-ui#38](https://github.com/lasrod/datum-ui/issues/38)),
+so SD18 and SD19 take their "once DATUM is public" answers. The user also decided SD20: the web application is in 1.0's
 scope, hosted well before the release
 ([decided by the user](#decided-by-the-user)). Every decision is now made:
 each below is marked **settled** (by a standard, an earlier decision or the
@@ -238,8 +238,8 @@ step ends with `owasp.md` brought up to date.
       that only Accept applies it to the case, in Chromium alone per
       change, all three browsers at the checkpoint.
 - [ ] **SR12. The release build** (item 8, SD18, SD19): a script that builds
-      each artifact from a clean checkout of a tag, on the maintainer's
-      machine until DATUM is public and in CI with attestations after, and writes beside it its
+      each artifact from a clean checkout of a tag, in CI with GitHub's
+      artifact attestations (SD18: DATUM is public), and writes beside it its
       CycloneDX SBOM, SHA-256 checksums, the interface's licence report and
       a manifest naming the commit, the toolchain and the DATUM version.
       *Checked:* run on a release-candidate tag; the checksums verified
@@ -290,10 +290,10 @@ these.
 
 Decided by the user on 5 December 2026, from the questions this plan first
 asked as Q1 to Q5. On the same day the user decided that DATUM is
-to become public, under a licence tied to Assurance Forge. It is not public
-yet: until that change lands, DATUM stays out of CI and out of the
-repository, as `CLAUDE.md` says, and SD18 and SD19 take their interim
-answers.
+to become public, under a licence tied to Assurance Forge, and it became
+public: its packages are on npm as `@assurance-forge/datum-*`, with
+provenance, and CI installs them. SD18 and SD19 take their "once DATUM is
+public" answers.
 
 ### SD18. Where release artifacts are built
 
@@ -322,9 +322,9 @@ The options were (a) the interim answer, (b) leaving them out with a note,
 and (c) one component, "DATUM". The interface's SBOM is made from
 `ui/pnpm-lock.yaml`, where DATUM's packages are local tarballs; ASVS V15.1.2
 asks for an inventory of every third-party library, and the package names
-are already public in `osv-scanner.toml`. Once DATUM is published, its
-`PackageOverrides` entries in `osv-scanner.toml`, which keep its names from
-osv.dev, can be looked at again.
+were already public in `osv-scanner.toml`. Now that DATUM is published, its
+`PackageOverrides` entries are gone, and osv.dev is asked about its packages
+as about any other.
 
 ### SD20. The web application in 1.0
 
@@ -339,8 +339,7 @@ ASVS V3's headers, V12's TLS and V14.3's browser storage; because it goes
 live well before 1.0, SD16's headers and SR6's web part are due when the
 hosting goes live, not at the release. The daily and released builds on
 hosts of their own keep each one's browser storage apart (ASVS V3.5.4,
-#562). How the builds reach the host follows SD18: from CI once DATUM is
-public, until then from the maintainer's machine. The web link (RA9: a
+#562). How the builds reach the host follows SD18: from CI. The web link (RA9: a
 loopback WebSocket, an `Origin` allowlist, a pairing code) is new attack
 surface; if its plan is decided in time, that plan carries its checks
 (ASVS V4.4.2, V4.4.3, V16.3.1 for the pairing), and the threat model (SR3)

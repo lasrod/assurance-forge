@@ -4,36 +4,28 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@datum-ui/charts': file:vendor/datum/datum-ui-charts.tgz
-  '@datum-ui/css': file:vendor/datum/datum-ui-css.tgz
-  '@datum-ui/fonts': file:vendor/datum/datum-ui-fonts.tgz
-  '@datum-ui/quantity': file:vendor/datum/datum-ui-quantity.tgz
-  '@datum-ui/react': file:vendor/datum/datum-ui-react.tgz
-  '@datum-ui/tokens': file:vendor/datum/datum-ui-tokens.tgz
-
 importers:
 
   .:
     dependencies:
-      '@datum-ui/charts':
-        specifier: file:vendor/datum/datum-ui-charts.tgz
-        version: file:vendor/datum/datum-ui-charts.tgz
-      '@datum-ui/css':
-        specifier: file:vendor/datum/datum-ui-css.tgz
-        version: file:vendor/datum/datum-ui-css.tgz
-      '@datum-ui/fonts':
-        specifier: file:vendor/datum/datum-ui-fonts.tgz
-        version: file:vendor/datum/datum-ui-fonts.tgz
-      '@datum-ui/quantity':
-        specifier: file:vendor/datum/datum-ui-quantity.tgz
-        version: file:vendor/datum/datum-ui-quantity.tgz
-      '@datum-ui/react':
-        specifier: file:vendor/datum/datum-ui-react.tgz
-        version: file:vendor/datum/datum-ui-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@datum-ui/tokens':
-        specifier: file:vendor/datum/datum-ui-tokens.tgz
-        version: file:vendor/datum/datum-ui-tokens.tgz
+      '@assurance-forge/datum-charts':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2
+      '@assurance-forge/datum-css':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2
+      '@assurance-forge/datum-fonts':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2
+      '@assurance-forge/datum-quantity':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2
+      '@assurance-forge/datum-react':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@assurance-forge/datum-tokens':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2
       '@tauri-apps/api':
         specifier: 2.12.4
         version: 2.12.4
@@ -88,6 +80,27 @@ importers:
         version: 3.2.7(@types/node@22.20.5)
 
 packages:
+
+  '@assurance-forge/datum-charts@0.4.0-rc.2':
+    resolution: {integrity: sha512-7bWw8FQS0ldyKxMdiYM07oTHqtPKKNpVKAEaM3mkhJTaE11Qqpb2W3FEkvoN/lZiu9zLotcunqMzoB4RwPYKDw==}
+
+  '@assurance-forge/datum-css@0.4.0-rc.2':
+    resolution: {integrity: sha512-JjCl9itsZkqvX8EFsN2ixNY0+PAstPCuNNluH68ebAnZnQO/c/ptVqVk916WVzQOyrxOsY7IcyGZf6RcxPykAw==}
+
+  '@assurance-forge/datum-fonts@0.4.0-rc.2':
+    resolution: {integrity: sha512-tH/+01dPeJ11T0xzeXxB9+NNDsTiE6ziJ3GqWUxysl3Cz8ukGRMDcxn3fj6YIFv4wzbtx1ZF269VYDp8G4KR+Q==}
+
+  '@assurance-forge/datum-quantity@0.4.0-rc.2':
+    resolution: {integrity: sha512-HWKBse/1fePiEJfZOM2NMnjNZ2pftKDkXYZARDOv/Gi5mBfpLxObhPsLHGyWfWqAzTakYzQ6OsRfXdz/rq/gdg==}
+
+  '@assurance-forge/datum-react@0.4.0-rc.2':
+    resolution: {integrity: sha512-xPqXpn1givlo/R6TNBwinxrMyoUVP4lfzHiS+sSljBIT3+OYmzftBJPOpf6R+aLhZWMN4MNXwEoF0WuDK9W+XA==}
+    peerDependencies:
+      react: ^19.0.0
+      react-dom: ^19.0.0
+
+  '@assurance-forge/datum-tokens@0.4.0-rc.2':
+    resolution: {integrity: sha512-BvekDmi2LQQJzEvJwHg2iT0DL1iOo9L+J3Q8pvo4BvoYFsUXx/b3S3f8KMYLu/xfjWdJndS1XcOU5XMZvjJ+Tw==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -171,33 +184,6 @@ packages:
   '@babel/types@7.29.14':
     resolution: {integrity: sha512-UjI/dKmwJwT9pOszJitq2G6EObZPnsZUfdCr92z2TlF3EZK9J3EdfOKUrCzHl6wFthbzwhzl1Soc/UIwxRiq6w==}
     engines: {node: '>=6.9.0'}
-
-  '@datum-ui/charts@file:vendor/datum/datum-ui-charts.tgz':
-    resolution: {integrity: sha512-WEwTAXTThslYmdAhh+OtacZJ5ktz/Nrd8iAmMQnTwWDNTjqDxWI/QrO3LrlvuwETxwfB6kNW39hFJaBD7xHQYw==, tarball: file:vendor/datum/datum-ui-charts.tgz}
-    version: 0.4.0-rc.1
-
-  '@datum-ui/css@file:vendor/datum/datum-ui-css.tgz':
-    resolution: {integrity: sha512-JV8F4DMg62TIXjuOr/9+H4GMNMT8BH8fJb8poNv0xFHC/aa5ZwR7toZCN3unPXr2lqqSPnbi4IQtPPlIe5F01A==, tarball: file:vendor/datum/datum-ui-css.tgz}
-    version: 0.4.0-rc.1
-
-  '@datum-ui/fonts@file:vendor/datum/datum-ui-fonts.tgz':
-    resolution: {integrity: sha512-KVzkaN1quq8P9+WjZeO/6OJKnb/mhsId4jeBZEotHpqJ0dTNcoOLxmSsA9qD5G9iAgsX8UDgbak9Me/AmjAQBg==, tarball: file:vendor/datum/datum-ui-fonts.tgz}
-    version: 0.4.0-rc.1
-
-  '@datum-ui/quantity@file:vendor/datum/datum-ui-quantity.tgz':
-    resolution: {integrity: sha512-Am4BRNvYLD6T3w80cCy8QAlJNkVLcNFNYeukoEAknieYNzbxrOlHQNQp1UDgASF4xv1qJD31foCmU9WIEmoMoA==, tarball: file:vendor/datum/datum-ui-quantity.tgz}
-    version: 0.4.0-rc.1
-
-  '@datum-ui/react@file:vendor/datum/datum-ui-react.tgz':
-    resolution: {integrity: sha512-tzfHxcr0btIN3aHqVpTMEqai0zZaDq9km7JeNpkjgRhGeQ0delHM101ujT9JdfLrHie+8AfVhZ+XTeNnvSt5eQ==, tarball: file:vendor/datum/datum-ui-react.tgz}
-    version: 0.4.0-rc.1
-    peerDependencies:
-      react: ^19.0.0
-      react-dom: ^19.0.0
-
-  '@datum-ui/tokens@file:vendor/datum/datum-ui-tokens.tgz':
-    resolution: {integrity: sha512-GFZEDmgKeWszn2fv0/k6rWotcEFeGC2RUfS9BQDA8CuiHI9lsoZk9bQjI+tREJLBmiqR6wnA5lKIF7K3vLbUTg==, tarball: file:vendor/datum/datum-ui-tokens.tgz}
-    version: 0.4.0-rc.1
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -1392,6 +1378,30 @@ packages:
 
 snapshots:
 
+  '@assurance-forge/datum-charts@0.4.0-rc.2':
+    dependencies:
+      '@assurance-forge/datum-quantity': 0.4.0-rc.2
+
+  '@assurance-forge/datum-css@0.4.0-rc.2':
+    dependencies:
+      '@assurance-forge/datum-tokens': 0.4.0-rc.2
+
+  '@assurance-forge/datum-fonts@0.4.0-rc.2': {}
+
+  '@assurance-forge/datum-quantity@0.4.0-rc.2': {}
+
+  '@assurance-forge/datum-react@0.4.0-rc.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@assurance-forge/datum-charts': 0.4.0-rc.2
+      '@assurance-forge/datum-css': 0.4.0-rc.2
+      '@assurance-forge/datum-quantity': 0.4.0-rc.2
+      '@assurance-forge/datum-tokens': 0.4.0-rc.2
+      react: 19.3.1
+      react-aria-components: 1.22.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@assurance-forge/datum-tokens@0.4.0-rc.2': {}
+
   '@babel/code-frame@7.29.7':
     dependencies:
       '@babel/helper-validator-identifier': 7.29.7
@@ -1503,30 +1513,6 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.14
       '@babel/helper-validator-identifier': 7.29.7
-
-  '@datum-ui/charts@file:vendor/datum/datum-ui-charts.tgz':
-    dependencies:
-      '@datum-ui/quantity': file:vendor/datum/datum-ui-quantity.tgz
-
-  '@datum-ui/css@file:vendor/datum/datum-ui-css.tgz':
-    dependencies:
-      '@datum-ui/tokens': file:vendor/datum/datum-ui-tokens.tgz
-
-  '@datum-ui/fonts@file:vendor/datum/datum-ui-fonts.tgz': {}
-
-  '@datum-ui/quantity@file:vendor/datum/datum-ui-quantity.tgz': {}
-
-  '@datum-ui/react@file:vendor/datum/datum-ui-react.tgz(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@datum-ui/charts': file:vendor/datum/datum-ui-charts.tgz
-      '@datum-ui/css': file:vendor/datum/datum-ui-css.tgz
-      '@datum-ui/quantity': file:vendor/datum/datum-ui-quantity.tgz
-      '@datum-ui/tokens': file:vendor/datum/datum-ui-tokens.tgz
-      react: 19.3.1
-      react-aria-components: 1.22.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react-dom: 19.3.1(react@19.3.1)
-
-  '@datum-ui/tokens@file:vendor/datum/datum-ui-tokens.tgz': {}
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true

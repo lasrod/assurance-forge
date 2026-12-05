@@ -34,8 +34,6 @@ param(
     [string]$TargetDir = 'C:\development\af-nightly-target',
     # One folder per run is made here.
     [string]$Reports = 'C:\development\af-nightly-reports',
-    # Where DATUM's packed tarballs are copied from (`pnpm --dir ui datum` made them there).
-    [string]$DatumFrom = 'C:\development\assurance-forge\ui\vendor\datum',
     # The branch of origin to test.
     [string]$Ref = 'main',
     [string]$Repository = 'lasrod/assurance-forge',
@@ -166,7 +164,7 @@ function Protect-Text([string]$Text) {
 
 function Protect-Tail([string[]]$Lines) {
     return @($Lines | ForEach-Object {
-            if ($_ -match '(?i)datum') { '[a line naming the private design system is left out]' } else { Protect-Text $_ }
+            Protect-Text $_
         })
 }
 
@@ -184,9 +182,8 @@ function New-Step($Name, $Title, $Minutes, $Needs, $Command, $Summarize, $Script
 function Get-Steps {
     $wasmCrates = '-p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm'
     return @(
-        (New-Step 'datum' 'DATUM tarballs copied in' 2 @() $null $null { Copy-Datum } $null),
-        (New-Step 'ui-install' 'Interface dependencies and browsers' 30 @('datum') `
-            "pnpm --dir ui install --no-frozen-lockfile && pnpm --dir ui exec playwright install chromium firefox webkit" $null $null $null),
+        (New-Step 'ui-install' 'Interface dependencies and browsers' 30 @() `
+            "pnpm --dir ui install --frozen-lockfile && pnpm --dir ui exec playwright install chromium firefox webkit" $null $null $null),
         (New-Step 'fmt' 'cargo fmt --check' 10 @() 'cargo fmt --all -- --check' $null $null $null),
         (New-Step 'clippy' 'cargo clippy -D warnings' 60 @() 'cargo clippy --workspace --all-targets -- -D warnings' { param($log) Get-ClippySummary $log } $null $null),
         (New-Step 'test' 'cargo test --workspace (af-mcp stdio included)' 90 @() "cargo test --workspace -- --test-threads=$Jobs" { param($log) Get-TestSummary $log } $null $null),
@@ -208,21 +205,6 @@ function Get-Steps {
         (New-Step 'zap' 'OWASP ZAP baseline of the web build' 40 @('web-build') $null $null { Invoke-Zap } `
             { if (-not (Test-Tool 'docker')) { 'not run: no Docker, so no ZAP (docs/testing/nightly.md says how to install it)' } })
     )
-}
-
-function Copy-Datum {
-    $manifest = Join-Path $DatumFrom 'manifest.json'
-    if (-not (Test-Path $manifest)) {
-        return @{ Result = 'failed'; Detail = 'no DATUM tarballs where -DatumFrom points: run `pnpm --dir ui datum` in the working checkout' }
-    }
-    $target = Join-Path $Checkout 'ui\vendor\datum'
-    if (Test-Path $target) { Remove-Item -Recurse -Force $target }
-    New-Item -ItemType Directory -Force $target | Out-Null
-    Copy-Item -Path (Join-Path $DatumFrom '*') -Destination $target -Recurse -Force
-    $packed = (Get-Content -Raw -Encoding UTF8 $manifest | ConvertFrom-Json)
-    $missing = @($packed.packages | Where-Object { -not (Test-Path (Join-Path $target $_.file)) })
-    if ($missing.Count -gt 0) { return @{ Result = 'failed'; Detail = "$($missing.Count) tarball(s) the manifest lists are missing" } }
-    return @{ Result = 'passed'; Detail = "$(@($packed.packages).Count) packages, version $($packed.version)" }
 }
 
 function Get-TestSummary([string]$Log) {
@@ -392,16 +374,6 @@ function Show-Plan {
         if ($daemon.Code -eq 0 -and -not $image) { $dockerDetail += "; $ZapImage not pulled yet (the first run pulls it)" }
     }
     Show-Check 'docker (for ZAP)' $docker $dockerDetail $false
-    $manifest = Join-Path $DatumFrom 'manifest.json'
-    $datumOk = Test-Path $manifest
-    $datumDetail = "none in $DatumFrom (pnpm --dir ui datum)"
-    if ($datumOk) {
-        $packed = Get-Content -Raw -Encoding UTF8 $manifest | ConvertFrom-Json
-        $absent = @($packed.packages | Where-Object { -not (Test-Path (Join-Path $DatumFrom $_.file)) })
-        $datumOk = $absent.Count -eq 0
-        $datumDetail = "$(@($packed.packages).Count) tarballs, version $($packed.version)$(if ($absent.Count) { ", $($absent.Count) missing" })"
-    }
-    Show-Check 'DATUM tarballs' $datumOk $datumDetail
     $freeAt = if (Test-Path $Checkout) { $Checkout } else { Split-Path $Checkout -Parent }
     $free = Get-FreeGb $freeAt
     Show-Check 'disk space' ($free -gt $MinFreeGb) "$free GB free on $([System.IO.Path]::GetPathRoot($freeAt)) (needs more than $MinFreeGb)"
@@ -541,7 +513,7 @@ foreach ($step in (Get-Steps)) {
             $outcome = @{ Result = 'failed'; Detail = "the step threw: $($_.Exception.Message)" }
         }
         if ($step.Name -eq 'ui-install') {
-            # pnpm writes Windows paths into these two; the checkout keeps them as committed.
+            # The checkout keeps these two as committed, whatever a step wrote into them.
             $null = Invoke-Logged 'git checkout -- ui/package.json ui/pnpm-lock.yaml' (Join-Path $LogDir 'ui-restore.log') 2 $Checkout
         }
         Write-Log "$($step.Name): $($outcome.Result) $($outcome.Detail)"
@@ -576,8 +548,7 @@ function Get-Table([bool]$Public) {
         $result = if ($row.Result -eq 'failed') { '**failed**' } else { $row.Result }
         $detail = ([string]$row.Detail) -replace '\|', '/' -replace "`r?`n", ' '
         if ($Public) {
-            # The datum row would give DATUM's version; any detail naming it is left out too.
-            if ($row.Name -eq 'datum' -or $detail -match '(?i)datum') { $detail = '' } else { $detail = Protect-Text $detail }
+            $detail = Protect-Text $detail
         }
         elseif ($row.Log) { $detail = "$detail [log]($($row.Log))".Trim() }
         $rows += "| $($row.Name) | $result | $([math]::Round($row.Seconds / 60.0, 1)) min | $detail |"
@@ -610,7 +581,7 @@ if ($failed.Count -gt 0) { $md += '## Failures', ''; $md += Get-Failures $false 
 $md += '## Where things are', '',
     '- `nightly.log`: what the run did, step by step',
     '- `logs/`: each step''s output',
-    '- `verify/report.md` and `verify/index.html`: the verification report, with screenshots (private: DATUM is drawn in them)',
+    '- `verify/report.md` and `verify/index.html`: the verification report, with screenshots',
     '- `budgets.md`: the browser''s timings beside the responsiveness budgets',
     '- `agent/`: the agent''s transcript (`transcript.jsonl`), its result and the review it saved',
     '- `zap/`: ZAP''s report (`zap.html`, `zap.md`, `zap.json`)', ''

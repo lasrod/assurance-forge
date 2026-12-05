@@ -30,12 +30,12 @@ cargo deny check   # advisories, licences, sources (deny.toml)
 versions that need a newer one (time, plist, serde_with); the Security workflow
 names them, and `cargo update -p <crate> --precise <version>` restores each.
 
-The interface (`ui/`) needs DATUM, which is private and never enters this
-repository: pack it from a local DATUM checkout first. CI cannot, so these run
-locally:
+The interface (`ui/`) is built with DATUM, the design system, installed from
+npm with the other dependencies (`@assurance-forge/datum-*`). CI runs `check`,
+and `e2e` in Chromium on a pull request and in all three browsers on `main`;
+`verify` runs locally:
 
 ```bash
-pnpm --dir ui datum      # pack DATUM from ../datum-ui (or DATUM_DIR) into ui/vendor/
 pnpm --dir ui install
 pnpm --dir ui wasm       # build crates/af-wasm into ui/src/wasm/
 pnpm --dir ui check      # types, lint, unit tests
@@ -121,9 +121,11 @@ workspace before pushing.
 - **Never silently change an argument.** Reading and writing a file must
   preserve its meaning; a change that cannot be made correctly is refused.
 - **No data leaves the machine without the user's explicit consent.**
-- **DATUM stays out of the repository.** Never commit, publish or fetch its
-  tarballs in CI, and never link to its repository. `ui/` imports it only
-  through `ui/src/design/`.
+- **DATUM only through `ui/src/design/`.** `ui/` imports DATUM nowhere else.
+  Its six packages are pinned to one exact version in `ui/package.json`, and
+  a new version is a pull request of its own. DATUM's licence allows its use
+  only as part of Assurance Forge:
+  [lasrod/datum-ui](https://github.com/lasrod/datum-ui).
 
 ## Working here
 

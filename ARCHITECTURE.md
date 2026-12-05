@@ -721,19 +721,21 @@ first, which keeps its own tag (the agent had guessed `en`).
 |---|---|---|
 | Rust: format, lint, tests, the pure crates built for WebAssembly | `cargo` (see `CLAUDE.md`) | CI and locally |
 | The desktop shell builds and opens a sample | `af-desktop --smoke` over a placeholder page | CI, Windows. It does not check the interface |
-| The interface: types, lint, unit tests | `pnpm --dir ui check` | locally only: it needs DATUM |
-| The interface in Chromium, Firefox and WebKit | `pnpm --dir ui e2e` against the production build | locally only: it needs DATUM |
+| The interface: types, lint, unit tests | `pnpm --dir ui check` | CI (the **Interface** job, Windows) and locally |
+| The interface in Chromium, Firefox and WebKit | `pnpm --dir ui e2e` against the production build | CI (the **Interface** job, Windows): Chromium on each pull request, all three on `main`; and locally |
 | Dependencies (RustSec, osv.dev, licences, sources), secrets in the history, CodeQL on Rust and TypeScript, the desktop's CSP and capabilities, an SBOM, OpenSSF Scorecard | `.github/workflows/security.yml`, with `deny.toml`, `osv-scanner.toml`, `.gitleaksignore`; what it is for is [the OWASP plan](docs/security/owasp.md) | CI, every change and weekly; Scorecard on `main` |
 | The capability file: ids unique and well formed, an available row citing a test that exists, a planned row none, and the JSON the one the TOML makes | `cargo xtask capabilities --check` (`crates/xtask`), and `cargo test -p xtask` | CI, on a change to `docs/`, `crates/`, `ui/e2e/`, `ui/src/` or the tool (the **Capabilities** job) |
 | Layout geometry on the gallery fixtures: overlaps, lines through nodes, text outside its shape, crossings, size, time | `cargo run --release -p af-layout --example gallery` | locally; its invariants are also layout tests in CI |
-| All of the above against the real application, with screenshots and a report | `pnpm --dir ui verify` | locally only: it needs DATUM |
+| All of the above against the real application, with screenshots and a report | `pnpm --dir ui verify` | locally |
 | All of the above each night, a real agent reviewing a node over af-mcp, and an OWASP ZAP baseline of the web build; an issue on a failure | `scripts/nightly/run.ps1`, [the nightly run](docs/testing/nightly.md) | the maintainer's machine, a scheduled task at 02:00; never a self-hosted runner |
 | The time of the core's operations that the responsiveness plan lists, and the undo history's memory, on the samples and on generated cases of 2,000 and 5,000 nodes with their stress variants, and 10,000 for major releases ([responsiveness](docs/roadmap/responsiveness.md), P1) | `cargo run --release -p af-api --example bench -- <out-dir>` | locally, by hand: neither `verify` nor the nightly run times it (`verify` makes its plain cases with it, `--runs 0`); the generator is tested small in CI (`crates/af-api/tests/bench_cases.rs`) |
-| The browser's time to open, pan, zoom, hover, select, show a menu that asks the core, make an edit and read the answers after it, and save, on the samples and on the generated plain cases of 2,000 and 5,000 nodes, each the median of three beside its budget (RS1; [responsiveness](docs/roadmap/responsiveness.md), P2) | `pnpm --dir ui verify` (`ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`); the nightly run's budget row fails on a regression: a budget newly over by more than a small allowance (one frame, or 10% of a time), a known over (`ui/scripts/budgets-baseline.json`) worse by more than its margin, or a case not measured | locally and each night: it needs DATUM |
+| The browser's time to open, pan, zoom, hover, select, show a menu that asks the core, make an edit and read the answers after it, and save, on the samples and on the generated plain cases of 2,000 and 5,000 nodes, each the median of three beside its budget (RS1; [responsiveness](docs/roadmap/responsiveness.md), P2) | `pnpm --dir ui verify` (`ui/e2e/capture/timing.spec.ts`, `ui/scripts/budgets.mjs`); the nightly run's budget row fails on a regression: a budget newly over by more than a small allowance (one frame, or 10% of a time), a known over (`ui/scripts/budgets-baseline.json`) worse by more than its margin, or a case not measured | locally and each night |
 
-DATUM is private and never enters CI, so **public CI does not verify the real
-interface**. Interface results are run locally and put in each pull request,
-and the nightly run checks `main` with them each night.
+CI checks the interface's types, lint and unit tests and runs its browser
+tests in Chromium on each pull request that can affect it, and in Chromium,
+Firefox and WebKit on `main`.
+`verify`'s captures, timings and layout gallery are run locally and put in
+each pull request, and the nightly run checks `main` with them each night.
 
 ## What is next
 

@@ -27,6 +27,7 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       docs: ${{ steps.filter.outputs.docs }}
       capabilities: ${{ steps.filter.outputs.capabilities }}
+      ui: ${{ steps.filter.outputs.ui }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +39,7 @@ jobs:
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "docs=true" >> "$GITHUB_OUTPUT"
             echo "capabilities=true" >> "$GITHUB_OUTPUT"
+            echo "ui=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
@@ -45,14 +47,19 @@ jobs:
           rust=false
           docs=false
           capabilities=false
+          ui=false
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
           # The capability file and the pages it cites (docs/), the tests it
           # cites (Rust and the interface's) and the tool that checks it.
           if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
+          # The interface, the core it runs on as WebAssembly, and the samples it
+          # bundles and its browser tests open (testdata/).
+          if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
           echo "capabilities=$capabilities" >> "$GITHUB_OUTPUT"
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
 
   rust:
     name: Rust (fmt, clippy, test, wasm)
@@ -95,9 +102,64 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo xtask capabilities --check
 
+  # The interface: types, lint and unit tests (once), then the browser tests
+  # against the production build, one browser to a runner: Chromium on a pull
+  # request, and Firefox and WebKit too on main, as the other operating systems
+  # are tested (a failure there is a failure of main and must be fixed). DATUM
+  # comes from npm at the version ui/package.json pins. On Windows, where the
+  # screenshot baselines were made (e2e/drawing.spec.ts-snapshots). Two workers: with
+  # three browsers on one runner, or four workers, timing-bound tests timed
+  # out in Firefox and WebKit. In CI a failed test is tried twice more, and
+  # one that then passes is reported as flaky (playwright.config.ts).
+  ui:
+    name: Interface (${{ matrix.browser }})
+    needs: changes
+    if: needs.changes.outputs.ui == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ github.event_name == 'pull_request' && fromJSON('["chromium"]') || fromJSON('["chromium", "firefox", "webkit"]') }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      AF_E2E_WORKERS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm --dir ui install --frozen-lockfile
+      - run: pnpm --dir ui wasm
+      - if: matrix.browser == 'chromium'
+        run: pnpm --dir ui check
+      - run: pnpm --dir ui exec playwright install ${{ matrix.browser }}
+      - run: pnpm --dir ui build:e2e
+      - run: pnpm --dir ui exec playwright test --project ${{ matrix.browser }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: interface-test-results-${{ matrix.browser }}
+          path: ui/test-results
+          retention-days: 14
+
   # Goal G9's check: the desktop application builds on Windows, and starts
-  # with the sample. CI cannot build the interface (DATUM is private), so the
-  # release build embeds a placeholder page: what is checked is the shell and
+  # with the sample. The release build embeds a placeholder page, as the
+  # Interface job checks the interface: what is checked here is the shell and
   # the core, which open the file and log what was read before any page loads.
   desktop:
     name: Desktop (Windows build and smoke test)
