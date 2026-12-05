@@ -6,7 +6,7 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. M1 to M3 are built; the rest is not. MX21 and MX22, and
+table included. M1 to M5 are built; the rest is not. MX21 and MX22, and
 the goals M10 and M11, were added on 5 December 2026, and the user decided
 MX21 and MX22 the same day: see [Later decisions](#later-decisions-decided). The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
@@ -316,8 +316,8 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 | A view code | A citation by `href` into another file (MX10) |
 | A view code | An away Claim whose declaration is neither `asCited` nor its cited element's kind (MX3) |
 | Edit codes | The element chosen is not in another argument package of this file, or is not of the kind (MX6, MX7); support or context under an away element (MX8); the text, identifier or undeveloped mark of an away element, which are the cited element's (MX4); removing an element away elements cite, directly or through interface citations, naming them (MX13); clearing the public decorator of such an element (MX16); a module's name empty or another package's (MX5, MX15); removing a module that holds anything or that anything refers into (MX15) |
-| A GSN check | An away element with a line from it outside a contract module (§1:4.3.2), error |
-| A GSN check | An away element's own text or identifier that differs from the cited element's (Table 1:4-1), warning |
+| AF-GSN-014 (M5) | An away element with a line from it outside a contract module (§1:4.3.2), error |
+| AF-GSN-015 (M5) | An away element's own text or identifier that differs from the cited element's (Table 1:4-1), warning |
 | A GSN check, M7 | An away element citing an element that no interface of its package publishes, when that package has one (§2:9.6.7), warning |
 | A GSN check, M9 | A goal to be supported by contract that is supported in its module (§1:4.3.2), error |
 
@@ -410,8 +410,34 @@ As decided:
       element. An away solution's location, version and date are refused
       as the cited one's (AF-EVID-001), and it is no row of the evidence or
       CSE registers until MX20's pairing (M5).
-- [ ] **M5.** The GSN checks (above) in the problem list, each with its
-      requirement; the registers and SCCG (MX20).
+- [x] **M5.** The GSN checks (above) in the problem list, each with its
+      requirement; the registers and SCCG (MX20). Built on 5 December
+      2026: AF-GSN-014 and 015 in `af-gsn`'s `wellformed`, and V32 of the
+      mapping record with V1 and V14 amended, with the fixture
+      `testdata/sacm/modular-checks.sacm.xmi`. Each check names the
+      requirement of its away element's kind, GSN3-MOD-003 to 007, as the
+      C++ application did. AF-GSN-014 is reported per line, after the
+      leaf rules: a line from an away solution, context, assumption or
+      justification is AF-GSN-002 or 003, which hold in a contract module
+      too, so it is in practice an away goal's; it is repaired by removing
+      the line. "Outside a contract module": a contract module is an
+      `ArgumentPackageBinding`, whose elements the view does not draw yet
+      (R15), so today every away element drawn is outside one; the check
+      already leaves out one held in a binding, for K1 of the
+      [contracts plan](modular-contracts.md). AF-GSN-015 compares each text
+      the away element gives (its identifier tag, its name, each value of
+      its statement in that value's language), trimmed, so it is the same
+      in every interface language, and says which differ (`differs`); no
+      command changes an away element's own text (W62), so it has no
+      repair. The CSE register pairs the Solution an away solution cites
+      with the claim of the away solution's module, on the away solution's
+      line, after that Solution's own pairings, marked "Away, from" the
+      module its compartment names; the evidence register is unchanged
+      (V1). An away goal is not reported as a claim with nothing under it
+      (AF-REG-004). SCCG gives an away element no role, as M1 and M4
+      already did (V14). A removal refused for away elements (AF-EDIT-068)
+      names each by its identifier and module, and, where two would read
+      the same, its SACM ID too (decided by the user for this goal).
 - [ ] **M6.** What an agent sees (MX19), with MF10's marked samples
       covering the new fields.
 - [ ] **M7.** The public decorator (MX16), and MX6's narrowing by

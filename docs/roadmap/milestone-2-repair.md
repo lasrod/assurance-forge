@@ -99,6 +99,8 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-011 | A node is pattern notation | None: instantiating repairs it, which no command does ([pattern plan](pattern-multiplicity.md) PT13) |
 | AF-GSN-012 | A ball is on a line to a node that is not uninstantiated | Mark the node uninstantiated (W54; PT6) |
 | AF-GSN-013 | A hollow ball has a label | Set the hollow ball again, which removes the label (W55) |
+| AF-GSN-014 | A line leaves an away element | Remove the line (F2), as for AF-GSN-002 |
+| AF-GSN-015 | An away element's own text differs from the cited element's | None: no command changes an away element's own text (W62) |
 
 ## The pieces
 

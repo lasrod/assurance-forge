@@ -1146,10 +1146,16 @@ docs = ["docs/roadmap/modular-extension.md"]
 [[capability]]
 id = "AF-MOD-102"
 title = "Checks across modules"
-description = "Problems between modules, such as an away goal its own module does not develop, are reported."
-status = "planned"
+description = "Problems between modules are reported: a line from an away element, and an away element whose own text differs from what it cites. Circular support across modules and the contract checks are still to come."
+status = "in-progress"
 milestone = "later"
-docs = ["docs/roadmap/modular-extension.md"]
+tests = [
+  "crates/af-gsn/tests/away_checks.rs::af_gsn_014_each_line_from_an_away_goal_is_an_error_repaired_by_removing_it",
+  "crates/af-gsn/tests/away_checks.rs::af_gsn_015_is_a_warning_naming_the_requirement_of_its_kind",
+  "ui/e2e/away-checks.spec.ts::a line from an away goal is an error under GSN3-MOD-003, repaired by removing the line",
+  "ui/e2e/away-checks.spec.ts::an away solution whose own text differs is a warning under GSN3-MOD-004, with no repair, in either language",
+]
+docs = ["docs/roadmap/modular-extension.md", "docs/roadmap/modular-contracts.md"]
 
 [[capability]]
 id = "AF-MOD-009"

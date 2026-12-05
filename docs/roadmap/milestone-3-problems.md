@@ -137,6 +137,9 @@ sources that report through them):
   A Goal whose only support is a Strategy with nothing below it is not
   reported here: the Strategy is, as AF-GSN-008. Whether evidence is reached
   further down is the SCCG catalogue's review (step 5), not this rule's.
+  An away goal is not reported, nor a node of another package drawn in the
+  one shown: an away goal is supported in the module it cites, and nothing
+  goes under it here (AF-GSN-014; modular plan MX20, M5).
 
 ## The pieces
 

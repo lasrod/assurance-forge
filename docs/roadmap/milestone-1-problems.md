@@ -87,6 +87,8 @@ problem names the element once, not once per relationship.
 | AF-GSN-011 | Info | GSN3-PAT-014 | A node is pattern notation: uninstantiated, or below a ball ([pattern plan](pattern-multiplicity.md) PT12, G4) |
 | AF-GSN-012 | Warning | GSN3-PAT-001 | A ball of multiplicity or optionality is on a line to a node that is not uninstantiated (PT6, PT12) |
 | AF-GSN-013 | Warning | GSN3-PAT-004 | A hollow ball has a label (PT5, PT12) |
+| AF-GSN-014 | Error | GSN3-MOD-003 (an away goal's; each kind's own, 004 to 007) | A line leaves an away element outside a contract module (§1:4.3.2; [modular plan](modular-extension.md) M5) |
+| AF-GSN-015 | Warning | GSN3-MOD-003 to 007, by the away element's kind | An away element's own identifier, name or statement differs from the cited element's (Table 1:4-1, MX4; M5) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.
