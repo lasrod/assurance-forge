@@ -63,6 +63,10 @@ nav:
     - "Patterns: multiplicity, optionality and choice (plan)": roadmap/pattern-multiplicity.md
     - "Pattern templates: create, keep and use them (plan)": roadmap/pattern-templates.md
     - "Modules: away elements first (plan)": roadmap/modular-extension.md
+    - "Modules: contract modules and the architecture view (proposed)": roadmap/modular-contracts.md
+    - "Modules in separate files (proposed)": roadmap/modular-files.md
+    - "Reading GSN Metamodel files (proposed)": roadmap/gsn-metamodel-files.md
+    - "Statements written as GSN asks (proposed)": roadmap/gsn-statement-form.md
     - "Responsiveness on large cases (plan)": roadmap/responsiveness.md
     - "Diagram export: SVG, and an interactive diagram for the web (plan)": roadmap/diagram-export.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
