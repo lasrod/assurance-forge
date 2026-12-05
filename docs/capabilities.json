@@ -1342,7 +1342,7 @@
       "milestone": "later",
       "tests": [],
       "docs": [
-        "docs/roadmap/gsn-coverage.md"
+        "docs/roadmap/modular-contracts.md"
       ]
     },
     {
@@ -1353,7 +1353,40 @@
       "milestone": "later",
       "tests": [],
       "docs": [
-        "docs/roadmap/gsn-coverage.md"
+        "docs/roadmap/modular-contracts.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-103",
+      "title": "A module holding modules",
+      "description": "A module that holds other modules is drawn as one, with the modules it holds.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-104",
+      "title": "Identifiers unique per module",
+      "description": "A GSN identifier is checked as unique within its module, as GSN v3 asks, rather than in the whole file.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-extension.md"
+      ]
+    },
+    {
+      "id": "AF-MOD-105",
+      "title": "Modules in separate files",
+      "description": "A module published in a file of its own is opened read-only beside the case, whose away elements cite it.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/modular-files.md"
       ]
     },
     {
@@ -1364,7 +1397,40 @@
       "milestone": "later",
       "tests": [],
       "docs": [
-        "docs/roadmap/gsn-coverage.md"
+        "docs/roadmap/milestone-2-challenges.md"
+      ]
+    },
+    {
+      "id": "AF-ACP-101",
+      "title": "A local goal as a confidence argument",
+      "description": "An assurance claim point's confidence argument is a goal in the same module, made new or linked.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/milestone-2-acps.md"
+      ]
+    },
+    {
+      "id": "AF-ACP-010",
+      "title": "Risk and confidence arguments told apart",
+      "description": "Confidence arguments, and the modules that hold only them, are told apart from the risk argument.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/milestone-2-acps.md"
+      ]
+    },
+    {
+      "id": "AF-STD-101",
+      "title": "GSN Metamodel files",
+      "description": "A SACM file whose elements are typed with the GSN Metamodel's classes opens read-only and is drawn as GSN, and later is imported into a case.",
+      "status": "planned",
+      "milestone": "later",
+      "tests": [],
+      "docs": [
+        "docs/roadmap/gsn-metamodel-files.md"
       ]
     },
     {

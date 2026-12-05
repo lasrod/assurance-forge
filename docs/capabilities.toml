@@ -1177,7 +1177,7 @@ title = "Contract modules"
 description = "Contract modules and contract references join modules as GSN's modular extension describes."
 status = "planned"
 milestone = "later"
-docs = ["docs/roadmap/gsn-coverage.md"]
+docs = ["docs/roadmap/modular-contracts.md"]
 
 [[capability]]
 id = "AF-MOD-010"
@@ -1185,7 +1185,31 @@ title = "Architecture view"
 description = "An architecture view shows the case's modules and the relationships between them."
 status = "planned"
 milestone = "later"
-docs = ["docs/roadmap/gsn-coverage.md"]
+docs = ["docs/roadmap/modular-contracts.md"]
+
+[[capability]]
+id = "AF-MOD-103"
+title = "A module holding modules"
+description = "A module that holds other modules is drawn as one, with the modules it holds."
+status = "planned"
+milestone = "later"
+docs = ["docs/roadmap/modular-extension.md"]
+
+[[capability]]
+id = "AF-MOD-104"
+title = "Identifiers unique per module"
+description = "A GSN identifier is checked as unique within its module, as GSN v3 asks, rather than in the whole file."
+status = "planned"
+milestone = "later"
+docs = ["docs/roadmap/modular-extension.md"]
+
+[[capability]]
+id = "AF-MOD-105"
+title = "Modules in separate files"
+description = "A module published in a file of its own is opened read-only beside the case, whose away elements cite it."
+status = "planned"
+milestone = "later"
+docs = ["docs/roadmap/modular-files.md"]
 
 [[capability]]
 id = "AF-DIA-005"
@@ -1193,7 +1217,31 @@ title = "Defeated decorator"
 description = "A claim or relationship a challenge has defeated is marked as defeated."
 status = "planned"
 milestone = "later"
-docs = ["docs/roadmap/gsn-coverage.md"]
+docs = ["docs/roadmap/milestone-2-challenges.md"]
+
+[[capability]]
+id = "AF-ACP-101"
+title = "A local goal as a confidence argument"
+description = "An assurance claim point's confidence argument is a goal in the same module, made new or linked."
+status = "planned"
+milestone = "later"
+docs = ["docs/roadmap/milestone-2-acps.md"]
+
+[[capability]]
+id = "AF-ACP-010"
+title = "Risk and confidence arguments told apart"
+description = "Confidence arguments, and the modules that hold only them, are told apart from the risk argument."
+status = "planned"
+milestone = "later"
+docs = ["docs/roadmap/milestone-2-acps.md"]
+
+[[capability]]
+id = "AF-STD-101"
+title = "GSN Metamodel files"
+description = "A SACM file whose elements are typed with the GSN Metamodel's classes opens read-only and is drawn as GSN, and later is imported into a case."
+status = "planned"
+milestone = "later"
+docs = ["docs/roadmap/gsn-metamodel-files.md"]
 
 [[capability]]
 id = "AF-GSN-013"
