@@ -101,7 +101,8 @@ machine in use**. Two runs make the table:
   problem list, the writes) may be understated too, by an amount not
   measured. 10,000 nodes is run for major releases only, by the user's
   decision of 4 December 2026: making its cases took 44 minutes and timing
-  them once 10 more, and its undo history alone holds 3.3 GB.
+  them once 10 more, and its undo history alone held 3.3 GB with libSACM
+  0.5.0.
 - **An edit and the page's reads**: timed whole, on one revision, with
   the code of `edaf7891`, the median of 5 runs, at the samples and 2,000
   nodes. At 5,000 and 10,000 nodes the row is the sum of its parts'
@@ -175,7 +176,9 @@ fix; after it the probe lays out again after an edit in about 0.1 s (its
 first diagram, with every text measured, in 0.34 s), and the variant at 2,000
 and 5,000 nodes in 70 and 119 ms ([below](#the-fixes-measured-p3)).
 
-**Memory** (MB), the bytes live, counted by a global allocator:
+**Memory** (MB), the bytes live, counted by a global allocator, with
+libSACM 0.5.0 (since 0.5.1 an undo step shares what did not change:
+[measured below](#libsacm-052-measured)):
 
 | Case | The document as read | One undo step (a clone) | The undo history after 100 edits | The review, with 50 proposals |
 |---|--:|--:|--:|--:|
@@ -352,8 +355,8 @@ What the bench could not measure as planned:
   probe above times long ones.
 - **The undo history** of the proposals variant is not measured (each of
   the 100 edits makes the 50 proposals again), nor at 10,000 nodes any but
-  the plain case's (each holds gigabytes); every other case's step is one
-  clone of its document.
+  the plain case's (each held gigabytes with libSACM 0.5.0); every other
+  case's step was then one clone of its document.
 - **Five runs**: three at 2,000 and 5,000, one at 10,000; five for an
   edit and the page's reads at the samples and 2,000.
 
@@ -373,81 +376,105 @@ writes and as a proposal's digest writes (RR4), give the same bytes, so no
 digest moves.
 
 The native bench without `--fonts`, on the user's Mac (Apple M2, 8 cores,
-macOS), a quiet machine: both versions built once, at `daf36c9f` and on
-the change's branch, then run in turn, 0.5.0, 0.5.2, 0.5.0, 0.5.2, on the
-same cases (`--reuse`), each run 5 times at every size
-(`--runs-large 5`). Each value is the median of the 10 times, in
-milliseconds, memory in MB. (A first pair, run as the plan's bench runs,
-one time at 5,000 nodes, gave the same picture.)
+macOS), a quiet machine: both versions built once, at `daf36c9f` and at
+`17efd43a` (0.5.2 alone), then run in turn, 0.5.0, 0.5.2, 0.5.0, 0.5.2, on
+the same cases (`--reuse`), each run 5 times at every size
+(`--runs-large 5`); and the review's fix below, at `cd50c1dd`, run twice
+the same way on the proposals' cases. Each value is the median of the 10
+times, in milliseconds. (A first pair, run as the plan's bench runs, one
+time at 5,000 nodes, gave the same picture.)
 
 | Case | Operation | 0.5.0 | 0.5.2 |
 |---|---|--:|--:|
-| 2,000 nodes, plain | Open | 48 | 42 |
-| | Add | 5.8 | 3.3 |
-| | Text set | 5.2 | 1.9 |
-| | Undo | 1.6 | 1.6 |
-| | Redo | 1.3 | 1.6 |
-| | Checked write | 42 | 38 |
-| | An edit and the page's reads | 27 | 26 |
+| 2,000 nodes, plain | Open | 48.0 | 42.4 |
+| | Add | 5.77 | 3.33 |
+| | Text set | 5.16 | 1.89 |
+| | Undo | 1.58 | 1.59 |
+| | Redo | 1.32 | 1.57 |
+| | Checked write | 42.3 | 37.9 |
+| | An edit and the page's reads | 27.3 | 25.6 |
 | 5,000 nodes, plain | Open | 148 | 141 |
-| | Add | 18 | 11 |
-| | Text set | 15 | 6.1 |
-| | Undo | 5.2 | 4.9 |
-| | Redo | 4.0 | 4.9 |
+| | Add | 18.0 | 10.9 |
+| | Text set | 14.9 | 6.14 |
+| | Undo | 5.23 | 4.91 |
+| | Redo | 3.97 | 4.86 |
 | | Checked write | 115 | 104 |
 | | Recovery copy | 115 | 102 |
-| | An edit and the page's reads | 91 | 93 |
-| | Move… targets | 2.9 | 3.5 |
-| | Connect… targets | 1.8 | 2.1 |
-| | Line menu | 2.3 | 2.7 |
-| | Removal preview of the top Goal | 11 | 14 |
-| | Problem list | 48 | 54 |
-| The large case, 50 proposals | Open, with its review report | 20 | 25 |
-| | Recovery copy | 18 | 24 |
-| | The rebase, one proposal a slice | 181 | 85 |
-| | Its longest slice | 3.8 | 1.8 |
-| 2,000 nodes, 50 proposals | Open, with its review report | 152 | 177 |
-| | Recovery copy | 144 | 165 |
-| | Review | 2.5 | 3.0 |
-| | The rebase, one proposal a slice | 1,952 | 803 |
-| | Its longest slice | 42 | 17 |
-| 5,000 nodes, 50 proposals | Open, with its review report | 417 | 477 |
-| | Recovery copy | 359 | 422 |
-| | Review | 7.3 | 7.6 |
-| | The rebase, one proposal a slice | 5,112 | 2,433 |
-| | Its longest slice | 111 | 50 |
-| **Memory** | The undo history after 100 edits, the large case | 92.7 | 0.7 |
-| | The same, 2,000 nodes | 647 | 0.7 |
-| | The same, 5,000 nodes | 1,634 | 0.9 |
-| | The review with 50 proposals, 2,000 and 5,000 nodes | 6.6, 16.6 | 0.1, 0.1 |
-| | The document as read, 2,000 and 5,000 nodes | 9.4, 31.5 | 9.0, 22.4 |
+| | An edit and the page's reads | 90.7 | 92.7 |
+| | Move… targets | 2.91 | 3.52 |
+| | Connect… targets | 1.76 | 2.07 |
+| | Line menu | 2.25 | 2.74 |
+| | Removal preview of the top Goal | 11.0 | 13.6 |
+| | Problem list | 48.2 | 54.2 |
+
+With 50 open proposals:
+
+| Case | Operation | 0.5.0 | 0.5.2 | 0.5.2 and the fix |
+|---|---|--:|--:|--:|
+| The large case | Open, with its review report | 20.0 | 25.4 | 7.0 |
+| | Recovery copy | 17.7 | 23.5 | 5.3 |
+| | Review | 0.36 | 0.48 | 0.49 |
+| | The rebase, one proposal a slice | 181 | 85 | 85 |
+| | Its longest slice | 3.79 | 1.83 | 1.84 |
+| 2,000 nodes | Open, with its review report | 152 | 177 | 52 |
+| | Recovery copy | 144 | 165 | 41 |
+| | Review | 2.54 | 2.95 | 2.91 |
+| | The rebase, one proposal a slice | 1,952 | 803 | 792 |
+| | Its longest slice | 42.3 | 16.6 | 16.0 |
+| 5,000 nodes | Open, with its review report | 417 | 477 | 158 |
+| | Recovery copy | 359 | 422 | 105 |
+| | Review | 7.29 | 7.59 | 7.49 |
+| | The rebase, one proposal a slice | 5,112 | 2,433 | 2,414 |
+| | Its longest slice | 111 | 50 | 50 |
+| | An edit and the page's reads | 102 | 101 | 101 |
+
+Memory, MB:
+
+| Case | What | 0.5.0 | 0.5.2 |
+|---|---|--:|--:|
+| The large case | The undo history after 100 edits | 92.7 | 0.7 |
+| 2,000 nodes | The undo history after 100 edits | 647 | 0.7 |
+| | The review, with 50 proposals | 6.6 | 0.1 |
+| | The document as read | 9.4 | 9.0 |
+| 5,000 nodes | The undo history after 100 edits | 1,634 | 0.9 |
+| | The review, with 50 proposals | 16.6 | 0.1 |
+| | The document as read | 31.5 | 22.4 |
 
 **Faster.** Every command: an add 40% less, a text set 60% less, as its
 undo step no longer copies the case. The rebase of 50 proposals and its
-longest slice take half the time, each slice copying the case and its view
-(P8). Without proposals, the open 4 to 12% less and the checked write 9
-to 19%, the read's gain larger than the write's loss. And H9 is gone
-(below): the undo history after 100 edits holds under 1 MB at any size
-measured, 7 to 9 KB an edit, where it held
-1.6 GB at 5,000 nodes; the bench's history at 10,000 nodes was not run
+longest slice take half the time or less, each slice copying the case and
+its view (P8). Without proposals the open is 4 to 12% faster and the
+checked write 9 to 10% (up to 19% on the other cases), the read's gain
+larger than the write's loss. And H9 is gone: the undo history after 100
+edits holds under 1 MB at every size measured, 7 to 9 KB an edit, where it
+held 1.6 GB at 5,000 nodes. The history at 10,000 nodes was not run
 again.
 
-**Slower.** What looks elements up: redo 13 to 23% (it derives the view
-again; undo was within noise), Move…, Connect…, a line's menu and the
-removal preview of the top Goal 10 to 23% at 5,000 nodes, the problem
-list 12% (54 ms), each of the others under 15 ms there. And what compares a proposal's
-case with the case, once a proposal: with 50 proposals the open with its
-report 14 to 27% slower (60 ms more at 5,000 nodes), the recovery copy 15
-to 32% (63 ms more), the review read 4 to 33%. libSACM's own calls timed
-on the 5,000-node case alone (the median of 21, the same Mac): a strict
-read 91.7 ms against 71.5, a strict write 10.5 against 11.5, `Document`
-equality 7.0 against 8.5, a clone 2.6 against 0.003. `Review::kept`, which
-the recovery copy calls, compares each proposal's case with the case, 50
-comparisons of 1.5 ms more each; a comparison per distinct case, as
-`CaseNow` makes for the review read, would take that back. An edit and the
-page's reads are no slower (2% more on the plain case at 5,000 nodes, 0 to
-11% less on the other cases), so no budget of P2 should move; the browser
-was not run.
+**Slower.** What looks elements up, at 5,000 nodes: Move… 21%, Connect…
+18%, a line's menu 22%, the removal preview of the top Goal 23%, the
+problem list 12% (6 ms more, to 54 ms); each of the others is under 15 ms.
+Redo is 19 to 22% slower on the plain cases (13 to 23% over all), and undo,
+which does the same work, is not; why is not known. The review read with
+50 proposals is 3 to 36% slower, at most 0.4 ms more. libSACM's
+own calls, timed on the 5,000-node case alone (the median of 21, the same
+Mac), 0.5.0 against 0.5.2: a strict read 91.7 ms against 71.5, a strict
+write 10.5 against 11.5, `Document` equality 7.0 against 8.5, a clone 2.6
+against 0.003.
+
+**The review's fix.** With 50 proposals, 0.5.2 alone made the open with
+its report 14 to 27% slower and the recovery copy 15 to 32% (60 ms more
+each at 5,000 nodes): `Review::kept`, which the copy calls, and the open's
+count of stale proposals compared every proposal's case with the case in
+full, 50 comparisons each 1.5 ms slower. Both now compare each distinct
+case once (`Review::case_now`, as the review read already did), so they are
+a third of what they were on 0.5.0. Checked by a test that opens a report
+and restores a copy holding one stale and one current proposal
+(`crates/af-api/tests/proposals.rs`); each was seen to fail with its fix
+broken.
+
+An edit and the page's reads are no slower natively (2% more on the plain
+case at 5,000 nodes, 0 to 11% less on the other cases). Whether any budget
+of P2 moves in the browser is not known: the browser was not run.
 
 ### Measured in the browser (P2)
 
