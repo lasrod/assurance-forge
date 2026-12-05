@@ -4,7 +4,7 @@
 //! shown.
 
 use af_api::Core;
-use af_api::contract::{ExportScope, ExportTheme, ExportWords, SvgExport};
+use af_api::contract::{ExportCut, ExportScope, ExportSplit, ExportTheme, ExportWords, SvgExport};
 use af_layout::{Fonts, Style};
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -42,7 +42,28 @@ fn request(scope: ExportScope, theme: ExportTheme, file: &str) -> SvgExport {
             unnamed_case: "Unnamed case".to_owned(),
             unnamed_module: "Unnamed module".to_owned(),
             notice: "Drawn by {version}: {sans}, {sansJp}, {mono}.".to_owned(),
+            fragment_title: "{title}, part {fragment}".to_owned(),
+            separator: " + ".to_owned(),
         },
+        split: None,
+    }
+}
+
+/// The diagram shown split at `cuts`, each fragment named `Part <n>`.
+fn split_request(cuts: &[&str]) -> SvgExport {
+    SvgExport {
+        split: Some(ExportSplit {
+            first: "Part 1".to_owned(),
+            cuts: cuts
+                .iter()
+                .enumerate()
+                .map(|(n, node)| ExportCut {
+                    node: (*node).to_owned(),
+                    name: format!("Part {}", n + 2),
+                })
+                .collect(),
+        }),
+        ..request(ExportScope::Shown, ExportTheme::Light, "brakes.sacm.xmi")
     }
 }
 
@@ -335,4 +356,76 @@ fn a_module_named_with_nothing_a_file_name_keeps_is_named_in_the_pages_word() {
         .map(|(name, _)| name)
         .collect();
     assert_eq!(names, ["Module unnamed.svg", "Module unnamed (2).svg"]);
+}
+
+#[test]
+fn x2_a_split_is_a_zip_of_a_file_for_each_fragment_joined_by_the_off_diagram_decorator() {
+    // The welcome page's example: G1 supported by G2, G3 and G4.
+    let mut core = opened("assurance-forge-example.sacm.xmi");
+    let revision = core.revision();
+    let exported =
+        packed(&mut core, &split_request(&["G2", "G3"])).unwrap_or_else(|code| panic!("{code}"));
+    assert_eq!(exported.name, "brakes.zip");
+    let files = entries(&exported.bytes);
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["brakes-1.svg", "brakes-2.svg", "brakes-3.svg"]);
+    let svgs: Vec<&str> = files.iter().map(|(_, bytes)| text(bytes)).collect();
+    for (n, svg) in svgs.iter().enumerate() {
+        assert!(svg.starts_with(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<svg "
+        ));
+        assert!(
+            first(svg, "title").ends_with(&format!(", part Part {}", n + 1)),
+            "{}",
+            first(svg, "title")
+        );
+        // Its faces embedded, as every export's.
+        assert!(
+            svg.contains("@font-face{font-family:'AF Export Sans'"),
+            "{n}"
+        );
+    }
+    // The top of the argument in the first, G2 and G3 repeated at its
+    // bottom, each pointing at the fragment it continues in; each at the
+    // top of its own, pointing back.
+    let triangles = |svg: &str| svg.matches("class=\"af-off-diagram\"").count();
+    assert_eq!(triangles(svgs[0]), 2);
+    assert!(svgs[0].contains(">Part 2</text>") && svgs[0].contains(">Part 3</text>"));
+    for svg in &svgs[1..] {
+        assert_eq!(triangles(svg), 1);
+        assert!(svg.contains(">Part 1</text>"));
+    }
+    assert!(svgs[0].contains("id=\"af-G1\"") && !svgs[1].contains("id=\"af-G1\""));
+    assert!(svgs[1].contains("id=\"af-Sn1\"") && !svgs[0].contains("id=\"af-Sn1\""));
+    assert_eq!(core.revision(), revision);
+
+    // In the order the cuts are given, numbered so.
+    let exported =
+        packed(&mut core, &split_request(&["G3", "G2"])).unwrap_or_else(|code| panic!("{code}"));
+    let files = entries(&exported.bytes);
+    assert!(text(&files[1].1).contains("id=\"af-Sn3\""));
+
+    // No cut: one file in the .zip, the diagram shown, without a decorator.
+    let exported = packed(&mut core, &split_request(&[])).unwrap_or_else(|code| panic!("{code}"));
+    let files = entries(&exported.bytes);
+    assert_eq!(files.len(), 1);
+    assert_eq!(triangles(text(&files[0].1)), 0);
+}
+
+#[test]
+fn x2_a_split_is_refused_at_a_node_it_cannot_be_cut_at_and_of_every_module() {
+    let mut core = opened("assurance-forge-example.sacm.xmi");
+    // The top goal, a solution, a context, a node that is not there.
+    for node in ["G1", "Sn1", "C1", "nothing"] {
+        assert_eq!(
+            core.export_svg(&split_request(&[node])),
+            Err("AF-EXPORT-009"),
+            "{node}"
+        );
+    }
+    let mut modules = split_request(&["G2"]);
+    modules.scope = ExportScope::Modules;
+    let mut modular = opened("modular.sacm.xmi");
+    assert_eq!(modular.export_svg(&modules), Err("AF-EXPORT-010"));
 }

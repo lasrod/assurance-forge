@@ -920,6 +920,63 @@
     margin: 0;
   }
 
+  /* Diagram as SVG… split at nodes the user picks (X2): the picture of the
+     diagram shown across the dialog, then the nodes to pick beside the
+     files' names. Wide enough for both columns. */
+  .datum-dialog.af-export-svg-dialog-split {
+    inline-size: min(60rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+
+  .af-export-split {
+    display: grid;
+    gap: var(--datum-space-12);
+  }
+
+  .af-export-split p {
+    margin: 0;
+  }
+
+  .af-split-picture {
+    display: block;
+    inline-size: 100%;
+    block-size: clamp(10rem, 32dvh, 18rem);
+    border: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    border-radius: var(--datum-radius-control);
+  }
+
+  .af-export-split-pick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--datum-space-16);
+    align-items: start;
+  }
+
+  .af-export-split-nodes {
+    display: grid;
+    gap: var(--datum-space-8);
+  }
+
+  .af-export-split-list {
+    display: grid;
+    gap: var(--datum-space-4);
+    max-block-size: clamp(6rem, 22dvh, 12rem);
+    overflow: auto;
+    padding: var(--datum-space-8);
+    border: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    border-radius: var(--datum-radius-control);
+    background: var(--datum-surface-raised);
+  }
+
+  .af-export-split-files {
+    display: grid;
+    gap: var(--datum-space-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-block-size: clamp(8rem, 30dvh, 16rem);
+    overflow: auto;
+  }
+
   /* An away element added (W60): a module, a filter, and a table of the
      elements to cite. Wide enough for a statement to read on a line or two. */
   .datum-dialog.af-away-dialog {

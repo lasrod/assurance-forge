@@ -246,6 +246,9 @@ pub enum TextRole {
     /// The module identifier in an away element's compartment, at metadata
     /// size.
     Module,
+    /// The name of the diagram an off-diagram decorator names, beside its
+    /// triangle, at metadata size (DX9 of the diagram export plan).
+    OffDiagram,
 }
 
 /// One line of text, drawn with the measured faces in their order.
@@ -272,7 +275,7 @@ impl TextRole {
             | TextRole::Multiplicity
             | TextRole::Module => Font::Mono,
             TextRole::Name => Font::SemiBold,
-            TextRole::Statement => Font::Regular,
+            TextRole::Statement | TextRole::OffDiagram => Font::Regular,
         }
     }
 }
@@ -323,6 +326,33 @@ pub enum Decorator {
         baseline: f32,
         size: f32,
     },
+    /// GSN's off-diagram decorator (§1:2.2.20, Figure 1:2-12), only in a
+    /// split export (DX9 of the diagram export plan): a shaded triangle a
+    /// third of the node's bottom edge wide, at its right, pointing down, on
+    /// a node whose argument continues in another diagram; or a third of its
+    /// top edge wide, at its left, pointing up, on the node a diagram
+    /// continues from. The canvas never asks for it.
+    OffDiagram {
+        /// The tip, then the two corners on the edge.
+        triangle: [Point; 3],
+        /// It points up: the diagram continues from the one it names.
+        up: bool,
+        /// The name of the other diagram, below the triangle (or above it,
+        /// pointing up).
+        label: TextLine,
+    },
+}
+
+/// An off-diagram decorator to lay out on a node ([`Decorator::OffDiagram`]):
+/// what a split export asks of [`crate::Engine::layout_split`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OffDiagram {
+    /// The node's SACM id.
+    pub node: String,
+    /// On its top edge, pointing up; else on its bottom edge, pointing down.
+    pub up: bool,
+    /// The other diagram's name, as the interface gave it.
+    pub label: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]

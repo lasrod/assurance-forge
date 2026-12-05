@@ -9,7 +9,7 @@
 //! must not produce. Two edges that cross are not: some arguments cannot be
 //! drawn without crossings, so they are counted, not refused.
 
-use crate::model::{Diagram, DiagramEdge, DiagramNode, Point, Rect};
+use crate::model::{Decorator, Diagram, DiagramEdge, DiagramNode, Point, Rect};
 
 /// A line drawn through a node that is not one of its ends.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,6 +42,17 @@ pub struct BallOverlap {
     pub node: String,
 }
 
+/// An off-diagram decorator (DX9 of the diagram export plan), its triangle
+/// or its label, drawn over another node or crossed by a line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OffDiagramOverlap {
+    /// The SACM id of the node that carries the decorator.
+    pub node: String,
+    /// The SACM id of the other node it is drawn over, or of the
+    /// relationship whose line crosses it.
+    pub other: String,
+}
+
 /// What [`check`] found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
@@ -57,6 +68,8 @@ pub struct Report {
     /// Balls and their labels drawn over a node, its marks included, or
     /// over an assurance claim point.
     pub ball_overlaps: Vec<BallOverlap>,
+    /// Off-diagram decorators drawn over another node or crossed by a line.
+    pub off_diagram_overlaps: Vec<OffDiagramOverlap>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
     /// The total length of every edge's line, in CSS px.
@@ -67,12 +80,14 @@ pub struct Report {
 
 impl Report {
     /// No overlap, no line through a node, no text outside its shape, no
-    /// ball or label over a node or an assurance claim point.
+    /// ball or label over a node or an assurance claim point, no
+    /// off-diagram decorator over another node or under a line.
     pub fn is_valid(&self) -> bool {
         self.node_overlaps.is_empty()
             && self.edge_node_intersections.is_empty()
             && self.text_escapes.is_empty()
             && self.ball_overlaps.is_empty()
+            && self.off_diagram_overlaps.is_empty()
     }
 }
 
@@ -186,6 +201,48 @@ pub fn check(diagram: &Diagram) -> Report {
         }
     }
 
+    // The off-diagram decorators (DX9): the triangle and its label on no
+    // other node, and under no line.
+    for node in &diagram.nodes {
+        for decorator in &node.decorators {
+            let Decorator::OffDiagram {
+                triangle, label, ..
+            } = decorator
+            else {
+                continue;
+            };
+            let xs = triangle.map(|p| p.x);
+            let ys = triangle.map(|p| p.y);
+            let left = xs.iter().copied().fold(f32::INFINITY, f32::min);
+            let top = ys.iter().copied().fold(f32::INFINITY, f32::min);
+            let drawn = [
+                Rect {
+                    x: left,
+                    y: top,
+                    width: xs.iter().copied().fold(f32::NEG_INFINITY, f32::max) - left,
+                    height: ys.iter().copied().fold(f32::NEG_INFINITY, f32::max) - top,
+                },
+                label.rough_box(),
+            ];
+            for other in diagram.nodes.iter().filter(|other| other.id != node.id) {
+                if drawn.iter().any(|rect| rect.overlaps(&other.bounds)) {
+                    report.off_diagram_overlaps.push(OffDiagramOverlap {
+                        node: node.id.clone(),
+                        other: other.id.clone(),
+                    });
+                }
+            }
+            for (edge, points) in diagram.edges.iter().zip(&lines) {
+                if drawn.iter().any(|rect| crosses(points, rect)) {
+                    report.off_diagram_overlaps.push(OffDiagramOverlap {
+                        node: node.id.clone(),
+                        other: edge.relationship.clone(),
+                    });
+                }
+            }
+        }
+    }
+
     for i in 0..lines.len() {
         for j in i + 1..lines.len() {
             if diagram.edges[i].bounds.overlaps(&diagram.edges[j].bounds)
@@ -288,6 +345,19 @@ fn passes_through(points: &[Point], bounds: &Rect, node: &DiagramNode) -> bool {
         }
     }
     false
+}
+
+/// Whether the line runs inside `rect` anywhere, sampled every pixel.
+fn crosses(points: &[Point], rect: &Rect) -> bool {
+    points.windows(2).any(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        let steps = (b.x - a.x).hypot(b.y - a.y).ceil().max(1.0) as usize;
+        (0..=steps).any(|step| {
+            let t = step as f32 / steps as f32;
+            let (x, y) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            x > rect.x && x < rect.right() && y > rect.y && y < rect.bottom()
+        })
+    })
 }
 
 /// Whether any segment of one line properly crosses a segment of the other:

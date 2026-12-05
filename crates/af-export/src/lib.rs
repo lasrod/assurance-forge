@@ -7,6 +7,7 @@
 //! shells write the bytes where the user chooses. The words it writes into
 //! a file, the title and the description, are the interface's, handed in.
 
+pub mod split;
 #[cfg(feature = "pack")]
 pub mod subset;
 #[cfg(feature = "pack")]

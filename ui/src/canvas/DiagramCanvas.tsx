@@ -53,7 +53,7 @@ export interface ProblemPointed {
  * is in (`--af-diagram-*`). `style` is read again when the theme changes, and
  * the palette with it.
  */
-function palette(element: Element, style: CanvasStyle): Palette {
+export function palette(element: Element, style: CanvasStyle): Palette {
   const declared = getComputedStyle(element);
   // Forced colours: the system's, as DATUM's canvas rule says.
   const color = (name: string, system: string) =>
