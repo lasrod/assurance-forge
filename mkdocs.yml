@@ -65,6 +65,7 @@ nav:
     - "Modules: away elements first (plan)": roadmap/modular-extension.md
     - "Responsiveness on large cases (plan)": roadmap/responsiveness.md
     - "Diagram export: SVG, and an interactive diagram for the web (plan)": roadmap/diagram-export.md
+    - "Security for 1.0 (plan)": roadmap/security-1-0.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
