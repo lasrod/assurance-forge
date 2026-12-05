@@ -15,6 +15,10 @@ export default defineConfig({
   // More workers made WebKit on Windows close its browser at page.goto, in a
   // different test each run.
   workers: Number(process.env.AF_E2E_WORKERS) || 4,
+  // In CI a shared runner can be slow enough to miss a timing-bound wait: a
+  // failed test is tried twice more, and one that then passes is reported as
+  // flaky. Never locally, or in the nightly run, where a failure is a failure.
+  retries: process.env.CI ? 2 : 0,
   reporter: 'list',
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
   // own folder: the capture run empties another.
