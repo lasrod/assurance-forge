@@ -40,6 +40,8 @@ tauri-plugin-dialog = "=2.8.4"
 
 [dev-dependencies]
 sacm = "0.5.0"
+# The mock runtime, for the commands' dispatch off the main thread (P4).
+tauri = { version = "=2.12.7", features = ["test"] }
 
 [lints]
 workspace = true

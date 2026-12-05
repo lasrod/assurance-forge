@@ -2212,14 +2212,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const save = useCallback(() => void saveWith(false), [saveWith]);
   const saveAs = useCallback(() => void saveWith(true), [saveWith]);
 
-  // The desktop window's close, held by the shell while changes are not saved.
+  // The desktop window's close, which the shell holds for the page (P4): asked
+  // from the history read after the calls on their way, so an edit queued or
+  // running, or an agent's filing, is asked about and a quit is not sent ahead
+  // of it; with nothing to lose, the window closes at once.
   useEffect(() => {
     const closing = core?.closeGuard;
     if (!closing) return;
     let stop: (() => void) | null = null;
     let wanted = true;
     void closing
-      .listen(() => guard(() => void closing.quit()))
+      .listen(() => guardSettled(() => void closing.quit()))
       .then((unlisten) => {
         if (wanted) stop = unlisten;
         else unlisten();
@@ -2228,7 +2231,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       wanted = false;
       stop?.();
     };
-  }, [core, guard]);
+  }, [core, guardSettled]);
   // The browser asks itself, in words of its own, before the page goes.
   useEffect(() => {
     if ((!modified && !reviewModified) || core?.closeGuard) return;
