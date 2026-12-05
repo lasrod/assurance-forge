@@ -49,7 +49,7 @@ export const BUDGETS = {
   editWorst: { what: 'An edit to its diagram on screen: worst', small: 300, large: null },
   current: { what: 'The problem list and registers current after an edit: worst', small: 1000, large: 3000 },
   save: { what: 'Save', small: 1000, large: 1000 },
-  longTask: { what: 'The longest task on the main thread during the edits', small: 50, large: 50, from: 'P5' },
+  longTask: { what: 'The longest task on the main thread during the edits', small: 50, large: 50 },
 };
 
 /** The cases e2e/capture/timing.spec.ts times: one missing from a report was not measured. */

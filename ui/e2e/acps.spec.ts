@@ -65,7 +65,7 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
 
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(status(page)).toHaveText('ACP5 added.');
-  expect(await acpsOn(page, 'E2')).toEqual(['ACP5']);
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5']);
   // Not a node: its text is the ACP's, ready to type.
   const description = page.getByTestId('element-statement');
   await expect(description).toBeFocused();
@@ -80,7 +80,7 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
   await page.keyboard.press('ControlOrMeta+z');
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await hook(page)).revision).toBe(5);
-  expect(await acpsOn(page, 'E2')).toEqual([]);
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
 });
 
 test('a confidence argument is a package of its own, shown with its goal named', async ({ page }) => {
@@ -100,7 +100,7 @@ test('a confidence argument is a package of its own, shown with its goal named',
   // The whole case labels the ACP with the package.
   await explorer(page).getByRole('treeitem', { name: /acps\.sacm\.xmi/ }).click();
   await expect.poll(() => shown(page)).toBeNull();
-  expect(await acpsOn(page, 'E2')).toEqual(['ACP5[Confidence ACP5]']);
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5[Confidence ACP5]']);
 });
 
 test('a click on an ACP shows its confidence argument, or its description', async ({ page }) => {
@@ -159,7 +159,7 @@ test('an ACP with a description is removed from its line’s menu, or by Delete 
   const menu = page.getByRole('menu', { name: 'Line' });
   await menu.getByRole('menuitem', { name: 'Remove ACP1' }).click();
   await expect(status(page)).toHaveText('ACP1 removed.');
-  expect(await acpsOn(page, 'I1')).toEqual([]);
+  await expect.poll(async () => acpsOn(page, 'I1')).toEqual([]);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => acpsOn(page, 'I1')).toEqual(['ACP1']);
@@ -171,7 +171,7 @@ test('an ACP with a description is removed from its line’s menu, or by Delete 
   await canvas(page).focus();
   await page.keyboard.press('Delete');
   await expect(status(page)).toHaveText('ACP1 removed.');
-  expect(await acpsOn(page, 'I1')).toEqual([]);
+  await expect.poll(async () => acpsOn(page, 'I1')).toEqual([]);
 });
 
 test('an ACP with a confidence argument asks whether the argument stays or goes', async ({ page }) => {
@@ -191,7 +191,7 @@ test('an ACP with a confidence argument asks whether the argument stays or goes'
   // Kept: only the ACP goes; the package stays in the Case Explorer.
   await (await ask()).getByRole('button', { name: 'Remove ACP only' }).click();
   await expect(status(page)).toHaveText('ACP2[Confidence] removed.');
-  expect(await acpsOn(page, 'E1')).toEqual([]);
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual([]);
   await expect(confidence).toHaveCount(1);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => acpsOn(page, 'E1')).toEqual(['ACP2[Confidence]']);
@@ -199,17 +199,17 @@ test('an ACP with a confidence argument asks whether the argument stays or goes'
   // Deleted: the package goes with it, in one undo step.
   await (await ask()).getByRole('button', { name: 'Remove with confidence argument' }).click();
   await expect(status(page)).toHaveText('ACP2[Confidence] and its confidence argument removed.');
-  expect(await acpsOn(page, 'E1')).toEqual([]);
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual([]);
   await expect(confidence).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(confidence).toHaveCount(1);
-  expect(await acpsOn(page, 'E1')).toEqual(['ACP2[Confidence]']);
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual(['ACP2[Confidence]']);
 
   // Cancel changes nothing.
   const dialog = await ask();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
-  expect(await acpsOn(page, 'E1')).toEqual(['ACP2[Confidence]']);
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual(['ACP2[Confidence]']);
 });
 
 test('removing an ACP is worded in Japanese', async ({ page }) => {
@@ -231,7 +231,7 @@ test('an ACP shared with another line, or tied to it, is removed alone', async (
   await page.goto('/');
   await page.getByTestId('open-file').setInputFiles({ name: 'shared.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(shared) });
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
-  expect(await acpsOn(page, 'E2')).toEqual(['ACP1', 'ACP2[Confidence]']);
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP1', 'ACP2[Confidence]']);
 
   // Delete does not guess which line's ACP goes.
   const square = await onAcp(page, 'ACP1');
@@ -240,7 +240,7 @@ test('an ACP shared with another line, or tied to it, is removed alone', async (
   await canvas(page).focus();
   await page.keyboard.press('Delete');
   await expect(status(page)).toHaveText('Nothing changed. The ACPs of several lines show this description. Remove one from its line’s menu.');
-  expect(await acpsOn(page, 'I1')).toEqual(['ACP1']);
+  await expect.poll(async () => acpsOn(page, 'I1')).toEqual(['ACP1']);
 
   // The confidence argument stays: only the ACP is offered.
   const at = await onLine(page, 'E1', 'Sn1');
@@ -251,8 +251,8 @@ test('an ACP shared with another line, or tied to it, is removed alone', async (
   await expect(dialog.getByRole('button', { name: 'Remove with confidence argument' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Remove ACP only' }).click();
   await expect(status(page)).toHaveText('ACP2[Confidence] removed.');
-  expect(await acpsOn(page, 'E1')).toEqual([]);
-  expect(await acpsOn(page, 'E2')).toEqual(['ACP1', 'ACP2[Confidence]']);
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual([]);
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP1', 'ACP2[Confidence]']);
 });
 
 test('a confidence argument kept by a removal is linked back from the line’s menu, and Undo takes it away', async ({ page }) => {
@@ -276,7 +276,7 @@ test('a confidence argument kept by a removal is linked back from the line’s m
   await menu().getByRole('menuitem', { name: 'Link ACP to' }).click();
   await page.getByRole('menuitem', { name: 'ACP2[Confidence]' }).click();
   await expect(status(page)).toHaveText('ACP2[Confidence] linked.');
-  expect(await acpsOn(page, 'E1')).toEqual(['ACP2[Confidence]']);
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual(['ACP2[Confidence]']);
 
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => acpsOn(page, 'E1')).toEqual([]);
@@ -289,5 +289,5 @@ test('linking an ACP is worded in Japanese', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'ACP のリンク先' }).click();
   await page.getByRole('menuitem', { name: 'ACP2[Confidence]' }).click();
   await expect(status(page)).toHaveText('ACP2[Confidence] をリンクしました。');
-  expect(await acpsOn(page, 'E2')).toEqual(['ACP2[Confidence]']);
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP2[Confidence]']);
 });

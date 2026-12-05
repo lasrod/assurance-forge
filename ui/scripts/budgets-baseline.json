@@ -1,7 +1,7 @@
 {
-  "about": "The overs of the responsiveness budgets known on 4 December 2026, when the user decided the nightly budget row fails on regressions only (scripts/budgets.mjs, docs/testing/nightly.md). Each figure is the highest median of that day's runs, on the maintainer's machine in use. A known over fails the row when its median is more than margin (a fraction) above its figure here. Remove an entry in the change that brings its figure within its budget; the row names it then.",
-  "recorded": "2026-12-04",
-  "commit": "f693e961",
+  "about": "The overs of the responsiveness budgets known after P3 to P6 and P8 (re-measured 5 December 2026 at the batch checkpoint; first recorded 4 December 2026, when the user decided the nightly budget row fails on regressions only: scripts/budgets.mjs, docs/testing/nightly.md). Each figure is the median of that run, rounded up, on the maintainer's machine shared with another build. A known over fails the row when its median is more than margin (a fraction) above its figure here. Remove an entry in the change that brings its figure within its budget; the row names it then.",
+  "recorded": "2026-12-05",
+  "commit": "1dbbfad0",
   "margin": 0.5,
   "known": [
     {
@@ -13,14 +13,8 @@
     {
       "case": "2,000 nodes",
       "measure": "open",
-      "value": 2995.9,
+      "value": 1650,
       "budget": 1500
-    },
-    {
-      "case": "2,000 nodes",
-      "measure": "zoomMean",
-      "value": 19.6,
-      "budget": 18.4
     },
     {
       "case": "2,000 nodes",
@@ -29,62 +23,29 @@
       "budget": 1
     },
     {
-      "case": "2,000 nodes",
-      "measure": "editMedian",
-      "value": 178.2,
-      "budget": 100
-    },
-    {
       "case": "5,000 nodes",
       "measure": "open",
-      "value": 7471.4,
+      "value": 4120,
       "budget": 3000
     },
     {
       "case": "5,000 nodes",
-      "measure": "panMean",
-      "value": 18.5,
-      "budget": 18.4
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "zoomMean",
-      "value": 31.8,
-      "budget": 18.4
-    },
-    {
-      "case": "5,000 nodes",
       "measure": "hover",
-      "value": 3,
+      "value": 2,
       "budget": 1
     },
     {
       "case": "5,000 nodes",
       "measure": "menu",
-      "menu": "Connect…",
-      "value": 253.4,
-      "budget": 100
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "menu",
       "menu": "Remove",
-      "value": 322.9,
+      "value": 110,
       "budget": 100
     },
     {
       "case": "5,000 nodes",
-      "measure": "menu",
-      "menu": "line menu",
-      "value": 168.6,
-      "budget": 100
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "menu",
-      "menu": "node menu",
-      "value": 169.6,
-      "budget": 100
+      "measure": "longTask",
+      "value": 65,
+      "budget": 50
     }
   ]
 }

@@ -386,7 +386,7 @@ frame that shows the answer. Over its budget in bold.
 | An edit: the slowest step's median (the add) | 300, to 2,000 nodes | 53 | 167 | 533 (no budget) |
 | The problem list and registers current after an edit: the slowest step's median | 1 s; 3 s at 5,000 (the 10,000's) | 53 | 167 | 533 |
 | Save (a download in the browser) | 1 s | 43 | 161 | 424 |
-| The longest task on the main thread in an edit (checked from P5) | 50 | 0 | 163 | 529 |
+| The longest task on the main thread in an edit (checked since P5) | 50 | 0 | 163 | 529 |
 
 The samples alone opened in 35 ms (the core sample) and 82 ms
 (`oasc-ja`), and panned and zoomed at the display interval. In all, 13
