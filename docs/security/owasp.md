@@ -5,6 +5,9 @@ it is built and checked for security. This page says which OWASP standards it
 is measured against, where it stands on each today, what CI and the local
 nightly run check, and what evidence a customer can be given. The gaps are
 tracked in issue #694.
+What is done about them before release 1.0, in what order and how each step
+is checked, is planned in [Security for 1.0](../roadmap/security-1-0.md)
+(issue #712).
 
 This is the maintainer's own assessment, by chapter, checked against the code
 on 3 December 2026. It is not an independent assessment, and Assurance Forge
