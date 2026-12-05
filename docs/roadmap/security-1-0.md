@@ -7,8 +7,9 @@ plan page that extends owasp.md and takes only #712's Priority 1 list for
 1.0; Priority 2 comes after 1.0. #712 becomes that plan's tracking issue."
 Each decision below is marked **settled** (by a standard, an earlier decision
 or the code), **proposed** (recommended, waiting for the user's word) or
-**question** (no obvious answer; the user chooses). None of the steps is
-built.
+**question** (no obvious answer; the user chooses). The user decided SD21
+and SD22 on 5 December 2026 ([decided by the user](#decided-by-the-user)).
+None of the steps is built.
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
 `2bdab3d8`. It builds on [OWASP: the plan and the self-assessment](../security/owasp.md)
@@ -135,7 +136,7 @@ checkpoint and named in the release statement (SD7).
 | SD3 | **What is measured** | settled, extended | ASVS 5.0 Level 2, the OWASP Top 10 for LLM Applications (2025) and SAMM 2, as decided on 3 December 2026. #712's frameworks are added for 1.0 as follows: NIST SSDF by practice (it overlaps SAMM, and enterprise buyers ask for it); the OWASP MCP Top 10 by risk, in the version current when assessed, named with its date (af-mcp is an MCP server); the OWASP Top 10 for Agentic Applications, NIST AI RMF and NIST AI 600-1 as applicability statements only. *The additions are proposed* | Assurance Forge contains no model and is not an agent (RA1): the AI frameworks are about the user's agent, which is outside its boundary. A statement saying so, and what Assurance Forge does at the boundary (MF, DL, LLM table), is the honest assessment; a full mapping would assess the wrong system |
 | SD4 | **Where the requirement-level assessment goes** | proposed | A page of its own, `docs/security/asvs-5-l2.md`, one row per ASVS requirement at Level 1 or 2; `owasp.md` keeps its chapter table as the summary and links each chapter there. SSDF and the MCP Top 10 are sections of `owasp.md` | ASVS 5.0.0 has 253 requirements at Level 1 or 2: so many rows would bury `owasp.md`'s summary. #712 asks for no second document that conflicts: the summary is derived from the rows |
 | SD5 | **The threat model's form** | proposed | `docs/security/threat-model.md`: the security architecture first (components, data flows, trust boundaries, the inventories of item 1), then threats per trust boundary by STRIDE, then #712's ten threats each as a row pointing to the boundaries' rows. Markdown tables, no modelling tool. The MF and DL decisions stay in `ARCHITECTURE.md` and are cited, not copied. It is also #712's "Security Whitepaper": one page, not two | One maintainer keeps one page current; a tool's file is another format to keep. #712 §8: "avoid creating duplicate documents" |
-| SD6 | **What "critical or high" means, and who accepts** | proposed | The advisory's own severity (GHSA or CVSS), or CodeQL's `security-severity`; an "unmaintained" advisory with no known vulnerability is not high. The maintainer accepts in writing, in the release statement, each with its reach (as `osv-scanner.toml`'s reasons do), its issue and when it is looked at again | #712 asks for "documented release-risk acceptance"; ASVS V15.1.1 for documented time frames, which [Q5](#questions-for-the-user) settles |
+| SD6 | **What "critical or high" means, and who accepts** | proposed | The advisory's own severity (GHSA or CVSS), or CodeQL's `security-severity`; an "unmaintained" advisory with no known vulnerability is not high. The maintainer accepts in writing, in the release statement, each with its reach (as `osv-scanner.toml`'s reasons do), its issue and when it is looked at again | #712 asks for "documented release-risk acceptance"; ASVS V15.1.1 for documented time frames, which [SD22](#sd22-remediation-time-frames) sets |
 | SD7 | **The exceptions' dates** | proposed | Kept at 2027-03-31. The release checkpoint (SR15) reads every exception again whatever its date, and each still there is named in the release statement | The date is after 1.0, so the release, not the lapse, is when they are looked at anew; moving the dates earlier would fail CI on a date rather than on a decision |
 | SD8 | **`chrono` (RUSTSEC-2026-0543)** | proposed | An issue, as every other exception has, naming rmcp's optional `chrono` that af-mcp leaves out; and a step in the cargo-deny job that fails if `cargo tree -i chrono --target all -e all` prints anything. The exception's reason then names the check | `osv-scanner.toml`'s own rule: an exception names "the issue that removes it". The check turns "no crate enables it" from a statement into a gate |
 | SD9 | **#690 for 1.0** | proposed | The Linux desktop ships with #690 accepted in the release statement, after its reach is checked: whether Tauri, wry or tao call `VariantStrIter` | Upstream only: Tauri 2 builds on gtk-rs 0.18. Assurance Forge calls no `glib` API; `proc-macro-error` runs at build time only. The check is what turns "has not been checked" (#690) into a reason |
@@ -150,8 +151,8 @@ checkpoint and named in the release statement (SD7).
 | SD18 | **Where release artifacts are built** | question | [Q1](#questions-for-the-user) | |
 | SD19 | **The release SBOM and DATUM** | question | [Q2](#questions-for-the-user) | |
 | SD20 | **Whether the web application is in 1.0** | question | [Q3](#questions-for-the-user) | |
-| SD21 | **The security assurance case** | question | [Q4](#questions-for-the-user) | |
-| SD22 | **Remediation time frames** | question | [Q5](#questions-for-the-user) | |
+| SD21 | **The security assurance case** | settled | Decided by the user on 5 December 2026: in this repository, `docs/assurance/security-1-0.sacm`; G1 and G1.1 to G1.8 developed as far as the evidence goes, the rest undeveloped, evidence at the release commit ([SD21](#sd21-the-security-assurance-case)) | |
+| SD22 | **Remediation time frames** | settled | Decided by the user on 5 December 2026: for what ships, critical 14 days, high 30, medium 90, low with the next release, an unmaintained dependency replaced within 6 months or accepted in writing; development-only dependencies best effort ([SD22](#sd22-remediation-time-frames)) | |
 
 ## Steps
 
@@ -166,7 +167,8 @@ step ends with `owasp.md` brought up to date.
       triaged: CodeQL alert 9 fixed or dismissed with its reason, each
       Scorecard alert recorded as SR8's, SR9's or Priority 2; the `chrono`
       issue opened and SD8's check added to the cargo-deny job; the first
-      full nightly run, with the agent and ZAP steps, recorded.
+      full nightly run, with the agent and ZAP steps, recorded;
+      SECURITY.md states SD22's remediation time frames.
       *Checked:* code scanning lists no alert without an issue or a reason;
       the cargo-deny job fails on a branch that enables `chrono` and passes
       without it; the nightly summary's agent and zap rows.
@@ -236,13 +238,15 @@ step ends with `owasp.md` brought up to date.
       *Checked:* `mkdocs build --strict`; followed once on a Windows
       account that has never run the application, from download to
       checksum to an agent's grant to removing what it kept.
-- [ ] **SR14. The security assurance case** (item 9, Q4). *Checked:*
+- [ ] **SR14. The security assurance case** (item 9, SD21), at
+      `docs/assurance/security-1-0.sacm`. *Checked:*
       opened in Assurance Forge with no problem but those it reports on
       purpose (undeveloped claims, challenges); every evidence node
       locates an artifact at the release commit; SCCG's pre-checks run.
 - [ ] **SR15. The release checkpoint** (items 10 and 11): a full nightly
       run on the release candidate, the agent and ZAP steps passing; every
-      exception and open finding read again (SD7) and each still open
+      exception and open finding read again (SD7), none past SD22's time
+      frame, and each still open
       accepted (SD6, SD9); the verification report and the release
       security statement written for the release, at
       `docs/security/releases/1.0.md`, and attached to the GitHub release
@@ -321,39 +325,40 @@ Recommended: (b) if the web link's plan is not decided by mid-January
 shipping the web application; the link is new attack surface that needs
 its own plan and tests first.
 
-### Q4. What is the security assurance case for 1.0, and where does it live?
+## Decided by the user
 
-Issue #670 was found "while building a security assurance case for
-Assurance Forge itself", but no such case is in this repository or in the
-examples submodule. #712 §7 proposes G1 with eight sub-claims (G1.1 to
-G1.8).
+Decided by the user on 5 December 2026, from the two questions this plan
+first asked as Q4 and Q5.
 
-- (a) **In this repository**, `docs/assurance/security-1-0.sacm`: G1 and
-  G1.1 to G1.8 developed as far as the evidence goes, the rest marked
-  undeveloped, its evidence nodes locating tests and reports at the release
-  commit.
-- (b) **In the examples repository**, as a sample case.
-- (c) **(a) with only G1.3, G1.4, G1.6 and G1.7 developed for 1.0** (the
-  agent boundary, human accountability, dependencies and residual risk),
-  the others undeveloped.
+### SD21. The security assurance case
 
-Recommended: (a). An argument shipped with the code it argues about
-changes with it; undeveloped claims shown as undeveloped are honest
-evidence of what 1.0 does not yet show. Whether an agent builds it over MCP
-(#657) is for the user to say.
+Decided: in this repository, at `docs/assurance/security-1-0.sacm`. G1 and
+its sub-claims G1.1 to G1.8 (#712 §7) are developed as far as the evidence
+goes, and the rest is marked undeveloped; its evidence nodes locate tests
+and reports at the release commit.
 
-### Q5. What remediation time frames does the project commit to?
+The options were (a) this, (b) the examples repository, and (c) only G1.3,
+G1.4, G1.6 and G1.7 developed for 1.0. Issue #670 was found "while building
+a security assurance case for Assurance Forge itself", but no such case was
+in this repository or the examples submodule. An argument kept with the
+code it argues about changes with it, and claims shown as undeveloped are
+honest evidence of what 1.0 does not yet show. Whether an agent builds it
+over MCP (#657) is still the user's to say.
 
-ASVS V15.1.1 asks for documented, risk-based time frames for vulnerable
-dependencies, and V15.2.1 that none is breached. SECURITY.md promises
-acknowledgement in 7 days and assessment in 14, but no time to fix.
+### SD22. Remediation time frames
 
-- (a) **Critical 14 days, high 30, medium 90, low with the next release**;
-  an unmaintained dependency with no known vulnerability replaced within
-  6 months or accepted.
-- (b) **Best effort**, each case judged on its own, said so in SECURITY.md.
-- (c) **(a) for what ships, best effort for development-only dependencies.**
+Decided: for what ships, a **critical** finding is fixed within 14 days, a
+**high** one within 30, a **medium** one within 90, and a **low** one with
+the next release; an **unmaintained** dependency is replaced within 6
+months or accepted in writing. For **development-only** dependencies, best
+effort.
 
-Recommended: (c). It is honest for one maintainer, gives an enterprise
-reader a number for what reaches them, and does not hold a release on a
-test runner's advisory.
+The options were (a) those time frames for everything, (b) best effort
+throughout, and (c) this. ASVS V15.1.1 asks for documented, risk-based time
+frames for vulnerable dependencies, and V15.2.1 that none is breached;
+SECURITY.md promised acknowledgement in 7 days and assessment in 14, but
+no time to fix. (c) gives an enterprise reader a number for what reaches
+them, is one a single maintainer can keep, and does not hold a release on
+a test runner's advisory. Severity is read as SD6 says. SR1 writes the
+time frames into SECURITY.md, and SR15 checks that no shipped finding has
+outlived its time frame or has been accepted in writing.
