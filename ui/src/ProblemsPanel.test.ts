@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Problem } from './core/Core';
 import { translate } from './i18n/messages';
-import { problemName, repairText, shown, sourceFilter, toggled } from './ProblemsPanel';
+import { problemName, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
 
 const problem = (fields: Partial<Problem>): Problem => ({
   source: 'gsn',
@@ -95,5 +95,54 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(problemName(uncited(null))).toBeNull();
     expect(problemName(uncited(''))).toBeNull();
     expect(en('resourceRemoved', { name: 'Old report' })).toBe('Resource “Old report” removed.');
+  });
+});
+
+describe('a problem asked for from the diagram (PL5)', () => {
+  /** Frames run by hand, and a row that is there and shown from a given frame on. */
+  const setup = (there: number, shownFrom: number) => {
+    const waiting: (() => void)[] = [];
+    const frames: Frames = { request: (run) => waiting.push(run), cancel: () => undefined };
+    let frame = 0;
+    const scrolled = vi.fn();
+    const row = { getClientRects: () => (frame >= shownFrom ? [{}] : []), scrollIntoView: scrolled } as unknown as Element;
+    const done = vi.fn();
+    revealWhenShown(() => (frame >= there ? row : null), done, frames);
+    const next = () => {
+      frame += 1;
+      waiting.shift()?.();
+    };
+    return { scrolled, done, next };
+  };
+
+  it('brings a row there and shown into view at once', () => {
+    const { scrolled, done } = setup(0, 0);
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('waits for a row not drawn chosen yet, then brings it into view', () => {
+    const { scrolled, done, next } = setup(2, 0);
+    expect(done).not.toHaveBeenCalled();
+    next();
+    expect(done).not.toHaveBeenCalled();
+    next();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('waits for a row its dock does not show yet', () => {
+    const { scrolled, done, next } = setup(0, 1);
+    expect(done).not.toHaveBeenCalled();
+    next();
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it('ends after a few frames when the row never comes', () => {
+    const { scrolled, done, next } = setup(Infinity, 0);
+    for (let frame = 0; frame < 10; frame += 1) next();
+    expect(done).toHaveBeenCalledOnce();
+    expect(scrolled).not.toHaveBeenCalled();
   });
 });

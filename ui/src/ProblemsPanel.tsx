@@ -53,6 +53,37 @@ const SOURCE_WORDS: Record<SourceFilter, MessageKey> = {
 /** How many frames a problem asked for from the diagram waits for its row to be shown. */
 const REVEAL_FRAMES = 10;
 
+/** The browser's animation frames, or a test's. */
+export interface Frames {
+  request: (run: () => void) => number;
+  cancel: (frame: number) => void;
+}
+
+const BROWSER_FRAMES: Frames = { request: (run) => requestAnimationFrame(run), cancel: (frame) => cancelAnimationFrame(frame) };
+
+/**
+ * Brings the row `find` answers into view once it is shown, then calls
+ * `done`. A row not there yet, as one not drawn chosen yet, or not shown, as
+ * one in a panel its dock shows after this render, is waited for up to
+ * `REVEAL_FRAMES` frames; after them, `done` is called all the same.
+ * Answers a function that stops the waiting.
+ */
+export function revealWhenShown(find: () => Element | null, done: () => void, frames: Frames = BROWSER_FRAMES): () => void {
+  let frame = 0;
+  let waited = 0;
+  const bring = () => {
+    const row = find();
+    if ((!row || row.getClientRects().length === 0) && waited++ < REVEAL_FRAMES) {
+      frame = frames.request(bring);
+      return;
+    }
+    row?.scrollIntoView({ block: 'nearest' });
+    done();
+  };
+  bring();
+  return () => frames.cancel(frame);
+}
+
 /** The problems about a term (AF-GLOS-001, 002): opened in the Glossary tab (PL13). */
 const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002']);
 
@@ -139,24 +170,17 @@ export function ProblemsPanel({
   // Once the row is drawn chosen, after the render that chose it: brought
   // into view, and only then is the request done. Not on the next frame:
   // nothing makes that render come before it, and with the core in a worker
-  // (P5) it came after, so the list did not move. A row not shown yet, in a
-  // panel its dock shows after this render, is waited for a few frames.
+  // (P5) it came after, so the list did not move. A row not there or not
+  // shown yet is waited for a few frames (`revealWhenShown`).
   useEffect(() => {
     if (!revealing) return;
-    let frame = 0;
-    let waited = 0;
-    const bring = () => {
-      const row = document.querySelector('.af-problems [aria-selected="true"]');
-      if (row && row.getClientRects().length === 0 && waited++ < REVEAL_FRAMES) {
-        frame = requestAnimationFrame(bring);
-        return;
-      }
-      row?.scrollIntoView({ block: 'nearest' });
-      setRevealing(null);
-      onRevealed?.();
-    };
-    bring();
-    return () => cancelAnimationFrame(frame);
+    return revealWhenShown(
+      () => document.querySelector('.af-problems [aria-selected="true"]'),
+      () => {
+        setRevealing(null);
+        onRevealed?.();
+      },
+    );
   }, [revealing, onRevealed]);
   if (!problems || problems.problems.length === 0) {
     return (

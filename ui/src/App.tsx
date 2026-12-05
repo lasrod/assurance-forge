@@ -13,7 +13,7 @@ import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayC
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, kindName, refusalText } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { ElementProperties, type EvidenceShown } from './ElementProperties';
+import { ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
@@ -1186,8 +1186,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
-    (id: string, undeveloped: boolean, revision: number, identifier: string) =>
-      setUndevelopedWith(id, undeveloped, revision, identifier, followEdit),
+    async (id: string, undeveloped: boolean, revision: number, identifier: string): Promise<MarkOutcome> => {
+      let made: number | null = null;
+      const outcome = await setUndevelopedWith(id, undeveloped, revision, identifier, followEdit, (at) => {
+        made = at;
+      });
+      return { outcome, revision: made };
+    },
     [setUndevelopedWith, followEdit],
   );
   /** The uninstantiated mark of a node set or cleared (W54); the view keeps the node in place. */

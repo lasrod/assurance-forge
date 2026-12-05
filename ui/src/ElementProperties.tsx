@@ -31,8 +31,36 @@ import { labelShown } from './patternEditor';
  */
 export type OnText = (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => Promise<TextOutcome>;
 
+/** What the core made of an undeveloped mark: applied, at the revision it made; or not. */
+export interface MarkOutcome {
+  outcome: TextOutcome;
+  /** The revision the mark made, when it was applied. */
+  revision: number | null;
+}
+
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`, and answers what the core made of it. */
-export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => Promise<TextOutcome>;
+export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => Promise<MarkOutcome>;
+
+/** The undeveloped mark the checkbox asked for, of the element `id` at the revision `revision`. */
+export interface Marking {
+  id: string;
+  revision: number;
+  undeveloped: boolean;
+  /** The revision the mark made, once the core has applied it; null until it answers. */
+  made: number | null;
+}
+
+/**
+ * Whether the checkbox still shows the mark it asked for, over the details of
+ * `id` at `revision`: until the core answers, and once applied, until the
+ * details are of the revision the mark made. Details of a revision before
+ * it, as of a text left by the same click, which is applied first, may come
+ * after the answer and still show the mark as it was.
+ */
+export function markingShown(marking: Marking, id: string, revision: number): boolean {
+  if (marking.id !== id) return false;
+  return marking.made === null || (revision >= marking.revision && revision < marking.made);
+}
 /** Shows the diagram of the argument package `pkg` with the element `cites` selected (MX14). */
 export type OnOpenAway = (cites: string, pkg: string) => void;
 
@@ -628,26 +656,20 @@ function ElementSection({
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
   // The undeveloped mark as the checkbox asked for it, shown at once: the
-  // core answers after the click, in its worker (P5) or the desktop's. Kept
-  // until the core answers; not applied, the box shows the mark as it is.
-  // Applied, it is kept until details read again agree with it, or are of
-  // a revision it cannot have made: a text left by the click is applied the
-  // revision before it, and its details can come after the mark's answer.
-  const [marking, setMarking] = useState<{ id: string; revision: number; undeveloped: boolean; applied: boolean } | null>(null);
-  const undeveloped = marking?.id === details.id ? marking.undeveloped : details.undeveloped;
-  useEffect(
-    () =>
-      setMarking((now) =>
-        now?.applied && (now.id !== details.id || now.undeveloped === details.undeveloped || revision !== now.revision + 1) ? null : now,
-      ),
-    [details, revision],
-  );
+  // core answers after the click, in its worker (P5) or the desktop's. Not
+  // applied, the box shows the mark as it is; applied, the asked one until
+  // the details are of the revision it made (`markingShown`).
+  const [marking, setMarking] = useState<Marking | null>(null);
+  const undeveloped = marking && markingShown(marking, details.id, revision) ? marking.undeveloped : details.undeveloped;
+  useEffect(() => setMarking((now) => (now && now.made !== null && !markingShown(now, details.id, revision) ? null : now)), [details, revision]);
   const markUndeveloped = (to: boolean) => {
-    const asked = { id: details.id, revision, undeveloped: to, applied: false };
+    const asked: Marking = { id: details.id, revision, undeveloped: to, made: null };
     setMarking(asked);
-    const answered = (outcome: TextOutcome | null) =>
-      setMarking((now) => (now !== asked ? now : outcome === 'applied' ? { ...asked, applied: true } : null));
-    onUndeveloped(details.id, to, revision, details.identifier).then(answered, () => answered(null));
+    const answered = (made: number | null) => setMarking((now) => (now !== asked ? now : made !== null ? { ...asked, made } : null));
+    onUndeveloped(details.id, to, revision, details.identifier).then(
+      ({ outcome, revision: made }) => answered(outcome === 'applied' ? made : null),
+      () => answered(null),
+    );
   };
   return (
     <div data-testid="element-properties">

@@ -1173,11 +1173,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Marks the Goal `id` undeveloped, or clears the mark, as asked at
    * `revision`; the view keeps the Goal in place. The core refuses it if the
-   * revision is not current.
+   * revision is not current. `onMade` is told the revision an applied mark
+   * made: a text left by the click that asked may be applied before it.
    */
   const setUndeveloped = useCallback(
-    (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown) =>
-      edit(async (on) => on.setUndeveloped(id, undeveloped, await followingEdits(revision)), 'mark', id, 'goal', onShown, { kind: 'undevelopedSet', undeveloped, identifier }),
+    (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown, onMade?: (revision: number) => void) =>
+      edit(
+        async (on) => {
+          const result = await on.setUndeveloped(id, undeveloped, await followingEdits(revision));
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'mark',
+        id,
+        'goal',
+        onShown,
+        { kind: 'undevelopedSet', undeveloped, identifier },
+      ),
     [edit, followingEdits],
   );
   /**
