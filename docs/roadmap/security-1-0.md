@@ -1,7 +1,7 @@
 # Security for 1.0 (plan)
 
-**Authority: plan, decided but for SD20.** This page says what security work Assurance
-Forge does before release 1.0, planned for February 2027, in what order, and
+**Authority: plan, decided.** This page says what security work Assurance
+Forge does before release 1.0, planned for 9 February 2027, in what order, and
 how each step is checked. The user decided its scope on 5 December 2026: "a
 plan page that extends owasp.md and takes only #712's Priority 1 list for
 1.0; Priority 2 comes after 1.0. #712 becomes that plan's tracking issue."
@@ -9,11 +9,12 @@ The same day the user decided SD21 and SD22, accepted every remaining
 proposal as a set (SD3's additions and SD4 to SD17), and decided SD18 and
 SD19 on a condition: DATUM is to become public under a licence tied to
 Assurance Forge, and until that change lands the repository's DATUM rules
-stand ([decided by the user](#decided-by-the-user)). SD20, whether the web
-application is in 1.0, is the one question left. Each decision below is
-marked **settled** (by a standard, an earlier decision or the code),
-**decided** (by the user, on the date given) or **question** (the user
-chooses). None of the steps is built.
+stand. The user also decided SD20: the web application is in 1.0's
+scope, hosted well before the release
+([decided by the user](#decided-by-the-user)). Every decision is now made:
+each below is marked **settled** (by a standard, an earlier decision or the
+code) or **decided** (by the user, on the date given). None of the steps
+is built.
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
 `2bdab3d8`. It builds on [OWASP: the plan and the self-assessment](../security/owasp.md)
@@ -150,11 +151,11 @@ checkpoint and named in the release statement (SD7).
 | SD13 | **Security events** | decided | Decided by the user on 5 December 2026 (accepted as a set). `af-desktop` appends each to a log in its data folder, one JSON line each, with UTC time, a code, the client's name and session, never a case's text: a link connection accepted, and one refused (wrong token, another user, too many), a grant given or refused, filing allowed or refused, agents turned on or off. Capped by size, oldest dropped. af-mcp logs to stderr as now (MF12). The web application keeps none until it has a link | ASVS V16.3.1, which asks for authentication that succeeds as well as that which fails (af-link's token is the one authenticator), V16.3.2, V16.2.1, V16.2.2, V16.4.1; #694. A file, not a new panel: agent data is for the user's own audit |
 | SD14 | **Size before and while reading** | decided | Decided by the user on 5 December 2026 (accepted as a set). Wherever `af-desktop`, `af-mcp` or af-link reads a file whole, it reads at most the cap plus one byte (`Read::take`) and refuses the file if it got more, with the code libSACM gives for a file over its 32 MiB; a length read first refuses a file that is plainly too large before anything is read. The review report and the recovery copy get caps of their own, refused the same way | ASVS V5.2.1; owasp.md V5. A length read first does not bound memory: the file can grow between the check and the read, and a pipe or a special file reports no useful length. The bounded read is the cap; the early check only spares reading a file already known to be too large |
 | SD15 | **The desktop's configuration** | decided | Decided by the user on 5 December 2026 (accepted as a set). The CSP adds `form-action 'none'`, `base-uri 'none'` and `frame-ancestors 'none'`, checked in the running application, then held by `.github/scripts/check_tauri_config.py`; a release build without `custom-protocol` fails to compile (`compile_error!` when `debug_assertions` is off and the feature is absent); devtools off in a release build checked once in the built application and recorded | owasp.md V3, V13; ASVS V13.4.2, V15.2.3. A build that cannot be made is surer than a start that refuses |
-| SD16 | **The web build's headers** | decided | Decided by the user on 5 December 2026 (accepted as a set). When the web application is deployed: the headers #562 lists (CSP with `script-src 'self' 'wasm-unsafe-eval'` and nothing off the origin, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, HSTS, a referrer policy), kept in one file that the hosting configuration is made from. Held three ways: a CI check of that file, as the desktop's is; the nightly ZAP baseline against a local server that serves the build with that same header file, whose header warnings then fail; and, before 1.0 is announced and after each release is deployed, a header check and a ZAP baseline against the HTTPS deployment itself, recorded in the release's verification report | ASVS V3.4.1, V3.4.3 to V3.4.6, V14.3.2. The nightly scan today targets Vite's preview over plain HTTP on `127.0.0.1`, which sends none of the release's headers and cannot send HSTS, so it cannot show what the deployment sends. Applies only if [Q3](#questions-for-the-user) puts the web application in 1.0 |
+| SD16 | **The web build's headers** | decided | Decided by the user on 5 December 2026 (accepted as a set). In place as soon as the web application's hosting goes live, well before 1.0 (SD20): the headers #562 lists (CSP with `script-src 'self' 'wasm-unsafe-eval'` and nothing off the origin, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, HSTS, a referrer policy), kept in one file that the hosting configuration is made from. Held three ways: a CI check of that file, as the desktop's is; the nightly ZAP baseline against a local server that serves the build with that same header file, whose header warnings then fail; and, before 1.0 is announced and after each release is deployed, a header check and a ZAP baseline against the HTTPS deployment itself, recorded in the release's verification report | ASVS V3.4.1, V3.4.3 to V3.4.6, V14.3.2. The nightly scan today targets Vite's preview over plain HTTP on `127.0.0.1`, which sends none of the release's headers and cannot send HSTS, so it cannot show what the deployment sends. SD20 puts the web application in 1.0 and its hosting live well before it, so these hold from its first deployment |
 | SD17 | **The verification evidence** | decided | Decided by the user on 5 December 2026 (accepted as a set). Each claim in the verification report names the test, the CI run (by its URL and the release commit) or the nightly report that holds it. Heavy runs (the workspace's tests, `pnpm --dir ui verify`, the nightly run with the agent and ZAP) run at the batch checkpoints and the release checkpoint, not per change | #712 §9: "every item must be associated with the software version tested"; the user's testing rule |
 | SD18 | **Where release artifacts are built** | decided | Decided by the user on 5 December 2026, on a condition: once DATUM is public, in CI from a clean checkout of the tag, with GitHub's artifact attestations; until then, on the maintainer's machine by a script ([SD18](#sd18-where-release-artifacts-are-built)) | |
 | SD19 | **The release SBOM and DATUM** | decided | Decided by the user on 5 December 2026, on a condition: once DATUM is public, its packages are named like any other dependency, by name, version and licence; until then, by name and version, with no download location, marked private ([SD19](#sd19-datum-in-the-release-sbom)) | |
-| SD20 | **Whether the web application is in 1.0** | question | [Q3](#questions-for-the-user), the one question left | |
+| SD20 | **Whether the web application is in 1.0** | decided | Decided by the user on 5 December 2026: yes. It is hosted under the assurance-forge.com website, probably on a subdomain, well before 1.0, with a daily build of `main` and a released build; the web link is in 1.0 only if its plan is decided by mid-January 2027 ([SD20](#sd20-the-web-application-in-10)) | |
 | SD21 | **The security assurance case** | decided | Decided by the user on 5 December 2026: in this repository, `docs/assurance/security-1-0.sacm`; G1 and G1.1 to G1.8 developed as far as the evidence goes, the rest undeveloped, evidence at the release commit ([SD21](#sd21-the-security-assurance-case)) | |
 | SD22 | **Remediation time frames** | decided | Decided by the user on 5 December 2026: for what ships, critical 14 days, high 30, medium 90, low with the next release, an unmaintained dependency replaced within 6 months or accepted in writing; development-only dependencies best effort ([SD22](#sd22-remediation-time-frames)) | |
 
@@ -199,7 +200,9 @@ step ends with `owasp.md` brought up to date.
       with a test per event and per limit; the ACL read back in a Windows
       test.
 - [ ] **SR6. The desktop's configuration** (SD15), and the web build's
-      headers if [Q3](#questions-for-the-user) puts it in 1.0 (SD16).
+      headers (SD16, SD20). The web part is due when the hosting goes
+      live: if that comes before this step in the order, the web part is
+      done first, on its own.
       *Checked:* `check_tauri_config.py` in CI; a release build without
       the feature fails; the CSP and devtools checked once in the built
       application, with what was seen recorded; for the web build, the
@@ -283,29 +286,10 @@ step ends with `owasp.md` brought up to date.
 and 10 (the demonstration, with #657) go beyond Priority 1 and fall under
 these.
 
-## Questions for the user
-
-### Q3. Is the web application part of 1.0?
-
-ARCHITECTURE names the web link (RA9) and distribution as milestone 5's
-next steps, with no plan yet; #562 plans `app.assurance-forge.com` for
-releases. A deployed web application brings in ASVS V3's headers, V12's
-TLS and V14.3's browser storage; the web link brings in V4.4 (a WebSocket,
-its `Origin` check and pairing code).
-
-- (a) **Desktop and af-mcp only**; the web application deployed after 1.0.
-- (b) **The web application deployed** for 1.0, without the web link.
-- (c) **Both**, the web link included.
-
-Recommended: (b) if the web link's plan is not decided by mid-January
-2027, otherwise (c). "Every feature works in both shells" argues for
-shipping the web application; the link is new attack surface that needs
-its own plan and tests first.
-
 ## Decided by the user
 
 Decided by the user on 5 December 2026, from the questions this plan first
-asked as Q1, Q2, Q4 and Q5. On the same day the user decided that DATUM is
+asked as Q1 to Q5. On the same day the user decided that DATUM is
 to become public, under a licence tied to Assurance Forge. It is not public
 yet: until that change lands, DATUM stays out of CI and out of the
 repository, as `CLAUDE.md` says, and SD18 and SD19 take their interim
@@ -341,6 +325,26 @@ asks for an inventory of every third-party library, and the package names
 are already public in `osv-scanner.toml`. Once DATUM is published, its
 `PackageOverrides` entries in `osv-scanner.toml`, which keep its names from
 osv.dev, can be looked at again.
+
+### SD20. The web application in 1.0
+
+Decided: **the web application ships**, hosted under the assurance-forge.com
+website, probably on a subdomain, well before 1.0: a daily build of `main`
+and a released build (#562). It is in 1.0's scope **without the web link**,
+unless the web link's plan is decided by mid-January 2027.
+
+The options were (a) the desktop and af-mcp only, (b) the web application
+without the web link, and (c) both. A deployed web application brings in
+ASVS V3's headers, V12's TLS and V14.3's browser storage; because it goes
+live well before 1.0, SD16's headers and SR6's web part are due when the
+hosting goes live, not at the release. The daily and released builds on
+hosts of their own keep each one's browser storage apart (ASVS V3.5.4,
+#562). How the builds reach the host follows SD18: from CI once DATUM is
+public, until then from the maintainer's machine. The web link (RA9: a
+loopback WebSocket, an `Origin` allowlist, a pairing code) is new attack
+surface; if its plan is decided in time, that plan carries its checks
+(ASVS V4.4.2, V4.4.3, V16.3.1 for the pairing), and the threat model (SR3)
+gains its boundary.
 
 ### SD21. The security assurance case
 
