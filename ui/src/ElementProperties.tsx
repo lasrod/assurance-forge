@@ -22,6 +22,8 @@ import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 import { labelShown } from './patternEditor';
+import { useFreshness } from './checking';
+import { checkingClass } from './CheckingNote';
 
 /** Sets a text of the element `id`, of kind `about`, and answers what the core made of it. */
 /**
@@ -61,6 +63,18 @@ export function markingShown(marking: Marking, id: string, revision: number): bo
   if (marking.id !== id) return false;
   return marking.made === null || (revision >= marking.revision && revision < marking.made);
 }
+
+/**
+ * Whether the details shown are of an element no longer selected: another
+ * node or line was selected, and its details are still being read, behind a
+ * long check in the core (#737). Until they come, nothing in the panel is
+ * acted on: what is typed or clicked there would change the element shown,
+ * not the one the user has just chosen.
+ */
+export function behindSelection(details: Details, selected: string | null): boolean {
+  return details.type === 'element' && details.element.id !== selected;
+}
+
 /** Shows the diagram of the argument package `pkg` with the element `cites` selected (MX14). */
 export type OnOpenAway = (cites: string, pkg: string) => void;
 
@@ -144,8 +158,9 @@ function TermsSection({
   onAdd,
   onShowContext,
   details,
+  behind,
   t,
-}: TermsShown & { terms: GlossaryTerm[]; details: ElementDetails; t: T }) {
+}: TermsShown & { terms: GlossaryTerm[]; details: ElementDetails; behind: boolean; t: T }) {
   const list = useRef<HTMLDListElement>(null);
   // The term just added, and the node it was added to: its Context's link
   // takes the focus from the button it replaces, so the keyboard is not left
@@ -213,7 +228,7 @@ function TermsSection({
                         aria-label={t('termAddAsContextLabel', { term: term.value, identifier: details.identifier })}
                         aria-describedby={refusal !== null ? why : undefined}
                         onClick={() => {
-                          if (refusal === null) add(term);
+                          if (refusal === null && !behind) add(term);
                         }}
                         data-testid="term-add-context"
                       >
@@ -312,6 +327,7 @@ function EvidenceSection({
   revision,
   onLocation,
   onArtifact,
+  waiting,
   t,
 }: {
   row: EvidenceRow;
@@ -319,6 +335,8 @@ function EvidenceSection({
   revision: number | null;
   onLocation: EvidenceShown['onLocation'];
   onArtifact: EvidenceShown['onArtifact'];
+  /** Another element is selected, whose details are still being read: nothing is typed in. */
+  waiting: boolean;
   t: T;
 }) {
   const fields = locationFields(row, rows);
@@ -359,6 +377,7 @@ function EvidenceSection({
               label={fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation')}
               value={field.text}
               of={revision}
+              waiting={waiting}
               onCommit={commit(field)}
               hint={`${t('fieldHint')} ${t('locationHint')}`}
               mono
@@ -377,6 +396,7 @@ function EvidenceSection({
               label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
               value={pair.version}
               of={revision}
+              waiting={waiting}
               onCommit={setArtifact(pair, 'version')}
               hint={`${t('fieldHint')} ${t('versionHint')}`}
               mono
@@ -386,6 +406,7 @@ function EvidenceSection({
               label={dated.length > 1 ? t('dateNumbered', { n: index + 1 }) : t('propertyDate')}
               value={pair.date}
               of={revision}
+              waiting={waiting}
               onCommit={setArtifact(pair, 'date')}
               hint={`${t('fieldHint')} ${t('dateHint')}`}
               placeholder={t('datePlaceholder')}
@@ -636,6 +657,7 @@ function ElementSection({
   evidence,
   guidelines,
   language,
+  behind,
 }: {
   details: ElementDetails;
   /** The revision the details are of. */
@@ -648,7 +670,14 @@ function ElementSection({
   evidence: EvidenceShown;
   guidelines: GuidelinesShown;
   language: Language;
+  /** Another node or line is selected, whose details are still being read ({@link behindSelection}). */
+  behind: boolean;
 }) {
+  // Until the details of the node selected come, the details shown stay,
+  // inert: nothing in them can be focused, typed in or clicked, and their
+  // texts are read-only. Dimmed once it has taken 300 ms, as an answer being
+  // checked is (RS10), so a quick read never flickers.
+  const freshness = useFreshness(behind);
   // An away element (R19): its texts are the cited element's, shown here
   // and changed there (W62, MX4).
   const away = details.away;
@@ -663,6 +692,8 @@ function ElementSection({
   const undeveloped = marking && markingShown(marking, details.id, revision) ? marking.undeveloped : details.undeveloped;
   useEffect(() => setMarking((now) => (now && now.made !== null && !markingShown(now, details.id, revision) ? null : now)), [details, revision]);
   const markUndeveloped = (to: boolean) => {
+    // Inert already; never sent for an element the user has left.
+    if (behind) return;
     const asked: Marking = { id: details.id, revision, undeveloped: to, made: null };
     setMarking(asked);
     const answered = (made: number | null) => setMarking((now) => (now !== asked ? now : made !== null ? { ...asked, made } : null));
@@ -672,7 +703,7 @@ function ElementSection({
     );
   };
   return (
-    <div data-testid="element-properties">
+    <div data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={checkingClass(freshness) || undefined}>
       <Section title={t('sectionElement')}>
         {/* What it is, then as the element reads: its identifier, its name,
             then what it says. The SACM id is the file's own and is not
@@ -689,6 +720,7 @@ function ElementSection({
             label={t('propertyId')}
             value={details.identifier}
             of={revision}
+            waiting={behind}
             onCommit={set('identifier')}
             hint={away ? t('awayReadOnlyHint') : t('fieldHint')}
             readOnly={away !== null}
@@ -722,6 +754,7 @@ function ElementSection({
             label={t('propertyName')}
             value={details.name ?? ''}
             of={revision}
+            waiting={behind}
             onCommit={set('name')}
             readOnly={away !== null}
             hint={away ? t('awayReadOnlyHint') : term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
@@ -732,6 +765,7 @@ function ElementSection({
             label={t('propertyStatement')}
             value={details.statement ?? ''}
             of={revision}
+            waiting={behind}
             onCommit={set('statement')}
             readOnly={away !== null}
             hint={away ? t('awayReadOnlyHint') : term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
@@ -759,6 +793,7 @@ function ElementSection({
               label={t('propertyMultiplicityLabel')}
               value={details.multiplicityLabel ?? ''}
               of={revision}
+              waiting={behind}
               onCommit={set('multiplicityLabel')}
               hint={t('multiplicityLabelHint')}
               data-testid="element-multiplicity-label"
@@ -769,7 +804,7 @@ function ElementSection({
               <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
               <p className="af-text-value">{details.multiplicityLabel}</p>
               <p className="datum-meta af-term-context-hint">{t('multiplicityLabelCaseHint')}</p>
-              <Button onClick={() => onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
+              <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
                 {t('removeLabel')}
               </Button>
             </div>
@@ -800,8 +835,8 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} t={t} />}
-      {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} t={t} />}
+      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
+      {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>
   );
@@ -848,6 +883,7 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
 
 export function ElementProperties({
   details,
+  selected,
   t,
   onText,
   onUndeveloped,
@@ -858,6 +894,8 @@ export function ElementProperties({
   language,
 }: {
   details: Details | null;
+  /** What is selected: details of another element are shown, inert, until its own come. */
+  selected: string | null;
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
@@ -884,6 +922,7 @@ export function ElementProperties({
       evidence={evidence}
       guidelines={guidelines}
       language={language}
+      behind={behindSelection(details, selected)}
     />
   ) : (
     <RelationshipSection selected={details} t={t} />

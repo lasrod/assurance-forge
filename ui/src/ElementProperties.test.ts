@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { markingShown, type Marking } from './ElementProperties';
+import type { ElementDetails } from './core/Core';
+import { behindSelection, markingShown, type Details, type Marking } from './ElementProperties';
 
 describe('the undeveloped checkbox while the core answers', () => {
   const asked: Marking = { id: 'g1', revision: 5, undeveloped: true, made: null };
@@ -23,5 +24,22 @@ describe('the undeveloped checkbox while the core answers', () => {
 
   it('does not show it over details of another case, whose revisions start again', () => {
     expect(markingShown({ ...asked, made: 6 }, 'g1', 1)).toBe(false);
+  });
+});
+
+describe('details of an element no longer selected (#737)', () => {
+  const of = (id: string): Details => ({ type: 'element', element: { id } as ElementDetails, revision: 1 });
+
+  it('are behind the selection until the details of the element selected come', () => {
+    expect(behindSelection(of('g1'), 'g1')).toBe(false);
+    expect(behindSelection(of('g1'), 'g2')).toBe(true);
+    // A line selected, or nothing: the element shown is not.
+    expect(behindSelection(of('g1'), 'g1->g2')).toBe(true);
+    expect(behindSelection(of('g1'), null)).toBe(true);
+  });
+
+  it('are never so for a line, which nothing in the panel changes', () => {
+    const line = { type: 'relationship', relationship: {}, edge: { from: 'a', to: 'b', toRelationship: false } } as unknown as Details;
+    expect(behindSelection(line, 'g1')).toBe(false);
   });
 });

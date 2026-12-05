@@ -284,6 +284,11 @@ export interface FileOn {
   /** The profile its role chooses. */
   profile: string;
   onFile: (guideline: string) => void;
+  /**
+   * The node is no longer selected: another is, whose details are still
+   * being read (#737). Filing is unavailable until they come.
+   */
+  waiting?: boolean;
 }
 
 /** A guideline whole (SG4): everything the catalogue says of it, as published. */
@@ -317,7 +322,7 @@ function GuidelineDetail({
       {category && <p className="datum-meta">{category.title}</p>}
       {fileable && fileOn && (
         <p lang={language}>
-          <Button data-testid="guideline-file" onClick={() => fileOn.onFile(guideline.id)}>
+          <Button data-testid="guideline-file" unavailable={fileOn.waiting} onClick={() => !fileOn.waiting && fileOn.onFile(guideline.id)}>
             {t('reviewFileOn', { node: fileOn.name })}
           </Button>
         </p>
