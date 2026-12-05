@@ -35,6 +35,19 @@ export interface Poisoned {
 }
 
 /**
+ * An open's phase as it starts in the worker (RS9): its code, told while
+ * the open runs, and the open's number, counted from 1 as the opens (a
+ * file, a new case or pattern) arrive in this worker.
+ */
+export interface Phase {
+  phase: string;
+  open: number;
+}
+
+/** What the worker sends the page. */
+export type FromWorker = Answer | Lost | Poisoned | Phase;
+
+/**
  * The core can no longer be trusted: a call trapped in the WebAssembly (a
  * panic), or the worker failed outside a call. Every call after is refused
  * with it, the code the desktop's commands answer after a panic (P4).
@@ -63,7 +76,7 @@ export function crossing(error: unknown): Thrown {
 export interface Port {
   postMessage(message: Call): void;
   terminate(): void;
-  onmessage: ((event: MessageEvent<Answer | Lost | Poisoned>) => void) | null;
+  onmessage: ((event: MessageEvent<FromWorker>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   onmessageerror: ((event: MessageEvent) => void) | null;
 }
@@ -73,65 +86,168 @@ export interface Link {
   call(method: string, args: unknown[]): Promise<unknown>;
   /** Ends the worker: the calls on their way and every call after are refused. */
   dispose(): void;
+  /**
+   * Stops the worker and goes on in `port`'s, as Cancel stops an open
+   * (RS8): `start` is sent there first, and nothing else until it has
+   * answered. Each call on its way that `answered` gives an answer for is
+   * answered so at once; every other, and every call made meanwhile, is
+   * sent there after `start` and `then`, in the order the page made them.
+   * Should the start fail, they and every call after are refused with
+   * {@link POISONED}.
+   */
+  restart(port: Port, start: Omit<Call, 'id'>, then: Omit<Call, 'id'>[], answered: (call: Call) => { value: unknown } | null): void;
+  /** Whether a call of one of `methods` is on its way: sent and not yet answered. */
+  waitingFor(methods: ReadonlySet<string>): boolean;
 }
 
-export function createLink(port: Port): Link {
-  const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: unknown) => void }>();
+/** A call on its way: what it was, and who waits for its answer. */
+interface Waiting {
+  call: Call;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+}
+
+/** `port`, the worker, linked to the page. `phase` hears each phase of an open the worker tells (RS9), with the open's number. */
+export function createLink(port: Port, phase: (code: string, open: number) => void = () => undefined): Link {
+  const waiting = new Map<number, Waiting>();
+  // The ids of the calls a restart makes of its own (the new worker's start and settings).
+  const own = new Set<number>();
   let next = 1;
   // Set once the worker is gone: the calls after are refused at once, never left to wait.
   let ended: Error | null = null;
+  let worker = port;
+  // The calls held while a new worker starts, sent once it has; null when none is starting.
+  let held: Call[] | null = null;
+  const post = (call: Call) => {
+    if (held) held.push(call);
+    else worker.postMessage(call);
+  };
+  /** Stops listening to `gone` and ends it: nothing it says after is heard. */
+  const stop = (gone: Port) => {
+    gone.onmessage = null;
+    gone.onerror = null;
+    gone.onmessageerror = null;
+    gone.terminate();
+  };
   const end = (code: string) => {
     if (ended) return;
     ended = new Error(code);
     for (const { reject } of waiting.values()) reject(ended);
     waiting.clear();
-    port.onmessage = null;
-    port.onerror = null;
-    port.onmessageerror = null;
-    port.terminate();
+    held = null;
+    stop(worker);
   };
-  port.onmessage = (event) => {
-    const answer = event.data;
-    if ('lost' in answer || 'poisoned' in answer) {
-      end(POISONED);
-      return;
-    }
-    const caller = waiting.get(answer.id);
-    if (!caller) return;
-    waiting.delete(answer.id);
-    if (!answer.ok) caller.reject(rethrown(answer.thrown));
-    else if ('json' in answer) {
-      try {
-        caller.resolve(JSON.parse(answer.json));
-      } catch (error) {
-        caller.reject(error);
+  const listen = (to: Port) => {
+    to.onmessage = (event) => {
+      const answer = event.data;
+      if ('lost' in answer || 'poisoned' in answer) {
+        end(POISONED);
+        return;
       }
-    } else caller.resolve(answer.value);
+      if ('phase' in answer) {
+        phase(answer.phase, answer.open);
+        return;
+      }
+      const caller = waiting.get(answer.id);
+      if (!caller) return;
+      waiting.delete(answer.id);
+      if (!answer.ok) caller.reject(rethrown(answer.thrown));
+      else if ('json' in answer) {
+        try {
+          caller.resolve(JSON.parse(answer.json));
+        } catch (error) {
+          caller.reject(error);
+        }
+      } else caller.resolve(answer.value);
+    };
+    // An error outside any call (the worker's script not loaded, an error
+    // nothing caught), or an answer that cannot be read: which call it
+    // belonged to is unknown, and the core may be in any state. The calls
+    // waiting fail as a call to the core fails, and so does every one after.
+    to.onerror = (event) => {
+      event.preventDefault();
+      end(POISONED);
+    };
+    to.onmessageerror = () => end(POISONED);
   };
-  // An error outside any call (the worker's script not loaded, an error
-  // nothing caught), or an answer that cannot be read: which call it
-  // belonged to is unknown, and the core may be in any state. The calls
-  // waiting fail as a call to the core fails, and so does every one after.
-  port.onerror = (event) => {
-    event.preventDefault();
-    end(POISONED);
-  };
-  port.onmessageerror = () => end(POISONED);
+  listen(port);
+  /** Waits for the answer to `call`, sent now or once a new worker has started. */
+  const send = (call: Call) =>
+    new Promise((resolve, reject) => {
+      waiting.set(call.id, { call, resolve, reject });
+      try {
+        post(call);
+      } catch (error) {
+        // Arguments that cannot be copied: this call fails, the others go on.
+        waiting.delete(call.id);
+        reject(error);
+      }
+    });
   return {
     call: (method, args) => {
       if (ended) return Promise.reject(ended);
-      const id = next++;
-      return new Promise((resolve, reject) => {
-        waiting.set(id, { resolve, reject });
-        try {
-          port.postMessage({ id, method, args });
-        } catch (error) {
-          // Arguments that cannot be copied: this call fails, the others go on.
-          waiting.delete(id);
-          reject(error);
-        }
-      });
+      return send({ id: next++, method, args });
     },
     dispose: () => end(WORKER_DISPOSED),
+    restart: (port, start, then, answered) => {
+      if (ended) return;
+      stop(worker);
+      worker = port;
+      listen(port);
+      const again: Call[] = [];
+      // In the order the page made them: a map keeps the order its ids were set in.
+      for (const [id, { call, resolve, reject }] of waiting) {
+        if (own.has(id)) {
+          // A worker's own call, of one stopped as it started: not the page's.
+          waiting.delete(id);
+          own.delete(id);
+          reject(new Error(WORKER_DISPOSED));
+          continue;
+        }
+        const answer = answered(call);
+        if (answer) {
+          waiting.delete(id);
+          resolve(answer.value);
+        } else again.push(call);
+      }
+      // The new worker's own calls, which no one on the page waits for:
+      // `start` sent at once, `then` held with the rest until it answers.
+      const ours = (call: Omit<Call, 'id'>) => {
+        const id = next++;
+        own.add(id);
+        const answer = send({ id, ...call });
+        void answer.then(
+          () => own.delete(id),
+          () => own.delete(id),
+        );
+        return answer;
+      };
+      held = null;
+      const starting = ours(start);
+      held = [];
+      for (const call of then) void ours(call).catch(() => undefined);
+      held.push(...again);
+      starting.then(
+        () => {
+          if (worker !== port || !held) return;
+          const sending = held;
+          held = null;
+          for (const call of sending) {
+            try {
+              worker.postMessage(call);
+            } catch (error) {
+              // Arguments that cannot be copied: this call fails, the others go on.
+              const caller = waiting.get(call.id);
+              waiting.delete(call.id);
+              caller?.reject(error);
+            }
+          }
+        },
+        () => {
+          if (worker === port) end(POISONED);
+        },
+      );
+    },
+    waitingFor: (methods) => [...waiting.values()].some(({ call }) => methods.has(call.method)),
   };
 }

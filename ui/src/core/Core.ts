@@ -24,6 +24,7 @@ import type {
   MultiplicityChoices,
   MultiplicityKind,
   OpenedFile,
+  OpenPhase,
   OpenResult,
   Outline,
   Package,
@@ -157,9 +158,44 @@ export interface AgentsLink {
   tell(asked: ReviewAsk | null, selected: string | null): Promise<void>;
 }
 
+/**
+ * AF-OPEN-004: the user cancelled an open (RS8 of
+ * docs/roadmap/responsiveness.md). The desktop's core answers it; in the
+ * browser the worker is stopped and the page answers it. Nothing is open
+ * after it.
+ */
+export const OPEN_CANCELLED = 'AF-OPEN-004';
+
+/** How many phases an open has (`OpenPhase`, RS9). */
+export const OPEN_PHASES = 3;
+
+/** An open's phase as the core tells it, as it starts (RS9). */
+export interface OpenPhaseHeard {
+  phase: OpenPhase;
+  /** The file's name, where the shell knows it and the page may not: a file chosen in the desktop's open dialog. */
+  name: string | null;
+}
+
 export interface Core {
-  /** Reads a SACM 2.3 XMI file. A refused file leaves nothing open. */
+  /** Reads a SACM 2.3 XMI file. A refused file leaves nothing open. Its diagram is laid out as its last phase. */
   open(bytes: Uint8Array, name?: string): Promise<OpenResult>;
+  /**
+   * Hears each phase of every open as it starts, the core's phases of
+   * reading the file, checking the case and laying out the diagram (RS9):
+   * a file read by the page, one the shell read (the desktop's open
+   * dialog, a recent file), each heard while it is on its way. Answers
+   * what stops hearing them.
+   */
+  onOpenPhase(heard: (phase: OpenPhaseHeard) => void): () => void;
+  /**
+   * Cancels the open on its way, if one is (RS8): it answers refused with
+   * {@link OPEN_CANCELLED} and leaves nothing open; the case open before
+   * was given up when it began. The desktop's core answers so at the
+   * open's next phase; the browser stops the core's worker and starts
+   * another, and answers so at once. Nothing is done when no open is on
+   * its way.
+   */
+  cancelOpen(): Promise<void>;
   /**
    * Opens a new case (W51): an assurance case package named `caseName`
    * holding an argument package named `packageName`, with one top-level

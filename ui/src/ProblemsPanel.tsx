@@ -117,6 +117,7 @@ export function ProblemsPanel({
   prechecks = null,
   onOpenFinding,
   freshness = 'current',
+  unread = false,
 }: {
   problems: Problems | null;
   language: Language;
@@ -149,6 +150,8 @@ export function ProblemsPanel({
   onOpenFinding?: (id: string) => void;
   /** Whether the list is of the revision on screen: while it is made again, its repairs are unavailable (RS10). */
   freshness?: Freshness;
+  /** The list could not be read: with none held, the panel says so. */
+  unread?: boolean;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -182,7 +185,17 @@ export function ProblemsPanel({
       },
     );
   }, [revealing, onRevealed]);
-  if (!problems || problems.problems.length === 0) {
+  // Not read yet: an open's list comes after its diagram (RS7), and says
+  // nothing until it does, or that it could not be read.
+  if (!problems) {
+    return (
+      <>
+        <CheckingNote freshness={freshness} t={t} />
+        {unread && freshness !== 'checking' && <p className="datum-meta af-dock-empty">{t('problemsUnread')}</p>}
+      </>
+    );
+  }
+  if (problems.problems.length === 0) {
     return (
       <>
         <CheckingNote freshness={freshness} t={t} />

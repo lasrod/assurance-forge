@@ -24,6 +24,7 @@ const en: Reasons = {
   'SACM-ID-001': 'An id is used for more than one element.',
   'SACM-ID-002': 'An id is not a valid XML name.',
   'AF-NEW-001': 'The new case could not be made.',
+  'AF-OPEN-004': 'You cancelled the open.',
 };
 
 const ja: Reasons = {
@@ -42,6 +43,7 @@ const ja: Reasons = {
   'SACM-ID-001': '同じ id が複数の要素に使われています。',
   'SACM-ID-002': 'id が XML の名前として正しくありません。',
   'AF-NEW-001': '新しいケースを作成できませんでした。',
+  'AF-OPEN-004': '開くのを取り消しました。',
 };
 
 const fallback: Record<Language, string> = {

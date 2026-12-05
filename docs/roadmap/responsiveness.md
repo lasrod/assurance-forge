@@ -642,7 +642,7 @@ agent's call and the page's wait for each other
 
 | Operation | When it runs | What it costs, from the code |
 |---|---|---|
-| **Open** | A file is chosen | `xmi::read` (strict) and validation, the GSN view, the whole problem list, then, on the page's first `diagram()`, the layout and the whole render model as JSON. The first paint also waits for the problem list, the outline, the packages and the recovery copy's lookup (`useDocument.ts`, `show`) |
+| **Open** | A file is chosen | `xmi::read` (strict) and validation, the GSN view, the whole problem list, then, on the page's first `diagram()`, the layout and the whole render model as JSON. The first paint also waits for the problem list, the outline, the packages and the recovery copy's lookup (`useDocument.ts`, `show`). Since P7 the open is in three phases, the read, the view and the layout, and the problem list is read after the first paint (RS7 (b)) |
 | **An edit** (any command, undo and redo included) | Each command | The command clones the document for its undo step (`af-session`, `step`), a clone that since libSACM 0.5.1 shares what the command does not change (LIB-EDIT-027); every open proposal is made again on the case (`Core::changed`, AU2) before the answer; then the view is derived again and the diagram, the problem list and the review's states are dropped (`Core::derive`) |
 | **The edit's answers** | After each edit | The page reads the diagram (a whole new layout: text measurements are cached, placement and routing are not; the whole render model as JSON), the outline, the packages, the history and the element added, then the problem list. Each new diagram also makes it read the glossary, the term uses, the proposal open and the review, whether or not their tabs are shown (`useRead` in `useDocument.ts`); the CSE register waits for its tab (CS11), the evidence register for its view or a Solution selected (P3). The core keeps the diagram, the problem list, the registers, the glossary and the term uses for their revision (`Core::diagram_ref`, `Core::problems`, `Kept`), but the edit has just dropped them, so each is made again once; the proposal open and the review are kept by nothing and derived again at every read |
 | **Layout** | First `diagram()` of a revision, a language, a text size, the package shown | Sizing is cached per text (cleared by a text size change); placement is linear; each routed line searches a grid of up to 200,000 points around every node, each step reading the lines drawn and the nodes' columns near it from an index (`af-layout/src/route.rs`; H6) |
@@ -929,8 +929,8 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 
 | Code | When |
 |---|---|
-| An open's phase | Reading the file, checking the case, laying out the diagram (RS9) |
-| A refusal | An open the user cancelled, on the desktop, where the core answers it (RS8). In the browser the worker is stopped and the page knows it cancelled |
+| `AF-OPEN-001` to `AF-OPEN-003` | An open's phase (RS9): reading the file, checking the case, laying out the diagram (`af_api::contract::OpenPhase`) |
+| `AF-OPEN-004` | A refusal: an open the user cancelled (RS8). The desktop's core answers it; in the browser the worker is stopped and the page answers it in the core's words (`ui/src/core/wasmCore.ts`) |
 
 ## The pieces
 
@@ -1079,8 +1079,8 @@ In order; each is small and checked on its own.
       at a time, in a task after the page's own work, so a command's
       answers asked as soon as it is answered go first; a read is dropped
       unsent once another revision is on screen or its asker has asked
-      again. An open's problem list, which the first paint waits for until
-      RS7 (b), is read in the first lane (`awaited`). The recovery copy and
+      again. An open's problem list, which the first paint waited for until
+      RS7 (b), was read in the first lane (`awaited`, gone with P7). The recovery copy and
       Save stay in the first lane: they are writes, not answers; the copy
       of a recent file the browser keeps is in neither, as no one waits
       for it. While a derived answer is asked and not yet answered, or is
@@ -1140,9 +1140,111 @@ In order; each is small and checked on its own.
       of `undeveloped-repair.spec.ts`, whose checkbox is read back before
       its answer comes, and the long list's mark in
       `problem-marks.spec.ts`.
-- [ ] **P7.** An open's phases, its progress and its Cancel (RS7 to RS9),
+- [x] **P7.** An open's phases, its progress and its Cancel (RS7 to RS9),
       in both shells and both languages. Browser tests with a slowed open;
       the desktop checked as P4 is.
+      Built in the core as `Core::open_watched` (`af-api`), which tells an
+      `OpenWatch` the shell implements each phase as it starts, reading the
+      file (`AF-OPEN-001`: the strict read and its validation), checking the
+      case (`AF-OPEN-002`: the GSN view) and laying out the diagram
+      (`AF-OPEN-003`: the first layout, made by the open where the core has
+      its fonts, so that the page's first `diagram()` finds it), and asks
+      it between them and after the last whether the user cancelled; a
+      cancelled open closes the case and is refused with `AF-OPEN-004`, a
+      revision of its own, nothing open. The open no longer makes the
+      problem list: the page shows the diagram, the outline, the packages
+      and the history, then reads the list in the second lane, and the
+      status bar's counts come with it, "Checking…" until then (RS7 (b);
+      `awaited` is gone). A list that could not be read says so, in the
+      counts and the Problems panel, where before the open failed. The browser's worker posts each phase to the
+      page as it starts; Cancel stops the worker and starts another
+      (`workerLink`'s `restart`): the open, and a new case or pattern on
+      its way, are answered cancelled at once, the new core is given the
+      language, the style and the CSE setting the page gave the old, and
+      every other call on its way or made meanwhile is sent to it after
+      them, in order. On the desktop each open the page asks for carries a
+      ticket of the page's making (`x-open-ticket`, or the open dialog's
+      and the recent file's `ticket`); its phases come back as the event
+      `af-open-phase`, the file chosen in the open dialog named in it, and
+      `cancel_open` runs on the main thread (`ON_MAIN`, beside
+      `close_heard`), not behind the open, recording the ticket the open
+      reads between its phases (`crates/af-desktop/src/opening.rs`; each
+      ticket kept until its open ends, so one Cancel does not undo
+      another). The page also cancels the open on its own side: whatever
+      of it is still to come, the file it is fetching or reading or the
+      answers it is reading after, is dropped, and the core closes what it
+      may have opened. A phase is shown only of the open the page last
+      sent, and only while that open is of its latest request: not one
+      given up by File ▸ Close, nor an older open's while the next file
+      waits behind it (the worker numbers the opens as they arrive and
+      tells each phase with its open's number; the desktop sends the
+      ticket). Only the desktop's open dialog's open is first heard of by
+      its phases. The
+      page (`ui/src/OpeningProgress.tsx`) shows nothing for 300 ms; then
+      "Opening safety-case.sacm…" with DATUM's progress bar, its value the
+      phase's step, in the status bar and, while no case is shown, in the
+      middle of the canvas with the phase under it ("Step 2 of 3"); from
+      2 s, Cancel, in the middle of the canvas while the open is shown
+      there, else in the status bar. A cancelled open leaves nothing open,
+      the welcome shown, and the status bar says "Opening safety-case.sacm
+      was cancelled". The open and its end are announced politely; the
+      bar has its role and value. In English and Japanese. A new case or
+      pattern, made by the core in an instant, is not watched.
+      Checked by `crates/af-api/tests/open_phases.rs` (the phases in order
+      and the questions between them, the watched open answering and
+      drawing as the plain one, no layout phase without the fonts, a
+      refused file ending in its first phase, a Cancel at each question
+      refused with nothing open and the next open opening),
+      `crates/af-desktop/tests/open_cancel.rs` on Tauri's mock runtime, as
+      P4's tests (a Cancel answered on the main thread while the open is
+      held in its second phase, the open then refused with nothing open
+      and no phase after; a Cancel sent while the open waits behind a long
+      call ending it after its first phase; another open's ticket leaving
+      an open alone, its three phases sent in order),
+      `ui/src/core/workerLink.test.ts` (the phases heard; a restart
+      answering the open and sending the rest after the new start, in
+      order; a new start that fails refusing everything; the browser
+      core's Cancel replaying the settings), `lanes.test.ts` (Cancel held
+      by no lane), `wasmWorker.test.ts` (the phases posted before the
+      answer) and `ui/e2e/open-phases.spec.ts`, in a build that holds the
+      worker in each phase of an open (`slowOpen`): the three phases shown
+      in order, in the middle of the canvas and in the status bar, with
+      their step, nothing before 300 ms and Cancel only from 2 s; the
+      diagram drawn before the problem list is read, the counts
+      "Checking…" until it comes; a fast open showing nothing; Cancel
+      stopping the worker, the welcome shown within a phase's time, the
+      status bar saying so, and the next open opening in the new core;
+      Cancel while the page still fetches the file (held by the test)
+      leaving the welcome when the bytes come; a case closed while another
+      opens leaving the welcome, the other's later phases showing nothing;
+      a file chosen while another opens showing its own three phases
+      alone; and the same in Japanese. In Chromium, then that spec in Firefox and
+      WebKit. Each was seen to fail with its part broken: the
+      check after the last phase taken out (a Cancel during the layout
+      opened the case), `cancel_open` run off the main thread (queued
+      behind the open), restart not sending the calls on their way, Cancel
+      held in a lane, the worker telling no phase; and in the browser,
+      the problem list read before the first paint, Cancel doing nothing,
+      the progress shown at once, Cancel offered at 1 s, the phase never
+      moving on, a Japanese phase worded otherwise, Cancel left to the
+      core alone, a phase making a progress for any open, and either
+      filter of the phases (the open's number, the request) taken out; one Cancel
+      replacing another's, and a held call that cannot be copied after a
+      restart. A problem list that cannot be read has no browser test: the
+      build has no way to fail a read.
+      The open to its first paint, before (`daf36c9f`) and after, is the
+      same within what the machines measure: the gain is the problem list,
+      no longer made before the first paint. Natively (the bench on a
+      Mac with 8 hardware threads, the open, the first diagram and its JSON, two
+      runs each, alternated), 912 and 920 ms before, 912 and 907 after at
+      2,000 nodes, and 2,332 and 2,349 before, 2,298 and 2,290 after at
+      5,000: the 11 and 48 ms of the problem list. In the browser
+      (`timing.spec.ts`, Chromium, the median of three, on a Windows PC
+      while other agents built on it), 3,597 and 1,888 ms before,
+      2,767 and 1,942 after at 2,000 nodes, and 6,067 and 5,152 before,
+      8,274 and 5,632 after at 5,000: runs of one build differ by more
+      than the change. What P7 changes is what the user sees meanwhile:
+      the phase from 300 ms, and Cancel from 2 s.
 - [x] **P8.** The rebase in the background, one proposal a slice (RS6).
       Checked by an edit with fifty open proposals within the edit's budget
       at the large case, and the rebase tests unchanged.

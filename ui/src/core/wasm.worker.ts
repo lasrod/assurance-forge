@@ -9,7 +9,7 @@
 
 import init, { WasmCore } from '../wasm/af_wasm';
 import { createWasmCalls, type WasmCalls } from './wasmCalls';
-import { JsonText, POISONED, crossing, type Answer, type Call, type Lost, type Poisoned } from './workerLink';
+import { JsonText, POISONED, crossing, type Answer, type Call, type Lost, type Phase, type Poisoned } from './workerLink';
 import type { FontBytes } from './start';
 
 let calls: WasmCalls | null = null;
@@ -53,17 +53,19 @@ function guarded(core: WasmCore): WasmCore {
   });
 }
 
-/** Starts the core with the page's fonts, in `language`; `slowTexts` and `slowChecks` as the browser tests' build sets them. */
-async function start(fonts: FontBytes, language: string, slowTexts: number, slowChecks: number): Promise<void> {
+/** Starts the core with the page's fonts, in `language`; `slowTexts`, `slowChecks` and `slowOpen` as the browser tests' build sets them. */
+async function start(fonts: FontBytes, language: string, slowTexts: number, slowChecks: number, slowOpen = 0): Promise<void> {
   if (calls) throw new Error('core-started');
   await init();
   // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
   const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
-  calls = createWasmCalls(guarded(core), slowTexts, slowChecks);
+  // An open's phases are told to the page as each starts, while the open runs (RS9).
+  const tell = (phase: string, open: number) => self.postMessage({ phase, open } satisfies Phase);
+  calls = createWasmCalls(guarded(core), slowTexts, slowChecks, slowOpen, tell);
 }
 
 async function run({ method, args }: Call): Promise<unknown> {
-  if (method === 'start') return start(...(args as [FontBytes, string, number, number]));
+  if (method === 'start') return start(...(args as [FontBytes, string, number, number, number]));
   if (!calls) throw new Error('core-not-started');
   if (poisoned) throw new Error(POISONED);
   // Only the calls' own names: nothing the page sends reaches anything else.

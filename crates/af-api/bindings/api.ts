@@ -1,13 +1,7 @@
 // Generated from crates/af-api/src/contract.rs by its tests; do not edit.
 // To regenerate: AF_UPDATE_BINDINGS=1 cargo test -p af-api --test bindings
 
-export type OpenResult = { "result": "opened", revision: number, 
-/**
- * The problem list's counts (`Problems::counts`): what libSACM
- * reported reading and validating it, the GSN checks, and, among the
- * information, what the diagram does not draw.
- */
-diagnostics: DiagnosticCounts, nodes: number, edges: number, 
+export type OpenResult = { "result": "opened", revision: number, nodes: number, edges: number, 
 /**
  * The view's codes and the elements it did not place.
  */
@@ -18,6 +12,8 @@ viewCodes: number,
  * pattern editor (TP19). Null for a case.
  */
 pattern: PatternFile | null, } | { "result": "refused" } & Refusal;
+
+export type OpenPhase = "AF-OPEN-001" | "AF-OPEN-002" | "AF-OPEN-003";
 
 export type PatternFile = { name: string | null, identifier: string | null, version: string | null, };
 

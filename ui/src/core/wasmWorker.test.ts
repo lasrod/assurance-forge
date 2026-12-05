@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Answer, Call, Lost, Poisoned } from './workerLink';
+import type { Answer, Call, Lost, Phase, Poisoned } from './workerLink';
 
 /** What the stand-in core was told was saved: the case's revisions, the review's. */
 const saves: number[] = [];
@@ -15,7 +15,12 @@ vi.mock('../wasm/af_wasm', () => ({
     history(): string {
       return JSON.stringify({ revision: 1, canUndo: false, canRedo: false, modified: false });
     }
-    open(): string {
+    // An open in its phases, each told as it starts (RS9).
+    openWatched(_bytes: Uint8Array, tell: (phase: string) => void): string {
+      for (const phase of ['AF-OPEN-001', 'AF-OPEN-002', 'AF-OPEN-003']) tell(phase);
+      return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
+    }
+    newCase(): string {
       return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
     }
     write(): string {
@@ -40,7 +45,7 @@ vi.mock('../wasm/af_wasm', () => ({
 }));
 
 /** The worker's scope, in the test: the answers it posts. */
-type Posted = Answer | Lost | Poisoned;
+type Posted = Answer | Lost | Poisoned | Phase;
 const posted: Posted[] = [];
 const ORIGIN = 'http://localhost:4174';
 const scope = globalThis as unknown as {
@@ -102,6 +107,24 @@ describe('the core in its worker', () => {
     const { opening } = (written as { value: { opening: number } }).value;
     expect(await send(12, 'saved', ['case.sacm', 1, opening])).toMatchObject({ ok: true, value: { result: 'saved', revision: 1, name: 'case.sacm' } });
     expect(saves).toEqual([1]);
+  });
+
+  it('tells the page each phase of an open as it starts, with the open’s number, before the open is answered (RS9)', async () => {
+    const before = posted.length;
+    expect(await send(25, 'open', [new Uint8Array([1]), 'phases.sacm'])).toMatchObject({ ok: true });
+    const told = posted.slice(before) as { open?: number }[];
+    const open = told[0].open ?? 0;
+    expect(told).toEqual([
+      { phase: 'AF-OPEN-001', open },
+      { phase: 'AF-OPEN-002', open },
+      { phase: 'AF-OPEN-003', open },
+      expect.objectContaining({ id: 25, ok: true }),
+    ]);
+    // The next open is the next number; a new case is counted too.
+    expect(await send(26, 'newCase', ['new.sacm', 'Case', 'Package'])).toMatchObject({ ok: true });
+    const next = posted.length;
+    expect(await send(27, 'open', [new Uint8Array([1]), 'phases.sacm'])).toMatchObject({ ok: true });
+    expect(posted[next]).toEqual({ phase: 'AF-OPEN-001', open: open + 2 });
   });
 
   it('marks nothing saved for a download written from a case opened before another', async () => {

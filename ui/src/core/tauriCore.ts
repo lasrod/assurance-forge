@@ -18,6 +18,7 @@ import type {
   History,
   KeepResult,
   OpenedFile,
+  OpenPhase,
   OpenResult,
   Outline,
   Package,
@@ -76,11 +77,42 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     const match = /font-unreadable:(\w+)/.exec(String(error));
     throw match ? new StartError('font-unreadable', match[1]) : new StartError('core');
   }
+  // The open on its way, by the ticket the page gave it: its phases are
+  // heard, and Cancel names it (RS8, RS9). Unique to this page's load, so a
+  // ticket of a page loaded before is never this one's.
+  let ticket: string | null = null;
+  let tickets = 0;
+  const loaded = Math.random().toString(36).slice(2);
+  /** Runs the open `run`, numbered by a new ticket while it is on its way. */
+  const numbered = <T>(run: (ticket: string) => Promise<T>): Promise<T> => {
+    tickets += 1;
+    const mine = `${loaded}-${tickets}`;
+    ticket = mine;
+    return run(mine).finally(() => {
+      if (ticket === mine) ticket = null;
+    });
+  };
   return {
     // The name goes in a header, percent-encoded: an agent's answers name
     // the case by it (DL13).
     open: (bytes, name) =>
-      invoke<OpenResult>('open', bytes, name ? { headers: { 'x-file-name': encodeURIComponent(name) } } : undefined),
+      numbered((mine) =>
+        invoke<OpenResult>('open', bytes, {
+          headers: { 'x-open-ticket': mine, ...(name ? { 'x-file-name': encodeURIComponent(name) } : {}) },
+        }),
+      ),
+    // The phases of the open on its way alone: one heard after its answer is no one's.
+    onOpenPhase: (heard) => {
+      const stopping = listen<{ ticket: string; phase: OpenPhase; name: string | null }>('af-open-phase', (event) => {
+        if (event.payload.ticket === ticket) heard({ phase: event.payload.phase, name: event.payload.name });
+      });
+      return () => void stopping.then((stop) => stop(), () => undefined);
+    },
+    // Recorded on the main thread, not behind the open; the open refuses
+    // itself at its next phase (RS8).
+    cancelOpen: async () => {
+      if (ticket) await invoke('cancel_open', { ticket });
+    },
     // No path: the shell's Save is Save As… starting at `name`, and an
     // agent's answers name the case by it (DL13).
     newCase: (name, caseName, packageName) => invoke<OpenResult>('new_case', { name, caseName, packageName }),
@@ -225,13 +257,13 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     // The core lives as long as the window.
     dispose: () => undefined,
     initialFile: () => invoke<OpenedFile | null>('initial_file'),
-    openDialog: () => invoke<OpenedFile | null>('open_dialog'),
+    openDialog: () => numbered((mine) => invoke<OpenedFile | null>('open_dialog', { ticket: mine })),
     // The shell keeps the paths of the files it read itself, and reads them again.
     recent: {
       list: () => invoke<RecentFile[]>('recent_files'),
       // The shell reads the file and opens it in one command, and runs
       // commands in the order they are sent: `wanted` is asked before.
-      open: async (id, wanted) => (wanted() ? invoke<OpenedFile | null>('open_recent', { id }) : null),
+      open: async (id, wanted) => (wanted() ? numbered((mine) => invoke<OpenedFile | null>('open_recent', { id, ticket: mine })) : null),
       clear: async () => {
         for (const file of await invoke<RecentFile[]>('recent_files')) await invoke('forget_recent', { id: file.id });
       },

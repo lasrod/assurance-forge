@@ -27,6 +27,7 @@ import type {
   LineRemoval,
   NodeKind,
   OpenedFile,
+  OpenPhase,
   OpenResult,
   OutlineRow,
   Package,
@@ -51,6 +52,7 @@ import type {
   Review,
   ReviewResult,
 } from './core/Core';
+import { OPEN_CANCELLED } from './core/Core';
 import { StartError } from './core/start';
 import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, type Laned } from './core/lanes';
 import { reportSent } from './testHook';
@@ -82,6 +84,8 @@ export type DocumentState =
   | { kind: 'unreadable' }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
+  /** The user cancelled the open of `name` (RS8): nothing is open. */
+  | { kind: 'openCancelled'; name: string }
   /** A node added; for an away element, the module its compartment names (MX5). */
   | { kind: 'added'; added: NodeKind; identifier: string; module?: string }
   /** A counter goal or counter evidence added: a challenge. */
@@ -180,6 +184,17 @@ export type DocumentState =
  */
 export type EditShown = (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => void;
 
+/**
+ * An open on its way (RS9): the file's name, and the phase the core last
+ * said it started, null before the first. `id` is the open's own, the same
+ * across its phases.
+ */
+export interface Opening {
+  id: number;
+  name: string | null;
+  phase: OpenPhase | null;
+}
+
 export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language) {
   // The core behind the two lanes (core/lanes.ts, RS5): the user's commands
   // and their answers first, the answers derived from a revision after.
@@ -194,6 +209,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The problem list is being made again (RS10): asked and not yet answered.
   // Counted, so only the answer to the last asked ends it.
   const [problemsChecking, setProblemsChecking] = useState(false);
+  // The problem list of the case shown could not be read: an open's comes
+  // after its diagram (RS7), so the case is shown without one.
+  const [problemsUnread, setProblemsUnread] = useState(false);
   const problemsAsked = useRef(0);
   // The review changed and the problem list, which carries its revision and
   // so asks for it again, is not yet read: the review shown is an older one.
@@ -204,6 +222,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // with one: the welcome page waits, so it does not flash before a diagram.
   const [reading, setReading] = useState(false);
   const [asked, setAsked] = useState(false);
+  // The open on its way, which the page shows with its phase after 300 ms,
+  // and offers to cancel after 2 s (RS8, RS9); null when none is.
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const openings = useRef(0);
+  // The request whose open the page last sent the core (the shell's open
+  // dialog included): a phase the core tells is of that open, and shown
+  // only while that request is the page's latest (RS9).
+  const sentFor = useRef<number | null>(null);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
   // What the document on screen says of itself when it is a pattern (R24,
@@ -248,9 +274,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setProblems(null);
     problemsAsked.current += 1;
     setProblemsChecking(false);
+    setProblemsUnread(false);
     setReviewStale(false);
     setFileName(null);
     setReading(false);
+    setOpening(null);
     setHistory(null);
     setRecovery(null);
   }, []);
@@ -281,7 +309,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       (listed) => {
         // Dropped with nothing asked since (another open begun that came to
         // nothing): the list shown is checked by its revision alone.
-        if (listed !== DROPPED && request === latest.current && listed && listed.revision === shown.current) setProblems(listed);
+        if (listed !== DROPPED && request === latest.current && listed && listed.revision === shown.current) {
+          setProblems(listed);
+          setProblemsUnread(false);
+        }
         if (asked === problemsAsked.current) {
           setProblemsChecking(false);
           setReviewStale(false);
@@ -291,6 +322,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (asked === problemsAsked.current) {
           setProblemsChecking(false);
           setReviewStale(false);
+          // A list held before stays, marked as before; with none, the
+          // page says the case's problems could not be read.
+          setProblemsUnread(true);
         }
       },
     );
@@ -324,7 +358,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       try {
         const { name, result } = await opening();
         const isOpen = result.result === 'opened';
-        const [next, rows, held, past, found, listed] = isOpen
+        // The diagram first; the problem list after, as a background
+        // answer, the status bar's counts with it (RS7 (b)).
+        const [next, rows, held, past, found] = isOpen
           ? await Promise.all([
               on.diagram(),
               on.outline(),
@@ -332,23 +368,19 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               on.history(),
               // A copy that cannot be found is no copy: the file opens all the same.
               on.recovery.found(name).catch(() => null),
-              // Waited for before the first paint, as a command's answer (RS7 (a) until P7).
-              on.awaited('problems'),
             ])
-          : [null, null, [], null, null, null];
+          : [null, null, [], null, null];
         if (request !== latest.current) return;
         clear();
         shown.current = isOpen ? result.revision : null;
         if (isOpen) setOpened((count) => count + 1);
-        setState({ kind: 'result', result });
+        setState(result.result === 'refused' && result.code === OPEN_CANCELLED ? { kind: 'openCancelled', name } : { kind: 'result', result });
         setDiagram(next);
         setOutline(rows?.rows ?? []);
         setPackages(held);
         setHistory(past);
-        setProblems(listed);
-        problemsAsked.current += 1;
-        setProblemsChecking(false);
         setReviewStale(false);
+        if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
           setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
@@ -360,7 +392,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         unreadable(request);
       }
     },
-    [clear, refreshRecent, unreadable],
+    [clear, readProblems, refreshRecent, unreadable],
   );
   const open = useCallback(
     async (name: string, bytes: Uint8Array, request: number) => {
@@ -375,6 +407,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         core,
         async () => {
           // The name goes too: an agent's answers name the case by it (DL13).
+          sentFor.current = request;
           const result = await core.open(bytes, name);
           // A file the page read itself: the shell keeps it as a recent file
           // if it can. The diagram does not wait for the copy to be written.
@@ -386,10 +419,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [core, show],
   );
-  /** Starts a request: the bytes it reads open only if no later one started. */
-  const begin = () => {
+  /**
+   * Starts a request: the bytes it reads open only if no later one started.
+   * With the `name` of a file still to be opened, the page shows the open
+   * on its way (RS9); a file the shell has opened already has none.
+   */
+  const begin = (name?: string | null) => {
     latest.current += 1;
     setReading(true);
+    if (name !== undefined) {
+      openings.current += 1;
+      setOpening({ id: openings.current, name, phase: null });
+    }
     return latest.current;
   };
   useEffect(() => {
@@ -473,11 +514,45 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     };
   }, [core, show, refreshRecent]);
 
+  // Each phase of an open on its way, as the core starts it (RS9), shown
+  // only while the open the page last sent is of its latest request: not
+  // an older open's while the page still reads the next file, nor one given
+  // up by File ▸ Close or Cancel. A file the desktop's open dialog chose is
+  // first heard of here, with its name.
+  useEffect(
+    () =>
+      core?.onOpenPhase(({ phase, name }) => {
+        if (sentFor.current !== latest.current) return;
+        setOpening((now) => {
+          if (now) return { ...now, phase, name: now.name ?? name };
+          openings.current += 1;
+          return { id: openings.current, name, phase };
+        });
+      }),
+    [core],
+  );
+
+  /**
+   * Cancels the open on its way (RS8): nothing is open after it, as the
+   * plan has it, and the status bar says so. The core stops the open where
+   * it is in one (the worker stopped, or refused at its next phase); the
+   * page drops whatever of it is still to come, the file it is reading or
+   * the answers it is reading, and the core closes what it may have opened.
+   */
+  const cancelOpen = useCallback(() => {
+    if (!core) return;
+    core.cancelOpen().catch(() => undefined);
+    latest.current += 1;
+    clear();
+    setState({ kind: 'openCancelled', name: opening?.name ?? '' });
+    void core.close();
+  }, [core, clear, opening]);
+
   // In development and the browser tests, `?sample=<file>` opens a sample case.
   useEffect(() => {
     const sample = new URLSearchParams(location.search).get('sample');
     if (!core || !sample) return;
-    const request = begin();
+    const request = begin(sample);
     fetch(`/samples/${encodeURIComponent(sample)}`)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
       .then((buffer) => open(sample, new Uint8Array(buffer), request))
@@ -486,7 +561,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   const openFile = (file: File | undefined) => {
     if (!file) return;
-    const request = begin();
+    const request = begin(file.name);
     file.arrayBuffer().then(
       (buffer) => void open(file.name, new Uint8Array(buffer), request),
       () => unreadable(request),
@@ -495,7 +570,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   /** The example the welcome page offers: a file built into the application. */
   const openExample = () => {
-    const request = begin();
+    const request = begin(EXAMPLE_NAME);
     fetch(exampleUrl)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
       .then((buffer) => open(EXAMPLE_NAME, new Uint8Array(buffer), request))
@@ -511,7 +586,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const newCase = useCallback(
     (name: string, caseName: string, packageName: string) => {
       if (!core) return;
-      const request = begin();
+      const request = begin(name);
+      sentFor.current = request;
       void show(core, async () => ({ name, result: await core.newCase(name, caseName, packageName) }), request);
     },
     [core, show],
@@ -525,7 +601,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const newPattern = useCallback(
     (name: string, patternName: string, packageName: string, identifier: string, version: string) => {
       if (!core) return;
-      const request = begin();
+      const request = begin(name);
+      sentFor.current = request;
       void show(core, async () => ({ name, result: await core.newPattern(name, patternName, packageName, identifier, version) }), request);
     },
     [core, show],
@@ -533,7 +610,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   const openRecent = (id: string) => {
     if (!core) return;
-    const request = begin();
+    const request = begin(recent.find((file) => file.id === id)?.name ?? null);
+    sentFor.current = request;
     core.recent.open(id, () => request === latest.current).then(
       (file) => {
         if (file) {
@@ -555,6 +633,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           () => undefined,
         );
         setReading(false);
+        setOpening(null);
         setState({ kind: 'recentGone' });
       },
       () => unreadable(request),
@@ -589,12 +668,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return;
       }
       // Numbered once a file is chosen: a cancelled dialog leaves an open in
-      // progress alone. The core has read the file by then.
+      // progress alone. The core has read the file by then. An open the user
+      // cancelled meanwhile, or gave up for another, is not shown.
+      const asked = latest.current;
+      sentFor.current = asked;
+      const done = () => latest.current === asked;
       dialog().then(
         (file) => {
-          if (file) void show(core, async () => file, begin());
+          if (done() && file) void show(core, async () => file, begin());
         },
-        () => unreadable(begin()),
+        () => {
+          if (done()) unreadable(begin());
+        },
       );
     },
     [core, show, unreadable],
@@ -1846,6 +1931,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     problems,
     /** Whether the problem list is being made again: its last answer is kept, and is not to be acted on (RS10). */
     problemsChecking,
+    problemsUnread,
     /**
      * Whether the review has changed and is not yet asked for again: the
      * one shown is older, and is not to be acted on (RS10). It is asked for
@@ -1868,6 +1954,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     history,
     opened,
     openFile,
+    opening,
+    cancelOpen,
     openExample,
     newCase,
     newPattern,

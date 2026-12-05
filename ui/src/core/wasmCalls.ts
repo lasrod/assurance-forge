@@ -61,7 +61,9 @@ type OnThePage =
   | 'openDialog'
   | 'saveReviewMarkdown'
   | 'save'
-  | 'saveReview';
+  | 'saveReview'
+  | 'onOpenPhase'
+  | 'cancelOpen';
 
 /** The calls of `Core` the worker answers as `Core` names them, by the same name and arguments. */
 export type Forwarded = Exclude<keyof Core, OnThePage>;
@@ -90,13 +92,23 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
 }
 
 /**
- * The calls on `core`, started. In the browser tests' build only,
- * `slowTexts` delays a text's answer, and `slowChecks` makes each derived
- * read (the problem list, the registers, the glossary, the term uses, the
- * proposal open, the review, a proposal made again) hold the worker that
- * long first, as a long check holds the core (P6).
+ * The calls on `core`, started; `tell` hears each phase of an open as it
+ * starts (RS9), with the open's number: the opens (a file, a new case or
+ * pattern) are counted from 1 as they arrive, in the order the page sent
+ * them, so the page knows whose phase it is. In the browser tests' build only, `slowTexts` delays a
+ * text's answer, `slowChecks` makes each derived read (the problem list,
+ * the registers, the glossary, the term uses, the proposal open, the
+ * review, a proposal made again) hold the worker that long first, as a
+ * long check holds the core (P6), and `slowOpen` makes each phase of an
+ * open hold it that long, as a large case's does (P7).
  */
-export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 0): WasmCalls {
+export function createWasmCalls(
+  core: WasmCore,
+  slowTexts: number,
+  slowChecks = 0,
+  slowOpen = 0,
+  tell: (phase: string, open: number) => void = () => undefined,
+): WasmCalls {
   // An answer the worker only passes on crosses to the page as the core's
   // JSON text, and the page parses it (wasmCore.ts): a string is copied at
   // once, where a large answer copied as objects (the diagram, the problem
@@ -105,13 +117,22 @@ export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 
   const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : answered<T>(json));
   const recovery = createWebRecovery(core, indexedDbRecovery);
   // Holds the worker, as the core's own long work does: nothing else runs meanwhile.
+  const hold = (ms: number) => {
+    const until = performance.now() + ms;
+    while (performance.now() < until);
+  };
   const checked = <T>(read: () => T): T => {
-    if (slowChecks > 0) {
-      const until = performance.now() + slowChecks;
-      while (performance.now() < until);
-    }
+    if (slowChecks > 0) hold(slowChecks);
     return read();
   };
+  // Each phase of the open numbered `open` told as it starts; in the
+  // tests' build, held a while in it.
+  const phase = (open: number) => (code: string) => {
+    tell(code, open);
+    if (slowOpen > 0) hold(slowOpen);
+  };
+  // The opens arrived, each numbered as it arrives.
+  let opens = 0;
   // Opening, a new case and closing each give up the case open, waiting
   // for its copy to go (R3), and then replace it in the core: one at a
   // time, in the order asked, so a replacement asked first cannot reach
@@ -125,29 +146,36 @@ export function createWasmCalls(core: WasmCore, slowTexts: number, slowChecks = 
   return {
     // Opening a file gives up the one open, after the page asked about its
     // changes: their copy goes (R3).
-    open: (bytes) =>
-      replacing(async () => {
+    open: (bytes) => {
+      const open = (opens += 1);
+      return replacing(async () => {
         await recovery.giveUp();
         opening += 1;
-        return answered<OpenResult>(core.open(bytes));
-      }),
+        // In its phases, the diagram laid out as the last (RS9).
+        return answered<OpenResult>(core.openWatched(bytes, phase(open)));
+      });
+    },
     // The browser keeps no file of it: Save downloads it as `name`. It
     // has no recovery copy (NC3): every new case shares that name.
-    newCase: (_name, caseName, packageName) =>
-      replacing(async () => {
+    newCase: (_name, caseName, packageName) => {
+      opens += 1;
+      return replacing(async () => {
         await recovery.giveUp();
         recovery.unplaced();
         opening += 1;
         return answered<OpenResult>(core.newCase(caseName, packageName));
-      }),
+      });
+    },
     // A new pattern, as a new case: no file, and no recovery copy (NC3).
-    newPattern: (_name, patternName, packageName, identifier, version) =>
-      replacing(async () => {
+    newPattern: (_name, patternName, packageName, identifier, version) => {
+      opens += 1;
+      return replacing(async () => {
         await recovery.giveUp();
         recovery.unplaced();
         opening += 1;
         return answered<OpenResult>(core.newPattern(patternName, packageName, identifier, version));
-      }),
+      });
+    },
     // The methods below throw `core-serialize` if the core's answer cannot be
     // written, which is the core's failure, not the file's.
     close: () =>

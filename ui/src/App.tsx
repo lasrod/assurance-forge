@@ -101,6 +101,7 @@ import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryRe
 import { definitionOf, hasTerms, statementTerms } from './terms';
 import { Welcome } from './Welcome';
 import { ZoomBar } from './ZoomBar';
+import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgress';
 
 // The page: the workspace and what is in it. What it shows comes from two
 // places: the open document's answers from the core (useDocument.ts), and the
@@ -274,6 +275,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('failed'), tone: 'error' };
     case 'empty':
       return { text: t('empty') };
+    case 'openCancelled':
+      return { text: state.name ? t('openCancelled', { name: state.name }) : t('openCancelledUnnamed') };
     case 'recentGone':
       return { text: t('recentGone'), tone: 'error' };
     case 'unreadable':
@@ -455,14 +458,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'result': {
       const result = state.result;
-      if (result.result === 'opened') {
-        return {
-          text: `${t('opened', { nodes: result.nodes, edges: result.edges })} · ${t('findings', {
-            errors: result.diagnostics.errors,
-            warnings: result.diagnostics.warnings,
-          })}`,
-        };
-      }
+      // The counts come with the problem list, after the diagram (RS7).
+      if (result.result === 'opened') return { text: t('opened', { nodes: result.nodes, edges: result.edges }) };
       // A new case not made had no file to open: its words say so alone.
       if (result.code === 'AF-NEW-001') return { text: wordRefusal(result, language), tone: 'error' };
       return { text: t('notOpened', { reason: wordRefusal(result, language) }), tone: 'error' };
@@ -2430,6 +2427,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
 
   const status = message(state, t, language);
+  const openingShown = useOpeningShown(doc.opening);
+  // What a screen reader is told of an open: "Opening safety-case.sacm…"
+  // once it is shown, and how it ended, once it has (P7).
+  const [openAnnounced, setOpenAnnounced] = useState('');
+  const announcing = useRef(false);
+  const openingSaid = openingShown.progress && doc.opening ? openingLabel(doc.opening, t) : null;
+  const opening = doc.opening !== null;
+  useEffect(() => {
+    if (openingSaid !== null) {
+      announcing.current = true;
+      setOpenAnnounced(openingSaid);
+    } else if (!opening && announcing.current) {
+      announcing.current = false;
+      setOpenAnnounced(status.text);
+    }
+  }, [openingSaid, opening, status.text]);
   const connected = connectedAgent(agents, now);
   // The add menu is named after what it adds to: "Goal G3", or "Add" on the empty canvas.
   const menuNode = addMenu?.parent ? diagram?.diagram.nodes.find((node) => node.id === addMenu.parent) : undefined;
@@ -2442,7 +2455,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const hasFile = diagram !== null;
   // The welcome page shows while nothing is open, once the shell has said
   // whether it was started with a file and no file is being read.
-  const welcome = !hasFile && !reading && (core !== null ? asked : state.kind === 'failed');
+  const welcome = !hasFile && !reading && doc.opening === null && (core !== null ? asked : state.kind === 'failed');
+  // An open on its way (RS9): in the middle of the canvas while nothing is
+  // shown, else in the status bar; its Cancel wherever it is (RS8).
+  const openingInCentre = openingShown.progress && !hasFile;
   return (
     <DatumRoot app className="af-app" lang={language} theme={theme === 'system' ? undefined : theme}>
       <MenuBar
@@ -2503,6 +2519,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         }}
       />
       <div className="af-workspace" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+        {openingInCentre && doc.opening && (
+          <div className="af-opening-centre">
+            <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} />
+          </div>
+        )}
         {welcome && (
           <Welcome
             t={t}
@@ -2684,6 +2705,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   content: (
                     <ProblemsPanel
                       problems={doc.problems}
+                      unread={doc.problemsUnread}
                       language={language}
                       t={t}
                       onShow={showProblem}
@@ -3265,9 +3287,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
       </div>
       <StatusBar>
-        <Status tone={status.tone} data-testid="status">
-          {status.text}
-        </Status>
+        {openingShown.progress && doc.opening ? (
+          <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} />
+        ) : (
+          <Status tone={status.tone} data-testid="status">
+            {status.text}
+          </Status>
+        )}
+        {/* The open's start and its end, said politely (P7). */}
+        <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
+          {openAnnounced}
+        </span>
         <StatusBarSpacer />
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.
@@ -3277,10 +3307,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               : t('patternMode')}
           </Status>
         )}
-        {hasFile && doc.problems && (
-          // The counts open the Problems panel (P8).
+        {hasFile && (doc.problems || problemsFreshness === 'checking' || doc.problemsUnread) && (
+          // The counts open the Problems panel (P8). After an open they come
+          // with the problem list, after the diagram (RS7); a list that
+          // could not be read is said to be.
           <Status
-            tone={problemsFreshness === 'checking' ? undefined : doc.problems.counts.errors > 0 ? 'error' : doc.problems.counts.warnings > 0 ? 'warning' : undefined}
+            tone={
+              problemsFreshness === 'checking'
+                ? undefined
+                : !doc.problems
+                  ? 'error'
+                  : doc.problems.counts.errors > 0
+                    ? 'error'
+                    : doc.problems.counts.warnings > 0
+                      ? 'warning'
+                      : undefined
+            }
             data-testid="problem-counts"
           >
             <button
@@ -3290,7 +3332,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onClick={() => showPanel('problems')}
             >
               {/* The list being made again: its counts wait for it (RS10). */}
-              {problemsFreshness === 'checking' ? t('checking') : t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
+              {problemsFreshness === 'checking'
+                ? t('checking')
+                : !doc.problems
+                  ? t('problemsUnread')
+                  : t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
             </button>
           </Status>
         )}

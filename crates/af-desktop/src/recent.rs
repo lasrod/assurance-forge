@@ -147,14 +147,13 @@ pub fn now() -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use af_api::contract::{DiagnosticCounts, Refusal};
+    use af_api::contract::Refusal;
 
     use super::*;
 
     fn opened(nodes: u32) -> OpenResult {
         OpenResult::Opened {
             revision: 1,
-            diagnostics: DiagnosticCounts::default(),
             nodes,
             edges: nodes.saturating_sub(1),
             view_codes: 0,

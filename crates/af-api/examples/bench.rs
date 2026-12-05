@@ -66,7 +66,7 @@ static ALLOCATOR: Cap<System> = Cap::new(System, usize::MAX);
 const OPERATIONS: [(&str, &str); 28] = [
     (
         "open",
-        "`open` (strict read, validation, view, problem list), then `open_review` where the case has a report",
+        "`open` (strict read, view; the problem list is made after the diagram, RS7), then `open_review` where the case has a report",
     ),
     (
         "first diagram",
@@ -477,14 +477,17 @@ fn memory(
             return Err(format!("refused: {}", refusal.code));
         }
     }
+    // The problem list the page reads after the open (RS7), counted with
+    // the open core as before.
+    core.problems();
     let opened = live();
     if let Some(review) = &case.made.review {
         match core.open_review(review.as_bytes(), cases::AT) {
             af_api::contract::ReviewOpened::Opened { .. } => {}
             other => return Err(format!("review refused: {other:?}")),
         }
-        // Opening the report dropped the problem list the open made: made
-        // again, so both sides of each count hold one.
+        // Opening the report dropped the problem list read after the open:
+        // made again, so both sides of each count hold one.
         core.problems();
     }
     measured.review = live().saturating_sub(opened);
@@ -508,8 +511,8 @@ fn memory(
         let text = format!("Statement edited for the memory count, edit {edit}.");
         applied("edit", &core.set_text(id, TextField::Statement, &text))?;
     }
-    // The edits dropped the problem list the open made: made again, so
-    // both counts hold one.
+    // The edits dropped the problem list read after the open: made again,
+    // so both counts hold one.
     core.problems();
     measured.history = Some(live().saturating_sub(before));
     Ok(())

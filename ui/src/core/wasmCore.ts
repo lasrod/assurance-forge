@@ -6,7 +6,7 @@
 
 import { fakeAgents } from './fakeAgents';
 import { reviewName } from '../reviewFile';
-import type { Core, SaveResult } from './Core';
+import { OPEN_CANCELLED, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
 import { StartError, type FontBytes } from './start';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
@@ -136,26 +136,82 @@ async function downloaded(written: Written, saved: (revision: number, opening: n
   return saved(written.revision, written.opening);
 }
 
-/** Starts the browser's core in its worker, from `port` in the tests. */
-export async function createWasmCore(fonts: FontBytes, language: string, port?: Port): Promise<Core> {
-  // The browser tests' build slows a text's answer, or every derived read (P6), when the page asks.
+/** The calls that open a case, which Cancel stops (RS8). */
+const OPENS: ReadonlySet<string> = new Set(['open', 'newCase', 'newPattern']);
+
+/** What a cancelled open answers (RS8): refused, nothing open. */
+const CANCELLED: OpenResult = { result: 'refused', code: OPEN_CANCELLED, template: '', arguments: [], line: null, column: null };
+
+/** The core's worker: a new one each time Cancel stops one. */
+const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' });
+
+/**
+ * Starts the browser's core in its worker. In the tests, `port` stands in
+ * for the worker: a port, or what makes one for each worker started.
+ */
+export async function createWasmCore(fonts: FontBytes, language: string, port?: Port | (() => Port)): Promise<Core> {
+  // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
   const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
   const slowTexts = slowed('slowTexts');
   const slowChecks = slowed('slowChecks');
-  const link = createLink(port ?? new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' }));
+  const slowOpen = slowed('slowOpen');
+  const ports = typeof port === 'function' ? port : port ? () => port : newWorker;
+  // Each phase of an open heard, from whichever worker runs it (RS9).
+  const hearing = new Set<(heard: OpenPhaseHeard) => void>();
+  // The opens sent to the worker running now, counted as it counts them:
+  // a phase is heard only of the last, not of one the page has since
+  // given up for another (RS9).
+  let opens = 0;
+  const link = createLink(ports(), (phase, open) => {
+    if (open !== opens) return;
+    for (const heard of hearing) heard({ phase: phase as OpenPhase, name: null });
+  });
+  // The fonts are copied to the worker: the page draws with the same bytes.
+  const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen] };
   try {
-    // The fonts are copied to the worker: the page draws with the same bytes.
-    await link.call('start', [fonts, language, slowTexts, slowChecks]);
+    await link.call(start.method, start.args);
   } catch (error) {
     link.dispose();
     const match = /font-unreadable:(\w+)/.exec(String(error));
     throw match ? new StartError('font-unreadable', match[1]) : new StartError('core');
   }
+  // The settings the page gave the core last, given again to a core started
+  // in place of one stopped (RS8), before anything else reaches it.
+  const settings = new Map<string, unknown[]>();
+  const setting =
+    (method: 'setLanguage' | 'setStyle' | 'setCseProblems') =>
+    (...args: unknown[]) => {
+      settings.set(method, args);
+      return link.call(method, args);
+    };
   /** The worker's own call `method`, as the page calls it. */
   const worker = <K extends keyof WasmCalls>(method: K) => ((...args: unknown[]) => link.call(method, args)) as WasmCalls[K];
-  const calls = forwarded(link.call);
+  const calls = forwarded((method, args) => {
+    if (OPENS.has(method)) opens += 1;
+    return link.call(method, args);
+  });
   return {
     ...calls,
+    setLanguage: setting('setLanguage') as Core['setLanguage'],
+    setStyle: setting('setStyle') as Core['setStyle'],
+    setCseProblems: setting('setCseProblems') as Core['setCseProblems'],
+    onOpenPhase: (heard) => {
+      hearing.add(heard);
+      return () => void hearing.delete(heard);
+    },
+    // A worker cannot be interrupted while it runs, but it can be stopped
+    // (RS8): the case open before was given up when the open began, so a
+    // new core with nothing open takes its place, as the old one was given.
+    // The open answers cancelled at once; what was sent after it goes to the
+    // new core, in order.
+    cancelOpen: async () => {
+      if (!link.waitingFor(OPENS)) return;
+      const then = [...settings].map(([method, args]) => ({ method, args }));
+      // The opens on their way are answered here, not sent again: the new
+      // worker counts from the next.
+      opens = 0;
+      link.restart(ports(), start, then, (call) => (OPENS.has(call.method) ? { value: CANCELLED } : null));
+    },
     newCaseShortcut: false,
     save: async (name, revision) => downloaded(await worker('write')(name, revision), (at, opening) => worker('saved')(name, at, opening)),
     saveAs: null,

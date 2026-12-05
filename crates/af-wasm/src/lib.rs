@@ -11,6 +11,33 @@ use af_layout::{Fonts, Style};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+#[wasm_bindgen]
+extern "C" {
+    /// What the page is told an open's phases by (RS9): called with each
+    /// phase's code (`OpenPhase`) as it starts.
+    #[wasm_bindgen(typescript_type = "(phase: string) => void")]
+    pub type PhaseListener;
+
+    #[wasm_bindgen(method, catch, js_name = call)]
+    fn tell(this: &PhaseListener, context: &JsValue, phase: &str) -> Result<(), JsValue>;
+}
+
+/// An open as the browser watches it: each phase told to the page. The
+/// browser cancels an open by stopping the worker (RS8), so the core is
+/// never told to.
+struct Told<'a>(&'a PhaseListener);
+
+impl af_api::OpenWatch for Told<'_> {
+    fn phase(&mut self, phase: af_api::contract::OpenPhase) {
+        // A listener that throws tells the page nothing; the open goes on.
+        let _ = self.0.tell(&JsValue::UNDEFINED, phase.code());
+    }
+
+    fn cancelled(&mut self) -> bool {
+        false
+    }
+}
+
 /// The core, as the page holds it.
 #[wasm_bindgen]
 pub struct WasmCore {
@@ -58,6 +85,18 @@ impl WasmCore {
     /// `OpenResult` as JSON.
     pub fn open(&mut self, bytes: &[u8]) -> Result<String, JsError> {
         json(&self.core.open(bytes))
+    }
+
+    /// `OpenResult` as JSON, the open in its phases (RS9): `on_phase` is
+    /// called with each phase's code as it starts, and the diagram is laid
+    /// out as the last, so `diagram` then gives it at once.
+    #[wasm_bindgen(js_name = openWatched)]
+    pub fn open_watched(
+        &mut self,
+        bytes: &[u8],
+        on_phase: &PhaseListener,
+    ) -> Result<String, JsError> {
+        json(&self.core.open_watched(bytes, &mut Told(on_phase)))
     }
 
     /// A new case (W51), named in the interface's words: `OpenResult` as

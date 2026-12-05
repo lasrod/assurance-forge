@@ -63,6 +63,31 @@ mod same_answers;
 #[cfg(test)]
 extern crate self as af_api;
 
+/// What an open tells the shell as it goes, and asks it (RS8 and RS9 of
+/// `docs/roadmap/responsiveness.md`): the core has no thread or clock of its
+/// own, so the shell that runs it implements this. The desktop sends each
+/// phase to the page and reads the user's Cancel from another thread; the
+/// browser's worker sends each phase to the page, and is stopped to cancel.
+pub trait OpenWatch {
+    /// The open's phase `phase` starts now.
+    fn phase(&mut self, phase: contract::OpenPhase);
+
+    /// Whether the user has cancelled the open: read between its phases,
+    /// and once more after the last, before it is answered.
+    fn cancelled(&mut self) -> bool;
+}
+
+/// An open no one watches: told nothing, never cancelled.
+pub struct Unwatched;
+
+impl OpenWatch for Unwatched {
+    fn phase(&mut self, _: contract::OpenPhase) {}
+
+    fn cancelled(&mut self) -> bool {
+        false
+    }
+}
+
 /// The open document and what is derived from it.
 pub struct Core {
     /// The layout engine, once the shell has handed in the fonts.
@@ -315,14 +340,39 @@ impl Core {
     }
 
     /// Reads `bytes` as SACM 2.3 XMI by a strict read (plan decision D8).
-    /// A refused file leaves nothing open.
+    /// A refused file leaves nothing open. The problem list is not made: it
+    /// is made when it is first asked for (RS7 of
+    /// `docs/roadmap/responsiveness.md`), and the diagram is laid out when
+    /// it is.
     pub fn open(&mut self, bytes: &[u8]) -> OpenResult {
+        self.open_phases(bytes, &mut Unwatched, false)
+    }
+
+    /// [`Core::open`] in its phases (RS9), each told to `watch` as it
+    /// starts: reading the file, checking the case, and, once the fonts
+    /// are in, laying out the diagram, which [`Core::diagram`] then gives.
+    /// Between the phases, and after the last, the core asks `watch`
+    /// whether the user cancelled (RS8): a cancelled open is refused with
+    /// [`contract::OPEN_CANCELLED`] and leaves nothing open, as a refused
+    /// file does.
+    pub fn open_watched(&mut self, bytes: &[u8], watch: &mut dyn OpenWatch) -> OpenResult {
+        self.open_phases(bytes, watch, true)
+    }
+
+    /// The open, its diagram laid out as its last phase when `lay_out`.
+    fn open_phases(
+        &mut self,
+        bytes: &[u8],
+        watch: &mut dyn OpenWatch,
+        lay_out: bool,
+    ) -> OpenResult {
         self.revision += 1;
         self.layout += 1;
         // The last document's measurements go, whether or not this one opens.
         if let Some(engine) = self.engine.as_mut() {
             engine.clear_cache();
         }
+        watch.phase(contract::OpenPhase::Reading);
         let output = match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
             Ok(output) => output,
             Err(error) => {
@@ -337,20 +387,22 @@ impl Core {
                 });
             }
         };
+        if watch.cancelled() {
+            return self.cancelled();
+        }
         let read = output.diagnostics().to_vec();
         let document = output.into_document();
+        watch.phase(contract::OpenPhase::Checking);
         let view = view::view(&document, &self.language);
-        // The problem list, derived once: the open's counts are its counts
-        // (P8), and `problems` answers it until the document changes.
+        if watch.cancelled() {
+            return self.cancelled();
+        }
+        // The problem list is made when it is first asked for, after the
+        // diagram (RS7): `problems` then keeps it until the document changes.
         let review = af_review::Review::new();
-        let kept = Kept::default();
-        let listed = af_problems::problems(&read, &document, &view, self.problem_options);
-        let _ = kept.listed.set(listed.clone());
-        let problems = problem_list(listed, &document, &view, self.revision, &review);
         let result = OpenResult::Opened {
             pattern: af_gsn::pattern::pattern(&document).map(convert::pattern_file),
             revision: self.revision,
-            diagnostics: problems.counts,
             nodes: count(view.nodes.len()),
             edges: count(view.edges.len()),
             // A placeholder (R16) is the editor's own mark, not something
@@ -377,14 +429,34 @@ impl Core {
             base: recovery::digest(bytes),
             written: None,
             read,
-            problems: Some(problems),
-            kept,
+            problems: None,
+            kept: Kept::default(),
             review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             review,
             proposed: None,
         });
+        if lay_out && self.engine.is_some() {
+            watch.phase(contract::OpenPhase::LayingOut);
+            let _ = self.diagram_ref();
+        }
+        if watch.cancelled() {
+            return self.cancelled();
+        }
         result
+    }
+
+    /// The answer to an open the user cancelled (RS8): nothing is open, as
+    /// after a refused file.
+    fn cancelled(&mut self) -> OpenResult {
+        self.close();
+        OpenResult::Refused(Refusal {
+            code: contract::OPEN_CANCELLED.to_owned(),
+            template: String::new(),
+            arguments: Vec::new(),
+            line: None,
+            column: None,
+        })
     }
 
     /// Opens a new case (W51): an `AssuranceCasePackage` named `case_name`
