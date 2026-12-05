@@ -11,6 +11,13 @@ export interface TextPropertyProps {
   label: string;
   /** The element's text, as the core gave it. */
   value: string;
+  /**
+   * The answer `value` is of, such as its revision: when it changes the
+   * field follows `value` even if the text is the same, since an answer in
+   * between may have been dropped unseen (a text set, then taken back
+   * before the answer that held it was read; RS5).
+   */
+  of?: unknown;
   /** Applies the text, and answers what the core made of it. */
   onCommit: (text: string) => Promise<TextOutcome>;
   /** How it is applied and cancelled, for a screen reader. */
@@ -26,7 +33,7 @@ export interface TextPropertyProps {
   'data-testid'?: string;
 }
 
-export function TextProperty({ label, value, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, 'data-testid': testId }: TextPropertyProps) {
+export function TextProperty({ label, value, of, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
@@ -44,7 +51,7 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
     const sent = pending.current;
     setDraft((current) => followValue(current, from, sent, value));
     base.current = value;
-  }, [value]);
+  }, [value, of]);
   const latest = useRef(value);
   latest.current = value;
   // Escape leaves the field without applying what was typed.
@@ -63,6 +70,9 @@ export function TextProperty({ label, value, onCommit, hint, multiline = false, 
     pending.current = text;
     const answered = (outcome: TextOutcome) => {
       if (pending.current === text) pending.current = null;
+      // Applied, the element's text is what was sent, whether or not an
+      // answer holding it is ever shown: the field follows what comes next.
+      if (outcome === 'applied') base.current = text;
       setDraft((current) => afterAnswer(current, text, outcome, latest.current, multiline));
       if (multiline) setRefused(outcome === 'refused');
     };

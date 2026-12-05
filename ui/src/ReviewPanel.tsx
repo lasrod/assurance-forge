@@ -16,6 +16,8 @@ import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
 import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, type TermName } from './proposalWords';
 import { RecordedAs } from './ReviewerDialog';
+import { actionable, type Freshness } from './checking';
+import { CheckingNote, checkingClass } from './CheckingNote';
 import { coverage, doneCount, findingWaits, marksByNode, proposalWaits, queue, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -204,6 +206,7 @@ export function ReviewPanel({
   reveal = null,
   onRevealed,
   request = null,
+  freshness = 'current',
 }: {
   review: Review | null;
   language: Language;
@@ -227,7 +230,15 @@ export function ReviewPanel({
   onRevealed?: () => void;
   /** The user's active review request, shown above the list (DL16). */
   request?: ReactNode;
+  /**
+   * Whether the review is of the revision on screen: while it is read
+   * again, nothing is done to a finding or a proposal from it (RS10).
+   */
+  freshness?: Freshness;
 }) {
+  // A review being read again may be of an older revision: what it offers waits for the new one.
+  const acting = actionable(freshness);
+  const checking = freshness === 'checking';
   const findings = review?.findings ?? [];
   const proposals = review?.proposals ?? [];
   const open = review?.open ?? null;
@@ -245,6 +256,7 @@ export function ReviewPanel({
   const asking = asked.key === chosen ? asked.asking : null;
   const refusal = asked.key === chosen ? asked.refusal : null;
   const ask = (what: Asking) => {
+    if (what !== null && !acting) return;
     setAsked({ key: chosen, asking: what, refusal: null });
     if (what === 'resolve') setNote('');
   };
@@ -252,6 +264,7 @@ export function ReviewPanel({
   const chosenNow = useRef(chosen);
   chosenNow.current = chosen;
   const run = (action: () => Promise<string | null>) => {
+    if (!acting) return;
     const key = chosen;
     void action().then((why) => {
       // Said of the item it was done to, if that is still the one chosen.
@@ -404,7 +417,7 @@ export function ReviewPanel({
       return why;
     });
   const more = (testId: string) => (
-    <Button variant="ghost" icon={<ChevronDown />} data-testid={testId}>
+    <Button variant="ghost" icon={<ChevronDown />} unavailable={checking} data-testid={testId}>
       {t('reviewMore')}
     </Button>
   );
@@ -418,22 +431,22 @@ export function ReviewPanel({
       <>
         {chosenFinding.status.status === 'open' ? (
           <>
-            <Button variant="primary" data-testid="review-resolve-start" onClick={() => ask('resolve')}>
+            <Button variant="primary" data-testid="review-resolve-start" unavailable={checking} onClick={() => ask('resolve')}>
               {t('reviewResolveStart')}
             </Button>
             {!gone && (
-              <Button data-testid="review-propose" onClick={() => actions.propose?.(chosenFinding)}>
+              <Button data-testid="review-propose" unavailable={checking} onClick={() => acting && actions.propose?.(chosenFinding)}>
                 {t('reviewProposeFix')}
               </Button>
             )}
           </>
         ) : (
-          <Button data-testid="review-reopen" onClick={() => run(() => actions.reopen(chosenFinding.id))}>
+          <Button data-testid="review-reopen" unavailable={checking} onClick={() => run(() => actions.reopen(chosenFinding.id))}>
             {t('reviewReopen')}
           </Button>
         )}
         {chosenFinding.state.state === 'stale' && (
-          <Button data-testid="review-confirm" title={t('reviewStillAppliesTip')} onClick={() => run(() => actions.confirm(chosenFinding.id))}>
+          <Button data-testid="review-confirm" title={t('reviewStillAppliesTip')} unavailable={checking} onClick={() => run(() => actions.confirm(chosenFinding.id))}>
             {t('reviewStillApplies')}
           </Button>
         )}
@@ -441,6 +454,7 @@ export function ReviewPanel({
           label={t('reviewMore')}
           trigger={more('review-more')}
           onAction={(id) => {
+            if (!acting) return;
             if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
             if (id === 'remove') ask('remove');
           }}
@@ -466,24 +480,25 @@ export function ReviewPanel({
             variant="primary"
             data-testid="review-proposal-accept"
             disabled={after !== null || nothing}
+            unavailable={checking}
             title={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : undefined}
-            onClick={() => actions.proposals.accept(id)}
+            onClick={() => acting && actions.proposals.accept(id)}
           >
             {t('proposalAccept')}
           </Button>
         )}
         {offers.includes('acceptChain') && (
-          <Button data-testid="review-proposal-accept-chain" onClick={() => actions.proposals.acceptChain(id)}>
+          <Button data-testid="review-proposal-accept-chain" unavailable={checking} onClick={() => acting && actions.proposals.acceptChain(id)}>
             {t('proposalAcceptChain', { id, count: chosenProposal.chain.length - 1 })}
           </Button>
         )}
         {offers.includes('remake') && (
-          <Button variant="primary" data-testid="review-proposal-remake" onClick={() => check(id)}>
+          <Button variant="primary" data-testid="review-proposal-remake" unavailable={checking} onClick={() => check(id)}>
             {t('proposalRemake')}
           </Button>
         )}
         {offers.includes('reject') && (
-          <Button data-testid="review-proposal-reject" onClick={() => actions.proposals.reject(id)}>
+          <Button data-testid="review-proposal-reject" unavailable={checking} onClick={() => acting && actions.proposals.reject(id)}>
             {t('proposalReject')}
           </Button>
         )}
@@ -519,6 +534,7 @@ export function ReviewPanel({
       reviewer={reviewer}
       onName={onName}
       onCancel={() => ask(null)}
+      checking={checking}
       onResolve={() => finding && run(() => actions.resolve(finding.id, note))}
       onRemove={() => {
         if (finding) run(() => actions.remove(finding.id));
@@ -585,6 +601,7 @@ export function ReviewPanel({
             </div>
           )}
         </div>
+        <CheckingNote freshness={freshness} t={t} />
       </div>
       {request}
       {open && (
@@ -597,7 +614,7 @@ export function ReviewPanel({
       ) : (
         <div className="af-glossary-body">
           <div
-            className="af-glossary-list"
+            className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
               if (event.key === 'Enter' && value) setPane('detail');
@@ -695,6 +712,7 @@ function ItemAsks({
   onCancel,
   onResolve,
   onRemove,
+  checking,
 }: {
   asking: Asking;
   refusal: string | null;
@@ -708,6 +726,8 @@ function ItemAsks({
   onCancel: () => void;
   onResolve: () => void;
   onRemove: () => void;
+  /** The review is being read again: what is asked waits for it (RS10). */
+  checking: boolean;
 }) {
   const noteField = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -729,7 +749,7 @@ function ItemAsks({
         >
           <Field ref={noteField} label={t('reviewResolveNote')} value={note} autoComplete="off" onChange={(event) => onNote(event.target.value)} data-testid="review-resolve-note" />
           <Button onClick={onCancel}>{t('cancel')}</Button>
-          <Button type="submit" variant="primary" data-testid="review-resolve">
+          <Button type="submit" variant="primary" unavailable={checking} data-testid="review-resolve">
             {t('reviewResolve')}
           </Button>
           <RecordedAs name={reviewer} t={t} onChange={onName} />
@@ -739,7 +759,7 @@ function ItemAsks({
         <div className="af-finding-actions">
           <span>{t(kind === 'finding' ? 'reviewRemoveAsk' : 'proposalRemoveAsk', { id })}</span>
           <Button onClick={onCancel}>{t('cancel')}</Button>
-          <Button variant="danger" data-testid={kind === 'finding' ? 'review-remove-confirm' : 'review-proposal-remove-confirm'} onClick={onRemove}>
+          <Button variant="danger" unavailable={checking} data-testid={kind === 'finding' ? 'review-remove-confirm' : 'review-proposal-remove-confirm'} onClick={onRemove}>
             {t(kind === 'finding' ? 'reviewRemove' : 'proposalRemove')}
           </Button>
         </div>

@@ -31,6 +31,8 @@ import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
+import { actionable, type Freshness } from './checking';
+import { CheckingNote, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -90,6 +92,7 @@ export function GlossaryPanel({
   actions,
   reveal = null,
   onRevealed,
+  freshness = 'current',
 }: {
   glossary: Glossary | null;
   language: Language;
@@ -107,7 +110,16 @@ export function GlossaryPanel({
   reveal?: GlossaryReveal | null;
   /** The term to reveal has been shown: it is not shown again. */
   onRevealed?: () => void;
+  /**
+   * Whether the glossary is of the revision on screen: while it is made
+   * again, nothing is added or removed from it, nor a term's categories
+   * chosen from it (RS10). Its texts can still be typed: each is the
+   * element's whole text, and is sent to the core as the case is then.
+   */
+  freshness?: Freshness;
 }) {
+  const acting = actionable(freshness);
+  const checking = freshness === 'checking';
   const packages = glossary?.packages ?? [];
   const addable = packages.filter((pkg) => pkg.addable);
   const terms = packages.flatMap((pkg) => pkg.terms.map((term) => ({ term, pkg })));
@@ -212,6 +224,7 @@ export function GlossaryPanel({
 
   const [adding, setAdding] = useState(false);
   const addCategory = (packageId: string | null) => {
+    if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
     void actions.addCategory(packageId, freshName(t('glossaryNewCategory'), taken)).then((answer) => {
       if (!answer.element) return;
@@ -222,6 +235,7 @@ export function GlossaryPanel({
   };
 
   const remove = () => {
+    if (!acting) return;
     const id = mode === 'terms' ? term?.term.id : category?.category.id;
     if (!id) return;
     const name = term && mode === 'terms' ? termLabel(term.term) : (category?.category.name ?? id);
@@ -280,11 +294,15 @@ export function GlossaryPanel({
         />
         <span className="af-glossary-actions">
           {mode === 'terms' ? (
-            <Button icon={<Plus />} onClick={() => setAdding(true)} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={() => acting && setAdding(true)} unavailable={checking} data-testid="glossary-add">
               {t('glossaryAddTerm')}
             </Button>
           ) : mustAsk ? (
-            <Menu label={t('glossaryChoosePackage')} trigger={<Button icon={<Plus />} data-testid="glossary-add">{t('glossaryAddCategory')}</Button>} onAction={addCategory}>
+            <Menu label={t('glossaryChoosePackage')} trigger={
+                <Button icon={<Plus />} unavailable={checking} data-testid="glossary-add">
+                  {t('glossaryAddCategory')}
+                </Button>
+              } onAction={addCategory}>
               {addable.map((entry) => (
                 <MenuItem key={entry.id} id={entry.id}>
                   {entry.name ?? t('glossaryPackageUnnamed')}
@@ -292,18 +310,19 @@ export function GlossaryPanel({
               ))}
             </Menu>
           ) : (
-            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} unavailable={checking} data-testid="glossary-add">
               {t('glossaryAddCategory')}
             </Button>
           )}
-          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable} data-testid="glossary-remove">
+          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable || checking} data-testid="glossary-remove">
             {t('remove')}
           </Button>
         </span>
+        <CheckingNote freshness={freshness} t={t} />
       </div>
       <div className="af-glossary-body">
         <div
-          className="af-glossary-list"
+          className={checkingClass(freshness, 'af-glossary-list')}
           ref={list}
           onKeyDown={onListKey}
           onDoubleClick={() => selected && setPane('detail')}
@@ -339,7 +358,7 @@ export function GlossaryPanel({
             }
           }} />}
           {mode === 'terms' && term ? (
-            <TermDetail term={term.term} pkg={term.pkg} t={t} separator={separator} actions={actions} onManage={() => {
+            <TermDetail term={term.term} pkg={term.pkg} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} onManage={() => {
               onMode('categories');
               onSelect(term.pkg.id);
             }} />
@@ -348,6 +367,7 @@ export function GlossaryPanel({
               <TextProperty
                 label={t('glossaryName')}
                 value={category.category.name ?? ''}
+                of={glossary?.revision ?? 0}
                 onCommit={(text) => actions.setCategoryName(category.category.id, text)}
                 hint={t('fieldHint')}
                 data-testid="glossary-category-name"
@@ -425,6 +445,8 @@ function TermDetail({
   t,
   separator,
   actions,
+  revision,
+  acting,
   onManage,
 }: {
   term: GlossaryTerm;
@@ -432,6 +454,10 @@ function TermDetail({
   t: T;
   separator: string;
   actions: GlossaryActions;
+  /** The revision of the glossary the texts are of: a field follows a newer one even when its text is the same. */
+  revision: number;
+  /** Whether the glossary is current: its categories are chosen only then (RS10). */
+  acting: boolean;
   onManage: () => void;
 }) {
   const set = (field: TermField) => (text: string) => actions.setTermText(term.id, field, text);
@@ -444,10 +470,11 @@ function TermDetail({
   return (
     // Keyed by the term, so a draft never moves to another one.
     <div className="af-text-properties" key={term.id}>
-      <TextProperty label={t('glossaryName')} value={term.name ?? ''} onCommit={set('name')} hint={t('fieldHint')} data-testid="glossary-name" />
+      <TextProperty label={t('glossaryName')} value={term.name ?? ''} of={revision} onCommit={set('name')} hint={t('fieldHint')} data-testid="glossary-name" />
       <TextProperty
         label={t('glossaryText')}
         value={term.value}
+        of={revision}
         onCommit={set('text')}
         hint={`${t('glossaryTextHint')} ${t('fieldHint')}`}
         data-testid="glossary-text"
@@ -455,13 +482,14 @@ function TermDetail({
       <TextProperty
         label={t('glossaryDefinition')}
         value={term.definition ?? ''}
+        of={revision}
         onCommit={set('definition')}
         hint={t('statementHint', { apply: applyShortcut() })}
         multiline
         data-testid="glossary-definition"
       />
       {term.kind === 'term' && (
-        <TextProperty label={t('glossarySource')} value={term.source ?? ''} onCommit={set('source')} hint={t('fieldHint')} data-testid="glossary-source" />
+        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={set('source')} hint={t('fieldHint')} data-testid="glossary-source" />
       )}
       <div className="af-text-property">
         <span className="af-text-label">{t('glossaryTermCategories')}</span>
@@ -482,6 +510,7 @@ function TermDetail({
                 selection="multiple"
                 selected={named}
                 onSelectionChange={(next) => {
+                  if (!acting) return;
                   // Kept in the order the term names them; a new one last.
                   const ordered = [...named.filter((id) => next.includes(id)), ...next.filter((id) => !named.includes(id))];
                   void actions.setTermCategories(term.id, ordered);
