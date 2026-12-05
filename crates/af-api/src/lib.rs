@@ -1921,6 +1921,23 @@ impl Core {
         }
     }
 
+    /// What the export dialog offers to split the diagram shown at (X2):
+    /// the stem of the files' names for the case's file `file`, and the
+    /// nodes [`af_export::split::can_cut`] allows. `None` when nothing is
+    /// open.
+    pub fn export_split_offer(&self, file: &str) -> Option<contract::ExportSplitOffer> {
+        let open = self.open.as_ref()?;
+        let shown = open
+            .package
+            .as_deref()
+            .and_then(|id| view::of_package(open.session.document(), &open.view, id));
+        let view = shown.as_ref().unwrap_or(&open.view);
+        Some(contract::ExportSplitOffer {
+            stem: af_export::case_stem(file),
+            cuts: af_export::split::cuttable_ids(view),
+        })
+    }
+
     /// File ▸ Export ▸ Diagram as SVG… (X1 of
     /// `docs/roadmap/diagram-export.md`), its faces not yet embedded: the
     /// diagram shown, or every argument package, drawn as the canvas draws
@@ -1934,8 +1951,10 @@ impl Core {
     /// The `AF-EXPORT-*` code of why not: nothing is open or the fonts have
     /// not been handed in (`AF-EXPORT-001`), a proposal is shown, which is
     /// not the case (`AF-EXPORT-002`), every module was asked of a case
-    /// with none (`AF-EXPORT-004`), or text shapes beyond what a subset of
-    /// its face carries (`AF-EXPORT-006`).
+    /// with none (`AF-EXPORT-004`), text shapes beyond what a subset of
+    /// its face carries (`AF-EXPORT-006`), the diagram was asked to be split
+    /// at a node it cannot be cut at (`AF-EXPORT-009`), or a split was asked
+    /// of every module (`AF-EXPORT-010`).
     pub fn export_svg(
         &mut self,
         request: &contract::SvgExport,
@@ -1959,6 +1978,9 @@ impl Core {
         }
         if request.scope == contract::ExportScope::Modules && modules.is_empty() {
             return Err(EXPORT_NO_MODULES);
+        }
+        if request.scope == contract::ExportScope::Modules && request.split.is_some() {
+            return Err(EXPORT_SPLIT_MODULES);
         }
         let document = open.session.document();
         let theme = match request.theme {
@@ -1985,13 +2007,27 @@ impl Core {
                 .to_owned()
         };
         let language = self.language.clone();
-        let mut draw = |package: Option<&str>| -> Result<af_export::Unpacked, &'static str> {
+        // The view of `package`, or of the whole case when it is none or no
+        // longer an argument package, as the canvas then shows it, and the
+        // package it is of.
+        let view_of = |package: Option<&str>| {
             let shown = package.and_then(|id| view::of_package(document, &open.view, id));
-            // No longer an argument package: the whole case, as the canvas
-            // then shows it, titled as the whole case.
-            let package = package.filter(|_| shown.is_some());
-            let view = shown.as_ref().unwrap_or(&open.view);
-            let mut laid = engine.layout(view);
+            let package = package.filter(|_| shown.is_some()).map(str::to_owned);
+            (shown, package)
+        };
+        // `view` drawn, titled as `package`'s diagram or the whole case's,
+        // or as a fragment of it named `fragment`, with the off-diagram
+        // decorators `marks` (X2).
+        let mut draw = |view: &View,
+                        package: Option<&str>,
+                        marks: &[af_layout::OffDiagram],
+                        fragment: Option<&str>|
+         -> Result<af_export::Unpacked, &'static str> {
+            let mut laid = if marks.is_empty() {
+                engine.layout(view)
+            } else {
+                engine.layout_split(view, marks)
+            };
             mark_terms(engine, document, view, &language, &mut laid);
             let counts = af_export::counts(&laid);
             let numbers = [
@@ -2006,6 +2042,13 @@ impl Core {
                     &[("case", &case), ("module", &module_name(id))],
                 ),
                 None => af_export::fill(&words.case_title, &[("case", &case)]),
+            };
+            let title = match fragment {
+                Some(name) => af_export::fill(
+                    &words.fragment_title,
+                    &[("title", &title), ("fragment", name)],
+                ),
+                None => title,
             };
             let description = af_export::fill(
                 &words.description,
@@ -2040,15 +2083,56 @@ impl Core {
             .map_err(af_export::Refusal::code)?;
             Ok(picture.unpacked())
         };
-        match request.scope {
-            contract::ExportScope::Shown => Ok(af_export::Export::Svg {
-                name: format!("{stem}.svg"),
-                file: Box::new(draw(open.package.as_deref())?),
-            }),
-            contract::ExportScope::Modules => {
+        match (request.scope, &request.split) {
+            (contract::ExportScope::Shown, None) => {
+                let (shown, package) = view_of(open.package.as_deref());
+                let view = shown.as_ref().unwrap_or(&open.view);
+                Ok(af_export::Export::Svg {
+                    name: format!("{stem}.svg"),
+                    file: Box::new(draw(view, package.as_deref(), &[], None)?),
+                })
+            }
+            // The diagram shown, split at the nodes the user picked (X2):
+            // `<case>-<n>.svg` for each fragment, in one `.zip`.
+            (_, Some(split)) => {
+                let (shown, package) = view_of(open.package.as_deref());
+                let view = shown.as_ref().unwrap_or(&open.view);
+                let cuts: Vec<&str> = split.cuts.iter().map(|cut| cut.node.as_str()).collect();
+                let fragments =
+                    af_export::split::split(view, &cuts).map_err(|_| EXPORT_NOT_A_CUT)?;
+                let names: Vec<&str> = std::iter::once(split.first.as_str())
+                    .chain(split.cuts.iter().map(|cut| cut.name.as_str()))
+                    .collect();
+                let mut files: Vec<(String, af_export::Unpacked)> = Vec::new();
+                for (n, fragment) in fragments.iter().enumerate() {
+                    let marks: Vec<af_layout::OffDiagram> = fragment
+                        .marks
+                        .iter()
+                        .map(|mark| af_layout::OffDiagram {
+                            node: mark.node.clone(),
+                            up: mark.up,
+                            label: mark
+                                .fragments
+                                .iter()
+                                .map(|&other| names[other])
+                                .collect::<Vec<_>>()
+                                .join(&words.separator),
+                        })
+                        .collect();
+                    let file = draw(&fragment.view, package.as_deref(), &marks, Some(names[n]))?;
+                    files.push((format!("{stem}-{}.svg", n + 1), file));
+                }
+                Ok(af_export::Export::Zip {
+                    name: format!("{stem}.zip"),
+                    files,
+                })
+            }
+            (contract::ExportScope::Modules, None) => {
                 let mut files: Vec<(String, af_export::Unpacked)> = Vec::new();
                 for id in &modules {
-                    let file = draw(Some(id))?;
+                    let (shown, package) = view_of(Some(id));
+                    let view = shown.as_ref().unwrap_or(&open.view);
+                    let file = draw(view, package.as_deref(), &[], None)?;
                     let name = af_export::unique_name(
                         &af_export::file_stem(&module_name(id))
                             .or_else(|| af_export::file_stem(&words.unnamed_module))
@@ -3787,6 +3871,13 @@ const EXPORT_PROPOSAL_SHOWN: &str = "AF-EXPORT-002";
 /// AF-EXPORT-004: every module was asked of a case that has none.
 /// AF-EXPORT-003 and AF-EXPORT-006 are `af_export::Refusal::code`'s.
 const EXPORT_NO_MODULES: &str = "AF-EXPORT-004";
+/// AF-EXPORT-009: the diagram was asked to be split at a node it cannot be
+/// cut at: not a goal or strategy another node supports, or not in the
+/// diagram shown (X2, DX7).
+const EXPORT_NOT_A_CUT: &str = "AF-EXPORT-009";
+/// AF-EXPORT-010: a split was asked of every module: only the diagram
+/// shown is split.
+const EXPORT_SPLIT_MODULES: &str = "AF-EXPORT-010";
 /// AF-SAVE-002: libSACM refused to write the document.
 const SAVE_NOT_WRITTEN: &str = "AF-SAVE-002";
 /// AF-SAVE-003: what was written does not read back as the document.

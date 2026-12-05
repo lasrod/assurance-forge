@@ -1,20 +1,34 @@
-// File ▸ Export ▸ Diagram as SVG… (X1 of docs/roadmap/diagram-export.md):
+// File ▸ Export ▸ Diagram as SVG… (X1 and X2 of docs/roadmap/diagram-export.md):
 // what to draw, the diagram shown or every module as a file of its own
-// (DX6), and the look, light unless dark is chosen (DX5). The core draws
-// the file from the same geometry as the canvas; the desktop then asks where
-// to save it, and the browser downloads it. Nothing is sent anywhere.
+// (DX6); whether the diagram shown is split at nodes the user picks, in its
+// picture or its list, each fragment a file with a name (DX7, DX9), as was
+// chosen for this case's diagram last time (DX8); and the look, light unless
+// dark is chosen (DX5). The core draws the files from the same geometry as
+// the canvas; the desktop then asks where to save them, and the browser
+// downloads them. Nothing is sent anywhere.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import type { ExportScope, ExportTheme } from './core/Core';
-import { Button, Dialog, SegmentedControl } from './design';
+import type { Diagram, ExportScope, ExportSplitOffer, ExportTheme, OutlineRow } from './core/Core';
+import { Button, Checkbox, Dialog, Field, SegmentedControl } from './design';
+import { SplitPicture } from './export/SplitPicture';
+import { candidates as cutCandidates, keptAgainst, toggleCut, type KeptSplit } from './exportSplit';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+type SplitChoice = 'one' | 'split';
+
+/** At most this many nodes are listed at once: a filter narrows a longer list. */
+export const LISTED = 200;
+
 export function ExportSvgDialog({
   shown,
   modules,
+  diagram,
+  outline,
+  kept,
+  offer,
   t,
   onExport,
   onClose,
@@ -23,12 +37,47 @@ export function ExportSvgDialog({
   shown: string | null;
   /** How many modules (argument packages) the case has. */
   modules: number;
+  /** The diagram shown, which the split is picked on. */
+  diagram: Diagram | null;
+  /** The Argument Navigator's rows: the argument's order. */
+  outline: readonly OutlineRow[];
+  /** The split kept for this case's diagram shown, from the last export. */
+  kept: KeptSplit;
+  /** What the core offers to split the diagram shown at, and the start of the files' names: `brake` of `brake-1.svg`. */
+  offer: ExportSplitOffer;
   t: T;
-  onExport: (scope: ExportScope, theme: ExportTheme) => void;
+  /** Export, with the split as the dialog leaves it, to be kept. */
+  onExport: (scope: ExportScope, theme: ExportTheme, split: KeptSplit) => void;
   onClose: () => void;
 }) {
+  const offered = useMemo(() => (diagram ? cutCandidates(diagram, outline, offer.cuts) : []), [diagram, outline, offer]);
+  const stem = offer.stem;
+  // The cuts kept, against the diagram now: one whose node is gone is dropped, and said so.
+  const [{ split: initial, dropped }] = useState(() => keptAgainst(kept, offered));
   const [scope, setScope] = useState<ExportScope>('shown');
   const [theme, setTheme] = useState<ExportTheme>('light');
+  const [split, setSplit] = useState<KeptSplit>(initial);
+  const [filter, setFilter] = useState('');
+  const canSplit = scope === 'shown' && offered.length > 0;
+  const splitting = canSplit && split.on;
+  const candidateIds = useMemo(() => new Set(offered.map((candidate) => candidate.id)), [offered]);
+  const chosen = useMemo(() => new Set(split.cuts.map((cut) => cut.node)), [split]);
+  const wanted = filter.trim().normalize('NFKC').toLowerCase();
+  const matching = wanted
+    ? offered.filter((candidate) => `${candidate.identifier} ${candidate.name}`.normalize('NFKC').toLowerCase().includes(wanted))
+    : offered;
+  const listed = matching.slice(0, LISTED);
+  const fallback = (n: number) => t('exportSplitFragment', { n });
+  const toggle = (node: string) => setSplit((now) => toggleCut(now, node, offered));
+  const named = (index: number, name: string) =>
+    setSplit((now) =>
+      index === 0 ? { ...now, first: name } : { ...now, cuts: now.cuts.map((cut, at) => (at === index - 1 ? { ...cut, name } : cut)) },
+    );
+  const fragments = split.cuts.length + 1;
+  const labelOf = (node: string) => {
+    const candidate = offered.find((each) => each.id === node);
+    return candidate ? `${candidate.identifier} ${candidate.name}`.trim() : node;
+  };
   return (
     <Dialog
       title={t('exportSvgTitle')}
@@ -36,11 +85,11 @@ export function ExportSvgDialog({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      className="af-export-svg-dialog"
+      className={splitting ? 'af-export-svg-dialog af-export-svg-dialog-split' : 'af-export-svg-dialog'}
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" data-testid="export-svg-export" onClick={() => onExport(scope, theme)}>
+          <Button variant="primary" data-testid="export-svg-export" onClick={() => onExport(scope, theme, split)}>
             {t('exportSvgExport')}
           </Button>
         </>
@@ -67,6 +116,82 @@ export function ExportSvgDialog({
         <p className="datum-meta" data-testid="export-svg-zip">
           {t('exportSvgModulesZip')}
         </p>
+      )}
+      <SegmentedControl<SplitChoice>
+        legend={t('exportSplitLegend')}
+        showLegend
+        name="export-svg-split"
+        options={[
+          { value: 'one', label: t('exportSplitNone') },
+          {
+            value: 'split',
+            label: t('exportSplitAt'),
+            unavailable: scope !== 'shown' ? t('exportSplitOnlyShown') : offered.length === 0 ? t('exportSplitNothingToCut') : undefined,
+          },
+        ]}
+        value={splitting ? 'split' : 'one'}
+        onChange={(choice) => setSplit((now) => ({ ...now, on: choice === 'split' }))}
+        className="af-export-svg-split"
+      />
+      {scope === 'shown' && dropped > 0 && (
+        <p className="datum-meta" role="status" data-testid="export-split-dropped">
+          {t('exportSplitDropped', { count: dropped })}
+        </p>
+      )}
+      {splitting && diagram && (
+        <div className="af-export-split" data-testid="export-split">
+          <p className="datum-meta">{t('exportSplitHint')}</p>
+          <SplitPicture diagram={diagram} candidates={candidateIds} chosen={chosen} label={t('exportSplitPicture')} onToggle={toggle} />
+          <div className="af-export-split-pick">
+            <div className="af-export-split-nodes">
+              <Field
+                label={t('exportSplitFilter')}
+                value={filter}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setFilter(event.target.value)}
+                data-testid="export-split-filter"
+              />
+              <div className="af-export-split-list" role="group" aria-label={t('exportSplitNodes')} data-testid="export-split-nodes">
+                {listed.map((candidate) => (
+                  <Checkbox
+                    key={candidate.id}
+                    label={`${candidate.identifier} ${candidate.name}`.trim()}
+                    checked={chosen.has(candidate.id)}
+                    onChange={() => toggle(candidate.id)}
+                  />
+                ))}
+                {matching.length === 0 && <p className="datum-meta">{t('exportSplitNoMatch', { text: filter.trim() })}</p>}
+              </div>
+              {matching.length > listed.length && (
+                <p className="datum-meta" data-testid="export-split-more">
+                  {t('exportSplitMore', { shown: listed.length, count: matching.length })}
+                </p>
+              )}
+            </div>
+            <ol className="af-export-split-files" aria-label={t('exportSplitFiles')} data-testid="export-split-files">
+              {Array.from({ length: fragments }, (_, index) => {
+                const cut = index === 0 ? null : split.cuts[index - 1]!;
+                const name = index === 0 ? split.first : cut!.name;
+                return (
+                  <li key={cut?.node ?? ':first'}>
+                    <Field
+                      label={t('exportSplitFileName', { file: split.cuts.length === 0 ? `${stem}.svg` : `${stem}-${index + 1}.svg` })}
+                      value={name ?? ''}
+                      placeholder={fallback(index + 1)}
+                      autoComplete="off"
+                      onChange={(event) => named(index, event.target.value)}
+                      hint={cut ? t('exportSplitFrom', { node: labelOf(cut.node) }) : t('exportSplitTop')}
+                    />
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+          <p className="datum-meta" data-testid="export-split-zip">
+            {split.cuts.length === 0 ? t('exportSplitNoCut') : t('exportSplitZip', { count: fragments })}
+          </p>
+        </div>
       )}
       <SegmentedControl<ExportTheme>
         legend={t('exportSvgLook')}

@@ -2760,3 +2760,96 @@ fn mx16_the_geometry_check_finds_a_public_decorator_over_the_text() {
     assert_eq!(report.public_overlaps.len(), 1, "{report:?}");
     assert_eq!(report.public_overlaps[0].node, "BA1");
 }
+
+#[test]
+fn dx9_an_off_diagram_decorator_over_another_node_or_under_a_line_is_reported() {
+    // G2 of the shared support, repeated at the bottom of a fragment: its
+    // triangle at the right of its bottom edge, its label below it.
+    let view = sample_view("gallery-shared-support.sacm.xmi", "en");
+    let marks = [af_layout::OffDiagram {
+        node: "G2".to_owned(),
+        up: false,
+        label: "Diagram 2".to_owned(),
+    }];
+    let valid = engine().layout_split(&view, &marks);
+    let report = check(&valid);
+    assert!(report.is_valid(), "{report:?}");
+    let mark = node(&valid, "G2")
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            Decorator::OffDiagram {
+                triangle, label, ..
+            } => Some((*triangle, label.clone())),
+            _ => None,
+        });
+    let Some((triangle, label)) = mark else {
+        panic!("no off-diagram decorator on G2")
+    };
+    assert_eq!(label.role, TextRole::OffDiagram);
+    // The node's bounds hold it, so the layout keeps others clear of it.
+    let bounds = node(&valid, "G2").bounds;
+    assert!(bounds.bottom() >= label.baseline && bounds.bottom() >= triangle[0].y);
+
+    // Another node drawn over the triangle.
+    let mut covered = valid.clone();
+    let at = af_layout::Rect {
+        x: triangle[1].x,
+        y: triangle[1].y,
+        width: triangle[2].x - triangle[1].x,
+        height: triangle[0].y - triangle[1].y,
+    };
+    let moved = covered
+        .nodes
+        .iter_mut()
+        .find(|node| node.id == "G1")
+        .map(|node| node.bounds = at);
+    assert!(moved.is_some());
+    let report = check(&covered);
+    assert!(!report.is_valid());
+    assert!(
+        report
+            .off_diagram_overlaps
+            .iter()
+            .any(|overlap| overlap.node == "G2" && overlap.other == "G1"),
+        "{report:?}"
+    );
+
+    // A line run across the label.
+    let mut crossed = valid.clone();
+    let Some(edge) = crossed.edges.first_mut() else {
+        panic!("setup: no edge")
+    };
+    let middle = label.baseline - label.size / 2.0;
+    edge.points = vec![
+        Point {
+            x: label.x - 5.0,
+            y: middle,
+        },
+        Point {
+            x: label.x + label.width + 5.0,
+            y: middle,
+        },
+    ];
+    edge.head[0] = edge.points[1];
+    let relationship = edge.relationship.clone();
+    let report = check(&crossed);
+    assert!(
+        report
+            .off_diagram_overlaps
+            .iter()
+            .any(|overlap| overlap.node == "G2" && overlap.other == relationship),
+        "{report:?}"
+    );
+    assert!(!report.is_valid());
+
+    // The canvas's layout of the same view has none.
+    assert!(
+        engine()
+            .layout(&view)
+            .nodes
+            .iter()
+            .flat_map(|node| &node.decorators)
+            .all(|decorator| !matches!(decorator, Decorator::OffDiagram { .. }))
+    );
+}

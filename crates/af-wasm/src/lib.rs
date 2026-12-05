@@ -1123,6 +1123,17 @@ impl WasmCore {
             .transpose()
     }
 
+    /// What the export dialog offers to split the diagram shown at,
+    /// `ExportSplitOffer` as JSON, for the case's file `file`, or `None`
+    /// when nothing is open (X2).
+    #[wasm_bindgen(js_name = exportSplitOffer)]
+    pub fn export_split_offer(&self, file: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .export_split_offer(file)
+            .map(|offer| json(&offer))
+            .transpose()
+    }
+
     /// The open file's packages, `Package[]` as JSON.
     pub fn packages(&self) -> Result<String, JsError> {
         json(&self.core.packages())

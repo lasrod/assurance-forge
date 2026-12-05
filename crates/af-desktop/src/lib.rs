@@ -1008,6 +1008,15 @@ fn outline(state: Shared<'_>) -> Result<Option<af_api::contract::Outline>, Strin
     Ok(lock(&state)?.core.outline())
 }
 
+/// What the export dialog offers to split the diagram shown at (X2).
+#[tauri::command]
+fn export_split_offer(
+    state: Shared<'_>,
+    file: String,
+) -> Result<Option<af_api::contract::ExportSplitOffer>, String> {
+    Ok(lock(&state)?.core.export_split_offer(&file))
+}
+
 #[tauri::command]
 fn packages(state: Shared<'_>) -> Result<Vec<af_api::contract::Package>, String> {
     Ok(lock(&state)?.core.packages())
@@ -2395,6 +2404,7 @@ pub fn run(args: Args) -> i32 {
             outline,
             problems,
             packages,
+            export_split_offer,
             close,
             diagram,
             element,

@@ -1471,12 +1471,21 @@
     {
       "id": "AF-GSN-013",
       "title": "Off-diagram decorator in a split export",
-      "description": "An SVG export split across several files marks where each part continues with GSN's off-diagram decorator.",
-      "status": "planned",
+      "description": "An SVG export split across several files marks where each part continues with GSN's off-diagram decorator: the user picks the goals and strategies to split at, and the choice is kept for the case.",
+      "status": "available",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-export/tests/split.rs::every_fixture_split_at_every_node_it_may_be_cut_at_holds_together",
+        "crates/af-export/tests/split.rs::a_cut_at_a_goal_repeats_it_at_the_bottom_of_one_fragment_and_the_top_of_the_next",
+        "crates/af-export/tests/split.rs::a_second_parent_in_another_fragment_repeats_the_node_under_it",
+        "crates/af-export/tests/split.rs::the_context_of_a_cut_node_goes_with_it_and_a_challenge_with_what_it_challenges",
+        "crates/af-layout/tests/layout.rs::dx9_an_off_diagram_decorator_over_another_node_or_under_a_line_is_reported",
+        "crates/af-api/tests/export.rs::x2_a_split_is_a_zip_of_a_file_for_each_fragment_joined_by_the_off_diagram_decorator",
+        "ui/e2e/export.spec.ts::X2: split at nodes picked in the list and the picture, a file for each part, the cuts kept for the next export"
+      ],
       "docs": [
-        "docs/roadmap/diagram-export.md"
+        "docs/roadmap/diagram-export.md",
+        "docs/standards/sacm-gsn-mapping.md#off-diagram--an-export-split-not-model-data-decided-2026-09-19"
       ]
     },
     {

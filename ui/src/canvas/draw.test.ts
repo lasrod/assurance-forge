@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramEdge, DiagramNode } from '../core/Core';
 import {
   boundsOf,
+  cutEdge,
   keepInPlace,
   reveal,
   draw,
@@ -726,5 +727,20 @@ describe('problem marks (PL4, PL5)', () => {
       move: { source: 'G2', allowed: new Set() },
     });
     expect(moving.fills).not.toContain(palette.error);
+  });
+});
+
+describe('the split picture’s cut mark (X2)', () => {
+  const rect = { x: 0, y: 0, width: 240, height: 84 };
+  it('sits where the export puts the off-diagram triangle: a third of the top’s straight stretch, at its left', () => {
+    expect(cutEdge({ type: 'rectangle', rect })).toEqual([0, 80, 0]);
+    expect(cutEdge({ type: 'parallelogram', rect, skew: 30 })).toEqual([30, 100, 0]);
+    expect(cutEdge({ type: 'roundedRectangle', rect, radius: 12 })).toEqual([12, 84, 0]);
+    const [a, b, y] = cutEdge({ type: 'ellipse', rect });
+    expect([a, b]).toEqual([80, 160]);
+    expect(y).toBeGreaterThan(0);
+  });
+  it('fits a diagram of any size when asked, below the canvas’s least zoom', () => {
+    expect(fit({ x: 0, y: 0, width: 1e5, height: 10 }, 1016, 600, 0).scale).toBeCloseTo(0.01);
   });
 });
