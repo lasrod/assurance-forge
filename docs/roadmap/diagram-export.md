@@ -1,0 +1,558 @@
+# Diagram export: SVG, and an interactive diagram for the web
+
+**Authority: plan, decided.** This page says how Assurance Forge exports a
+case's diagram, in two kinds: a static SVG, drawn with the canvas's own
+geometry and split across files with GSN's off-diagram decorator where the
+user asks; and an interactive diagram that a reader opens in a browser or
+finds in a documentation site, with the glossary, descriptions and modules a
+click away. Each decision below gives the options, the recommended answer
+and the reasons, and says whether it is **settled** (by an earlier decision,
+the standard or the rules of this repository), **proposed** (recommended
+here, waiting for the user's word) or a **question for the user** (no answer
+is obvious), and, once the user has answered, **decided**. The user decided
+DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
+recommendation, and the same day accepted every other proposed decision as
+a set, DX20 with them as recommended. Nothing on this page is built. What is decided is folded into
+[`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
+when the goals are done.
+
+Tracked in issue #564 (the interactive export). The SVG export and its split
+have no issue of their own; the off-diagram decision is #454. Written on
+5 December 2026 against `main` at `6e0f0926`, from the code, the plans named
+below, GSN v3 and the sources cited under
+[what was learned](#what-was-learned).
+
+## The need
+
+In the user's words (5 December 2026): "SVG export with off-diagram decorator
+should be done, but we should also support an export of an interactive
+diagram where users can see glossary information etc. Here I am thinking that
+such export should ask the user what to show and then different types of
+exports are provided for the purpose of integrating it directly into
+websites. It is intended to be in documentation websites or reports that are
+web driven and not for old Word reports or PDFs. That export type we need to
+plan out properly and do research on how to do. It needs to be easy to use
+and follow best practices."
+
+- **Milestone 1 named an SVG export** ([its plan](milestone-1-diagram.md),
+  "SVG export from the render model"; the
+  [Phase 0 plan](rust-rebuild-phase-0.md): "Layout runs in Rust and the
+  frontend only draws, so the canvas and the SVG export share one
+  geometry"). It was never built: the application has no export of the
+  diagram at all.
+- **The off-diagram decorator waits only for it.** #454 decided on
+  19 September 2026 that the decorator is "an SVG export concern, not model
+  data": when an export is split across several SVG files, it marks where
+  each piece continues ([mapping record](../standards/sacm-gsn-mapping.md),
+  "Off-diagram — an export split, not model data"; gap row 14 of the
+  [gap report](../standards/sacm-gsn-metamodel-gaps.md)). The
+  [coverage inventory](gsn-coverage.md) puts "SVG export, with the
+  off-diagram decorator" fourth in its order of work.
+- **Issue #564 asks for an interactive HTML diagram**, which the website also
+  uses "in place of screenshots, so what the website shows is what the tool
+  draws": one viewer, packaged as one file for File ▸ Export and as a script
+  and a data file for a website whose Content-Security-Policy allows no
+  inline script or style.
+- **Plans already wait on the export.** The terminology plan underlines a
+  term "in the diagram and the SVG export" (L5); the evidence plan leaves
+  "the link in the SVG export" to EV12; the problem plan keeps problem marks
+  out of it (PL6); the modular plan wants "one geometry for the canvas and
+  the SVG export" (MX14).
+
+## What exists
+
+- **The render model** (`crates/af-layout/src/model.rs`): "positioned
+  geometry that the canvas, hit testing and the SVG export all draw from", in
+  CSS pixels at 100%. Nodes with their shape, text lines (each with its
+  role, measured width, size and weight), term marks, decorators and an away
+  element's compartment; edges with their points, arrowhead, ACPs and
+  multiplicity ball; the bounds.
+- **An SVG writer for looking at layouts**
+  (`crates/af-layout/examples/common/svg.rs`), used by the gallery and the
+  preview. Its own header says it "is not the SVG export, which is a later
+  step and will be written from the same render model with the faces
+  embedded. It draws only enough to judge the geometry." It names the faces
+  by URL, not embedded.
+- **The canvas** (`ui/src/canvas/draw.ts`) draws the same model with
+  Canvas2D and DATUM's colour tokens. A canvas is one bitmap: nothing in it
+  is a node a screen reader or a search can find.
+- **The faces.** The layout measures with DATUM's measured faces, which are
+  IBM Plex Sans, Sans JP and Mono, unchanged (`testdata/fonts/README.md`),
+  under the SIL Open Font License 1.1 with the Reserved Font Name "Plex".
+  The Japanese faces are about 5.7 MB each. The test subsets are already
+  renamed "AF Test Sans JP", because "a subset is a modified version under
+  the SIL Open Font License, and 'Plex' is a Reserved Font Name".
+- **A file the interface writes**: the review's Markdown export
+  (`ui/src/reviewMarkdown.ts`, RR10) is made by the interface, written by the
+  desktop and downloaded by the browser. An export of the diagram can follow
+  the same path.
+- **The C++ application** (`cpp` branch, `src/export/`,
+  `docs/user-guide/export-a-diagram.md`) had File → Export → GSN SVG: the
+  canvas's layout, the decorators, `gsn-*` CSS classes "so an exported
+  diagram can be restyled for a report", and an evidence node wrapped in an
+  `<a href>` to its location. It warned that an absolute location "carries
+  your local directory layout into a document you are about to hand over",
+  and emitted only `http`, `https`, `file` and `mailto` links. Its canvas and
+  exporter were "separate renderers", kept in step by hand. It had no split,
+  no embedded fonts (Arial named), and no interactive export.
+
+## What the standard says about the off-diagram decorator
+
+GSN Community Standard v3, §1:2.2.20 (p. 24), read from SCSC's copy on
+5 December 2026: "GSN structures can become large and it is often convenient
+to illustrate fragments of the argument structure in separate diagrams. To be
+able to convey that the argument continues in, or is a continuation from, a
+separate diagram an optional 'off diagram' decorator may be applied to
+elements at the top or bottom of each diagram. Typically these will be goal
+or strategy elements, and where used the element at the bottom of a diagram
+should be repeated as an exact copy at the top of the related diagram. The
+preferred off-diagram decorator is a shaded triangle spanning nominally
+one-third of the edge in the direction of the off-diagram link."
+
+Figure 1:2-12 (p. 25) draws goal G5 twice: as the bottom element of
+"diagram y", with a shaded triangle on the right of its bottom edge, pointing
+down and labelled "Diag. x"; and as the top element of "diagram x", with the
+triangle on the left of its top edge, pointing up and labelled "Diag. y".
+
+## What was learned
+
+Researched on 5 December 2026. Each claim cites its source; a vendor's claim
+that could not be checked is marked so.
+
+### How other tools deliver diagrams to the web
+
+| Tool | What it gives | What it needs | Learned |
+|---|---|---|---|
+| Mermaid | Text rendered to SVG in the reader's browser by `mermaid.js`, usually loaded from a CDN ([usage](https://mermaid.js.org/config/usage.html)) | The script; `securityLevel` decides whether clicks and HTML are allowed, `sandbox` renders in an iframe and loses tooltips and clicks | `accTitle` and `accDescr` become `<title>` and `<desc>` with `aria-labelledby` ([accessibility](https://mermaid.js.org/config/accessibility.html)): one name for the whole diagram, nothing per node. Its generated ids and page-wide styles have collided between diagrams on one page ([CVE-2026-50159](https://advisories.gitlab.com/npm/mermaid/CVE-2026-50159/)) |
+| draw.io | PNG, SVG, PDF with the diagram's XML inside; an HTML export with zoom, pages, layers and tooltips ([export](https://www.drawio.com/doc/faq/export-diagram)) | The HTML export "requires JavaScript and an internet connection": its viewer is on draw.io's servers, self-hosted only by configuration ([embed options](https://www.drawio.com/doc/faq/embed-html-options)) | A viewer script plus a data attribute (`data-mxgraph`) is the pattern; a file that needs a vendor's server is not self-contained |
+| Structurizr | A static site of the diagrams, "included into your website or hosted from a simple web server", with zoom, tooltips and navigation between views ([static site](https://docs.structurizr.com/export/static-site)); an iframe of its server ([iframe](https://docs.structurizr.com/server/diagrams/iframe-embed)) | A web server; the iframe needs a public or shared link | Navigation between views (here, modules) is expected |
+| PlantUML | SVG with links and tooltips, `svgTitle` and `svgDesc` ([svg](https://plantuml.com/svg)) | Links work only when the SVG is inline in the page, not through `<img>` | A static SVG's links are dead in the most common embedding |
+| Excalidraw | SVG or PNG with the scene inside, to be opened again ([export](https://docs.excalidraw.com/docs/@excalidraw/excalidraw/api/utils/export)); a read-only mode of the whole editor component | The editor bundle | The model inside a picture gives the model to everyone the picture reaches |
+| Kroki | Images rendered by a server from text sent to it ([kroki.io](https://kroki.io/)) | A server: kroki.io unless self-hosted, which its Asciidoctor extension recommends for privacy ([self-hosted](https://docs.asciidoctor.org/kroki-extension/latest/self-hosted/)) | A safety case must not go to a third party to be drawn |
+| bpmn-js | A viewer script, plain or navigable, and the standard XML file it imports ([walkthrough](https://bpmn.io/toolkit/bpmn-js/walkthrough/)) | The script; its licence requires its watermark to stay visible ([licence](https://bpmn.io/license/)) | The closest model: one renderer, a read-only viewer build, a data file. A licence travels into the reader's page |
+| vega-embed | A viewer script and a JSON spec, with an interpreter for sites whose CSP forbids `eval` ([vega-embed](https://github.com/vega/vega-embed)) | The script | A versioned JSON spec and a CSP-aware viewer |
+| gsn2x | GSN from YAML to SVG: a view per module, an architecture view linking to them, a complete view ([gsn2x](https://jonasthewolf.github.io/gsn2x/)) | Nothing at reading time | Linked SVGs between modules; no pan, zoom or details |
+| AdvoCATE | Diagrams as JPG, PNG, SVG or PDF; tables as XLS, CSV or PDF ([user guide 1.4](https://ntrs.nasa.gov/citations/20220009664), pp. 310–312) | — | No HTML export |
+| ASCE | Reports "in Word, PDF, or interactive HTML formats" ([product page](https://www.adelard.com/asce/); vendor's claim, not checked) | — | What its HTML does could not be read |
+| NOR-STA, Socrates | Web applications where the case is edited and read ([SCSC tools list](https://scsc.uk/tools)) | An account on the service | No embeddable export found |
+
+No GSN or assurance case tool found offers an embeddable, offline,
+read-only viewer with details and keyboard access. Accessibility in the
+diagram tools found stops at a title and description for the whole picture.
+
+### Where the diagram goes
+
+Every documentation system copies arbitrary files into the built site, so
+each can host each form. They differ in how markup reaches a page, and
+whether raw HTML is allowed.
+
+| System | One HTML file in an iframe | SVG | Script and data (a custom element) | Plugin route |
+|---|---|---|---|---|
+| Docusaurus | File in `static/`, `<iframe>` in MDX ([static assets](https://docusaurus.io/docs/static-assets)) | `![]()` gives an inert `<img>`; an SVG import is inline | Lowercase tags pass through MDX ([MDX](https://docusaurus.io/docs/markdown-features/react)); the script through `scripts` with `type: 'module'` ([config](https://docusaurus.io/docs/api/docusaurus-config)) | A small React component |
+| MkDocs (Material) | Files under `docs/` are copied; raw HTML passes through | `<img>`, or `<object>` in raw HTML | `extra_javascript` with `type: module` ([configuration](https://www.mkdocs.org/user-guide/configuration/)), the tag in the page | A `pymdownx.superfences` custom fence, as Material does Mermaid ([diagrams](https://squidfunk.github.io/mkdocs-material/reference/diagrams/)) |
+| Sphinx, Read the Docs | `html_extra_path`, `.. raw:: html` ([configuration](https://www.sphinx-doc.org/en/master/usage/configuration.html)) | `.. image::` is an `<img>` | `html_js_files` with `{"type": "module"}`, the tag in `.. raw:: html` | A directive, as `sphinxcontrib-mermaid` ([repository](https://github.com/mgaitan/sphinxcontrib-mermaid)). Read the Docs sets no CSP by default ([security](https://docs.readthedocs.com/platform/stable/security-implications.html)) |
+| Hugo | `static/` or a page bundle; raw HTML in Markdown is dropped by default (`unsafe = false`, [markup](https://gohugo.io/configuration/markup/)) | `<img>`; anything else through a shortcode | A shortcode emits the tag ([shortcodes](https://gohugo.io/content-management/shortcodes/)) | A shortcode or a code-block render hook, Hugo's own Mermaid recipe ([diagrams](https://gohugo.io/content-management/diagrams/)) |
+| Antora, AsciiDoc | A `++++` passthrough ([pass block](https://docs.asciidoctor.org/asciidoc/latest/pass/pass-block/)) | `image::` is an `<img>`; `opts=interactive` an `<object>` ([SVG](https://docs.asciidoctor.org/asciidoc/latest/macros/image-svg/)) | Passthrough for the tag; the script through the UI's supplemental files ([playbook](https://docs.antora.org/antora/latest/playbook/ui-supplemental-files/)) | An Asciidoctor.js extension, as asciidoctor-kroki |
+| GitHub Pages (Jekyll) | Works | Works | A `<script type="module">` in a layout or include | Includes; no HTTP headers can be set |
+| A GitHub README | Not possible: iframes are stripped | Only as `<img>`, static ([markup](https://github.com/github/markup)) | Not possible: scripts, classes and ids are stripped | None |
+| Confluence Cloud, SharePoint, Notion | An embed of a hosted page, from domains an administrator allows | An image, static | Not possible | Marketplace apps or administrator-deployed parts |
+| Plain static hosting | Works | Works | Works | — |
+
+How an SVG behaves depends on how the page includes it (MDN,
+[SVG as an image](https://developer.mozilla.org/en-US/docs/Web/SVG/Guides/SVG_as_an_image)):
+through `<img>` or a CSS background, scripts do not run, external resources
+(fonts included) do not load, and links and `<title>` tooltips do nothing;
+through `<object>`, `<iframe>` or inline, they work. So a static SVG must
+carry its fonts inside it, and its links are a bonus, not a feature to rely
+on.
+
+### What best practice asks
+
+- **Accessibility (WCAG 2.2).** Draw with SVG elements, not a canvas, so each
+  node can have a role, a name and the focus
+  ([MDN, canvas accessibility](https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Hit_regions_and_accessibility)).
+  A static SVG takes `role="img"` with `<title>` and `<desc>` through
+  `aria-labelledby` ([Scott O'Hara](https://www.scottohara.me/blog/2019/05/22/contextual-images-svgs-and-a11y.html));
+  an interactive one must not, since `img` hides its children
+  ([MDN, img role](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/img_role)).
+  A goal structure is a tree, which the APG's tree view pattern serves: one
+  tab stop, arrow keys within ([APG keyboard](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/),
+  [tree view](https://www.w3.org/WAI/ARIA/apg/patterns/treeview/)). The
+  focused node must not be hidden by a panel (2.4.11,
+  [Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html));
+  panning by dragging needs buttons too (2.5.7,
+  [Dragging Movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html));
+  buttons at least 24 px (2.5.8,
+  [Target Size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html));
+  a definition shown on pointing or focus must be dismissible with Escape,
+  hoverable and persistent (1.4.13,
+  [Content on Hover or Focus](https://www.w3.org/WAI/WCAG22/Understanding/content-on-hover-or-focus)).
+  Diagrams are excepted from reflow (1.4.10,
+  [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)), so an
+  outline of the argument beside them is the text alternative. Motion
+  follows `prefers-reduced-motion`; colours follow `forced-colors` with
+  system colours ([Adrian Roselli](https://adrianroselli.com/2021/02/whcm-and-system-colors.html)).
+- **Content Security Policy.** A strict policy blocks inline `<script>`,
+  inline `<style>` and `style=""` attributes
+  ([MDN, style-src](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/style-src);
+  [web.dev, strict CSP](https://web.dev/articles/strict-csp)). A component
+  meets it with a script file, styles in a constructed stylesheet adopted by
+  its shadow root (as Lit does, [Lit styles](https://lit.dev/docs/api/styles/)),
+  classes and presentation attributes in the SVG, never `style=""`. One HTML
+  file can carry its own `<meta>` policy allowing only the hashes of its one
+  script and one style, which also makes "no network" checkable. A `<meta>`
+  policy can only add to the policy a server sends with the file: every
+  policy must allow a resource, so a header that forbids inline script still
+  blocks the hashed one
+  ([CSP 3, multiple policies](https://www.w3.org/TR/CSP3/#multiple-policies)).
+  A file opened from disk cannot `fetch` a JSON beside it
+  ([MDN, CORS from file](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS/Errors/CORSRequestNotHttp)),
+  so one file carries its data in a `<script type="application/json">`
+  block, which is never run. The block ends at the first `</script` in it,
+  whatever the JSON means
+  ([HTML, restrictions for contents of script elements](https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements)),
+  so a case's text holding `</script>` or `<!--` would end or change it:
+  the JSON is written with every `<` escaped as `\u003c`, which JSON reads
+  back as the same character.
+- **Isolation.** A shadow root keeps the host page's styles out and the
+  diagram's in; custom properties cross it, so they are the theming API, and
+  `::part` exposes chosen pieces ([MDN, ::part](https://developer.mozilla.org/en-US/docs/Web/CSS/::part)).
+  Ids inside an SVG (markers, clip paths) are prefixed per instance. A custom
+  element is defined once, guarded by `customElements.get`
+  ([web.dev, custom elements](https://web.dev/articles/custom-elements-best-practices)).
+- **Privacy and safety.** No CDN, font service or analytics. Text is set
+  with `textContent`, never `innerHTML`
+  ([OWASP DOM XSS](https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html)),
+  so a case's text cannot become script in a reader's page. A link from a
+  case is allowed only with `https:`, `http:` or `mailto:`. A static SVG
+  holds no `<script>`, no `on*` attribute and no `foreignObject`.
+- **Fonts.** The OFL FAQ counts a subset web font as a modified version,
+  "permitted by the OFL but would not normally allow the use of RFNs"
+  (items 2.5 and 2.6, [OFL FAQ](https://openfontlicense.org/ofl-faq/)), and
+  IBM Plex reserves "Plex" ([licence](https://github.com/IBM/plex/blob/master/LICENSE.txt)).
+  A subset must be renamed and carry the copyright and the licence, as
+  `testdata/fonts` already does.
+- **Dark mode and print.** `color-scheme: light dark` with `light-dark()`
+  ([web.dev](https://web.dev/articles/light-dark)); a print style that hides
+  the controls and prints the whole diagram and the outline.
+- **Links and versions.** A node is reached by a URL fragment, kept with
+  `history.replaceState` so selection does not fill the back button
+  ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/History/replaceState));
+  a fragment does not reach into a shadow root, so the element reads
+  `location.hash` itself. The data carries a format version, with a JSON
+  Schema ([2020-12](https://json-schema.org/draft/2020-12)); the viewer is
+  versioned by SemVer and refuses a format it does not know.
+
+## The export types
+
+Three exports, all from one drawing (DX1, DX11):
+
+| Export | What the user gets | For | Works offline, opened from disk | Strict CSP site | Interactive | Where it does not work |
+|---|---|---|---|---|---|---|
+| **Picture (SVG)** | `<case>.svg`, or one file per fragment when split (DX7) | A static figure: a README, a page that takes only images, a split for print | Yes | Yes, as `<img>` | No: links only when inline or in `<object>` | — |
+| **Interactive page (HTML)** | `<case>.html`: the viewer, its styles, the subset fonts and the data in one file | Sending to a reviewer, attaching to a record, an `<iframe>` in a site, a hosted page that Confluence, SharePoint or Notion embeds by URL | Yes | Only where the server sends the `.html` with no CSP header or one that allows its hashes (an iframe does not escape the header served with the file; its own `<meta>` policy can only add to it), and the embedding page's `frame-src` allows it; otherwise the kit | Yes | A README; a site whose CSP header forbids inline script for every page |
+| **Website kit (folder or .zip)** | `af-diagram-1.js` (the viewer as a module), `<case>.diagram.json`, the subset fonts, `<case>.svg` as the fallback, `index.html` to preview it, and `README.txt` with the snippet for each documentation system | Documentation sites: Docusaurus, MkDocs, Sphinx, Hugo, Antora, Jekyll, plain hosting; the website (#564); several diagrams on a page sharing one viewer | The preview needs a local server, as any page that fetches its data | Yes: `script-src 'self'`, `connect-src 'self'`, `font-src 'self'` and no inline style | Yes | A README; services without scripts |
+
+**Recommended**: all three, in this order: the picture first (X1), then the
+interactive page (X3), then the kit (X5). The interactive page is the one
+most people need: it opens from disk, and in an iframe on any site that
+serves it without a CSP header or with one that allows its hashes; the
+common documentation hosts send none by default (Read the Docs sets none;
+GitHub Pages cannot set one). A site that sends a strict CSP header with every file,
+such as the website (#564), uses the kit, which needs no inline script or
+style at all. The kit is also for sites that want the diagram in the page
+itself. Plugins for each documentation
+system (a MkDocs fence, a Sphinx directive, a Hugo shortcode, a Docusaurus
+component) only emit the element and load the script; the kit's README gives
+the snippet for each instead, and the Hugo shortcode as a file, since Hugo
+drops raw HTML (DX18).
+
+## The user's flow
+
+**File ▸ Export ▸ Diagram as SVG…** and **File ▸ Export ▸ Interactive
+Diagram…**, in the desktop and the browser. The desktop asks where to save;
+the browser downloads. A split SVG and the kit are a `.zip` in the browser,
+and a folder or a `.zip` in the desktop (DX17).
+
+**Diagram as SVG…** asks:
+
+1. **What to draw**: the diagram shown (the whole case, or the argument
+   package shown), or every module as its own file.
+2. **Split** (X2): none, or the nodes where the diagram continues in a
+   diagram of its own (DX7), each fragment named (DX9).
+3. **Look**: light or dark (DX5).
+
+**Interactive Diagram…** asks two things, purpose first and then content:
+
+1. **Where will it go?**
+   - *A file to send or open* (the interactive page);
+   - *A documentation site* (the kit), with the site's system chosen from a
+     list so the dialog shows the right snippet, with Copy;
+   - *A picture* (hands over to Diagram as SVG…).
+2. **What readers can see**, each a checkbox with its default, remembered per
+   user (not in the file) as the panels are:
+
+| Shown | Default | What the reader gets |
+|---|---|---|
+| The argument as drawn | Always | Shapes, identifiers, names, statements, decorators, ACPs, balls, away compartments: what the canvas draws (DX2) |
+| Element details | On | A panel on selection: identifier, name, statement, kind in GSN words, the undeveloped and uninstantiated marks |
+| Descriptions | On | The element's description in the details panel |
+| Glossary | On | Terms underlined (L5); a definition on focus or click, as a toggletip; a Glossary list beside the outline |
+| Modules | On when the case has more than one argument package | Each package as a view of its own; an away element's compartment opens its module (M1); a view picker |
+| Outline | On | The argument as a nested list beside or below the diagram, the text alternative and what prints |
+| Evidence locations | Off | A Solution's location as a link, web addresses only (DX15) |
+| SACM details | Off | Each element's SACM class and declaration beside its GSN kind, which the website's GSN/SACM switch needs (#564) |
+| Problems | Off (DX16) | The problem list's errors and warnings on their nodes, as at the revision exported |
+| Review findings | Off (DX16) | Open findings on their nodes, without reviewers' or agents' names |
+
+The dialog shows the file's size before it is written (the fonts dominate,
+DX3), and a line saying what it holds: "The export holds the case's text
+shown above. It makes no network request." (in the interface's words, both
+languages).
+
+## Putting it on a site
+
+The kit's `README.txt` carries these; the dialog shows the one chosen.
+
+**No path starts at the site's root.** A site is often served under a
+prefix (this repository's documentation lives under `/assurance-forge/`, a
+Read the Docs site under `/en/latest/`), and a root-relative `/af/…` misses
+it. So the viewer loads its fonts relative to its own file
+(`import.meta.url`), and resolves `src` against the page, as a browser
+resolves any relative URL. Each snippet then uses the system's own base-URL
+helper where it has one (Docusaurus, Hugo, Jekyll); elsewhere the dialog
+asks where the page sits in the site (`guide/case.md`) and writes a path
+relative to the page, with as many `../` as the page is deep, counting the
+extra level that directory URLs add (MkDocs' default `use_directory_urls`,
+Sphinx's `dirhtml` builder). The examples below are for a page one folder
+below the root.
+
+- **Any site, or a page that takes an iframe** (one HTML file, put beside
+  the page):
+  `<iframe src="case.html" title="Safety case: <name>" loading="lazy" style="width:100%;height:70vh;border:0"></iframe>`.
+  Confluence, SharePoint and Notion embed the same file by URL once it is
+  hosted on a domain their administrator allows. The server must send it
+  without a CSP header, or with one that allows its hashes (DX14).
+- **MkDocs (Material)**: unpack into `docs/af/`; add
+  `extra_javascript: [{path: af/af-diagram-1.js, type: module}]` to
+  `mkdocs.yml`, which MkDocs makes relative for each page; in
+  `docs/guide/case.md`, served at `guide/case/`, put
+  `<af-diagram src="../../af/case.diagram.json"></af-diagram>`.
+- **Docusaurus**: unpack into `static/af/`; add
+  `scripts: [{src: baseUrl + 'af/af-diagram-1.js', type: 'module'}]` to
+  `docusaurus.config.js`, with `baseUrl` the config's own; in the MDX page,
+  `import useBaseUrl from '@docusaurus/useBaseUrl';` and
+  `<af-diagram src={useBaseUrl('/af/case.diagram.json')}></af-diagram>`
+  (to be tried in X5).
+- **Sphinx and Read the Docs**: unpack into a folder of
+  `html_static_path` (`_static/af/`), which Sphinx copies to `_static/` at
+  the output's root; add
+  `html_js_files = [("af/af-diagram-1.js", {"type": "module"})]` to
+  `conf.py`, which Sphinx links relative to each page; in `guide/case.rst`,
+  `.. raw:: html` with
+  `<af-diagram src="../_static/af/case.diagram.json"></af-diagram>`, and
+  `_static/af/case.diagram.json` in a page at the root (one more `../` with
+  `dirhtml`).
+- **Hugo**: unpack into `static/af/`; copy the kit's
+  `layouts/shortcodes/af-diagram.html`, which loads the viewer and passes
+  `src` through `relURL`, so the site's `baseURL` path applies; write
+  `{{< af-diagram src="af/case.diagram.json" >}}` in the page.
+- **Antora**: the viewer as a UI supplemental file, loaded from a head
+  partial; the data as an attachment of the page's module, published under
+  `_attachments/` beside its pages; the tag in a `++++` passthrough with
+  `src="_attachments/case.diagram.json"` for a page at the module's root.
+- **GitHub Pages (Jekyll)**: the files under `af/`; in the layout,
+  `<script type="module" src="{{ '/af/af-diagram-1.js' | relative_url }}"></script>`;
+  in the page,
+  `<af-diagram src="{{ '/af/case.diagram.json' | relative_url }}"></af-diagram>`,
+  so the repository's path applies.
+- **Plain hosting**: the files under `af/`, and both paths relative to the
+  page: `<script type="module" src="../af/af-diagram-1.js"></script>` and
+  `<af-diagram src="../af/case.diagram.json"></af-diagram>`.
+- **A GitHub README**: `[![The argument](docs/case.svg)](https://…/case.html)`,
+  the picture linking to the interactive page.
+
+## What stays out
+
+Nothing leaves the machine: an export is a file the user chose to write
+(ARCHITECTURE, Goal 2). What goes into that file is the user's choice, and
+the defaults are for a file that will be published.
+
+- **Never in an export**: the file's path and name on disk (the export is
+  named from the case's name, which the dialog shows); the user's name for
+  reviews; review packets, their JSON and anything else behind View ▸
+  Development mode (DL18, "not shown to users"); proposals; the recovery
+  copy; agents and their activity; the selection, review request marks and
+  other editor state; tagged values other than those the view reads; any
+  element the diagram does not draw (the SACM file is not embedded, unlike
+  draw.io's and Excalidraw's model inside the picture).
+- **Off unless chosen**: evidence locations, which can carry a local
+  directory layout (the C++ application's warning) and point at documents a
+  reader should not reach; problems and review findings (DX16), which are the
+  editor's state at a revision (PL6) and the review's, kept in the review
+  report and never in the case (ARCHITECTURE, Files); SACM details.
+- **Stamped in**: the generator's version, the data format's version and the
+  case's name; not the date or the user.
+
+## How the website uses it
+
+Issue #564's website builds three things on the viewer: a diagram a visitor
+explores, a walk-through that grows an argument a step at a time, and a
+switch between an element's GSN view and the SACM element beneath it. The
+kit's element answers each (DX12):
+
+- `src` names the data; several elements share one copy of the viewer.
+- `show="G1 S1 G2"` (identifiers) draws only those elements and the lines
+  between them, at their places in the whole layout, so moving from one
+  subset to the next adds elements without moving the others ("without
+  jumping").
+- `highlight="G2"` marks elements; `selected` reads and sets the selection;
+  an `af-select` event tells the page.
+- The colours are custom properties, so the website's theme applies.
+- With SACM details in the data, each element carries its SACM class and
+  declaration, which the page shows beside the GSN view.
+
+The website's build must not depend on DATUM, which never enters CI. The
+measured faces are IBM's own files, unchanged, so the build takes them from
+IBM's published packages and checks them against the SHA-256 recorded in
+`testdata/fonts/README.md` (DX19). The example cases' data files are made by
+a command the website's build runs (X6).
+
+## Decisions
+
+| | Question | Options | Recommended | Why | Status |
+|---|---|---|---|---|---|
+| DX1 | **Where the SVG is drawn** | (a) in Rust, from the render model, in `af-layout`; (b) in the interface, from the render model; (c) from the canvas | (a): a drawing of the render model as an SVG tree, written as XML; the gallery's writer replaced by it | "The canvas and the SVG export share one geometry" (Phase 0); "SVG export in `af-layout`" (ARCHITECTURE, planned additions). The C++ application's two renderers drifted. Rust also makes it testable without a browser and usable by a command (X6) | Settled |
+| DX2 | **What the SVG draws** | Everything the canvas draws of the argument: shapes, texts, decorators, lines, arrowheads, ACPs, balls and labels, away compartments, term underlines (L5); not problem marks (PL6), selection, hover, review request marks or proposal outlines | As listed | L5 and PL6 decided it: the export is the argument, not the editor's state | Settled |
+| DX3 | **Text and fonts** | (a) text as text, with the measured faces subset to the characters used, renamed ("AF Export Sans", "AF Export Sans JP", "AF Export Mono"), embedded as WOFF2 `data:` URLs, the copyright and the OFL in the file; (b) the whole faces embedded; (c) text as outlines; (d) the faces named, not embedded | (a). Decided by the user on 5 December 2026 (accepted as a set) | The layout measured with these faces, so any other face overflows its box. Through `<img>` no external font loads (MDN). The Japanese faces are 5.7 MB each, so whole faces are out (b). Outlines (c) lose search, selection, copying and screen readers. A subset is a modified version and "Plex" is reserved (OFL FAQ 2.5, 2.6), as `testdata/fonts` already does. The subsetting runs in the pure core: a crate that builds for `wasm32-unknown-unknown`, chosen in X1 | Decided |
+| DX4 | **Accessible SVG** | `role="img"`, `<title>` (the case's name and the view's), `<desc>` (counts: goals, strategies, solutions, undeveloped goals), `aria-labelledby`; each node a `<g>` with a stable id and its own `<title>` (identifier and name); `lang` from the export's language | As listed. Decided by the user on 5 December 2026 (accepted as a set) | The static form is a picture (O'Hara); per-node titles serve the forms where it is inline or in `<object>` | Decided |
+| DX5 | **The SVG's look** | (a) light, with each colour a class whose rule is `var(--af-…, <value>)` inside the file; a dark export chosen in the dialog; (b) follows the reader's `prefers-color-scheme` | (a). Decided by the user on 5 December 2026 (accepted as a set) | A figure in a report or README keeps the look it was given. A page that inlines the SVG can still set the custom properties. The values come from DX20 | Decided |
+| DX6 | **What one export draws** | (a) the diagram shown: the whole case, or the argument package shown; (b) every argument package, a file (SVG) or a view (interactive) each | (a), and (b) as a choice; the interactive export carries every view when Modules is on. Decided by the user on 5 December 2026 (accepted as a set) | What the user sees is what they export; a modular case read on the web needs its modules, which the canvas opens from an away element's compartment (M1) | Decided |
+| DX7 | **How a split is chosen** | (a) the user picks, in the dialog, the nodes where the argument continues in a diagram of its own (a goal or a strategy, §1:2.2.20 "typically"); each fragment holds a chosen node and what is under it down to the next chosen node; (b) automatically, to fit a page size; (c) at a depth the user gives; (d) at each argument package | (a), with the diagram drawn in the dialog and the nodes clicked; (b) later if wanted. Decided by the user on 5 December 2026 | (a) is what §1:2.2.20 describes and what an author does by hand; it keeps each cut meaningful. (b) is an algorithm of its own and cuts mid-argument. (c) is crude. (d) is excluded by #454: a package is a module, reached by an away goal | Decided |
+| DX8 | **Whether the split is remembered** | (a) not kept: chosen at each export; (b) kept per user and per case in the application's storage, as panel layout is, never in the file; (c) kept in the SACM file | (b). Decided by the user on 5 December 2026, with DX7 | #454: "nothing is stored in SACM or the project", and "an export split is regenerated rather than exchanged". A report made again after an edit should not need the cuts chosen again. A cut whose node is gone is dropped and said so | Decided |
+| DX9 | **How the decorator is drawn** | As §1:2.2.20 and Figure 1:2-12: the bottom element of a fragment gets a shaded triangle a third of its bottom edge wide, at its right, pointing down, labelled with the name of the fragment it continues in; that element is repeated as an exact copy at the top of that fragment, with the triangle a third of its top edge wide, at its left, pointing up, labelled with the fragment it comes from. Fragment names are given by the dialog in the interface's language ("Diagram 2"), editable, and sent to the core as text, as New Case sends its names; files are `<case>-<n>.svg`. A new `Decorator::OffDiagram` in the render model, laid out and checked by `af_layout::check` (the triangle and its label on no other node or line); the canvas never asks for it | As listed. Decided by the user on 5 December 2026 (accepted as a set) | The standard's preferred symbol, placed as its figure places it. The core sends no sentences: the label is text the interface gave | Decided |
+| DX10 | **What a fragment holds when the argument is not a tree** | A context, assumption or justification of the cut node goes with it into its fragment; a node with a second parent in another fragment is drawn where its first parent is and repeated, with the decorator, under the other; a challenge goes with what it challenges | As listed, checked on the gallery's `shared-support` and `attachments` fixtures. Decided by the user on 5 December 2026 (accepted as a set) | §1:2.2.20 repeats the element at the cut, and §1:2.2.2 allows several parents. Each element is drawn whole in exactly one fragment | Decided |
+| DX11 | **How the interactive viewer draws** | (a) the viewer builds SVG from the render model in TypeScript, a second renderer; (b) the data carries the drawing of DX1 as an SVG tree (element, attributes, children) and the viewer builds it with `createElementNS`, adding behaviour: pan, zoom, focus, selection, details, toggletips; (c) the viewer reuses the canvas's `draw.ts` | (b). Decided by the user on 5 December 2026 (accepted as a set) | One drawing for both exports, made where the geometry is. The viewer stays small and has no drawing code to drift. Building with `createElementNS` and `textContent` passes a site's Trusted Types without a policy, which parsing an SVG string does not. A canvas (c) is one bitmap to a screen reader. #564 said the data is "the diagram the core already lays out"; (b) is that, drawn | Decided |
+| DX12 | **The element** | `<af-diagram>`, an ES module defining it once (guarded); attributes `src`, `view` (an argument package), `show`, `highlight`, `selected`, `outline` (`beside`, `below`, `none`), `theme` (`auto`, `light`, `dark`), `lang`; `src` resolved against the page and the fonts against the viewer's own URL (`import.meta.url`), so no path assumes the site's root; the event `af-select`; colours as `--af-*` custom properties; parts for the toolbar, details and outline; a shadow root with its styles adopted, not inlined; ids prefixed per instance | As listed; the attribute list is #564's. Decided by the user on 5 December 2026 (accepted as a set) | #564's list, and the isolation and theming the research found missing in Mermaid. The tag name stays `af-diagram` across minor versions; a second major would be `af-diagram-2` only if two must share a page | Decided |
+| DX13 | **Reading the argument without a mouse** | The diagram is one tab stop, a tree (`tree`, `treeitem`, `aria-level`, `aria-expanded`) in the argument's order, as the Argument Navigator nests it (a second parent's child a reference, SP8); arrow keys move, Enter opens details, Escape closes a toggletip; the focused node is panned into view clear of the details; buttons for zoom in, out, fit and pan; the outline beside it; focus visible at 2 px with 3:1 contrast; motion off under `prefers-reduced-motion`; system colours under `forced-colors` | As listed. Decided by the user on 5 December 2026 (accepted as a set) | WCAG 2.2 AA (2.1.1, 2.4.7, 2.4.11, 2.5.7, 2.5.8, 1.4.13), and #564: "reach every element by keyboard, and read the argument as an outline" | Decided |
+| DX14 | **CSP and no network** | The interactive page carries `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:">` and its data as a JSON data block. That data is written with every `<` as `\u003c`, every `>` as `\u003e` and every `&` as `\u0026`, and U+2028 and U+2029 as `\u2028` and `\u2029`, so no text of the case can end the block (`</script>`), open a comment in it (`<!--`) or break a reader that treats it as script; the viewer reads it with `JSON.parse` of the block's text. The `<meta>` policy only adds to a CSP header the server sends with the file, so the page works where the server sends none or one that allows its hashes; a site that sends a strict header for every file uses the kit. The kit needs only `script-src 'self'`, `connect-src 'self'` and `font-src 'self'`: no inline script, style or `style=""`, fonts loaded from files beside the viewer, the data fetched from `src` and nothing else | As listed; that adopted stylesheets need no `'unsafe-inline'` is checked in Chromium, Firefox and WebKit in X3. Decided by the user on 5 December 2026 (accepted as a set) | #564: "it loads nothing from the network", and the website's CSP. A policy in the file makes the promise enforced, not only kept | Decided |
+| DX15 | **Evidence locations** | (a) never; (b) offered, off by default: a location that is an `https:`, `http:` or `mailto:` address is a link with `rel="noopener noreferrer"`; a path is shown as text, never a link; (c) on by default | (b). Decided by the user on 5 December 2026 | EV12 kept opening a location in the application for a step of its own, because a location arrives in a file the user may not have written. A reader's browser following a web address is not the application opening it, but a path would publish the author's disk layout, and a `file:` link resolves on nobody else's machine | Decided |
+| DX16 | **Problems and review findings** | (a) never in an export; (b) offered, off by default, from the revision exported: problems on their nodes with their codes' meanings, open findings with their guidelines, without reviewers' or agents' names; (c) problems only | (b), in a late step (X7). Decided by the user on 5 December 2026 | A published diagram usually shows the argument, not its work in progress (PL6 kept marks out of the SVG). An internal review site may want both. Names are personal data and stay out. Review packets and agent data never go (DL18) | Decided |
+| DX17 | **Files the export writes** | Desktop: one file, or a folder or a `.zip` for a split or a kit, chosen in the save dialog; browser: one file, or a `.zip`. Bytes made by the core and the interface; written by the shell (`af-files` `write_whole` in the desktop, a download in the browser) | As listed | Pure crates do no I/O; the review's Markdown already goes this way | Settled |
+| DX18 | **Plugins for documentation systems** | (a) none: the kit's README gives each system's snippet, and the Hugo shortcode as a file; (b) the viewer published to npm as well, at versioned URLs; (c) plugins published for MkDocs and Sphinx (PyPI) and Docusaurus (npm) | (a) now; (b) and (c) only when users ask. Decided by the user on 5 December 2026 | Each plugin only emits the tag and loads the script, so it adds little to a snippet, and each is a package to publish, version and keep working | Decided |
+| DX19 | **The website's diagrams** | (a) made by a command in CI from the example cases, with IBM's own Plex files checked by hash; (b) exported by hand from the application and committed to the website | (a). Decided by the user on 5 December 2026 (accepted as a set) | #564: "the build also gives the viewer script and, for the example cases, their data files". DATUM never enters CI; the faces are IBM's, unchanged | Decided |
+| DX20 | **What of DATUM an export carries** | (a) the colour values the diagram uses (a handful of fills, strokes and text colours, light and dark) copied as the defaults of the `--af-*` properties, and the Plex subsets (OFL); no DATUM code, stylesheet, component or token file; (b) a neutral palette of the viewer's own, not DATUM's; (c) no colours: everything from the host page | (a). Decided by the user on 5 December 2026 (accepted as a set) | #564: "an exported file is given away. The viewer should need only token values and the fonts." An export goes to third-party sites, and DATUM's licence is tied to Assurance Forge, so the export stays free of DATUM: only the values the diagram draws with, which a host page can override. The faces are IBM's, under the OFL. A test fails if the viewer bundle imports anything of DATUM's | Decided |
+| DX21 | **Links to a node** | `#<element id>.<GSN identifier>` (the element's `id` attribute, default `case`), else the SACM id where there is no identifier or it is shared; selection writes it with `replaceState`; opening a link selects and pans to the node, opening its module | As listed. Decided by the user on 5 December 2026 (accepted as a set) | Readers cite identifiers, and a page may hold several diagrams. An identifier can be renumbered, but the SACM id is meaningless to a reader | Decided |
+| DX22 | **The data's version** | `{"format": "af-diagram", "version": 1, …}`, with a JSON Schema in `docs/reference/`; the viewer's file names its major version (`af-diagram-1.js`), reads every minor of its major, ignores fields it does not know, and refuses another major with a message in the diagram's place | As listed. Decided by the user on 5 December 2026 (accepted as a set) | #564: "the data's shape gets a version number, since the website and saved exports both depend on it" | Decided |
+| DX23 | **The viewer's words** | The viewer's own labels (Fit, Zoom in, Outline, Details, the GSN kinds) are its frontend's, in English and Japanese, in the export's language unless the element's `lang` says otherwise; the data carries codes (kinds, marks) and the case's text, never sentences from the core | As listed | The core sends codes, not sentences | Settled |
+| DX24 | **Where it comes in the order of work** | (a) X1 and X2 next, after the performance fixes in hand, ahead of modular M4; then X3 to X5; (b) after modular M4 to M6, as the coverage inventory's order says; (c) the interactive export first | (b): X1 and X2 after modular M4 to M6, then X3 to X7. Decided by the user on 5 December 2026; this page had recommended (a) | The coverage inventory's order stands: modules first. The interactive export builds on the SVG's drawing, so it follows X1 | Decided |
+
+## The pieces
+
+| Piece | Where |
+|---|---|
+| The SVG tree of a render model (DX1, DX2, DX4, DX5), replacing the gallery's writer; `Decorator::OffDiagram` and the layout of fragments (DX9, DX10), with their checks | `af-layout` (`svg`, `model`, `check`) |
+| A new crate: the export options, the fragments of a split, the font subsets (DX3), the SVG file, the viewer's data (the drawing, each element's details from the GSN view, the glossary, the evidence register, the modules) and its JSON Schema (DX22). Pure, built for `wasm32-unknown-unknown`, tested alone | `af-export` (new) |
+| `Core::export_svg` and `Core::export_diagram`, returning bytes and file names; TypeScript bindings | `af-api` |
+| Pass-through | `af-wasm`, `af-desktop` |
+| The viewer: the element, pan and zoom, the tree and outline, details, toggletips, modules, deep links, print and themes. TypeScript with no dependency on React or DATUM, built as one ES module; MIT, the repository's licence | `viewer/` (new, a package of its own) |
+| The dialogs, the assembly of the interactive page (the viewer, its hashes, the data block) and of the kit and its `.zip`, the snippets | `ui/src/export/` |
+| The command that makes the website's files (DX19) | an example of `af-export`, as the gallery is of `af-layout` |
+| The mapping record's off-diagram section, the conformance and capability matrices' rows (GSN3-CORE-012, AF-GSN-013), the coverage inventory, a user guide page "Put a diagram on your documentation site" | `docs/` |
+
+## How it is tested
+
+- **The SVG** (`af-layout`, `af-export`): every gallery fixture written and
+  read back as XML; every node's id present once; no `<script>`, `on*`,
+  `foreignObject` or external reference; every character drawn present in an
+  embedded face; `af_layout::check` on every fragment. The gallery's
+  `index.html` shows the exported SVGs beside its own, and `pnpm verify`
+  compares the exported SVG in an `<img>` with the canvas's screenshot.
+- **The split**: on the gallery's fixtures with cuts chosen by the test,
+  every element drawn whole in exactly one fragment, each cut repeated at the
+  top of its fragment, each decorator naming a fragment that exists.
+- **The viewer** (`viewer/`, unit tests and Playwright in Chromium, Firefox
+  and WebKit): the interactive page opened from `file://` and from a server
+  that sends a strict CSP header; two diagrams on one page; the request log
+  holds nothing but the page (one file) or the viewer, the data and the
+  fonts (kit); keyboard-only walks of the tree; an axe-core scan with no
+  violations; `prefers-reduced-motion`, dark and forced colours; a case text
+  holding `<script>` and a `javascript:` location shown as text. In the one
+  file, a case whose texts hold `</script>`, `</SCRIPT >`, `<!--`, `&`,
+  U+2028 and U+2029 opens, draws every node and shows each text exactly as
+  written; the data block holds no raw `<`. The kit is served under a path
+  prefix (`/prefix/guide/case/`), and the snippets of each system are tried
+  there, so a path that assumes the site's root fails.
+- **DATUM stays out**: a test fails when the viewer's bundle imports from
+  `@datum-ui` or `ui/src/design`.
+- **Size and speed**: the interactive page of the 2,000-node and 5,000-node
+  cases of the responsiveness plan opened, fitted and walked by keyboard
+  within budgets added to `ui/scripts/budgets.mjs`.
+- **Interface**: the dialogs in both shells and both languages, checked in
+  the running application as interface changes are.
+
+## The goals
+
+As decided:
+
+- [ ] **X1. Diagram as SVG.** The diagram shown, light or dark, with the
+      faces subset and embedded (DX1 to DX6, DX17); File ▸ Export ▸ Diagram
+      as SVG… in both shells; the gallery writes through it. Every module as
+      a file of its own.
+- [ ] **X2. The split, with the off-diagram decorator** (DX7 to DX10): the
+      dialog's cuts, kept per user and case; a fragment per file; GSN3-CORE-012
+      to supported in render.
+- [ ] **X3. The interactive page** (DX11, DX13, DX14, DX21 to DX23): one
+      file, the argument as drawn, details, outline, keyboard, pan and zoom,
+      light and dark, print; File ▸ Export ▸ Interactive Diagram… with "A
+      file to send or open". The data block escaped as DX14 says, with the
+      closing-tag test under [how it is tested](#how-it-is-tested).
+- [ ] **X4. What readers can see**: descriptions, the glossary's toggletips
+      and list, modules as views with the compartment opening its module,
+      SACM details; each a checkbox of the dialog.
+- [ ] **X5. The website kit** (DX12): the element and its attributes for
+      #564, the `.zip`, the snippets and the Hugo shortcode, the user guide
+      page. This repository's own documentation site (MkDocs) shows a sample
+      case through it, as the first site to use it.
+- [ ] **X6. The website's files** (DX19): the command, run in CI on the
+      example cases with IBM's Plex checked by hash.
+- [ ] **X7. Evidence links, problems and review findings**, as DX15 and DX16
+      decided: each offered, off by default; a link only for a web address;
+      no reviewer's or agent's name.
+
+X1 is shippable alone; X2 needs X1; X3 needs X1's drawing; X4 and X5 need
+X3; X6 needs X5. X1 starts after modular M4 to M6 (DX24).
+
+## Out of scope
+
+| Left out | Why |
+|---|---|
+| PDF and Word reports | The user: "not for old Word reports or PDFs". A browser prints the SVG and the interactive page |
+| Editing in an export | Read-only, as #564 says; the case is edited in the application |
+| The SACM file inside an export | It would publish everything the diagram does not show; the case is shared as the case |
+| An export from an agent over MCP | An agent reads the case; writing a published file is the user's act. A tool of its own, later, if asked |
+| Server rendering and hosting | Nothing leaves the machine; a site hosts the files |
+| The off-diagram decorator on the canvas | #454: "the canvas does not draw the decorator" |
+| PNG | A browser or any viewer turns the SVG into one; it can be added if users ask |
+
+## Questions for the user
+
+All answered by the user on 5 December 2026, as recorded in the decisions:
+DX7 (a), with DX8 as proposed; DX15 (b); DX16 (b); DX18 (a); DX24 (b),
+against this page's recommendation; and DX20 (a), with the other proposed
+decisions, accepted as a set.
+
+## Open questions
+
+- **A subset of the argument in the viewer, with the decorator.** `show`
+  draws a subset at its places in the whole layout (DX12). Whether a subset's
+  edge should carry the off-diagram decorator where the argument continues,
+  which would need the subset laid out as a fragment (DX9).
+- **A second parent across fragments** (DX10) on real cases: the large
+  sanitized case is to be split by hand in X2 to see whether repeated
+  elements read well.
+- **The font subsetting crate** (DX3): it must build for
+  `wasm32-unknown-unknown`, keep advances and kerning, and write WOFF2 or a
+  compact TrueType; and pass `cargo deny`.
+- **Constructed stylesheets under a strict `style-src`** (DX14): believed
+  not to need `'unsafe-inline'`; to be shown in all three engines in X3.
