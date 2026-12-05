@@ -30,29 +30,9 @@
     },
     {
       "case": "2,000 nodes",
-      "measure": "menu",
-      "menu": "Remove",
-      "value": 171.8,
-      "budget": 100
-    },
-    {
-      "case": "2,000 nodes",
-      "measure": "menu",
-      "menu": "Connect…",
-      "value": 121.8,
-      "budget": 100
-    },
-    {
-      "case": "2,000 nodes",
       "measure": "editMedian",
       "value": 178.2,
       "budget": 100
-    },
-    {
-      "case": "2,000 nodes",
-      "measure": "editWorst",
-      "value": 341.3,
-      "budget": 300
     },
     {
       "case": "5,000 nodes",
@@ -81,13 +61,6 @@
     {
       "case": "5,000 nodes",
       "measure": "menu",
-      "menu": "Move…",
-      "value": 158,
-      "budget": 100
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "menu",
       "menu": "Connect…",
       "value": 253.4,
       "budget": 100
@@ -112,12 +85,6 @@
       "menu": "node menu",
       "value": 169.6,
       "budget": 100
-    },
-    {
-      "case": "5,000 nodes",
-      "measure": "editMedian",
-      "value": 626.6,
-      "budget": 300
     }
   ]
 }
