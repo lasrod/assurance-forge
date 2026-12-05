@@ -626,3 +626,62 @@ fn an_away_element_a_proposal_adds_names_its_parent_and_the_element_it_cites() {
     assert_eq!(named, [Some("G1"), Some("BA1")]);
     assert_eq!(change.created.len(), 1 + 1, "the claim and its context");
 }
+
+/// A report opened counts its stale proposals and not its current ones
+/// (RR6), and the recovery copy keeps which is which (PP11): both now
+/// compare each distinct case a proposal was made against once.
+#[test]
+fn rr6_pp11_a_report_and_a_copy_tell_a_stale_proposal_from_a_current_one() {
+    let mut core = opened(&sample());
+    shown(core.start_proposal(None, Some("Ana"), AT));
+    applied(&core.set_text("G3", TextField::Statement, PROPOSED));
+    shown(core.close_proposal(AT));
+    shown(core.start_proposal(None, Some("Ana"), AT));
+    applied(&core.set_text("G5", TextField::Statement, "Another claim."));
+    shown(core.close_proposal(AT));
+    // G3, which P1 changes, changed in the case: P1 stale, P2 made again
+    // and current (AU2).
+    applied(&core.set_text("G3", TextField::Name, "Top"));
+    let states = |core: &Core| -> Vec<(String, ProposalState)> {
+        core.review()
+            .unwrap_or_else(|| panic!("a review"))
+            .proposals
+            .into_iter()
+            .map(|proposal| (proposal.id, proposal.state))
+            .collect()
+    };
+    let expected = vec![
+        ("P1".to_owned(), ProposalState::Stale),
+        ("P2".to_owned(), ProposalState::Current),
+    ];
+    assert_eq!(states(&core), expected, "setup");
+
+    let copy = match core.recovery_copy("case.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let json = match core.write_review("case.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(
+        core.open_review(json.as_bytes(), AT),
+        af_api::contract::ReviewOpened::Opened {
+            proposals: 2,
+            stale: 1,
+            ..
+        }
+    ));
+    assert_eq!(states(&core), expected, "the report");
+
+    // Restored on the case it was kept with, so the restore changes the
+    // review alone and makes no proposal again.
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    let mut again = opened(envelope["xmi"].as_str().unwrap_or_default().as_bytes());
+    assert!(matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Reviewed { .. }
+    ));
+    assert_eq!(states(&again), expected, "the copy");
+}

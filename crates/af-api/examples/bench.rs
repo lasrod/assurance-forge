@@ -1027,7 +1027,7 @@ fn run_all() -> Result<(), String> {
     let _ = writeln!(md, "\n## Memory, MB\n");
     let _ = writeln!(
         md,
-        "| Case | Document as read | A clone of it | Open core | Review | Undo history after {EDITS} edits | Per edit, KB |\n|---|--:|--:|--:|--:|--:|--:|"
+        "| Case | Document as read | A clone of it, KB | Open core | Review | Undo history after {EDITS} edits | Per edit, KB |\n|---|--:|--:|--:|--:|--:|--:|"
     );
     for (case, measured) in cases.iter().zip(&results) {
         let per_edit = measured.history.map(|history| history / EDITS);
@@ -1036,7 +1036,7 @@ fn run_all() -> Result<(), String> {
             "| {} | {} | {} | {} | {} | {} | {} |",
             case_name(case),
             mb(measured.document),
-            mb(measured.snapshot),
+            kb(measured.snapshot),
             mb(measured.core),
             mb(measured.review),
             measured

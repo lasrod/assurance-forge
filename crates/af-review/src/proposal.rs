@@ -1230,10 +1230,13 @@ impl Review {
     /// not yet changed left out, as its close would drop it.
     #[must_use]
     pub fn kept(&self, case: &Document, at: f64) -> Review {
+        // Each distinct case compared once, not once a proposal: a whole
+        // comparison takes milliseconds at size.
+        let now = self.case_now(case);
         let mut kept = self.clone();
         kept.proposals.retain(|proposal| self.holds(proposal));
         for proposal in &mut kept.proposals {
-            proposal.current = proposal.against.as_deref() == Some(case);
+            proposal.current = now.is(&proposal.against);
             if self.open.as_deref() == Some(proposal.id.as_str())
                 && proposal.steps != self.opened_steps
             {
