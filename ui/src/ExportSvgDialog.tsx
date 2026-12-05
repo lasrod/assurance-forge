@@ -133,7 +133,7 @@ export function ExportSvgDialog({
         onChange={(choice) => setSplit((now) => ({ ...now, on: choice === 'split' }))}
         className="af-export-svg-split"
       />
-      {canSplit && dropped > 0 && (
+      {scope === 'shown' && dropped > 0 && (
         <p className="datum-meta" role="status" data-testid="export-split-dropped">
           {t('exportSplitDropped', { count: dropped })}
         </p>
@@ -176,7 +176,7 @@ export function ExportSvgDialog({
                 return (
                   <li key={cut?.node ?? ':first'}>
                     <Field
-                      label={t('exportSplitFileName', { file: `${stem}-${index + 1}.svg` })}
+                      label={t('exportSplitFileName', { file: split.cuts.length === 0 ? `${stem}.svg` : `${stem}-${index + 1}.svg` })}
                       value={name ?? ''}
                       placeholder={fallback(index + 1)}
                       autoComplete="off"

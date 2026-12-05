@@ -262,6 +262,8 @@ test('X2: split at nodes picked in the list and the picture, a file for each par
   await expect(dialog.getByTestId('export-split')).toHaveCount(0);
   await dialog.getByRole('radio', { name: 'A file for each part, split at nodes I pick' }).check();
   await expect(dialog.getByTestId('export-split-zip')).toHaveText('No node is picked yet: the export is one file.');
+  // Named as that one file is.
+  await expect(dialog.getByTestId('export-split-files').getByRole('textbox', { name: 'Name of assurance-forge-example.svg' })).toHaveCount(1);
   // Only the goals and strategies another node supports are offered.
   const nodes = dialog.getByTestId('export-split-nodes').getByRole('checkbox');
   expect(await nodes.evaluateAll((boxes) => boxes.map((box) => box.closest('label')?.textContent?.trim()))).toEqual([
