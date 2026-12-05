@@ -25,7 +25,9 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
-af-api = { path = "../af-api", features = ["pack"] }
+af-api = { path = "../af-api" }
+# Embeds an export's faces (DX3), once the core is let go.
+af-export = { path = "../af-export", features = ["pack"] }
 af-agent = { path = "../af-agent" }
 af-files = { path = "../af-files" }
 af-layout = { path = "../af-layout" }

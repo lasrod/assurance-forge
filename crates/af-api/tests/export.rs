@@ -46,6 +46,23 @@ fn request(scope: ExportScope, theme: ExportTheme, file: &str) -> SvgExport {
     }
 }
 
+/// A file an export makes, its faces embedded as the shells embed them.
+struct Packed {
+    name: String,
+    bytes: Vec<u8>,
+}
+
+/// `core`'s export of `request`, packed with the faces it was handed.
+fn packed(core: &mut Core, request: &SvgExport) -> Result<Packed, &'static str> {
+    let export = core.export_svg(request)?;
+    let bytes = af_export::pack(&export, |face| core.font_bytes(face).unwrap_or_default())
+        .map_err(af_export::Refusal::code)?;
+    Ok(Packed {
+        name: export.name().to_owned(),
+        bytes,
+    })
+}
+
 fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap_or_else(|error| panic!("UTF-8: {error}"))
 }
@@ -87,13 +104,11 @@ fn entries(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
 fn the_diagram_shown_is_one_svg_named_after_the_case_file() {
     let mut core = opened("sacm_example_core_argument.sacm.xmi");
     let revision = core.revision();
-    let exported = core
-        .export_svg(&request(
-            ExportScope::Shown,
-            ExportTheme::Light,
-            "brakes.sacm.xmi",
-        ))
-        .unwrap_or_else(|code| panic!("{code}"));
+    let exported = packed(
+        &mut core,
+        &request(ExportScope::Shown, ExportTheme::Light, "brakes.sacm.xmi"),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
     assert_eq!(exported.name, "brakes.svg");
     let svg = text(&exported.bytes);
     assert!(svg.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg "));
@@ -130,20 +145,16 @@ fn the_diagram_shown_is_one_svg_named_after_the_case_file() {
 #[test]
 fn dark_differs_from_light_only_in_its_colours() {
     let mut core = opened("sacm_example_core_argument.sacm.xmi");
-    let light = core
-        .export_svg(&request(
-            ExportScope::Shown,
-            ExportTheme::Light,
-            "a.sacm.xmi",
-        ))
-        .unwrap_or_else(|code| panic!("{code}"));
-    let dark = core
-        .export_svg(&request(
-            ExportScope::Shown,
-            ExportTheme::Dark,
-            "a.sacm.xmi",
-        ))
-        .unwrap_or_else(|code| panic!("{code}"));
+    let light = packed(
+        &mut core,
+        &request(ExportScope::Shown, ExportTheme::Light, "a.sacm.xmi"),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    let dark = packed(
+        &mut core,
+        &request(ExportScope::Shown, ExportTheme::Dark, "a.sacm.xmi"),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
     assert_ne!(light.bytes, dark.bytes);
     let without_style = |svg: &str| {
         let start = svg.find("<style>").unwrap_or(0);
@@ -161,13 +172,11 @@ fn dark_differs_from_light_only_in_its_colours() {
 fn the_package_shown_is_the_diagram_exported() {
     let mut core = opened("modular.sacm.xmi");
     assert!(core.show_package(Some("pkg_braking")));
-    let exported = core
-        .export_svg(&request(
-            ExportScope::Shown,
-            ExportTheme::Light,
-            "modular.sacm.xmi",
-        ))
-        .unwrap_or_else(|code| panic!("{code}"));
+    let exported = packed(
+        &mut core,
+        &request(ExportScope::Shown, ExportTheme::Light, "modular.sacm.xmi"),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
     let svg = text(&exported.bytes);
     assert_eq!(
         first(svg, "title"),
@@ -183,13 +192,11 @@ fn the_package_shown_is_the_diagram_exported() {
 #[test]
 fn every_module_is_a_file_of_its_own_in_one_zip() {
     let mut core = opened("modular.sacm.xmi");
-    let exported = core
-        .export_svg(&request(
-            ExportScope::Modules,
-            ExportTheme::Light,
-            "modular.sacm.xmi",
-        ))
-        .unwrap_or_else(|code| panic!("{code}"));
+    let exported = packed(
+        &mut core,
+        &request(ExportScope::Modules, ExportTheme::Light, "modular.sacm.xmi"),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
     assert_eq!(exported.name, "modular.zip");
     let files = entries(&exported.bytes);
     let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
@@ -220,13 +227,11 @@ fn term_underlines_are_drawn_as_the_canvas_draws_them() {
         .map(|node| node.terms.len())
         .sum::<usize>();
     assert!(marked > 0, "setup: terms marked on the canvas");
-    let exported = core
-        .export_svg(&request(
-            ExportScope::Shown,
-            ExportTheme::Light,
-            "terms.sacm.xmi",
-        ))
-        .unwrap_or_else(|code| panic!("{code}"));
+    let exported = packed(
+        &mut core,
+        &request(ExportScope::Shown, ExportTheme::Light, "terms.sacm.xmi"),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
     let svg = text(&exported.bytes);
     assert_eq!(
         svg.matches("class=\"af-underline af-term\"").count(),
@@ -272,7 +277,7 @@ fn an_export_is_refused_with_nothing_to_draw_or_a_proposal_shown() {
 fn the_browsers_export_packed_apart_is_the_desktops() {
     // The browser's core draws the files; its export module, loaded on the
     // first export, packs what crosses to it as JSON with the faces the core
-    // was handed (DX3). The bytes are the desktop's, made at once.
+    // was handed (DX3). The bytes are the desktop's, packed as drawn.
     for (sample, scope) in [
         ("modular.sacm.xmi", ExportScope::Shown),
         ("modular.sacm.xmi", ExportScope::Modules),
@@ -280,11 +285,9 @@ fn the_browsers_export_packed_apart_is_the_desktops() {
     ] {
         let mut core = opened(sample);
         let asked = request(scope, ExportTheme::Dark, sample);
-        let desktop = core
-            .export_svg(&asked)
-            .unwrap_or_else(|code| panic!("{sample}: {code}"));
+        let desktop = packed(&mut core, &asked).unwrap_or_else(|code| panic!("{sample}: {code}"));
         let unpacked = core
-            .export_unpacked(&asked)
+            .export_svg(&asked)
             .unwrap_or_else(|code| panic!("{sample}: {code}"));
         let json = serde_json::to_string(&unpacked).unwrap_or_default();
         assert!(!json.contains("@font-face"), "{sample}: no faces cross");
@@ -303,4 +306,33 @@ fn the_browsers_export_packed_apart_is_the_desktops() {
             assert!(text(svg).contains("@font-face"), "{sample}: faces embedded");
         }
     }
+}
+
+#[test]
+fn a_module_named_with_nothing_a_file_name_keeps_is_named_in_the_pages_word() {
+    let mut core = opened("modular.sacm.xmi");
+    let modules: Vec<String> = core
+        .packages()
+        .into_iter()
+        .filter(|package| package.kind == "ArgumentPackage")
+        .map(|package| package.id)
+        .collect();
+    for (id, name) in modules.iter().zip([" / ", "?"]) {
+        assert!(
+            !matches!(
+                core.rename_module(id, name),
+                af_api::contract::EditResult::Refused { .. }
+            ),
+            "setup: {id} renamed"
+        );
+    }
+    let mut asked = request(ExportScope::Modules, ExportTheme::Light, "modular.sacm.xmi");
+    // The page's word, cleaned as a module's own name is.
+    asked.words.unnamed_module = "Module: unnamed/".to_owned();
+    let exported = packed(&mut core, &asked).unwrap_or_else(|code| panic!("{code}"));
+    let names: Vec<String> = entries(&exported.bytes)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["Module unnamed.svg", "Module unnamed (2).svg"]);
 }

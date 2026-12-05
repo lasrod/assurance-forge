@@ -197,4 +197,28 @@ describe('the core in its worker', () => {
     expect(loads).toBe(2);
     expect(handed).toEqual([[0, 1, 2, 3, 4].map((face) => new Uint8Array([face]))]);
   });
+
+  it('calls an export module that trapped no more, and asks for a reload', async () => {
+    const core = { fontBytes: () => new Uint8Array() } as unknown as WasmCore;
+    const packed: string[] = [];
+    const load = async () =>
+      ({
+        default: async () => undefined,
+        Packer: class {
+          pack(unpacked: string) {
+            packed.push(unpacked);
+            if (unpacked === 'trap') throw new WebAssembly.RuntimeError('unreachable');
+            if (unpacked === 'not json') throw new Error('export-unpacked');
+            return { refused: undefined, name: 'case.svg', bytes: new Uint8Array(), free: () => undefined };
+          }
+        },
+      }) as unknown as typeof import('../wasm-export/af_export_wasm');
+    const pack = packing(core, load);
+    // Its own refusal is the call's error, as af-wasm's are.
+    await expect(pack('not json')).rejects.toThrow('export-unpacked');
+    expect(await pack('first')).toMatchObject({ result: 'exported' });
+    expect(await pack('trap')).toEqual({ result: 'refused', code: 'AF-EXPORT-008' });
+    expect(await pack('after')).toEqual({ result: 'refused', code: 'AF-EXPORT-008' });
+    expect(packed).toEqual(['not json', 'first', 'trap']);
+  });
 });

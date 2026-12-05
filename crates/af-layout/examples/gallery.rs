@@ -293,9 +293,18 @@ fn run() -> Result<(), String> {
             description: shows,
             language,
         };
-        let written = picture(&engine, &view, &diagram, &report, &words)?;
-        std::fs::write(format!("{out}/{name}.svg"), &written).map_err(|e| format!("{out}: {e}"))?;
-        let kilobytes = written.len() as f64 / 1024.0;
+        // A fixture the export refuses is reported with the rest, not the end of the run.
+        let kilobytes = match picture(&engine, &view, &diagram, &report, &words) {
+            Ok(written) => {
+                std::fs::write(format!("{out}/{name}.svg"), &written)
+                    .map_err(|e| format!("{out}: {e}"))?;
+                written.len() as f64 / 1024.0
+            }
+            Err(refusal) => {
+                unlike.push(format!("{name}: not exported, {refusal}"));
+                0.0
+            }
+        };
         // What the subsets cannot draw as the layout measured it.
         let used = engine.text_use(&diagram);
         for face in FaceName::ALL {

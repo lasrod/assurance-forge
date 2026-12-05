@@ -2787,16 +2787,6 @@ pub struct ExportWords {
     pub notice: String,
 }
 
-/// What File ▸ Export ▸ Diagram as SVG… made (X1): the bytes of one file and
-/// its name, which the shell writes where the user chooses. Not sent to the
-/// page as JSON: each shell hands the bytes on as bytes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Exported {
-    /// `<case>.svg`, or `<case>.zip` holding a `.svg` per argument package.
-    pub name: String,
-    pub bytes: Vec<u8>,
-}
-
 /// The TypeScript declarations of every type above, in one module, as
 /// `bindings/api.ts` holds them.
 #[cfg(feature = "typescript")]

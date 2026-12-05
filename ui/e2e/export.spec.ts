@@ -197,3 +197,21 @@ test('the export module is fetched on the first export, not before and not again
   expect((await downloaded(page)).bytes.toString('utf-8')).toContain('@font-face');
   expect(fetched).toHaveLength(first);
 });
+
+test('an export whose module did not load says so, and the next export loads it', async ({ page }) => {
+  let refused = 0;
+  await page.context().route(
+    (url) => url.pathname.includes('af_export_wasm'),
+    async (route) => {
+      if (refused++ === 0) await route.abort('internetdisconnected');
+      else await route.continue();
+    },
+  );
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  await exportDialog(page);
+  await page.getByTestId('export-svg-export').click();
+  await expect(status(page)).toContainText('The part of Assurance Forge that makes the file could not be loaded.');
+  await exportDialog(page);
+  expect((await downloaded(page)).name).toBe('sacm_example_core_argument.svg');
+  expect(refused).toBe(2);
+});

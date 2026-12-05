@@ -335,6 +335,7 @@ tests = [
   "crates/af-api/tests/export.rs::the_browsers_export_packed_apart_is_the_desktops",
   "ui/e2e/export.spec.ts::Diagram as SVG… downloads the diagram shown, which opens and draws its text as the canvas does",
   "ui/e2e/export.spec.ts::the export module is fetched on the first export, not before and not again",
+  "ui/e2e/export.spec.ts::an export whose module did not load says so, and the next export loads it",
 ]
 docs = ["docs/roadmap/diagram-export.md"]
 

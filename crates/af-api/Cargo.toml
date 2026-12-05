@@ -13,10 +13,6 @@ publish = false
 # tests turn it on, to write and check `bindings/api.ts`; the shells serialize
 # the same types with serde.
 typescript = ["dep:ts-rs"]
-# `Core::export_svg`, the export with its faces embedded: the desktop's. The
-# browser's core leaves it out, for the module it loads on the first export
-# (DX3 of docs/roadmap/diagram-export.md).
-pack = ["af-export/pack"]
 
 [dependencies]
 af-agent = { path = "../af-agent" }
@@ -36,7 +32,9 @@ sha2 = "0.11.0"
 ts-rs = { version = "12.0.1", optional = true }
 
 [dev-dependencies]
-af-api = { path = ".", features = ["typescript", "pack"] }
+af-api = { path = ".", features = ["typescript"] }
+# Packs the exports in tests, as the shells do.
+af-export = { path = "../af-export", features = ["pack"] }
 # Counts the bytes allocated, for the bench's memory of the undo history
 # (`examples/bench.rs`): a global allocator needs no unsafe code this way.
 cap = "0.1.2"

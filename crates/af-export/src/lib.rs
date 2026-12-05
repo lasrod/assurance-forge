@@ -428,14 +428,26 @@ pub fn file_stem(name: &str) -> Option<String> {
     if stem.is_empty() {
         return None;
     }
-    let device = stem.split('.').next().unwrap_or("").to_ascii_uppercase();
-    let reserved = matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ((device.starts_with("COM") || device.starts_with("LPT"))
-            && device.len() == 4
-            && device.as_bytes()[3].is_ascii_digit());
-    // Windows reads the name before the first dot as the device's.
+    // Windows reads the name before the first dot, without the spaces that
+    // end it, as the device's.
+    let before_dot = stem.split('.').next().unwrap_or("");
+    let device = before_dot.trim_end().to_ascii_uppercase();
+    let numbered = |prefix: &str| {
+        device.strip_prefix(prefix).is_some_and(|number| {
+            let mut chars = number.chars();
+            matches!(
+                (chars.next(), chars.next()),
+                (Some('0'..='9' | '¹' | '²' | '³'), None)
+            )
+        })
+    };
+    let reserved = matches!(
+        device.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || numbered("COM")
+        || numbered("LPT");
     if reserved {
-        stem.insert(device.len(), '_');
+        stem.insert(before_dot.trim_end().len(), '_');
     }
     Some(stem)
 }
@@ -528,6 +540,11 @@ mod tests {
         assert_eq!(file_stem("con").as_deref(), Some("con_"));
         assert_eq!(file_stem("COM1.case").as_deref(), Some("COM1_.case"));
         assert_eq!(file_stem("lpt9").as_deref(), Some("lpt9_"));
+        assert_eq!(file_stem("COM¹").as_deref(), Some("COM¹_"));
+        assert_eq!(file_stem("conout$").as_deref(), Some("conout$_"));
+        assert_eq!(file_stem("CON .v2").as_deref(), Some("CON_ .v2"));
+        assert_eq!(file_stem("COM10").as_deref(), Some("COM10"));
+        assert_eq!(file_stem("Console").as_deref(), Some("Console"));
         // Bounded in bytes: 80 characters of four bytes each would be 320.
         let wide = file_stem(&"\u{1F600}".repeat(80)).unwrap_or_default();
         assert_eq!((wide.chars().count(), wide.len()), (40, 160));

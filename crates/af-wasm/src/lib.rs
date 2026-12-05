@@ -1046,7 +1046,7 @@ impl WasmCore {
     pub fn export_svg(&mut self, request: &str) -> Result<ExportDrawn, JsError> {
         let request: af_api::contract::SvgExport =
             serde_json::from_str(request).map_err(|_| JsError::new("core-request"))?;
-        Ok(match self.core.export_unpacked(&request) {
+        Ok(match self.core.export_svg(&request) {
             Ok(export) => ExportDrawn {
                 refused: None,
                 unpacked: json(&export)?,

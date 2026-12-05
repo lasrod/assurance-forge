@@ -149,6 +149,15 @@ pub fn unpack_fonts(body: &[u8], lengths: &str) -> Result<Fonts, String> {
     .map_err(|error| format!("font-unreadable:{}", face_name(error.face)))
 }
 
+/// `face`'s place in [`FaceName::ALL`], the order the export's faces are
+/// held in.
+fn face_index(face: FaceName) -> usize {
+    FaceName::ALL
+        .iter()
+        .position(|each| *each == face)
+        .unwrap_or_default()
+}
+
 fn face_name(face: FaceName) -> &'static str {
     match face {
         FaceName::SansRegular => "SansRegular",
@@ -1252,29 +1261,43 @@ async fn export_svg(
     request: SvgExport,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
-    let (exported, beside) = {
+    // Drawn while the core is held; its faces embedded after, so the page's
+    // calls and the agent's are not kept waiting while they are compressed.
+    let (drawn, fonts, beside) = {
         let mut desktop = lock(&state)?;
-        let exported = desktop.core.export_svg(&request);
+        let drawn = desktop.core.export_svg(&request);
+        let fonts = FaceName::ALL.map(|face| {
+            desktop
+                .core
+                .font_bytes(face)
+                .map(<[u8]>::to_vec)
+                .unwrap_or_default()
+        });
         let folder = desktop
             .file
             .as_ref()
             .and_then(|file| file.path.parent().map(Path::to_owned));
-        (exported, folder)
+        (drawn, fonts, folder)
     };
-    let exported = match exported {
-        Ok(exported) => exported,
+    let export = match drawn {
+        Ok(export) => export,
         Err(code) => return Ok(save_refused(code)),
     };
-    let filter: (&str, &[&str]) = if exported.name.ends_with(".zip") {
+    let bytes = match af_export::pack(&export, |face| &fonts[face_index(face)]) {
+        Ok(bytes) => bytes,
+        Err(refusal) => return Ok(save_refused(refusal.code())),
+    };
+    let name = export.name();
+    let filter: (&str, &[&str]) = if name.ends_with(".zip") {
         ("ZIP", &["zip"])
     } else {
         ("SVG", &["svg"])
     };
-    let start = beside.map(|folder| folder.join(&exported.name));
-    let Some(path) = choose_path(&app, &window, start, &exported.name, filter) else {
+    let start = beside.map(|folder| folder.join(name));
+    let Some(path) = choose_path(&app, &window, start, name, filter) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, &exported.bytes).is_err() {
+    if write_whole(&path, &bytes).is_err() {
         return Ok(save_refused(NOT_WRITABLE));
     }
     Ok(SaveResult::Saved {

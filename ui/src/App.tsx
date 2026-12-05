@@ -402,7 +402,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'svgExported':
       return { text: t(state.downloaded ? 'svgExportDownloaded' : 'svgExported', { name: state.name }) };
     case 'svgExportRefused': {
-      const known = /^AF-EXPORT-00[1-7]$/.test(state.code) || state.code === 'AF-SAVE-005';
+      const known = /^AF-EXPORT-00[1-8]$/.test(state.code) || state.code === 'AF-SAVE-005';
       return { text: t('svgNotExported', { reason: known ? t(state.code as MessageKey) : state.code }), tone: 'error' };
     }
     case 'reviewOpened':

@@ -8,6 +8,9 @@
 // as it did on the page.
 
 import init, { WasmCore } from '../wasm/af_wasm';
+// The export module's few lines of glue come with the worker; its
+// WebAssembly is fetched only when `exportModule.default()` is first called.
+import * as exportModule from '../wasm-export/af_export_wasm';
 import type { Packer } from '../wasm-export/af_export_wasm';
 import { createWasmCalls, type Exported, type Pack, type WasmCalls } from './wasmCalls';
 import { JsonText, POISONED, crossing, type Answer, type Call, type Lost, type Phase, type Poisoned } from './workerLink';
@@ -56,17 +59,26 @@ function guarded(core: WasmCore): WasmCore {
 
 /** AF-EXPORT-007: the export module could not be loaded. */
 const EXPORT_MODULE_NOT_LOADED = 'AF-EXPORT-007';
+/** AF-EXPORT-008: the export module stopped part way, and is not used again. */
+const EXPORT_MODULE_STOPPED = 'AF-EXPORT-008';
 
 /**
  * The export's packing (DX3): the export module, crates/af-export-wasm, holds
  * the faces' subsetting, WOFF2's Brotli and the .zip, which nothing else
- * needs. It is fetched the first time someone exports, never before, so the
- * application starts without it, and is kept for the exports after. A load
- * that failed is tried again on the next export.
+ * needs. Its WebAssembly is fetched the first time someone exports, never
+ * before, so the application starts without it, and is kept for the exports
+ * after. A fetch that failed is tried again on the next export: its glue is
+ * part of the worker, since a browser keeps a dynamic import that failed as
+ * failed (Chromium does), and only the WebAssembly is fetched late. A module
+ * that trapped (a
+ * panic, its memory run out) may have stopped part way, so it is not called
+ * again, as the core is not: an export then asks for the page to be reloaded.
  */
 export function packing(core: WasmCore, load: () => Promise<typeof import('../wasm-export/af_export_wasm')>): Pack {
   let packer: Promise<Packer> | null = null;
+  let stopped = false;
   return async (unpacked): Promise<Exported> => {
+    if (stopped) return { result: 'refused', code: EXPORT_MODULE_STOPPED };
     packer ??= load().then(async (module) => {
       await module.default();
       // The faces af-wasm was handed, copied in once.
@@ -80,7 +92,14 @@ export function packing(core: WasmCore, load: () => Promise<typeof import('../wa
       packer = null;
       return { result: 'refused', code: EXPORT_MODULE_NOT_LOADED };
     }
-    const file = loaded.pack(unpacked);
+    let file: ReturnType<Packer['pack']>;
+    try {
+      file = loaded.pack(unpacked);
+    } catch (error) {
+      if (!trapped(error)) throw error;
+      stopped = true;
+      return { result: 'refused', code: EXPORT_MODULE_STOPPED };
+    }
     try {
       return file.refused !== undefined && file.refused !== null
         ? { result: 'refused', code: file.refused }
@@ -100,7 +119,7 @@ async function start(fonts: FontBytes, language: string, slowTexts: number, slow
   // An open's phases are told to the page as each starts, while the open runs (RS9).
   const tell = (phase: string, open: number) => self.postMessage({ phase, open } satisfies Phase);
   const held = guarded(core);
-  calls = createWasmCalls(held, packing(held, () => import('../wasm-export/af_export_wasm')), slowTexts, slowChecks, slowOpen, tell);
+  calls = createWasmCalls(held, packing(held, async () => exportModule), slowTexts, slowChecks, slowOpen, tell);
 }
 
 async function run({ method, args }: Call): Promise<unknown> {

@@ -1831,8 +1831,9 @@ impl Core {
     /// `docs/roadmap/diagram-export.md`), its faces not yet embedded: the
     /// diagram shown, or every argument package, drawn as the canvas draws
     /// it (DX2), in `request`'s look and words, with what each face draws.
-    /// The browser's core gives it to the module that packs it (DX3);
-    /// [`Core::export_svg`] packs it at once. Nothing of the case changes.
+    /// `af_export::pack` embeds the faces: the desktop at once, after the
+    /// core is let go, and the browser in the module it loads on the first
+    /// export (DX3). Nothing of the case changes.
     ///
     /// # Errors
     ///
@@ -1841,7 +1842,7 @@ impl Core {
     /// not the case (`AF-EXPORT-002`), every module was asked of a case
     /// with none (`AF-EXPORT-004`), or text shapes beyond what a subset of
     /// its face carries (`AF-EXPORT-006`).
-    pub fn export_unpacked(
+    pub fn export_svg(
         &mut self,
         request: &contract::SvgExport,
     ) -> Result<af_export::Export, &'static str> {
@@ -1956,7 +1957,8 @@ impl Core {
                     let file = draw(Some(id))?;
                     let name = af_export::unique_name(
                         &af_export::file_stem(&module_name(id))
-                            .unwrap_or_else(|| words.unnamed_module.clone()),
+                            .or_else(|| af_export::file_stem(&words.unnamed_module))
+                            .unwrap_or_else(|| "module".to_owned()),
                         "svg",
                         files.iter().map(|(name, _)| name.as_str()),
                     );
@@ -1970,31 +1972,8 @@ impl Core {
         }
     }
 
-    /// File ▸ Export ▸ Diagram as SVG… (X1 of
-    /// `docs/roadmap/diagram-export.md`): [`Core::export_unpacked`] with
-    /// the measured faces subset and embedded (DX3), as the file's bytes.
-    ///
-    /// # Errors
-    ///
-    /// As [`Core::export_unpacked`], or `AF-EXPORT-003` when a face could
-    /// not be subset.
-    #[cfg(feature = "pack")]
-    pub fn export_svg(
-        &mut self,
-        request: &contract::SvgExport,
-    ) -> Result<contract::Exported, &'static str> {
-        let export = self.export_unpacked(request)?;
-        let fonts = self.engine.as_ref().ok_or(EXPORT_NOTHING_OPEN)?.fonts();
-        let bytes =
-            af_export::pack(&export, |face| fonts.bytes(face)).map_err(af_export::Refusal::code)?;
-        Ok(contract::Exported {
-            name: export.name().to_owned(),
-            bytes,
-        })
-    }
-
-    /// The bytes of `face` as handed in, which the browser's export module
-    /// subsets (DX3); `None` before the fonts are.
+    /// The bytes of `face` as handed in, which `af_export::pack` subsets
+    /// (DX3); `None` before the fonts are.
     pub fn font_bytes(&self, face: af_layout::FaceName) -> Option<&[u8]> {
         self.engine
             .as_ref()
