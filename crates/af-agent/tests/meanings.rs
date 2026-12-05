@@ -101,8 +101,17 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
     // of the uninstantiated mark (W54) an agent's command can meet.
     // So do those of a ball and its label (W47, W54 to W56), and of a
     // module added, renamed or removed (W57 to W59), and of an away element
-    // (W60 to W63), and of pattern notation added in a case (W65).
+    // (W60 to W63), and of pattern notation added in a case (W65); and
+    // those of the add menu an away element is refused by too (W61).
     for code in [
+        "AF-EDIT-001",
+        "AF-EDIT-002",
+        "AF-EDIT-003",
+        "AF-EDIT-004",
+        "AF-EDIT-005",
+        "AF-EDIT-011",
+        "AF-EDIT-015",
+        "AF-EDIT-018",
         "AF-EDIT-050",
         "AF-EDIT-051",
         "AF-EDIT-052",

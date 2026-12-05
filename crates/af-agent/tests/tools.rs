@@ -238,3 +238,81 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
     // The kinds the commands name are described, by reference.
     assert!(schema.pointer("/$defs/ElementKind").is_some(), "{schema}");
 }
+
+#[test]
+fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
+    // MX19: the commands of the modular plan's M2 to M4 reach propose, each
+    // described as the editor's type describes it, with every field.
+    let tool = af_agent::tool("propose").unwrap_or_else(|| panic!("propose"));
+    let schema = serde_json::to_value((tool.input)()).unwrap_or_default();
+    let variants = schema
+        .pointer("/$defs/ProposedCommand/oneOf")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_else(|| panic!("{schema}"));
+    let variant = |name: &str| {
+        variants
+            .iter()
+            .find(|variant| variant.pointer("/properties/command/const") == Some(&name.into()))
+            .cloned()
+            .unwrap_or_else(|| panic!("{name}: {variants:?}"))
+    };
+    for (name, fields, said) in [
+        ("addModule", &["beside", "name"][..], "argument package"),
+        ("renameModule", &["element", "name"][..], "argument package"),
+        ("removeModule", &["element"][..], "holds nothing"),
+        (
+            "addAway",
+            &["parent", "kind", "cites", "asContext"][..],
+            "citing the element",
+        ),
+    ] {
+        let variant = variant(name);
+        let mut required: Vec<String> = variant["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|field| field.as_str().map(str::to_owned))
+            .filter(|field| field != "command")
+            .collect();
+        required.sort_unstable();
+        let mut expected: Vec<String> = fields.iter().map(|field| (*field).to_owned()).collect();
+        expected.sort_unstable();
+        assert_eq!(required, expected, "{name}");
+        let description = variant["description"].as_str().unwrap_or_default();
+        assert!(description.contains(said), "{name}: {description}");
+    }
+    // addAway's kind is an element kind: the five an away element repeats
+    // are among its values.
+    let kinds: Vec<String> = schema
+        .pointer("/$defs/ElementKind")
+        .map(|kind| kind.to_string())
+        .into_iter()
+        .collect();
+    for kind in ["Goal", "Solution", "Context", "Assumption", "Justification"] {
+        assert!(
+            kinds.iter().any(|all| all.contains(kind)),
+            "{kind}: {kinds:?}"
+        );
+    }
+    // The description says to cite, not copy, another module's element.
+    assert!(tool.description.contains("addAway"), "{}", tool.description);
+}
+
+#[test]
+fn an_element_and_a_row_of_the_tree_carry_away_with_its_three_fields() {
+    for name in ["element", "argument_tree"] {
+        let tool = af_agent::tool(name).unwrap_or_else(|| panic!("{name}"));
+        let schema = serde_json::to_value((tool.output)()).unwrap_or_default();
+        let away = schema
+            .pointer("/$defs/Away/properties")
+            .and_then(serde_json::Value::as_object)
+            .unwrap_or_else(|| panic!("{name}: {schema}"));
+        let mut fields: Vec<&String> = away.keys().collect();
+        fields.sort_unstable();
+        assert_eq!(fields, ["cites", "module", "module_name"], "{name}");
+    }
+    let tool = af_agent::tool("case_overview").unwrap_or_else(|| panic!("case_overview"));
+    let schema = serde_json::to_value((tool.output)()).unwrap_or_default();
+    assert!(schema.pointer("/properties/away").is_some(), "{schema}");
+}

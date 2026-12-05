@@ -6,7 +6,7 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. M1 to M5 are built; the rest is not. MX21 and MX22, and
+table included. M1 to M6 are built; the rest is not. MX21 and MX22, and
 the goals M10 and M11, were added on 5 December 2026, and the user decided
 MX21 and MX22 the same day: see [Later decisions](#later-decisions-decided). The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
@@ -447,8 +447,29 @@ As decided:
       already did (V14). A removal refused for away elements (AF-EDIT-068)
       names each by its identifier and module, and, where two would read
       the same, its SACM ID too, which Element Properties shows.
-- [ ] **M6.** What an agent sees (MX19), with MF10's marked samples
-      covering the new fields.
+- [x] **M6.** What an agent sees (MX19), with MF10's marked samples
+      covering the new fields. Built on 5 December 2026: `element` and
+      each `argument_tree` row give an away element `away`, with `cites`,
+      `module` and `module_name` (snake_case, as every other field an
+      agent reads), and `case_overview` counts the away elements by the
+      kind they repeat (`away`, absent when there are none); `element`'s
+      description says what `away` is. The commands of M2 to M4
+      (`addModule`, `renameModule`, `removeModule`, `addAway` for all five
+      kinds) reach `propose` with their schemas and descriptions, and
+      `propose`'s description says to cite another module's element with
+      `addAway` rather than copy it. Every code of M1 to M5 had its
+      meaning; the add menu's refusals an away element meets too
+      (AF-EDIT-001 to 005, 011, 015, 018) now have theirs. A review
+      packet marks an away element in its lists (a claim's children, its
+      context, its evidence path): typed as the element it repeats, with
+      `away` beside SCCG's three fields, which name no away element
+      (SCCG issue #29); its `EVIDENCE_PATH` goes on from the goal an away
+      goal cites, as V27 says V16 walks. `review_packet` on an away
+      element is refused with AF-REVIEW-021 and, after the node's id, the
+      id of the element it repeats, where it is reviewed (V14). The agent
+      reads no register, so the registers' away marks of M5 do not reach
+      it. MF10's marked samples hold `modular.sacm.xmi`: the module's name
+      may come back only in `away.module_name`.
 - [ ] **M7.** The public decorator (MX16), and MX6's narrowing by
       interfaces with its GSN check.
 - [ ] **M8.** Module and contract references (MX17).

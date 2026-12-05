@@ -185,7 +185,7 @@ the standards feedback is tracked in issue #200.
    2026); M2, which makes a second module, is built (4 December 2026);
    M3, which adds away elements, is built (4 December 2026).
 3. **Modular M4 to M6.** Away solutions and contexts, the checks, and what
-   an agent sees. M4 and M5 are built (5 December 2026).
+   an agent sees. M4, M5 and M6 are built (5 December 2026).
 4. **SVG export, with the off-diagram decorator.** Milestone 1 named the
    export, and the decorator is decided (#454) and waits only for it.
    Planned in the [diagram export plan](diagram-export.md), with the

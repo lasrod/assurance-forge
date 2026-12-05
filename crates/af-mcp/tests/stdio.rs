@@ -1112,13 +1112,38 @@ fn a_module_added_renamed_or_removed_reaches_propose() {
 
 #[test]
 fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
-    // An away goal, assumption or justification (W60 to W63) is proposed
-    // as the add menu makes it, which needs the application.
+    // An away goal, solution, context, assumption or justification (W60 to
+    // W63, W66) is proposed as the add menu makes it, which needs the
+    // application (MX19).
     let folder = scratch("away", &["modular.sacm.xmi"]);
     let dir = instances("away");
     let _app = application(&dir, "modular.sacm.xmi", Fail::Never);
     let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
     let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [
+                { "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "BG1", "asContext": false },
+                { "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "BG2", "asContext": true },
+                { "command": "addAway", "parent": "G1", "kind": "Solution", "cites": "BSn1", "asContext": false },
+                { "command": "addAway", "parent": "G1", "kind": "Context", "cites": "BC1", "asContext": false },
+                { "command": "addAway", "parent": "G1", "kind": "Assumption", "cites": "BA1", "asContext": false },
+                { "command": "addAway", "parent": "S1", "kind": "Justification", "cites": "BJ1", "asContext": false }
+            ],
+            "state": state,
+            "preview": true
+        }),
+    );
+    // Each adds its away element and its line.
+    let created = filed["created"].as_array().cloned().unwrap_or_default();
+    assert_eq!(created.len(), 6, "{filed}");
+    assert!(
+        created
+            .iter()
+            .all(|ids| ids.as_array().is_some_and(|ids| !ids.is_empty())),
+        "{filed}"
+    );
     let filed = client.answered(
         "propose",
         json!({
@@ -1130,6 +1155,21 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
         }),
     );
     assert!(filed["proposal"].is_string(), "{filed}");
+    // Nothing goes under an away element (MX8), and the refusal says why.
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "add", "parent": "away_goal_cited", "kind": "Goal", "package": null }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-066"), "{said}");
+    assert!(
+        said.to_string()
+            .contains("Nothing goes under an away element"),
+        "{said}"
+    );
     // S1 is of G1's own module: an away goal cites another's (MX6).
     let (refused, said) = client.tool(
         "propose",
@@ -1172,6 +1212,67 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
     );
     let _ = std::fs::remove_dir_all(&folder);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_agent_reads_what_an_away_element_repeats_and_is_sent_to_review_it_there() {
+    // MX19 on a file: element and the outline mark an away element with
+    // what it repeats and its module; it has no packet of its own, and the
+    // refusal names the element to review, with what that means (MF15).
+    let folder = scratch("away-read", &["modular.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "modular.sacm.xmi" }));
+    let element = client.answered("element", json!({ "id": "away_solution_interface" }));
+    assert_eq!(
+        element["away"],
+        json!({ "cites": "BSn1", "module": "api_braking", "module_name": "BrakingInterface" }),
+        "{element}"
+    );
+    assert_eq!(element["node"]["kind"], "solution", "{element}");
+    let plain = client.answered("element", json!({ "id": "G1" }));
+    assert!(plain.get("away").is_none(), "{plain}");
+    let tree = client.answered("argument_tree", json!({ "depth": 6, "limit": 200 }));
+    let row = tree["rows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|row| row["node"]["id"] == "away_goal_cited")
+        .unwrap_or_else(|| panic!("{tree}"));
+    assert_eq!(row["away"]["module_name"], "Braking", "{row}");
+    let overview = client.answered("case_overview", json!({}));
+    assert!(
+        overview["away"]
+            .as_array()
+            .is_some_and(|kinds| kinds.len() == 5),
+        "{overview}"
+    );
+    let (refused, said) = client.tool("review_packet", json!({ "node": "away_context" }));
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-REVIEW-021", "{said}");
+    assert_eq!(said["arguments"], json!(["away_context", "BC1"]), "{said}");
+    assert!(
+        said.to_string().contains("call review_packet on that id"),
+        "{said}"
+    );
+    // The vehicle's claim marks its away solution among its evidence, as
+    // away, with the element it repeats.
+    let packet = client.answered("review_packet", json!({ "node": "G1" }));
+    let evidence = packet["packet"]["data_packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|package| package["id"] == "EVIDENCE_PATH")
+        .map(|package| package["data"]["evidence_items"].clone())
+        .unwrap_or_default();
+    let away = evidence
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|item| item["element_id"] == "away_solution")
+        .unwrap_or_else(|| panic!("{evidence}"));
+    assert_eq!(away["element_type"], "GSN Solution", "{away}");
+    assert_eq!(away["away"]["cites"], "BSn1", "{away}");
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 // ===== The link to the open application (milestone 5, step 2, DL1 to DL4, DL11) =====
@@ -1589,8 +1690,8 @@ const MARKER: &str = "INJECTED";
 /// The samples marked: between them, claims, strategies, evidence with
 /// artifacts, versions, dates and locations, terms with categories,
 /// definitions and sources, assurance claim points, challenges, claims and
-/// evidence, and the registers.
-const MARKED_SAMPLES: [&str; 9] = [
+/// evidence, the registers, and away elements with their modules.
+const MARKED_SAMPLES: [&str; 10] = [
     "prechecks.sacm.xmi",
     "terms.sacm.xmi",
     "acps.sacm.xmi",
@@ -1601,6 +1702,10 @@ const MARKED_SAMPLES: [&str; 9] = [
     "problems-registers.sacm.xmi",
     // A ball's label is the text of an implementation constraint (R18).
     "pattern.sacm.xmi",
+    // An away element's identifier and texts are the cited element's, and
+    // its module's name is the case's text too (modular plan MX19): each
+    // of the five kinds, directly and through an interface.
+    "modular.sacm.xmi",
 ];
 
 /// The attributes whose value is a text of the case: every `content` (of a
@@ -1832,6 +1937,8 @@ const ENTRIES: &[Entry] = &[
             "evidence.resources.*.location",
             "evidence.artifacts.*.version",
             "evidence.artifacts.*.date",
+            // An away element's module, by its name (MX5, MX19).
+            "away.module_name",
         ],
     },
     Entry {
@@ -1850,6 +1957,7 @@ const ENTRIES: &[Entry] = &[
             "rows.*.text",
             "rows.*.statement",
             "rows.*.multiplicity.label",
+            "rows.*.away.module_name",
         ],
     },
     Entry {
