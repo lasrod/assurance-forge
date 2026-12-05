@@ -33,8 +33,8 @@ pub mod recovery;
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, TryLockError};
 
 use af_api::Core;
 use af_api::contract::{
@@ -51,6 +51,7 @@ use tauri_plugin_dialog::DialogExt;
 use recent::{RecentFile, RecentFiles};
 
 pub mod link;
+pub mod off_main;
 
 /// What the command line asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -2167,7 +2168,8 @@ pub fn run(args: Args) -> i32 {
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(desktop))
         .manage(CloseHold::default())
-        .invoke_handler(tauri::generate_handler![
+        // Off the main thread, in the order they arrive (RS4, P4).
+        .invoke_handler(off_main::off_main_thread(tauri::generate_handler![
             start,
             agents,
             set_agents,
@@ -2281,16 +2283,21 @@ pub fn run(args: Args) -> i32 {
             set_cse_problems,
             guidelines,
             set_style
-        ])
+        ]))
         .on_window_event(|window, event| match event {
             // Changes that are not saved: the page asks first (S9).
             WindowEvent::CloseRequested { api, .. } => {
                 let state = window.state::<Mutex<Desktop>>();
                 // Changes not saved, to the case or to the review's report
-                // (RR8): the page asks first.
-                let unsaved = state
-                    .lock()
-                    .is_ok_and(|desktop| desktop.is_modified() || desktop.is_review_modified());
+                // (RR8): the page asks first. While a command or an agent's
+                // call holds the lock, the main thread does not wait for it
+                // (P4): the close is held as if there were changes, and the
+                // page, which knows, asks or closes once the call is done.
+                let unsaved = match state.try_lock() {
+                    Ok(desktop) => desktop.is_modified() || desktop.is_review_modified(),
+                    Err(TryLockError::WouldBlock) => true,
+                    Err(TryLockError::Poisoned(_)) => false,
+                };
                 if window.state::<CloseHold>().hold(unsaved) {
                     api.prevent_close();
                     let _ = window.emit(CLOSE_REQUESTED, ());
