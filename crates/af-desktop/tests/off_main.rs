@@ -100,7 +100,10 @@ fn send(
             cmd: command.into(),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "http://tauri.localhost".parse().unwrap(),
+            // The page's own address: `http://tauri.localhost` on Windows,
+            // `tauri://localhost` on macOS and Linux, which Tauri's ACL
+            // checks the request against.
+            url: window.url().unwrap(),
             body: InvokeBody::Json(args),
             headers: Default::default(),
             invoke_key: INVOKE_KEY.to_string(),
