@@ -114,3 +114,68 @@ test('until the details of the node picked are shown, the panel showing the node
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2', { timeout: 20 * SLOW });
   await expect(page.getByTestId('element-type')).toHaveText('Goal, undeveloped');
 });
+
+test('a name typed and not yet applied when another node is selected, before the field is left, is applied once to its own node', async ({ page }) => {
+  await checking(page);
+  const name = page.getByTestId('element-name');
+  await name.fill('Draft');
+  await page.evaluate(() => {
+    window.__assuranceForgeSent = [];
+  });
+  // A press on the diagram that keeps the focus where it is: the node is
+  // selected while the field still has it, and the panel waits.
+  await page.locator('canvas.af-canvas').evaluate((canvas) => canvas.addEventListener('mousedown', (event) => event.preventDefault()));
+  // Whether the panel was waiting when the field lost the focus.
+  await name.evaluate((field) =>
+    field.addEventListener('blur', () => {
+      (window as unknown as { blurredWaiting: boolean }).blurredWaiting = document.querySelector('[data-testid="element-properties"]')!.hasAttribute('aria-busy');
+    }),
+  );
+  const point = await nodeCentre(page, 'cl_sub_1');
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_1');
+  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: 20 * SLOW });
+  expect(await page.evaluate(() => (window as unknown as { blurredWaiting?: boolean }).blurredWaiting ?? null)).toBe(true);
+  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(3);
+  await settled(page, 3);
+  await expect(row(page, 'cl_sub_2')).toContainText('Draft');
+  await expect(row(page, 'cl_sub_1')).not.toContainText('Draft');
+  await expect(page.getByTestId('element-name')).not.toHaveValue('Draft');
+  expect((await sent(page)).filter((call) => call === 'first:setText')).toHaveLength(1);
+});
+
+test('the Guidelines tab files on the node shown only once it is the one selected', async ({ page }) => {
+  const dialog = page.getByRole('dialog');
+  const file = page.getByTestId('guideline-file');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=prechecks.sacm.xmi&slowChecks=${SLOW}`);
+  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await expect(page.getByTestId('problem-counts')).toHaveText(/errors/, { timeout: 20 * SLOW });
+  await row(page, 'G3').click();
+  await expect(page.getByTestId('element-identifier')).toHaveValue('G3');
+  await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
+  await page.getByRole('tree', { name: 'Guidelines' }).getByRole('treeitem', { name: /^CL\.1 / }).click();
+  await expect(file).toHaveText(/G3$/);
+  // A change, so the checks of revision 2 hold the core.
+  await page.evaluate(() => {
+    window.__assuranceForgeSent = [];
+  });
+  const name = page.getByTestId('element-name');
+  await name.fill('Renamed');
+  await name.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(() => sent(page), { intervals: [10] }).toContain('second:problems');
+
+  await row(page, 'G2').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G2');
+  // G3's details are still shown: filing on G3 is unavailable, and a click does nothing.
+  await expect(file).toHaveText(/G3$/);
+  await expect(file).toHaveAttribute('aria-disabled', 'true');
+  await file.click({ force: true });
+  // G2's come: it is filed on G2.
+  await expect(file).toHaveText(/G2$/, { timeout: 20 * SLOW });
+  await expect(dialog).toHaveCount(0);
+  await expect(file).not.toHaveAttribute('aria-disabled', 'true');
+  await file.click();
+  await expect(dialog).toContainText('File a finding on Goal G2');
+});

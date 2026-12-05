@@ -13,7 +13,7 @@ import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayC
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, kindName, refusalText } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
+import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
@@ -646,6 +646,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     );
   };
   const selectedElement = details?.type === 'element' ? details.element : null;
+  // The details shown are of a node no longer selected, while the selected
+  // one's are read (#737): nothing is filed on it, nor its packet opened.
+  const detailsBehind = details !== null && behindSelection(details, selected);
   const selectedFindings =
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && finding.status.status === 'open') : [];
   // The node a finding is being filed on (FI8), with what is chosen already.
@@ -655,7 +658,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [opened]);
   const startFiling = (ids: string[], problem: string) => {
     const profile = selectedElement?.sccg?.profile;
-    if (!selectedElement || !profile) return;
+    if (!selectedElement || !profile || detailsBehind) return;
     setFiling({
       node: selectedElement.id,
       name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
@@ -719,7 +722,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (!on) setPacketFor(null);
   };
   const openPacket = () => {
-    if (!selectedElement) return;
+    if (!selectedElement || detailsBehind) return;
     setPacketFor({
       node: selectedElement.id,
       name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
@@ -2796,6 +2799,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
                               profile: selectedElement.sccg.profile,
                               onFile: (id) => startFiling([id], ''),
+                              waiting: detailsBehind,
                             }
                           : null
                       }
