@@ -31,6 +31,7 @@ function node(id: string, kind: Diagram['nodes'][number]['kind'], away = false):
     terms: [],
     decorators: [],
     away: away ? ({} as Diagram['nodes'][number]['away']) : null,
+    opensModule: null,
     bounds: rect,
   } as Diagram['nodes'][number];
 }
