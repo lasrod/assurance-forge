@@ -523,6 +523,9 @@ pub enum TextRole {
     Multiplicity,
     /// The module identifier in an away element's compartment.
     Module,
+    /// The name an off-diagram decorator gives, in a split export only
+    /// (DX9): never in the canvas's diagram.
+    OffDiagram,
 }
 
 /// One line of text, drawn with the measured faces in their order:
@@ -2807,6 +2810,31 @@ pub struct SvgExport {
     /// for `brake.sacm.xmi`, as the review's report is named beside it.
     pub file: String,
     pub words: ExportWords,
+    /// The diagram shown split at the nodes the user picked, a file for
+    /// each fragment in one `.zip` (X2, DX7 to DX9); `None` for one file.
+    pub split: Option<ExportSplit>,
+}
+
+/// Where the diagram shown is split (DX7): the nodes cut at, in the order
+/// the fragments are numbered, and each fragment's name (DX9), in the
+/// interface's language, which the off-diagram decorators show.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSplit {
+    /// The name of the first fragment, which holds the top of the argument.
+    pub first: String,
+    pub cuts: Vec<ExportCut>,
+}
+
+/// A node the diagram is cut at, and the name of the fragment it heads.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportCut {
+    /// The node's SACM id: a goal or a strategy another node supports.
+    pub node: String,
+    pub name: String,
 }
 
 /// What one export draws (DX6).
@@ -2853,6 +2881,12 @@ pub struct ExportWords {
     /// application's, and `{sans}`, `{sansJp}` and `{mono}`, the names the
     /// faces are embedded as.
     pub notice: String,
+    /// The title of a fragment of a split diagram: `{title}`, the diagram's
+    /// title, and `{fragment}`, the fragment's name.
+    pub fragment_title: String,
+    /// Between the names of the fragments an off-diagram decorator names,
+    /// when the node it is on is repeated in several.
+    pub separator: String,
 }
 
 /// The TypeScript declarations of every type above, in one module, as
@@ -3021,6 +3055,8 @@ pub fn typescript() -> String {
         ExportScope::decl(&cfg),
         ExportTheme::decl(&cfg),
         ExportWords::decl(&cfg),
+        ExportSplit::decl(&cfg),
+        ExportCut::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

@@ -75,6 +75,19 @@ export interface Marks {
    * open, which has marks of its own.
    */
   requested?: RequestedMarks | null;
+  /**
+   * The split of an export being chosen (X2): the nodes the diagram may be
+   * cut at are drawn in full and the rest faint, and each node cut at is
+   * outlined, with GSN's off-diagram triangle on its top edge, where the
+   * fragment it heads begins. Only the export dialog's picture asks it.
+   */
+  cuts?: CutMarks | null;
+}
+
+/** The nodes an export's split may be cut at, and those it is (X2). */
+export interface CutMarks {
+  candidates: ReadonlySet<string>;
+  chosen: ReadonlySet<string>;
 }
 
 /** The nodes a review request covers, and those of them checked (DL16). */
@@ -534,11 +547,13 @@ export function draw(
     drawBallLabel(context, edge, palette, families, scale);
     drawn.edges += 1;
   }
+  const cuts = marks.cuts ?? null;
   for (const node of diagram.nodes) {
     if (!overlaps(node.bounds, visible)) continue;
     // While a move is chosen, only the node moved and where it may go are
-    // drawn in full.
+    // drawn in full; while a split is, only the nodes it may be cut at.
     if (move) context.globalAlpha = node.id === move.source || move.allowed.has(node.id) ? 1 : FAINT;
+    else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
     drawNode(context, node, palette, families, scale, marks);
     drawn.nodes += 1;
   }
@@ -546,6 +561,7 @@ export function draw(
   if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, palette, marks.requested, scale, visible);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
+  if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, scale, visible);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
   return drawn;
 }
@@ -635,6 +651,36 @@ function drawRequestedMarks(
     context.lineTo(x + tick * 0.5, y - tick * 0.35);
     context.stroke();
     context.strokeStyle = palette.requested;
+  }
+  context.restore();
+}
+
+/**
+ * The nodes an export is cut at (X2): an outline a few pixels outside the
+ * shape, as a review request's, in the selection's colour, and a shaded
+ * triangle a third of the top edge wide at its left, pointing up: where the
+ * off-diagram decorator goes in the fragment the node heads (§1:2.2.20).
+ */
+function drawCutMarks(context: CanvasRenderingContext2D, diagram: Diagram, palette: Palette, cuts: CutMarks, scale: number, visible: Rect) {
+  context.save();
+  context.strokeStyle = palette.selectedLine;
+  context.fillStyle = palette.selectedLine;
+  context.lineWidth = 2 / scale;
+  const gap = REQUESTED_GAP / scale;
+  for (const node of diagram.nodes) {
+    if (!cuts.chosen.has(node.id) || !overlaps(node.bounds, visible)) continue;
+    const { rect } = node.shape;
+    context.beginPath();
+    context.roundRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2, REQUESTED_RADIUS / scale);
+    context.stroke();
+    const third = rect.width / 3;
+    const height = Math.min(third / 3, 14);
+    context.beginPath();
+    context.moveTo(rect.x, rect.y);
+    context.lineTo(rect.x + third, rect.y);
+    context.lineTo(rect.x + third / 2, rect.y - height);
+    context.closePath();
+    context.fill();
   }
   context.restore();
 }

@@ -6,6 +6,7 @@ import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type Ag
 import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportTheme, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportSvgDialog } from './ExportSvgDialog';
+import { NO_SPLIT, caseKey, exportStem, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
@@ -409,7 +410,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'svgExported':
       return { text: t(state.downloaded ? 'svgExportDownloaded' : 'svgExported', { name: state.name }) };
     case 'svgExportRefused': {
-      const known = /^AF-EXPORT-00[1-8]$/.test(state.code) || state.code === 'AF-SAVE-005';
+      const known = /^AF-EXPORT-0(0[1-9]|10)$/.test(state.code) || state.code === 'AF-SAVE-005';
       return { text: t('svgNotExported', { reason: known ? t(state.code as MessageKey) : state.code }), tone: 'error' };
     }
     case 'reviewOpened':
@@ -2382,8 +2383,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // with the words it holds in the interface's language.
   const [exportingSvg, setExportingSvg] = useState(false);
   const { exportSvg: exportSvgWith } = doc;
-  const exportSvg = (scope: ExportScope, look: ExportTheme) => {
+  // The split of the diagram shown (X2) is kept per user and case, in this
+  // browser's storage, never in the file (DX8): the case by its file's name
+  // and its assurance case package, the diagram by the package shown.
+  const casePackage = packages.find((item) => item.level === 1 && item.kind === 'AssuranceCasePackage')?.id ?? null;
+  const splitKey = fileName === null ? null : caseKey(fileName, casePackage);
+  const exportSvg = (scope: ExportScope, look: ExportTheme, split: KeptSplit) => {
     setExportingSvg(false);
+    if (splitKey !== null) saveSplit(splitKey, viewKey(diagram?.package ?? null), split);
     void exportSvgWith({
       scope,
       theme: look,
@@ -2394,7 +2401,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         unnamedCase: t('exportSvgUnnamedCase'),
         unnamedModule: t('exportSvgUnnamedModule'),
         notice: t('exportSvgNotice'),
+        fragmentTitle: t('exportSplitFragmentTitle'),
+        separator: t('exportSplitSeparator'),
       },
+      split: scope === 'shown' ? splitRequest(split, (n) => t('exportSplitFragment', { n })) : null,
     });
   };
 
@@ -3336,6 +3346,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <ExportSvgDialog
             shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name?.trim() || t('exportSvgUnnamedModule'))}
             modules={packages.filter((item) => item.kind === 'ArgumentPackage').length}
+            diagram={diagram?.diagram ?? null}
+            outline={outline}
+            kept={splitKey === null ? NO_SPLIT : loadSplit(splitKey, viewKey(diagram?.package ?? null))}
+            stem={exportStem(fileName ?? '')}
             t={t}
             onExport={exportSvg}
             onClose={() => setExportingSvg(false)}
