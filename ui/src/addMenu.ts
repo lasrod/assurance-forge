@@ -6,7 +6,7 @@
 import type {
   AcpChoice,
   AcpGoal,
-  AcpKind, AddChoice, AwayChoice, ElementKind, NodeKind } from './core/Core';
+  AcpKind, AddChoice, AwayChoice, ElementKind, NodeKind, RemovalCiter } from './core/Core';
 import { isMessageKey, type MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -36,6 +36,26 @@ export function refusalText(code: string, kind: NodeKind | null, t: T, names?: s
   if (!known) return code;
   if (code === 'AF-EDIT-068' && names) return t('citedByAwayNamed', { names });
   return t(code, { kind: kind ? t(KINDS[kind]) : '' });
+}
+
+/**
+ * The away elements a removal is refused for (AF-EDIT-068), for
+ * `refusalText`'s `names`: each by its identifier, which is the cited
+ * element's (MX4), and the module it is in. Two that would read the same,
+ * as two away elements of one module citing one element do, each say their
+ * SACM ID too, which Element Properties shows. Empty when there are none.
+ */
+export function citerNames(citedBy: readonly RemovalCiter[], t: T): string {
+  const plain = (citer: RemovalCiter) => t('citedByAwayCiter', { identifier: citer.identifier, module: citer.module });
+  const times = new Map<string, number>();
+  for (const citer of citedBy) times.set(plain(citer), (times.get(plain(citer)) ?? 0) + 1);
+  return citedBy
+    .map((citer) =>
+      (times.get(plain(citer)) ?? 0) > 1
+        ? t('citedByAwayCiterApart', { identifier: citer.identifier, module: citer.module, id: citer.id })
+        : plain(citer),
+    )
+    .join(', ');
 }
 
 export function kindName(kind: ElementKind | NodeKind, t: T): string {

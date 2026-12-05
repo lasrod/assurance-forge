@@ -203,3 +203,90 @@ fn what_the_diagram_does_not_draw_is_information() {
         }
     }
 }
+
+/// A GSN problem as its code, severity, requirement, elements and arguments.
+type Said = (
+    String,
+    Severity,
+    Option<String>,
+    Vec<String>,
+    Vec<(String, af_problems::Value)>,
+);
+
+#[test]
+fn the_away_checks_name_the_requirement_of_their_kind_and_which_own_texts_differ() {
+    // Modular plan M5: AF-GSN-014 at each line from the developed away goal,
+    // an error under the away goal's requirement; AF-GSN-015 at the away
+    // solution, a warning under the away solution's, saying which of its
+    // own texts differ, the same whatever language is shown.
+    let (diagnostics, document) = read("modular-checks.sacm.xmi");
+    let mut said = Vec::new();
+    for language in ["en", "ja"] {
+        let found = problems(
+            &diagnostics,
+            &document,
+            &view(&document, language),
+            Options::default(),
+        );
+        let gsn: Vec<Said> = found
+            .into_iter()
+            .filter(|problem| problem.source == Source::Gsn)
+            .map(|problem| {
+                (
+                    problem.code,
+                    problem.severity,
+                    problem.requirement,
+                    problem.elements,
+                    problem.arguments,
+                )
+            })
+            .collect();
+        said.push(gsn);
+    }
+    let row = |code: &str,
+               severity,
+               requirement: &str,
+               elements: &[&str],
+               arguments: Vec<(String, af_problems::Value)>| {
+        (
+            code.to_owned(),
+            severity,
+            Some(requirement.to_owned()),
+            elements
+                .iter()
+                .map(|id| (*id).to_owned())
+                .collect::<Vec<_>>(),
+            arguments,
+        )
+    };
+    assert_eq!(
+        said[0],
+        [
+            row(
+                "AF-GSN-014",
+                Severity::Error,
+                "GSN3-MOD-003",
+                &["away_goal", "G2"],
+                Vec::new()
+            ),
+            row(
+                "AF-GSN-014",
+                Severity::Error,
+                "GSN3-MOD-003",
+                &["away_goal", "C1"],
+                Vec::new()
+            ),
+            row(
+                "AF-GSN-015",
+                Severity::Warning,
+                "GSN3-MOD-004",
+                &["away_solution"],
+                vec![(
+                    "differs".to_owned(),
+                    af_problems::Value::Text("identifier statement".to_owned())
+                )]
+            ),
+        ]
+    );
+    assert_eq!(said[0], said[1]);
+}

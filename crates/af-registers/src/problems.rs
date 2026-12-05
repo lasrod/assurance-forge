@@ -94,7 +94,10 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
 
 /// The CSE register's findings (AF-REG-004): each Goal, in the view's
 /// order, that no `SupportedBy` line leaves and that is not marked
-/// undeveloped. A challenge and context are not support.
+/// undeveloped. A challenge and context are not support. A node of another
+/// package drawn in this one is not reported, nor is an away goal: it is
+/// supported in the module it cites, and nothing goes under it here
+/// (§1:4.3.2, AF-GSN-014; MX20, "reviewed where it belongs").
 pub fn cse(view: &View) -> Vec<Finding> {
     let supported: HashSet<&str> = view
         .edges
@@ -104,7 +107,12 @@ pub fn cse(view: &View) -> Vec<Finding> {
         .collect();
     view.nodes
         .iter()
-        .filter(|node| node.kind == NodeKind::Goal && !node.undeveloped && node.elsewhere.is_none())
+        .filter(|node| {
+            node.kind == NodeKind::Goal
+                && !node.undeveloped
+                && node.elsewhere.is_none()
+                && node.away.is_none()
+        })
         .filter(|node| !supported.contains(node.id.as_str()))
         .map(|node| Finding {
             rule: Rule::ClaimWithNoEvidence,

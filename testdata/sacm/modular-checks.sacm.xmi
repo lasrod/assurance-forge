@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_checks">
+  <name content="ModularChecks" />
+  <description xmi:id="d_case"><content><value lang="en" content="Two modules and the GSN checks of away elements: an away goal developed in the module that cites it, an away solution whose own text differs from the evidence it cites, and an away context that repeats its context exactly." /><value lang="ja" content="2 つのモジュールと外部要素の GSN チェック: 引用するモジュールで展開された外部ゴール、引用する証拠と自身の文が異なる外部ソリューション、コンテキストを正確に繰り返す外部コンテキスト。" /></content></description>
+  <!-- The citing module. -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- An away goal developed here, by support and by context (§1:4.3.2): AF-GSN-014 twice. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_goal" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="needsSupport">
+      <name content="PadsInspected" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Brake pads are inspected at every service." /><value lang="ja" content="ブレーキパッドは点検のたびに検査される。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="ServiceSchedule" />
+      <description xmi:id="d_C1"><content><value lang="en" content="The service schedule of the fleet." /><value lang="ja" content="車両群の点検計画。" /></content></description>
+    </argumentElement>
+    <!-- An away solution with an identifier and a statement of its own that differ from the cited evidence's (Table 1:4-1): AF-GSN-015. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_solution" isCitation="true" citedElement="BSn1">
+      <name content="" />
+      <description xmi:id="d_away_solution"><content><value lang="en" content="Brake test report, 2025 edition." /></content></description>
+      <taggedValue xmi:id="tv_away_solution"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn9" /></content></taggedValue>
+    </argumentElement>
+    <!-- An away context whose own name and statement repeat the cited ones exactly: no problem. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_context" isCitation="true" citedElement="BC1">
+      <name content="OperatingConditions" />
+      <description xmi:id="d_away_context"><content><value lang="en" content="Public roads, dry and wet." /><value lang="ja" content="乾いた路面と濡れた路面の公道。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="away_goal" target="G1">
+      <name content="inf_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_developed" source="G2" target="away_goal">
+      <name content="inf_developed" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_developed" source="C1" target="away_goal">
+      <name content="ctx_developed" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_vehicle" source="away_solution" target="G1">
+      <name content="ev_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_vehicle" source="away_context" target="G1">
+      <name content="ctx_vehicle" />
+    </argumentElement>
+  </argumentPackage>
+  <!-- The cited module. -->
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_BG1"><content><value lang="en" content="The braking system is acceptably safe." /><value lang="ja" content="制動システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BC1">
+      <name content="OperatingConditions" />
+      <description xmi:id="d_BC1"><content><value lang="en" content="Public roads, dry and wet." /><value lang="ja" content="乾いた路面と濡れた路面の公道。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_braking" source="BSn1" target="BG1">
+      <name content="ev_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_braking" source="BC1" target="BG1">
+      <name content="ctx_braking" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

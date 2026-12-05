@@ -109,14 +109,35 @@ describe('problem words', () => {
     expect(wordProblem(problem({ code: 'AF-GSN-013', elements: line }), 'ja')).toMatch(/白丸（任意）にラベルがあります/);
   });
 
+  it('words the Modular Extension’s: a line from an away element, and which of its own texts differ', () => {
+    const line = [element('away', 'BG1', 'goal'), element('G2', 'G2', 'goal')];
+    expect(wordProblem(problem({ code: 'AF-GSN-014', elements: line }), 'en')).toBe(
+      'Goal BG1 is an away element with a line from it to Goal G2, but in GSN an away element is developed in the module that holds what it cites, not where it is repeated (GSN 1:4.3.2).',
+    );
+    expect(wordProblem(problem({ code: 'AF-GSN-014', elements: line }), 'ja')).toMatch(/^ゴール BG1 は外部要素ですが、ゴール G2 への線/);
+    const stale = problem({
+      code: 'AF-GSN-015',
+      severity: 'warning',
+      requirement: 'GSN3-MOD-004',
+      elements: [element('away', 'BSn1', 'solution')],
+      arguments: [{ name: 'differs', value: { type: 'text', value: 'identifier statement' } }],
+    });
+    expect(wordProblem(stale, 'en')).toBe(
+      'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description): GSN repeats that element’s exactly (GSN Table 1:4-1), and the diagram draws the cited element’s.',
+    );
+    expect(wordProblem(stale, 'ja')).toContain('（ID、説明）');
+    expect(problemMeta(stale, 'en')).toBe('AF-GSN-015 · GSN3-MOD-004');
+  });
+
   it('shows the code, the requirement and the line as meta', () => {
     expect(problemMeta(problem({}), 'en')).toBe('AF-GSN-004 · GSN3-CORE-015');
     expect(problemMeta(problem({ code: 'SACM-XMI-004', requirement: null, line: 5 }), 'ja')).toBe('SACM-XMI-004 · 5 行');
   });
 
   it('has words for every GSN rule in both languages', () => {
-    // AF-GSN-011 to 013: the Pattern Extension's (PT12).
-    for (let n = 1; n <= 13; n += 1) {
+    // AF-GSN-011 to 013: the Pattern Extension's (PT12); 014 and 015 the
+    // Modular Extension's (modular plan M5).
+    for (let n = 1; n <= 15; n += 1) {
       const code = `AF-GSN-${String(n).padStart(3, '0')}`;
       const twoElements = problem({ code, elements: [element('x', 'X1', 'goal'), element('y', 'Y1', 'goal')] });
       for (const language of ['en', 'ja'] as const) {

@@ -323,6 +323,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-013",
         "The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label. Repaired in a pattern file by setting the hollow ball again, and in a case by removing the label alone.",
     ),
+    // The Modular Extension (modular plan M5).
+    (
+        "AF-GSN-014",
+        "The first element is an away element with a line from it to the second, outside a contract module: in GSN an away element is developed in the module that holds the element it cites, never where it is repeated (GSN v3 1:4.3.2). A line from an away solution, context, assumption or justification is AF-GSN-002 or 003 instead. Repaired by removing the line.",
+    ),
+    (
+        "AF-GSN-015",
+        "The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. No command changes an away element's own text: removing it and adding it again from the cited element writes none.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -442,7 +451,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-068",
-        "Away elements in other modules cite the element, or an element its removal would delete, so it is not removed: remove those away elements first. A proposal's refusal names their ids after the code.",
+        "Away elements in other modules cite the element, or an element its removal would delete, so it is not removed: remove those away elements first. A proposal's refusal names their ids after the code: each away element's own SACM id, which tells apart two that cite the same element and so show the same GSN identifier.",
     ),
     // Pattern notation added in a case (W65; pattern templates plan, TP20),
     // as propose's refusal names it.

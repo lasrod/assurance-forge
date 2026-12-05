@@ -22,12 +22,21 @@
 //! pattern. The other two are files this editor would not write. A pattern
 //! file (`crate::pattern`) is no delivered argument, so AF-GSN-011 says
 //! nothing there (pattern templates plan, TP8).
+//!
+//! The Modular Extension's checks (AF-GSN-014 and 015, modular plan M5,
+//! `docs/roadmap/modular-extension.md`) are about away elements: one with a
+//! line from it outside a contract module (§1:4.3.2), and one whose own text
+//! differs from what it repeats (Table 1:4-1, MX4). Each names the
+//! requirement of its element's kind ([`Finding::requirement`]).
 
 use std::collections::{HashMap, HashSet};
 
-use sacm::model::{Document, ElementKind as SacmKind};
+use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
-use crate::view::{EdgeKind, MULTIPLICITY_LABEL_KEY, MultiplicityKind, NodeKind, View};
+use crate::view::{
+    EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind, Node, NodeKind, View,
+    tagged_value,
+};
 
 /// A GSN rule this module checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -64,6 +73,15 @@ pub enum Rule {
     /// AF-GSN-013: a hollow ball with a label, which only a solid ball takes
     /// (GSN v3 Table 1:3-1; pattern plan PT5).
     LabelOnHollowBall,
+    /// AF-GSN-014: a line from an away element, outside a contract module:
+    /// an away element is developed in the module it cites (GSN v3
+    /// §1:4.3.2, Table 1:4-2; modular plan MX8).
+    AwayDeveloped,
+    /// AF-GSN-015: an away element's own identifier, name or statement,
+    /// which the file gives and the view does not draw, differs from the
+    /// element it cites (GSN v3 Table 1:4-1: "an exact repetition"; modular
+    /// plan MX4).
+    AwayTextDiffers,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -79,7 +97,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 13] = [
+    pub const ALL: [Rule; 15] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -93,6 +111,8 @@ impl Rule {
         Rule::PatternNotation,
         Rule::BallOnInstantiated,
         Rule::LabelOnHollowBall,
+        Rule::AwayDeveloped,
+        Rule::AwayTextDiffers,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -111,11 +131,16 @@ impl Rule {
             Rule::PatternNotation => "AF-GSN-011",
             Rule::BallOnInstantiated => "AF-GSN-012",
             Rule::LabelOnHollowBall => "AF-GSN-013",
+            Rule::AwayDeveloped => "AF-GSN-014",
+            Rule::AwayTextDiffers => "AF-GSN-015",
         }
     }
 
     /// The GSN Community Standard v3 requirement it enforces, as
-    /// `docs/reference/cpp-gsn-v3-conformance-matrix.md` names it.
+    /// `docs/reference/cpp-gsn-v3-conformance-matrix.md` names it. The two
+    /// away rules give the away goal's, GSN3-MOD-003; a finding about an
+    /// away element of another kind names that kind's
+    /// ([`Finding::requirement`]).
     pub fn requirement(self) -> &'static str {
         match self {
             Rule::Cycle => "GSN3-CORE-014",
@@ -133,6 +158,10 @@ impl Rule {
             Rule::BallOnInstantiated => "GSN3-PAT-001",
             // Table 1:3-1: the hollow ball takes no label.
             Rule::LabelOnHollowBall => "GSN3-PAT-004",
+            // Table 1:4-1 defines each away element, and §1:4.3.2 forbids
+            // developing an away goal: the C++ application named the
+            // element's own requirement for its away checks.
+            Rule::AwayDeveloped | Rule::AwayTextDiffers => "GSN3-MOD-003",
         }
     }
 
@@ -147,7 +176,8 @@ impl Rule {
             Rule::StrategyUnsupported
             | Rule::UndevelopedSupported
             | Rule::BallOnInstantiated
-            | Rule::LabelOnHollowBall => Severity::Warning,
+            | Rule::LabelOnHollowBall
+            | Rule::AwayTextDiffers => Severity::Warning,
             Rule::PatternNotation => Severity::Info,
             _ => Severity::Error,
         }
@@ -171,10 +201,58 @@ pub struct Finding {
     pub relationship: Option<String>,
 }
 
+impl Finding {
+    /// The requirement it enforces, `view` being the view it was found in:
+    /// its rule's ([`Rule::requirement`]), except that an away rule names
+    /// the requirement of the kind of away element it is about, its first
+    /// node (GSN v3 Table 1:4-1): GSN3-MOD-003 to 007 for an away goal,
+    /// solution, context, assumption and justification.
+    pub fn requirement(&self, view: &View) -> &'static str {
+        if !matches!(self.rule, Rule::AwayDeveloped | Rule::AwayTextDiffers) {
+            return self.rule.requirement();
+        }
+        let kind = self
+            .nodes
+            .first()
+            .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
+            .map(|node| node.kind);
+        match kind {
+            Some(NodeKind::Solution) => "GSN3-MOD-004",
+            Some(NodeKind::Context) => "GSN3-MOD-005",
+            Some(NodeKind::Assumption) => "GSN3-MOD-006",
+            Some(NodeKind::Justification) => "GSN3-MOD-007",
+            _ => self.rule.requirement(),
+        }
+    }
+}
+
+/// A text of an away element's own that differs from the element it cites
+/// (AF-GSN-015).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum OwnText {
+    /// Its GSN identifier tag (T1). Its SACM id is no identifier it gives.
+    Identifier,
+    /// Its name (T2).
+    Name,
+    /// A value of its statement (T3), in any language.
+    Statement,
+}
+
+impl OwnText {
+    /// As a problem's `differs` argument names it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OwnText::Identifier => "identifier",
+            OwnText::Name => "name",
+            OwnText::Statement => "statement",
+        }
+    }
+}
+
 /// Where the argument `view` reads from `document` breaks the GSN rules: per
 /// relationship, then per node, then identifiers, then the Pattern
-/// Extension's (per node, then per line), then cycles, each in document
-/// order.
+/// Extension's (per node, then per line), then away elements' own texts,
+/// then cycles, each in document order.
 pub fn check(document: &Document, view: &View) -> Vec<Finding> {
     let kinds: HashMap<&str, NodeKind> = view
         .nodes
@@ -188,6 +266,19 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         .nodes
         .iter()
         .filter(|node| node.kind == NodeKind::Goal && node.away.is_some())
+        .map(|node| node.id.as_str())
+        .collect();
+    // AF-GSN-014: the away elements a line may not leave, those outside a
+    // contract module (§1:4.3.2, MX8).
+    let undevelopable: HashSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.away.is_some())
+        .filter(|node| {
+            document
+                .get(&node.id)
+                .is_none_or(|element| !in_contract_module(element))
+        })
         .map(|node| node.id.as_str())
         .collect();
     let mut findings = Vec::new();
@@ -210,6 +301,14 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
             continue;
         }
         let rule = match edge.kind {
+            // A line from an away Solution, Context, Assumption or
+            // Justification is the leaf's rule, which holds in a contract
+            // module too; from an away goal, it is AF-GSN-014.
+            EdgeKind::SupportedBy | EdgeKind::InContextOf
+                if !is_leaf(from) && undevelopable.contains(edge.from.as_str()) =>
+            {
+                Some(Rule::AwayDeveloped)
+            }
             EdgeKind::SupportedBy if is_leaf(from) => Some(Rule::LeafSupported),
             EdgeKind::SupportedBy if is_contextual(to) => Some(Rule::ContextualSupports),
             EdgeKind::SupportedBy if from == NodeKind::Strategy && to != NodeKind::Goal => {
@@ -335,6 +434,17 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
 
     findings.extend(patterns(document, view));
 
+    // AF-GSN-015: once per away element whose own text differs (MX4).
+    for node in view.nodes.iter().filter(|node| node.away.is_some()) {
+        if !differing_texts(document, node).is_empty() {
+            findings.push(Finding {
+                rule: Rule::AwayTextDiffers,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+
     // AF-GSN-001: cycles of support (P4).
     findings.extend(cycles(view).into_iter().map(|nodes| Finding {
         rule: Rule::Cycle,
@@ -430,6 +540,81 @@ fn labelled(element: sacm::model::SacmElement<'_>) -> bool {
                 .implementation_constraints()
                 .any(|constraint| constraint.id().as_str() == named)
         })
+}
+
+/// What of the away element `node`'s own text differs from the element it
+/// cites (AF-GSN-015; GSN v3 Table 1:4-1, MX4), in the order identifier,
+/// name, statement: each text it gives, one that reads as something once
+/// trimmed, that is not the cited element's, trimmed. Its identifier is its
+/// `assuranceForge.gsn.identifier` tag, against the cited element's (T1);
+/// its name against the cited name (T2); each value of its first
+/// statement against the cited statement as T3 reads it in that value's
+/// language, so the check is the same whatever language is shown. Empty for
+/// a node that is no away element, and for one that gives no text, as the
+/// editor writes it (W60).
+pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
+    let Some(away) = node.away.as_ref() else {
+        return Vec::new();
+    };
+    let (Some(own), Some(cited)) = (document.get(&node.id), document.get(&away.cites)) else {
+        return Vec::new();
+    };
+    let given = |text: Option<&str>| {
+        text.map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
+    let name = |element: SacmElement<'_>| given(element.name().and_then(|name| name.content()));
+    let mut differs = Vec::new();
+    // The view draws the cited identifier (T1) on the away node.
+    if given(tagged_value(own, GSN_IDENTIFIER_KEY))
+        .is_some_and(|identifier| identifier != node.identifier.trim())
+    {
+        differs.push(OwnText::Identifier);
+    }
+    if name(own).is_some_and(|text| Some(text) != name(cited)) {
+        differs.push(OwnText::Name);
+    }
+    let values = |element: SacmElement<'_>| {
+        element
+            .descriptions()
+            .next()
+            .and_then(|description| description.content())
+            .map(|content| content.values().to_vec())
+            .unwrap_or_default()
+    };
+    let (own_values, cited_values) = (values(own), values(cited));
+    let statement_differs = own_values.iter().any(|value| {
+        given(af_terms::text::value_text(document, value)).is_some_and(|text| {
+            let language = value.lang().unwrap_or_default();
+            given(af_terms::text::in_language(
+                document,
+                &cited_values,
+                language,
+            )) != Some(text)
+        })
+    });
+    if statement_differs {
+        differs.push(OwnText::Statement);
+    }
+    differs
+}
+
+/// Whether `element` is held, at any depth, in an `ArgumentPackageBinding`:
+/// a contract module (mapping record, ContractModule), where an away
+/// element may be developed (§1:4.3.2, Table 1:4-2). Today the view does
+/// not draw a binding's elements (R15), so no away element it draws is in
+/// one; reading bindings (CA5 of `docs/roadmap/modular-contracts.md`) draws
+/// them, and this keeps AF-GSN-014 from reporting them.
+fn in_contract_module(element: SacmElement<'_>) -> bool {
+    let mut holder = element.parent();
+    while let Some(container) = holder {
+        if container.kind() == SacmKind::ArgumentPackageBinding {
+            return true;
+        }
+        holder = container.parent();
+    }
+    false
 }
 
 /// A Solution, Context, Assumption or Justification: nothing goes under it.

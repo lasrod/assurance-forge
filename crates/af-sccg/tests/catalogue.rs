@@ -290,21 +290,30 @@ fn sg3_counter_evidence_keeps_evidence_and_a_neutral_node_has_no_role() {
 }
 
 #[test]
-fn an_away_element_has_no_role_until_the_modular_plan_decides_one() {
-    // MX20: an away goal repeats a claim of another module, which is
-    // reviewed there; its own role is not decided yet. The module's own
-    // nodes keep theirs.
+fn mx20_an_away_element_has_no_role() {
+    // MX20: an away element repeats an element of another module, which is
+    // reviewed there ("a node drawn from elsewhere is reviewed where it
+    // belongs", V14): it has no role, so no profile. The module's own nodes
+    // keep theirs, and so does the evidence an away solution cites.
     let modular = roles("modular.sacm.xmi");
     for id in [
         "away_goal_cited",
+        "away_goal_asserted",
         "away_goal_interface",
         "away_assumption_cited",
+        "away_assumption_assumed",
+        "away_justification_cited",
         "away_justification_axiomatic",
+        "away_solution",
+        "away_solution_interface",
+        "away_context",
     ] {
         assert_eq!(role_of(&modular, id), None, "{id}");
     }
     assert_eq!(role_of(&modular, "G1"), Some(Role::Claim));
     assert_eq!(role_of(&modular, "BA1"), Some(Role::Assumption));
+    assert_eq!(role_of(&modular, "BSn1"), Some(Role::Evidence));
+    assert_eq!(role_of(&modular, "BC1"), Some(Role::Context));
 }
 
 #[test]

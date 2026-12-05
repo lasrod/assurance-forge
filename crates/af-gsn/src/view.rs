@@ -386,7 +386,7 @@ const GSN_ROLE_KEY: &str = "assuranceForge.gsn.role";
 /// The legacy declaration literal the C++ library recorded when it normalized it.
 const IMPORT_DECLARATION_KEY: &str = "sacm.import.assertionDeclaration";
 /// The GSN identifier, apart from the SACM id (T1).
-const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
+pub(crate) const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
 /// The tagged value that marks the Claim a Strategy holds for its first Goal
 /// (W2, R16), and its value.
 pub(crate) const PLACEHOLDER_KEY: &str = "assuranceForge.gsn.placeholder";

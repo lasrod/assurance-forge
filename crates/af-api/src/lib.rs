@@ -2236,6 +2236,10 @@ impl Core {
                     })
                     .collect(),
                 package: pairing.package,
+                away: pairing.away.map(|away| contract::CseAway {
+                    id: away.id,
+                    module: away.module_name,
+                }),
             })
             .collect();
         Some(contract::CseRegister {

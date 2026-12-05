@@ -1054,9 +1054,26 @@ acps: Array<CseAcp>,
 /**
  * The SACM id of the argument package that holds the evidence.
  */
-package: string | null, };
+package: string | null, 
+/**
+ * The away solution it is paired through (modular plan MX20): its
+ * line is the one above, in the module that cites the evidence. Null
+ * for the evidence's own lines.
+ */
+away: CseAway | null, };
 
 export type CseLine = { relationship: string, from: string, to: string, };
+
+export type CseAway = { 
+/**
+ * The SACM id of the away solution.
+ */
+id: string, 
+/**
+ * The module its compartment names (MX5): the package that holds the
+ * evidence, or the interface it is cited through.
+ */
+module: string, };
 
 export type CseSide = { id: string, identifier: string, name: string | null, statement: string | null, };
 

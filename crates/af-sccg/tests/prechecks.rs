@@ -281,3 +281,37 @@ fn an_href_fragment_or_one_precise_location_of_two_is_not_precise_for_ev4() {
         .collect();
     assert_eq!(found, ["Sn1", "Sn2"]);
 }
+
+#[test]
+fn mx20_no_pre_check_runs_at_an_away_element_but_the_cited_module_is_checked() {
+    // An away element has no role (MX20), so no pre-check: what it cites is
+    // checked where it is.
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let document = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document();
+    let shown = view(&document, "en");
+    let away: Vec<&str> = shown
+        .nodes
+        .iter()
+        .filter(|node| node.away.is_some())
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(away.len(), 10, "setup");
+    let catalogue = built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let found = prechecks(&document, &shown, catalogue);
+    for candidate in &found {
+        assert!(!away.contains(&candidate.element.as_str()), "{candidate:?}");
+    }
+    // The braking module's goal, supported directly by a sub-claim: AR.2.
+    // The checks ran over this case and found something, only not at an
+    // away element.
+    assert!(
+        found.iter().any(|candidate| candidate.element == "BG1"),
+        "{found:?}"
+    );
+}

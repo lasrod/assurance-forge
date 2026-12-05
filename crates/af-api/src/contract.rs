@@ -1609,6 +1609,22 @@ pub struct CsePairing {
     pub acps: Vec<CseAcp>,
     /// The SACM id of the argument package that holds the evidence.
     pub package: Option<String>,
+    /// The away solution it is paired through (modular plan MX20): its
+    /// line is the one above, in the module that cites the evidence. Null
+    /// for the evidence's own lines.
+    pub away: Option<CseAway>,
+}
+
+/// The away solution a pairing is made through (MX20).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseAway {
+    /// The SACM id of the away solution.
+    pub id: String,
+    /// The module its compartment names (MX5): the package that holds the
+    /// evidence, or the interface it is cited through.
+    pub module: String,
 }
 
 /// One edge of the diagram: a relationship's line from one end to the other.
@@ -2747,6 +2763,7 @@ pub fn typescript() -> String {
         CseRegister::decl(&cfg),
         CsePairing::decl(&cfg),
         CseLine::decl(&cfg),
+        CseAway::decl(&cfg),
         CseSide::decl(&cfg),
         CseAcp::decl(&cfg),
         GlossaryPackage::decl(&cfg),

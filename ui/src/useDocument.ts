@@ -37,6 +37,7 @@ import type {
   AwayChoices,
   MultiplicityKind,
   Removal,
+  RemovalCiter,
   TextField,
   CseRegister,
   EvidenceRegister,
@@ -137,8 +138,8 @@ export type DocumentState =
   | { kind: 'moduleRemoved'; name: string }
   | { kind: 'undone' }
   | { kind: 'redone' }
-  /** A refusal; `names` are the away elements that refuse a removal (AF-EDIT-068). */
-  | { kind: 'editRefused'; code: string; about: NodeKind | null; names?: string }
+  /** A refusal; `citedBy`, the away elements that refuse a removal (AF-EDIT-068). */
+  | { kind: 'editRefused'; code: string; about: NodeKind | null; citedBy?: RemovalCiter[] }
   | { kind: 'saved'; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
@@ -947,8 +948,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // A node that cannot be removed: the status says why, naming the away
       // elements that cite what it would delete (W63), each in its module.
       if (answer.refusal !== null) {
-        const names = answer.citedBy.map((citer) => `${citer.identifier} (${citer.module})`).join(', ');
-        setState({ kind: 'editRefused', code: answer.refusal, about: null, names: names || undefined });
+        const citedBy = answer.citedBy.length > 0 ? answer.citedBy : undefined;
+        setState({ kind: 'editRefused', code: answer.refusal, about: null, citedBy });
         return null;
       }
       return answer;
