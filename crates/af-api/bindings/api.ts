@@ -379,7 +379,7 @@ export type Rect = { x: number, y: number, width: number, height: number, };
 
 export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "neutral", rect: Rect, };
 
-export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module";
+export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module" | "offDiagram";
 
 export type AcpMark = { 
 /**
@@ -1772,7 +1772,12 @@ export type SvgExport = { scope: ExportScope, theme: ExportTheme,
  * The open case's file name, which the export is named after: `brake.svg`
  * for `brake.sacm.xmi`, as the review's report is named beside it.
  */
-file: string, words: ExportWords, };
+file: string, words: ExportWords, 
+/**
+ * The diagram shown split at the nodes the user picked, a file for
+ * each fragment in one `.zip` (X2, DX7 to DX9); `None` for one file.
+ */
+split: ExportSplit | null, };
 
 export type ExportScope = "shown" | "modules";
 
@@ -1806,4 +1811,26 @@ unnamedModule: string,
  * application's, and `{sans}`, `{sansJp}` and `{mono}`, the names the
  * faces are embedded as.
  */
-notice: string, };
+notice: string, 
+/**
+ * The title of a fragment of a split diagram: `{title}`, the diagram's
+ * title, and `{fragment}`, the fragment's name.
+ */
+fragmentTitle: string, 
+/**
+ * Between the names of the fragments an off-diagram decorator names,
+ * when the node it is on is repeated in several.
+ */
+separator: string, };
+
+export type ExportSplit = { 
+/**
+ * The name of the first fragment, which holds the top of the argument.
+ */
+first: string, cuts: Array<ExportCut>, };
+
+export type ExportCut = { 
+/**
+ * The node's SACM id: a goal or a strategy another node supports.
+ */
+node: string, name: string, };

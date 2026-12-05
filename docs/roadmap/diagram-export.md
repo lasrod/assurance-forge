@@ -12,7 +12,7 @@ here, waiting for the user's word) or a **question for the user** (no answer
 is obvious), and, once the user has answered, **decided**. The user decided
 DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
 recommendation, and the same day accepted every other proposed decision as
-a set, DX20 with them as recommended. Nothing on this page is built. What is decided is folded into
+a set, DX20 with them as recommended. X1 and X2 are built; the rest is not. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -514,9 +514,31 @@ As decided:
       first export (DX3, 6 December 2026): the module the application
       starts with is main's and the drawing's, without Brotli, the
       subsetter or the `.zip`.
-- [ ] **X2. The split, with the off-diagram decorator** (DX7 to DX10): the
+- [x] **X2. The split, with the off-diagram decorator** (DX7 to DX10): the
       dialog's cuts, kept per user and case; a fragment per file; GSN3-CORE-012
       to supported in render.
+      **Built on** 6 December 2026: `af_export::split` makes the fragments
+      of the diagram shown from the cuts, each node drawn whole in its home
+      fragment; `af-layout` draws `Decorator::OffDiagram` (a shaded
+      triangle a third of the edge on the straight part of the shape, its
+      label below a down triangle, right-aligned, and above an up one,
+      left-aligned), lays the fragment out around it, and `check` reports a
+      triangle or label on another node or line (`off_diagram_overlaps`).
+      `Core::export_svg` takes `split` (the first fragment's name, then each
+      cut's node and name) and writes `<case>.zip` of `<case>-<n>.svg`, the
+      title `{title} ({fragment})` in the interface's words. It refuses a
+      node that cannot be cut at (AF-EXPORT-009) and a split with every
+      module (AF-EXPORT-010). The dialog draws the diagram with the nodes it
+      may be cut at, clicked to cut, beside a filtered list of them, and the
+      files with their names; the cuts are kept in the browser's or the
+      webview's storage by the case's file name and its
+      AssuranceCasePackage id, then by the package shown, for the latest 50
+      cases, and a cut whose node is gone is dropped and said so. Cuts are
+      at goals and strategies another node of the diagram supports, not
+      away elements; fragments are numbered in the argument's order. A
+      context, assumption or justification shared with another fragment
+      is drawn there plainly, without the decorator: it does not continue
+      anywhere.
 - [ ] **X3. The interactive page** (DX11, DX13, DX14, DX21 to DX23): one
       file, the argument as drawn, details, outline, keyboard, pan and zoom,
       light and dark, print; File ▸ Export ▸ Interactive Diagram… with "A
@@ -563,9 +585,12 @@ decisions, accepted as a set.
   draws a subset at its places in the whole layout (DX12). Whether a subset's
   edge should carry the off-diagram decorator where the argument continues,
   which would need the subset laid out as a fragment (DX9).
-- **A second parent across fragments** (DX10) on real cases: the large
-  sanitized case is to be split by hand in X2 to see whether repeated
-  elements read well.
+- **A second parent across fragments** (DX10) on real cases: split in X2
+  at CLM_005 and CLM_015, the large sanitized case has no second supporting
+  parent, only a justification (CLM_013) shared by strategies in two
+  fragments, which is repeated plainly and reads well. The gallery's
+  `shared-support` has second parents, each repeated with the decorator.
+  A real case with many is still to be seen.
 - **The font subsetting crate** (DX3): it must build for
   `wasm32-unknown-unknown`, keep advances and kerning, and write WOFF2 or a
   compact TrueType; and pass `cargo deny`.

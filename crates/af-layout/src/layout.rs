@@ -21,7 +21,7 @@ use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
 
 use crate::model::{
     AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
-    MultiplicityMark, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
+    MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
 use crate::route::{self, Dir, Port, Runs, Zones};
 use crate::text::{Font, Line, Shaper};
@@ -118,11 +118,23 @@ struct Sized {
     footprint: Rect,
 }
 
-pub(crate) fn layout(view: &View, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Diagram {
+pub(crate) fn layout(
+    view: &View,
+    shaper: &Shaper<'_>,
+    style: Style,
+    cache: &mut Cache,
+    off_diagram: &[OffDiagram],
+) -> Diagram {
     let sized: Vec<Sized> = view
         .nodes
         .iter()
-        .map(|node| size(node, shaper, style, cache))
+        .map(|node| {
+            let mut sized = size(node, shaper, style, cache);
+            for mark in off_diagram.iter().filter(|mark| mark.node == node.id) {
+                off_diagram_mark(&mut sized, mark, shaper, style);
+            }
+            sized
+        })
         .collect();
     let links = links(view);
     let room = ball_room(view, &links, sized.len(), shaper, style);
@@ -642,6 +654,105 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
     }
 }
 
+/// The off-diagram triangle's height, at most: a flat triangle, as GSN's
+/// Figure 1:2-12 draws it.
+const OFF_DIAGRAM_HEIGHT: f32 = 14.0;
+/// Between the triangle's tip and its label.
+const OFF_DIAGRAM_GAP: f32 = 3.0;
+
+/// Adds `mark` to a node sized at the origin (DX9 of the diagram export
+/// plan): a shaded triangle a third of the edge wide, at the right of the
+/// bottom edge pointing down, or at the left of the top edge pointing up,
+/// as §1:2.2.20 and its Figure 1:2-12 place it; and the other diagram's
+/// name beyond its tip, its near end in line with the triangle's outer
+/// corner. A shape whose edge is curved takes the triangle at the middle of
+/// its bottom, its base on the chord a third of its width wide.
+fn off_diagram_mark(sized: &mut Sized, mark: &OffDiagram, shaper: &Shaper<'_>, style: Style) {
+    let r = sized.shape.rect;
+    // The straight stretch of the edge, left to right, and where it is.
+    let (left, right, y) = match sized.shape.kind {
+        ShapeKind::Parallelogram { skew } if mark.up => (r.x + skew, r.right(), r.y),
+        ShapeKind::Parallelogram { skew } => (r.x, r.right() - skew, r.bottom()),
+        ShapeKind::RoundedRectangle { radius } => (
+            r.x + radius,
+            r.right() - radius,
+            if mark.up { r.y } else { r.bottom() },
+        ),
+        ShapeKind::RoundedTop { radius } if mark.up => (r.x + radius, r.right() - radius, r.y),
+        ShapeKind::Dome { .. } if mark.up => {
+            // The arch's top: its middle third, where it is nearly level.
+            (r.x + r.width / 3.0, r.right() - r.width / 3.0, r.y)
+        }
+        ShapeKind::Ellipse | ShapeKind::Circle => {
+            // The chord a third of the width wide, centred.
+            let (hw, hh) = (r.width / 2.0, r.height / 2.0);
+            let rise = hh * (1.0 - (1.0f32 / 9.0)).sqrt();
+            let c = r.centre();
+            let y = if mark.up { c.y - rise } else { c.y + rise };
+            (c.x - hw / 3.0, c.x + hw / 3.0, y)
+        }
+        _ => (r.x, r.right(), if mark.up { r.y } else { r.bottom() }),
+    };
+    let third = (right - left) / 3.0;
+    let curved = matches!(sized.shape.kind, ShapeKind::Ellipse | ShapeKind::Circle)
+        || (mark.up && matches!(sized.shape.kind, ShapeKind::Dome { .. }));
+    let (a, b) = if curved {
+        (left, right)
+    } else if mark.up {
+        (left, left + third)
+    } else {
+        (right - third, right)
+    };
+    let height = ((b - a) / 3.0).min(OFF_DIAGRAM_HEIGHT);
+    let tip_y = if mark.up { y - height } else { y + height };
+    let triangle = [
+        Point {
+            x: (a + b) / 2.0,
+            y: tip_y,
+        },
+        Point { x: a, y },
+        Point { x: b, y },
+    ];
+    let size = style.identifier_size;
+    let (ascent, descent) = shaper.ascent_descent();
+    let width = shaper.width(&mark.label, size, Font::Regular);
+    let (x, baseline) = if mark.up {
+        (a, tip_y - OFF_DIAGRAM_GAP - descent * size)
+    } else {
+        (b - width, tip_y + OFF_DIAGRAM_GAP + ascent * size)
+    };
+    let label = TextLine {
+        text: mark.label.clone(),
+        role: TextRole::OffDiagram,
+        x,
+        baseline,
+        width,
+        size,
+        weight: Font::Regular.weight(),
+    };
+    let drawn = Rect {
+        x: a,
+        y: y.min(tip_y),
+        width: b - a,
+        height,
+    };
+    sized.footprint = sized
+        .footprint
+        .union(&drawn)
+        .union(&label.rough_box())
+        .union(&Rect {
+            x,
+            y: baseline - ascent * size,
+            width,
+            height: (ascent + descent) * size,
+        });
+    sized.decorators.push(Decorator::OffDiagram {
+        triangle,
+        up: mark.up,
+        label,
+    });
+}
+
 fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
     let move_rect = |rect: Rect| Rect {
         x: rect.x + origin.x,
@@ -672,7 +783,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
         decorators: sized
             .decorators
             .iter()
-            .map(|decorator| match *decorator {
+            .map(|decorator| match decorator.clone() {
                 Decorator::Undeveloped { centre, half } => Decorator::Undeveloped {
                     centre: Point {
                         x: centre.x + origin.x,
@@ -697,6 +808,22 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                     x: x + origin.x,
                     baseline: baseline + origin.y,
                     size,
+                },
+                Decorator::OffDiagram {
+                    triangle,
+                    up,
+                    label,
+                } => Decorator::OffDiagram {
+                    triangle: triangle.map(|p| Point {
+                        x: p.x + origin.x,
+                        y: p.y + origin.y,
+                    }),
+                    up,
+                    label: TextLine {
+                        x: label.x + origin.x,
+                        baseline: label.baseline + origin.y,
+                        ..label
+                    },
                 },
             })
             .collect(),
@@ -1864,7 +1991,7 @@ fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
         let (centre, half, diamond) = match *decorator {
             Decorator::Undeveloped { centre, half } => (centre, half, true),
             Decorator::Uninstantiated { centre, half } => (centre, half, false),
-            Decorator::Letter { .. } => continue,
+            Decorator::Letter { .. } | Decorator::OffDiagram { .. } => continue,
         };
         let across = (at.x - centre.x).abs();
         if across <= half {

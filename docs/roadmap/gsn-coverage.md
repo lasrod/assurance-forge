@@ -56,7 +56,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Only the connections GSN permits | Built: the menus offer them, the file is checked, each problem has its repairs | W1 to W14, AF-GSN-002 to 008, W27, W37, W39; `wellformed.rs`, `repairs.rs` | n/a | Supported (GSN3-CORE-015) | Done |
 | Statements written as GSN asks (§1:2.3: a goal a proposition) | Not built as a check; SCCG's guidelines and review ask it of a person | `af-sccg`, `af-review` | n/a | Absent (GSN3-CORE-011) | [Statement form plan](gsn-statement-form.md): review, not the core, and an SCCG pre-check when SCCG publishes one (ST1, decided 5 December 2026) |
 | Context in scope below its node (§1:2.2.10, §1:2.2.11) | Read for review | V24 (`INHERITED_CONTEXT`) | n/a | n/a | Done for review |
-| Off-diagram decorator (§1:2.2.20) | Not built: an SVG export split (#454), and the application has no SVG export | `af-layout/examples` writes SVG for the gallery only | None: export only (decided 2026-09-19); gap row 14 | Absent (GSN3-CORE-012) | [Diagram export plan](diagram-export.md) X2, after the SVG export (X1), both after modular M4 to M6 (DX24) |
+| Off-diagram decorator (§1:2.2.20) | Built in render: a split SVG export (#454), at the goals and strategies the user picks, kept per user and case; never on the canvas | X2, DX7 to DX10; `af-export` `split.rs`, `tests/split.rs`, `af_layout::check`'s `off_diagram_overlaps`, `ui/e2e/export.spec.ts` | None: export only (decided 2026-09-19); gap row 14 | Absent (GSN3-CORE-012) | Done ([diagram export plan](diagram-export.md) X2, 6 December 2026) |
 
 ## Pattern Extension (§1:3)
 
@@ -153,7 +153,6 @@ which the modular plan keeps as they are (MX12).
 | A goal of the local argument made or linked as an ACP's confidence argument | Read | ACP plan A9, A10, G7 (decided) |
 | Risk and confidence arguments told apart (AF-ACP-010) | Not built | ACP plan A11, G8 (decided) |
 | Defeated decorator on claims and relationships | Kept | Challenges plan, Defeat, G5 to G8 (decided) |
-| Off-diagram decorator, SVG export | Not built | [Diagram export plan](diagram-export.md) X1, X2, after modular M4 to M6 |
 | Pattern definitions, templates, instantiation | A pattern file built (T1); the rest not built | [Pattern templates plan](pattern-templates.md), decided; template arguments (§1:3.5) after it |
 | Statement form checked | Not built | [Statement form plan](gsn-statement-form.md) (decided) |
 | GSN Metamodel files read | Not built | [GSN Metamodel files plan](gsn-metamodel-files.md) (decided) |
@@ -190,7 +189,9 @@ the standards feedback is tracked in issue #200.
    export, and the decorator is decided (#454) and waits only for it.
    Planned in the [diagram export plan](diagram-export.md), with the
    interactive export for documentation sites after it. The user decided on
-   5 December 2026 that it comes here, after modular M4 to M6 (DX24).
+   5 December 2026 that it comes here, after modular M4 to M6 (DX24). The
+   SVG export (X1, 5 December 2026) and its split with the off-diagram
+   decorator (X2, 6 December 2026) are built.
 5. **The defeated decorator** (challenges plan, G5 to G8); its carrier
    decided by the user on 5 December 2026 (DF2). The challenges are built and defeat is half of what they are
    for. SACM 2.4 beta 1 moves defeat to `isDefeated`, and the decided

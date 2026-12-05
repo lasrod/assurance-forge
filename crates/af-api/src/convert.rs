@@ -104,6 +104,7 @@ fn text_line(line: &layout::TextLine) -> TextLine {
             layout::TextRole::Acp => TextRole::Acp,
             layout::TextRole::Multiplicity => TextRole::Multiplicity,
             layout::TextRole::Module => TextRole::Module,
+            layout::TextRole::OffDiagram => TextRole::OffDiagram,
         },
         x: line.x,
         baseline: line.baseline,
@@ -116,8 +117,10 @@ fn text_line(line: &layout::TextLine) -> TextLine {
     }
 }
 
-fn decorator(decorator: &layout::Decorator) -> Decorator {
-    match *decorator {
+/// A decorator the canvas draws: never the off-diagram decorator, which
+/// only a split export lays out (DX9).
+fn decorator(decorator: &layout::Decorator) -> Option<Decorator> {
+    Some(match *decorator {
         layout::Decorator::Undeveloped { centre, half } => Decorator::Undeveloped {
             centre: point(centre),
             half,
@@ -137,7 +140,8 @@ fn decorator(decorator: &layout::Decorator) -> Decorator {
             baseline,
             size,
         },
-    }
+        layout::Decorator::OffDiagram { .. } => return None,
+    })
 }
 
 fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
@@ -219,7 +223,7 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                         size: mark.size,
                     })
                     .collect(),
-                decorators: node.decorators.iter().map(decorator).collect(),
+                decorators: node.decorators.iter().filter_map(decorator).collect(),
                 away: node.away.as_ref().map(|away| crate::contract::AwayMark {
                     divider: away.divider,
                     symbol: rect(away.symbol),

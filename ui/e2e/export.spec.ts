@@ -240,3 +240,100 @@ test('after Cancel restarts the core, the next export loads the module again in 
   expect((await downloaded(page)).bytes.toString('utf-8')).toContain('@font-face');
   expect(fetched).toHaveLength(2);
 });
+
+/** The split's picture: where a node's centre is on the page. */
+async function inPicture(page: Page, id: string) {
+  const diagram = (await hook(page)).diagram!.diagram;
+  const node = diagram.nodes.find((each) => each.id === id)!;
+  const picture = page.getByTestId('export-split-picture');
+  await expect(picture).toHaveAttribute('data-viewport', /scale/);
+  const viewport = JSON.parse((await picture.getAttribute('data-viewport'))!) as { scale: number; offsetX: number; offsetY: number };
+  const box = (await picture.boundingBox())!;
+  const { x, y, width, height } = node.shape.rect;
+  return { x: box.x + (x + width / 2) * viewport.scale + viewport.offsetX, y: box.y + (y + height / 2) * viewport.scale + viewport.offsetY };
+}
+
+test('X2: split at nodes picked in the list and the picture, a file for each part, the cuts kept for the next export', async ({ page, browser }, info) => {
+  // G1 supported through S1 by G2, G3 and G4.
+  await opened(page, 'assurance-forge-example.sacm.xmi');
+  await exportDialog(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('radio', { name: 'One file' })).toBeChecked();
+  await expect(dialog.getByTestId('export-split')).toHaveCount(0);
+  await dialog.getByRole('radio', { name: 'A file for each part, split at nodes I pick' }).check();
+  await expect(dialog.getByTestId('export-split-zip')).toHaveText('No node is picked yet: the export is one file.');
+  // Only the goals and strategies another node supports are offered.
+  const nodes = dialog.getByTestId('export-split-nodes').getByRole('checkbox');
+  expect(await nodes.evaluateAll((boxes) => boxes.map((box) => box.closest('label')?.textContent?.trim()))).toEqual([
+    'S1 OverHazards',
+    'G2 LossOfBrakingControlled',
+    'G3 UnintendedBrakingControlled',
+    'G4 WetStoppingDistance',
+  ]);
+  // G3 from the list, G2 from the picture: numbered in the argument's order.
+  await dialog.getByRole('checkbox', { name: 'G3 UnintendedBrakingControlled' }).check();
+  const at = await inPicture(page, 'G2');
+  await page.mouse.click(at.x, at.y);
+  await expect(dialog.getByRole('checkbox', { name: 'G2 LossOfBrakingControlled' })).toBeChecked();
+  // A click on a node it cannot be cut at does nothing.
+  const top = await inPicture(page, 'G1');
+  await page.mouse.click(top.x, top.y);
+  await expect(dialog.getByTestId('export-split-nodes').getByRole('checkbox', { checked: true })).toHaveCount(2);
+  const files = dialog.getByTestId('export-split-files');
+  await expect(files.getByRole('textbox')).toHaveCount(3);
+  await expect(files.getByRole('textbox', { name: 'Name of assurance-forge-example-2.svg' })).toHaveAttribute('placeholder', 'Diagram 2');
+  await files.getByRole('textbox', { name: 'Name of assurance-forge-example-2.svg' }).fill('Loss of braking');
+  await expect(dialog.getByTestId('export-split-zip')).toHaveText('The 3 files come in one .zip.');
+  // To look at.
+  await dialog.screenshot({ path: info.outputPath('split-dialog.png') });
+
+  const file = await downloaded(page);
+  expect(file.name).toBe('assurance-forge-example.zip');
+  await expect(status(page)).toHaveText('Downloaded assurance-forge-example.zip.');
+  const parts = entries(file.bytes);
+  expect(parts.map((each) => each.name)).toEqual(['assurance-forge-example-1.svg', 'assurance-forge-example-2.svg', 'assurance-forge-example-3.svg']);
+  const svgs = parts.map((each) => each.bytes.toString('utf-8'));
+  // The top of the argument, G2 and G3 repeated at its bottom with the
+  // decorator naming where each continues; each part with the decorator at
+  // its top naming the first.
+  expect(svgs[0]).toContain('<title id="af-title">BrakingAssuranceCase (Diagram 1)</title>');
+  expect(svgs[0].match(/class="af-off-diagram"/g)).toHaveLength(2);
+  expect(svgs[0]).toContain('>Loss of braking</text>');
+  expect(svgs[0]).toContain('>Diagram 3</text>');
+  expect(svgs[1]).toContain('<title id="af-title">BrakingAssuranceCase (Loss of braking)</title>');
+  expect(svgs[1]).toContain('id="af-Sn1"');
+  expect(svgs[0]).not.toContain('id="af-Sn1"');
+  for (const svg of svgs.slice(1)) {
+    expect(svg.match(/class="af-off-diagram"/g)).toHaveLength(1);
+    expect(svg).toContain('>Diagram 1</text>');
+  }
+  for (const [index, svg] of svgs.entries()) {
+    const shown = await drawn(browser, svg);
+    await shown.page.screenshot({ path: info.outputPath(`split-${index + 1}.png`), fullPage: true });
+    for (const face of shown.faces) expect(face).toMatch(/^AF Export (Sans|Sans JP|Mono) \d+ loaded$/);
+    expect(shown.image.width).toBeGreaterThan(0);
+    await shown.page.close();
+  }
+
+  // The next export, after a reload, starts from the same cuts and names.
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await exportDialog(page);
+  await expect(dialog.getByRole('radio', { name: 'A file for each part, split at nodes I pick' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'G2 LossOfBrakingControlled' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'G3 UnintendedBrakingControlled' })).toBeChecked();
+  await expect(dialog.getByRole('textbox', { name: 'Name of assurance-forge-example-2.svg' })).toHaveValue('Loss of braking');
+  await expect(dialog.getByTestId('export-split-dropped')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // A cut whose node is gone is dropped, and the dialog says so.
+  await page.evaluate(() => {
+    const key = 'assurance-forge.export-split.v1';
+    const kept = JSON.parse(localStorage.getItem(key)!) as Record<string, { views: Record<string, { cuts: { node: string }[] }> }>;
+    for (const each of Object.values(kept)) each.views['']!.cuts.push({ node: 'gone' });
+    localStorage.setItem(key, JSON.stringify(kept));
+  });
+  await exportDialog(page);
+  await expect(dialog.getByTestId('export-split-dropped')).toHaveText('Nodes you split at last time that are no longer in the diagram are dropped: 1.');
+  await expect(dialog.getByTestId('export-split-nodes').getByRole('checkbox', { checked: true })).toHaveCount(2);
+});

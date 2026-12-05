@@ -257,7 +257,7 @@ pub fn style(theme: Theme, families: Families<'_>) -> String {
          .af-head-open{{fill:none;stroke:{line}}}\
          .af-acp{{fill:{line}}}\
          .af-divider{{stroke:{line}}}\
-         .af-module{{fill:{module};stroke:{secondary}}}\
+         .af-module{{fill:{module};stroke:{secondary}}}         .af-off-diagram{{fill:{secondary};stroke:{line}}}\
          .af-text{{fill:{text}}}\
          .af-meta,.af-underline{{fill:{secondary}}}\
          .af-sans{{font-family:{}}}\
@@ -632,6 +632,18 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
                 .with("font-size", num(*size))
                 .with("font-weight", weight(Weight::SemiBold))
                 .text(text.to_string()),
+            // GSN's off-diagram decorator (§1:2.2.20, DX9): the shaded
+            // triangle and the other diagram's name.
+            Decorator::OffDiagram {
+                triangle, label, ..
+            } => Element::new("g")
+                .with("class", "af-off")
+                .child(
+                    Element::new("polygon")
+                        .with("class", "af-off-diagram")
+                        .with("points", points(triangle)),
+                )
+                .child(text_line(label, "af-meta")),
         });
     }
     if let Some(away) = &node.away {

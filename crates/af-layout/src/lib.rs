@@ -28,11 +28,12 @@ mod text;
 
 use std::collections::HashMap;
 
-pub use check::{BallOverlap, Report, check};
+pub use check::{BallOverlap, OffDiagramOverlap, Report, check};
 pub use layout::{OutlineRow, outline};
 pub use model::{
     AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
-    MultiplicityMark, Placement, Point, Rect, Shape, ShapeKind, TermMark, TextLine, TextRole,
+    MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TermMark, TextLine,
+    TextRole,
 };
 pub use text::{FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
 
@@ -119,7 +120,21 @@ impl Engine {
     /// The diagram for `view`. The same view gives the same diagram.
     pub fn layout(&mut self, view: &af_gsn::view::View) -> Diagram {
         let shaper = text::Shaper::new(&self.fonts);
-        layout::layout(view, &shaper, self.style, &mut self.cache)
+        layout::layout(view, &shaper, self.style, &mut self.cache, &[])
+    }
+
+    /// The diagram of a fragment of a split export (DX9 and DX10 of the
+    /// diagram export plan): `view`, the fragment's nodes and lines, laid
+    /// out as [`Engine::layout`] lays out any view, with GSN's off-diagram
+    /// decorator on each node `off_diagram` names, and the room it takes
+    /// kept clear of the rest. The canvas never asks for it.
+    pub fn layout_split(
+        &mut self,
+        view: &af_gsn::view::View,
+        off_diagram: &[OffDiagram],
+    ) -> Diagram {
+        let shaper = text::Shaper::new(&self.fonts);
+        layout::layout(view, &shaper, self.style, &mut self.cache, off_diagram)
     }
 
     /// Drops every kept measurement: the wrapped texts and the term marks'
@@ -192,6 +207,12 @@ impl Engine {
                 .iter()
                 .flat_map(|away| &away.label)
                 .for_each(&mut add);
+            // The name an off-diagram decorator gives (DX9).
+            for decorator in &node.decorators {
+                if let Decorator::OffDiagram { label, .. } = decorator {
+                    add(label);
+                }
+            }
         }
         for edge in &diagram.edges {
             edge.acps.iter().map(|acp| &acp.label).for_each(&mut add);
