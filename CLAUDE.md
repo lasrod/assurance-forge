@@ -135,6 +135,8 @@ workspace before pushing.
 - Interface changes are checked in the running application, not only by tests.
 - `ARCHITECTURE.md` is the living description. Update it in the same change
   that alters the shape of the code, including its "Built" column.
+- A change that makes a capability available updates `docs/capabilities.toml`
+  and runs `cargo xtask capabilities`, which writes the JSON the website reads.
 - Do not edit `external/` or `examples/`; they are submodules.
 - The C++ application is on the `cpp` branch. Use it as a reference for
   behaviour, not as code to port line by line.

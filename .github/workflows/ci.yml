@@ -26,6 +26,7 @@ jobs:
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       docs: ${{ steps.filter.outputs.docs }}
+      capabilities: ${{ steps.filter.outputs.capabilities }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,16 +37,22 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
             echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "capabilities=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$changed"
           rust=false
           docs=false
-          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
+          capabilities=false
+          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
+          # The capability file and the pages it cites (docs/), the tests it
+          # cites (Rust and the interface's) and the tool that checks it.
+          if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          echo "capabilities=$capabilities" >> "$GITHUB_OUTPUT"
 
   rust:
     name: Rust (fmt, clippy, test, wasm)
@@ -68,6 +75,25 @@ jobs:
       - run: cargo test --workspace --exclude af-desktop
       # The pure crates must build for the browser. Add each new pure crate here.
       - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm --target wasm32-unknown-unknown
+
+  # The capability file the website reads (issue #561): every available row
+  # cites a test that exists, a planned row none, ids are unique, and
+  # docs/capabilities.json is what docs/capabilities.toml makes. It builds
+  # crates/xtask alone, so it takes seconds, and runs on a change to docs/,
+  # which holds the file and the pages it cites, to the tests it may cite
+  # (crates/, ui/e2e/, ui/src/) or to the tool.
+  capabilities:
+    name: Capabilities (cited tests, JSON current)
+    needs: changes
+    if: needs.changes.outputs.capabilities == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo xtask capabilities --check
 
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. CI cannot build the interface (DATUM is private), so the

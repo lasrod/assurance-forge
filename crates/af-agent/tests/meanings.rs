@@ -32,7 +32,9 @@ fn codes_in_the_sources() -> BTreeMap<String, BTreeSet<String>> {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
             if path.is_dir() {
-                if name != "target" && name != "tests" {
+                // xtask's capability ids (docs/capabilities.toml) share the
+                // `AF-<family>-<number>` form but are never sent to anyone.
+                if name != "target" && name != "tests" && name != "xtask" {
                     folders.push(path);
                 }
             } else if name.ends_with(".rs") && path != table {

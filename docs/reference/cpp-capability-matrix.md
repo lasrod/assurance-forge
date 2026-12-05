@@ -4,7 +4,8 @@
     It is a copy from release 0.3.0-alpha.3, kept as the reference for what the
     Rust tool has to match. Statuses, evidence paths and test names refer to the
     [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). It is not
-    maintained here.
+    maintained here. What the Rust tool can do is in
+    [the capability file](capabilities.md), which reuses these ids.
 
 This is the canonical record of **what Assurance Forge can actually do**, and it
 lives here rather than in the marketing site because this is the repository where
