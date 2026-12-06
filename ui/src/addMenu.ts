@@ -103,6 +103,27 @@ export function publicOffered(details: ElementDetails | null, modules: number): 
   };
 }
 
+/** A Goal's menu item to mark it to be supported by contract, or clear the mark (W70, MX18). */
+export interface ContractOffer {
+  marked: boolean;
+  identifier: string;
+  /** Marking it replaces its undeveloped mark, the two being exclusive (GSN v3 Table 1:4-1): said in the status. */
+  undeveloped: boolean;
+}
+
+/**
+ * The to-be-supported-by-contract item a node's menu offers: on a Goal
+ * whose mark can be changed, as the undeveloped item is offered. Not on a
+ * Goal the core refuses it for, which is supported (AF-EDIT-077), an away
+ * goal (AF-EDIT-067) or a counter goal (AF-EDIT-078): as with the
+ * undeveloped mark, the menu does not offer what GSN does not allow there.
+ * Clearing is never refused, so a marked Goal always offers it.
+ */
+export function contractOffered(details: ElementDetails | null): ContractOffer | null {
+  if (!details || details.acpDescription || details.kind !== 'goal' || details.supportedByContractRefusal !== null) return null;
+  return { marked: details.supportedByContract, identifier: details.identifier, undeveloped: details.undeveloped };
+}
+
 export function kindName(kind: ElementKind | NodeKind, t: T): string {
   return t(KINDS[kind]);
 }

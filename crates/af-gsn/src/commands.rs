@@ -31,6 +31,8 @@
 //! one. [`set_public`] sets or clears a node's public mark (W67).
 //! [`add_module_reference`] adds a module reference naming another module
 //! (W68); [`AwayChoices::reference`] says where one can go.
+//! [`set_supported_by_contract`] sets or clears a Goal's
+//! to-be-supported-by-contract mark (W70).
 
 use std::fmt;
 
@@ -52,6 +54,7 @@ mod acp;
 mod away;
 mod challenge;
 mod connect;
+mod contract;
 mod fold;
 #[cfg(test)]
 mod generated;
@@ -80,6 +83,7 @@ pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
+pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
@@ -341,6 +345,15 @@ pub enum Refusal {
     /// its argument would support itself (W68; GSN v3 §1:4.3.7). Or there
     /// is no such module.
     ReferenceNotElsewhere,
+    /// AF-EDIT-077: a goal to be supported by contract has no support in
+    /// its module: the mark is not set on a supported Goal, and nothing is
+    /// added, moved or connected in support under a marked one (W70; GSN v3
+    /// §1:4.3.2; modular plan MX18).
+    ContractGoalSupported,
+    /// AF-EDIT-078: only a Goal is marked to be supported by contract, and
+    /// not a counter goal, which no away goal repeats (W70; GSN v3 Table
+    /// 1:4-1; MX7, MX18).
+    NotAContractGoal,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -421,6 +434,8 @@ impl Refusal {
             Refusal::UnderReference => "AF-EDIT-074",
             Refusal::ReferenceIdentifier => "AF-EDIT-075",
             Refusal::ReferenceNotElsewhere => "AF-EDIT-076",
+            Refusal::ContractGoalSupported => "AF-EDIT-077",
+            Refusal::NotAContractGoal => "AF-EDIT-078",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -990,6 +1005,11 @@ fn plan(
         // reference; its module's argument is developed there.
         NodeKind::ModuleReference | NodeKind::ContractReference => {
             return Err(Refusal::UnderReference);
+        }
+        // W70 (§1:4.3.2): a goal to be supported by contract is not
+        // decomposed in its module.
+        NodeKind::Goal if supports && node.supported_by_contract => {
+            return Err(Refusal::ContractGoalSupported);
         }
         NodeKind::Goal => (
             Parent::Goal(element.id().clone()),

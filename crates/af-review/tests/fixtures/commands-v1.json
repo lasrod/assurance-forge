@@ -300,5 +300,13 @@
     ],
     "module": "AP2",
     "parent": "G1"
+  },
+  {
+    "command": "setSupportedByContract",
+    "created": [
+      "new34"
+    ],
+    "element": "G2",
+    "supportedByContract": true
   }
 ]

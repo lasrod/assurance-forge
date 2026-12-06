@@ -540,6 +540,13 @@ export interface Core {
   /** Makes the node public, or clears the mark: a citation of it in its module's interface (W67; modular plan MX16). */
   setPublic(id: string, isPublic: boolean, revision: number): Promise<EditResult>;
   /**
+   * Marks the Goal with this SACM id to be supported by contract, or clears
+   * the mark (W70; modular plan MX18). `unchanged` when it was that
+   * already; refused when it is not a Goal or is a counter goal
+   * (AF-EDIT-078), an away goal (AF-EDIT-067), or supported (AF-EDIT-077).
+   */
+  setSupportedByContract(id: string, supportedByContract: boolean, revision: number): Promise<EditResult>;
+  /**
    * Adds the term with SACM id `term` as context of the node `node` (W44),
    * as asked at `revision`; the new context is the element answered.
    * Refused as a Context is there (AF-EDIT-001, 002, 005), for no term

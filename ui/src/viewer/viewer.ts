@@ -241,7 +241,12 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     if (node.name) term(list, words.name, node.name, 'afv-case-text');
     if (node.statement) term(list, words.statement, node.statement, 'afv-case-text');
     if (node.away) term(list, words.module, node.away.module, 'afv-case-text');
-    const marked = [node.undeveloped && words.undeveloped, node.uninstantiated && words.uninstantiated, node.public && words.public].filter(
+    const marked = [
+      node.undeveloped && words.undeveloped,
+      node.supportedByContract && words.supportedByContract,
+      node.uninstantiated && words.uninstantiated,
+      node.public && words.public,
+    ].filter(
       (each): each is string => typeof each === 'string',
     );
     if (marked.length > 0) term(list, words.marks, marked.join(', '));

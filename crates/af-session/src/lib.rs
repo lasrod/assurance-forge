@@ -109,6 +109,12 @@ pub enum Command {
     /// Make the node `element` public, or clear the mark (W67; modular plan
     /// MX16): a citation of it in its module's interface.
     SetPublic { element: String, public: bool },
+    /// Mark the Goal `element` to be supported by contract, or clear the
+    /// mark (W70; modular plan MX18).
+    SetSupportedByContract {
+        element: String,
+        supported_by_contract: bool,
+    },
     /// Set the ball of multiplicity (`many`) or optionality (`optional`) on
     /// the line from `from` to `to` of `relationship`, or remove it when
     /// `multiplicity` is null (W55). The ball is the element's at `to`.
@@ -321,6 +327,7 @@ impl Command {
             | Command::SetUndeveloped { element, .. }
             | Command::SetUninstantiated { element, .. }
             | Command::SetPublic { element, .. }
+            | Command::SetSupportedByContract { element, .. }
             | Command::FoldStrategy { element }
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
@@ -622,6 +629,10 @@ impl Session {
             Command::SetPublic { element, public } => {
                 gsn(self.set_public(&view, element, *public))?
             }
+            Command::SetSupportedByContract {
+                element,
+                supported_by_contract,
+            } => gsn(self.set_supported_by_contract(&view, element, *supported_by_contract))?,
             Command::SetMultiplicity {
                 relationship,
                 from,
@@ -1253,6 +1264,36 @@ impl Session {
         let command = Command::SetPublic {
             element: element.to_owned(),
             public,
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Marks the Goal `element` to be supported by contract, or clears the
+    /// mark (W70). `None` when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_supported_by_contract`] refuses; the document
+    /// and the revision are then unchanged.
+    pub fn set_supported_by_contract(
+        &mut self,
+        view: &View,
+        element: &str,
+        supported_by_contract: bool,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_supported_by_contract(
+            &mut self.document,
+            view,
+            element,
+            supported_by_contract,
+        )?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetSupportedByContract {
+            element: element.to_owned(),
+            supported_by_contract,
         };
         Ok(Some(self.made(before, command, &mutation)))
     }

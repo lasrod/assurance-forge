@@ -239,6 +239,21 @@ away: ElementAway | null,
  */
 reference: ElementReference | null, 
 /**
+ * The to-be-supported-by-contract decorator (R29; modular plan MX18):
+ * a Goal whose support is to come from another module by a contract
+ * not yet named. Never with `undeveloped`, which it excludes; set and
+ * cleared from the node's menu (W70).
+ */
+supportedByContract: boolean, 
+/**
+ * Why the to-be-supported-by-contract mark cannot be changed to what
+ * it is not (W70): `AF-EDIT-078`, not a Goal, or a counter goal;
+ * `AF-EDIT-067`, an away goal, which shows the cited goal's mark;
+ * `AF-EDIT-077`, the Goal is supported (GSN v3 §1:4.3.2). Null when it
+ * can.
+ */
+supportedByContractRefusal: string | null, 
+/**
  * The public decorator (R26): an interface of its module publishes it.
  */
 public: boolean, 
@@ -550,7 +565,7 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
-export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, };
+export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], };
 
 export type AwayMark = { 
 /**

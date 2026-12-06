@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 17] = [
+const SAMPLES: [&str; 19] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -31,10 +31,14 @@ const SAMPLES: [&str; 17] = [
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
     // Modules: away elements (the modular plan's M1), the public
-    // decorator (M7), and module and contract references (M8).
+    // decorator (M7), module and contract references (M8), and goals to be
+    // supported by contract (M9).
     "modular.sacm.xmi",
     "modular-public.sacm.xmi",
     "modular-references.sacm.xmi",
+    // To be supported by contract (M9).
+    "modular-contract.sacm.xmi",
+    "modular-contract-checks.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -368,7 +372,8 @@ fn no_two_nodes_overlap() {
 
 /// Whether `point` is on the node's outline, or, for a line leaving or
 /// entering the bottom centre where a mark is, on the mark's lower edge: the
-/// diamond's lower edges, or the triangle's base.
+/// diamond's lower edges, the triangle's base, or the contract symbol's
+/// bottom or its lower tab's.
 fn on_outline_or_mark(node: &DiagramNode, point: Point) -> bool {
     let below = |(centre, half): (Point, f32), diamond: bool| {
         let across = (point.x - centre.x).abs();
@@ -382,6 +387,13 @@ fn on_outline_or_mark(node: &DiagramNode, point: Point) -> bool {
     node.shape.outline_distance(point) < 0.05
         || mark(node, true).is_some_and(|m| below(m, true))
         || mark(node, false).is_some_and(|m| below(m, false))
+        || contract_mark(node).is_some_and(|(symbol, [_, tab])| {
+            [symbol, tab].iter().any(|part| {
+                point.x >= part.x - 0.05
+                    && point.x <= part.right() + 0.05
+                    && (point.y - part.bottom()).abs() < 0.05
+            })
+        })
 }
 
 #[test]
@@ -2930,4 +2942,163 @@ fn mx17_the_geometry_check_finds_a_tab_that_does_not_adjoin_its_rectangle() {
         vec!["ref_contract"]
     );
     assert!(!report.is_valid());
+}
+
+// ===== To be supported by contract (R29, M9) =====
+
+/// The node's to-be-supported-by-contract symbol and tabs, if it has one.
+fn contract_mark(node: &DiagramNode) -> Option<(af_layout::Rect, [af_layout::Rect; 2])> {
+    node.decorators
+        .iter()
+        .find_map(|decorator| match *decorator {
+            Decorator::Contract { symbol, tabs } => Some((symbol, tabs)),
+            _ => None,
+        })
+}
+
+#[test]
+fn mx18_the_contract_decorator_hangs_below_the_goal_and_is_held_by_the_check() {
+    for language in ["en", "ja"] {
+        let diagram = engine().layout(&sample_view("modular-contract.sacm.xmi", language));
+        let report = check(&diagram);
+        assert!(report.is_valid(), "{language}: {report:?}");
+        for id in ["G2", "G4"] {
+            let drawn = node(&diagram, id);
+            let rect = drawn.shape.rect;
+            let (symbol, [first, second]) =
+                contract_mark(drawn).unwrap_or_else(|| panic!("{id}: no contract mark"));
+            // Table 1:4-1: "attached centrally immediately below the goal".
+            assert!((symbol.centre().x - rect.centre().x).abs() < 0.01, "{id}");
+            assert!((first.y - rect.bottom()).abs() < 0.01, "{id}");
+            // A miniature contract module symbol: tabs of equal size at the
+            // top left and the bottom right.
+            assert!((first.x - symbol.x).abs() < 0.01 && (first.bottom() - symbol.y).abs() < 0.01);
+            assert!(
+                (second.right() - symbol.right()).abs() < 0.01
+                    && (second.y - symbol.bottom()).abs() < 0.01
+            );
+            assert_eq!((first.width, first.height), (second.width, second.height));
+            assert!(drawn.bounds.bottom() >= second.bottom() - 0.01, "{id}");
+            // Instead of the undeveloped diamond (mutually exclusive).
+            assert!(mark(drawn, true).is_none(), "{id}");
+        }
+        // The undeveloped goal keeps its diamond and has no contract mark.
+        let steering = node(&diagram, "G3");
+        assert!(mark(steering, true).is_some());
+        assert!(contract_mark(steering).is_none());
+        // With "to be instantiated": the triangle about the diamond's centre,
+        // its apex on the first tab's top and its base across the symbol
+        // (Table 1:4-1's combined mark).
+        let pattern = node(&diagram, "G4");
+        let (centre, half) = mark(pattern, false).expect("G4's triangle");
+        let (symbol, [first, _]) = contract_mark(pattern).expect("G4's mark");
+        assert!((centre.y - half - first.y).abs() < 0.01);
+        assert!((2.0 * half - symbol.width).abs() < 0.01);
+        assert!(centre.y > symbol.y && centre.y < symbol.bottom());
+        assert!(contract_mark(node(&diagram, "G1")).is_none());
+    }
+}
+
+#[test]
+fn mx18_a_line_from_a_supported_marked_goal_leaves_below_its_symbol() {
+    // AF-GSN-020's goal: G1 is to be supported by contract and supported.
+    let diagram = engine().layout(&sample_view("modular-contract-checks.sacm.xmi", "en"));
+    assert!(check(&diagram).is_valid(), "{:?}", check(&diagram));
+    let (symbol, [_, second]) = contract_mark(node(&diagram, "G1")).expect("G1's mark");
+    let leaving = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.relationship == "inf_vehicle" && edge.from == "G1")
+        .expect("the line from G1");
+    let start = leaving.points[0];
+    assert!(
+        start.y >= symbol.bottom() - 0.01,
+        "starts at {start:?}, inside {symbol:?}"
+    );
+    let crossing = along(leaving).into_iter().any(|point| {
+        [symbol, second].iter().any(|part| {
+            point.x > part.x + 0.5
+                && point.x < part.right() - 0.5
+                && point.y > part.y + 0.5
+                && point.y < part.bottom() - 0.5
+        })
+    });
+    assert!(!crossing, "the line crosses the symbol");
+    // The away goal repeating a marked goal shows its mark too.
+    assert!(contract_mark(node(&diagram, "away_braking")).is_some());
+}
+
+#[test]
+fn mx18_the_geometry_check_finds_a_contract_decorator_out_of_place() {
+    let valid = engine().layout(&sample_view("modular-contract.sacm.xmi", "en"));
+    assert!(check(&valid).contracts_misplaced.is_empty());
+    let moved_by = |id: &str, change: &dyn Fn(&mut DiagramNode)| {
+        let mut moved = valid.clone();
+        let index = moved
+            .nodes
+            .iter()
+            .position(|node| node.id == id)
+            .expect("drawn");
+        change(&mut moved.nodes[index]);
+        check(&moved)
+    };
+    // Off the goal's bottom: not "immediately below" it.
+    let report = moved_by("G2", &|node| {
+        for decorator in &mut node.decorators {
+            if let Decorator::Contract { symbol, tabs } = decorator {
+                symbol.y += 6.0;
+                for tab in tabs {
+                    tab.y += 6.0;
+                }
+            }
+        }
+    });
+    assert_eq!(
+        report
+            .contracts_misplaced
+            .iter()
+            .map(|found| found.node.as_str())
+            .collect::<Vec<_>>(),
+        vec!["G2"]
+    );
+    assert!(!report.is_valid());
+    // Beside the undeveloped diamond, which it excludes.
+    let report = moved_by("G2", &|node| {
+        node.decorators.push(Decorator::Undeveloped {
+            centre: Point {
+                x: node.shape.rect.centre().x,
+                y: node.shape.rect.bottom() + 16.0,
+            },
+            half: 16.0,
+        });
+    });
+    assert_eq!(report.contracts_misplaced.len(), 1, "{report:?}");
+    // On a node that is no Goal.
+    let report = moved_by("S1", &|node| {
+        let pattern = valid
+            .nodes
+            .iter()
+            .find(|other| other.id == "G2")
+            .expect("G2");
+        let mut mark = contract_mark(pattern).expect("G2's mark");
+        let dx = node.shape.rect.centre().x - mark.0.centre().x;
+        let dy = node.shape.rect.bottom() - mark.1[0].y;
+        for part in std::iter::once(&mut mark.0).chain(mark.1.iter_mut()) {
+            part.x += dx;
+            part.y += dy;
+        }
+        node.bounds.height = node.bounds.height.max(mark.1[1].bottom() - node.bounds.y);
+        node.decorators.push(Decorator::Contract {
+            symbol: mark.0,
+            tabs: mark.1,
+        });
+    });
+    assert_eq!(
+        report
+            .contracts_misplaced
+            .iter()
+            .map(|found| found.node.as_str())
+            .collect::<Vec<_>>(),
+        vec!["S1"]
+    );
 }

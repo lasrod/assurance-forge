@@ -976,6 +976,22 @@ impl WasmCore {
         json(&self.core.set_public(id, public, revision))
     }
 
+    /// Marks the Goal `id` to be supported by contract, or clears the mark
+    /// (W70), as asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setSupportedByContract)]
+    pub fn set_supported_by_contract(
+        &mut self,
+        id: &str,
+        supported_by_contract: bool,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .set_supported_by_contract(id, supported_by_contract, revision),
+        )
+    }
+
     /// Adds the term `term` as context of the node `node` (W44), as asked
     /// at `revision`. `EditResult` as JSON.
     #[wasm_bindgen(js_name = addTermContext)]

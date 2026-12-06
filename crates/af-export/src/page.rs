@@ -143,6 +143,10 @@ pub fn data(
         entry.insert("undeveloped".into(), json!(node.undeveloped));
         entry.insert("uninstantiated".into(), json!(node.uninstantiated));
         entry.insert("public".into(), json!(node.public));
+        entry.insert(
+            "supportedByContract".into(),
+            json!(node.supported_by_contract),
+        );
         if let Some(away) = &node.away {
             entry.insert("away".into(), json!({ "module": away.module_name }));
         }

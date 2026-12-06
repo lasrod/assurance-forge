@@ -223,7 +223,7 @@ Decided by the user on 3 December 2026, each as its row recommends.
 | MX15 | **Having a second module** | (a) a command to add an argument package beside the shown one, name it and rename it, and remove one that holds nothing; (b) the same, and moving a branch into a new module, leaving an away goal behind | (a) in M2; (b) an open question | Today a package is made only for a confidence argument (W34) or a new case (W51). (b) is a move across packages and a new element in one undo step, which needs its own rules |
 | MX16 | **The public decorator** (M7) | (a) a `TaggedValue`, as the attribute table says; (b) a citation of the element in an `ArgumentPackageInterface` of its module | (b): public means some interface of its package cites it. Set from the node's menu, which offers it only in a case of more than one module (with one, nothing could cite it): a citation in the package's interface, one made when it has none, refused when it has several; cleared by removing that citation. A public element's removal lists its citations in interfaces and removes them with it. Clearing it, and removing the element, are refused while an away element cites one of those interface citations, directly or through further interface citations (MX9), naming the away elements as MX13 does. Decided by the user on 6 December 2026, "warn, and switch back": (1) before the first public mark of a module with no interface, which gives it one and so narrows it (MX6 c), the editor says the module will then publish only its public elements and names the away elements in other modules that cite another of its elements and would then be AF-GSN-016; the user confirms or cancels. With none affected nothing is asked, and the status says the module now shares only its public elements. An agent's `setPublic` cannot be asked: `propose` (and its preview) names those away elements in `unpublished`. (2) Clearing the last public mark of an interface the editor made (unnamed, with the id it gives one, holding nothing else and named by nothing) removes that interface in the same undo step, so the module shares everything again, and so does removing the last public element (W18), its confirmation saying so; a named interface, one with another id, or one holding anything else, is the file's and stays | §2:9.6.2: "All elements that appear in an interface of the module are public and should be rendered with the public decorator in all views. All public elements are available to reference from any argument that has visibility of an interface in which they are published"; Table 1:4-1: the decorator "indicates that the element is publicly visible in one or more interfaces of the module and can be referenced as an away element"; SACM 2.3 §11.6 carries interfaces as citations, so another SACM tool reads which elements are published without a key of ours. The attribute table's TaggedValue is for a GSN Metamodel `isPublic` attribute exported to pure SACM; this would amend that row, with this evidence |
 | MX17 | **Module and contract references** (M8) | (a) an `ArtifactReference` whose `referencedArtifactElement` is exactly one `ArgumentPackage` (module) or `ArgumentPackageBinding` (contract), reached by `AssertedEvidence` (support) or `AssertedContext` (context), read before R9 and R10; (b) not read | (a) | Mapping table [M]; §11.3 makes a package an artifact. No sample has one, so no file draws differently. A contract reference names a binding the view does not draw yet (R15): drawn, and opening it waits for contract modules |
-| MX18 | **To be supported by contract** (M9) | (a) `needsSupport` and a TaggedValue, as the attribute table says; the key `assuranceForge.gsn.supportedByContract` = `true` is proposed here, since the table names none, and goes into the attribute table when M9 is decided; (b) a binding that cites the goal | (a): drawn instead of the undeveloped mark, set from the node's menu on a Goal, refused on a goal with support and in a contract module | Attribute table, for `needsSupport` and a TaggedValue; the key is this page's. §11.5's own example is a claim that `needsSupport` resolved by a binding, which is (b) when the contract is known; GSN's decorator says it is "as-yet-undisclosed". Mutually exclusive with undeveloped, so the one declaration slot is enough with the tag saying which |
+| MX18 | **To be supported by contract** (M9) | (a) `needsSupport` and a TaggedValue, as the attribute table says; the key `assuranceForge.gsn.supportedByContract` = `true` was proposed here, since the table named none, and is in the attribute table since M9; (b) a binding that cites the goal | (a): drawn instead of the undeveloped mark, set from the node's menu on a Goal, refused on a goal with support and in a contract module | Attribute table, for `needsSupport` and a TaggedValue; the key is this page's. §11.5's own example is a claim that `needsSupport` resolved by a binding, which is (b) when the contract is known; GSN's decorator says it is "as-yet-undisclosed". Mutually exclusive with undeveloped, so the one declaration slot is enough with the tag saying which |
 | MX19 | **What an agent sees over MCP** | Each node in `element` gets `away`, absent or `{cites, module, module_name}` (snake_case, as every field an agent reads is; this row said `moduleName` until M6, corrected as decided by the user on 5 December 2026); the outline marks it; the new commands reach `propose`; every new code gets its English meaning in `af_agent::meanings` | As listed | MF15: an agent reads what the diagram shows. An agent asked to use another module's claim proposes an away goal, not a copy |
 | MX20 | **Registers and review** | An away element has no SCCG role or profile; the evidence register lists the cited Solution, not the away solution; the CSE register pairs the cited evidence with the local claim through the away solution's line, marked as away | As listed | V14: "a node drawn from elsewhere is reviewed where it belongs". The away solution says the cited evidence supports this claim, which is a pairing; the evidence itself is one row, where it is |
 
@@ -322,7 +322,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 | AF-GSN-017 (M8) | A `SupportedBy` or `InContextOf` line from a module or contract reference (Table 1:4-2 lists none), error |
 | AF-GSN-018 (M8) | A contract reference as context (Table 1:4-2: goal-to-contract_reference under SupportedBy only), error |
 | AF-GSN-019 (M8) | A module reference naming the module that holds it, or one that holds that, or one whose module references lead back to either (§1:4.3.7), error |
-| A GSN check, M9 | A goal to be supported by contract that is supported in its module (§1:4.3.2), error |
+| AF-GSN-020 (M9) | A goal to be supported by contract that is supported in its module (§1:4.3.2), error under GSN3-MOD-013 |
 
 ## What another tool reads, as decided
 
@@ -563,7 +563,51 @@ As decided:
       moved or connected keeping its evidence or context, one under no
       parent not moved; no SCCG role; the choice folded into the away
       choices of the add menu.
-- [ ] **M9.** To be supported by contract (MX18).
+- [x] **M9.** To be supported by contract (MX18). Built on 6 December
+      2026: R29 and W70 of the mapping record, W26 and V13, V16 and V20
+      amended, the attribute table's `toBeSupportedByContract` row naming
+      the key `assuranceForge.gsn.supportedByContract` = `true`, and
+      AF-VIEW-023. A Goal declared `needsSupport` whose tag says `true` is
+      drawn with Table 1:4-1's decorator, a miniature contract module
+      symbol attached centrally immediately below it, in place of the
+      undeveloped diamond, and with the uninstantiated triangle over it as
+      the combined mark: one geometry in `af-layout`, drawn by the canvas
+      and the gallery SVG and held by `af_layout::check`
+      (`ContractMisplaced`). An away goal shows the cited goal's mark, as
+      it shows the undeveloped one. A tag that marks nothing is kept and
+      said (AF-VIEW-023). A Goal's menu has Mark as to be supported by
+      contract and Clear the to-be-supported-by-contract mark
+      (`setSupportedByContract`, which `propose` takes); the mark replaces
+      the undeveloped one, and Mark as undeveloped replaces it, each said
+      in the status. Element Properties says it. A supported goal is not
+      marked, and nothing goes in support under a marked one, added, moved
+      or connected (AF-EDIT-077, §1:4.3.2); a counter goal is not marked
+      (AF-EDIT-078); an away goal's mark is the cited goal's (AF-EDIT-067).
+      A marked goal supported in its module is an error under GSN3-MOD-013
+      (AF-GSN-020), with no repair. SCCG's EV.1, the CSE register's
+      AF-REG-004 and a packet's `undeveloped` read it as they read the
+      undeveloped mark. `element` and `argument_tree` give
+      `supported_by_contract`; the interactive page's data (X3) gives
+      `supportedByContract`, and its viewer says it. CA7 (not in a contract module) waits for
+      the contracts plan's K1: no contract module is drawn. Fixtures
+      `modular-contract.sacm.xmi` and `modular-contract-checks.sacm.xmi`.
+      In English and Japanese, Chromium, Firefox and WebKit.
+      Proposed with M9, not decided: R29 and W70 as numbered; the tag read
+      only when every value says `true`, and AF-VIEW-023 for one that
+      marks nothing; the symbol 32 px wide with its tabs a third of it,
+      18 px high with 4 px tabs; AF-EDIT-077 refusing support under a
+      marked goal (away goals, module references, moves and connections
+      included, context allowed) as well as the mark on a supported goal;
+      AF-GSN-020 counting a contract reference's support; a counter goal
+      refused (MX7); the switch between the two marks both ways, a stray
+      tag deleted by marking the goal undeveloped, and a counter goal's
+      tag not drawn (AF-VIEW-023); the menu item offered
+      on every Goal it may mark, in a case of one module too, and not
+      shown where it is refused, as the undeveloped item; the page's
+      `supportedByContract` optional in format version 1, as pages
+      written before have none; SCCG's
+      `undeveloped` true for it; the agent's tree row saying it only when
+      true.
 
 ## Out of scope
 

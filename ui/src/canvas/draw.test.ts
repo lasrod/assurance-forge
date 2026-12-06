@@ -65,6 +65,8 @@ function recorder() {
   const widths: number[] = [];
   const dashes: number[][] = [];
   const rects: { style: string; x: number; y: number; width: number; height: number }[] = [];
+  /** Each rectangle added to a path, as a decorator's parts are. */
+  const paths: { x: number; y: number; width: number; height: number }[] = [];
   /** Each outline stroked as a rectangle, with the dash pattern it was stroked in. */
   const outlines: { style: string; dash: number[] }[] = [];
   let dash: number[] = [];
@@ -95,6 +97,7 @@ function recorder() {
             dash = pattern;
           };
         if (name === 'strokeRect') return () => outlines.push({ style: strokeStyle, dash });
+        if (name === 'rect') return (x: number, y: number, width: number, height: number) => paths.push({ x, y, width, height });
         if (name === 'fillRect') return (x: number, y: number, width: number, height: number) => rects.push({ style: fillStyle, x, y, width, height });
         return () => undefined;
       },
@@ -107,7 +110,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects, outlines };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines };
 }
 
 const palette: Palette = {
@@ -244,6 +247,28 @@ describe('draw', () => {
     // Outlined in the secondary colour, the node's own outline in its line colour.
     expect(far.strokes.filter((style) => style === palette.secondary)).toHaveLength(2);
     expect(far.strokes).toContain(palette.line);
+  });
+
+  it('draws the to-be-supported-by-contract decorator, tabs and body, outlined and unshaded, near and far (R29)', () => {
+    const symbol = { x: 84, y: 84, width: 32, height: 18 };
+    const tabs: [typeof symbol, typeof symbol] = [
+      { x: 84, y: 80, width: 32 / 3, height: 4 },
+      { x: 116 - 32 / 3, y: 102, width: 32 / 3, height: 4 },
+    ];
+    const goal: DiagramNode = { ...node('G2', 0), decorators: [{ type: 'contract', symbol, tabs }] };
+    for (const scale of [1, 0.3]) {
+      const drawn = recorder();
+      draw(drawn.context, { nodes: [goal], edges: [], bounds: goal.bounds }, { scale, offsetX: 0, offsetY: 0 }, palette, families, {
+        width: 800,
+        height: 600,
+        dpr: 1,
+      });
+      // The shape's rectangle, then the decorator's parts.
+      expect(drawn.paths).toEqual([goal.bounds, tabs[0], tabs[1], symbol]);
+      // The node's fill, then each part in the ground colour, outlined in the line colour.
+      expect(drawn.fills.filter((style) => style === palette.ground)).toHaveLength(3);
+      expect(drawn.strokes.filter((style) => style === palette.line)).toHaveLength(4);
+    }
   });
 
   it('draws identifiers in the identifier family, near and far, and the rest in the text family', () => {

@@ -31,6 +31,8 @@ export interface DiagramNode {
   undeveloped: boolean;
   uninstantiated: boolean;
   public: boolean;
+  /** A goal to be supported by contract (GSN v3 Table 1:4-1), never also undeveloped. Absent from a page written before it was. */
+  supportedByContract?: boolean;
   /** An away element: the module identifier it names. */
   away?: { module: string };
   /** x, y, width, height: everything drawn for the node. */

@@ -75,6 +75,11 @@ const PUBLIC_INSET: f32 = 6.0;
 const PUBLIC_GAP: f32 = 2.0;
 /// Across a compartment, what is not the module identifier.
 const COMPARTMENT_INSET: f32 = 2.0 * PADDING + SYMBOL_WIDTH + SYMBOL_GAP;
+/// The to-be-supported-by-contract symbol (Table 1:4-1): as wide as the
+/// undeveloped diamond, its body and its two tabs a third of its width, in
+/// the table's proportions.
+const CONTRACT_HEIGHT: f32 = 18.0;
+const CONTRACT_TAB_HEIGHT: f32 = 4.0;
 /// Half the diagonal of the undeveloped diamond. A quarter of the space
 /// between rows on each side of its centre: the mark says the argument stops
 /// here unfinished, so it is read at the zoom a whole branch is seen at.
@@ -637,6 +642,14 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             height: 2.0 * DIAMOND,
         });
     }
+    // Table 1:4-1: the contract symbol hangs from the goal's bottom centre,
+    // as wide as the diamond, so the uninstantiated triangle about the same
+    // point spans its body: the table's combined mark.
+    if node.supported_by_contract {
+        let (symbol, tabs) = contract_mark(mark);
+        decorators.push(Decorator::Contract { symbol, tabs });
+        footprint = footprint.union(&tabs[0]).union(&symbol).union(&tabs[1]);
+    }
     if node.uninstantiated {
         decorators.push(Decorator::Uninstantiated {
             centre: mark,
@@ -720,6 +733,35 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         away: away_mark,
         footprint,
     }
+}
+
+/// The to-be-supported-by-contract symbol's body and its two tabs (Table
+/// 1:4-1) about `mark`, the bottom-centre marks' centre, `DIAMOND` below the
+/// node: the first tab's top on the node's bottom edge, its left on the
+/// body's; the second's right on the body's, below it.
+fn contract_mark(mark: Point) -> (Rect, [Rect; 2]) {
+    let width = 2.0 * DIAMOND;
+    let left = mark.x - DIAMOND;
+    let top = mark.y - DIAMOND;
+    let symbol = Rect {
+        x: left,
+        y: top + CONTRACT_TAB_HEIGHT,
+        width,
+        height: CONTRACT_HEIGHT,
+    };
+    let tab = |x: f32, y: f32| Rect {
+        x,
+        y,
+        width: width / 3.0,
+        height: CONTRACT_TAB_HEIGHT,
+    };
+    (
+        symbol,
+        [
+            tab(left, top),
+            tab(symbol.right() - width / 3.0, symbol.bottom()),
+        ],
+    )
 }
 
 /// How far inside its top right a public node's decorator sits, for the
@@ -937,6 +979,10 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                 Decorator::Public { symbol, tab } => Decorator::Public {
                     symbol: move_rect(symbol),
                     tab: move_rect(tab),
+                },
+                Decorator::Contract { symbol, tabs } => Decorator::Contract {
+                    symbol: move_rect(symbol),
+                    tabs: tabs.map(&move_rect),
                 },
                 Decorator::OffDiagram {
                     triangle,
@@ -2105,7 +2151,8 @@ fn ports(
 /// A port below `node` that a mark at its bottom centre covers moves to the
 /// mark's lower edge, so that a line leaving or entering there meets the
 /// mark and does not cross it: an uninstantiated Goal's support leaves from
-/// the triangle's base.
+/// the triangle's base, a supported Goal's to be supported by contract
+/// (AF-GSN-020) from its symbol's bottom.
 fn below_marks(node: &DiagramNode, mut port: route::Port) -> route::Port {
     if port.out == Dir::Down {
         port.at = below_mark(node, port.at);
@@ -2120,6 +2167,14 @@ fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
         let (centre, half, diamond) = match *decorator {
             Decorator::Undeveloped { centre, half } => (centre, half, true),
             Decorator::Uninstantiated { centre, half } => (centre, half, false),
+            Decorator::Contract { symbol, tabs } => {
+                for part in [symbol, tabs[1]] {
+                    if at.x >= part.x && at.x <= part.right() {
+                        at.y = at.y.max(part.bottom());
+                    }
+                }
+                continue;
+            }
             Decorator::Letter { .. } | Decorator::Public { .. } | Decorator::OffDiagram { .. } => {
                 continue;
             }

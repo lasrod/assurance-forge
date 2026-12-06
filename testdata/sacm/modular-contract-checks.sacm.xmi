@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_contract_checks">
+  <name content="ModularContractChecks" />
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <!-- To be supported by contract, yet supported here: AF-GSN-020 (GSN v3 1:4.3.2). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1" assertionDeclaration="needsSupport">
+      <name content="VehicleSafe" />
+      <taggedValue xmi:id="tv_G1_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="true" /></content></taggedValue>
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe." /><value lang="ja" content="車両は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="HazardsControlled" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Each identified hazard is controlled." /><value lang="ja" content="特定された各ハザードは制御されている。" /></content></description>
+    </argumentElement>
+    <!-- The tag on an assumption: kept, not drawn, AF-VIEW-023. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed">
+      <name content="HazardsComplete" />
+      <taggedValue xmi:id="tv_A1_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="true" /></content></taggedValue>
+      <description xmi:id="d_A1"><content><value lang="en" content="The hazard list is complete." /><value lang="ja" content="ハザードの一覧は完全である。" /></content></description>
+    </argumentElement>
+    <!-- The tag on an asserted goal: a plain goal, AF-VIEW-023. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="SteeringSafe" />
+      <taggedValue xmi:id="tv_G3_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="true" /></content></taggedValue>
+      <description xmi:id="d_G3"><content><value lang="en" content="Steering is acceptably safe." /><value lang="ja" content="操舵は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- A value other than true on a goal declared needsSupport: undeveloped, AF-VIEW-023. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" assertionDeclaration="needsSupport">
+      <name content="LightingSafe" />
+      <taggedValue xmi:id="tv_G4_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="false" /></content></taggedValue>
+      <description xmi:id="d_G4"><content><value lang="en" content="Lighting is acceptably safe." /><value lang="ja" content="灯火は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- An away goal citing a goal to be supported by contract shows its mark (R19, R29), as it shows an undeveloped one. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_braking" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="G2" target="G1">
+      <name content="inf_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_hazards" source="A1" target="G2">
+      <name content="ctx_hazards" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_steering" source="away_braking" target="G3">
+      <name content="inf_steering" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1" assertionDeclaration="needsSupport">
+      <name content="BrakingSafe" />
+      <taggedValue xmi:id="tv_BG1_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="true" /></content></taggedValue>
+      <description xmi:id="d_BG1"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

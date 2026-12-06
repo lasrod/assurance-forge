@@ -48,6 +48,8 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('move', [node('G4'), node('S1')]), en, noTerms)).toBe('Moves G4 under S1');
     expect(changeWords(change('move', [node('G4')]), en, noTerms)).toBe('Moves G4 to the top level');
     expect(changeWords(change('connect', [node('C2'), node('G7')]), en, noTerms)).toBe('Connects C2 also under G7');
+    expect(changeWords(change('setSupportedByContract', [node('G2')]), en, noTerms)).toBe('Changes whether G2 is to be supported by contract');
+    expect(changeWords(change('setSupportedByContract', [node('G2')]), ja, noTerms)).toBe('G2 の契約による支持予定の印を変更');
   });
 
   it('names a line by the nodes it runs from and to, not its relationship', () => {

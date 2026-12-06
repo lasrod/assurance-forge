@@ -210,6 +210,9 @@ describe('the words (DX23)', () => {
     const en = wordsFor('en');
     expect(nodeLabel(en, node('n', 'G1', { name: ' Safe ', undeveloped: true }))).toBe('Goal G1 (Undeveloped): Safe');
     expect(nodeLabel(en, node('n', 'S1', { kind: 'strategy', statement: 'Argue' }))).toBe('Strategy S1: Argue');
+    // To be supported by contract (M9); a page written before it was has no such field.
+    expect(nodeLabel(en, node('n', 'G2', { name: 'Braking', supportedByContract: true }))).toBe('Goal G2 (To be supported by contract): Braking');
+    expect(nodeLabel(wordsFor('ja'), node('n', 'G2', { name: '制動', supportedByContract: true }))).toBe('ゴール G2 (契約による支持予定): 制動');
     expect(kindWords(en, { kind: 'goal', away: { module: 'M' } })).toBe('Away goal');
     expect(kindWords(wordsFor('ja'), { kind: 'goal', away: { module: 'M' } })).toBe('外部ゴール');
   });

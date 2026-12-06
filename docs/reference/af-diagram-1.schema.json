@@ -49,6 +49,7 @@
         "undeveloped": { "type": "boolean" },
         "uninstantiated": { "type": "boolean" },
         "public": { "type": "boolean", "description": "An interface of its module cites it (the public decorator)." },
+        "supportedByContract": { "type": "boolean", "description": "A goal to be supported by contract (the decorator of GSN v3 Table 1:4-1), never also undeveloped. Written since M9 of the modular plan; a page written before has none, which means false." },
         "away": {
           "type": "object",
           "description": "An away element: the module identifier it names.",

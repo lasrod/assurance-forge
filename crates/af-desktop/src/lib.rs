@@ -1706,6 +1706,18 @@ fn set_public(
 }
 
 #[tauri::command]
+fn set_supported_by_contract(
+    id: String,
+    supported_by_contract: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_supported_by_contract(&id, supported_by_contract, revision))
+}
+
+#[tauri::command]
 fn add_term_context(
     node: String,
     term: String,
@@ -2466,6 +2478,7 @@ pub fn run(args: Args) -> i32 {
             set_undeveloped,
             set_uninstantiated,
             set_public,
+            set_supported_by_contract,
             add_term_context,
             repair_join,
             challenge_choices,

@@ -459,11 +459,15 @@ fn every_command() -> Vec<Command> {
             module: s("AP2"),
             as_context: false,
         },
+        Command::SetSupportedByContract {
+            element: s("G2"),
+            supported_by_contract: true,
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 34;
+const RUNNABLE: usize = 35;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -503,6 +507,7 @@ fn listed(command: &Command) -> usize {
         Command::AddAway { .. } => 31,
         Command::SetPublic { .. } => 32,
         Command::AddModuleReference { .. } => 33,
+        Command::SetSupportedByContract { .. } => 34,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

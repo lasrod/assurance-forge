@@ -114,11 +114,14 @@ export type DocumentState =
   | { kind: 'connected'; connected: NodeKind; identifier: string; to: string }
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
-  | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string }
+  /** A Goal's undeveloped mark set or cleared: its identifier, and whether the mark replaced its to-be-supported-by-contract mark (MX18). */
+  | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string; wasContract?: boolean }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
   /** A node's public mark set or cleared (W67): with `module`, the module that now shares only its public elements, or everything again (MX16). */
   | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string }
+  /** A Goal's to-be-supported-by-contract mark set or cleared (W70, MX18): its identifier, and whether it was undeveloped, which the mark replaced. */
+  | { kind: 'contractSet'; supportedByContract: boolean; identifier: string; wasUndeveloped: boolean }
   /**
    * A line's ball set or removed (W55): the node at its lower end, whether
    * that marked it uninstantiated, and whether its label went with it.
@@ -1309,7 +1312,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * made: a text left by the click that asked may be applied before it.
    */
   const setUndeveloped = useCallback(
-    (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown, onMade?: (revision: number) => void) =>
+    (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown, onMade?: (revision: number) => void, wasContract = false) =>
       edit(
         async (on) => {
           const result = await on.setUndeveloped(id, undeveloped, await followingEdits(revision));
@@ -1320,7 +1323,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         id,
         'goal',
         onShown,
-        { kind: 'undevelopedSet', undeveloped, identifier },
+        { kind: 'undevelopedSet', undeveloped, identifier, wasContract },
       ),
     [edit, followingEdits],
   );
@@ -1355,6 +1358,25 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         about,
         onShown,
         { kind: 'publicSet', isPublic, identifier, module },
+      ),
+    [edit, followingEdits],
+  );
+  /**
+   * Marks the Goal `id` to be supported by contract, or clears the mark
+   * (W70; modular plan MX18), as asked at `revision`; the view keeps the
+   * Goal in place. Marking an undeveloped Goal replaces its undeveloped
+   * mark, the two being exclusive (GSN v3 Table 1:4-1): `wasUndeveloped`
+   * says so in the status.
+   */
+  const setSupportedByContract = useCallback(
+    (id: string, supportedByContract: boolean, revision: number, identifier: string, wasUndeveloped: boolean, onShown: EditShown) =>
+      edit(
+        async (on) => on.setSupportedByContract(id, supportedByContract, await followingEdits(revision)),
+        'mark',
+        id,
+        'goal',
+        onShown,
+        { kind: 'contractSet', supportedByContract, identifier, wasUndeveloped },
       ),
     [edit, followingEdits],
   );
@@ -2091,6 +2113,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setUndeveloped,
     setUninstantiated,
     setPublic,
+    setSupportedByContract,
     addTermContext,
     repair,
     renumber,

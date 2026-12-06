@@ -71,6 +71,18 @@ pub struct TabMisplaced {
     pub node: String,
 }
 
+/// A to-be-supported-by-contract decorator (GSN v3 Table 1:4-1, R29) not
+/// where the table draws it: centred immediately below a Goal, its first
+/// tab's top on the Goal's bottom edge, the tabs of equal size adjoining
+/// its body at the top left and the bottom right, inside the node's bounds;
+/// or drawn on a node that is no Goal, more than once, or beside the
+/// undeveloped decorator, which it excludes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContractMisplaced {
+    /// The SACM id of the node.
+    pub node: String,
+}
+
 /// What [`check`] found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
@@ -92,6 +104,9 @@ pub struct Report {
     pub off_diagram_overlaps: Vec<OffDiagramOverlap>,
     /// Reference tabs not where Table 1:4-1 draws them.
     pub tabs_misplaced: Vec<TabMisplaced>,
+    /// To-be-supported-by-contract decorators not where Table 1:4-1 draws
+    /// them.
+    pub contracts_misplaced: Vec<ContractMisplaced>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
     /// The total length of every edge's line, in CSS px.
@@ -105,7 +120,8 @@ impl Report {
     /// ball or label over a node or an assurance claim point, no public
     /// decorator over its node's text or across its outline, no
     /// off-diagram decorator over another node or under a line, and every
-    /// reference's tab where Table 1:4-1 draws it.
+    /// reference's tab and to-be-supported-by-contract decorator where
+    /// Table 1:4-1 draws it.
     pub fn is_valid(&self) -> bool {
         self.node_overlaps.is_empty()
             && self.edge_node_intersections.is_empty()
@@ -114,6 +130,7 @@ impl Report {
             && self.public_overlaps.is_empty()
             && self.off_diagram_overlaps.is_empty()
             && self.tabs_misplaced.is_empty()
+            && self.contracts_misplaced.is_empty()
     }
 }
 
@@ -143,6 +160,11 @@ pub fn check(diagram: &Diagram) -> Report {
         }
         if !tabs_placed(node) {
             report.tabs_misplaced.push(TabMisplaced {
+                node: node.id.clone(),
+            });
+        }
+        if !contract_placed(node) {
+            report.contracts_misplaced.push(ContractMisplaced {
                 node: node.id.clone(),
             });
         }
@@ -379,6 +401,52 @@ fn tabs_placed(node: &DiagramNode) -> bool {
                 && tab.bottom() <= node.bounds.bottom()
                 && !node.text.iter().any(|line| line.rough_box().overlaps(tab))
         })
+}
+
+/// Whether `node`'s to-be-supported-by-contract decorator is where Table
+/// 1:4-1 draws it: on a Goal with no undeveloped decorator, once, centred
+/// below the shape's bottom, the first tab's top on it and its left on the
+/// body's, the second tab's right on the body's and its top on the body's
+/// bottom, the tabs of one size and narrower than the body, all inside the
+/// node's bounds. True for a node with none.
+fn contract_placed(node: &DiagramNode) -> bool {
+    let marks: Vec<(Rect, [Rect; 2])> = node
+        .decorators
+        .iter()
+        .filter_map(|decorator| match *decorator {
+            Decorator::Contract { symbol, tabs } => Some((symbol, tabs)),
+            _ => None,
+        })
+        .collect();
+    let [(symbol, [first, second])] = marks.as_slice() else {
+        return marks.is_empty();
+    };
+    let near = |a: f32, b: f32| (a - b).abs() <= 0.01;
+    let r = node.shape.rect;
+    let undeveloped = node
+        .decorators
+        .iter()
+        .any(|decorator| matches!(decorator, Decorator::Undeveloped { .. }));
+    let inside = [symbol, first, second].iter().all(|part| {
+        part.x >= node.bounds.x
+            && part.y >= node.bounds.y
+            && part.right() <= node.bounds.right()
+            && part.bottom() <= node.bounds.bottom()
+            && part.width > 0.0
+            && part.height > 0.0
+    });
+    node.kind == af_gsn::view::NodeKind::Goal
+        && !undeveloped
+        && inside
+        && near(symbol.x + symbol.width / 2.0, r.x + r.width / 2.0)
+        && near(first.y, r.bottom())
+        && near(first.x, symbol.x)
+        && near(first.bottom(), symbol.y)
+        && near(second.right(), symbol.right())
+        && near(second.y, symbol.bottom())
+        && near(first.width, second.width)
+        && near(first.height, second.height)
+        && first.width < symbol.width
 }
 
 /// Whether the line runs more than a pixel inside the box `area`.

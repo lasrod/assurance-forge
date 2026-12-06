@@ -1002,3 +1002,47 @@ fn the_public_mark_is_one_command_that_undo_restores_exactly() {
     assert!(session.undo().is_some());
     assert!(*session.document() == after);
 }
+
+#[test]
+fn the_contract_mark_is_one_command_that_undo_restores_exactly() {
+    // W70 (MX18): the declaration and the tag, together, one step.
+    let original = read_sample("modular-contract.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let record = match session.set_supported_by_contract(&now, "G1", false) {
+        Ok(None) => match session.set_supported_by_contract(&now, "G3", true) {
+            Ok(Some(record)) => record,
+            other => panic!("{other:?}"),
+        },
+        other => panic!("G1 has no mark to clear: {other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(record.created.len(), 1, "the tag");
+    assert_eq!(
+        record.command,
+        Command::SetSupportedByContract {
+            element: "G3".to_owned(),
+            supported_by_contract: true,
+        }
+    );
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // A refusal records nothing: G1 is supported (AF-EDIT-077), S1 no Goal.
+    let records = session.records().len();
+    let now = view(session.document(), "en");
+    assert!(session.set_supported_by_contract(&now, "G1", true).is_err());
+    assert!(session.set_supported_by_contract(&now, "S1", true).is_err());
+    assert_eq!(session.records().len(), records);
+    // Cleared, one step that undo takes back.
+    assert!(matches!(
+        session.set_supported_by_contract(&now, "G2", false),
+        Ok(Some(_))
+    ));
+    assert!(session.undo().is_some());
+    assert!(*session.document() == after);
+}

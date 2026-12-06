@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_contract">
+  <name content="ModularContract" />
+  <description xmi:id="d_case"><content><value lang="en" content="Goals to be supported by contract: a vehicle argument whose braking goal is to be supported from another module by a contract not yet named, beside an undeveloped steering goal and a pattern goal both to be supported by contract and uninstantiated." /><value lang="ja" content="契約による支持予定のゴール: 制動のゴールがまだ名前のない契約によって他のモジュールから支持される予定の車両の論証と、未展開の操舵のゴール、契約による支持予定かつ未インスタンス化のパターンのゴール。" /></content></description>
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="ByFunction" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each vehicle function." /><value lang="ja" content="車両の各機能についての論証。" /></content></description>
+    </argumentElement>
+    <!-- To be supported by contract (R29; GSN v3 Table 1:4-1): declared needsSupport, the tag saying the support comes by contract (modular plan MX18). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="needsSupport">
+      <name content="BrakingSafe" />
+      <taggedValue xmi:id="tv_G2_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="true" /></content></taggedValue>
+      <description xmi:id="d_G2"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- Undeveloped (R3): the same declaration, no tag. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" assertionDeclaration="needsSupport">
+      <name content="SteeringSafe" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Steering is acceptably safe." /><value lang="ja" content="操舵は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- To be supported by contract and uninstantiated (R29, R13): Table 1:4-1's combined mark. Pattern notation in a case, so AF-GSN-011, information. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" assertionDeclaration="needsSupport" isAbstract="true">
+      <name content="FunctionSafe" />
+      <taggedValue xmi:id="tv_G4_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="true" /></content></taggedValue>
+      <description xmi:id="d_G4"><content><value lang="en" content="{Function} is acceptably safe." /><value lang="ja" content="{機能} は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_functions" source="G2 G3 G4" target="G1" reasoning="S1">
+      <name content="inf_functions" />
+    </argumentElement>
+  </argumentPackage>
+  <!-- The module a contract will later name as providing the braking goal's support. -->
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+      <name content="BrakingSystemSafe" />
+      <description xmi:id="d_BG1"><content><value lang="en" content="The braking system is acceptably safe." /><value lang="ja" content="制動システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">
+      <name content="ev_brake_test" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

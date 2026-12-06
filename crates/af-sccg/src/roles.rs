@@ -35,7 +35,8 @@ impl Role {
 /// The role of `node`, a node of `view` (SG3): a Goal is a claim, or a
 /// challenge when a challenge line leaves it (a counter goal); a Solution is
 /// evidence, counter evidence too; each other kind is its own. An
-/// undeveloped node keeps its role. A neutral node, a node of another
+/// undeveloped node keeps its role, as does one to be supported by contract
+/// (R29). A neutral node, a node of another
 /// package drawn in this one, and an away element, have none here: an away
 /// element repeats one of another module, which is reviewed where it
 /// belongs, so it has no role, profile, packet or pre-check (modular plan
