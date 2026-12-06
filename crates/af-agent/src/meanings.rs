@@ -656,6 +656,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-087",
         "The argument package holds an argument, and SACM 2.3 lets a package that holds modules hold nothing else (11.4), so no module is added inside it: add the module beside it (addModule), or inside an empty module or one that holds only modules.",
     ),
+    // A delete refused because XMI metadata names what it deletes (#799).
+    (
+        "AF-EDIT-089",
+        "XMI metadata in the file (an xmi:Add's addition, an xmi:Difference's container or an xmi:Replace's replacement) names an element the change would delete, or something it holds, and would then name nothing, so it is not made: the metadata is the file's, and is not changed.",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (

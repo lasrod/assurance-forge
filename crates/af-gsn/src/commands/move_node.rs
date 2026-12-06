@@ -23,6 +23,7 @@ use sacm::model::{
 };
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
+use super::named::{Names, deleted_by, unnamed};
 use super::{
     AddError, Nodes, Refusal, Target, argument_package, changeable, deletable, held_place,
     package_of, placeholder, retargetable,
@@ -80,6 +81,7 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
     let under = mover.under(view);
     let strategies = Strategies::of(document, view);
     let index = Nodes::of(view);
+    let names = Names::new(document);
     // What a place is offered with is what the move would do: the steps are
     // worked out for it too, so a line W25 would not change, or a place W20
     // could not hold, is refused here and not only once the move is made.
@@ -89,7 +91,8 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
             .and_then(|develops| {
                 mover
                     .steps(document, view, &strategies, target, develops)
-                    .map(|_| develops)
+                    .and_then(|steps| names.unnamed(deleted(&steps)))
+                    .map(|()| develops)
             })
     };
     let nodes = view
@@ -149,6 +152,8 @@ pub fn move_node(
     let steps = mover
         .steps(document, view, &strategies, target, develops)
         .map_err(AddError::Refused)?;
+    // #799: what XMI metadata names is not deleted, as the menu says.
+    unnamed(document, deleted(&steps)).map_err(AddError::Refused)?;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         for step in steps {
             match step {
@@ -172,6 +177,14 @@ pub fn move_node(
         _ => AddError::Edit(error),
     })?;
     Ok(Moved { mutation })
+}
+
+/// The elements `steps` delete.
+fn deleted(steps: &[Step]) -> impl Iterator<Item = &ElementId> {
+    deleted_by(steps.iter().filter_map(|step| match step {
+        Step::Apply(operation) => Some(operation),
+        Step::HoldPlace { .. } => None,
+    }))
 }
 
 /// One thing the batch of a move does.

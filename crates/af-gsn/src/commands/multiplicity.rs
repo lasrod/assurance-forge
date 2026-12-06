@@ -17,6 +17,7 @@ use sacm::edit::{
 };
 use sacm::model::{Document, ElementId, Flag, LangString, MultiLangString, SacmElement};
 
+use super::named::{deleted_by, unnamed};
 use super::{AddError, DEFAULT_LANGUAGE, Line, Refusal, TextSet};
 use crate::view::{
     EdgeKind, MULTIPLICITY_KEY, MULTIPLICITY_LABEL_KEY, MULTIPLICITY_MANY, MULTIPLICITY_OPTIONAL,
@@ -287,6 +288,10 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
                 Some(_) if several => Some(Refusal::BallOnSeveralParents),
                 Some(_) => instance,
             };
+            // #799: what the choice deletes is not deleted while XMI
+            // metadata names it.
+            let refusal =
+                refusal.or_else(|| unnamed(document, &ball_deleted(element, *kind)).err());
             (*kind, refusal)
         })
         .collect();
@@ -298,6 +303,28 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
         labelled: !label_parts(element).1.is_empty(),
         removable: tagged,
     })
+}
+
+/// What setting the ball of the line into `element` to `kind` deletes, in
+/// a pattern file, where a ball is set (W55): the multiplicity tags but
+/// the first, and for an optional ball the label (its tags and the
+/// constraints they name); for `None`, every part of the ball.
+fn ball_deleted(element: SacmElement<'_>, kind: Option<MultiplicityKind>) -> Vec<ElementId> {
+    let balls = tags(element, MULTIPLICITY_KEY);
+    match kind {
+        None if balls.is_empty() => Vec::new(),
+        None => ball_parts(element),
+        Some(kind) => {
+            let mut deleted: Vec<ElementId> =
+                balls.into_iter().skip(1).map(|(tag, _)| tag).collect();
+            if kind == MultiplicityKind::Optional {
+                let (labels, constraints) = label_parts(element);
+                deleted.extend(labels);
+                deleted.extend(constraints);
+            }
+            deleted
+        }
+    }
 }
 
 /// W55: sets the ball of `line` to `kind`, or removes it for `None`.
@@ -386,6 +413,8 @@ pub fn set_ball(
             }
         }
     }
+    // #799: as `balls` refuses it.
+    unnamed(document, deleted_by(&steps)).map_err(AddError::Refused)?;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         for step in steps {
             tx.apply(step)?;
@@ -418,7 +447,14 @@ pub fn label_removal(document: &Document, view: &View, id: &str) -> Result<bool,
         return Err(Refusal::NoSolidBall);
     }
     let element = document.get(id).ok_or(Refusal::NotANode)?;
-    Ok(!tags(element, MULTIPLICITY_LABEL_KEY).is_empty())
+    if tags(element, MULTIPLICITY_LABEL_KEY).is_empty() {
+        return Ok(false);
+    }
+    // #799: the label's tags and constraints are not deleted while XMI
+    // metadata names one.
+    let (labels, constraints) = label_parts(element);
+    unnamed(document, labels.iter().chain(&constraints))?;
+    Ok(true)
 }
 
 /// W56 and W65: whether a label can be given to the ball on the line into
@@ -449,7 +485,28 @@ pub fn label_settable(document: &Document, view: &View, id: &str) -> Result<(), 
     if !solid {
         return Err(Refusal::NoSolidBall);
     }
-    markable(document.get(id).ok_or(Refusal::NotANode)?)
+    let element = document.get(id).ok_or(Refusal::NotANode)?;
+    markable(element)?;
+    // #799: a new label deletes the label tags but the first, which are
+    // not deleted while XMI metadata names one.
+    if current_label(element).is_none() {
+        let labels = tags(element, MULTIPLICITY_LABEL_KEY);
+        unnamed(document, labels.iter().skip(1).map(|(tag, _)| tag))?;
+    }
+    Ok(())
+}
+
+/// The label of the ball on the line into `element` as R18 draws it: the
+/// constraint of its own that every label tag names.
+fn current_label(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
+    let labels = tags(element, MULTIPLICITY_LABEL_KEY);
+    let agreed = labels
+        .first()
+        .and_then(|(_, named)| *named)
+        .filter(|named| labels.iter().all(|(_, other)| *other == Some(*named)))?;
+    element
+        .implementation_constraints()
+        .find(|constraint| constraint.id().as_str() == agreed)
 }
 
 /// W56: sets the label of the solid ball on the line into the node `id` to
@@ -508,16 +565,7 @@ pub(super) fn set_label(
         markable(element).map_err(refused)?;
         // The label as R18 draws it: every tag names the same constraint, one
         // of the element's own.
-        let agreed = labels
-            .first()
-            .and_then(|(_, named)| *named)
-            .filter(|named| labels.iter().all(|(_, other)| *other == Some(*named)));
-        let current = agreed.and_then(|named| {
-            element
-                .implementation_constraints()
-                .find(|constraint| constraint.id().as_str() == named)
-        });
-        match current {
+        match current_label(element) {
             Some(constraint) => {
                 let values = constraint
                     .content()

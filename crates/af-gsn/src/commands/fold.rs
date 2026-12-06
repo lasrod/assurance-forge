@@ -16,6 +16,7 @@ use sacm::model::{
     ReferenceEnd, SacmElement,
 };
 
+use super::named::unnamed;
 use super::{AddError, Refusal, argument_package, deletable, placeholder, retargetable};
 use crate::view::{NodeKind, View};
 
@@ -45,7 +46,9 @@ pub struct Folded {
 ///
 /// [`Refusal::NotANode`] for anything but a Strategy the view draws;
 /// [`Refusal::StrategyNotAtOneGoal`], [`Refusal::NotOnlyGoalsBelow`],
-/// [`Refusal::AlreadyReasoning`] and [`Refusal::Entangled`] as W39 says.
+/// [`Refusal::AlreadyReasoning`] and [`Refusal::Entangled`] as W39 says;
+/// [`Refusal::NamedByMetadata`] when XMI metadata names a relationship it
+/// deletes (#799).
 pub fn strategy_fold(document: &Document, view: &View, strategy: &str) -> Result<Fold, Refusal> {
     let kind = |id: &str| {
         view.nodes
@@ -120,6 +123,8 @@ pub fn strategy_fold(document: &Document, view: &View, strategy: &str) -> Result
             }
         }
         deletable(document, down.id())?;
+        // #799: nor one XMI metadata names, which libSACM would refuse.
+        unnamed(document, [down.id()])?;
         below_ids.push(down.id().as_str().to_owned());
     }
     // W25: what refers to the inference above, or an ACP on it, is about

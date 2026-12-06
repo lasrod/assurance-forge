@@ -72,6 +72,7 @@ mod module;
 mod module_reference;
 mod move_node;
 mod multiplicity;
+pub(crate) mod named;
 mod new_case;
 mod public;
 #[cfg(test)]
@@ -409,6 +410,12 @@ pub enum Refusal {
     /// that holds modules holds nothing else (SACM 2.3 §11.4; modular plan
     /// MX21 a), so no module is added to it.
     HoldsArgument,
+    /// AF-EDIT-089: XMI metadata in the file (an `xmi:Add`'s `addition`,
+    /// an `xmi:Difference`'s `container`, an `xmi:Replace`'s
+    /// `replacement`) names an element the change would delete, or what it
+    /// holds, and would then name nothing: libSACM refuses it
+    /// (LIB-EDIT-026), so it is refused before it is offered (#799).
+    NamedByMetadata,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the node's module has the
@@ -501,6 +508,7 @@ impl Refusal {
             Refusal::NotAParticipant => "AF-EDIT-085",
             Refusal::HoldsModules => "AF-EDIT-086",
             Refusal::HoldsArgument => "AF-EDIT-087",
+            Refusal::NamedByMetadata => "AF-EDIT-089",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -1145,6 +1153,11 @@ fn plan(
                     .any(|acp| acp.relationship == inference.as_str());
                 if placeholder.is_none() && carries {
                     return Err(Refusal::Entangled);
+                }
+                // W3 deletes the held place's tag, which is not deleted
+                // while XMI metadata names it (#799).
+                if let Some((_, tag)) = &placeholder {
+                    named::unnamed(document, [tag])?;
                 }
                 (
                     Parent::Strategy {

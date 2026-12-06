@@ -2040,6 +2040,8 @@ was refused. Nothing changes.
 | AF-EDIT-085 | An away element of a contract module cites what no participant's interface publishes (W72; CA6, §1:4.7.3) |
 | AF-EDIT-086 | The module holds other modules, so it takes no node of its own (W76; MX21 a, SACM 2.3 §11.4) |
 | AF-EDIT-087 | The module it would go into holds an argument, so it takes no other module (W57, W75, W76; MX21 a, SACM 2.3 §11.4) |
+| AF-EDIT-088 | The architecture view is shown, and nothing is added in it: it is read-only (sent by af-api; CA13) |
+| AF-EDIT-089 | XMI metadata in the file (an `xmi:Add`'s `addition`, an `xmi:Difference`'s `container`, an `xmi:Replace`'s `replacement`) names an element the change would delete, or what it holds, and would then name nothing, which libSACM refuses (LIB-EDIT-026): refused before it is offered, and the metadata is not changed. Asked of every delete: a node's removal (W18), a line's (W37), an ACP's description and confidence argument (W35), a public mark cleared (W67), a move, a connection or an add that takes a held place (W3, W21, W47), a Strategy folded (W39), a join repaired (W27), a ball or label removed (W55, W56), and the undeveloped and to-be-supported-by-contract marks' tags (W26, W70) (#799) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.
@@ -2057,6 +2059,7 @@ was refused. Nothing changes.
 | AF-TERM-009 | Something refers to it, or to what it holds (W43) |
 | AF-TERM-010 | The name or definition is an `ExpressionLangString` (W41) |
 | AF-TERM-011 | A category's name is empty (W42) |
+| AF-TERM-012 | XMI metadata in the file names the term or category, or what it holds, which would then name nothing: it is not removed (W43; #799) |
 
 `af-registers` sends its own codes for a location that was not given,
 changed or cleared (W45, W46), for a `Resource` not removed (W52), and

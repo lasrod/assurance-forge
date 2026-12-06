@@ -18,6 +18,7 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
+use super::named::unnamed;
 use super::{AddError, Refusal, package_of, placeholder};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
@@ -58,9 +59,12 @@ pub struct Removed {
 ///
 /// # Errors
 ///
-/// [`Refusal::NotANode`] when the diagram draws no node `id`, and
-/// [`Refusal::Entangled`] when something the diagram does not draw refers to
-/// what would be deleted, or a node holds more than its text (W19).
+/// [`Refusal::NotANode`] when the diagram draws no node `id`;
+/// [`Refusal::CitedByAway`] when an away element that stays cites what
+/// would be deleted (W63); [`Refusal::Entangled`] when something the
+/// diagram does not draw refers to what would be deleted, or a node holds
+/// more than its text (W19); and [`Refusal::NamedByMetadata`] when XMI
+/// metadata names it (#799).
 pub fn removal(document: &Document, view: &View, id: &str) -> Result<Removal, Refusal> {
     Plan::of(document, view, id).map(|plan| Removal {
         nodes: plan.nodes,
@@ -493,6 +497,11 @@ impl Plan {
                 }
             }
         }
+
+        // #799: XMI metadata, or a reference to a name or a text, that
+        // names what goes would name nothing: libSACM refuses the delete,
+        // so it is refused here, before the menu offers it.
+        unnamed(document, &deleted)?;
 
         let mut held: Vec<(ElementId, ElementId)> = Vec::new();
         for inference in &relationships.held {
