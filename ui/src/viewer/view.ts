@@ -24,15 +24,15 @@ export const ZOOM_STEP = 1.25;
 /** What one press of a pan button moves, as a share of the viewport. */
 export const PAN_STEP = 0.2;
 
-export function clampScale(scale: number): number {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
-}
-
-/** The whole of `bounds` in a viewport of `size`, centred with `margin` pixels round it, never larger than drawn (100%). */
+/**
+ * The whole of `bounds` in a viewport of `size`, centred with `margin`
+ * pixels round it, never larger than drawn (100%): below the zoom's floor
+ * where the drawing is that large, since the whole of it is what Fit shows.
+ */
 export function fit(bounds: Box, size: Size, margin = 16): View {
   const [x, y, width, height] = bounds;
   const room = { width: Math.max(1, size.width - 2 * margin), height: Math.max(1, size.height - 2 * margin) };
-  const scale = clampScale(Math.min(room.width / Math.max(1, width), room.height / Math.max(1, height), 1));
+  const scale = Math.min(room.width / Math.max(1, width), room.height / Math.max(1, height), 1);
   return {
     x: x + width / 2 - size.width / 2 / scale,
     y: y + height / 2 - size.height / 2 / scale,
@@ -40,9 +40,13 @@ export function fit(bounds: Box, size: Size, margin = 16): View {
   };
 }
 
-/** `view` zoomed by `factor` about the viewport's point `at` (CSS pixels from its top left), which stays where it is. */
+/**
+ * `view` zoomed by `factor` about the viewport's point `at` (CSS pixels from
+ * its top left), which stays where it is. From a fit below the floor it
+ * zooms in from there and no further out.
+ */
 export function zoomAt(view: View, factor: number, at: { x: number; y: number }): View {
-  const scale = clampScale(view.scale * factor);
+  const scale = Math.min(MAX_SCALE, Math.max(Math.min(MIN_SCALE, view.scale), view.scale * factor));
   const px = view.x + at.x / view.scale;
   const py = view.y + at.y / view.scale;
   return { x: px - at.x / scale, y: py - at.y / scale, scale };

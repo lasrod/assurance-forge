@@ -148,15 +148,18 @@ body {
 .afv-faint {
   opacity: 0.35;
 }
+/* In CSS pixels at every zoom: the focus is seen however small the drawing (DX13). */
 .afv-ring {
   fill: none;
   stroke: var(--af-text);
   stroke-width: 2;
+  vector-effect: non-scaling-stroke;
 }
 .afv-selection {
   fill: none;
   stroke: var(--af-line);
   stroke-width: 3;
+  vector-effect: non-scaling-stroke;
   stroke-dasharray: 6 3;
 }
 .afv-hide {

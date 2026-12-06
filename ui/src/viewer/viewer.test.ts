@@ -12,7 +12,7 @@ import { builds, buildsElement } from './build';
 import { isUnread, readData, type DiagramNode, type Row } from './data';
 import { anchorOf, fragmentOf, nodeOfFragment } from './links';
 import { hiddenNodes, placeOf, reachable, step, unfoldTo } from './tree';
-import { fit, panBy, reveal, shows, viewBox, zoomAt } from './view';
+import { fit, panBy, reveal, shows, viewBox, zoomAt, ZOOM_STEP } from './view';
 import { kindWords, nodeLabel, wordsFor } from './words';
 
 const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
@@ -155,6 +155,15 @@ describe('pan and zoom', () => {
     expect(viewBox(big, size)).toBe('0 -300 1600 1200');
     expect(fit([0, 0, 100, 100], size).scale).toBe(1);
     expect(shows(fit([10, 20, 3000, 2000], size), [10, 20, 3000, 2000], size)).toBe(true);
+  });
+
+  it('fits a drawing wider than the zoom’s floor allows, and zooms from there without a jump', () => {
+    const huge: [number, number, number, number] = [0, 0, 20000, 600];
+    const whole = fit(huge, size);
+    expect(whole.scale).toBeLessThan(0.05);
+    expect(shows(whole, huge, size)).toBe(true);
+    expect(zoomAt(whole, ZOOM_STEP, { x: 0, y: 0 }).scale).toBeCloseTo(whole.scale * ZOOM_STEP);
+    expect(zoomAt(whole, 1 / ZOOM_STEP, { x: 0, y: 0 }).scale).toBe(whole.scale);
   });
 
   it('zooms about a point that stays where it is, and pans with the pointer', () => {

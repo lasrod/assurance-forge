@@ -1176,6 +1176,11 @@ export function isMessageKey(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(en, key);
 }
 
+/** Whether `code`, why an export was refused, is worded: every AF-EXPORT code that has words, and AF-SAVE-005. */
+export function isExportRefusal(code: string): code is MessageKey {
+  return (/^AF-EXPORT-\d{3}$/.test(code) || code === 'AF-SAVE-005') && isMessageKey(code);
+}
+
 const ja: Record<MessageKey, string> = {
   open: '開く…',
   english: 'English',

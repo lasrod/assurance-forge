@@ -1747,17 +1747,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * File ▸ Export ▸ Interactive Diagram… (X3): the page the core makes for
    * `request`, with the viewer `viewer` loads; one that did not load is
-   * refused as the export module is (AF-EXPORT-007).
+   * refused as the export module is (AF-EXPORT-007). A file opened while
+   * the viewer loads ends the export, which would write that file's case
+   * under the name of the one asked for.
    */
   const exportPage = useCallback(
     (request: Omit<PageExport, 'file' | 'viewer'>, viewer: () => Promise<ExportViewer>) =>
       exported(async (on, file): Promise<SaveResult> => {
+        const asked = latest.current;
         let loaded: ExportViewer;
         try {
           loaded = await viewer();
         } catch {
           return { result: 'refused', code: 'AF-EXPORT-007' };
         }
+        if (latest.current !== asked || coreRef.current !== on) return { result: 'cancelled' };
         return on.exportPage({ ...request, viewer: loaded, file });
       }),
     [exported],

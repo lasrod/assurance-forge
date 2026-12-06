@@ -142,6 +142,8 @@ test('the tree is walked by keyboard, details open with Enter and close with Esc
   const focused = reader.locator('#case [role=treeitem][tabindex="0"]');
   await expect(focused).toHaveAttribute('aria-level', '1');
   await expect(reader.locator('#case [role=treeitem][tabindex="0"]')).toHaveCount(1);
+  // The ring is two CSS pixels at every zoom, the fitted drawing's too.
+  expect(await reader.locator('#case .afv-ring').evaluate((ring) => getComputedStyle(ring).vectorEffect)).toBe('non-scaling-stroke');
 
   // Down to the second row, Up back, Right in, Left out.
   await reader.keyboard.press('ArrowDown');
