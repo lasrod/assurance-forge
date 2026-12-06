@@ -1,0 +1,151 @@
+//! Identifiers per module through the core (modular plan MX22, M11): a file
+//! whose modules each number from G1 opens with no AF-GSN-009, and where the
+//! whole case lists two modules' nodes with one identifier, the Argument
+//! Navigator, the problem list, the registers, the relationship details and
+//! an agent tell them apart as `[Module]G1` (GSN v3 §2:9.6.4); a module's
+//! own diagram does not; and Element Properties edits the identifier itself.
+
+use af_api::Core;
+use af_api::contract::{EditResult, OpenResult, TextField};
+use af_layout::{Fonts, Style};
+
+fn testdata(path: &str) -> Vec<u8> {
+    let path = format!("{}/../../testdata/{path}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+fn fonts() -> Fonts {
+    Fonts::new(
+        testdata("fonts/IBMPlexSans-Regular.ttf"),
+        testdata("fonts/IBMPlexSans-SemiBold.ttf"),
+        testdata("fonts/AFTestSansJP-Regular.ttf"),
+        testdata("fonts/AFTestSansJP-SemiBold.ttf"),
+        testdata("fonts/IBMPlexMono-Regular.ttf"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+}
+
+fn opened() -> Core {
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    assert!(matches!(
+        core.open(&testdata("sacm/modules-numbered-per-module.sacm.xmi")),
+        OpenResult::Opened { .. }
+    ));
+    core
+}
+
+#[test]
+fn a_file_numbered_per_module_opens_with_no_af_gsn_009() {
+    let mut core = opened();
+    let problems = core.problems().expect("open").problems;
+    assert!(
+        problems.iter().all(|problem| problem.code != "AF-GSN-009"),
+        "{:?}",
+        problems
+            .iter()
+            .map(|problem| problem.code.as_str())
+            .collect::<Vec<_>>()
+    );
+    // Every problem that names a node names it as it is shown.
+    for problem in &problems {
+        for element in &problem.elements {
+            if let Some(identifier) = &element.identifier
+                && ["v_G1", "b_G1"].contains(&element.id.as_str())
+            {
+                assert!(identifier.ends_with("]G1"), "{identifier}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_navigator_tells_two_modules_g1_apart() {
+    let core = opened();
+    let rows = core.outline().expect("open").rows;
+    let row = |id: &str| {
+        rows.iter()
+            .find(|row| row.id == id && !row.reference)
+            .unwrap_or_else(|| panic!("{id} has a row"))
+    };
+    assert_eq!(row("v_G1").identifier, "[Vehicle]G1");
+    assert_eq!(row("v_G1").module.as_deref(), Some("Vehicle"));
+    assert_eq!(row("b_G1").identifier, "[Braking]G1");
+    assert_eq!(row("b_Sn2").identifier, "Sn2");
+    assert_eq!(row("b_Sn2").module, None);
+    // The away goal shows the identifier of what it cites, its module in
+    // its compartment.
+    assert_eq!(row("v_away_G1").identifier, "G1");
+    assert_eq!(row("v_away_G1").module, None);
+}
+
+#[test]
+fn the_registers_and_the_relationship_details_tell_them_apart() {
+    let core = opened();
+    let evidence = core.evidence().expect("open").rows;
+    let front = evidence
+        .iter()
+        .find(|row| row.id == "b_Sn1")
+        .expect("b_Sn1 is evidence");
+    assert_eq!(front.identifier, "[Braking]Sn1");
+    let steering = evidence
+        .iter()
+        .find(|row| row.id == "v_Sn1")
+        .expect("v_Sn1 is evidence");
+    assert_eq!(steering.identifier, "[Vehicle]Sn1");
+    let details = core
+        .relationship("v_inf_functions")
+        .expect("a relationship");
+    assert!(
+        details
+            .target
+            .iter()
+            .chain(&details.sources)
+            .any(|end| end.identifier.as_deref() == Some("[Vehicle]G1")),
+        "{details:?}"
+    );
+}
+
+#[test]
+fn a_modules_own_diagram_shows_the_identifier_alone() {
+    let mut core = opened();
+    let identifier = |core: &mut Core, id: &str| {
+        core.diagram()
+            .expect("open")
+            .diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .and_then(|node| {
+                node.text
+                    .iter()
+                    .find(|line| line.role == af_api::contract::TextRole::Identifier)
+            })
+            .map(|line| line.text.clone())
+    };
+    assert_eq!(
+        identifier(&mut core, "v_G1").as_deref(),
+        Some("[Vehicle]G1")
+    );
+    assert!(core.show_package(Some("pkg_vehicle")));
+    assert_eq!(identifier(&mut core, "v_G1").as_deref(), Some("G1"));
+}
+
+#[test]
+fn element_properties_edit_the_identifier_itself_per_module() {
+    let mut core = opened();
+    // Element Properties shows the identifier, not `[Module]G1`.
+    assert_eq!(core.element("v_G1").expect("a node").identifier, "G1");
+    // Another vehicle node's identifier is refused (W15, AF-EDIT-013) ...
+    assert!(matches!(
+        core.set_text("v_G2", TextField::Identifier, "G3"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-013"
+    ));
+    // ... and the braking module's Sn2, which the vehicle module does not
+    // have, is not (MX22).
+    assert!(matches!(
+        core.set_text("v_Sn1", TextField::Identifier, "Sn2"),
+        EditResult::Applied { .. }
+    ));
+    let problems = core.problems().expect("open").problems;
+    assert!(problems.iter().all(|problem| problem.code != "AF-GSN-009"));
+}

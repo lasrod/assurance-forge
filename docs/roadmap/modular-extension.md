@@ -6,7 +6,7 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. M1 to M10 are built; M11 is not. MX21 and MX22, and
+table included. M1 to M11 are built. MX21 and MX22, and
 the goals M10 and M11, were added on 5 December 2026, and the user decided
 MX21 and MX22 the same day: see [Later decisions](#later-decisions-decided). The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
@@ -347,10 +347,46 @@ Decided on 5 December 2026: **(b)**.
       "Modules" and "Argument and modules", and the status in place of a
       view; the away dialog leaving out a module of modules with no
       argument; `case_overview`'s package names.
-- [ ] **M11.** Identifiers per module (MX22): AF-GSN-009, W15 and W38 per
+- [x] **M11.** Identifiers per module (MX22): AF-GSN-009, W15 and W38 per
       argument package, the `[Module]` form where two shown nodes share an
       identifier, tests of a file numbered per module opening with no
       AF-GSN-009.
+      Built on 6 December 2026: T1, W10, W15 and W38 of the mapping record
+      amended, and its "Identifiers per module" built. A node's module is
+      the one that holds it, nearest first: an argument package, or a
+      contract module (R30). AF-GSN-009 reports nodes of one module that
+      share an identifier; W15 refuses an identifier another element of
+      the node's module has (AF-EDIT-013), a drawn node's or an element's
+      tagged identifier or SACM id, as before but within the module; W38
+      renumbers only nodes of one module, and refuses nodes of two
+      (AF-EDIT-040), still numbering above every identifier in the file as
+      W10 does. Where the whole case shows two nodes of different modules
+      with one identifier, each is shown as `[Module]G1` (§2:9.6.4) with
+      the module identifier of MX5: in the diagram and its SVG export and
+      interactive page, the Argument Navigator, the problem list, the
+      evidence and CSE registers, a relationship's ends, a removal's list,
+      a review finding's node and an agent's node references and tree.
+      Element Properties edits the identifier itself. What looks a node
+      up was checked: an agent, the review and the interface name a node
+      by its SACM id; the interactive page's links (DX21) already name a
+      node shared by two modules by its SACM id; so no lookup by
+      identifier was left to refuse, and no code is new. Fixture
+      `modules-numbered-per-module.sacm.xmi`. In English and Japanese,
+      Chromium, Firefox and WebKit.
+      Proposed with M11, not decided: a module's nodes counted by the
+      module nearest them, so a module inside another numbers on its own
+      and a contract module is a module of its own; W15's namespace holding
+      the elements of the module only, so another module's elements, and
+      an element in no argument package (an artifact), are not counted;
+      `[Module]` only in the whole case, since a package's diagram already
+      marks a node of another package with its name (A6); every node drawn
+      told apart, a neutral one too, but an away element and a module or
+      contract reference, which name their module otherwise and keep their
+      identifier; nodes of one module that share an identifier not given
+      `[Module]` among themselves (that is AF-GSN-009); the `[Module]` form
+      in the agent's `identifier` rather than a field of its own; a review
+      finding's stored identifier, and a proposal's conflict arguments,
+      left as the identifier itself.
 
 ## The codes
 
@@ -675,7 +711,8 @@ As decided:
   file from a tool that numbers per module gets AF-GSN-009 today, and its
   repair renumbers nodes the standard allows. Whether AF-GSN-009 should
   count per argument package once modules are built. Answered by MX22,
-  decided by the user on 5 December 2026: per argument package.
+  decided by the user on 5 December 2026: per argument package. Built in
+  M11 (6 December 2026).
 - **Turning a direct relationship into an away element.** MX12 reads the
   relationships real files have between packages. A repair could offer to
   replace one with an away goal in the target's module citing the source,

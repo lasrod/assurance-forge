@@ -64,8 +64,20 @@ export function outlineLabel(row: Pick<OutlineRow, 'name' | 'statement'>): strin
  * shows it (T2, T3).
  */
 export function saidBeside(identifier: string, name: string | null, statement: string | null): string {
-  const named = name && name.trim() !== '' && name.trim() !== identifier.trim() ? name : null;
+  // Shown as `[Module]G1` where two modules' nodes share it (MX22): a name
+  // that is the identifier itself is the identifier again too.
+  const bare = identifier.trim().replace(/^\[[^\]]*\]/, '');
+  const named = name && name.trim() !== '' && name.trim() !== identifier.trim() && name.trim() !== bare ? name : null;
   return outlineLabel({ name: named, statement });
+}
+
+/**
+ * A row's identifier itself: without the `[Module]` it is shown with where
+ * two modules' nodes share it (MX22), which a name is compared with.
+ */
+export function bareIdentifier(row: Pick<OutlineRow, 'identifier' | 'module'>): string {
+  const prefix = row.module === null ? '' : `[${row.module}]`;
+  return prefix !== '' && row.identifier.startsWith(prefix) ? row.identifier.slice(prefix.length) : row.identifier;
 }
 
 /**
@@ -87,8 +99,9 @@ export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'refer
     return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
-    const text = saidBeside(row.identifier, row.name, row.statement);
-    const label = text.trim() === row.identifier.trim() ? '' : text;
+    const bare = bareIdentifier(row);
+    const text = saidBeside(bare, row.name, row.statement);
+    const label = text.trim() === bare.trim() ? '' : text;
     const textValue = label ? `${row.identifier} ${label}` : row.identifier;
     if (!row.reference) return { label: named(label), textValue, meta: trailing(row.identifier) };
     return {

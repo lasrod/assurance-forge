@@ -1240,19 +1240,16 @@ fn mx11_af_gsn_009_does_not_count_away_elements() {
         .map(|finding| finding.rule)
         .collect();
     assert!(!rules.contains(&Rule::DuplicateIdentifier), "{rules:?}");
-    // Two non-away nodes that share one still do.
+    let x = element(
+        "Claim",
+        "x",
+        "",
+        &tagged("assuranceForge.gsn.identifier", "g"),
+    );
+    // Two non-away nodes of one module that share one still do.
     let document = modules(
-        &[
-            citation("away", "g", "asCited"),
-            element(
-                "Claim",
-                "x",
-                "",
-                &tagged("assuranceForge.gsn.identifier", "g"),
-            ),
-        ]
-        .concat(),
-        &claim("g", ""),
+        &citation("away", "g", "asCited"),
+        &[claim("g", ""), x.clone()].concat(),
     );
     let view = view(&document, "en");
     let shared: Vec<Vec<String>> = wellformed::check(&document, &view)
@@ -1260,12 +1257,23 @@ fn mx11_af_gsn_009_does_not_count_away_elements() {
         .filter(|finding| finding.rule == Rule::DuplicateIdentifier)
         .map(|finding| finding.nodes)
         .collect();
-    assert_eq!(shared, [vec!["x".to_owned(), "g".to_owned()]]);
+    assert_eq!(shared, [vec!["g".to_owned(), "x".to_owned()]]);
     // And its repair renumbers them, the away element left out as there.
     let given = af_gsn::commands::renumbering(&document, &view, &shared[0])
         .expect("the nodes AF-GSN-009 names are renumbered");
     assert_eq!(given.len(), 1);
-    assert_eq!(given[0].0, "g");
+    assert_eq!(given[0].0, "x");
+    // Of two modules, they do not (MX22: GSN v3 §1:4.2.2).
+    let document = modules(
+        &[citation("away", "g", "asCited"), x].concat(),
+        &claim("g", ""),
+    );
+    let apart = af_gsn::view::view(&document, "en");
+    assert!(
+        wellformed::check(&document, &apart)
+            .iter()
+            .all(|finding| finding.rule != Rule::DuplicateIdentifier)
+    );
 }
 
 // ===== Edits leave an away element's own declaration as it is =====

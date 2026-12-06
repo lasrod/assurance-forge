@@ -401,7 +401,18 @@ id: string,
 /**
  * 1 for a root.
  */
-level: number, kind: NodeKind, undeveloped: boolean, identifier: string, name: string | null, statement: string | null, 
+level: number, kind: NodeKind, undeveloped: boolean, 
+/**
+ * The identifier as it is shown: `[Module]G1` where the whole case
+ * shows another node of another module with the same identifier
+ * (GSN v3 §2:9.6.4; modular plan MX22), else the identifier (T1).
+ */
+identifier: string, 
+/**
+ * The module identifier (MX5) `identifier` begins with, in brackets,
+ * when it is shown as `[Module]G1` (MX22); `None` otherwise.
+ */
+module: string | null, name: string | null, statement: string | null, 
 /**
  * The node again, under another of its parents than the one the
  * diagram places it by (SP8): a leaf, whose children are under the

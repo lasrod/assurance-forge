@@ -336,8 +336,20 @@ the file, so the editor never makes a duplicate itself. Where nodes of several
 modules are shown together and two share an identifier, they are shown as
 `[Module]G1`, the form §2:9.6.4 uses, with the module identifier of MX5.
 **Decided by the user on 5 December 2026** (modular plan MX22 b), over keeping
-whole-file uniqueness and over numbering each module from G1. T1, W10, W15 and
-W38 change with the modular plan's M11; until then they stand.
+whole-file uniqueness and over numbering each module from G1.
+
+**Built on 6 December 2026** (modular plan M11), with T1, W10, W15 and W38
+amended. A node's module is the one that holds it, nearest first: an argument
+package, or a contract module (R30); a module inside another numbers on its
+own. Where the whole case shows two nodes of different modules with one
+identifier, each is shown as `[Module]G1`: in the diagram and its exports, the
+Argument Navigator, the problem list, the registers and an agent's answers. A
+package's diagram needs no such form: its nodes are of one module, and one of
+another carries its package's name (A6 of the ACP plan). An away element and
+a module or contract reference are not told apart by it: they name their
+module otherwise (MX14, R27, R28). What the user edits
+is the identifier itself (T1); nothing of the form is stored. Proposed with
+M11: these choices, recorded in the plan's M11.
 
 ### Citations into another file (decided 2026-12-05)
 
@@ -640,7 +652,7 @@ How the layout places a challenge is not a mapping: it is in `af-layout`.
 
 | Rule | Part | Read from | Status |
 |---|---|---|---|
-| T1 | Identifier | The `assuranceForge.gsn.identifier` tagged value, else the SACM id | Decided: C++ capability AF-GSN-015 (`GsnIdentifierFor`) |
+| T1 | Identifier | The `assuranceForge.gsn.identifier` tagged value, else the SACM id. Unique within its module (MX22); shown as `[Module]G1` where the whole case shows a node of another module with the same one ([Identifiers per module](#identifiers-per-module-decided-2026-12-05)) | Decided: C++ capability AF-GSN-015 (`GsnIdentifierFor`); GSN v3 §1:4.2.2, §2:9.6.4 |
 | T2 | Name | The element's `name`, which holds one language (clause 8.6) | Decided in #493 |
 | T3 | Statement | The first `description`, for every kind of element: of its values that read as something, the one whose `lang` equals the interface language (ignoring case), else the first whose primary subtag equals the interface language's (`ja-JP` and `ja`, `en-GB` for `en-US`), else the first, with or without a `lang`. A value reads as its content; an `ExpressionLangString`, whose content SACM 2.3 §8.4 leaves empty, reads as the `value` of the term or expression it names (L8 of the terminology plan, 28 November 2026). `af-terms` (`text`) reads it | Decided in #493; L8 decided on 28 November 2026 |
 | T4 | Name and statement of a term context | A **term context** is an `ArtifactReference` drawn as a Context (R1, R10) whose `referencedArtifactElement` holds exactly one id and no `href`, the id of a `Term` or an `Expression` of the document (L7 of the terminology plan). While its own name (T2) draws nothing (none, empty or only spaces), it is drawn with the term's name, or the term's `value` when it has none. While its own statement (T3) draws nothing, it is drawn with the term's definition, the term's first `description` as T3 reads it in the interface language. Each text on its own: one of its own is drawn as it is. Read at every revision and in every language, never copied. Any other `ArtifactReference` is drawn with its own text alone: a Solution (R9), a neutral one (R11, R12), one that names several elements, the same id twice, an `href`, a `Category`, a group or a package, or an id of no element | Decided by the user on 28 November 2026 (L7); each text on its own decided on 29 November 2026 |
@@ -980,9 +992,9 @@ with that element selected. In the whole case the away element and the
 element it cites are two nodes: the file holds two elements.
 
 **Identifiers** (MX11). An away element carries the cited element's
-identifier, so AF-GSN-009 does not count it; identifiers stay unique in the
-whole file. Whether they should be unique per module (§1:4.2.2) is the plan's
-open question.
+identifier, so AF-GSN-009 does not count it. Identifiers are unique per
+module (§1:4.2.2) since M11: [Identifiers per
+module](#identifiers-per-module-decided-2026-12-05).
 
 **An away goal as context.** GSN v3 §1:4.3.8 and Table 1:4-2 let a goal be
 in the context of an away goal ("goal-to-away_goal" under InContextOf), in
@@ -1275,7 +1287,7 @@ C++ application's rule (`CanAddChildElement`) and its conformance record
 | W7 | Justification under a Goal or a Strategy | `CreateClaim`, then `SetAssertionDeclaration` `axiomatic`; `CreateAssertedContext` from it to the node | Decided | R5, E4. No `assuranceForge.gsn.role` tag: R5 reads the declaration alone |
 | W8 | A top-level Goal (from the empty canvas) | `CreateClaim` (asserted), reached by nothing | Decided | R2 |
 | W9 | Where the new elements go | The `ArgumentPackage` that holds the node, at any depth; a top-level Goal into the `ArgumentPackage` whose diagram is shown (ACP plan A5), or with the whole case shown into the first `ArgumentPackage` in document order that holds no argument package (R32; amended with M10). With none, the add is not offered (AF-EDIT-005); into a package that holds modules it is refused (W76, AF-EDIT-086) | Decided | The C++ application's `apply_add_child` |
-| W10 | Its identifier | `CreateTaggedValue` `assuranceForge.gsn.identifier` on each new node: the kind's prefix (G, S, Sn, C, A, J) and the lowest number above every identifier in the file with that prefix and digits only after it: a drawn node's, and every element's tagged identifier and SACM id, drawn or not | Decided | T1; C++ capability AF-GSN-015 |
+| W10 | Its identifier | `CreateTaggedValue` `assuranceForge.gsn.identifier` on each new node: the kind's prefix (G, S, Sn, C, A, J) and the lowest number above every identifier in the file with that prefix and digits only after it: a drawn node's, and every element's tagged identifier and SACM id, drawn or not, of every module, so the editor makes no duplicate itself though each module has its own namespace (MX22) | Decided | T1; C++ capability AF-GSN-015; modular plan MX22 (b) |
 | W11 | Support under an undeveloped Goal | Also `SetAssertionDeclaration` `asserted` on the goal, in the same batch. The diagram then shows the goal developed; since 25 November 2026 the menu lists the kinds with no notes and does not say so beforehand | Decided | R3; GSN well-formedness: an undeveloped element has no `SupportedBy` children |
 | W12 | Name and statement | An empty `name` on every new element and relationship, and no `description`: SACM requires a name (§8.6) and libSACM accepts an empty one. The text is the author's, so the editor invents none | Decided | §8.6 `name:LangString[1]` |
 | W13 | A Solution under a Strategy | Not offered (AF-EDIT-003) | Decided on 25 November 2026 | GSN does not allow it: a Strategy is supported only by Goals (strategy-to-goal). A file that holds one is drawn as it says (R8, E8) |
@@ -1294,7 +1306,7 @@ changed: relationships name it. Decided on 24 November 2026.
 
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W15 | Identifier | Without the space around it. With an `assuranceForge.gsn.identifier` tagged value: `SetContent` on it, replacing the content of its first value, the one T1 reads, and keeping any others. With none: `CreateTaggedValue`, as W10. An empty identifier is refused (AF-EDIT-012): T1 would read it back as the SACM id. One another element has is refused (AF-EDIT-013), counted as W10 counts: a drawn node's identifier, and every element's tagged identifier and SACM id, drawn or not | Decided | T1, W10. GSN v3 identifies each element uniquely; a file may be read with duplicates, but the editor makes no new one |
+| W15 | Identifier | Without the space around it. With an `assuranceForge.gsn.identifier` tagged value: `SetContent` on it, replacing the content of its first value, the one T1 reads, and keeping any others. With none: `CreateTaggedValue`, as W10. An empty identifier is refused (AF-EDIT-012): T1 would read it back as the SACM id. One another element of the node's module has is refused (AF-EDIT-013), counted as W10 counts but within that module (MX22): a drawn node's identifier, and every element's tagged identifier and SACM id, drawn or not, held in the same module nearest them. Another module's, and an element held in no argument package, are not counted | Decided | T1, W10. GSN v3 identifies each element uniquely within its module (§1:4.2.2); a file may be read with duplicates, but the editor makes no new one in a module |
 | W16 | Name | `SetName` with the name it has, its content replaced: its `lang` and `xmi:id` stay. A name written where there was none (no `lang` and no content, as W12 leaves a new element) is tagged `en`. An empty name is allowed | Decided | T2; W12: SACM requires a name (§8.6) and libSACM accepts an empty one |
 | W17 | Statement | In the first `description`: `SetContent`, replacing the content of the value T3 reads for the interface language, which is the one shown, and keeping every other value and each `lang`. When T3 reads none (no value, or only empty ones): the first value's content is set, or a value is added. With no `description`: `CreateDescription` with one value; an empty statement then makes nothing. A value written where there was none (added, or with no `lang` and no content) is tagged `en`. An emptied statement reads back by T3 from what the file still holds: another language's value, when there is one | Decided | T3. The value changed is the one on screen, so nothing the author did not see is rewritten. English is assumed for a text first written here (decided 24 November 2026): one language keeps the editor simple, and a text the file already holds keeps the `lang` it has, or none. Writing in several languages is a later setting |
 
@@ -1775,7 +1787,7 @@ problem shows before it is made.
 
 | Rule | Where, and with what | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W38 | The nodes AF-GSN-009 reports, in document order, which the view draws with one identifier | The first keeps it. Each other, in order, is given the next identifier of its own prefix, by W15: its identifier without the digits it ends in (`G` of `G1`, `cl_sub_` of `cl_sub_1`), or the prefix of its kind (W10) when it ends in none or is digits only; numbered as W10 numbers, above every identifier the file uses and those given before it. All in one batch. Refused when the nodes no longer share one identifier, or one is not drawn (AF-EDIT-040), and as W15 refuses (AF-EDIT-014) | Decided | GSN v3 GSN3-CORE-010: every GSN element has exactly one notation identifier, which identifies it. The first in the file is the one a reader most likely knows it by (F5). The prefix kept is the file's own scheme, where W10's would impose the editor's: the C++ application's AF-METH-011 renumbered "under its own prefix". An ACP labelled with a renumbered goal follows it, since the label is the identifier (A4) |
+| W38 | The nodes AF-GSN-009 reports, in document order, which the view draws with one identifier in one module (MX22) | The first keeps it. Each other, in order, is given the next identifier of its own prefix, by W15: its identifier without the digits it ends in (`G` of `G1`, `cl_sub_` of `cl_sub_1`), or the prefix of its kind (W10) when it ends in none or is digits only; numbered as W10 numbers, above every identifier the file uses and those given before it. All in one batch. Refused when the nodes no longer share one identifier, are of two modules, or one is not drawn (AF-EDIT-040), and as W15 refuses (AF-EDIT-014) | Decided | GSN v3 GSN3-CORE-010: every GSN element has exactly one notation identifier, which identifies it. The first in the file is the one a reader most likely knows it by (F5). The prefix kept is the file's own scheme, where W10's would impose the editor's: the C++ application's AF-METH-011 renumbered "under its own prefix". An ACP labelled with a renumbered goal follows it, since the label is the identifier (A4) |
 
 ### Making a Strategy at an end its relationship's reasoning
 

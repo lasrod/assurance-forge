@@ -865,7 +865,7 @@ impl Core {
             let node = view.nodes.iter().find(|node| node.id == id);
             RelationshipEnd {
                 id: id.to_owned(),
-                identifier: node.map(|node| node.identifier.clone()),
+                identifier: node.map(view::Node::shown_identifier),
                 node: node.map(|node| convert::node_kind(node.kind)),
                 relationship: view.edges.iter().any(|edge| edge.relationship == id),
             }
@@ -906,7 +906,8 @@ impl Core {
                     level: count(row.level),
                     kind: convert::node_kind(node.kind),
                     undeveloped: node.undeveloped,
-                    identifier: node.identifier.clone(),
+                    identifier: node.shown_identifier(),
+                    module: node.module_shown.clone(),
                     name: node.name.clone(),
                     statement: node.statement.clone(),
                     reference: row.reference,
@@ -4296,7 +4297,7 @@ impl<'v> Listed<'v> {
             acp_description: self.descriptions.contains(node.id.as_str()),
             id: node.id.clone(),
             kind: convert::node_kind(node.kind),
-            identifier: node.identifier.clone(),
+            identifier: node.shown_identifier(),
             name: node.name.clone(),
             statement: node.statement.clone(),
         })
@@ -4991,7 +4992,7 @@ pub(crate) fn proposal_changes(
         match case_view.nodes.iter().find(|node| node.id == id.as_str()) {
             Some(node) => removed.push(contract::ProblemElement {
                 id: node.id.clone(),
-                identifier: Some(node.identifier.clone()),
+                identifier: Some(node.shown_identifier()),
                 kind: Some(convert::node_kind(node.kind)),
             }),
             // A part of a node or line the proposal keeps: it changed.

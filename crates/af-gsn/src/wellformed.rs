@@ -542,23 +542,26 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
-    // AF-GSN-009: identifiers, once per identifier shared. An away element
-    // carries the identifier of the element it repeats (GSN v3 Table 1:4-1),
-    // so it is not counted (MX11); nor is a module or contract reference,
-    // which carries its module's (R27, R28).
-    let mut by_identifier: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut identifiers: Vec<&str> = Vec::new();
+    // AF-GSN-009: identifiers, once per identifier shared within one module.
+    // "Each argument module has its own namespace for identifiers" (GSN v3
+    // §1:4.2.2; modular plan MX22), so two modules may each have a G1. An
+    // away element carries the identifier of the element it repeats (GSN v3
+    // Table 1:4-1), so it is not counted (MX11); nor is a module or contract
+    // reference, which carries its module's (R27, R28).
+    let mut by_identifier: HashMap<(Option<&str>, &str), Vec<&str>> = HashMap::new();
+    let mut identifiers: Vec<(Option<&str>, &str)> = Vec::new();
     for node in view.nodes.iter().filter(|node| {
         node.kind != NodeKind::Neutral && node.away.is_none() && node.reference.is_none()
     }) {
-        let holders = by_identifier.entry(node.identifier.as_str()).or_default();
+        let key = (node.module.as_deref(), node.identifier.as_str());
+        let holders = by_identifier.entry(key).or_default();
         if holders.is_empty() {
-            identifiers.push(node.identifier.as_str());
+            identifiers.push(key);
         }
         holders.push(node.id.as_str());
     }
     for identifier in identifiers {
-        let holders = &by_identifier[identifier];
+        let holders = &by_identifier[&identifier];
         if holders.len() > 1 {
             findings.push(Finding {
                 rule: Rule::DuplicateIdentifier,

@@ -1061,3 +1061,26 @@ fn k3_the_page_carries_architecture_views_that_symbols_and_references_open() {
     assert_eq!(reference["opens"]["package"], "pkg_system");
     assert_eq!(reference["opens"]["architecture"], true);
 }
+
+#[test]
+fn m11_the_page_carries_the_identifier_and_the_module_it_is_shown_with() {
+    // MX22: two modules each number from G1. The whole case's page draws
+    // `[Vehicle]G1`, and its data keeps the identifier itself, which a link
+    // reads (DX21), and the module apart; the away goal has no module.
+    let mut core = opened("modules-numbered-per-module.sacm.xmi");
+    let data = page_data(&mut core, PageReading::default());
+    let by_id = |id: &str| {
+        data["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|node| node["id"] == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .clone()
+    };
+    assert_eq!(by_id("v_G1")["identifier"], "G1");
+    assert_eq!(by_id("v_G1")["module"], "Vehicle");
+    assert_eq!(by_id("b_G1")["module"], "Braking");
+    assert!(by_id("v_away_G1").get("module").is_none());
+    assert!(by_id("b_Sn2").get("module").is_none());
+}

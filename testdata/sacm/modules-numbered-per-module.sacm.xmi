@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_per_module">
+  <name content="IdentifiersPerModule" />
+  <description xmi:id="d_case"><content><value lang="en" content="Two modules, each numbered from G1, as a tool that numbers per module writes them (GSN v3 1:4.2.2): the vehicle module cites the braking module&apos;s G1 as an away goal." /><value lang="ja" content="モジュールごとに G1 から番号を付けた二つのモジュール (GSN v3 1:4.2.2): 車両モジュールは制動モジュールの G1 を外部ゴールとして引用する。" /></content></description>
+  <!-- Each module numbers its own elements: G1, S1, G2, G3, Sn1 and C1 are in both (modular plan MX22). -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G1">
+      <name content="VehicleSafe" />
+      <taggedValue xmi:id="tv_v_G1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G1" /></content></taggedValue>
+      <description xmi:id="d_v_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="v_S1">
+      <name content="ByFunction" />
+      <taggedValue xmi:id="tv_v_S1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="S1" /></content></taggedValue>
+      <description xmi:id="d_v_S1"><content><value lang="en" content="Argument over each vehicle function." /><value lang="ja" content="車両の各機能についての論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G2">
+      <name content="BrakingSafe" />
+      <taggedValue xmi:id="tv_v_G2"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G2" /></content></taggedValue>
+      <description xmi:id="d_v_G2"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G3">
+      <name content="SteeringSafe" />
+      <taggedValue xmi:id="tv_v_G3"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G3" /></content></taggedValue>
+      <description xmi:id="d_v_G3"><content><value lang="en" content="Steering is acceptably safe." /><value lang="ja" content="操舵は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="v_Sn1">
+      <name content="SteeringTestReport" />
+      <taggedValue xmi:id="tv_v_Sn1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn1" /></content></taggedValue>
+      <description xmi:id="d_v_Sn1"><content><value lang="en" content="Steering test report." /><value lang="ja" content="操舵試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="v_C1">
+      <name content="PublicRoads" />
+      <taggedValue xmi:id="tv_v_C1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="C1" /></content></taggedValue>
+      <description xmi:id="d_v_C1"><content><value lang="en" content="Driving on public roads in daylight." /><value lang="ja" content="昼間の公道走行。" /></content></description>
+    </argumentElement>
+    <!-- An away goal citing the braking module's G1 (R19): it shows G1, with its module in its compartment (MX14). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_away_G1" isCitation="true" citedElement="b_G1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="v_inf_functions" source="v_G2 v_G3" target="v_G1" reasoning="v_S1">
+      <name content="v_inf_functions" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="v_inf_braking" source="v_away_G1" target="v_G2">
+      <name content="v_inf_braking" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="v_ev_steering" source="v_Sn1" target="v_G3">
+      <name content="v_ev_steering" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="v_ctx_roads" source="v_C1" target="v_G1">
+      <name content="v_ctx_roads" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_G1">
+      <name content="BrakingSystemSafe" />
+      <taggedValue xmi:id="tv_b_G1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G1" /></content></taggedValue>
+      <description xmi:id="d_b_G1"><content><value lang="en" content="The braking system stops the vehicle within the required distance." /><value lang="ja" content="制動システムは、要求される距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="b_S1">
+      <name content="ByAxle" />
+      <taggedValue xmi:id="tv_b_S1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="S1" /></content></taggedValue>
+      <description xmi:id="d_b_S1"><content><value lang="en" content="Argument over each axle&apos;s brakes." /><value lang="ja" content="各車軸のブレーキについての論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_G2">
+      <name content="FrontBrakesSafe" />
+      <taggedValue xmi:id="tv_b_G2"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G2" /></content></taggedValue>
+      <description xmi:id="d_b_G2"><content><value lang="en" content="The front brakes provide their share of the braking force." /><value lang="ja" content="前輪ブレーキは、制動力の分担分を発生させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_G3">
+      <name content="RearBrakesSafe" />
+      <taggedValue xmi:id="tv_b_G3"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G3" /></content></taggedValue>
+      <description xmi:id="d_b_G3"><content><value lang="en" content="The rear brakes provide their share of the braking force." /><value lang="ja" content="後輪ブレーキは、制動力の分担分を発生させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="b_Sn1">
+      <name content="FrontBrakeTest" />
+      <taggedValue xmi:id="tv_b_Sn1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn1" /></content></taggedValue>
+      <description xmi:id="d_b_Sn1"><content><value lang="en" content="Front brake test report." /><value lang="ja" content="前輪ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="b_Sn2">
+      <name content="RearBrakeTest" />
+      <taggedValue xmi:id="tv_b_Sn2"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn2" /></content></taggedValue>
+      <description xmi:id="d_b_Sn2"><content><value lang="en" content="Rear brake test report." /><value lang="ja" content="後輪ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="b_C1">
+      <name content="WetRoads" />
+      <taggedValue xmi:id="tv_b_C1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="C1" /></content></taggedValue>
+      <description xmi:id="d_b_C1"><content><value lang="en" content="Dry and wet road surfaces." /><value lang="ja" content="乾燥路面および湿潤路面。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="b_inf_axles" source="b_G2 b_G3" target="b_G1" reasoning="b_S1">
+      <name content="b_inf_axles" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="b_ev_front" source="b_Sn1" target="b_G2">
+      <name content="b_ev_front" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="b_ev_rear" source="b_Sn2" target="b_G3">
+      <name content="b_ev_rear" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="b_ctx_surfaces" source="b_C1" target="b_G1">
+      <name content="b_ctx_surfaces" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

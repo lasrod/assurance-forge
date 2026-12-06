@@ -306,7 +306,7 @@ pub(crate) fn finding(
         id: finding.id.clone(),
         node: ProblemElement {
             id: finding.node.clone(),
-            identifier: node.map(|node| node.identifier.clone()),
+            identifier: node.map(af_gsn::view::Node::shown_identifier),
             kind: node.map(|node| node_kind(node.kind)),
         },
         guidelines: finding.guidelines.clone(),
@@ -377,7 +377,7 @@ pub(crate) fn mark(
     crate::contract::ReviewMark {
         node: crate::contract::ProblemElement {
             id: mark.node.clone(),
-            identifier: node.map(|node| node.identifier.clone()),
+            identifier: node.map(af_gsn::view::Node::shown_identifier),
             kind: node.map(|node| node_kind(node.kind)),
         },
         pass: mark.pass.clone(),
@@ -518,7 +518,7 @@ pub(crate) fn problem(
             .map(|id| {
                 let node = view.nodes.iter().find(|node| node.id == id);
                 ProblemElement {
-                    identifier: node.map(|node| node.identifier.clone()),
+                    identifier: node.map(af_gsn::view::Node::shown_identifier),
                     kind: node.map(|node| node_kind(node.kind)),
                     id,
                 }
@@ -686,7 +686,9 @@ pub(crate) fn proposal(
             })
         };
         ProblemElement {
-            identifier: node.map(|node| node.identifier.clone()).or_else(module),
+            identifier: node
+                .map(af_gsn::view::Node::shown_identifier)
+                .or_else(module),
             kind: node.map(|node| node_kind(node.kind)),
             id,
         }

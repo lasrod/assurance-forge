@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 21] = [
+const SAMPLES: [&str; 22] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -42,6 +42,8 @@ const SAMPLES: [&str; 21] = [
     // Contract modules (the contracts plan's K1).
     "contract.sacm.xmi",
     "contract-checks.sacm.xmi",
+    // Identifiers per module (the modular plan's M11).
+    "modules-numbered-per-module.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -3154,4 +3156,44 @@ fn k1_a_contract_module_is_laid_out_as_an_argument_view() {
             Some("contract_braking")
         );
     }
+}
+
+// ===== Identifiers per module (modular plan MX22, M11) =====
+
+#[test]
+fn the_whole_case_draws_two_modules_g1_as_module_and_identifier() {
+    // Each module numbers from G1: the whole case draws `[Vehicle]G1` and
+    // `[Braking]G1` (GSN v3 §2:9.6.4), measured as identifiers are; a
+    // package's diagram draws `G1`; the away goal draws G1 over its
+    // module's compartment.
+    let mut engine = engine();
+    let bytes = testdata("sacm/modules-numbered-per-module.sacm.xmi");
+    let read = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let document = read.document();
+    let whole = view(document, "en");
+    let diagram = engine.layout(&whole);
+    let identifier = |diagram: &Diagram, id: &str| {
+        node(diagram, id)
+            .text
+            .iter()
+            .find(|line| line.role == TextRole::Identifier)
+            .map(|line| line.text.clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(identifier(&diagram, "v_G1"), "[Vehicle]G1");
+    assert_eq!(identifier(&diagram, "b_G1"), "[Braking]G1");
+    assert_eq!(identifier(&diagram, "b_Sn2"), "Sn2");
+    assert_eq!(identifier(&diagram, "v_away_G1"), "G1");
+    let size = Style::default().identifier_size;
+    let line = node(&diagram, "v_G1")
+        .text
+        .iter()
+        .find(|line| line.role == TextRole::Identifier)
+        .expect("drawn");
+    let mono = engine.measure("[Vehicle]G1", size, Font::Mono);
+    assert!((line.width - mono).abs() < 0.001, "{line:?} against {mono}");
+    let vehicle = af_gsn::view::of_package(document, &whole, "pkg_vehicle").expect("a package");
+    let diagram = engine.layout(&vehicle);
+    assert_eq!(identifier(&diagram, "v_G1"), "G1");
 }

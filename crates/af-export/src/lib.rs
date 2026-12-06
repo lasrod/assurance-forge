@@ -373,9 +373,10 @@ pub(crate) fn faces_of(
     Ok(faces)
 }
 
-/// A node's title (DX4): its identifier and its name, or its statement
-/// when it has no name.
+/// A node's title (DX4): its identifier as it is shown (`[Module]G1` where
+/// MX22 says), and its name, or its statement when it has no name.
 pub fn node_title(node: &af_gsn::view::Node) -> Option<String> {
+    let identifier = node.shown_identifier();
     let text = node
         .name
         .as_deref()
@@ -383,7 +384,7 @@ pub fn node_title(node: &af_gsn::view::Node) -> Option<String> {
         .or(node.statement.as_deref())
         .map(str::trim)
         .filter(|text| !text.is_empty());
-    let parts: Vec<&str> = [Some(node.identifier.trim()), text]
+    let parts: Vec<&str> = [Some(identifier.trim()), text]
         .into_iter()
         .flatten()
         .filter(|part| !part.is_empty())

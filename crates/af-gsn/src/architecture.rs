@@ -452,6 +452,8 @@ impl Architecture {
                     public: false,
                     reference: None,
                     contract: None,
+                    module: None,
+                    module_shown: None,
                 })
                 .collect(),
             edges: self

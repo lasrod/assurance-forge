@@ -203,6 +203,10 @@ describe('draw', () => {
     expect(fitIdentifier('ABCDEFGH', 1, measure)).toBe('');
     // By character, not by UTF-16 unit.
     expect(fitIdentifier('論証ナビゲーター', 4, measure)).toBe('論証ナ…');
+    // `[Module]G1` (MX22) gives up its module before its identifier.
+    expect(fitIdentifier('[Vehicle]G1', 11, measure)).toBe('[Vehicle]G1');
+    expect(fitIdentifier('[Vehicle]Sn12', 5, measure)).toBe('Sn12');
+    expect(fitIdentifier('[Vehicle]Sn12', 3, measure)).toBe('Sn…');
   });
 
   it('draws no letter decorator far out, and treats a node with only an identifier the same', () => {

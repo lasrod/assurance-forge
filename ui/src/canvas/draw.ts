@@ -1223,10 +1223,14 @@ export function termBox(mark: TermMark, viewport: Viewport): Rect {
 
 /**
  * The identifier as it fits `room` px: whole, or its start and an ellipsis.
- * Only what is drawn is cut; the identifier itself is not changed.
+ * Shown as `[Module]G1` (MX22), the module goes first, so what tells the
+ * node from the others of its module stays. Only what is drawn is cut; the
+ * identifier itself is not changed.
  */
 export function fitIdentifier(text: string, room: number, measure: (text: string) => number): string {
   if (measure(text) <= room) return text;
+  const identifier = /^\[[^\]]*\](.+)$/.exec(text)?.[1];
+  if (identifier !== undefined) return fitIdentifier(identifier, room, measure);
   const characters = Array.from(text);
   let [low, high] = [0, characters.length];
   while (low < high) {

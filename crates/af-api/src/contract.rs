@@ -464,7 +464,13 @@ pub struct OutlineRow {
     pub level: u32,
     pub kind: NodeKind,
     pub undeveloped: bool,
+    /// The identifier as it is shown: `[Module]G1` where the whole case
+    /// shows another node of another module with the same identifier
+    /// (GSN v3 §2:9.6.4; modular plan MX22), else the identifier (T1).
     pub identifier: String,
+    /// The module identifier (MX5) `identifier` begins with, in brackets,
+    /// when it is shown as `[Module]G1` (MX22); `None` otherwise.
+    pub module: Option<String>,
     pub name: Option<String>,
     pub statement: Option<String>,
     /// The node again, under another of its parents than the one the

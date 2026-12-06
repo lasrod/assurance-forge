@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
-import { ancestors, nest, nodeOf, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
+import { ancestors, bareIdentifier, nest, nodeOf, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -11,6 +11,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   name: `Name of ${id}`,
   statement: null,
   reference: false,
+  module: null,
   ...more,
 });
 
@@ -35,6 +36,18 @@ describe('nest', () => {
 });
 
 describe('outlineTree', () => {
+  it('shows the G1 of two modules as [Module]G1, and compares a name with the identifier itself (MX22)', () => {
+    const vehicle = row('v_g1', 1, { identifier: '[Vehicle]G1', module: 'Vehicle', name: 'G1', statement: 'The vehicle is safe' });
+    expect(bareIdentifier(vehicle)).toBe('G1');
+    expect(bareIdentifier(row('g2', 1))).toBe('G2');
+    // An identifier that only looks like one keeps its brackets.
+    expect(bareIdentifier(row('x', 1, { identifier: '[A]G1' }))).toBe('[A]G1');
+    // Anywhere a list says what it says beside `[Module]G1`.
+    expect(saidBeside('[Vehicle]G1', 'G1', 'The vehicle is safe')).toBe('The vehicle is safe');
+    const { nodes } = outlineTree([vehicle]);
+    expect(nodes[0].textValue).toBe('[Vehicle]G1 The vehicle is safe');
+  });
+
   it('calls a node by its name, else its statement, else nothing', () => {
     expect(outlineLabel({ name: 'Top', statement: 'The system is safe' })).toBe('Top');
     expect(outlineLabel({ name: null, statement: 'The system is safe' })).toBe('The system is safe');

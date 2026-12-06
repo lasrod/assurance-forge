@@ -330,7 +330,7 @@ impl Core {
             let node = by_id.get(id).copied();
             RequestedNode {
                 id: id.to_owned(),
-                identifier: node.map(|node| node.identifier.clone()),
+                identifier: node.map(af_gsn::view::Node::shown_identifier),
                 kind: node.map(|node| word(&convert::node_kind(node.kind))),
                 profile: node
                     .zip(view)
@@ -587,7 +587,7 @@ impl Core {
             .and_then(|open| open.view.nodes.iter().find(|node| node.id == id));
         NodeRef {
             id: id.to_owned(),
-            identifier: node.map(|node| node.identifier.clone()),
+            identifier: node.map(af_gsn::view::Node::shown_identifier),
             kind: node.map(|node| word(&convert::node_kind(node.kind))),
         }
     }
@@ -944,9 +944,15 @@ impl Core {
                 continue;
             }
             // The text as the navigator shows it, and the statement beside
-            // it where the text is a name (MF16).
+            // it where the text is a name (MF16). A name is compared with
+            // the identifier itself, not `[Module]G1` (MX22).
+            let bare = row
+                .module
+                .as_deref()
+                .and_then(|module| row.identifier.strip_prefix(&format!("[{module}]")))
+                .unwrap_or(&row.identifier);
             let (said, statement) = match row.name.as_deref() {
-                Some(name) if !name.trim().is_empty() && name.trim() != row.identifier.trim() => {
+                Some(name) if !name.trim().is_empty() && name.trim() != bare.trim() => {
                     (Some(name.to_owned()), row.statement.clone())
                 }
                 _ => (row.statement.clone(), None),

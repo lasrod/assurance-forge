@@ -537,6 +537,9 @@ pub struct PatternSummary {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NodeRef {
     pub id: String,
+    /// Its GSN identifier as the whole case shows it: `[Module]G1` where a
+    /// node of another module has the same identifier, which each module
+    /// may (GSN v3 §1:4.2.2, §2:9.6.4). The id names the node.
     pub identifier: Option<String>,
     pub kind: Option<String>,
 }

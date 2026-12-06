@@ -64,7 +64,9 @@ pub struct Packet {
 pub struct Selected {
     /// Its SACM id.
     pub element_id: String,
-    /// Its GSN identifier.
+    /// Its GSN identifier as the whole case shows it: `[Module]G1` where
+    /// a node of another module has the same identifier (MX22), as an
+    /// agent's tree and element name it.
     pub identifier: String,
     pub element_role: String,
     /// The `selectable_elements` name of its role.
@@ -191,7 +193,7 @@ pub fn packet(
         schema_version: catalogue.schema_version.clone(),
         element: Selected {
             element_id: at.id.clone(),
-            identifier: at.identifier.clone(),
+            identifier: at.shown_identifier(),
             element_role: node_role.as_str().to_owned(),
             element_type: element_type(case, node_role).unwrap_or_default(),
         },

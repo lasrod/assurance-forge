@@ -282,9 +282,32 @@ pub struct Node {
     /// the SACM id of the `ArgumentPackageBinding` that is the nearest
     /// module holding it. `None` for a node of an argument package.
     pub contract: Option<String>,
+    /// The module the node is held in, nearest first: the SACM id of an
+    /// argument package, or of a contract module (R30); `None` when it is
+    /// in none. Its identifier is unique within that module (GSN v3
+    /// §1:4.2.2; modular plan MX22), as AF-GSN-009, W15 and W38 count it.
+    pub module: Option<String>,
+    /// MX22: the module identifier (MX5) of [`Node::module`], shown before
+    /// the identifier as `[Module]G1` (GSN v3 §2:9.6.4), where the whole
+    /// case shows another node of another module with the same identifier.
+    /// `None` otherwise, and in a package's diagram, whose nodes of other
+    /// packages carry their package's name (A6). An away element and a
+    /// module or contract reference, which name their module otherwise, never
+    /// have one.
+    pub module_shown: Option<String>,
 }
 
 impl Node {
+    /// The identifier as it is shown: `[Module]G1` where MX22 tells it
+    /// apart from another node's ([`Node::module_shown`]), else the
+    /// identifier (T1).
+    pub fn shown_identifier(&self) -> String {
+        match &self.module_shown {
+            Some(module) => format!("[{module}]{}", self.identifier),
+            None => self.identifier.clone(),
+        }
+    }
+
     /// Whether the node is a Goal left without support on purpose: marked
     /// undeveloped (R3), or to be supported by contract (R29). Both are the
     /// declaration `needsSupport`; what reads a Goal's missing support as
@@ -658,7 +681,48 @@ pub fn view(document: &Document, language: &str) -> View {
         &mut builder,
     );
 
-    builder.finish(&order)
+    let mut view = builder.finish(&order);
+    tell_apart(document, &names, &mut view.nodes);
+    view
+}
+
+/// MX22: gives each node the whole case shows with the same identifier as a
+/// node of another module the module identifier (MX5) it is shown with, as
+/// `[Module]G1` (GSN v3 §2:9.6.4). Every node drawn takes part, a neutral
+/// one too, but an away element, which shows the identifier of what it
+/// repeats with its module in its compartment (MX14), and a module or
+/// contract reference, which shows its module's (R27, R28). Two nodes of one
+/// module that share an identifier are not told apart by it: that is
+/// AF-GSN-009.
+fn tell_apart(document: &Document, names: &ModuleNames, nodes: &mut [Node]) {
+    let counted =
+        |node: &Node| node.away.is_none() && node.reference.is_none() && node.module.is_some();
+    let mut modules: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for node in nodes.iter().filter(|node| counted(node)) {
+        if let Some(module) = node.module.as_deref() {
+            modules
+                .entry(node.identifier.as_str())
+                .or_default()
+                .insert(module);
+        }
+    }
+    let shared: HashSet<String> = modules
+        .into_iter()
+        .filter(|(_, modules)| modules.len() > 1)
+        .map(|(identifier, _)| identifier.to_owned())
+        .collect();
+    if shared.is_empty() {
+        return;
+    }
+    for node in nodes.iter_mut() {
+        if counted(node) && shared.contains(&node.identifier) {
+            node.module_shown = node
+                .module
+                .as_deref()
+                .and_then(|module| document.get(module))
+                .map(|module| names.identifier(module));
+        }
+    }
 }
 
 /// R18 and E13: the ball each element tagged with a multiplicity puts on
@@ -1661,6 +1725,8 @@ fn node(
         contract: package_of(element)
             .filter(|module| module.kind() == SacmKind::ArgumentPackageBinding)
             .map(|module| module.id().as_str().to_owned()),
+        module: package_of(element).map(|module| module.id().as_str().to_owned()),
+        module_shown: None,
     });
 }
 
@@ -2262,6 +2328,9 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
         .filter(|node| own.contains(node.id.as_str()) || reached.contains(node.id.as_str()))
         .map(|node| {
             let mut node = node.clone();
+            // MX22: a package's own nodes are of one module, and each of
+            // another carries its package's name (A6).
+            node.module_shown = None;
             if !own.contains(node.id.as_str()) {
                 node.elsewhere = holder(&node.id).map(|found| Elsewhere {
                     package: found.id().as_str().to_owned(),

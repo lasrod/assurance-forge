@@ -56,42 +56,54 @@ pub(crate) struct Numbering<'v> {
     nodes: Nodes<'v>,
     /// The nodes a renumbering counts as sharing an identifier, of a GSN
     /// kind, not away and no module or contract reference, as AF-GSN-009
-    /// counts them, by their identifier, in the view's order.
-    sharing: HashMap<&'v str, Vec<&'v str>>,
+    /// counts them, by their module and identifier (MX22), in the view's
+    /// order.
+    sharing: HashMap<(Option<&'v str>, &'v str), Vec<&'v str>>,
     /// The identifiers taken, as W10 counts them.
     taken: Vec<String>,
     /// The highest number taken after each prefix that ends in no digit:
     /// what a search of `taken` for that prefix finds (`highest`).
     highest: HashMap<String, u64>,
-    /// Each identifier taken, with the SACM ids of whose it is: a drawn
-    /// node's identifier, an element's SACM id or its tagged identifier.
-    owners: HashMap<String, Vec<String>>,
+    /// Each identifier taken in a module, with the SACM ids of whose it is:
+    /// a drawn node's identifier, an element's SACM id or its tagged
+    /// identifier, by the module that holds it (MX22).
+    owners: HashMap<(Option<String>, String), Vec<String>>,
 }
 
 impl<'v> Numbering<'v> {
     pub(crate) fn of(document: &'v Document, view: &'v View) -> Self {
-        let mut sharing: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut sharing: HashMap<(Option<&str>, &str), Vec<&str>> = HashMap::new();
         for node in &view.nodes {
             if node.kind != NodeKind::Neutral && node.away.is_none() && node.reference.is_none() {
                 sharing
-                    .entry(node.identifier.as_str())
+                    .entry((node.module.as_deref(), node.identifier.as_str()))
                     .or_default()
                     .push(node.id.as_str());
             }
         }
-        let mut owners: HashMap<String, Vec<String>> = HashMap::new();
-        for node in view.nodes.iter().filter(|node| node.reference.is_none()) {
+        let mut owners: HashMap<(Option<String>, String), Vec<String>> = HashMap::new();
+        // An away element shows the cited element's identifier, of the cited
+        // module (MX4): it takes none here, as `identifier_taken` says.
+        for node in view
+            .nodes
+            .iter()
+            .filter(|node| node.reference.is_none() && node.away.is_none())
+        {
             owners
-                .entry(node.identifier.clone())
+                .entry((node.module.clone(), node.identifier.clone()))
                 .or_default()
                 .push(node.id.clone());
         }
         for element in document.elements() {
             let id = element.id().as_str();
-            owners.entry(id.to_owned()).or_default().push(id.to_owned());
+            let module = crate::view::package_of(element).map(|held| held.id().as_str().to_owned());
+            owners
+                .entry((module.clone(), id.to_owned()))
+                .or_default()
+                .push(id.to_owned());
             if let Some(identifier) = crate::view::tagged_value(element, GSN_IDENTIFIER_KEY) {
                 owners
-                    .entry(identifier.to_owned())
+                    .entry((module, identifier.to_owned()))
                     .or_default()
                     .push(id.to_owned());
             }
@@ -128,9 +140,9 @@ impl<'v> Numbering<'v> {
         })
     }
 
-    /// The nodes of a GSN kind, not away and no reference, whose identifier
-    /// is `identifier`, in the view's order.
-    fn sharing(&self, identifier: &str) -> Vec<&'v str> {
+    /// The nodes of a GSN kind, not away and no reference, of `module`,
+    /// whose identifier is `identifier`, in the view's order.
+    fn sharing(&self, module: Option<&str>, identifier: &str) -> Vec<&'v str> {
         #[cfg(test)]
         if super::reference::searching() {
             return self
@@ -142,22 +154,27 @@ impl<'v> Numbering<'v> {
                         && node.away.is_none()
                         && node.reference.is_none()
                         && node.identifier == identifier
+                        && node.module.as_deref() == module
                 })
                 .map(|node| node.id.as_str())
                 .collect();
         }
-        self.sharing.get(identifier).cloned().unwrap_or_default()
+        self.sharing
+            .get(&(module, identifier))
+            .cloned()
+            .unwrap_or_default()
     }
 
-    /// Whether `text` is taken by something other than `id`, as W15 counts
-    /// it (`identifier_operation`).
+    /// Whether `text` is taken by something other than `id` in the module
+    /// that holds `id`, as W15 counts it (`identifier_operation`).
     fn taken(&self, id: &str, text: &str) -> bool {
         #[cfg(test)]
         if super::reference::searching() {
             return super::identifier_taken(self.document, self.view, id, text);
         }
+        let module = super::module_of(self.document, id);
         self.owners
-            .get(text)
+            .get(&(module, text.to_owned()))
             .is_some_and(|owners| owners.iter().any(|owner| owner != id))
     }
 
@@ -248,10 +265,11 @@ fn plan(
     {
         return Err(Refusal::InContractModule);
     }
-    // Exactly the nodes that share it, as AF-GSN-009 names them: a node
-    // given twice, or one left out, would keep the problem or renumber the
-    // node that keeps the identifier.
-    let sharing = numbering.sharing(&first.identifier);
+    // Exactly the nodes that share it in its module, as AF-GSN-009 names
+    // them (MX22): a node given twice, one left out, or one of another
+    // module, would keep the problem or renumber a node the standard allows
+    // its identifier (GSN v3 §1:4.2.2).
+    let sharing = numbering.sharing(first.module.as_deref(), &first.identifier);
     if sharing.len() < 2 || sharing != nodes.iter().map(String::as_str).collect::<Vec<_>>() {
         return Err(Refusal::NothingToRenumber);
     }

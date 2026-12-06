@@ -385,7 +385,7 @@ test('Element Properties changes an element’s ID, name and description; each i
   await expect(id).toHaveValue('G1');
   await id.fill('cl_sub_2');
   await id.press('Enter');
-  await expect(status(page)).toHaveText('Nothing changed. Another element of the file has that ID.');
+  await expect(status(page)).toHaveText('Nothing changed. Another element of this module has that ID.');
   await expect(id).toHaveValue('G1');
   // A character a file cannot hold is refused for what it is. U+FFFF: Firefox drops a control
   // character from a field, so U+0001 would reach the core in two browsers only.
