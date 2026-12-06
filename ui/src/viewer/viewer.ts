@@ -70,6 +70,18 @@ export function viewHolding(views: readonly DiagramView[], id: string): number {
   return (own ?? holding.find(({ view }) => view.module) ?? holding[0])?.index ?? -1;
 }
 
+/**
+ * Where a toggletip of `height` goes for a term in `box`, in a window `room` high: below the term where it
+ * fits, else above it where it fits there, else as low as keeps it whole in the window, 8px from its edges.
+ */
+export function tipTop(box: { top: number; bottom: number }, height: number, room: number): number {
+  const below = box.bottom + 6;
+  if (below + height <= room - 8) return below;
+  const above = box.top - height - 6;
+  if (above >= 8) return above;
+  return Math.max(8, Math.min(below, room - 8 - height));
+}
+
 /** How a view is opened: the node selected in it, and what has the focus after. */
 interface Opening {
   select: string | null;
@@ -465,14 +477,13 @@ function mountView(
     tip.replaceChildren(...said);
     tip.hidden = false;
     if (owner instanceof HTMLElement) owner.setAttribute('aria-expanded', 'true');
-    // Below the term, kept in the window.
+    // Below the term, or above where only that fits, kept in the window: a definition taller than it scrolls (the style).
     const box = anchor.getBoundingClientRect();
     const width = tip.offsetWidth;
     const height = tip.offsetHeight;
     const room = page.window.innerWidth;
     const left = Math.max(8, Math.min(box.left, room - width - 8));
-    const below = box.bottom + 6;
-    const top = below + height > page.window.innerHeight - 8 && box.top - height - 6 > 8 ? box.top - height - 6 : below;
+    const top = tipTop(box, height, page.window.innerHeight);
     tip.style.left = `${Math.round(left)}px`;
     tip.style.top = `${Math.round(top)}px`;
   };
@@ -744,9 +755,6 @@ function mountView(
     on(chosen, 'change', () => {
       const next = Number(chosen.value);
       if (next === viewAt || !views[next]) return;
-      // The link named a node of this view: the next names none until one is chosen there.
-      const location = page.window.location;
-      if (location.hash.startsWith(`#${elementId}.`)) page.window.history.replaceState(null, '', `${location.pathname}${location.search}`);
       open(next, { select: null, focus: 'picker', follow: false });
     });
   }
@@ -830,8 +838,10 @@ function mountView(
     const index = nodes.findIndex((node) => node.id === opening.select);
     if (index >= 0) select(index);
   } else {
-    // A view opened with nothing selected: the address names no node of it.
+    // A view opened with nothing selected (the picker, a module's reference): the address names no node of it.
     status.textContent = '';
+    const location = page.window.location;
+    if (location.hash.startsWith(`#${elementId}.`)) page.window.history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
   if (opening.focus === 'picker') picker?.focus();
   else if (opening.focus === 'tree' && at >= 0) items[at].focus({ preventScroll: true });

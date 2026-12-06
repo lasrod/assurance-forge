@@ -384,6 +384,58 @@ test('every module is a view: a compartment opens the module of what it repeats,
   expect(outside()).toEqual([]);
 });
 
+test('a module reference opens its module with nothing selected, and the link then names no node', async ({ page, context }, info) => {
+  await opened(page, 'modular-references.sacm.xmi');
+  const file = await exported(page, info, { modules: true });
+  const data = dataOf(file.html);
+  const reference = data.nodes.findIndex((node) => node.opens !== undefined && node.opens.select === undefined);
+  expect(reference).toBeGreaterThanOrEqual(0);
+  const reader = await context.newPage();
+  await reader.setViewportSize({ width: 1280, height: 800 });
+  const { violations, outside } = await openedFromDisk(reader, file.path);
+  await treeItem(reader, reference).click();
+  // The reference is linked (by its SACM id where its identifier names its module's node too).
+  expect(await reader.evaluate(() => location.hash)).toMatch(/^#case\./);
+  await reader.locator('#case .afv-open-module').click();
+  const itsModule = 1 + (data.modules ?? []).findIndex((view) => view.module?.id === data.nodes[reference].opens!.package);
+  expect(itsModule).toBeGreaterThan(0);
+  await expect(reader.locator('#case .afv-view-picker')).toHaveValue(String(itsModule));
+  await expect(reader.locator('#case [role=treeitem][aria-selected=true]')).toHaveCount(0);
+  expect(await reader.evaluate(() => location.hash)).toBe('');
+  // Reloaded, the page opens as it was left: the whole case, nothing selected.
+  await reader.reload();
+  await expect(reader.locator('#case .afv-view-picker')).toHaveValue('0');
+  await expect(reader.locator('#case [role=treeitem][aria-selected=true]')).toHaveCount(0);
+  expect(await violations()).toEqual([]);
+  expect(outside()).toEqual([]);
+});
+
+test('on a narrow screen the panes stay under the drawing when one of them is hidden', async ({ page, context }, info) => {
+  await opened(page, 'terms.sacm.xmi');
+  const file = await exported(page, info, { glossary: true });
+  const reader = await context.newPage();
+  await reader.setViewportSize({ width: 600, height: 900 });
+  const { shot } = await openedFromDisk(reader, file.path);
+  const stage = reader.locator('#case .afv-stage');
+  const navigator = reader.locator('#case .afv-navigator');
+  const glossary = reader.locator('#case .afv-glossary');
+  const under = async (pane: Locator) => {
+    const drawing = (await stage.boundingBox())!;
+    const box = (await pane.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(drawing.y + drawing.height - 1);
+  };
+  await under(navigator);
+  await under(glossary);
+  await reader.getByRole('button', { name: 'Argument Navigator' }).click();
+  await expect(navigator).toBeHidden();
+  await under(glossary);
+  await shot(info.outputPath('narrow-navigator-hidden.png'));
+  await reader.getByRole('button', { name: 'Argument Navigator' }).click();
+  await reader.getByRole('button', { name: 'Glossary' }).click();
+  await expect(glossary).toBeHidden();
+  await under(navigator);
+});
+
 test('without modules, a compartment selects its node and opens nothing', async ({ page, context }, info) => {
   await opened(page, 'modular.sacm.xmi');
   const file = await exported(page, info, { modules: false });

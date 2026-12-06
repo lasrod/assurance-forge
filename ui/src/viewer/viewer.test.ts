@@ -13,7 +13,7 @@ import { distinctNodes, glossaryOf, isUnread, readData, statementParts, termLabe
 import { linksOf } from './links';
 import { placeOf, reachable, rowOfNode, step, toggle, unfoldTo } from './tree';
 import { fit, panBy, reveal, shows, viewBox, zoomAt, ZOOM_STEP } from './view';
-import { viewHolding } from './viewer';
+import { tipTop, viewHolding } from './viewer';
 import { kindAndMarks, kindWords, rowLabel, wordsFor } from './words';
 
 const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
@@ -376,4 +376,20 @@ describe('DATUM stays out (DX20)', () => {
       expect(style.toLowerCase(), word).not.toContain(word);
     }
   }, 60_000);
+});
+
+describe('a toggletip is kept in the window (WCAG 1.4.13)', () => {
+  const term = { top: 300, bottom: 320 };
+  it('goes below its term where it fits', () => {
+    expect(tipTop(term, 100, 800)).toBe(326);
+  });
+  it('goes above its term where only that fits', () => {
+    expect(tipTop({ top: 600, bottom: 620 }, 300, 800)).toBe(294);
+  });
+  it('fitting neither above nor below, stays whole in the window', () => {
+    expect(tipTop(term, 500, 800)).toBe(292);
+  });
+  it('taller than the window, starts at its top and scrolls', () => {
+    expect(tipTop(term, 1000, 800)).toBe(8);
+  });
 });

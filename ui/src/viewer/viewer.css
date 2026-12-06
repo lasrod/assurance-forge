@@ -80,11 +80,14 @@ body {
   grid-template-areas: 'stage details navigator' 'stage details glossary';
   grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
 }
-.afv-has-glossary .afv-navigator[hidden] + .afv-glossary {
-  grid-row: 1 / -1;
-}
-.afv-has-glossary .afv-navigator:has(+ .afv-glossary[hidden]) {
-  grid-row: 1 / -1;
+/* Beside the drawing, one pane hidden leaves the other the whole height; stacked under it, each keeps its row. */
+@media (min-width: 761px) {
+  .afv-has-glossary .afv-navigator[hidden] + .afv-glossary {
+    grid-row: 1 / -1;
+  }
+  .afv-has-glossary .afv-navigator:has(+ .afv-glossary[hidden]) {
+    grid-row: 1 / -1;
+  }
 }
 .afv-glossary {
   grid-area: glossary;
@@ -171,6 +174,8 @@ body {
   position: fixed;
   z-index: 10;
   max-width: min(22rem, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--af-line);
   border-radius: 4px;
