@@ -8,18 +8,36 @@ use std::process::ExitCode;
 use af_mcp::{Mcp, Server};
 use rmcp::ServiceExt as _;
 
-const USAGE: &str = "usage: af-mcp [--allow <folder>]...\n\
+const USAGE: &str = "usage: af-mcp [--allow <folder>]... [--web-port <port>] [--web-origin <origin>]...\n\
 Serves Assurance Forge to your MCP client over stdio. It opens case files \
 only inside the folders allowed, read-only, and writes a review report only \
-beside the case.";
+beside the case. Paired with Assurance Forge in a browser (the tool pair), \
+it listens for that page on 127.0.0.1, on port 47613 unless --web-port says \
+another; --web-origin lets in a page of another origin than the built-in ones.";
 
 fn main() -> ExitCode {
     let mut folders = Vec::new();
+    let mut web_port = af_mcp::web::DEFAULT_PORT;
+    let mut web_origins = Vec::new();
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("--allow") => match arguments.next() {
                 Some(folder) => folders.push(PathBuf::from(folder)),
+                None => return usage(),
+            },
+            Some("--web-port") => match arguments
+                .next()
+                .and_then(|port| port.to_str()?.parse().ok())
+            {
+                Some(port) => web_port = port,
+                None => return usage(),
+            },
+            Some("--web-origin") => match arguments
+                .next()
+                .and_then(|origin| origin.into_string().ok())
+            {
+                Some(origin) => web_origins.push(origin),
                 None => return usage(),
             },
             Some("--version") => {
@@ -38,7 +56,9 @@ fn main() -> ExitCode {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
     let instance = format!("{started:x}{:x}", std::process::id());
-    let server = Server::new(&folders, &instance).with_instances(af_link::instances());
+    let server = Server::new(&folders, &instance)
+        .with_instances(af_link::instances())
+        .with_web(web_port, &web_origins);
     if server.allowed_folders() < folders.len() {
         eprintln!(
             "af-mcp: {} of {} allowed folders are not folders",

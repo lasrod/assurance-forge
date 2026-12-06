@@ -218,6 +218,8 @@ type Said =
   | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
   /** A review request recorded for the user's own agent (DL16). */
   | { kind: 'reviewAsked'; id: string }
+  /** The web page's pairing code copied, for the user's agent (WL11). */
+  | { kind: 'pairingCopied' }
   /** The review request withdrawn in the Review tab (DL16). */
   | { kind: 'reviewWithdrawn'; id: string }
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */

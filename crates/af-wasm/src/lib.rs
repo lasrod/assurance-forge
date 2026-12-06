@@ -6,7 +6,8 @@
 //! The page keeps the recovery copies the core makes, in IndexedDB.
 
 use af_api::Core;
-use af_api::contract::ElementKind;
+use af_api::agents::{AgentEvent, AgentSide};
+use af_api::contract::{AgentFiled, ElementKind, ReviewAsk};
 use af_layout::{Fonts, Style};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -42,6 +43,21 @@ impl af_api::OpenWatch for Told<'_> {
 #[wasm_bindgen]
 pub struct WasmCore {
     core: Core,
+    /// The page's side of the web link (milestone 5, step 3): what the user
+    /// let agents do, as the desktop's (`af_api::agents`).
+    agents: AgentSide,
+    /// The open case's name as the page shows it, which agents' answers
+    /// give it (MF13): the page tells it with the review request.
+    case: Option<String>,
+}
+
+/// An agent's call answered (WL9): the reply for af-mcp, and what the page
+/// is to be told: that the agents changed, and what an agent filed.
+#[derive(Serialize)]
+struct Replied {
+    reply: af_api::agents::Reply,
+    changed: bool,
+    filed: Vec<AgentFiled>,
 }
 
 /// An export drawn, its faces not yet embedded: `af_export::Export` as
@@ -51,6 +67,11 @@ pub struct WasmCore {
 pub struct ExportDrawn {
     pub refused: Option<String>,
     pub unpacked: String,
+}
+
+/// AF-MCP-011: a call or an answer that does not read.
+fn af_agent_malformed() -> &'static str {
+    af_api::agents::MALFORMED
 }
 
 /// The contract's JSON. A failure is the core's, not the file's: the page
@@ -88,12 +109,115 @@ impl WasmCore {
         // The page asks for the open proposals made again after each change
         // of the case, one a call (RS6).
         core.rebase_in_slices(true);
-        Ok(Self { core })
+        Ok(Self {
+            core,
+            agents: AgentSide::default(),
+            case: None,
+        })
     }
 
     /// `OpenResult` as JSON.
     pub fn open(&mut self, bytes: &[u8]) -> Result<String, JsError> {
+        self.case_changed();
         json(&self.core.open(bytes))
+    }
+
+    /// The case open changed: what agents were granted on it goes (DL6),
+    /// with the review request and the selection (DL16). Its name stays
+    /// until the page tells another (`tellAgents`): the page tells only a
+    /// name that changed, and the same file opened again keeps its name.
+    fn case_changed(&mut self) {
+        self.agents.case_changed();
+    }
+
+    /// af-mcp's call `call` (`af_agent::link::Call` as JSON), over the web
+    /// link, the page being the instance `instance` (MF13): answered as
+    /// the desktop answers it (`af_api::agents`). `Replied` as JSON. A call
+    /// that does not read is refused as af-link refuses one.
+    #[wasm_bindgen(js_name = agentReply)]
+    pub fn agent_reply(&mut self, instance: &str, call: &str) -> Result<String, JsError> {
+        let reply = match serde_json::from_str::<af_api::agents::Call>(call) {
+            Ok(call) => self
+                .agents
+                .reply(&mut self.core, self.case.as_deref(), instance, call),
+            Err(_) => af_api::agents::Reply::Refused {
+                code: af_agent_malformed().to_owned(),
+                arguments: Vec::new(),
+            },
+        };
+        let mut replied = Replied {
+            reply,
+            changed: false,
+            filed: Vec::new(),
+        };
+        for event in self.agents.take_events() {
+            match event {
+                AgentEvent::Changed => replied.changed = true,
+                AgentEvent::Filed(filed) => replied.filed.push(filed),
+            }
+        }
+        json(&replied)
+    }
+
+    /// The agents as the page shows them (DL10), with the page's own `on`,
+    /// `listening` and `failed`: `Agents` as JSON.
+    #[wasm_bindgen(js_name = agentsState)]
+    pub fn agents_state(
+        &mut self,
+        on: bool,
+        listening: bool,
+        failed: Option<String>,
+    ) -> Result<String, JsError> {
+        self.agents.take_events();
+        json(&self.agents.agents(on, listening, failed))
+    }
+
+    /// Agents (MCP) set on or off, with the clients always allowed to file
+    /// (a JSON list), as the page keeps them (DL5, DL7). Off, what was
+    /// granted goes.
+    #[wasm_bindgen(js_name = setAgents)]
+    pub fn set_agents(&mut self, on: bool, always: &str) -> Result<(), JsError> {
+        let always: Vec<String> =
+            serde_json::from_str(always).map_err(|_| JsError::new("core-serialize"))?;
+        self.agents.set_always(always);
+        if !on {
+            self.agents.turned_off();
+        }
+        Ok(())
+    }
+
+    /// The user's answer to the question `id` (DL6, DL7): `once`,
+    /// `whileOpen`, `always` or `notNow`.
+    ///
+    /// # Errors
+    ///
+    /// The refusal's code: AF-MCP-011 for a question there is not.
+    #[wasm_bindgen(js_name = answerAgent)]
+    pub fn answer_agent(&mut self, id: &str, answer: &str) -> Result<(), JsError> {
+        let answer = serde_json::from_value(serde_json::Value::String(answer.to_owned()))
+            .map_err(|_| JsError::new(af_agent_malformed()))?;
+        self.agents
+            .answer_ask(id, answer)
+            .map_err(|refusal| JsError::new(&refusal.code))
+    }
+
+    /// The user's active review request (`ReviewAsk` as JSON, or none), the
+    /// node selected and the case's name as the page shows it (DL16): what
+    /// an agent's `review_request` reads, and its answers name.
+    #[wasm_bindgen(js_name = tellAgents)]
+    pub fn tell_agents(
+        &mut self,
+        asked: Option<String>,
+        selected: Option<String>,
+        case: Option<String>,
+    ) -> Result<(), JsError> {
+        let asked: Option<ReviewAsk> = asked
+            .map(|asked| serde_json::from_str(&asked))
+            .transpose()
+            .map_err(|_| JsError::new("core-serialize"))?;
+        self.agents.tell(asked.as_ref(), selected);
+        self.case = case;
+        Ok(())
     }
 
     /// `OpenResult` as JSON, the open in its phases (RS9): `on_phase` is
@@ -105,6 +229,7 @@ impl WasmCore {
         bytes: &[u8],
         on_phase: &PhaseListener,
     ) -> Result<String, JsError> {
+        self.case_changed();
         json(&self.core.open_watched(bytes, &mut Told(on_phase)))
     }
 
@@ -112,6 +237,7 @@ impl WasmCore {
     /// JSON.
     #[wasm_bindgen(js_name = newCase)]
     pub fn new_case(&mut self, case_name: &str, package_name: &str) -> Result<String, JsError> {
+        self.case_changed();
         json(&self.core.new_case(case_name, package_name))
     }
 
@@ -125,6 +251,7 @@ impl WasmCore {
         identifier: &str,
         version: &str,
     ) -> Result<String, JsError> {
+        self.case_changed();
         json(
             &self
                 .core
@@ -1237,6 +1364,7 @@ impl WasmCore {
 
     /// Closes what is open.
     pub fn close(&mut self) {
+        self.case_changed();
         self.core.close();
     }
 

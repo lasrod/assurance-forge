@@ -5,6 +5,7 @@
 // only a page can do: downloads, the recent files, the agents' stand-in.
 
 import { fakeAgents } from './fakeAgents';
+import { createWebAgents, type AgentReplied } from './webAgents';
 import { reviewName } from '../reviewFile';
 import { OPEN_CANCELLED, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
@@ -187,16 +188,37 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   // in place of one stopped (RS8), before anything else reaches it.
   const settings = new Map<string, unknown[]>();
   const setting =
-    (method: 'setLanguage' | 'setStyle' | 'setCseProblems') =>
+    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setAgents') =>
     (...args: unknown[]) => {
       settings.set(method, args);
       return link.call(method, args);
     };
   /** The worker's own call `method`, as the page calls it. */
   const worker = <K extends keyof WasmCalls>(method: K) => ((...args: unknown[]) => link.call(method, args)) as WasmCalls[K];
+  // The browser's link to agents (milestone 5, step 3): af-mcp's calls
+  // answered in the worker, as the desktop answers them. The browser tests
+  // stand one in to try the dialogs (`?agents=fake`), and dial af-mcp on
+  // a port of their own (`?agentsPort=`), in a build made for them.
+  const testing = import.meta.env.MODE === 'e2e' ? new URLSearchParams(location.search) : null;
+  const web =
+    testing?.get('agents') === 'fake'
+      ? null
+      : createWebAgents({
+          port: Number(testing?.get('agentsPort') ?? 0) || undefined,
+          worker: {
+            reply: async (instance, call) => JSON.parse(await worker('agentReply')(instance, call)) as AgentReplied,
+            state: (on, listening, failed) => worker('agentsState')(on, listening, failed),
+            set: setting('setAgents') as WasmCalls['setAgents'],
+            answer: worker('answerAgent'),
+            tell: worker('tellAgents'),
+          },
+        });
   const calls = forwarded((method, args) => {
     if (OPENS.has(method)) opens += 1;
-    return link.call(method, args);
+    const answer = link.call(method, args);
+    // A case opened or closed: the questions about the last went with it (DL6).
+    if (web && (OPENS.has(method) || method === 'close')) void answer.finally(() => web.caseChanged()).catch(() => undefined);
+    return answer;
   });
   return {
     ...calls,
@@ -248,11 +270,11 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       return { result: 'saved', revision: 0, name: file.name };
     },
     closeGuard: null,
-    // The browser's link to agents is step 3. The browser tests stand one
-    // in, in a build made for them, to try the dialogs.
-    agents:
-      import.meta.env.MODE === 'e2e' && new URLSearchParams(location.search).get('agents') === 'fake' ? fakeAgents() : null,
-    dispose: () => link.dispose(),
+    agents: web ?? fakeAgents(),
+    dispose: () => {
+      web?.dispose();
+      link.dispose();
+    },
     // A page has no command line, and chooses a file with a file input.
     initialFile: async () => null,
     openDialog: null,

@@ -1,0 +1,650 @@
+//! The web link (milestone 5, step 3; WL1 to WL12): a scripted MCP client
+//! drives af-mcp over stdio, and a scripted page dials it over the
+//! WebSocket and answers its calls as the web page does, on a core with the
+//! same `af_api::agents` the page's worker runs. Each security control is
+//! held here: nothing listens before `pair`; an `Origin`, a `Host` or a path
+//! not allowed is refused before anything is said; a wrong code, an expired
+//! one and a second page are refused; nothing is read before the user's
+//! grant; and nothing an agent files is accepted or applied.
+
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::TcpStream;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use af_api::agents::{AgentEvent, AgentSide, Call, Reply};
+use af_mcp::web::{MCP_PROOF, PAGE_PROOF, proof};
+use serde_json::{Value, json};
+use tungstenite::handshake::client::generate_key;
+use tungstenite::{Message, WebSocket};
+
+/// The origin the scripted page says it is: let in with `--web-origin`.
+const ORIGIN: &str = "http://localhost:4199";
+const CODE: &str = "K7QM-4TXD-9PWR-H2FB";
+const READ: &str = "K7QM4TXD9PWRH2FB";
+
+/// A port of each test's own, apart from the default and the browser
+/// tests': one the system has just given and taken back.
+fn port() -> u16 {
+    std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+        .unwrap_or_else(|error| panic!("setup: {error}"))
+}
+
+struct Client {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next: u64,
+}
+
+impl Client {
+    fn start(port: u16, lifetime: Option<u64>) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_af-mcp"));
+        command
+            .args(["--web-port", &port.to_string(), "--web-origin", ORIGIN])
+            .env(
+                af_link::INSTANCES_VARIABLE,
+                std::env::temp_dir().join("af-mcp-tests-no-applications"),
+            );
+        if let Some(seconds) = lifetime {
+            command.env(af_mcp::web::LIFETIME_VARIABLE, seconds.to_string());
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("setup: {error}"));
+        let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
+        let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
+        let mut client = Self {
+            child,
+            stdin,
+            stdout,
+            next: 0,
+        };
+        let answer = client.send(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": { "name": "scripted", "title": "Scripted agent", "version": "1.0.0" }
+            }),
+        );
+        assert!(answer["result"].is_object(), "{answer}");
+        client.write(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        client
+    }
+
+    fn write(&mut self, message: &Value) {
+        let line = format!("{message}\n");
+        self.stdin
+            .write_all(line.as_bytes())
+            .and_then(|()| self.stdin.flush())
+            .unwrap_or_else(|error| panic!("write: {error}"));
+    }
+
+    fn send(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let id = self.next;
+        self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        loop {
+            let mut line = String::new();
+            let read = self
+                .stdout
+                .read_line(&mut line)
+                .unwrap_or_else(|error| panic!("read: {error}"));
+            assert!(read > 0, "af-mcp closed its output");
+            let message: Value =
+                serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
+            if message["id"] == id {
+                return message;
+            }
+        }
+    }
+
+    /// A tool's answer, or its refusal's code and arguments.
+    fn tool(&mut self, name: &str, arguments: Value) -> Result<Value, (String, Vec<String>)> {
+        let answer = self.send(
+            "tools/call",
+            json!({ "name": name, "arguments": arguments }),
+        );
+        let result = &answer["result"];
+        let text = result["content"][0]["text"].as_str().unwrap_or_default();
+        let said: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+        if result["isError"] == true {
+            let arguments = said["arguments"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|each| each.as_str().map(str::to_owned))
+                .collect();
+            Err((
+                said["code"].as_str().unwrap_or_default().to_owned(),
+                arguments,
+            ))
+        } else {
+            Ok(result["structuredContent"].clone())
+        }
+    }
+
+    fn answered(&mut self, name: &str, arguments: Value) -> Value {
+        self.tool(name, arguments)
+            .unwrap_or_else(|refused| panic!("{name} refused: {refused:?}"))
+    }
+
+    fn refused(&mut self, name: &str, arguments: Value) -> (String, Vec<String>) {
+        match self.tool(name, arguments) {
+            Ok(answer) => panic!("{name} answered: {answer}"),
+            Err(refused) => refused,
+        }
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The HTTP request that opens a WebSocket, from `origin` to `host`, at
+/// `path`, written by hand: the status line af-mcp answers with.
+fn upgrade(port: u16, origin: Option<&str>, host: &str, path: &str) -> String {
+    let mut stream =
+        TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let origin = origin.map_or(String::new(), |origin| format!("Origin: {origin}\r\n"));
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {}\r\n{origin}\r\n",
+        generate_key()
+    );
+    stream
+        .write_all(request.as_bytes())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut answer = Vec::new();
+    let mut byte = [0_u8; 1];
+    while !answer.ends_with(b"\r\n") {
+        match stream.read(&mut byte) {
+            Ok(1) => answer.push(byte[0]),
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&answer).trim().to_owned()
+}
+
+/// A page dialled in, its WebSocket open, nothing said yet.
+fn dial(port: u16) -> WebSocket<TcpStream> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let request = tungstenite::http::Request::builder()
+        .uri(format!("ws://127.0.0.1:{port}/"))
+        .header("Host", format!("127.0.0.1:{port}"))
+        .header("Origin", ORIGIN)
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .header("Sec-WebSocket-Version", "13")
+        .header("Sec-WebSocket-Key", generate_key())
+        .body(())
+        .unwrap_or_else(|error| panic!("{error}"));
+    tungstenite::client(request, stream)
+        .unwrap_or_else(|error| panic!("dial: {error}"))
+        .0
+}
+
+fn read(socket: &mut WebSocket<TcpStream>) -> Option<Value> {
+    loop {
+        match socket.read() {
+            Ok(Message::Text(text)) => return serde_json::from_str(text.as_str()).ok(),
+            Ok(Message::Ping(_) | Message::Pong(_)) => {}
+            _ => return None,
+        }
+    }
+}
+
+fn say(socket: &mut WebSocket<TcpStream>, value: &Value) {
+    socket
+        .send(Message::text(value.to_string()))
+        .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// How the scripted page's pairing ended.
+#[derive(Debug, PartialEq)]
+enum Paired {
+    Welcome,
+    /// af-mcp refused with this code.
+    Refused(String),
+    /// af-mcp's proof was not of the page's code: the page closed.
+    WrongProof,
+}
+
+/// Plays the page's side of the pairing, holding `code`; `proving` is the
+/// proof the page sends, when not its own.
+fn pair(socket: &mut WebSocket<TcpStream>, code: &str, proving: Option<&str>) -> Paired {
+    let page = "aa".repeat(32);
+    say(socket, &json!({ "pair": { "page": page } }));
+    let Some(answer) = read(socket) else {
+        return Paired::Refused("closed".to_owned());
+    };
+    if let Some(code) = answer["refused"]["code"].as_str() {
+        return Paired::Refused(code.to_owned());
+    }
+    let mcp = answer["challenge"]["mcp"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let proven = answer["challenge"]["proof"].as_str().unwrap_or_default();
+    if proven != proof(code, MCP_PROOF, &page, &mcp) && proving.is_none() {
+        return Paired::WrongProof;
+    }
+    let ours = proof(code, PAGE_PROOF, &page, &mcp);
+    say(socket, &json!({ "proof": proving.unwrap_or(&ours) }));
+    match read(socket) {
+        Some(answer) if answer["welcome"]["session"].is_string() => Paired::Welcome,
+        Some(answer) => Paired::Refused(
+            answer["refused"]["code"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        ),
+        None => Paired::Refused("closed".to_owned()),
+    }
+}
+
+/// The page's core, as its worker holds it: a sample open, and what the
+/// user let agents do.
+struct PageCore {
+    core: af_api::Core,
+    side: AgentSide,
+    events: Vec<AgentEvent>,
+    /// The calls af-mcp sent it.
+    calls: usize,
+}
+
+/// A page paired and answering af-mcp's calls on its own thread, as the
+/// web page's worker answers them (`af_wasm::agent_reply`).
+fn page_answering(port: u16, sample: &str) -> Arc<Mutex<PageCore>> {
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../testdata/sacm/{sample}")),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
+    assert!(matches!(
+        core.open(&bytes),
+        af_api::contract::OpenResult::Opened { .. }
+    ));
+    let held = Arc::new(Mutex::new(PageCore {
+        core,
+        side: AgentSide::default(),
+        events: Vec::new(),
+        calls: 0,
+    }));
+    let mut socket = dial(port);
+    assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
+    let page = Arc::clone(&held);
+    let case = sample.to_owned();
+    std::thread::spawn(move || {
+        while let Ok(message) = socket.read() {
+            let Message::Text(text) = message else {
+                continue;
+            };
+            let reply = {
+                let mut page = page
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                page.calls += 1;
+                let PageCore {
+                    core, side, events, ..
+                } = &mut *page;
+                let reply = match serde_json::from_str::<Call>(text.as_str()) {
+                    Ok(call) => side.reply(core, Some(&case), "web-test", call),
+                    Err(_) => Reply::Refused {
+                        code: "AF-MCP-011".to_owned(),
+                        arguments: Vec::new(),
+                    },
+                };
+                events.extend(side.take_events());
+                reply
+            };
+            if socket
+                .send(Message::text(
+                    serde_json::to_string(&reply).unwrap_or_default(),
+                ))
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    held
+}
+
+fn listens(port: u16) -> bool {
+    TcpStream::connect(("127.0.0.1", port)).is_ok()
+}
+
+#[test]
+fn nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["mode"], "none");
+    assert!(status.get("web").is_none(), "{status}");
+    assert!(!listens(port), "af-mcp listens before it is paired");
+    assert_eq!(
+        client.refused("pair", json!({ "code": "K7QM-4TXD" })),
+        ("AF-MCP-011".to_owned(), vec!["code".to_owned()])
+    );
+    assert!(!listens(port), "a code that is not one starts nothing");
+    // Paired, with no page to dial: it listens, and waits for one.
+    let paired = client.answered("pair", json!({ "code": CODE }));
+    assert_eq!(paired, json!({ "page": "waiting", "port": port }));
+    assert!(listens(port));
+    assert_eq!(client.answered("status", json!({}))["web"], "waiting");
+}
+
+#[test]
+fn the_port_taken_is_said() {
+    let port = port();
+    let _taken =
+        std::net::TcpListener::bind(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
+    let mut client = Client::start(port, None);
+    assert_eq!(
+        client.refused("pair", json!({ "code": CODE })),
+        ("AF-MCP-019".to_owned(), vec![port.to_string()])
+    );
+}
+
+#[test]
+fn only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    client.answered("pair", json!({ "code": CODE }));
+    let host = format!("127.0.0.1:{port}");
+    assert!(
+        upgrade(port, Some(ORIGIN), &host, "/").contains(" 101 "),
+        "the allowed origin"
+    );
+    assert!(
+        upgrade(port, Some(ORIGIN), &format!("localhost:{port}"), "/").contains(" 101 "),
+        "localhost by name"
+    );
+    for (origin, host, path, what) in [
+        (
+            Some("https://evil.example"),
+            host.as_str(),
+            "/",
+            "another site",
+        ),
+        (
+            Some("http://localhost:4198"),
+            host.as_str(),
+            "/",
+            "another port of localhost",
+        ),
+        (
+            Some("null"),
+            host.as_str(),
+            "/",
+            "a page with no origin (a file, a sandbox)",
+        ),
+        (None, host.as_str(), "/", "no origin: not a browser's page"),
+        (
+            Some(ORIGIN),
+            "evil.example:47613",
+            "/",
+            "a name rebound to 127.0.0.1",
+        ),
+        (Some(ORIGIN), host.as_str(), "/other", "another path"),
+    ] {
+        let answer = upgrade(port, origin, host, path);
+        assert!(answer.contains(" 403 "), "{what}: {answer}");
+    }
+    // The built-in origins are let in without `--web-origin`.
+    assert!(upgrade(port, Some("https://app.assurance-forge.com"), &host, "/").contains(" 101 "));
+}
+
+#[test]
+fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    client.answered("pair", json!({ "code": CODE }));
+    // A page with another code finds af-mcp's proof wrong, and proves nothing.
+    let mut other = dial(port);
+    assert_eq!(
+        pair(&mut other, "ANOTHERC0DE00000", None),
+        Paired::WrongProof
+    );
+    drop(other);
+    // One that sends a proof anyway is refused, five times; then the code
+    // is dropped, and the right one is refused too until paired again.
+    for _ in 0..5 {
+        let mut guessing = dial(port);
+        assert_eq!(
+            pair(&mut guessing, "ANOTHERC0DE00000", Some(&"00".repeat(32))),
+            Paired::Refused("AF-MCP-021".to_owned())
+        );
+    }
+    let mut right = dial(port);
+    assert_eq!(
+        pair(&mut right, READ, None),
+        Paired::Refused("AF-MCP-020".to_owned())
+    );
+    assert_eq!(client.answered("status", json!({}))["web"], "expired");
+    // Paired again: the page gets in.
+    client.answered("pair", json!({ "code": CODE }));
+    let mut right = dial(port);
+    assert_eq!(pair(&mut right, READ, None), Paired::Welcome);
+}
+
+#[test]
+fn a_code_no_page_used_in_time_expires() {
+    let port = port();
+    let mut client = Client::start(port, Some(1));
+    client.answered("pair", json!({ "code": CODE }));
+    std::thread::sleep(Duration::from_millis(1500));
+    let mut page = dial(port);
+    assert_eq!(
+        pair(&mut page, READ, None),
+        Paired::Refused("AF-MCP-020".to_owned())
+    );
+    assert_eq!(client.answered("status", json!({}))["web"], "expired");
+}
+
+#[test]
+fn one_page_at_a_time_and_the_page_dials_again_with_its_code() {
+    let port = port();
+    let mut client = Client::start(port, Some(1));
+    // The page dials while `pair` waits for it, within the code's second.
+    let dialled = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let mut first = dial(port);
+        let paired = pair(&mut first, READ, None);
+        (first, paired)
+    });
+    assert_eq!(
+        client.answered("pair", json!({ "code": CODE }))["page"],
+        "connected"
+    );
+    let (mut first, paired) = dialled.join().unwrap_or_else(|_| panic!("the page"));
+    assert_eq!(paired, Paired::Welcome);
+    let mut second = dial(port);
+    assert_eq!(
+        pair(&mut second, READ, None),
+        Paired::Refused("AF-MCP-022".to_owned())
+    );
+    // The first closes, as a page reloaded does: past the code's lifetime,
+    // a page that paired with it dials in again (WL8).
+    let _ = first.close(None);
+    let _ = first.flush();
+    drop(first);
+    std::thread::sleep(Duration::from_millis(1500));
+    let mut again = dial(port);
+    assert_eq!(pair(&mut again, READ, None), Paired::Welcome);
+}
+
+#[test]
+fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        // The page dials while the agent's pair waits for it.
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    let answer = client.answered("pair", json!({ "code": CODE }));
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    assert_eq!(answer["page"], "connected", "{answer}");
+    let lock = || {
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+
+    // The page answers: the application, the case not named before a grant.
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["mode"], "application", "{status}");
+    assert_eq!(status["web"], "connected");
+    assert!(status["case"].is_null(), "{status}");
+    // The user decides what is open and saved.
+    assert_eq!(client.refused("cases", json!({})).0, "AF-MCP-013");
+    assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-013");
+
+    // Nothing is read before the user lets it.
+    let (code, asked) = client.refused("case_overview", json!({}));
+    assert_eq!(code, "AF-MCP-004");
+    assert_eq!(
+        client.answered("outcome", json!({ "request": asked[0] }))["outcome"],
+        "waiting"
+    );
+    lock()
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::Once)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        client.answered("outcome", json!({ "request": asked[0] }))["outcome"],
+        "allowed"
+    );
+    let overview = client.answered("case_overview", json!({}));
+    assert_eq!(overview["of"]["case"], "prechecks.sacm.xmi", "{overview}");
+    assert_eq!(overview["of"]["mode"], "application");
+
+    // Filing is asked for apart, and arrives in the page as it is filed.
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"],
+        "pass": pass["id"],
+        "guidelines": [pass["guideline_ids"][0]],
+        "problem": "Vague."
+    });
+    let (code, asked) = client.refused("file_finding", finding.clone());
+    assert_eq!(code, "AF-MCP-009");
+    lock()
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::Once)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let filed = client.answered("file_finding", finding);
+    assert_eq!(filed["finding"], "F1", "{filed}");
+    assert!(lock().events.iter().any(|event| matches!(
+        event,
+        AgentEvent::Filed(filed) if filed.kind == "finding" && filed.id.as_deref() == Some("F1") && filed.client == "Scripted agent"
+    )));
+
+    // A proposal waits for the user: the case is as it was.
+    let revision = lock().core.history().revision;
+    let element = client.answered("element", json!({ "id": "G3" }));
+    let proposed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "setText", "element": "G3", "field": "Statement", "text": "Changed.", "language": "en" }],
+            "state": element["of"]["state"]
+        }),
+    );
+    assert!(proposed["proposal"].is_string(), "{proposed}");
+    assert_eq!(
+        lock().core.history().revision,
+        revision,
+        "a proposal changed the case"
+    );
+    // No tool accepts, rejects or applies.
+    let listed = client.send("tools/list", json!({}));
+    let names: Vec<String> = listed["result"]["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+        .collect();
+    assert!(!names.is_empty());
+    for name in &names {
+        assert!(
+            !["accept", "reject", "apply"]
+                .iter()
+                .any(|word| name.contains(word)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_read_the_connection_closed_during_goes_on_once_the_page_dials_again() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        // A page that closes as the first call arrives, as a reload does.
+        let mut socket = dial(port);
+        assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
+        let _ = socket.read();
+        drop(socket);
+        std::thread::sleep(Duration::from_millis(500));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    client.answered("pair", json!({ "code": CODE }));
+    let status = client.answered("status", json!({}));
+    assert_eq!(status["mode"], "application", "{status}");
+    let _page = paired.join().unwrap_or_else(|_| panic!("the page"));
+}
+
+#[test]
+fn a_change_the_connection_closed_during_is_never_sent_again() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        // A page that closes as the first call arrives, as a reload does.
+        let mut socket = dial(port);
+        assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
+        let _ = socket.read();
+        drop(socket);
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    client.answered("pair", json!({ "code": CODE }));
+    let finding =
+        json!({ "packet": "G3", "pass": "p", "guidelines": ["CL.1"], "problem": "Vague." });
+    assert_eq!(
+        client.refused("file_finding", finding),
+        ("AF-MCP-014".to_owned(), Vec::new())
+    );
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    // The page that dialled again was sent nothing: the change is not replayed.
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .calls,
+        0
+    );
+    // A read after it goes to the page.
+    assert_eq!(client.answered("status", json!({}))["web"], "connected");
+    assert_eq!(
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .calls,
+        1
+    );
+}

@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentFiled } from '../../../crates/af-api/bindings/api';
+import { AGENTS_PORT, CODE_LENGTH, createWebAgents, newCode, proof, shownCode, type Socket, type WorkerAgents } from './webAgents';
+import type { ShellAgents } from './Core';
+
+/** A WebSocket in the test: what the page sent, and af-mcp's side to drive. */
+function fakeSocket(url: string) {
+  const sent: string[] = [];
+  let closed = false;
+  const socket: Socket = {
+    send: (data) => void sent.push(data),
+    close: () => {
+      if (closed) return;
+      closed = true;
+      socket.onclose?.({} as CloseEvent);
+    },
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+  };
+  return {
+    url,
+    socket,
+    sent,
+    closed: () => closed,
+    open: () => socket.onopen?.({} as Event),
+    say: (message: unknown) => socket.onmessage?.({ data: JSON.stringify(message) } as MessageEvent),
+    /** af-mcp went away, or never listened. */
+    drop: () => socket.close(),
+  };
+}
+
+const NONE: ShellAgents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [] };
+
+/** The core's worker in the test: what it was asked, and the replies it gives. */
+function fakeWorker() {
+  const asked: { method: string; args: unknown[] }[] = [];
+  const worker: WorkerAgents = {
+    reply: async (instance, call) => {
+      asked.push({ method: 'reply', args: [instance, call] });
+      const filed: AgentFiled[] = JSON.parse(call).tool === 'file_finding' ? [{ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G1' }] : [];
+      return { reply: { reply: 'answer', answer: { echo: JSON.parse(call).tool } }, changed: true, filed };
+    },
+    state: async (on, listening, failed) => ({ ...NONE, on, listening, failed }),
+    set: async (on, always) => void asked.push({ method: 'set', args: [on, always] }),
+    answer: async (id, answer) => void asked.push({ method: 'answer', args: [id, answer] }),
+    tell: async (requested, selected, caseName) => void asked.push({ method: 'tell', args: [requested, selected, caseName] }),
+  };
+  return { worker, asked };
+}
+
+function memoryStorage() {
+  const kept = new Map<string, string>();
+  return {
+    kept,
+    storage: {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    },
+  };
+}
+
+/** The page's link with everything it reaches stood in for: sockets dialled, the clock, the storage. */
+function setUp(code = 'K7QM4TXD9PWRH2FB') {
+  const sockets: ReturnType<typeof fakeSocket>[] = [];
+  const timers: (() => void)[] = [];
+  const { worker, asked } = fakeWorker();
+  const { storage, kept } = memoryStorage();
+  let blocked = false;
+  const link = createWebAgents({
+    worker,
+    port: 47999,
+    dial: (url) => {
+      const made = fakeSocket(url);
+      sockets.push(made);
+      return made.socket;
+    },
+    storage,
+    later: (retry) => {
+      timers.push(retry);
+      return () => {
+        const at = timers.indexOf(retry);
+        if (at >= 0) timers.splice(at, 1);
+      };
+    },
+    blocked: async () => blocked,
+    code: () => code,
+  });
+  const tick = () => timers.splice(0).forEach((retry) => retry());
+  return { link, sockets, asked, kept, tick, block: () => void (blocked = true) };
+}
+
+/** Lets the page's queued work (the proofs, the worker's answers) run. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** Plays af-mcp's side of the pairing on `made`, holding `code`; true once the page proved it. */
+async function pair(made: ReturnType<typeof fakeSocket>, code: string): Promise<boolean> {
+  made.open();
+  const hello = JSON.parse(made.sent[0]) as { pair: { page: string } };
+  made.say({ challenge: { mcp: 'bb', proof: await proof(code, 'af-mcp', hello.pair.page, 'bb') } });
+  await settle();
+  const answer = made.sent[1] ? (JSON.parse(made.sent[1]) as { proof: string }) : null;
+  if (!answer || answer.proof !== (await proof(code, 'page', hello.pair.page, 'bb'))) return false;
+  made.say({ welcome: { session: 'af-mcp-1' } });
+  await settle();
+  return true;
+}
+
+describe('the pairing code (WL5)', () => {
+  it('is 16 symbols of Crockford’s base 32, shown in four groups', () => {
+    const code = newCode();
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{16}$/);
+    expect(code).toHaveLength(CODE_LENGTH);
+    expect(shownCode('K7QM4TXD9PWRH2FB')).toBe('K7QM-4TXD-9PWR-H2FB');
+    // Every byte reaches a symbol: none is left out or favoured.
+    expect(newCode((bytes) => bytes.map((_, at) => at * 16 + 31))).toBe('ZFZFZFZFZFZFZFZF');
+  });
+
+  it('is proved as af-mcp proves it: HMAC-SHA-256 of the label and both nonces', async () => {
+    // The same values af-mcp's own test holds (crates/af-mcp/src/web.rs).
+    expect(await proof('K7QM4TXD9PWRH2FB', 'page', 'aa', 'bb')).toBe('12965f175f2c5347691f1700dc3d12ff8b62c4767c091ea82459e03b1afc3b43');
+    expect(await proof('K7QM4TXD9PWRH2FB', 'af-mcp', 'aa', 'bb')).toBe('42bcd32fb5e3b42e9b1f04cb2ecebcc8b309e9f5f89821f99527ce4f2041e211');
+  });
+});
+
+describe('the web link', () => {
+  it('dials nothing until Agents (MCP) is on, and stops when it is turned off', async () => {
+    const { link, sockets, tick, kept } = setUp();
+    tick();
+    expect(sockets).toHaveLength(0);
+    const on = await link.set(true, []);
+    expect(sockets.map((made) => made.url)).toEqual(['ws://127.0.0.1:47999/']);
+    expect(on.pairing).toEqual({ code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null });
+    expect(kept.size).toBe(1);
+    // Nothing answers: it dials again, a while later.
+    sockets[0].drop();
+    expect(sockets).toHaveLength(1);
+    tick();
+    expect(sockets).toHaveLength(2);
+    const off = await link.set(false, []);
+    expect(off.pairing).toBeNull();
+    expect(sockets[1].closed()).toBe(true);
+    expect(kept.size).toBe(0);
+    tick();
+    expect(sockets).toHaveLength(2);
+    expect(AGENTS_PORT).toBe(47613);
+  });
+
+  it('pairs once af-mcp proves the code, then answers its calls on the core and tells the page', async () => {
+    const { link, sockets, asked } = setUp();
+    let changes = 0;
+    const filed: AgentFiled[] = [];
+    await link.listen(
+      () => void (changes += 1),
+      (what) => void filed.push(what),
+    );
+    await link.set(true, ['Codex']);
+    expect(asked[0]).toEqual({ method: 'set', args: [true, ['Codex']] });
+    expect(await pair(sockets[0], 'K7QM4TXD9PWRH2FB')).toBe(true);
+    const state = await link.state();
+    expect(state.pairing?.state).toBe('connected');
+    expect(state.listening).toBe(true);
+    const call = { tool: 'file_finding', arguments: {}, client: 'claude-code', title: 'Claude Code', session: 'af-mcp-1', at: 1 };
+    sockets[0].say(call);
+    await settle();
+    const reply = asked.find((each) => each.method === 'reply');
+    expect(reply?.args[1]).toBe(JSON.stringify(call));
+    expect(String(reply?.args[0])).toMatch(/^web-[0-9a-f]{16}$/);
+    expect(JSON.parse(sockets[0].sent[2])).toEqual({ reply: 'answer', answer: { echo: 'file_finding' } });
+    expect(filed).toEqual([{ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G1' }]);
+    expect(changes).toBeGreaterThan(1);
+    // The page reloaded keeps its code for this tab: a link made again dials with it.
+    const again = setUp();
+    again.kept.set('assurance-forge.agents.pairing.v1', 'ZZZZ4TXD9PWRH2FB');
+    expect((await again.link.set(true, [])).pairing?.code).toBe('ZZZZ4TXD9PWRH2FB');
+  });
+
+  it('proves nothing to a program that cannot prove the code first', async () => {
+    const { link, sockets } = setUp();
+    await link.set(true, []);
+    expect(await pair(sockets[0], 'ANOTHERCODE00000')).toBe(false);
+    // Its hello only: no proof was sent, and the connection is closed.
+    expect(sockets[0].sent).toHaveLength(1);
+    expect(sockets[0].closed()).toBe(true);
+    expect((await link.state()).pairing).toEqual({ code: 'K7QM4TXD9PWRH2FB', state: 'refused', refused: 'AF-MCP-021' });
+  });
+
+  it('says why af-mcp refused it, and dials again', async () => {
+    const { link, sockets, tick } = setUp();
+    await link.set(true, []);
+    sockets[0].open();
+    sockets[0].say({ refused: { code: 'AF-MCP-022' } });
+    await settle();
+    expect((await link.state()).pairing?.refused).toBe('AF-MCP-022');
+    tick();
+    expect(sockets).toHaveLength(2);
+    // Paired after all: what it says follows.
+    expect(await pair(sockets[1], 'K7QM4TXD9PWRH2FB')).toBe(true);
+    expect((await link.state()).pairing).toEqual({ code: 'K7QM4TXD9PWRH2FB', state: 'connected', refused: null });
+    // af-mcp gone: dialling again.
+    sockets[1].drop();
+    expect((await link.state()).pairing?.state).toBe('dialing');
+    expect((await link.state()).listening).toBe(false);
+  });
+
+  it('says when the browser refuses the page local network access (WL10)', async () => {
+    const { link, sockets, block } = setUp();
+    await link.set(true, []);
+    block();
+    sockets[0].drop();
+    await settle();
+    expect((await link.state()).pairing?.state).toBe('blocked');
+  });
+
+  it('tells the worker the request, the selection and the case’s name, and the page a case changed only while on', async () => {
+    const { link, asked } = setUp();
+    let changes = 0;
+    await link.listen(
+      () => void (changes += 1),
+      () => undefined,
+    );
+    link.caseChanged();
+    expect(changes).toBe(0);
+    await link.set(true, []);
+    link.caseChanged();
+    expect(changes).toBeGreaterThan(0);
+    await link.tell(null, 'G1', 'case.sacm');
+    expect(asked.at(-1)).toEqual({ method: 'tell', args: [null, 'G1', 'case.sacm'] });
+  });
+});

@@ -1,0 +1,334 @@
+// The browser's link to agents (milestone 5, step 3; "The web link" in
+// ARCHITECTURE.md, WL1 to WL12). A page cannot listen, so while Agents (MCP)
+// is on it dials the af-mcp its user's agent runs, on 127.0.0.1, every few
+// seconds until one answers (WL2, WL4). Each side then proves it holds the
+// pairing code the page shows and the user gave the agent, without sending
+// it (WL5): af-mcp first, so a program squatting on the port learns nothing
+// from the page. Once paired, af-mcp's calls are the desktop link's, and the
+// core's worker answers each as the desktop answers it (`af_api::agents`):
+// the same grants, the same questions, the same news of what an agent filed.
+
+import type { AgentFiled, ReviewAsk } from '../../../crates/af-api/bindings/api';
+import type { AgentAnswer, Agents, AgentsLink, AgentsPairing, ShellAgents } from './Core';
+
+/** The port af-mcp listens on for the page (WL4): af-mcp's `web::DEFAULT_PORT`. */
+export const AGENTS_PORT = 47613;
+
+/** How long the page waits between dials while it is not paired (WL4): af-mcp's `pair` waits five seconds for it. */
+export const DIAL_EVERY = 2000;
+
+/** Where the page keeps its code while Agents (MCP) is on, for this tab alone: a reload dials with it again (WL8). */
+const PAIRING_KEY = 'assurance-forge.agents.pairing.v1';
+
+/** Crockford's base 32, which leaves out I, L, O and U: what af-mcp reads a code in. */
+const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+/** A code's length: 16 symbols, 80 bits (WL5). */
+export const CODE_LENGTH = 16;
+
+/** AF-MCP-021: the code af-mcp proved is not this page's. */
+export const CODE_MISMATCH = 'AF-MCP-021';
+
+/** A new pairing code: 16 symbols, each of 32, from the browser's generator. */
+export function newCode(random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {
+  const bytes = random(new Uint8Array(CODE_LENGTH));
+  return Array.from(bytes, (byte) => ALPHABET[byte % 32]).join('');
+}
+
+/** A code as the page shows it: four groups of four. */
+export function shownCode(code: string): string {
+  return code.match(/.{1,4}/g)?.join('-') ?? code;
+}
+
+function hex(bytes: ArrayBuffer | Uint8Array): string {
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** 32 random bytes as hex: a nonce, new for each connection. */
+export function nonce(): string {
+  return hex(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+/** HMAC-SHA-256 of `label`, `page` and `mcp`, one to a line, keyed by `code`, as hex: af-mcp's `web::proof`. */
+export async function proof(code: string, label: 'af-mcp' | 'page', page: string, mcp: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(code), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, encoder.encode(`${label}\n${page}\n${mcp}`)));
+}
+
+/** Whether `a` is `b`, reading every character whatever differs. */
+function same(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let differ = 0;
+  for (let at = 0; at < a.length; at += 1) differ |= a.charCodeAt(at) ^ b.charCodeAt(at);
+  return differ === 0;
+}
+
+/** An agent's call answered in the worker (af-wasm's `agentReply`): the reply for af-mcp, and what the page is told. */
+export interface AgentReplied {
+  reply: unknown;
+  changed: boolean;
+  filed: AgentFiled[];
+}
+
+/** What the web link asks of the core's worker: af-wasm's agent calls. */
+export interface WorkerAgents {
+  reply(instance: string, call: string): Promise<AgentReplied>;
+  state(on: boolean, listening: boolean, failed: string | null): Promise<ShellAgents>;
+  set(on: boolean, always: string[]): Promise<void>;
+  answer(id: string, answer: AgentAnswer): Promise<void>;
+  tell(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
+}
+
+/** What the link needs of a WebSocket: the browser's, or a stand-in in the tests. */
+export interface Socket {
+  send(data: string): void;
+  close(): void;
+  onopen: ((event: Event) => void) | null;
+  onmessage: ((event: MessageEvent) => void) | null;
+  onclose: ((event: CloseEvent) => void) | null;
+  onerror: ((event: Event) => void) | null;
+}
+
+export interface WebAgentsOptions {
+  worker: WorkerAgents;
+  /** af-mcp's port: {@link AGENTS_PORT}, but in the browser tests' build. */
+  port?: number;
+  dial?: (url: string) => Socket;
+  /** Where the code is kept for this tab: sessionStorage. */
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+  /** Calls `retry` after `ms`: setTimeout, or the tests' clock. */
+  later?: (retry: () => void, ms: number) => () => void;
+  /** Whether the browser has refused this page local network access (WL10). */
+  blocked?: () => Promise<boolean>;
+  code?: () => string;
+}
+
+/** The browser's link to agents, and what the page's core tells it. */
+export interface WebAgents extends AgentsLink {
+  /** A case opened or closed in the worker: the questions about the last went with it (DL6). */
+  caseChanged(): void;
+  dispose(): void;
+}
+
+/** Whether Chrome's local network access is refused this page, where the browser says (WL10). */
+async function refusedLocalAccess(): Promise<boolean> {
+  for (const name of ['local-network-access', 'loopback-network']) {
+    try {
+      const status = await navigator.permissions.query({ name } as unknown as PermissionDescriptor);
+      if (status.state === 'denied') return true;
+    } catch {
+      // A browser without it.
+    }
+  }
+  return false;
+}
+
+function sessionStore(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
+  try {
+    return sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** What af-mcp sends before the pairing is done (af-mcp's `web` messages). */
+type Greeting = { challenge: { mcp: string; proof: string } } | { welcome: { session: string } } | { refused: { code: string } };
+
+export function createWebAgents(options: WebAgentsOptions): WebAgents {
+  const { worker } = options;
+  const port = options.port ?? AGENTS_PORT;
+  const dial = options.dial ?? ((url: string) => new WebSocket(url) as Socket);
+  const storage = options.storage === undefined ? sessionStore() : options.storage;
+  const later =
+    options.later ??
+    ((retry: () => void, ms: number) => {
+      const timer = setTimeout(retry, ms);
+      return () => clearTimeout(timer);
+    });
+  const blocked = options.blocked ?? refusedLocalAccess;
+  const makeCode = options.code ?? (() => newCode());
+
+  let on = false;
+  let pairing: AgentsPairing | null = null;
+  let socket: Socket | null = null;
+  let connected = false;
+  let waiting: (() => void) | null = null;
+  // The instance the core answers as (MF13): new each time the link is turned on.
+  let instance = '';
+  const changes = new Set<() => void>();
+  const filings = new Set<(what: AgentFiled) => void>();
+  const changed = () => changes.forEach((listener) => listener());
+
+  const kept = (): string | null => {
+    const code = storage?.getItem(PAIRING_KEY) ?? null;
+    return code && code.length === CODE_LENGTH && [...code].every((symbol) => ALPHABET.includes(symbol)) ? code : null;
+  };
+  const say = (state: AgentsPairing['state'], refused: string | null = null) => {
+    if (!pairing || (pairing.state === state && pairing.refused === refused)) return;
+    pairing = { ...pairing, state, refused };
+    changed();
+  };
+
+  const schedule = () => {
+    waiting?.();
+    waiting = null;
+    if (!on) return;
+    waiting = later(() => {
+      waiting = null;
+      open();
+    }, DIAL_EVERY);
+  };
+
+  function open() {
+    if (!on || socket || !pairing) return;
+    const code = pairing.code;
+    const page = nonce();
+    let ws: Socket;
+    try {
+      ws = dial(`ws://127.0.0.1:${port}/`);
+    } catch {
+      schedule();
+      return;
+    }
+    socket = ws;
+    // Each message in turn: the proofs take a moment, and calls are answered in the order sent.
+    let queue = Promise.resolve();
+    let paired = false;
+    let mcpNonce = '';
+    const end = () => {
+      if (socket !== ws) return;
+      socket = null;
+      try {
+        ws.close();
+      } catch {
+        // Closed already.
+      }
+    };
+    const handle = async (text: string) => {
+      if (socket !== ws) return;
+      if (paired) {
+        // af-mcp's call, answered on the core as the desktop answers it.
+        const replied = await worker.reply(instance, text);
+        if (socket !== ws) return;
+        ws.send(JSON.stringify(replied.reply));
+        if (replied.changed) changed();
+        for (const what of replied.filed) filings.forEach((listener) => listener(what));
+        return;
+      }
+      let greeting: Greeting;
+      try {
+        greeting = JSON.parse(text) as Greeting;
+      } catch {
+        end();
+        return;
+      }
+      if ('refused' in greeting) {
+        say('refused', String(greeting.refused.code));
+        end();
+        return;
+      }
+      if ('challenge' in greeting) {
+        mcpNonce = String(greeting.challenge.mcp);
+        // af-mcp proves it holds the code first: the page proves nothing to a program that does not (WL5).
+        if (!same(String(greeting.challenge.proof), await proof(code, 'af-mcp', page, mcpNonce))) {
+          say('refused', CODE_MISMATCH);
+          end();
+          return;
+        }
+        ws.send(JSON.stringify({ proof: await proof(code, 'page', page, mcpNonce) }));
+        return;
+      }
+      if ('welcome' in greeting && mcpNonce) {
+        paired = true;
+        connected = true;
+        say('connected');
+        return;
+      }
+      end();
+    };
+    ws.onopen = () => ws.send(JSON.stringify({ pair: { page } }));
+    ws.onmessage = (event: MessageEvent) => {
+      const text = typeof event.data === 'string' ? event.data : '';
+      queue = queue.then(() => handle(text)).catch(() => end());
+    };
+    ws.onerror = () => undefined;
+    ws.onclose = () => {
+      const wasOurs = socket === ws;
+      if (wasOurs) socket = null;
+      if (connected && wasOurs) {
+        connected = false;
+        say('dialing');
+      } else if (!paired && pairing?.state === 'dialing') {
+        // Nothing answered: the browser may be what refused (WL10).
+        void blocked().then((refused) => {
+          if (refused && on && !connected) say('blocked');
+        });
+      }
+      if (wasOurs || !socket) schedule();
+    };
+  }
+
+  const start = () => {
+    const code = kept() ?? makeCode();
+    storage?.setItem(PAIRING_KEY, code);
+    instance = `web-${nonce().slice(0, 16)}`;
+    pairing = { code, state: 'dialing', refused: null };
+    open();
+  };
+  const stop = () => {
+    waiting?.();
+    waiting = null;
+    const ws = socket;
+    socket = null;
+    connected = false;
+    ws?.close();
+    pairing = null;
+    storage?.removeItem(PAIRING_KEY);
+  };
+
+  const state = async (): Promise<Agents> => ({
+    ...(await worker.state(on, on && connected, null)),
+    pairing: on ? pairing : null,
+  });
+
+  return {
+    state,
+    set: async (next, always) => {
+      await worker.set(next, always);
+      if (next && !on) {
+        on = true;
+        start();
+      } else if (!next && on) {
+        on = false;
+        stop();
+      }
+      return state();
+    },
+    answer: async (id, answer) => {
+      await worker.answer(id, answer);
+      return state();
+    },
+    tell: (asked, selected, caseName) => worker.tell(asked, selected, caseName ?? null),
+    listen: async (onChanged, onFiled) => {
+      changes.add(onChanged);
+      filings.add(onFiled);
+      return () => {
+        changes.delete(onChanged);
+        filings.delete(onFiled);
+      };
+    },
+    caseChanged: () => {
+      if (on) changed();
+    },
+    dispose: () => {
+      on = false;
+      waiting?.();
+      waiting = null;
+      const ws = socket;
+      socket = null;
+      ws?.close();
+      changes.clear();
+      filings.clear();
+    },
+  };
+}

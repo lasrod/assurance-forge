@@ -1,0 +1,371 @@
+//! The application's side of the link to agents (milestone 5, steps 2 and
+//! 3; "Agents over MCP on the desktop" and "The web link" in
+//! `ARCHITECTURE.md`, DL2, DL5 to DL17, DL19, WL1).
+//!
+//! An application answers af-mcp's calls on its own core: the desktop
+//! under the same lock as the page's commands, the web page in the core's
+//! worker, between the page's calls. Both hand each call to an
+//! [`AgentSide`], so the grants, what is refused and what the page is told
+//! are one code in both shells. A client reads the case only once the user
+//! lets it, and files only once the user allows it (`af_agent::grants`).
+//! What is open and saved is the user's: an agent cannot open, list or save
+//! (AF-MCP-013). Pure: the shell gives the case's name and the instance
+//! answering, carries the messages and tells the page.
+
+use af_agent::grants::{Grants, Need};
+pub use af_agent::link::{Call, MALFORMED, Reply};
+use af_agent::{
+    Call as Tool, InApplication, OutcomeAnswer, Refusal, Request, Status, codes, modes,
+};
+
+use crate::contract::{AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, Agents};
+use crate::{AgentContext, Core};
+
+/// What the page is to be told, once the call is answered.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AgentEvent {
+    /// The agents changed: a question asked, a request listed (DL10). The
+    /// page reads them again.
+    Changed,
+    /// An agent filed in the review (DL8).
+    Filed(AgentFiled),
+}
+
+/// What the user let agents do, and what they asked: the grants, each
+/// client's title, the review request and selection the page told, and the
+/// events the page has not been told yet.
+#[derive(Default)]
+pub struct AgentSide {
+    grants: Grants,
+    events: Vec<AgentEvent>,
+    /// Each client's title, by its name, as it last gave one: what the
+    /// page shows it as. Grants are kept by the name.
+    titles: std::collections::BTreeMap<String, String>,
+    /// The user's active review request and the node selected, as the page
+    /// told them (DL16): what `review_request` answers.
+    held: InApplication,
+}
+
+impl AgentSide {
+    /// The answer to af-mcp's `call`, the application being the instance
+    /// `instance` (MF13), on `core` with the case named `case`. The call is
+    /// read strictly, as on a file (MF9), checked against what the user
+    /// granted, answered on the case open, and recorded (DL10).
+    pub fn reply(
+        &mut self,
+        core: &mut Core,
+        case: Option<&str>,
+        instance: &str,
+        call: Call,
+    ) -> Reply {
+        let client = call.client.clone().unwrap_or_default();
+        if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
+            self.titles.insert(client.clone(), title);
+        }
+        // A grant **Once** is for a session: a call that names none is not
+        // one of af-mcp's.
+        let answered = match (
+            call.session
+                .as_deref()
+                .filter(|session| !session.is_empty()),
+            af_agent::call(&call.tool, call.arguments.as_ref()),
+        ) {
+            (None, _) => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
+            (Some(_), Ok(read)) => self.answer(core, case, instance, read, &call),
+            (Some(_), Err(refusal)) => Err(refusal),
+        };
+        // What the user is shown of a client's requests (DL10): not its
+        // polls of `status` and `outcome`, which would crowd out the rest.
+        if !matches!(call.tool.as_str(), "status" | "outcome") {
+            self.grants.record(
+                &client,
+                &call.tool,
+                call.at,
+                answered.as_ref().err().map(|refusal| refusal.code.as_str()),
+            );
+            self.events.push(AgentEvent::Changed);
+        }
+        match answered {
+            Ok(answer) => Reply::Answer { answer },
+            Err(refusal) => Reply::Refused {
+                code: refusal.code,
+                arguments: refusal.arguments,
+            },
+        }
+    }
+
+    fn answer(
+        &mut self,
+        core: &mut Core,
+        case: Option<&str>,
+        instance: &str,
+        read: Tool,
+        call: &Call,
+    ) -> Result<serde_json::Value, Refusal> {
+        let client = call.client.clone().unwrap_or_default();
+        let session = call.session.clone().unwrap_or_default();
+        match read {
+            // Before reading is granted, never the case's name (DL6).
+            Tool::Status => {
+                let reads = self.grants.reads(&client, &session);
+                json(&Status {
+                    mode: modes::APPLICATION.to_owned(),
+                    case: case.map(str::to_owned).filter(|_| reads),
+                    case_open: core.is_open(),
+                    sccg_version: af_sccg::built_in()
+                        .map(|catalogue| catalogue.sccg_version.clone())
+                        .unwrap_or_default(),
+                    server_version: env!("CARGO_PKG_VERSION").to_owned(),
+                    allowed_folders: 0,
+                    applications: 1,
+                    waiting: false,
+                    web: None,
+                })
+            }
+            Tool::Outcome(asked) => {
+                let outcome = self.grants.outcome(&asked.request, &client, &session)?;
+                json(&OutcomeAnswer {
+                    request: asked.request,
+                    outcome,
+                })
+            }
+            // af-mcp's own: never sent over a link, and refused if it is.
+            Tool::Cases | Tool::OpenCase(_) | Tool::SaveReview | Tool::Pair(_) => {
+                Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
+            }
+            // What the user asked to be reviewed, and the selection: of the
+            // case, so under the read grant (DL6, DL16).
+            Tool::ReviewRequest(which) => {
+                self.granted(core, &client, &session, false)?;
+                let held = self.held.clone();
+                ask_core(
+                    core,
+                    case,
+                    instance,
+                    Request::ReviewRequest(held, which),
+                    call,
+                )
+            }
+            // A preview is a read: it files nothing, and the page is told
+            // nothing.
+            Tool::Propose(asked) => {
+                let preview = asked.preview == Some(true);
+                self.granted(core, &client, &session, !preview)?;
+                let answer = ask_core(core, case, instance, Request::Propose(asked), call)?;
+                if !preview {
+                    self.filed(&shown(call), "proposal", &answer, None);
+                }
+                Ok(answer)
+            }
+            Tool::Ask(request) => {
+                let filing = match &request {
+                    Request::FileFinding(asked) => Some(("finding", packet_node(&asked.packet))),
+                    Request::MarkNothingFound(asked) => Some(("mark", packet_node(&asked.packet))),
+                    _ => None,
+                };
+                // The catalogue needs no grant (DL6); every case tool does.
+                if !matches!(request, Request::Guidelines(_)) {
+                    self.granted(core, &client, &session, filing.is_some())?;
+                }
+                let answer = ask_core(core, case, instance, request, call)?;
+                if let Some((kind, node)) = filing {
+                    self.filed(&shown(call), kind, &answer, node);
+                }
+                Ok(answer)
+            }
+        }
+    }
+
+    /// Whether `client`, in `session`, may read the case, and file when
+    /// `files`: a question made of what is not granted yet is told to the
+    /// page (DL6, DL7).
+    fn granted(
+        &mut self,
+        core: &Core,
+        client: &str,
+        session: &str,
+        files: bool,
+    ) -> Result<(), Refusal> {
+        // Nothing open: nothing to ask about.
+        if !core.is_open() {
+            return Err(Refusal::new(codes::NO_CASE, Vec::new()));
+        }
+        let asked = self.grants.waiting().count();
+        let checked = self
+            .grants
+            .check(client, session, Need::Read)
+            .and_then(|()| {
+                if files {
+                    self.grants.check(client, session, Need::File)
+                } else {
+                    Ok(())
+                }
+            });
+        if self.grants.waiting().count() != asked {
+            self.events.push(AgentEvent::Changed);
+        }
+        checked
+    }
+
+    /// Tells the page what `client` filed (DL8).
+    fn filed(
+        &mut self,
+        client: &str,
+        kind: &str,
+        answer: &serde_json::Value,
+        node: Option<String>,
+    ) {
+        let id = answer
+            .get("finding")
+            .or_else(|| answer.get("proposal"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        self.events.push(AgentEvent::Filed(AgentFiled {
+            client: client.to_owned(),
+            kind: kind.to_owned(),
+            id,
+            node,
+        }));
+    }
+
+    /// The case open changed: what was granted for it goes (DL6), and so
+    /// do the review request and the selection made on it (DL16).
+    pub fn case_changed(&mut self) {
+        self.grants.case_changed();
+        self.held = InApplication::default();
+        self.events.push(AgentEvent::Changed);
+    }
+
+    /// The user's active review request and the node selected now, as the
+    /// page holds them (DL16): what an agent's `review_request` is
+    /// answered from. Each replaces what was told before.
+    pub fn tell(&mut self, asked: Option<&crate::contract::ReviewAsk>, selected: Option<String>) {
+        self.held = InApplication {
+            asked: asked.map(af_agent::AskedReview::from),
+            selected,
+        };
+    }
+
+    /// The agents as the page shows them (DL5, DL10), with the shell's
+    /// `on`, `listening` and `failed`.
+    pub fn agents(&self, on: bool, listening: bool, failed: Option<String>) -> Agents {
+        let grants = &self.grants;
+        Agents {
+            on,
+            listening,
+            failed,
+            asks: grants
+                .waiting()
+                .map(|ask| AgentAsk {
+                    id: ask.id.clone(),
+                    client: ask.client.clone(),
+                    title: self.titles.get(&ask.client).cloned(),
+                    need: match ask.need {
+                        Need::Read => AgentNeed::Read,
+                        Need::File => AgentNeed::File,
+                    },
+                })
+                .collect(),
+            clients: grants
+                .clients()
+                .map(|(name, log)| {
+                    let (reads, files) = grants.granted(name);
+                    AgentClient {
+                        name: name.to_owned(),
+                        title: self.titles.get(name).cloned(),
+                        reads,
+                        files,
+                        requests: log
+                            .iter()
+                            .map(|logged| AgentRequest {
+                                tool: logged.tool.clone(),
+                                at: logged.at,
+                                code: logged.code.clone(),
+                            })
+                            .collect(),
+                    }
+                })
+                .collect(),
+            always: grants.always().map(str::to_owned).collect(),
+        }
+    }
+
+    /// The user's answer to the question `id` (DL6, DL7).
+    ///
+    /// # Errors
+    ///
+    /// AF-MCP-011 for a question there is not, or answered already.
+    pub fn answer_ask(
+        &mut self,
+        id: &str,
+        answer: af_agent::grants::Answer,
+    ) -> Result<(), Refusal> {
+        self.grants.answer(id, answer)?;
+        self.events.push(AgentEvent::Changed);
+        Ok(())
+    }
+
+    /// The clients the user always allows to file, as the page keeps them
+    /// (DL7).
+    pub fn set_always(&mut self, always: Vec<String>) {
+        self.grants.set_always(always);
+    }
+
+    /// Agents (MCP) turned off: what was granted goes with the link (DL5).
+    pub fn turned_off(&mut self) {
+        self.grants.case_changed();
+    }
+
+    /// Agents (MCP) set on or off: the page reads them again.
+    pub fn changed(&mut self) {
+        self.events.push(AgentEvent::Changed);
+    }
+
+    /// What the page is to be told, taken.
+    pub fn take_events(&mut self) -> Vec<AgentEvent> {
+        std::mem::take(&mut self.events)
+    }
+}
+
+fn ask_core(
+    core: &mut Core,
+    case: Option<&str>,
+    instance: &str,
+    request: Request,
+    call: &Call,
+) -> Result<serde_json::Value, Refusal> {
+    // What is filed is stamped as people are shown the client.
+    let shown = shown(call);
+    let context = AgentContext {
+        answerer: instance,
+        case: case.unwrap_or_default(),
+        client: call.client.is_some().then_some(shown.as_str()),
+        at: call.at,
+        mode: modes::APPLICATION,
+    };
+    core.answer(request, context)
+        .map(|answer| answer.to_value())
+}
+
+/// The client of `call` as people are shown it: its title, else its name.
+fn shown(call: &Call) -> String {
+    call.title
+        .clone()
+        .filter(|title| !title.is_empty())
+        .or_else(|| call.client.clone())
+        .unwrap_or_default()
+}
+
+/// `value` as an answer's JSON.
+fn json(value: &impl serde::Serialize) -> Result<serde_json::Value, Refusal> {
+    serde_json::to_value(value).map_err(|_| Refusal::new(codes::ARGUMENT, Vec::new()))
+}
+
+/// The node a packet reference names (MF7), for what the page says.
+fn packet_node(packet: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(packet)
+        .ok()?
+        .get("node")?
+        .as_str()
+        .map(str::to_owned)
+}

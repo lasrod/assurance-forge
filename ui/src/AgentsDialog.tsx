@@ -1,10 +1,13 @@
-// View ▸ Agents (MCP)… (milestone 5, step 2; DL5, DL10): the setting that
-// lets the user's own agents reach the case open here, what it means, and
-// each client that has called with what it may do and its latest requests.
-// Never the case's text: the requests are tools, times and codes.
+// View ▸ Agents (MCP)… (milestone 5, steps 2 and 3; DL5, DL10, WL11): the
+// setting that lets the user's own agents reach the case open here, what it
+// means, in the browser the code that pairs the page with the agent's
+// af-mcp, and each client that has called with what it may do and its
+// latest requests. Never the case's text: the requests are tools, times and
+// codes.
 
-import { Button, Checkbox, Dialog } from './design';
-import type { AgentClient, Agents } from './core/Core';
+import { Button, Checkbox, Dialog, HelpTip } from './design';
+import type { AgentClient, Agents, AgentsPairing } from './core/Core';
+import { shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -20,11 +23,29 @@ function requestText(request: AgentClient['requests'][number], time: (at: number
     : t('agentsRequest', { tool: request.tool, time: time(request.at) });
 }
 
+/** What the browser's pairing has come to, said in the status line (WL11). */
+export function pairingText(pairing: AgentsPairing, t: T): string {
+  switch (pairing.state) {
+    case 'connected':
+      return t('agentsWebConnected');
+    case 'blocked':
+      return t('agentsWebBlocked');
+    case 'refused':
+      if (pairing.refused === 'AF-MCP-020') return t('agentsWebNotPaired');
+      if (pairing.refused === 'AF-MCP-021') return t('agentsWebMismatch');
+      if (pairing.refused === 'AF-MCP-022') return t('agentsWebAnotherPage');
+      return t('agentsWebRefused', { code: pairing.refused ?? '' });
+    default:
+      return t('agentsWebDialing');
+  }
+}
+
 export function AgentsDialog({
   agents,
   t,
   time,
   onSet,
+  onCopy,
   onClose,
 }: {
   agents: Agents;
@@ -32,9 +53,18 @@ export function AgentsDialog({
   /** A time in the interface language. */
   time: (at: number) => string;
   onSet: (on: boolean) => void;
+  /** Copies the pairing code as it is shown. */
+  onCopy: (code: string) => void;
   onClose: () => void;
 }) {
-  const state = !agents.on ? t('agentsOff') : agents.failed ? t('agentsFailed', { code: agents.failed }) : t('agentsListening');
+  const pairing = agents.on ? (agents.pairing ?? null) : null;
+  const state = !agents.on
+    ? t('agentsOff')
+    : agents.failed
+      ? t('agentsFailed', { code: agents.failed })
+      : pairing
+        ? pairingText(pairing, t)
+        : t('agentsListening');
   return (
     <Dialog
       title={t('agentsTitle')}
@@ -56,7 +86,21 @@ export function AgentsDialog({
         data-testid="agents-on"
         onChange={(event) => onSet(event.target.checked)}
       />
-      <p className="datum-meta" role="status" data-testid="agents-state">
+      {pairing && (
+        <p className="af-agents-pairing" data-testid="agents-pairing">
+          <span>
+            {t('agentsPairing')}
+            <HelpTip label={t('agentsPairingAbout')} text={t('agentsPairingTip')} data-testid="agents-pairing-tip" />
+          </span>{' '}
+          <code className="af-agents-code" data-testid="agents-pairing-code">
+            {shownCode(pairing.code)}
+          </code>{' '}
+          <Button data-testid="agents-pairing-copy" onClick={() => onCopy(shownCode(pairing.code))}>
+            {t('agentsPairingCopy')}
+          </Button>
+        </p>
+      )}
+      <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
         {state}
       </p>
       <h4>{t('agentsClients')}</h4>

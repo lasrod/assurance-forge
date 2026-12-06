@@ -92,6 +92,22 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-018",
         "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
     ),
+    (
+        "AF-MCP-019",
+        "af-mcp cannot listen for the web page: its port on 127.0.0.1, the argument, is taken, by another af-mcp (another client of the user's, or another session) or another program. Close the other client's session, or ask the user which agent should pair.",
+    ),
+    (
+        "AF-MCP-020",
+        "Said to the web page: af-mcp holds no pairing code, or the one it was given expired before a page used it, or was dropped after wrong proofs. Ask the user for the code the page shows now and call pair with it.",
+    ),
+    (
+        "AF-MCP-021",
+        "The pairing code af-mcp was given is not the one the web page shows: the page refused af-mcp, or af-mcp the page. Ask the user for the code the page shows now and call pair with it.",
+    ),
+    (
+        "AF-MCP-022",
+        "Said to a web page: another page is connected to af-mcp. One page at a time: the other must close, or turn Agents (MCP) off, first.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
