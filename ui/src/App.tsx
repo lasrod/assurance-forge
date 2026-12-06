@@ -4,7 +4,7 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog, moduleFiles } from './ExportSvgDialog';
@@ -50,6 +50,7 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  SegmentedControl,
   Status,
   StatusAction,
   StatusBar,
@@ -110,6 +111,7 @@ import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './G
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './terms';
 import { Welcome } from './Welcome';
+import { ContractTableView } from './ContractTableView';
 import { ZoomBar } from './ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgress';
 
@@ -1368,7 +1370,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
   const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, removeModule: removeModuleWith } = doc;
-  const { addContractModule: addContractModuleWith, contractParticipants } = doc;
+  const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
@@ -1730,6 +1732,40 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // derived and read-only, nothing is edited in it (CA13).
   const shownArchitecture = diagram?.architecture === true;
   const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
+  // A contract module shown as its diagram or as its contract table (GSN v3
+  // §2:9.4.1, Table 2:9-1; CA14): the table is derived, read-only, and read
+  // again for each revision and language. The form is held with the package
+  // it is for, so another package shown is its diagram from the first render,
+  // and the form goes back to the diagram; so does a table that cannot be read.
+  const [tableOf, setTableOf] = useState<string | null>(null);
+  const [shownTable, setShownTable] = useState<ContractTable | null>(null);
+  const tableShown = shownContract && !shownArchitecture && shownPackage !== null && tableOf === shownPackage;
+  const contractForm = tableShown ? 'table' : 'diagram';
+  const setContractForm = useCallback(
+    (form: 'diagram' | 'table') => setTableOf(form === 'table' ? shownPackage : null),
+    [shownPackage],
+  );
+  useEffect(() => {
+    setTableOf((of) => (of === shownPackage ? of : null));
+  }, [shownPackage]);
+  useEffect(() => {
+    if (!tableShown || shownPackage === null) {
+      setShownTable(null);
+      return;
+    }
+    let current = true;
+    contractTableOf(shownPackage).then(
+      (table) => {
+        if (current) setShownTable(table);
+      },
+      () => {
+        if (current) setTableOf(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
   const openAddMenu = useCallback(
     (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
       const request = ++menuRequest.current;
@@ -3033,7 +3069,22 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               // Beside the zoom controls, not over the diagram: a prompt on
               // the canvas would cover the places to choose from.
               <div className="af-centre-header">
-                <ZoomBar t={t} scale={viewport?.scale ?? null} onZoomBy={zoomBy} onFit={fitAll} step={ZOOM_STEP} />
+                {!tableShown && <ZoomBar t={t} scale={viewport?.scale ?? null} onZoomBy={zoomBy} onFit={fitAll} step={ZOOM_STEP} />}
+                {shownContract && !shownArchitecture && (
+                  <span className="af-contract-form" data-testid="contract-form">
+                    <SegmentedControl<'diagram' | 'table'>
+                      legend={t('contractForm')}
+                      name="contract-form"
+                      options={[
+                        { value: 'diagram', label: t('contractFormDiagram') },
+                        { value: 'table', label: t('contractFormTable') },
+                      ]}
+                      value={contractForm}
+                      onChange={setContractForm}
+                    />
+                    <HelpTip label={t('contractTableAbout')} text={t('contractTableTip')} data-testid="contract-form-tip" />
+                  </span>
+                )}
                 {proposalOpen && (
                   <ProposalBanner
                     id={proposalOpen}
@@ -3428,6 +3479,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
             />
+            {tableShown && (
+              <ContractTableView
+                table={shownTable?.contract === shownPackage ? shownTable : null}
+                t={t}
+                onShow={(id, held) => {
+                  setContractForm('diagram');
+                  showIn(id, held);
+                }}
+              />
+            )}
           </Workspace>
         )}
         {hasFile && (

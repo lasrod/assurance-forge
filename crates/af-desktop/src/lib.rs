@@ -2252,6 +2252,14 @@ fn contract_participants(
 }
 
 #[tauri::command]
+fn contract_table(
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::ContractTable>, String> {
+    Ok(lock(&state)?.core.contract_table(&id))
+}
+
+#[tauri::command]
 fn add_contract_module(
     name: String,
     participants: Vec<String>,
@@ -2548,6 +2556,7 @@ pub fn run(args: Args) -> i32 {
             add_module,
             add_module_inside,
             contract_participants,
+            contract_table,
             add_contract_module,
             rename_module,
             remove_module,

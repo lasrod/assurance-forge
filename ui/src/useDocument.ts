@@ -40,6 +40,7 @@ import type {
   MultiplicityChoices,
   AwayChoices,
   ContractParticipants,
+  ContractTable,
   MultiplicityKind,
   Removal,
   RemovalCiter,
@@ -1745,6 +1746,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     if (!on) return null;
     return on.contractParticipants();
   }, []);
+  /** The contract table of the contract module `id` (CA14), or null when nothing is open or `id` is none. */
+  const contractTable = useCallback(async (id: string): Promise<ContractTable | null> => {
+    const on = coreRef.current;
+    if (!on) return null;
+    return on.contractTable(id);
+  }, []);
   /** Renames the argument package or, when `contract`, the contract module `id` (W58, W73). */
   const renameModule = useCallback(
     (id: string, name: string, onShown: EditShown, contract = false) =>
@@ -2321,6 +2328,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     addModuleInside,
     addContractModule,
     contractParticipants,
+    contractTable,
     renameModule,
     removeModule,
     glossaryUses,

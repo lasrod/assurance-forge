@@ -14,6 +14,7 @@ import type {
   AddChoices,
   AwayChoices,
   ContractParticipants,
+  ContractTable,
   DiagramAt,
   EditResult,
   ElementDetails,
@@ -382,6 +383,8 @@ export interface Core {
   addModuleInside(inside: string, name: string): Promise<EditResult>;
   /** The modules a new contract module may relate (W71), each with why it cannot when it has no interface or several; null when nothing is open. */
   contractParticipants(): Promise<ContractParticipants | null>;
+  /** The contract table of the contract module `id` (GSN v3 Table 2:9-1; CA14), derived from the case; null when nothing is open or `id` is no contract module. */
+  contractTable(id: string): Promise<ContractTable | null>;
   /**
    * Makes a contract module named `name` relating the argument packages
    * `participants`, two or more, through their interfaces (W71); `element`

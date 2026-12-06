@@ -711,6 +711,191 @@ fn k4_an_agent_sees_support_between_modules_with_its_meaning() {
     }
 }
 
+fn overview(core: &mut Core) -> af_agent::Overview {
+    let Answer::Overview(overview) = answer(core, Request::CaseOverview) else {
+        panic!("overview");
+    };
+    overview
+}
+
+#[test]
+fn k5_case_overview_lists_modules_contracts_and_their_relationships() {
+    let mut core = opened_sample("architecture.sacm.xmi");
+    let overview = overview(&mut core);
+    let whole = &overview.architecture[0];
+    assert!(whole.module.is_none(), "the whole case's first");
+    let ids = |names: &[af_agent::Names]| -> Vec<String> {
+        names.iter().map(|names| names.id.clone()).collect()
+    };
+    assert_eq!(
+        ids(&whole.modules),
+        [
+            "pkg_vehicle",
+            "pkg_steering",
+            "pkg_environment",
+            "pkg_platform",
+            "pkg_braking",
+            "pkg_confidence"
+        ]
+    );
+    assert_eq!(ids(&whole.contracts), ["contract_braking"]);
+    let relationship = |from: &str, to: &str| {
+        whole
+            .relationships
+            .iter()
+            .find(|link| {
+                (link.from == from && link.to == to) || (link.from == to && link.to == from)
+            })
+            .unwrap_or_else(|| panic!("{from} {to}: {:?}", whole.relationships))
+    };
+    // Support through an away goal citing directly: no interface.
+    let steering = relationship("pkg_vehicle", "pkg_steering");
+    assert_eq!(
+        (steering.kind.as_str(), steering.back.as_deref()),
+        ("supportedBy", None)
+    );
+    assert!(steering.interfaces.is_empty());
+    // Context through the environment's interface, and support back.
+    let environment = relationship("pkg_vehicle", "pkg_environment");
+    assert_eq!(environment.from, "pkg_vehicle");
+    assert_eq!(
+        (environment.kind.as_str(), environment.back.as_deref()),
+        ("inContextOf", Some("supportedBy"))
+    );
+    assert!(
+        environment
+            .interfaces
+            .contains(&"api_environment".to_owned())
+    );
+    // Through the contract: the vehicle to it, it to the braking module.
+    relationship("pkg_vehicle", "contract_braking");
+    relationship("contract_braking", "pkg_braking");
+    // The module of modules has its own view.
+    let platform = overview
+        .architecture
+        .iter()
+        .find(|shown| {
+            shown
+                .module
+                .as_ref()
+                .is_some_and(|module| module.id == "pkg_platform")
+        })
+        .expect("the platform's view");
+    assert_eq!(ids(&platform.modules), ["pkg_sensors", "pkg_compute"]);
+    assert_eq!(platform.relationships.len(), 1);
+    // And the contract's table.
+    assert_eq!(overview.contracts.len(), 1);
+    assert_eq!(overview.contracts[0].contract.name, "BrakingContract");
+}
+
+#[test]
+fn k5_case_overview_gives_each_contract_module_as_its_table() {
+    let mut core = opened_sample("contract-table.sacm.xmi");
+    let overview = overview(&mut core);
+    assert_eq!(overview.contracts.len(), 1);
+    let table = &overview.contracts[0];
+    assert_eq!(table.contract.id, "contract_vehicle");
+    let participants: Vec<(&str, Option<&str>)> = table
+        .participants
+        .iter()
+        .map(|participant| {
+            (
+                participant.interface.name.as_str(),
+                participant
+                    .module
+                    .as_ref()
+                    .map(|module| module.name.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        participants,
+        [
+            ("VehicleInterface", Some("Vehicle")),
+            ("BrakingInterface", Some("Braking")),
+            ("SensingInterface", Some("Sensing"))
+        ]
+    );
+    let matched: Vec<(&str, Option<&str>)> = table
+        .matched
+        .iter()
+        .map(|row| {
+            (
+                row.required.element.as_str(),
+                row.addressed
+                    .as_ref()
+                    .map(|addressed| addressed.element.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        matched,
+        [
+            ("v_G2", Some("b_G1")),
+            ("v_G2", Some("s_G1")),
+            ("v_G3", None)
+        ]
+    );
+    assert_eq!(table.matched[0].required.kind, "goal");
+    let consistent: Vec<(&str, &str)> = table
+        .consistent
+        .iter()
+        .map(|row| (row.element.element.as_str(), row.element.kind.as_str()))
+        .collect();
+    assert_eq!(
+        consistent,
+        [
+            ("v_A1", "assumption"),
+            ("b_C1", "context"),
+            ("b_Sn1", "solution")
+        ]
+    );
+    let references: Vec<(&str, &str, bool)> = table
+        .references
+        .iter()
+        .map(|row| {
+            (
+                row.element.element.as_str(),
+                row.referenced_from.name.as_str(),
+                row.published,
+            )
+        })
+        .collect();
+    assert_eq!(
+        references,
+        [("b_G1", "Sensing", true), ("v_C1", "Sensing", false)]
+    );
+    // An element the table names is one `element` reads.
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: table.matched[0].required.away.clone(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    assert_eq!(
+        element
+            .contract_module
+            .as_ref()
+            .map(|names| names.id.as_str()),
+        Some("contract_vehicle")
+    );
+}
+
+#[test]
+fn k5_a_case_of_one_module_has_no_architecture_and_no_contracts_in_its_overview() {
+    let mut core = opened();
+    let overview = overview(&mut core);
+    assert!(overview.architecture.is_empty());
+    assert!(overview.contracts.is_empty());
+    let sent = serde_json::to_value(&overview).expect("serialized");
+    assert!(
+        sent.get("architecture").is_none() && sent.get("contracts").is_none(),
+        "{sent}"
+    );
+}
+
 // ===== Proposals from an agent (milestone 5, step 2, DL8, DL9) =====
 
 /// The `state` of the case as an agent reads it (MF13).
