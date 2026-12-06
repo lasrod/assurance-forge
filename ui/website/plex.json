@@ -1,0 +1,57 @@
+{
+  "about": "IBM Plex as the layout measures it (testdata/fonts/README.md): IBM's own npm packages, each checked by its npm integrity, and in each the complete WOFF 1 face, decoded to the TrueType file IBM built and checked by its SHA-256. Licence: SIL Open Font License 1.1, Reserved Font Name \"Plex\" (each package's LICENSE.txt). Read by ui/website/plex.mjs.",
+  "packages": [
+    {
+      "name": "@ibm/plex-sans",
+      "version": "1.1.0",
+      "licence": "OFL-1.1",
+      "tarball": "https://registry.npmjs.org/@ibm/plex-sans/-/plex-sans-1.1.0.tgz",
+      "integrity": "sha512-WPgvO6Yfj2w5YbhyAr1tv95RUz4LRJlqN+CmYvBglabXteufP1D1E9BABMde+ZIKdRbFJDoKF5eQzfhpnbgZcQ==",
+      "faces": [
+        {
+          "file": "IBMPlexSans-Regular.ttf",
+          "woff": "package/fonts/complete/woff/IBMPlexSans-Regular.woff",
+          "sha256": "3761bea7ea7c938f59be5f3f85b2aed2b862d70dfcd5c753e4f14a41fa3c51cd"
+        },
+        {
+          "file": "IBMPlexSans-SemiBold.ttf",
+          "woff": "package/fonts/complete/woff/IBMPlexSans-SemiBold.woff",
+          "sha256": "55458c051eab3a2a4bc7cad2a6663388bb7ef9fc337a114e796ed5bdb4351dd9"
+        }
+      ]
+    },
+    {
+      "name": "@ibm/plex-sans-jp",
+      "version": "3.0.0",
+      "licence": "OFL-1.1",
+      "tarball": "https://registry.npmjs.org/@ibm/plex-sans-jp/-/plex-sans-jp-3.0.0.tgz",
+      "integrity": "sha512-/v46f2qWBwOg0U/At3R9yVIWrHZKYHM0ByCz2lnNk60VqTHATcCHUT9djTmYBlRwaepybLzDsvx2DtxpHpIPvA==",
+      "faces": [
+        {
+          "file": "IBMPlexSansJP-Regular.ttf",
+          "woff": "package/fonts/complete/woff/hinted/IBMPlexSansJP-Regular.woff",
+          "sha256": "e5e9ee949e05ca25bf75be44d6412c7071fcdeb8ca6c4361a8d6aeb81f96289a"
+        },
+        {
+          "file": "IBMPlexSansJP-SemiBold.ttf",
+          "woff": "package/fonts/complete/woff/hinted/IBMPlexSansJP-SemiBold.woff",
+          "sha256": "86b084fe5d11172153f81c5dd5f1bef8515d2b4ab6df63463801c218d97c0291"
+        }
+      ]
+    },
+    {
+      "name": "@ibm/plex-mono",
+      "version": "1.1.0",
+      "licence": "OFL-1.1",
+      "tarball": "https://registry.npmjs.org/@ibm/plex-mono/-/plex-mono-1.1.0.tgz",
+      "integrity": "sha512-hpsdRxR3BRJkC6wGM4MZcUFD6C8M+mmK76RtAy/hlsfPro9FzpXVdIWC+G3jeQOXof109dxlUvmeKxpeKUG68A==",
+      "faces": [
+        {
+          "file": "IBMPlexMono-Regular.ttf",
+          "woff": "package/fonts/complete/woff/IBMPlexMono-Regular.woff",
+          "sha256": "06942df4a547296a3f3f7167f6f313dd224aa3b8a39430d0203f33d19cd630e2"
+        }
+      ]
+    }
+  ]
+}

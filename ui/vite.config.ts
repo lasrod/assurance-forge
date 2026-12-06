@@ -1,9 +1,10 @@
 /// <reference types="vitest/config" />
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { Connect, Plugin, Rollup } from 'vite';
+import type { Connect, Plugin } from 'vite';
 import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { buildViewer } from './website/viewer.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -49,39 +50,19 @@ const KIT = 'virtual:af-viewer-kit';
  * `<af-diagram>`, its style the kit's before the viewer's:
  * `import { script, style } from 'virtual:af-viewer-kit'`. The core writes
  * them as `af-diagram-1.js` and, after the colours and the drawing's rules,
- * `af-diagram-1.css`.
+ * `af-diagram-1.css`. Both are built by website/viewer.mjs, as the website's
+ * files are (X6 of the plan), so the two are the same bytes.
  */
 function viewer(): Plugin {
-  const built = async (watch: (file: string) => void, entry: string, format: 'iife' | 'es', styles: string[]) => {
-    const output = (await build({
-      configFile: false,
-      logLevel: 'warn',
-      build: {
-        write: false,
-        target: 'es2022',
-        minify: true,
-        lib: { entry: resolve(__dirname, entry), formats: [format], name: 'afViewer', fileName: () => 'viewer.js' },
-      },
-    })) as Rollup.RollupOutput | Rollup.RollupOutput[];
-    const chunk = (Array.isArray(output) ? output[0] : output).output.find((each) => each.type === 'chunk');
-    if (!chunk || chunk.type !== 'chunk') throw new Error('The viewer was not built.');
-    for (const module of Object.keys(chunk.modules)) watch(module);
-    let style = '';
-    for (const sheet of styles) {
-      const css = resolve(__dirname, sheet);
-      watch(css);
-      style += await readFile(css, 'utf-8');
-    }
-    return `export const script = ${JSON.stringify(chunk.code.trim())};\nexport const style = ${JSON.stringify(style)};\n`;
-  };
   return {
     name: 'assurance-forge-viewer',
     resolveId: (id) => (id === VIEWER || id === KIT ? `\0${id}` : null),
     async load(id) {
-      const watch = (file: string) => this.addWatchFile(file);
-      if (id === `\0${VIEWER}`) return built(watch, 'src/viewer/main.ts', 'iife', ['src/viewer/viewer.css']);
-      if (id === `\0${KIT}`) return built(watch, 'src/viewer/element.ts', 'es', ['src/viewer/viewer.css', 'src/viewer/kit.css']);
-      return null;
+      const form = id === `\0${VIEWER}` ? 'page' : id === `\0${KIT}` ? 'kit' : null;
+      if (!form) return null;
+      const { script, style, files } = await buildViewer(build, form);
+      for (const file of files) this.addWatchFile(file);
+      return `export const script = ${JSON.stringify(script)};\nexport const style = ${JSON.stringify(style)};\n`;
     },
   };
 }

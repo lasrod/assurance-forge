@@ -67,9 +67,9 @@ jobs:
         run: |
           code=0
           osv-scanner scan source --config osv-scanner.toml \
-            -L Cargo.lock -L ui/pnpm-lock.yaml || code=$?
+            -L Cargo.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml || code=$?
           osv-scanner scan source --config osv-scanner.toml \
-            -L Cargo.lock -L ui/pnpm-lock.yaml \
+            -L Cargo.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml \
             --format sarif --output-file osv.sarif > /dev/null || true
           exit "$code"
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -155,8 +155,9 @@ jobs:
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-cyclonedx@0.5.10,syft@1.57.2
-      # One BOM per crate of the workspace, from cargo metadata, and one for
-      # the interface from its lockfile alone: nothing is built or installed.
+      # One BOM per crate of the workspace, from cargo metadata, one for the
+      # interface and one for the website's files' build (ui/website), each
+      # from its lockfile alone: nothing is built or installed.
       - name: Write the SBOMs
         run: |
           mkdir -p sbom
@@ -164,6 +165,7 @@ jobs:
           cargo cyclonedx --format json --all-features --target all
           for bom in crates/*/*.cdx.json; do mv "$bom" sbom/; done
           syft scan file:ui/pnpm-lock.yaml -o cyclonedx-json=sbom/ui.cdx.json
+          syft scan file:ui/website/pnpm-lock.yaml -o cyclonedx-json=sbom/website.cdx.json
           ls -l sbom
           # A Windows-only dependency of af-link: the BOMs are of every target.
           grep -q '"widestring"' sbom/af-link.cdx.json

@@ -60,6 +60,18 @@ alone needs no DATUM:
 cargo run --release -p af-layout --example gallery -- <out-dir>
 ```
 
+The website's files in `docs/af/`, the example cases' website kits, are made
+by a command without DATUM, from IBM Plex checked by hash (Node 22.18 or
+later, which reads the interface's words as TypeScript). CI fails while
+they are not what it makes, so a change to the viewer, the drawing, the
+export's words, the samples or the version commits them made again:
+
+```bash
+pnpm --dir ui/website install --frozen-lockfile --ignore-workspace   # once: Vite alone
+node ui/website/files.mjs        # writes docs/af/; --check compares; --fonts <dir> takes the five faces from a folder
+node --test ui/website/website.test.mjs
+```
+
 The checks above, with a real agent over af-mcp and a ZAP scan, run each night
 on the maintainer's machine (`scripts/nightly/run.ps1`; `-DryRun` checks
 without building): see [`docs/testing/nightly.md`](docs/testing/nightly.md).

@@ -1588,7 +1588,7 @@
     {
       "id": "AF-ENG-108",
       "title": "Interactive diagram for documentation sites",
-      "description": "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard in an Argument Navigator: one HTML file to send or open, showing as chosen the descriptions, the glossary's definitions, every module as a view and the SACM details; and the website kit, an <af-diagram> element with its data, style and fonts as files a documentation site serves under a strict Content-Security-Policy, with the snippet for each documentation system and a Hugo shortcode. The website's own diagrams made in CI, and evidence links, problems and review findings, are not yet.",
+      "description": "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard in an Argument Navigator: one HTML file to send or open, showing as chosen the descriptions, the glossary's definitions, every module as a view and the SACM details; and the website kit, an <af-diagram> element with its data, style and fonts as files a documentation site serves under a strict Content-Security-Policy, with the snippet for each documentation system and a Hugo shortcode. The example cases' kits, which the documentation site shows and the website copies, are made by a command in CI from IBM Plex checked by hash. Evidence links, problems and review findings are not yet.",
       "status": "in-progress",
       "milestone": "later",
       "tests": [
@@ -1619,7 +1619,13 @@
         "ui/src/viewer/element.test.ts::share no id, and each draws what its page chose",
         "ui/e2e/website-kit.spec.ts::Diagram for a Website… downloads a kit whose elements, served under a prefix and the kit’s policy, draw as chosen and ask for nothing else",
         "ui/e2e/website-kit.spec.ts::af-select tells the page the reader’s choice, selected moves it both ways, and a new show adds nodes without moving the others",
-        "ui/e2e/website-kit.spec.ts::view opens a module, a second copy of the viewer defines nothing again, and data of another major is refused in its place"
+        "ui/e2e/website-kit.spec.ts::view opens a module, a second copy of the viewer defines nothing again, and data of another major is refused in its place",
+        "crates/af-api/examples/website.rs::a_site_is_given_the_viewer_its_style_the_licence_and_each_cases_data_and_faces",
+        "ui/website/website.test.mjs::refuses a face whose hash is not the one pinned",
+        "ui/website/website.test.mjs::refuses a package whose integrity is not the one pinned",
+        "ui/website/website.test.mjs::pins each face by the SHA-256 testdata/fonts/README.md records for it",
+        "ui/website/website.test.mjs::installs nothing of DATUM",
+        "ui/website/website.test.mjs::says each file made otherwise, missing or not made"
       ],
       "docs": [
         "docs/roadmap/diagram-export.md",
