@@ -26,9 +26,9 @@ theme:
         icon: material/weather-night
         name: Switch to dark mode
 
-# The website kit's viewer, for the sample in the user guide (docs/af/,
-# exported from the application), and the script that gives each diagram the
-# theme Material shows.
+# The website kit's viewer, for the sample in the user guide (docs/af/, made
+# by `node ui/website/files.mjs`, which CI checks is current), and the script
+# that gives each diagram the theme Material shows.
 extra_javascript:
   - path: af/af-diagram-1.js
     type: module

@@ -88,9 +88,13 @@ A test is cited as `<path>::<name>`:
 - an interface test, `ui/e2e/away-add.spec.ts::an away goal is added from a module and a row of its table, read-only, opened in its module, and taken back by one undo`:
   a `test(` or `it(` call in the code, not in a comment, a string or a
   template, whose first argument is a string or a template with the name as
-  its text, as written in the file.
+  its text, as written in the file;
+- a test of a JavaScript module run by Node's own runner,
+  `ui/website/website.test.mjs::refuses a face whose hash is not the one pinned`,
+  is read as an interface test is.
 
-The check reads the files; it does not run the tests. CI runs the Rust tests;
+The check reads the files; it does not run the tests. CI runs the Rust tests
+and the website's files' (`ui/website/`);
 the interface's need DATUM and run locally and each night
 ([the nightly run](../testing/nightly.md)).
 
@@ -111,5 +115,5 @@ missing, a status or milestone is not one of those above, an available row
 cites no test, a planned row cites one, a cited test or page does not exist,
 or the JSON is not the one the TOML makes. CI's **Capabilities** job runs it
 on a change to `docs/`, which holds the file and the pages it cites, to
-`crates/`, `ui/e2e/` or `ui/src/`, where the tests it cites live, or to the
-tool (`crates/xtask`); `cargo test -p xtask` runs it too.
+`crates/`, `ui/e2e/`, `ui/src/` or `ui/website/`, where the tests it cites
+live, or to the tool (`crates/xtask`); `cargo test -p xtask` runs it too.

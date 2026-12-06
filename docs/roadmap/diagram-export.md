@@ -12,7 +12,7 @@ here, waiting for the user's word) or a **question for the user** (no answer
 is obvious), and, once the user has answered, **decided**. The user decided
 DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
 recommendation, and the same day accepted every other proposed decision as
-a set, DX20 with them as recommended. X1 to X5 are built; the rest is not. What is decided is folded into
+a set, DX20 with them as recommended. X1 to X6 are built; the rest is not. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -415,8 +415,9 @@ kit's element answers each (DX12):
 The website's build must not depend on DATUM, which never enters CI. The
 measured faces are IBM's own files, unchanged, so the build takes them from
 IBM's published packages and checks them against the SHA-256 recorded in
-`testdata/fonts/README.md` (DX19). The example cases' data files are made by
-a command the website's build runs (X6).
+`testdata/fonts/README.md` (DX19). The example cases' files are made by a
+command that CI runs and checks against what is committed in `docs/af/`,
+where the website copies them (X6).
 
 ## Decisions
 
@@ -457,7 +458,7 @@ a command the website's build runs (X6).
 | Pass-through | `af-wasm`, `af-desktop` |
 | The viewer: the element, pan and zoom, the Argument Navigator, details, toggletips, modules, deep links, print and themes. TypeScript with no dependency on React or DATUM, built as one ES module; MIT, the repository's licence | `viewer/` (new, a package of its own) |
 | The dialogs, the assembly of the interactive page (the viewer, its hashes, the data block) and of the kit and its `.zip`, the snippets | `ui/src/export/` |
-| The command that makes the website's files (DX19) | an example of `af-export`, as the gallery is of `af-layout` |
+| The command that makes the website's files (DX19) | `ui/website/files.mjs`, with the core's half an example of `af-api` (X6, proposed: the pieces had it an example of `af-export`) |
 | The mapping record's off-diagram section, the conformance and capability matrices' rows (GSN3-CORE-012, AF-GSN-013), the coverage inventory, a user guide page "Put a diagram on your documentation site" | `docs/` |
 
 ## How it is tested
@@ -485,6 +486,9 @@ a command the website's build runs (X6).
   there, so a path that assumes the site's root fails.
 - **DATUM stays out**: a test fails when the viewer's bundle imports from
   `@datum-ui` or `ui/src/design`.
+- **The website's files** (X6): CI makes them again and compares them with
+  `docs/af/`, byte for byte; a face fetched, kept or handed in that is not
+  the one pinned is refused; the build installs nothing of DATUM.
 - **Size and speed**: the interactive page of the 2,000-node and 5,000-node
   cases of the responsiveness plan opened, fitted and walked by keyboard
   within budgets added to `ui/scripts/budgets.mjs`.
@@ -751,8 +755,68 @@ As decided:
       high unless the page sets its height; `highlight` draws a frame in
       `--af-highlight`, the text colour unless set; the viewer's sizes are
       in px, since a rem in a shadow root is the host page's.
-- [ ] **X6. The website's files** (DX19): the command, run in CI on the
+- [x] **X6. The website's files** (DX19): the command, run in CI on the
       example cases with IBM's Plex checked by hash.
+      **Built on** 7 December 2026: `node ui/website/files.mjs` makes the
+      website kit of each example case and writes, to `docs/af/`, what a
+      site serves: `af-diagram-1.js` and `af-diagram-1.css` once, each case's
+      `<case>.diagram.json` and faces, and `OFL.txt`. It takes IBM Plex from
+      IBM's npm packages (`@ibm/plex-sans` 1.1.0, `@ibm/plex-sans-jp`
+      3.0.0, `@ibm/plex-mono` 1.1.0), each checked by its npm integrity;
+      decodes each complete face from its WOFF 1 file to the TrueType file
+      IBM built, as DATUM does, and checks it against the SHA-256 that
+      `testdata/fonts/README.md` records (`ui/website/plex.json` pins both,
+      and a test holds the pins and the README equal); builds the viewer as
+      the application's export builds it (`ui/website/viewer.mjs`, which the
+      application's Vite plugin now calls); takes the export's English words
+      from the interface (`ui/src/export/exportWords.ts`, which File ▸ Export
+      uses too); and runs the core's half, `cargo run -p af-api --example
+      website`, which opens each case in a `Core` and asks
+      `Core::export_page` for the kit, as Diagram for a Website… does. A face
+      not as pinned, fetched, kept or handed in with `--fonts`, is refused.
+      With `--check` it makes them apart and fails when `docs/af/` differs
+      from them, byte for byte, naming each file. CI's **Website files** job
+      runs the command's tests and then the command with `--check` on every
+      change to the core, the interface, the samples or `docs/af/`, with
+      Rust, Node and the Vite of `ui/website/` only: nothing of DATUM is
+      installed, and a test fails if that folder's lockfile names it. The
+      viewer it builds is the bytes the application exported for X5's
+      sample; the faces and the user guide's sample are too, the sample's
+      data now with the SACM details.
+      Choices of this step that no decision above makes, **proposed**:
+      **where it lives**: a Node script in `ui/website/` with the core's half
+      an example of `af-api`, where [the pieces](#the-pieces) put the
+      command in an example of `af-export`, since the kit is made from an
+      open case (its view, glossary, modules and SACM details), which
+      `af-export` alone does not hold, and the viewer and the words are the
+      interface's TypeScript; **the cases**: the user guide's sample
+      (`sacm_example_core_argument`) and the welcome page's example
+      (`assurance-forge-example`, every element and mark the editor draws, in
+      two modules), in English, with everything the kit can show: the
+      descriptions, the glossary, the SACM details, which #564's switch
+      between GSN and SACM needs, and the modules where a case has more than
+      one; **the files**: what a site serves, not the kit's preview, README,
+      picture or Hugo shortcode, which are for a person who downloads a kit;
+      **committed and checked**: `docs/af/` stays committed, the
+      documentation site deploys it as before and the website (#564) copies
+      it from the repository, and CI fails while it is not what the command
+      makes, rather than committing it (CI does not commit to `main`) or
+      publishing it as an artifact (the site's deploy would need Rust and
+      Node); a change to the viewer, the drawing, the words, the samples or
+      the version is committed with its `docs/af/`, made again by the
+      command; **the faces**: IBM's npm packages, which DATUM's measured
+      faces come from, not the TrueType files of IBM's GitHub releases, which
+      carry two tables more (DSIG and meta) and so are other files with the
+      same glyphs; fetched into `target/plex/` and kept; **the pins**:
+      `ui/website/plex.json`, each package's address, version, licence and
+      npm integrity, and each face's path in it and SHA-256; **DATUM out**:
+      `ui/website/` is a package of its own with a lockfile of its own, Vite
+      with Rollup and esbuild at the interface's versions (a test holds them
+      equal, so the viewer is the application's bytes), installed with
+      `--ignore-workspace`, since a filter on the interface's workspace still
+      installs everything its shared lockfile holds; its tests run with
+      Node's own runner, and the capability file cites them (`.mjs`, read as
+      an interface test is).
 - [ ] **X7. Evidence links, problems and review findings**, as DX15 and DX16
       decided: each offered, off by default; a link only for a web address;
       no reviewer's or agent's name.

@@ -39,5 +39,10 @@ af-export = { path = "../af-export", features = ["pack"] }
 # (`examples/bench.rs`): a global allocator needs no unsafe code this way.
 cap = "0.1.2"
 
+# The website's files (X6): its tests run with the crate's.
+[[example]]
+name = "website"
+test = true
+
 [lints]
 workspace = true

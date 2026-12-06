@@ -28,6 +28,7 @@ jobs:
       docs: ${{ steps.filter.outputs.docs }}
       capabilities: ${{ steps.filter.outputs.capabilities }}
       ui: ${{ steps.filter.outputs.ui }}
+      website: ${{ steps.filter.outputs.website }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +41,7 @@ jobs:
             echo "docs=true" >> "$GITHUB_OUTPUT"
             echo "capabilities=true" >> "$GITHUB_OUTPUT"
             echo "ui=true" >> "$GITHUB_OUTPUT"
+            echo "website=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
@@ -48,19 +50,24 @@ jobs:
           docs=false
           capabilities=false
           ui=false
+          website=false
           # distribution/ and what the bundle and the plugin carry beside af-mcp.
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/icon\.png$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
           # The capability file and the pages it cites (docs/), the tests it
           # cites (Rust and the interface's) and the tool that checks it.
-          if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
+          if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|ui/website/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
           # The interface, the core it runs on as WebAssembly, and the samples it
           # bundles and its browser tests open (testdata/).
           if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
+          # The website's files (docs/af/): what makes them, the core, the
+          # viewer and the words of ui/, the samples, and the files themselves.
+          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|testdata/|ui/|docs/af/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then website=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
           echo "capabilities=$capabilities" >> "$GITHUB_OUTPUT"
           echo "ui=$ui" >> "$GITHUB_OUTPUT"
+          echo "website=$website" >> "$GITHUB_OUTPUT"
 
   rust:
     name: Rust (fmt, clippy, test, wasm)
@@ -93,7 +100,7 @@ jobs:
   # docs/capabilities.json is what docs/capabilities.toml makes. It builds
   # crates/xtask alone, so it takes seconds, and runs on a change to docs/,
   # which holds the file and the pages it cites, to the tests it may cite
-  # (crates/, ui/e2e/, ui/src/) or to the tool.
+  # (crates/, ui/e2e/, ui/src/, ui/website/) or to the tool.
   capabilities:
     name: Capabilities (cited tests, JSON current)
     needs: changes
@@ -164,6 +171,40 @@ jobs:
           name: interface-test-results-${{ matrix.browser }}
           path: ui/test-results
           retention-days: 14
+
+  # The website's files (X6 of docs/roadmap/diagram-export.md, DX19): the
+  # example cases' website kits, made by the core from IBM's own Plex, each
+  # package checked by its npm integrity and each face by its SHA-256
+  # (ui/website/plex.json), with the viewer built by Vite alone. DATUM is not
+  # installed: ui/website has a lockfile of its own, which its tests check
+  # names nothing of DATUM. It fails when docs/af/, which the documentation
+  # site shows and the website copies, is not what the command makes.
+  website:
+    name: Website files (docs/af current)
+    needs: changes
+    if: needs.changes.outputs.website == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/website/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/website/pnpm-lock.yaml
+      # The command's pieces, with nothing installed.
+      - run: node --test ui/website/website.test.mjs
+      - run: pnpm --dir ui/website install --frozen-lockfile --ignore-workspace
+      - run: node ui/website/files.mjs --check
 
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. The release build embeds a placeholder page, as the

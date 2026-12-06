@@ -33,5 +33,14 @@ SHA-256 of the sources, from DATUM at commit `2dd399b` (Plex Mono at `419eebf`):
 | `IBMPlexSansJP-SemiBold.ttf` | `86b084fe5d11172153f81c5dd5f1bef8515d2b4ab6df63463801c218d97c0291` |
 | `IBMPlexMono-Regular.ttf` | `06942df4a547296a3f3f7167f6f313dd224aa3b8a39430d0203f33d19cd630e2` |
 
+DATUM makes these TrueType files from IBM's npm packages (the versions
+above): each package carries the complete face as WOFF 1, which is IBM's
+TrueType tables compressed one by one, and decoding it gives the file back,
+with `head`'s checksum adjustment set for it. The website's files (X6 of the
+diagram export plan) are made the same way without DATUM:
+`ui/website/plex.mjs` fetches the packages, checks each by its npm integrity,
+decodes the faces and checks each against the SHA-256 above, which
+`ui/website/plex.json` pins and its tests hold equal to this table.
+
 The licences are `LICENSE-ibm-plex-sans.txt`, `LICENSE-ibm-plex-sans-jp.txt`
 and `LICENSE-ibm-plex-mono.txt` (SIL Open Font License 1.1).

@@ -42,6 +42,13 @@ Sans JP" and "AF Export Mono", since "Plex" is a Reserved Font Name. The
 faces come from DATUM at run time and are not in this repository; the
 licence each exported file carries is `crates/af-export/fonts/OFL.txt`.
 
+The website's files in `docs/af/` (the example cases' website kits) hold
+such subsets too. The command that makes them, `ui/website/files.mjs`, takes
+the faces from IBM's own npm packages (`@ibm/plex-sans` 1.1.0,
+`@ibm/plex-sans-jp` 3.0.0, `@ibm/plex-mono` 1.1.0), each checked by its npm
+integrity and each face by its SHA-256 (`ui/website/plex.json`); `OFL.txt`
+beside them is their licence.
+
 - Copyright: © 2017 IBM Corp. with Reserved Font Name "Plex"
 - Licence: [SIL Open Font License 1.1](https://openfontlicense.org)
 - Source: <https://github.com/IBM/plex>

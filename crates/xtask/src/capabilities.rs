@@ -192,8 +192,8 @@ fn safe_path(path: &str) -> bool {
 }
 
 /// Whether a citation, `<path>::<name>`, names a test there: a Rust `fn`
-/// marked `#[test]` and not ignored, or a TypeScript `test(` or `it(` whose
-/// title is the name.
+/// marked `#[test]` and not ignored, or a TypeScript or JavaScript module's
+/// `test(` or `it(` whose title is the name.
 fn test_exists(citation: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<(), String> {
     let Some((path, name)) = citation.split_once("::") else {
         return Err("a test is cited as <path>::<name>".into());
@@ -206,10 +206,10 @@ fn test_exists(citation: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<
     };
     let found = if path.ends_with(".rs") {
         rust_test(&text, name)?
-    } else if path.ends_with(".ts") || path.ends_with(".tsx") {
+    } else if path.ends_with(".ts") || path.ends_with(".tsx") || path.ends_with(".mjs") {
         script_test(&text, name)
     } else {
-        return Err("a test is in a .rs, .ts or .tsx file".into());
+        return Err("a test is in a .rs, .ts, .tsx or .mjs file".into());
     };
     if found {
         Ok(())
@@ -507,6 +507,7 @@ test(`a ${theme} template title`, () => {});
         BTreeMap::from([
             ("crates/a/tests/open.rs", RUST),
             ("ui/e2e/open.spec.ts", SPEC),
+            ("ui/website/open.test.mjs", SPEC),
             ("docs/page.md", "# Page\n"),
         ])
     }
@@ -573,7 +574,8 @@ test(`a ${theme} template title`, () => {});
                 "AF-STD-002",
                 "available",
                 "1",
-                "\"crates/a/tests/open.rs::opens_a_file\", \"ui/e2e/open.spec.ts::a file opens\"",
+                "\"crates/a/tests/open.rs::opens_a_file\", \"ui/e2e/open.spec.ts::a file opens\", \
+                 \"ui/website/open.test.mjs::a file opens\"",
             ),
             row("AF-ENG-101", "planned", "\"later\"", "") + "docs = [\"docs/page.md#a-heading\"]\n",
             row("AF-PLAT-101", "in-progress", "5", ""),
@@ -586,7 +588,7 @@ test(`a ${theme} template title`, () => {});
         assert_eq!(first["id"], "AF-STD-002");
         assert_eq!(first["status"], "available");
         assert_eq!(first["milestone"], 1);
-        assert_eq!(first["tests"].as_array().unwrap().len(), 2);
+        assert_eq!(first["tests"].as_array().unwrap().len(), 3);
         assert_eq!(first["docs"], serde_json::json!([]));
         assert_eq!(json["capabilities"][1]["milestone"], "later");
         assert_eq!(json["capabilities"][1]["docs"][0], "docs/page.md#a-heading");

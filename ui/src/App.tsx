@@ -6,6 +6,7 @@ import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type Ag
 import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
+import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog, moduleFiles } from './ExportSvgDialog';
@@ -2802,19 +2803,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const casePackage = packages.find((item) => item.level === 1 && item.kind === 'AssuranceCasePackage')?.id ?? null;
   const splitKey = fileName === null ? null : caseKey(fileName, casePackage);
   // The words an exported file holds, in the interface's language: the core sends none.
-  const exportWords = () => ({
-    caseTitle: t('exportSvgCaseTitle'),
-    moduleTitle: t('exportSvgModuleTitle'),
-    caseArchitectureTitle: t('exportSvgCaseArchitectureTitle'),
-    moduleArchitectureTitle: t('exportSvgModuleArchitectureTitle'),
-    architectureDescription: t('exportSvgArchitectureDescription'),
-    description: t('exportSvgDescription'),
-    unnamedCase: t('exportSvgUnnamedCase'),
-    unnamedModule: t('exportSvgUnnamedModule'),
-    notice: t('exportSvgNotice'),
-    fragmentTitle: t('exportSplitFragmentTitle'),
-    separator: t('exportSplitSeparator'),
-  });
+  const exportWords = () => exportWordsOf(t);
   const exportSvg = (scope: ExportScope, look: ExportTheme, split: KeptSplit) => {
     setExportingSvg(null);
     // An architecture view is not split (CA9): the argument view's split is kept.
