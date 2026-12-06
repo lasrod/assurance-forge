@@ -32,9 +32,9 @@ describe('every module, one .zip (X2, R12 of the UI text plan)', () => {
   });
 
   it('agrees in number with its count', () => {
-    expect(en('exportSvgModulesOne', { count: 1 })).toBe('Every module, one .zip (1 file)');
+    expect(en('exportSvgModules', { count: 1 })).toBe('Every module, one .zip (1 file)');
     expect(en('exportSvgModules', { count: 2 })).toBe('Every module, one .zip (2 files)');
-    expect(en('exportSplitDroppedOne', { count: 1 })).toBe('1 split point is gone.');
+    expect(en('exportSplitDropped', { count: 1 })).toBe('1 split point is gone.');
     expect(en('exportSplitDropped', { count: 3 })).toBe('3 split points are gone.');
   });
 });

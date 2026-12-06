@@ -170,7 +170,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                         </span>
                       ),
                       // On one line: beside a long path it would shrink to a word a line.
-                      meta: <span className="af-tree-meta">{t('recentMeta', { nodes: file.nodes, edges: file.edges })}</span>,
+                      meta: <span className="af-tree-meta">{t('recentMeta', { nodes: t('countNodes', { count: file.nodes }), edges: t('countEdges', { count: file.edges }) })}</span>,
                       disabled: !ready,
                     };
                   })}

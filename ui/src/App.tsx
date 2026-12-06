@@ -342,7 +342,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       const said = [
         state.more === 0
           ? t('removed', { kind: kindName(state.removed, t), identifier: state.identifier })
-          : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, more: state.more }),
+          : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, count: state.more }),
       ];
       // What went with it besides the elements under it (R4): ACPs, its
       // citations in interfaces, and an interface left with nothing, whose
@@ -462,19 +462,20 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'svgExportRefused': {
       return { text: t('svgNotExported', { reason: isExportRefusal(state.code) ? t(state.code) : state.code }), tone: 'error' };
     }
-    case 'reviewOpened':
+    case 'reviewOpened': {
+      // Each count with its noun, which agrees with it (#780).
+      const held = {
+        findings: t('countFindings', { count: state.findings }),
+        marks: t('countChecksFoundNothing', { count: state.marks }),
+        proposals: t('countProposals', { count: state.proposals }),
+      };
       return {
         text:
           state.stale + state.orphaned === 0
-            ? t('reviewOpened', { findings: state.findings, marks: state.marks, proposals: state.proposals })
-            : t('reviewOpenedChanged', {
-                findings: state.findings,
-                marks: state.marks,
-                proposals: state.proposals,
-                stale: state.stale,
-                orphaned: state.orphaned,
-              }),
+            ? t('reviewOpened', held)
+            : t('reviewOpenedChanged', { ...held, stale: state.stale, orphaned: state.orphaned }),
       };
+    }
     case 'reviewOpenRefused':
       return { text: t('reviewNotOpened', { reason: reportReason(state.code, state.arguments, t) }), tone: 'error' };
     case 'restored':
@@ -533,7 +534,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'result': {
       const result = state.result;
       // The counts come with the problem list, after the diagram (RS7).
-      if (result.result === 'opened') return { text: t('opened', { nodes: result.nodes, edges: result.edges }) };
+      if (result.result === 'opened') return { text: t('opened', { nodes: t('countNodes', { count: result.nodes }), edges: t('countEdges', { count: result.edges }) }) };
       // A new case not made had no file to open: its words say so alone.
       if (result.code === 'AF-NEW-001') return { text: wordRefusal(result, language), tone: 'error' };
       return { text: t('notOpened', { reason: wordRefusal(result, language) }), tone: 'error' };
@@ -3951,7 +3952,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 ? t('checking')
                 : !doc.problems
                   ? t('problemsUnread')
-                  : t('findings', { errors: doc.problems.counts.errors, warnings: doc.problems.counts.warnings })}
+                  : t('findings', { errors: t('countErrors', { count: doc.problems.counts.errors }), warnings: t('countWarnings', { count: doc.problems.counts.warnings }) })}
             </button>
           </Status>
         )}

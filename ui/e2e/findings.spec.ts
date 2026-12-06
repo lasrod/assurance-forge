@@ -65,7 +65,7 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await expect(findings).toContainText('F1');
   await expect(findings.getByRole('button', { name: 'CL.1' })).toBeVisible();
   // A warning in the Review source, and its count in the status bar.
-  await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
+  await expect(page.getByTestId('problem-counts')).toHaveText('0 errors, 1 warning');
   await page.getByTestId('problem-counts').getByRole('button').click();
   const row = page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on Goal G3' });
   await expect(row).toContainText('“Mitigated” says nothing of how far.');
@@ -136,6 +136,6 @@ test('a finding alone is kept by the recovery copy, and restored with it (FI12)'
   await again.getByTestId('recovery-restore').click();
   await select(again, /\bG3$/, 'G3');
   await expect(again.getByTestId('element-review-findings')).toContainText('F1');
-  await expect(again.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
+  await expect(again.getByTestId('problem-counts')).toHaveText('0 errors, 1 warning');
   expect((await hook(again)).revision).toBe(1);
 });

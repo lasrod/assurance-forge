@@ -91,7 +91,7 @@ test('an open shows its phases in order, then the diagram, then the problem list
   await expect(page.getByTestId('open-announced')).toHaveText('8 nodes, 7 edges');
   // The counts wait for the list, said to be checked meanwhile.
   await expect(page.getByTestId('problem-counts')).toHaveText('Checking…');
-  await expect(page.getByTestId('problem-counts')).toHaveText('1 errors, 1 warnings', { timeout: 3 * CHECK });
+  await expect(page.getByTestId('problem-counts')).toHaveText('1 error, 1 warning', { timeout: 3 * CHECK });
 
   const order = await seen(page);
   expect(order.filter((what) => what.startsWith('phase:'))).toEqual(['phase:AF-OPEN-001', 'phase:AF-OPEN-002', 'phase:AF-OPEN-003']);
@@ -106,7 +106,7 @@ test('a fast open shows nothing of its progress', async ({ page }) => {
   await watch(page);
   await open(page, SAMPLE);
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
-  await expect(page.getByTestId('problem-counts')).toHaveText('1 errors, 1 warnings');
+  await expect(page.getByTestId('problem-counts')).toHaveText('1 error, 1 warning');
   // Nothing of the open shows within 300 ms of the file chosen; a machine
   // slow enough to take longer may show it after.
   const at = await page.evaluate(() => window.__openSeenAt ?? {});
@@ -152,7 +152,7 @@ test('Cancel stops the worker: nothing is open after it, said so, and the next o
   await open(page, SAMPLE);
   await expect.poll(async () => (await hook(page))?.drawn, { timeout: 6 * PHASE }).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByTestId('status')).toHaveText('8 nodes, 7 edges');
-  await expect(page.getByTestId('problem-counts')).toHaveText('1 errors, 1 warnings');
+  await expect(page.getByTestId('problem-counts')).toHaveText('1 error, 1 warning');
 });
 
 test('Cancel while the page still reads the file stops the open there: nothing is opened after', async ({ page }) => {

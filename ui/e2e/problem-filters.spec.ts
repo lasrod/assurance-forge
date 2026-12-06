@@ -118,7 +118,7 @@ test('the status bar says how many errors and warnings the filters hide, and ope
   await toggle(page, 'Information').click();
   await expect(hidden).toHaveCount(0);
   await toggle(page, 'Errors').click();
-  await expect(hidden).toHaveText('1 errors and warnings hidden by filters');
+  await expect(hidden).toHaveText('1 error or warning hidden by filters');
   await toggle(page, 'Warnings').click();
   await expect(hidden).toHaveText('2 errors and warnings hidden by filters');
   // Coloured as the counts are: an error among them.

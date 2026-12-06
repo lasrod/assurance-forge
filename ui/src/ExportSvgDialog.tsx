@@ -126,7 +126,7 @@ export function ExportSvgDialog({
           { value: 'shown', label: t('exportSvgShown', { name: shown ?? t('exportSvgWholeCase') }) },
           {
             value: 'modules',
-            label: t(files === 1 ? 'exportSvgModulesOne' : 'exportSvgModules', { count: files }),
+            label: t('exportSvgModules', { count: files }),
             // Never offered as "(0 files)": the core refuses an export of no view (AF-EXPORT-004).
             unavailable: modules === 0 || files === 0 ? t('exportSvgNoModules') : undefined,
           },
@@ -159,7 +159,7 @@ export function ExportSvgDialog({
       </div>
       {scope === 'shown' && dropped > 0 && (
         <p className="datum-meta" role="status" data-testid="export-split-dropped">
-          {t(dropped === 1 ? 'exportSplitDroppedOne' : 'exportSplitDropped', { count: dropped })}
+          {t('exportSplitDropped', { count: dropped })}
         </p>
       )}
       {splitting && diagram && (

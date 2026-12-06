@@ -132,7 +132,7 @@ test('a pass marked as having found nothing; a finding filed in it takes the mar
   await page.getByTestId('finding-problem').fill('Mitigated how far?');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2: mark removed, a finding is open.');
-  await expect(pass(page, 'wording')).toHaveText('Wording: 1 open findings');
+  await expect(pass(page, 'wording')).toHaveText('Wording: 1 open finding');
   // While it is open, the pass cannot be marked.
   await page.getByTestId('element-review-packet').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-mark')).toHaveCount(0);
