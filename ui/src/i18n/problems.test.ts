@@ -150,7 +150,7 @@ describe('problem words', () => {
       arguments: [{ name: 'differs', value: { type: 'text', value: 'identifier statement' } }],
     });
     expect(wordProblem(stale, 'en')).toBe(
-      'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description). The diagram draws the cited element’s.',
+      'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description). The diagram draws what it cites.',
     );
     expect(wordProblem(stale, 'ja')).toContain('（ID、説明）');
     expect(problemMeta(stale, 'en')).toBe('AF-GSN-015 · GSN3-MOD-004');

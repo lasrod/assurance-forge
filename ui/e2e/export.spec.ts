@@ -232,7 +232,7 @@ test('an export whose module did not load says so, and the next export loads it'
   await opened(page, 'sacm_example_core_argument.sacm.xmi');
   await exportDialog(page);
   await page.getByTestId('export-svg-export').click();
-  await expect(status(page)).toContainText('The part that makes the file could not be loaded.');
+  await expect(status(page)).toContainText('The exporter could not be loaded.');
   await exportDialog(page);
   expect((await downloaded(page)).name).toBe('sacm_example_core_argument.svg');
   expect(refused).toBe(2);

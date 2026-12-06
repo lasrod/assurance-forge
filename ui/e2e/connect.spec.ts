@@ -132,7 +132,7 @@ test('a Strategy, and a Goal under nothing, are not offered it; a node joined as
   }
   // An Assumption joined by a support line: its line is not copied.
   await startConnectRefused(page, 'cl_assumption_1');
-  await expect(status(page)).toHaveText(/^Nothing changed\. This element is joined in a way that cannot be changed here/);
+  await expect(status(page)).toHaveText(/^Nothing changed\. It challenges several things, shares a challenge, challenges while supported/);
   await expect(banner(page)).toBeHidden();
   expect((await hook(page)).revision).toBe(1);
 });

@@ -60,7 +60,7 @@ test('an away solution whose own text differs is a warning under GSN3-MOD-004, w
   const stale = problems(page).filter({ hasText: 'AF-GSN-015' });
   await expect(stale).toHaveCount(1);
   await expect(stale).toContainText(
-    'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description). The diagram draws the cited element’s.',
+    'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description). The diagram draws what it cites.',
   );
   await expect(stale).toContainText('AF-GSN-015 · GSN3-MOD-004');
   await stale.click();
@@ -88,23 +88,31 @@ test('the standard’s clause is a toggletip on the problem row, which Tab reach
   await expect(button).toBeVisible();
   // A row with nothing left out of its words has none.
   await expect(problems(page).filter({ hasText: 'AF-REG-002' }).getByTestId('problem-tip')).toHaveCount(0);
-  // Only the chosen row's is reached by Tab: the list stays one stop.
-  await expect(button).toHaveAttribute('tabindex', '-1');
+  // Pressing it opens it, and leaves the row as it is: nothing is chosen.
   await button.click();
   const said = await toggletipSaid(tip);
   await expect(said).toHaveText('GSN 1:4.3.2: an away element is developed in the module that holds what it cites.');
-  // Pressing it chose its row, which shows the element it names.
-  await expect(developed).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(() => selected(page)).not.toBeNull();
-  await expect(button).toHaveAttribute('tabindex', '0');
+  await expect(developed).toHaveAttribute('aria-selected', 'false');
+  expect(await selected(page)).toBeNull();
   await page.keyboard.press('Escape');
   await expect(said).toHaveText('');
-  // From the chosen row, Tab reaches its (?), and Enter opens it.
-  await developed.focus();
+  // Tab reaches only the tip of the row that is the list's stop: the first
+  // while none is chosen, then the chosen one. The list stays one stop and one more.
+  const other = problems(page).filter({ hasText: 'AF-GSN-014' }).nth(1);
+  const otherButton = other.getByTestId('problem-tip').getByRole('button');
+  await expect(button).toHaveAttribute('tabindex', '0');
+  await expect(otherButton).toHaveAttribute('tabindex', '-1');
+  await other.click();
+  await expect(other).toHaveAttribute('aria-selected', 'true');
+  await expect(otherButton).toHaveAttribute('tabindex', '0');
+  await expect(button).toHaveAttribute('tabindex', '-1');
+  // From the chosen row, Tab reaches its (?), Enter opens it, and the row stays chosen.
+  await other.focus();
   await page.keyboard.press('Tab');
-  await expect(button).toBeFocused();
+  await expect(otherButton).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(said).toHaveText(/^GSN 1:4\.3\.2: /);
+  await expect(await toggletipSaid(other.getByTestId('problem-tip'))).toHaveText(/^GSN 1:4\.3\.2: /);
+  await expect(other).toHaveAttribute('aria-selected', 'true');
 
   await opened(page, CHECKS, '&lang=ja');
   await problemsPanel(page);
