@@ -1277,18 +1277,27 @@ function drawFarIdentifier(context: CanvasRenderingContext2D, node: DiagramNode,
 
 /**
  * The view moved so that `bounds` (diagram units) is wholly in a canvas of
- * `width` × `height` CSS px, centred, or `viewport` itself when it already
- * is. The zoom stays.
+ * `width` × `height` CSS px, or `viewport` itself when it already is. The
+ * zoom stays, and the view moves no further than it must: on an axis where
+ * the bounds are out of view they are brought in to the fit's margin from
+ * the nearer edge, and centred where they are too large for that. A centred
+ * node pushed the others of a small diagram off the canvas (#765).
  */
 export function reveal(viewport: Viewport, bounds: Rect, width: number, height: number): Viewport {
   const left = bounds.x * viewport.scale + viewport.offsetX;
   const top = bounds.y * viewport.scale + viewport.offsetY;
   const [shownWidth, shownHeight] = [bounds.width * viewport.scale, bounds.height * viewport.scale];
   if (left >= 0 && top >= 0 && left + shownWidth <= width && top + shownHeight <= height) return viewport;
+  // How far the view moves on one axis to show `size` at `start` in `room`.
+  const by = (start: number, size: number, room: number) => {
+    if (start >= 0 && start + size <= room) return 0;
+    if (size > room - 2 * FIT_MARGIN) return (room - size) / 2 - start;
+    return start < 0 ? FIT_MARGIN - start : room - FIT_MARGIN - (start + size);
+  };
   return {
     ...viewport,
-    offsetX: viewport.offsetX + (width - shownWidth) / 2 - left,
-    offsetY: viewport.offsetY + (height - shownHeight) / 2 - top,
+    offsetX: viewport.offsetX + by(left, shownWidth, width),
+    offsetY: viewport.offsetY + by(top, shownHeight, height),
   };
 }
 

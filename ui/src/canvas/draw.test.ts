@@ -725,12 +725,23 @@ describe('relationships', () => {
 
 describe('reveal and keepInPlace', () => {
   const view = { scale: 2, offsetX: 10, offsetY: 20 };
-  it('leaves a view that shows the bounds alone, and centres them otherwise', () => {
+  it('leaves a view that shows the bounds alone, and otherwise moves it no further than brings them in, to the margin from the nearer edge', () => {
     expect(reveal(view, { x: 0, y: 0, width: 10, height: 10 }, 100, 100)).toBe(view);
-    const moved = reveal(view, { x: 100, y: 0, width: 10, height: 10 }, 100, 100);
-    expect(moved.scale).toBe(2);
-    expect(100 * moved.scale + moved.offsetX).toBeCloseTo((100 - 20) / 2);
-    expect(0 * moved.scale + moved.offsetY).toBeCloseTo((100 - 20) / 2);
+    // Past the right edge (210 to 230 on screen): brought in to 16 px from
+    // it; the axis already in view stays.
+    const right = reveal(view, { x: 100, y: 0, width: 10, height: 10 }, 100, 100);
+    expect(right.scale).toBe(2);
+    expect(110 * right.scale + right.offsetX).toBeCloseTo(100 - 16);
+    expect(right.offsetY).toBe(view.offsetY);
+    // Above and left of the canvas: in to 16 px from the top and the left.
+    const before = reveal(view, { x: -40, y: -40, width: 10, height: 10 }, 100, 100);
+    expect(-40 * before.scale + before.offsetX).toBeCloseTo(16);
+    expect(-40 * before.scale + before.offsetY).toBeCloseTo(16);
+  });
+  it('centres bounds too large to show with the margins', () => {
+    const moved = reveal(view, { x: 100, y: 0, width: 40, height: 10 }, 100, 100);
+    expect(100 * moved.scale + moved.offsetX).toBeCloseTo((100 - 80) / 2);
+    expect(moved.offsetY).toBe(view.offsetY);
   });
   it('keeps a node that moved in the layout where it was on the screen', () => {
     const kept = keepInPlace(view, { x: 5, y: 5, width: 1, height: 1 }, { x: 25, y: -5, width: 1, height: 1 });
