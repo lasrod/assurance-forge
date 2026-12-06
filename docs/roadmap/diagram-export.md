@@ -613,8 +613,11 @@ As decided:
       and list, modules as views with the compartment opening its module,
       SACM details; each a checkbox of the dialog.
       **Built on** 6 December 2026: the dialog's "A file to send or open"
-      has a checkbox for each, with its hint and the default of the table
-      above, kept per user in the browser's storage, never in the file;
+      has a checkbox for each, a short label and no sentence beside it, and
+      no paragraph under the choice of where it will go either (the user's
+      rule of 6 December 2026); the line saying what the file holds stays,
+      as this page decides it. Each has the default of the table above,
+      kept per user in the browser's storage, never in the file;
       Modules is offered only for a case of more than one argument package.
       `Core::export_page` takes them as `PageReading` and the data carries
       each only when chosen (DX22, the schema updated): a node's `statement`

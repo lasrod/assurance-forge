@@ -138,6 +138,9 @@ test('each thing readers can see is in the file only when its checkbox is on, an
   ] as const) {
     await expect(page.getByTestId(`export-page-${key}`)).toBeChecked({ checked: on });
   }
+  // Each a short label, with no sentence beside it.
+  await expect(page.getByTestId('export-page-readers').locator('p')).toHaveCount(0);
+  await page.getByRole('dialog').screenshot({ path: info.outputPath('dialog.png') });
   await expect(page.getByTestId('export-page-modules')).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel' }).click();
 
