@@ -1,65 +1,18 @@
-/* The stand-ins' looks (HelpTip.tsx, Consequence.tsx, Unavailable.tsx,
-   StatusAction.tsx), on DATUM's tokens and in DATUM's layer: they go with
-   the stand-ins when DATUM has them. */
+/* The stand-ins' looks (Unavailable.tsx, StatusAction.tsx), on DATUM's
+   tokens and in DATUM's layer: they go with the stand-ins when DATUM has
+   them. HelpTip and Consequence are DATUM's Toggletip and
+   ConsequencePopover, which bring their own. */
 @layer datum.components {
-  /* --- A tip beside a control: a toggletip's text, an unavailable control's reason --- */
-  .af-tip,
-  .af-consequence {
+  /* --- An unavailable control's reason, beside it --- */
+  .af-tip {
     position: fixed;
     inset: auto;
     z-index: 60;
     margin: 0;
+    overflow-wrap: anywhere;
     box-shadow:
       0 4px 16px color-mix(in srgb, var(--datum-shadow-floating) 32%, transparent),
       0 1px 3px color-mix(in srgb, var(--datum-shadow-floating) 20%, transparent);
-  }
-
-  .af-tip {
-    overflow-wrap: anywhere;
-  }
-
-  .af-tip[data-tone="warning"] {
-    border-inline-start: var(--datum-stroke-active) solid var(--datum-status-warning);
-  }
-
-  .af-help-tip {
-    display: inline-flex;
-    align-items: center;
-    vertical-align: middle;
-  }
-
-  .af-help-tip-button {
-    color: var(--datum-text-secondary);
-  }
-
-  .af-help-tip-button[data-tone="warning"] {
-    color: var(--datum-status-warning);
-  }
-
-  /* --- The consequence popup --- */
-  .af-consequence:not([hidden]) {
-    display: flex;
-    align-items: center;
-    gap: var(--datum-space-8);
-    padding: var(--datum-space-4) var(--datum-space-4) var(--datum-space-4) var(--datum-space-12);
-  }
-
-  .af-consequence-text {
-    margin: 0;
-    flex: 1 1 auto;
-  }
-
-  .af-consequence > .datum-button {
-    flex: none;
-  }
-
-  .af-consequence-live {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   /* --- An unavailable checkbox: as a disabled one looks, still in the Tab order --- */
@@ -98,10 +51,6 @@
   @media (forced-colors: active) {
     .datum-checkbox:has(> input[aria-disabled="true"]) {
       color: GrayText;
-    }
-
-    .af-help-tip-button[data-tone="warning"] {
-      color: ButtonText;
     }
   }
 }

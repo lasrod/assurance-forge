@@ -6,6 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 import { asPattern } from './patternFile';
 import { copies } from './recovery-copies';
 
@@ -197,7 +198,7 @@ test('a case’s menus offer only removing pattern notation, never adding it', a
   // Why it is only removed: behind a (?), not standing (EP12).
   await expect(shown).not.toContainText('pattern file');
   await shown.getByRole('button', { name: 'About the label' }).click();
-  await expect(page.getByTestId('element-multiplicity-label-tip').getByRole('status')).toHaveText('Labels are set in a pattern file.');
+  await expect(await toggletipSaid(page.getByTestId('element-multiplicity-label-tip'))).toHaveText('Labels are set in a pattern file.');
   await page.keyboard.press('Escape');
   await shown.getByRole('button', { name: 'Remove label' }).click();
   await expect.poll(() => ball(page, 'G2')).toEqual({ kind: 'many', label: null });
@@ -229,7 +230,7 @@ test('a case’s removals are worded in Japanese', async ({ page }) => {
   const point = await nodeCentre(page, 'G2');
   await page.mouse.click(point.x, point.y);
   await page.getByTestId('element-multiplicity-label-case').getByRole('button', { name: 'ラベルについて' }).click();
-  await expect(page.getByTestId('element-multiplicity-label-tip').getByRole('status')).toHaveText('ラベルはパターンのファイルで付けます。');
+  await expect(await toggletipSaid(page.getByTestId('element-multiplicity-label-tip'))).toHaveText('ラベルはパターンのファイルで付けます。');
   await page.keyboard.press('Escape');
   await page.getByTestId('element-multiplicity-label-remove').click();
   await expect.poll(() => ball(page, 'G2')).toEqual({ kind: 'many', label: null });

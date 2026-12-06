@@ -875,6 +875,8 @@ const en = {
   supportAbout: 'About Support',
   supportTip: 'Undeveloped: support is still to come. By contract: it comes from another module.',
   supportWarningLabel: 'Warning about Support',
+  // What a warning toggletip's text starts with, as a field's error starts with its label.
+  warningLead: 'Warning:',
   undevelopedSupported: 'A supported Goal is not undeveloped.',
   supportContractSupported: 'A supported Goal is not to be supported by contract.',
   supportContractCounter: 'A counter goal is not supported by contract.',
@@ -2106,6 +2108,7 @@ const ja: Record<MessageKey, string> = {
   supportAbout: '支持について',
   supportTip: '未展開: 支持はこれから示します。契約による: 支持は別のモジュールから与えられます。',
   supportWarningLabel: '支持についての警告',
+  warningLead: '注意：',
   undevelopedSupported: '支持されているゴールは未展開ではありません。',
   supportContractSupported: '支持されているゴールは契約による支持予定にできません。',
   supportContractCounter: '反論ゴールは契約による支持予定にできません。',
