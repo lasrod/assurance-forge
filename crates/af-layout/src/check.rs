@@ -44,13 +44,15 @@ pub struct BallOverlap {
 
 /// An assurance claim point's label (E11) crossed by a line, of another
 /// relationship or of its own away from its square, or drawn over a node:
-/// a line under the label runs through its text.
+/// a line under the label runs through its text. Or its square or label
+/// drawn over another assurance claim point's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AcpLabelOverlap {
     /// The SACM id of the confidence `Claim` of the assurance claim point.
     pub claim: String,
-    /// The SACM id of the relationship whose line crosses the label, or of
-    /// the node it is drawn over.
+    /// The SACM id of the relationship whose line crosses the label, of
+    /// the node it is drawn over, or of the other point's confidence
+    /// `Claim`.
     pub other: String,
 }
 
@@ -303,7 +305,24 @@ pub fn check(diagram: &Diagram) -> Report {
     // The assurance claim points' labels (E11): under no line and over no
     // node. The label sits beside its square, which is on its own line, so
     // its own line is measured too: it must not run back under the label.
-    for acp in diagram.edges.iter().flat_map(|edge| &edge.acps) {
+    let acps: Vec<&crate::model::AcpMark> =
+        diagram.edges.iter().flat_map(|edge| &edge.acps).collect();
+    for (i, a) in acps.iter().enumerate() {
+        let marks = [a.square, a.label.rough_box()];
+        for b in &acps[i + 1..] {
+            let others = [b.square, b.label.rough_box()];
+            if marks
+                .iter()
+                .any(|mark| others.iter().any(|other| mark.overlaps(other)))
+            {
+                report.acp_label_overlaps.push(AcpLabelOverlap {
+                    claim: a.claim.clone(),
+                    other: b.claim.clone(),
+                });
+            }
+        }
+    }
+    for acp in &acps {
         let label = acp.label.rough_box();
         for node in &diagram.nodes {
             if node.covered_by(&label) {

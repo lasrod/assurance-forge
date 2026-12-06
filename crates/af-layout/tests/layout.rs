@@ -2338,6 +2338,39 @@ fn e11_two_assurance_claim_points_where_lines_part_keep_clear_of_each_other_and_
 }
 
 #[test]
+fn the_geometry_check_finds_an_assurance_claim_point_over_another() {
+    let diagram = engine().layout(&sample_view("acps.sacm.xmi", "en"));
+    assert_eq!(check(&diagram).acp_label_overlaps, []);
+    let marks: Vec<(String, af_layout::Rect)> = diagram
+        .edges
+        .iter()
+        .flat_map(|edge| &edge.acps)
+        .map(|acp| (acp.claim.clone(), acp.square))
+        .collect();
+    assert!(marks.len() >= 2, "setup: {marks:?}");
+    // The second point's label moved onto the first point's square.
+    let mut moved = diagram.clone();
+    let second = moved
+        .edges
+        .iter_mut()
+        .flat_map(|edge| &mut edge.acps)
+        .nth(1)
+        .unwrap_or_else(|| panic!("setup: no second point"));
+    second.label.x = marks[0].1.x;
+    second.label.baseline = marks[0].1.bottom();
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert!(
+        report
+            .acp_label_overlaps
+            .iter()
+            .any(|overlap| { [&overlap.claim, &overlap.other] == [&marks[0].0, &marks[1].0] }),
+        "{:?}",
+        report.acp_label_overlaps
+    );
+}
+
+#[test]
 fn the_geometry_check_finds_an_assurance_claim_points_label_over_a_node() {
     let diagram = engine().layout(&sample_view("acps.sacm.xmi", "en"));
     assert_eq!(check(&diagram).acp_label_overlaps, []);
