@@ -119,6 +119,37 @@ test('the popup’s Undo takes back a contract mark that replaced the undevelope
   await expect.poll(() => revision(page)).toBe(3);
 });
 
+test('the arrow keys pass options without marking them: the choice is made where they rest, on Enter, or on leaving it', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G3');
+  await option(page, 'Undeveloped').focus();
+  // Through None and back to Undeveloped, then on to By contract: one edit, where the keys rest.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(option(page, 'By contract')).toBeChecked();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(() => marks(page, 'G3')).toEqual(['contract']);
+  await page.waitForTimeout(1000);
+  expect(await revision(page)).toBe(2);
+  // Enter makes the choice at once.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => marks(page, 'G3')).toEqual([]);
+  expect(await revision(page)).toBe(3);
+  // So does leaving the choice.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => marks(page, 'G3')).toEqual(['undeveloped']);
+  await page.waitForTimeout(1000);
+  expect(await revision(page)).toBe(4);
+  // One undo step each.
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => marks(page, 'G3')).toEqual([]);
+});
+
 test('a contract mark out of date on a supported goal keeps the choice, with a warning, to clear it', async ({ page }) => {
   await opened(page, CHECKS);
   // G1 is marked to be supported by contract and supported in its module (AF-GSN-020).
@@ -134,11 +165,14 @@ test('a contract mark out of date on a supported goal keeps the choice, with a w
   await expect(page.getByRole('tooltip').filter({ hasText: 'A supported Goal is not undeveloped.' })).toBeVisible();
   expect(await revision(page)).toBe(1);
   // None clears it, and the row goes with the mark.
-  // A click, not check(): the row goes with the mark, before check() could see it checked.
-  await option(page, 'None').click();
+  // From the keyboard: the row goes with the mark, and its focus with it.
+  await option(page, 'None').focus();
+  await page.keyboard.press('Space');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('To-be-supported-by-contract mark of G1 cleared.');
   await expect(support(page)).toHaveCount(0);
+  // The focus the row had stays in the panel.
+  await expect(page.getByTestId('element-properties')).toBeFocused();
 });
 
 test('By contract is unavailable on a counter goal, saying why', async ({ page }) => {

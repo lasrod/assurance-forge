@@ -137,7 +137,6 @@
     gap: var(--datum-space-4);
   }
 
-  /* A Goal's undeveloped mark, with what it means behind a (?) beside it. */
   /* A mark set in Element Properties, with its (?) beside it (UT2, UT8). */
   .af-mark-row,
   .af-mark-legend {
@@ -877,8 +876,6 @@
     margin-inline-start: calc(-1 * var(--datum-control-pad-inline));
   }
 
-  /* Under the fields, across both their columns: in one, its length would
-     set the labels' width. */
   /* The definition of a term the pointer is on, on the canvas (L5): DATUM's
      tooltip surface, placed at the term's stretch of its line. A long one is
      cut at eight lines: the whole is in Element Properties and the Glossary.

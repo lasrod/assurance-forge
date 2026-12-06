@@ -9,7 +9,7 @@
 // choice, and a node's public mark a checkbox (UT7, UT8 of the UI text
 // plan); an away element reads as a citation of the element it repeats (R3).
 
-import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
@@ -662,13 +662,13 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
           )}
           {guidelines.candidates.length > 0 && (
             <div className="af-element-pass" data-testid="element-sccg-candidates">
-              <h4 className="af-heading-tip">
-                {t('sccgCandidates')}
-                {/* How the pre-check reads, in the catalogue's English (EP19). */}
+              <div className="af-heading-tip">
+                <h4>{t('sccgCandidates')}</h4>
+                {/* How the pre-check reads, in the catalogue's English (EP19): beside the heading, so it is not part of its name. */}
                 {interpretations.length > 0 && (
                   <HelpTip label={t('sccgCandidatesAbout')} text={interpretations.join(' ')} lang="en" data-testid="element-sccg-interpretation" />
                 )}
-              </h4>
+              </div>
               <ul className="af-element-guidelines">
                 {guidelines.candidates.map((candidate) => (
                   <li key={candidate.code}>
@@ -833,6 +833,19 @@ function ElementSection({
     [],
   );
   const publicBox = useRef<HTMLInputElement>(null);
+  // A choice that clears its row's reason to be (a stale mark cleared, or a
+  // node no longer public where it no longer could be) takes the row away:
+  // the focus it had stays in the panel rather than falling to the page.
+  const panel = useRef<HTMLDivElement>(null);
+  const focusInMark = useRef(false);
+  const markFocus = {
+    onFocus: () => {
+      focusInMark.current = true;
+    },
+    onBlur: (event: FocusEvent) => {
+      if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget as Node)) focusInMark.current = false;
+    },
+  };
 
   /** Asks for a mark, shown at once, and says what it changed besides when the core has made it. */
   const mark = <V,>(
@@ -859,8 +872,11 @@ function ElementSection({
   // core (W26, W70), said at the choice and in the status line (UT3).
   const reasons = supportReasons(details, t);
   const chooseSupport = (to: Support) => {
-    // Inert already; never sent for an element the user has left.
+    // Inert already; never sent for an element the user has left. While a
+    // choice is on its way, the next would be asked from a mark the goal may
+    // not have: it waits for the answer.
     if (behind || to === support || reasons[to] !== undefined) return;
+    if (supportMarking !== null && supportMarking.id === details.id && supportMarking.made === null) return;
     const from = support;
     const { id, identifier } = details;
     const run = () => {
@@ -874,6 +890,52 @@ function ElementSection({
         : null;
     mark(setSupportMarking, to, run, replaced);
   };
+  // The arrow keys move through a radio group and check each option they
+  // pass. Each is held, shown checked, and asked for only once the keys
+  // rest, Enter or Space is pressed, or the focus leaves the choice: passing
+  // an option is not an edit (UT7).
+  const [held, setHeld] = useState<{ id: string; value: Support } | null>(null);
+  const heldNow = useRef<{ id: string; value: Support } | null>(null);
+  const arrowed = useRef(false);
+  const resting = useRef<number | undefined>(undefined);
+  const chosen = useRef(chooseSupport);
+  chosen.current = chooseSupport;
+  const settle = () => {
+    window.clearTimeout(resting.current);
+    const choice = heldNow.current;
+    heldNow.current = null;
+    setHeld(null);
+    if (choice && choice.id === details.id) chosen.current(choice.value);
+  };
+  const settled = useRef(settle);
+  settled.current = settle;
+  useEffect(() => {
+    heldNow.current = null;
+    setHeld(null);
+    window.clearTimeout(resting.current);
+  }, [details.id]);
+  useEffect(() => () => window.clearTimeout(resting.current), []);
+  const supportChanged = (to: Support) => {
+    if (!arrowed.current) return chooseSupport(to);
+    if (behind || reasons[to] !== undefined) return;
+    heldNow.current = { id: details.id, value: to };
+    setHeld(heldNow.current);
+    window.clearTimeout(resting.current);
+    resting.current = window.setTimeout(() => settled.current(), 800);
+  };
+  const supportKeys = {
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key.startsWith('Arrow')) arrowed.current = true;
+      else if ((event.key === 'Enter' || event.key === ' ') && heldNow.current) settle();
+    },
+    onKeyUp: () => {
+      arrowed.current = false;
+    },
+    onBlur: (event: FocusEvent) => {
+      if (heldNow.current && !event.currentTarget.contains(event.relatedTarget as Node | null)) settle();
+    },
+  };
+  const supportValue = held && held.id === details.id ? held.value : support;
   const stale = supportStale(details);
   const tip = supportTip(stale);
 
@@ -881,11 +943,29 @@ function ElementSection({
   // first public mark of a module narrows it, the last shares it again
   // (MX16): said at the checkbox and in the status line (UT3).
   const publicOffer = away === null ? publicOffered(details, marks.modules) : null;
+  const supportRow = supportShown(details);
+  const publicRow = publicOffer !== null;
+  useLayoutEffect(() => {
+    if (!focusInMark.current) return;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    const target = panel.current;
+    if (lost && target) {
+      focusInMark.current = false;
+      // Focusable only while it holds that focus: a click in the panel
+      // still focuses what it lands on, or nothing.
+      target.tabIndex = -1;
+      target.focus();
+      target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
+    }
+  }, [supportRow, publicRow]);
   const setPublic = (to: boolean) => {
     if (behind || !publicOffer || publicOffer.refusal !== null || to === isPublic) return;
     const { id, identifier, kind } = details;
-    const module = (to ? publicOffer.narrowing?.module : publicOffer.widening) ?? undefined;
-    const cited = to && publicOffer.narrowing ? citerNames(publicOffer.narrowing.affected, t) : '';
+    // A mark asked for and not yet in the details is taken back by this one:
+    // what it narrowed is shared again, or the other way round.
+    const pending = isPublic !== details.public;
+    const module = (to !== pending ? publicOffer.narrowing?.module : publicOffer.widening) ?? undefined;
+    const cited = to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.affected, t) : '';
     const changed =
       module === undefined
         ? null
@@ -909,7 +989,7 @@ function ElementSection({
   );
 
   return (
-    <div data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={checkingClass(freshness) || undefined}>
+    <div ref={panel} data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={checkingClass(freshness) || undefined}>
       <Section title={t('sectionElement')}>
         {/* What it is, then as the element reads: its identifier, its name,
             then what it says. The SACM id is the file's own and is not
@@ -1051,8 +1131,8 @@ function ElementSection({
           )}
           {/* Support (UT7, R1): only a Goal of the module, with no support
               of its own, or with a mark out of date, which is cleared here. */}
-          {supportShown(details) && (
-            <div className="af-text-property" data-testid="element-support">
+          {supportRow && (
+            <div className="af-text-property" data-testid="element-support" {...markFocus}>
               <span className="af-mark-legend">
                 {/* The group's name is its legend; this is what is seen. */}
                 <span className="af-text-label" aria-hidden>
@@ -1060,11 +1140,11 @@ function ElementSection({
                 </span>
                 <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} data-testid="element-support-tip" />
               </span>
-              <div ref={supportGroup} className="af-support">
+              <div ref={supportGroup} className="af-support" {...supportKeys}>
                 <SegmentedControl<Support>
                   legend={t('support')}
-                  value={support}
-                  onChange={chooseSupport}
+                  value={supportValue}
+                  onChange={supportChanged}
                   options={[
                     { value: 'none', label: t('supportNone') },
                     { value: 'undeveloped', label: t('undeveloped'), unavailable: reasons.undeveloped },
@@ -1078,7 +1158,7 @@ function ElementSection({
           )}
           {/* Public (UT8, R2): where the node's menu offers it. */}
           {publicOffer && (
-            <div className="af-text-property" data-testid="element-public">
+            <div className="af-text-property" data-testid="element-public" {...markFocus}>
               <div className="af-mark-row">
                 <Checkbox
                   ref={publicBox}

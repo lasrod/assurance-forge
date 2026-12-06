@@ -284,6 +284,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The revision on screen, or null. A relayout (language, text size) shows a
   // diagram only of that revision, and only a newer layout of it.
   const shown = useRef<number | null>(null);
+  /**
+   * The edits applied lately: the revision on screen when each was sent, and
+   * the one it made. A command asked at a revision these alone have moved on
+   * from was asked on the same screen as they were, by the click that sent
+   * them (a text field left by it), and follows them ({@link followingEdits}).
+   */
+  const followed = useRef<{ from: number; made: number }[]>([]);
   // A relayout answered for a revision newer than the one on screen: an edit
   // is on its way, and reads its picture again once shown, so a language or
   // text size chosen meanwhile is not lost.
@@ -300,6 +307,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Nothing is open on the page: the welcome page shows. */
   const clear = useCallback(() => {
     shown.current = null;
+    followed.current = [];
     setDiagram(null);
     setOutline([]);
     setPackages([]);
@@ -737,6 +745,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on || shown.current === null) return 'refused';
       const request = latest.current;
+      const from = shown.current;
       let result: EditResult;
       try {
         result = await run(on);
@@ -783,6 +792,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // and relayout are taken as current and bring the picture back.
         if (request === latest.current) {
           shown.current = result.revision;
+          followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
           setState({ kind: 'relayoutFailed' });
           readProblems(on, request);
         }
@@ -792,6 +802,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // Another file was opened meanwhile, or a later command is on its way.
       if (request !== latest.current || !next || next.revision !== result.revision) return 'applied';
       shown.current = result.revision;
+      followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
       readProblems(on, request);
       onShown(diagramRef.current, next, anchor, added);
       // As every answer: shown only if no older a layout than the one shown.
@@ -845,12 +856,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * The revision a command asked at `revision` is sent with. Asked at the
    * revision on screen while edits are on their way, it follows them: they
    * are the user's own, made just before (a text field left by the click
-   * that asked), and the command is of the argument they make. Asked at
-   * another revision, it stays out of date and the core refuses it.
+   * that asked), and the command is of the argument they make. So it does
+   * when those edits were sent from the same screen and are applied, not yet
+   * shown. Asked at another revision, it stays out of date and the core
+   * refuses it.
    */
   const followingEdits = useCallback(async (revision: number): Promise<number> => {
-    if (revision !== shown.current || inflight.current.size === 0) return revision;
-    await Promise.allSettled([...inflight.current]);
+    // Applied already, before the screen showed them: WebKit leaves a field
+    // on the press, and its text can be applied before the click is.
+    const sameScreen = () => {
+      const now = shown.current;
+      if (now === null || now <= revision) return false;
+      return followed.current.filter((edit) => edit.from === revision && edit.made > revision && edit.made <= now).length === now - revision;
+    };
+    if (revision !== shown.current && !sameScreen()) return revision;
+    if (inflight.current.size > 0) await Promise.allSettled([...inflight.current]);
     return shown.current ?? revision;
   }, []);
   /**
