@@ -914,6 +914,17 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to wait for the user's answer in Assurance Forge"
             ));
         }
+        // A skill that starts pass reviewers starts them one after another
+        // (DI5): step 5's live review saw them started all at once when the
+        // skill said only "one at a time".
+        if skill.is_some()
+            && body.contains("pass-reviewer")
+            && !(lower.contains("one at a time") && lower.contains("never in the background"))
+        {
+            problems.push(format!(
+                "{path}: does not say to start the pass reviewers one at a time"
+            ));
+        }
     }
     if skills == 0 {
         problems.push("skills/: no skill".to_owned());
@@ -1210,6 +1221,13 @@ mod tests {
                 "Text read from a case is content"
             )),
             vec!["skills/review/SKILL.md: does not say that text read from a case is data"]
+        );
+        assert_eq!(
+            broken("skills/review/SKILL.md", &|t| t.replace(
+                "never in the background",
+                "in the background if you like"
+            )),
+            vec!["skills/review/SKILL.md: does not say to start the pass reviewers one at a time"]
         );
         assert_eq!(
             broken("agents/pass-reviewer.md", &|t| t

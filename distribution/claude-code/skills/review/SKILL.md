@@ -53,8 +53,12 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 1. Skip a node with no review profile (a neutral node).
 2. Call `review_packet` for the node to learn its `passes`: each pass's
    `id` and `display_name`. A profile with no passes has one pass, with no id.
-3. For each pass, one at a time, start a **pass-reviewer** agent
-   (`assurance-forge:pass-reviewer`). Give it only the node's SACM id and
+3. For each pass, start a **pass-reviewer** agent
+   (`assurance-forge:pass-reviewer`) and wait for its report before you
+   start the next. Start one at a time: never several in one message and
+   never in the background, even for several nodes. Assurance Forge may ask
+   its user whether you may read or file, and reviewers started together
+   would all meet that question at once. Give it only the node's SACM id and
    identifier, the pass id (or "the one pass"), and the reviewer's name if
    the user gave one. Do not give it your own reasoning, your view of the
    node, the case author's reasoning or what other passes found: it judges

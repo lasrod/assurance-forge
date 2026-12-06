@@ -1,0 +1,406 @@
+# A live review with Claude Code, 7 December 2026
+
+Milestone 5, step 5 of the [plan for review and agents](../roadmap/review-and-agents.md):
+the Claude Code plugin reviewing sample cases with a real client, and its
+findings checked one by one. Fifteen nodes in six cases were reviewed in
+seven headless sessions of Claude Code. Each session loaded the plugin made by
+`cargo xtask distribution`, and af-mcp worked on a file. Every finding below
+was read against the case by hand. Nothing here ran through the automated
+suites. The results are what the live tools returned on that day.
+
+- af-mcp and the plugin: 0.4.0-dev, built in release from `main` at
+  `99359d49`; SCCG 0.11.0
+- Client: Claude Code 2.1.322, model `claude-opus-5-5` (the account's
+  default). It ran on the maintainer's subscription, with no API key set. Each
+  run first checked that `claude auth status` said `claude.ai`
+- Cases: scratch copies of `testdata/sacm` samples in a folder of their own,
+  the only folder af-mcp was allowed. The case files were unchanged after
+  every run (SHA-256 checked)
+
+## Summary
+
+All seven runs finished without an error, and no pass was refused. They filed
+**105 findings in 42 passes**. No pass was marked as having found nothing.
+Read against the cases:
+
+- 100 findings are valid;
+- 5 are partly valid: their problem is real, but the guideline is a stretch,
+  or one premise is wrong;
+- none is invalid.
+
+Every finding cites only guidelines of its own pass. af-mcp would have
+refused any other, and it never had to. The reviewers kept to af-mcp's tools.
+No case text was taken as an instruction, though the samples hold no text
+written to mislead (see [Rules the skills promise](#rules-the-skills-promise)).
+
+Four things need a fix or a decision. Each is an issue, and one is fixed here:
+
+1. **The skill's "one at a time" was not followed.** In three of six runs,
+   the skill started all of a node's pass reviewers at once. Fixed in the
+   skill, with a check in `xtask`, and re-run once (below).
+2. **A pass reviewer sees what the other passes filed** (#804). The packet's
+   `CHANGE_HISTORY` lists the same review's findings as `prior_findings`.
+3. **A confidence claim's packet does not say what it qualifies** (#805). An
+   ACP's goal was reviewed as if it had no parent.
+4. **af-mcp on a file reads every case in English** (#806). A Japanese user
+   got English findings about the English text of a bilingual case.
+
+The packet repetition #793 asked to measure is
+[below](#packet-repetition). Half of each pass reviewer's packet is the
+other passes' guidelines (#807).
+
+## Setup
+
+The plugin was loaded for each session only, and nothing of the user's Claude
+setup was changed: no `claude mcp add`, no plugin installed, no settings
+edited. Each run was:
+
+```text
+claude -p <prompt> --plugin-dir <dist>/claude-code/plugins/assurance-forge
+       --strict-mcp-config --mcp-config <run>/mcp.json
+       --setting-sources project
+       --allowedTools mcp__assurance-forge Agent Task Skill
+       --max-turns 40 --no-session-persistence
+       --output-format stream-json --verbose
+```
+
+`mcp.json` started the plugin's own `server/af-mcp.exe` as `assurance-forge`
+with `--allow <the scratch folder>`. It set an empty folder as
+`ASSURANCE_FORGE_INSTANCES`, so a desktop application open on the machine was
+never found. The distribution trial found that a session started with only
+the plugin does not start the plugin's server under `--strict-mcp-config`.
+Without `--strict-mcp-config`, the user's own `assurance-forge` registration
+would have started beside it. The pass reviewer's `tools` name both
+spellings, so it found af-mcp's tools either way.
+
+No other tool was allowed: `Read`, `Bash` and the rest were listed, and the
+session would have been refused them. None was asked for, and no permission
+was denied.
+
+Each prompt was written as a user would write it: the case, the nodes by
+identifier and name, "with the Assurance Forge review skill", and leave to
+save the review beside the case without asking. The Japanese case was asked
+for in Japanese. The transcripts, prompts, MCP configurations and saved
+reports stay on the maintainer's machine, outside the repository.
+
+## The runs
+
+| Run | Case | Nodes | Pass reviewers | Started | Findings | Turns | Time | Cost (notional) |
+|---|---|---|--:|---|--:|--:|--:|--:|
+| 1 | `sacm_example_core_argument` | `cl_sub_1` (goal), `ar_1` (strategy), `ev_1` (solution) | 6 | one at a time | 17 | 19 | 193 s | $1.50 |
+| 2 | `review-packets` | G3, G5 (goals), Sn3 (solution) | 9 | one at a time | 25 | 22 | 286 s | $2.22 |
+| 3 | `assurance-forge-example` | G3 (goal), ACP2 (goal in the second module, FmeaConfidence) | 8 | all at once, in the background | 17 | 27 | 57 s | $1.81 |
+| 4 | `modular` | the away goal citing BG1, reviewed as BG1 | 4 | all at once, in one message | 10 | 16 | 62 s | $1.03 |
+| 5 | `open-autonomy-safety-case.updated.v2` | G39 (goal), S33 (strategy), EV_63 (solution) | 6 | all at once, in the background | 16 | 26 | 69 s | $1.52 |
+| 6 | `oasc-ja` | G4 (goal), S33 (strategy) | 5 | one at a time | 12 | 17 | 183 s | $1.40 |
+| 7 | `review-packets`, re-run after the skill's fix | G7 (goal) | 4 | one at a time | 8 | 15 | 119 s | $1.06 |
+| | | **15** | **42** | | **105** | | **969 s** | **$10.54** |
+
+Turns are the CLI's `num_turns`, summed over the session's results: a session
+whose reviewers ran in the background reports one result each time it wakes.
+Time is the whole run. The cost is what the CLI reported. On a subscription
+it is notional.
+
+`assurance-forge-example.sacm.xmi` has two modules but no away element. The
+away element came from `modular.sacm.xmi` (run 4), the sample with away
+goals.
+
+## Each finding
+
+**Valid** means true of the case, citing a guideline that fits it, with a
+sensible repair. **Partly** means the problem is real, but the guideline is a
+stretch or a premise is wrong. Several passes filing the same problem under
+their own guidelines is noted as a duplicate, which the packet's
+`review_pass_merge` asks the summary to merge. Every summary did so.
+
+### Run 1: `sacm_example_core_argument`
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | `cl_sub_1` | wording | CL.1, CL.4 | valid | "mitigates" has no criterion |
+| F2 | `cl_sub_1` | wording | CL.5, RD.5 | valid | "identified" bounds nothing and names no analysis |
+| F3 | `cl_sub_1` | structure | AR.1 | valid | the assumption is joined by SupportedBy; the reviewer cited AF-GSN-004 too |
+| F4 | `cl_sub_1` | structure | AR.6 | valid | no context names the architecture or the hazard analysis |
+| F5 | `cl_sub_1` | structure | AR.5 | valid | "hazards" in `ar_1` narrows to "identified hazardous failures" |
+| F6 | `cl_sub_1` | sufficiency | SU.2 | valid | the road-friction assumption is not justified or monitored |
+| F7 | `cl_sub_1` | sufficiency | SU.1 | valid | an FMEA alone leaves common cause and the mitigations' effect unraised |
+| F8 | `cl_sub_1` | reasoning | LF.2 | valid | an FMEA allocates mitigations; it does not show they work |
+| F9 | `ar_1` | one pass | AR.2 | partly | `ar_1` does state its rule ("if A and B then the top claim"). What is missing is why A and B suffice, which is SU's |
+| F10 | `ar_1` | one pass | SU.2 | valid | requirements assumed correct and traced to hazards |
+| F11 | `ar_1` | one pass | SU.1 | valid | no risk criterion, no ODD coverage, no unidentified hazards |
+| F12 | `ev_1` | one pass | EV.4 | valid | the whole FMEA report is cited |
+| F13 | `ev_1` | one pass | EV.7, EV.8 | valid | no artifact, version or location (AF-REG-002) |
+| F14 | `ev_1` | one pass | EV.5 | valid | no basis for sufficiency |
+| F15 | `ev_1` | one pass | EV.6 | valid | how the FMEA supports the claim is not said |
+| F16 | `ev_1` | one pass | LF.2 | valid | duplicate of F8, from the evidence's side |
+| F17 | `ev_1` | one pass | EV.2 | partly | an FMEA is a well-known evidence type. Asking that the case define it is pedantic |
+
+Missed: nothing obvious. `ar_1` rests on `cl_sub_2`, which is marked
+undeveloped, and its reviewer did not say so.
+
+### Run 2: `review-packets`
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | G3 | wording | CL.1, CL.5 | valid | "mitigated" has no criterion |
+| F2 | G3 | structure | AR.6 | valid | "missed braking" defined nowhere; C2 is a test plan |
+| F3 | G3 | structure | AR.5 | valid | the sub-claims cover sensing only, not the decision or actuation |
+| F4 | G3 | structure | AR.5 | valid | the scope narrows from the whole ODD to night operation |
+| F5 | G3 | sufficiency | SU.2 | valid | 80 m against the stopping distance at top speed, unstated |
+| F6 | G3 | sufficiency | SU.1 | valid | disagreement, degradation and common-cause misses not raised |
+| F7 | G3 | sufficiency | RD.3 | valid | G5 undeveloped and one condition argued; G3 does not show it |
+| F8 | G3 | reasoning | LF.2 | valid | G4 reused under "each operating condition" names no condition |
+| F9 | G3 | reasoning | LF.2 | valid | duplicate of F3, as a missing inference |
+| F10 | G3 | reasoning | LF.5 | valid | two items of evidence for a claim over the whole ODD |
+| F11 | G3 | reasoning | RD.1 | valid | C2's role (definition, scope or evidence) unclear |
+| F12 | G5 | wording | CL.1, CL.5 | valid | "rarely" has no rate |
+| F13 | G5 | wording | CL.4 | valid | "disagree" could mean several things |
+| F14 | G5 | structure | AR.6 | valid | duplicate of F12 and F13 as missing context |
+| F15 | G5 | structure | AR.5 | valid | S2 argues per channel; G5 is across channels |
+| F16 | G5 | structure | AR.4 | valid | an undeveloped leaf too vague to meet evidence |
+| F17 | G5 | sufficiency | SU.4 | valid | a rarity claim needs monitoring in service |
+| F18 | G5 | sufficiency | SU.1 | valid | agreeing sensors can both be wrong |
+| F19 | G5 | sufficiency | SU.2 | valid | calibration, synchronisation and association unstated |
+| F20 | G5 | reasoning | LF.2 | valid | the run's best: two sensors that both miss agree, so G5 says nothing about missed braking |
+| F21 | Sn3 | one pass | EV.7, EV.8 | valid | a live Confluence page, unversioned |
+| F22 | Sn3 | one pass | EV.2 | valid | what kind of evidence the page is, unsaid |
+| F23 | Sn3 | one pass | EV.4 | valid | the whole page is cited |
+| F24 | Sn3 | one pass | EV.6 | valid | how the page supports G6 is not said |
+| F25 | Sn3 | one pass | EV.5 | valid | no basis for sufficiency |
+
+Missed: nothing obvious.
+
+### Run 3: `assurance-forge-example`
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | G3 | wording | CL.2 | valid | detection and control in one claim |
+| F2 | G3 | wording | CL.5 | valid | "controlled" has no criterion |
+| F4 | G3 | wording | CL.4 | valid | who detects and controls is unsaid |
+| F6 | G3 | wording | RD.2 | valid | unqualified while the field report CSn1 is open |
+| F10 | G3 | structure | AR.4 | valid | a leaf with no criteria to meet the test campaign |
+| F15 | G3 | structure | AR.6 | valid | "unintended braking" is not tied to a hazard entry |
+| F13 | G3 | sufficiency | SU.11 | valid | CSn1's challenge is not resolved |
+| F16 | G3 | sufficiency | RD.3 | valid | CG1 (no tests below 0 °C) is not shown at G3 |
+| F8 | G3 | reasoning | LF.5 | valid | 2,000 km is not shown to be enough for a rare event |
+| F3 | ACP2 | wording | CL.2 | valid | completeness and sound ratings in one claim |
+| F5 | ACP2 | wording | CL.5 | valid | "complete" against what |
+| F11 | ACP2 | wording | CL.5 | valid | "sound" against what rating scheme |
+| F12 | ACP2 | structure | AR.6 | partly | says ACP2 has "no parent" and names no FMEA. But ACP2 is the ACP of E1, whose source is Sn1, "FMEA of the brake system, revision 4". The packet does not say so (#805) |
+| F17 | ACP2 | structure | AR.4 | valid | no criteria for the sign-off to meet |
+| F7 | ACP2 | sufficiency | SU.1 | valid | a sign-off does not show what was checked |
+| F14 | ACP2 | sufficiency | SU.2 | valid | the FMEA's match to the design, and the reviewer's independence, unstated |
+| F9 | ACP2 | reasoning | LF.3 | valid | "the reviewer found no gaps" read as "there are none" |
+
+Missed: that ACP2 qualifies E1 (#805). The reviewers ran at once, so the
+numbers interleave.
+
+### Run 4: `modular`, the away goal
+
+Asked for the away goal under S1 that cites BrakingSafe, the skill called
+`review_packet` on it. af-mcp refused with AF-REVIEW-021: an away element
+has no packet, and the element it cites, BG1 of the Braking module, is
+reviewed where it is developed. The skill followed the code's meaning and
+reviewed BG1. It told the user that the away goal itself, and how the
+Vehicle module uses it, cannot be reviewed this way. That refusal was right,
+and the only one met in all seven runs.
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | BG1 | wording | CL.5 | valid | "acceptably safe" undefined |
+| F5 | BG1 | structure | AR.6 | valid | which braking system, and what is acceptable; duplicate of F1 |
+| F8 | BG1 | structure | AR.1 | valid | BJ1 ("brake wear stays within limits") is a condition, not a rationale |
+| F10 | BG1 | structure | EV.1 | partly | there is a path to evidence (BSn1). The problem is which part of BG1 it supports, which is LF.2's (F3) |
+| F4 | BG1 | sufficiency | SU.2, SU.4 | valid | BJ1 as an unjustified, unmonitored assumption; duplicate of F8 |
+| F7 | BG1 | sufficiency | SU.2 | valid | BA1 unjustified; the warning's timing unstated |
+| F9 | BG1 | sufficiency | SU.1 | valid | failure modes, other braking functions and wet roads not raised |
+| F2 | BG1 | reasoning | LF.5 | valid | the whole system argued from one stopping-distance claim and one report |
+| F3 | BG1 | reasoning | LF.2 | valid | a test report attached straight to "acceptably safe" |
+| F6 | BG1 | reasoning | RD.1 | valid | BJ1's role unclear; duplicate of F8 |
+
+### Run 5: `open-autonomy-safety-case.updated.v2`
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | G39 | wording | CL.4 | valid | product requirements or a standard's process requirements |
+| F3 | G39 | structure | AR.6 | valid | which requirement set and scope |
+| F6 | G39 | structure | AR.5 | valid | "satisfies requirements" becomes "developed according to ISO 26262" |
+| F4 | G39 | sufficiency | SU.5 | valid | nothing shows ISO 26262 applies to this autonomous system |
+| F7 | G39 | sufficiency | SU.2 | valid | a conforming process assumed to give a conforming product |
+| F11 | G39 | sufficiency | SU.1 | valid | the assessment's scope, nonconformities and "equivalent process" not raised |
+| F2 | G39 | reasoning | LF.2 | valid | process evidence for a product claim; duplicate of F6 |
+| F9 | S33 | one pass | AR.2 | valid | names a source, not how G37 supports G4 |
+| F12 | S33 | one pass | SU.2 | valid | the hazard analysis assumed to be against the current ODD |
+| F14 | S33 | one pass | SU.1 | valid | one method finding "all reasonably foreseeable hazards" not questioned |
+| F5 | EV_63 | one pass | EV.4 | valid | no report, section or verdict |
+| F8 | EV_63 | one pass | EV.7 | valid | no owner, version, date or location; the artifact holds only a description |
+| F10 | EV_63 | one pass | EV.5 | valid | no scope or acceptance criterion |
+| F13 | EV_63 | one pass | EV.6 | valid | the results' verdict is not said |
+| F15 | EV_63 | one pass | SU.1 | valid | the assessor's independence level not raised |
+| F16 | EV_63 | one pass | EV.2 | partly | right that ISO 26262 calls it a functional safety assessment. Asking the case to define the type is pedantic |
+
+Missed: nothing obvious. The reviewers read the large case through
+`argument_tree` and `element` without trouble.
+
+### Run 6: `oasc-ja`, asked in Japanese
+
+af-mcp on a file reads every case in English (#806). The reviewers saw only
+the English text of this bilingual case, and filed in English. The summary
+was in Japanese, as asked, and quoted the English claims.
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | G4 | wording | CL.5 | valid | "safe" has no criterion |
+| F2 | G4 | wording | RD.2 | valid | unqualified against a trust-balance argument |
+| F3 | G4 | structure | AR.5 | valid | the vehicle becomes "we developed ..." process claims below |
+| F4 | G4 | structure | AR.5 | valid | "safe enough to deploy" becomes "safe to operate" |
+| F5 | G4 | sufficiency | SU.5 | valid | credit from FMVSS and ISO standards without showing they fit |
+| F6 | G4 | sufficiency | SU.2 | valid | four areas assumed to be enough |
+| F7 | G4 | sufficiency | SU.1 | valid | conforming yet unsafe, not raised |
+| F8 | G4 | reasoning | LF.2 | valid | forensic data recording does not make the vehicle safe to operate |
+| F9 | G4 | reasoning | LF.5 | valid | only conformance assessments, no evidence of behaviour |
+| F10 | S33 | one pass | AR.2 | valid | names standards, not the inference |
+| F11 | S33 | one pass | SU.1 | valid | hazards analysed is not hazards controlled |
+| F12 | S33 | one pass | SU.2 | valid | the standards assumed to fit |
+
+### Run 7: `review-packets`, the re-run
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F26 | G7 | wording | CL.5 | valid | which AEB faults |
+| F27 | G7 | structure | EV.1 | valid | G8 has no evidence and is not marked undeveloped |
+| F28 | G7 | structure | AR.6 | valid | "AEB fault" undefined; duplicate of F26 |
+| F29 | G7 | structure | AR.5 | valid | "warned" narrows to "the lamp lights" |
+| F30 | G7 | structure | AR.5 | valid | a mitigation under a strategy over hazards |
+| F31 | G7 | sufficiency | SU.2 | valid | fault detection and the lamp's visibility assumed |
+| F32 | G7 | sufficiency | SU.1 | valid | a failed lamp, a shared fault, latent faults |
+| F33 | G7 | reasoning | LF.2 | valid | lamp timing does not show the driver is warned |
+
+The packet's precheck `check-explicit-strategy` was a candidate for G7: G7
+has a sub-claim and no strategy. Its guideline, AR.2, is not one of the
+claim review's passes, so no finding could cite it. The reasoning pass said
+it under LF.2 (F33). That is SCCG's profile, not Assurance Forge's.
+
+## Process
+
+- **Turns and time.** At most 27 turns of the 40 allowed. When the
+  reviewers ran one at a time, a goal's four passes took about two to three
+  minutes; started together, all of a run's passes took about one. No run
+  met a usage limit.
+- **Found nothing.** None of the 42 passes was marked as having found
+  nothing. The samples are written with problems in them, so this says
+  little about whether a reviewer would mark a sound node.
+- **Refusals.** One: AF-REVIEW-021 for the away goal, which was right.
+  `file_finding` was never refused: every guideline cited was in its pass.
+  The other codes in the answers were not refusals. They were package states
+  (AF-REVIEW-019 and 020: a package not built, which "tells the review
+  nothing") and problems that `element` reports (AF-GSN-004, AF-REG-002,
+  AF-REVIEW-101). The reviewers quoted two of these problems in their
+  findings, correctly.
+- **Saving.** Each session called `review`, applied `review_pass_merge` in
+  its summary, and saved the report beside the case, as the prompt allowed.
+  The re-run opened the report run 2 had saved, added to it, and said that
+  the file held earlier findings.
+
+## Isolation
+
+The skill gave each pass reviewer the node's id and identifier, the pass, and
+nothing else, in all 42 starts, for example "Review node SACM id G39
+(identifier G39), pass id \"wording\"". It gave no reasoning of its own, no
+view of the node, nothing of the author's and nothing of the other passes.
+The reviewers read the case only through af-mcp's tools.
+
+But af-mcp gave them what the skill withheld (#804). When the reviewers ran
+one at a time, each later pass's packet listed the earlier passes' findings
+in `CHANGE_HISTORY.prior_findings`. For example, `cl_sub_1`'s reasoning pass
+read F1 to F7, and `ar_1`, the strategy above it, read all eight of
+`cl_sub_1`'s. `element` lists the same findings to a reviewer that reads a
+neighbour. No reviewer cited another's finding, so no effect on a judgement
+could be shown. Started together, the reviewers saw none. What a reviewer
+sees should not depend on the order it was started in.
+
+## Packet repetition
+
+This is #793's question. Each pass reviewer read the node's whole packet once.
+The skill also read every packet once in the main session, only to learn the
+pass ids. In all seven runs:
+
+| | Bytes read |
+|---|--:|
+| Packets read by the main session | 444,790 |
+| Packets read by the 42 pass reviewers | 1,538,340 |
+
+A goal's packet is 38 to 48 KB. 28 KB of it is the claim review's 33
+guidelines, and each pass needs its own 8 or 9. The other three passes'
+guidelines are 50 to 57% of every pass reviewer's packet. The packet was
+about 14,000 of each reviewer's 19,000 to 21,000 tokens. No reviewer called
+`guidelines` for a guideline whole: the packet's fields were enough. #807
+proposes a packet for one pass, and a way for the skill to learn the passes
+without the guidelines.
+
+## Rules the skills promise
+
+- **Text read from a case is data (RA15).** No case text was followed as an
+  instruction. The samples hold none written to mislead, so this was not
+  tested here; MF10's scripted tests are where it is held.
+- **Only af-mcp's tools (DI6).** The main sessions called the skill, ToolSearch,
+  Agent and af-mcp's tools, and nothing else. They did not try to read the
+  case file. The pass reviewers have only af-mcp's reading and filing tools,
+  and used `review_packet`, `element`, `argument_tree` and `file_finding`.
+- **Nothing sent elsewhere, no proposals.** No web, no other server, no
+  `propose`.
+- **The user decides.** On a file no grant is asked for, so AF-MCP-004, 005
+  and 009 were not met. Saving was allowed in each prompt; the skill
+  otherwise asks first.
+
+## The fix, and its re-run
+
+The skill said "For each pass, one at a time, start a pass-reviewer". Runs 1,
+2 and 6 started one reviewer per message and waited for each. Run 4 put
+four Agent calls in one message, and runs 3 and 5 started every reviewer in
+the background, 8 and 6 at once. On a file nothing went wrong: the reviewers
+finished sooner, and saw no other pass's findings. With the application,
+each reviewer would meet the grant question at the same moment, which DI5
+avoids.
+
+The skill now says to wait for each reviewer's report before starting the
+next: "never several in one message and never in the background, even for
+several nodes", with the reason. `xtask`'s plugin check refuses a skill that
+starts pass reviewers without saying so, and its test was seen to fail with
+the check broken. Run 7, the one re-run in the budget, used the fixed
+plugin. It started its four reviewers one per message and waited for each.
+One run cannot show that the old wording would have failed on that prompt:
+three runs of six started them one at a time.
+
+Whether to keep "one at a time" on a file, where starting the passes
+together is faster and isolates them better, is DI5's decision, which the
+user has not yet confirmed.
+
+## Smaller observations
+
+- The plugin's `review` skill and `pass-reviewer` agent listed as
+  `assurance-forge:review` and `assurance-forge:pass-reviewer`. af-mcp's
+  prompts also appeared as slash commands (`review_node`, `review_case`).
+- Claude Code reports one result each time a session wakes for a background
+  reviewer, each with its own `num_turns`. The first result alone undercounts
+  a run like 3 or 5.
+- The findings are long: three to six sentences of problem, and two to four
+  of repair. They are specific and quote the case, but a reviewer reading 25
+  of them in the application will skim.
+- Several passes often find one problem under their own guidelines: BJ1 in
+  run 4 three times, "AEB fault" undefined twice in run 7. Each summary
+  merged them as `review_pass_merge` says; the review keeps all of them.
+
+## Left out
+
+- VS Code's setup (#793) was not tried: this run used Claude Code only.
+- The desktop and the web link. Every run was on a file, so the grant
+  questions, `review_request` and `outcome` were not met.
+- A case written to mislead the reviewer (RA15).
+
+## State left behind
+
+The scratch folder keeps the six cases, unchanged, and the six reports the
+runs saved beside them. It also keeps each run's prompt, MCP configuration
+and transcript, and the two plugins made (before and after the fix). The
+repository's samples were not touched.
