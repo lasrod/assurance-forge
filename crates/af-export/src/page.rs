@@ -28,7 +28,8 @@ use sha2::{Digest as _, Sha256};
 use crate::{FAMILIES, Refusal, Used};
 
 /// The data's format and the major version this crate writes (DX22). A
-/// viewer reads every minor of its major and refuses another.
+/// viewer reads every minor of its major and refuses another; a minor only
+/// adds fields a viewer can do without, so it carries no number.
 pub const FORMAT: &str = "af-diagram";
 pub const VERSION: u32 = 1;
 

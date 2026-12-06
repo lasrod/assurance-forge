@@ -2,7 +2,8 @@
 // `{"format": "af-diagram", "version": 1, …}`, written by the core
 // (crates/af-export/src/page.rs), its shape in
 // docs/reference/af-diagram-1.schema.json. The viewer reads every minor of
-// its major, ignores fields it does not know, and refuses another major.
+// its major, ignores fields it does not know, and refuses another major. A
+// minor only adds fields a viewer can do without, so it carries no number.
 
 /** The format this viewer reads, and its major version. */
 export const FORMAT = 'af-diagram';

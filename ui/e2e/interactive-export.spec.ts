@@ -178,6 +178,17 @@ test('the tree is walked by keyboard, details open with Enter and close with Esc
   await reader.keyboard.press('Escape');
   await expect(details).toBeHidden();
   expect(await focusedLabel()).toContain(second.identifier);
+
+  // A node folding hides is faint; clicking it unfolds to it, and the keys go on from it.
+  await reader.keyboard.press('Home');
+  await reader.keyboard.press('ArrowLeft');
+  const secondNode = reader.locator(`#case g[data-node="${data.outline[1].node}"]`);
+  await expect(secondNode).toHaveClass(/afv-faint/);
+  await secondNode.click();
+  await expect(secondNode).not.toHaveClass(/afv-faint/);
+  await expect(reader.locator(`#case g[data-node="${data.outline[0].node}"]`)).toHaveAttribute('aria-expanded', 'true');
+  await reader.keyboard.press('ArrowDown');
+  expect(await focusedLabel()).toContain(data.nodes[data.outline[2].node].identifier);
 });
 
 test('pan, zoom and fit work by buttons, by dragging and by the wheel', async ({ page, context }, info) => {

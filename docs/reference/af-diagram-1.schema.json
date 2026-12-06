@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lasrod/assurance-forge/blob/main/docs/reference/af-diagram-1.schema.json",
   "title": "Assurance Forge diagram data, version 1",
-  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major.",
+  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major. A minor only adds fields a viewer can do without, so it carries no number: a field a later minor adds is absent from a file of an earlier one, and a viewer takes it as absent.",
   "type": "object",
   "required": ["format", "version", "generator", "language", "title", "drawing", "nodes", "outline"],
   "properties": {

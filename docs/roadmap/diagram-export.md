@@ -588,12 +588,16 @@ As decided:
       is an HTML comment in the head; ids in the drawing are prefixed with
       the element's id; the focus ring and the selection are rectangles the
       viewer draws round the node's bounds; Left folds a row and Right
-      unfolds it, a folded row's nodes faint in the drawing; Enter and Space
-      select; `+` and `-` zoom; nothing moves by animation, so reduced motion
+      unfolds it, a folded row's nodes faint in the drawing; choosing a
+      faint node, or a link to one, unfolds the rows above it; Enter and
+      Space select; `+` and `-` zoom; nothing moves by animation, so reduced motion
       holds; the look is the reader's with a Dark button, not chosen in the
       dialog; the drawing comes first, then the details and the outline on
       the right, below on a narrow screen, so the tree is the first stop after
-      the buttons; the dialog offers "A file to send or open" and "A
+      the buttons; where the panes are below the drawing, the wheel scrolls
+      the page and Ctrl or ⌘ with it zooms; a node whose SACM id is
+      another node's identifier has no link of its own, since the identifier
+      is read first; the dialog offers "A file to send or open" and "A
       picture", which opens Diagram as SVG…, and neither the documentation
       site (X5) nor what readers can see (X4) nor the file's size; a link to
       no node is said in a status line; the viewer, when it could not be

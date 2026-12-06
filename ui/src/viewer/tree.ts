@@ -30,6 +30,17 @@ export function reachable(rows: readonly Row[], folded: ReadonlySet<number>): nu
   return out;
 }
 
+/** `folded` with every row above `at` unfolded, so the keys reach it: the same set when none was folded. */
+export function unfoldTo(rows: readonly Row[], folded: ReadonlySet<number>, at: number): ReadonlySet<number> {
+  let next: Set<number> | null = null;
+  for (let parent = parentOf(rows, at); parent !== null; parent = parentOf(rows, parent)) {
+    if (!folded.has(parent)) continue;
+    next ??= new Set(folded);
+    next.delete(parent);
+  }
+  return next ?? folded;
+}
+
 /** The row's place among the rows beside it, as `aria-posinset` and `aria-setsize` say it. */
 export function placeOf(rows: readonly Row[], at: number): { position: number; size: number } {
   const parent = parentOf(rows, at);
@@ -57,7 +68,9 @@ export function isTreeKey(key: string): key is TreeKey {
  * first and last; Right unfolds a folded row, else goes to its first row;
  * Left folds an unfolded row, else goes to the row it is under.
  */
-export function step(rows: readonly Row[], folded: ReadonlySet<number>, at: number, key: TreeKey): { at: number; folded: ReadonlySet<number> } {
+export function step(rows: readonly Row[], shown: ReadonlySet<number>, at: number, key: TreeKey): { at: number; folded: ReadonlySet<number> } {
+  // A row under a folded one (a faint node clicked) is unfolded to first.
+  const folded = unfoldTo(rows, shown, at);
   const order = reachable(rows, folded);
   const here = order.indexOf(at);
   switch (key) {

@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { builds, buildsElement } from './build';
 import { isUnread, readData, type DiagramNode, type Row } from './data';
 import { anchorOf, fragmentOf, nodeOfFragment } from './links';
-import { hiddenNodes, placeOf, reachable, step } from './tree';
+import { hiddenNodes, placeOf, reachable, step, unfoldTo } from './tree';
 import { fit, panBy, reveal, shows, viewBox, zoomAt } from './view';
 import { kindWords, nodeLabel, wordsFor } from './words';
 
@@ -61,13 +61,23 @@ describe('links to a node (DX21)', () => {
 
   it('are read back to the node they name, by identifier first', () => {
     for (let index = 0; index < nodes.length; index++) {
-      expect(nodeOfFragment(fragmentOf('case', nodes, index), 'case', nodes)).toBe(index);
+      expect(nodeOfFragment(fragmentOf('case', nodes, index) ?? '', 'case', nodes)).toBe(index);
     }
     expect(nodeOfFragment('#case.n1', 'case', nodes)).toBe(0);
     expect(nodeOfFragment('#case.G9', 'case', nodes)).toEqual({ missing: 'G9' });
     expect(nodeOfFragment('#case.%E0%A4', 'case', nodes)).toEqual({ missing: '%E0%A4' });
     expect(nodeOfFragment('#other.G1', 'case', nodes)).toBeNull();
     expect(nodeOfFragment('', 'case', nodes)).toBeNull();
+  });
+
+  it('never name another node: a SACM id that is another node’s identifier names none', () => {
+    // A shares G1 with B, so falls back to its SACM id, G2, which is C's identifier.
+    const clash = [node('G2', 'G1'), node('b', 'G1'), node('c', 'G2')];
+    expect(anchorOf(clash, 0)).toBeNull();
+    expect(fragmentOf('case', clash, 0)).toBeNull();
+    expect(nodeOfFragment('#case.G2', 'case', clash)).toBe(2);
+    expect(anchorOf(clash, 1)).toBe('b');
+    for (const index of [1, 2]) expect(nodeOfFragment(fragmentOf('case', clash, index) ?? '', 'case', clash)).toBe(index);
   });
 });
 
@@ -104,6 +114,16 @@ describe('the keyboard tree (DX13)', () => {
     const unfolded = step(rows, folded.folded, 1, 'ArrowRight');
     expect([...unfolded.folded]).toEqual([]);
     expect(step(rows, none, 3, 'ArrowLeft').at).toBe(1);
+  });
+
+  it('from a row folding hides (a faint node clicked), unfolds to it and moves on from it', () => {
+    const folded = new Set([0, 1]);
+    expect([...unfoldTo(rows, folded, 2)]).toEqual([]);
+    expect(unfoldTo(rows, folded, 0)).toBe(folded);
+    const next = step(rows, folded, 2, 'ArrowDown');
+    expect(next.at).toBe(3);
+    expect([...next.folded]).toEqual([]);
+    expect(step(rows, new Set([1]), 3, 'ArrowUp').at).toBe(2);
   });
 
   it('never goes into a reference: what is under it is listed under its own row', () => {

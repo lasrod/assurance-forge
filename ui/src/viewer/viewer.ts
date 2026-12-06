@@ -11,7 +11,7 @@
 import { build } from './build';
 import type { DiagramData, Unread } from './data';
 import { fragmentOf, nodeOfFragment } from './links';
-import { hasChildren, hiddenNodes, isTreeKey, placeOf, step } from './tree';
+import { hasChildren, hiddenNodes, isTreeKey, placeOf, step, unfoldTo } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
 import { fill, kindWords, nodeLabel, wordsFor, type Words } from './words';
 
@@ -141,6 +141,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
   let at = rows.length > 0 ? 0 : -1;
   let folded: ReadonlySet<number> = new Set();
   let treeFocused = false;
+  let beforePrint: View | null = null;
 
   // Each node's element, and the first row that lists it.
   const elements: (SVGGElement | null)[] = nodes.map((node) => svg.querySelector<SVGGElement>(`[id="${CSS.escape(prefix + node.element)}"]`));
@@ -202,9 +203,25 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     describeRow(element, row);
     setRect(ring, treeFocused ? boxOf(rows[row].node) : null, 5);
   };
+  /** The nodes folding hides shown faint, and each row's node saying whether it is folded. */
   const faint = () => {
     const hidden = hiddenNodes(rows, folded);
-    elements.forEach((element, index) => element?.classList.toggle('afv-faint', hidden.has(index)));
+    elements.forEach((element, index) => {
+      if (!element) return;
+      element.classList.toggle('afv-faint', hidden.has(index));
+      const row = at >= 0 && rows[at].node === index ? at : firstRow[index];
+      if (row >= 0 && hasChildren(rows, row)) element.setAttribute('aria-expanded', String(!folded.has(row)));
+    });
+  };
+  /** The keys on the row `row`, every row above it unfolded so they reach it. */
+  const goTo = (row: number) => {
+    at = row;
+    const next = unfoldTo(rows, folded, row);
+    if (next !== folded) {
+      folded = next;
+      faint();
+    }
+    showRow(row);
   };
 
   const term = (list: HTMLDListElement, label: string, value: string, className = '') => {
@@ -215,7 +232,8 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     const head = make(document, 'div', 'afv-details-head');
     const title = make(document, 'h2', 'afv-details-title', [kindWords(words, node), node.identifier].filter(Boolean).join(' '));
     const close = button(document, words.close, '×', 'afv-close');
-    on(close, 'click', () => closeDetails(true));
+    // Not through on(): the button goes with the next selection, and its listener with it.
+    close.addEventListener('click', () => closeDetails(true));
     head.append(title, close);
     const list = make(document, 'dl', 'afv-details-list');
     term(list, words.kind, kindWords(words, node));
@@ -244,8 +262,10 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     setRect(selectionMark, boxOf(index), 3);
     showDetails(index);
     status.textContent = '';
-    const fragment = fragmentOf(elementId, nodes, index);
-    if (page.window.location.hash !== fragment) page.window.history.replaceState(null, '', fragment);
+    // A node no link names alone leaves the address naming none, not another.
+    const location = page.window.location;
+    const fragment = fragmentOf(elementId, nodes, index) ?? '';
+    if (location.hash !== fragment) page.window.history.replaceState(null, '', fragment || `${location.pathname}${location.search}`);
     // The details take room from the drawing: shown once it is laid out again.
     page.window.requestAnimationFrame(() => {
       measure();
@@ -254,8 +274,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
   };
 
   const focusRow = (row: number) => {
-    at = row;
-    showRow(row);
+    goTo(row);
     const index = rows[row].node;
     elements[index]?.focus({ preventScroll: true });
     moveTo(reveal(view, boxOf(index), size));
@@ -292,9 +311,9 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     const index = Number((element as SVGElement).dataset.node);
     if (at < 0 || rows[at].node !== index) {
       const row = firstRow[index];
-      if (row >= 0) at = row;
-    }
-    showRow(at);
+      if (row >= 0) goTo(row);
+      else showRow(at);
+    } else showRow(at);
   });
   on<FocusEvent>(svg, 'focusout', () => {
     treeFocused = false;
@@ -331,21 +350,24 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     if (!element) return;
     const index = Number((element as SVGElement).dataset.node);
     const row = firstRow[index];
-    if (row >= 0) at = row;
+    if (row >= 0) goTo(row);
     (element as SVGElement).focus({ preventScroll: true });
     select(index);
   };
   on<PointerEvent>(stage, 'pointerup', release);
   on<PointerEvent>(stage, 'pointercancel', release);
-  // The wheel pans; with Ctrl or ⌘ (and a trackpad's pinch) it zooms about the pointer.
+  // The wheel pans, where the page does not scroll; with Ctrl or ⌘ (and a trackpad's pinch) it zooms about the pointer.
   on<WheelEvent>(
     stage,
     'wheel',
     (event) => {
+      const zooming = event.ctrlKey || event.metaKey;
+      // Where the panes are below the drawing (a narrow screen), the wheel scrolls to them.
+      if (!zooming && body.scrollHeight > body.clientHeight) return;
       event.preventDefault();
       const rect = stage.getBoundingClientRect();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
-      if (event.ctrlKey || event.metaKey) {
+      if (zooming) {
         moveTo(zoomAt(view, Math.exp(-event.deltaY * unit * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top }));
       } else {
         moveTo(panBy(view, -event.deltaX * unit, -event.deltaY * unit));
@@ -394,7 +416,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     const node = nodes[row.node];
     const item = make(document, 'li', row.reference ? 'afv-outline-item afv-reference' : 'afv-outline-item');
     const link = make(document, 'a', 'afv-outline-link');
-    link.href = fragmentOf(elementId, nodes, row.node);
+    link.href = fragmentOf(elementId, nodes, row.node) ?? `#${elementId}`;
     link.dataset.node = String(row.node);
     const kind = make(document, 'span', 'afv-outline-kind', kindWords(words, node));
     const identifier = make(document, 'span', 'afv-outline-identifier af-mono', node.identifier);
@@ -412,10 +434,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     event.preventDefault();
     const index = Number((link as HTMLElement).dataset.node);
     const row = firstRow[index];
-    if (row >= 0) {
-      at = row;
-      showRow(row);
-    }
+    if (row >= 0) goTo(row);
     select(index);
   });
 
@@ -428,10 +447,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
       return;
     }
     const row = firstRow[named];
-    if (row >= 0) {
-      at = row;
-      showRow(row);
-    }
+    if (row >= 0) goTo(row);
     select(named);
   };
   on(page.window, 'hashchange', follow);
@@ -442,14 +458,14 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     if (next.width === size.width && next.height === size.height) return;
     size = next;
     if (fitted) view = fit(bounds, size);
-    apply();
+    // While printing, the whole drawing stays drawn (beforeprint): the view is put back after.
+    if (!beforePrint) apply();
   };
   const observer = new ResizeObserver(() => measure());
   observer.observe(stage);
   cleanups.push(() => observer.disconnect());
 
   // Print the whole drawing, and the outline after it.
-  let beforePrint: View | null = null;
   on(page.window, 'beforeprint', () => {
     beforePrint = view;
     const [x, y, width, height] = bounds;
