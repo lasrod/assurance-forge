@@ -74,7 +74,7 @@ test('Save Review downloads the report beside the case, and the review is saved 
   const json = JSON.parse(report.text);
   expect(json.format).toBe('assurance-forge-review');
   expect(json.findings.map((finding: { id: string }) => finding.id)).toEqual(['F1']);
-  await expect(status(page)).toHaveText('Downloaded prechecks.review.json. The browser keeps it with your downloads.');
+  await expect(status(page)).toHaveText('Downloaded prechecks.review.json.');
   await expect(unsavedReview(page)).toHaveCount(0);
 
   await file(page, 'CL.2', 'Two claims.');

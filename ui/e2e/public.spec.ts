@@ -7,7 +7,7 @@
 // with no interface asked first, and the last cleared sharing it again (MX16).
 
 import { expect, test, type Page } from '@playwright/test';
-import { consequence, toggletipSaid } from './patterns';
+import { consequence, menuReason, toggletipSaid } from './patterns';
 
 const SAMPLE = 'modular-public.sacm.xmi';
 
@@ -89,8 +89,10 @@ test('the mark is not cleared while an away element cites it through the interfa
   expect(await drawnPublic(page, 'BA1')).toBe(true);
   const item = (await menuOf(page, 'BA1')).getByRole('menuitem', { name: 'Clear the public mark' });
   await expect(item).toHaveAttribute('aria-disabled', 'true');
-  await expect(item).toHaveAccessibleDescription('Away elements cite it through its module’s interface: BA1 (Vehicle). Remove them first.');
+  await expect(item).toHaveAccessibleDescription('Cited by BA1 (Vehicle)');
   await item.click({ force: true });
+  await expect((await menuReason(item)).shown).toHaveText('Cited by BA1 (Vehicle)');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   expect(await revision(page)).toBe(1);
   // A goal that is not public is offered to be made so.
@@ -257,9 +259,10 @@ test.describe('the Public checkbox in Element Properties (UT8, R2)', () => {
     await select(page, 'BG2');
     await box(page).check();
     await expect.poll(() => drawnPublic(page, 'BG2')).toBe(true);
-    await expect(status(page)).toHaveText('BG2 made public: its module’s interface cites it.');
+    await expect(status(page)).toHaveText('BG2 made public.');
     await expect(popup(page)).toBeHidden();
-    await expect(page.getByTestId('status-undo')).toHaveCount(0);
+    // The status line offers Undo for it, as for any edit (UT3).
+    await expect(page.getByTestId('status-undo')).toBeVisible();
     await box(page).uncheck();
     await expect.poll(() => drawnPublic(page, 'BG2')).toBe(false);
     await expect(popup(page)).toBeHidden();

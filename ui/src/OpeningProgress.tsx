@@ -65,7 +65,7 @@ export function OpeningProgress({ opening, inline, cancel, t, onCancel }: { open
         detail={inline ? undefined : t(phase)}
       />
       {cancel && (
-        <Button title={t('openingCancelTip')} onClick={onCancel} data-testid={inline ? 'opening-cancel' : 'opening-card-cancel'}>
+        <Button onClick={onCancel} data-testid={inline ? 'opening-cancel' : 'opening-card-cancel'}>
           {t('cancel')}
         </Button>
       )}

@@ -65,7 +65,7 @@ test('a case opened is saved; a change marks the title and the status bar, and F
   // The goal added is in what was saved, with its identifier.
   expect(file.text).toContain('assuranceForge.gsn.identifier');
   expect(file.text).toContain('G1');
-  await expect(status(page)).toHaveText(`Downloaded ${SAMPLE}. The browser keeps it with your downloads.`);
+  await expect(status(page)).toHaveText(`Downloaded ${SAMPLE}.`);
   await expect(modified(page)).toBeHidden();
   await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
 
@@ -101,7 +101,7 @@ test('a case named .sacm opens and saves under its own name, as one named .sacm.
   const again = await downloaded(page, () => page.keyboard.press('Control+s'));
   expect(again.name).toBe('brake.sacm');
   expect(again.text).toContain('<sacm:AssuranceCasePackage');
-  await expect(status(page)).toHaveText('Downloaded brake.sacm. The browser keeps it with your downloads.');
+  await expect(status(page)).toHaveText('Downloaded brake.sacm.');
 });
 
 test('Ctrl+S in a field saves what the field holds', async ({ page }) => {

@@ -130,7 +130,7 @@ test('a pass marked as having found nothing; a finding filed in it takes the mar
   await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Mitigated how far?');
   await page.getByTestId('finding-file').click();
-  await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2 has an open finding now, so it is no longer marked as having found nothing.');
+  await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2: mark removed, a finding is open.');
   await expect(pass(page, 'wording')).toHaveText('Wording: 1 open findings');
   // While it is open, the pass cannot be marked.
   await page.getByTestId('element-review-packet').click();

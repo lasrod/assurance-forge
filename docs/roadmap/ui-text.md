@@ -110,8 +110,10 @@ happened that the person did not do".
 **Unavailable with a reason (UT4).** `Button` and `Checkbox` take
 `unavailable` and `reason`: aria-disabled, in the Tab order, the reason shown
 as a toggletip on hover, on focus and on a click or Space, and given as the
-control's description. A `MenuItem`'s `note` (UT5) and a `SegmentedControl`
-option's `unavailable` already do this in DATUM.
+control's description. A `SegmentedControl` option's `unavailable` already
+does this in DATUM. A `MenuItem` takes `unavailable` and `reason` (UT5): no
+line under it; chosen (a click, Enter or Space) or pointed at, the reason
+shows beside the menu, which stays open, and is said politely when chosen.
 
 **What DATUM lacks.** Named here for the DATUM maintainer; the interface
 uses stand-ins in `ui/src/design/` until they come. DATUM 0.4.0-rc.3 brought
@@ -124,7 +126,7 @@ and a toggletip beside a `Field`'s or a `Checkbox`'s label (their
 | A status message with an action | The status line's Undo | `Status` is a span; a button can be put in it, but DATUM has no rule for it |
 | `Checkbox` `unavailable` with a reason | UT4 on a checkbox | `Checkbox` has `disabled` only |
 | A reason on `Button`'s `unavailable` | UT4 on a button | `Button` has `unavailable`, with no reason shown |
-| An unavailable `MenuItem` that reports being chosen | UT5: the full reason in the status line when an unavailable item is chosen | An unavailable item's action is dropped, for the item and the menu (DATUM 0.4.0-rc.3: "choosing it does nothing") |
+| An unavailable `MenuItem` that reports being chosen | UT5: the reason said when an unavailable item is chosen | An unavailable item's action is dropped, for the item and the menu (DATUM 0.4.0-rc.3: "choosing it does nothing"); its reason is a standing `note`. A stand-in in `ui/src/design/MenuItem.tsx` since U3 |
 
 `ui/src/design/index.ts` does not export DATUM's `Popover` today; nothing
 here needs it.
@@ -513,8 +515,14 @@ operation changes.
       reason on `Button` and `Checkbox` and the status line's action are
       still stand-ins (part of #761).
 - [x] **U2. Element Properties** (UT7, UT8; R1 to R3; EP1 to EP19).
-- [ ] **U3. Menus and the status bar** (UT5; MN1 to MN9, SB1 to SB13). The
-      status line's messages with Undo, and the tooltips shortened.
+- [x] **U3. Menus and the status bar** (UT5; MN1 to MN9, SB1 to SB13). The
+      status line's messages with Undo, and the tooltips shortened. No line
+      under an unavailable menu item: chosen (a click, Enter or Space) or
+      pointed at, it says why beside the menu, which stays open, and the
+      reason is its description and said politely when chosen; a stand-in
+      `MenuItem` in `ui/src/design/` until DATUM has one. Every edit's
+      message in the status line has Undo while it is the last edit
+      (part of #761).
 - [ ] **U4. No confirm for undoable edits** (R4, R6; DPu1, DPu2, DRm1 to
       DRm6). `PublicDialog`, `RemoveDialog`, `LineRemoveDialog` and
       `AcpRemoveDialog` go, with their keys; UT3's popup says the rest.

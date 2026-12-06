@@ -3,6 +3,7 @@
 // their refusals said on the name field and on the menu.
 
 import { expect, test, type Page } from '@playwright/test';
+import { menuReason } from './patterns';
 
 const SAMPLE = 'modular.sacm.xmi';
 
@@ -32,7 +33,7 @@ test('a new module is added beside the one shown, shown empty, and taken back by
   await expect.poll(() => shown(page)).toBe('pkg_vehicle');
   await row(page, 'Vehicle Argument').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', /^New Module Inside…/, 'New Contract Module…', 'Rename Module…', /^Remove Module/]);
+  await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', 'New Module Inside…', 'New Contract Module…', 'Rename Module…', 'Remove Module']);
   await menu.getByRole('menuitem', { name: 'New Module…' }).click();
   // A name no module has, ready to type over.
   const name = dialog(page).getByTestId('module-name');
@@ -107,8 +108,10 @@ test('only an empty module is removed; the menu says why another is not', async 
   const vehicle = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
   const remove = vehicle.getByRole('menuitem', { name: /^Remove Module/ });
   await expect(remove).toHaveAttribute('aria-disabled', 'true');
-  await expect(remove).toContainText('The module holds elements: only an empty module is removed.');
+  await expect(remove).toHaveText('Remove Module');
   await remove.click({ force: true });
+  await expect((await menuReason(remove)).shown).toHaveText('Not empty');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   expect((await hook(page)).revision).toBe(1);
 
@@ -140,9 +143,9 @@ test('the module commands are worded in Japanese', async ({ page }) => {
   const tree = page.getByRole('tree', { name: 'ケースエクスプローラー' });
   await tree.getByRole('treeitem', { name: 'Braking 論証' }).click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'ケースエクスプローラー: Braking' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['新しいモジュール…', /^中に新しいモジュール…/, '新しい契約モジュール…', 'モジュール名を変更…', /^モジュールを削除/]);
-  await expect(menu.getByRole('menuitem', { name: /^中に新しいモジュール…/ })).toContainText('論証があります');
-  await expect(menu.getByRole('menuitem', { name: /^モジュールを削除/ })).toContainText('モジュールに要素があります。');
+  await expect(menu.getByRole('menuitem')).toHaveText(['新しいモジュール…', '中に新しいモジュール…', '新しい契約モジュール…', 'モジュール名を変更…', 'モジュールを削除']);
+  await expect(menu.getByRole('menuitem', { name: '中に新しいモジュール…' })).toHaveAccessibleDescription('論証があります');
+  await expect(menu.getByRole('menuitem', { name: 'モジュールを削除' })).toHaveAccessibleDescription('空ではありません');
   await menu.getByRole('menuitem', { name: '新しいモジュール…', exact: true }).click();
   const name = dialog(page).getByTestId('module-name');
   await expect(name).toHaveValue('新しいモジュール');

@@ -173,7 +173,9 @@ test('while a proposal is shown, the export says to close it first', async ({ pa
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Export', exact: true }).click();
   const item = page.getByRole('menuitem', { name: /^Diagram as SVG…/ });
   await expect(item).toHaveAttribute('aria-disabled', 'true');
-  await expect(item).toContainText('Close the proposal shown first');
+  // Why, when it is chosen (UT5): no line under its name.
+  await expect(item).toHaveText('Diagram as SVG…');
+  await expect(item).toHaveAccessibleDescription('Not while previewing a proposal');
 });
 
 test('the export module is fetched on the first export, not before and not again', async ({ page }) => {

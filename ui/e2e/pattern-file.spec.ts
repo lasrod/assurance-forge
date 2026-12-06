@@ -159,7 +159,11 @@ test('a pattern file opens as a pattern, with its identifier and version', async
   await opened(page, PATTERN_FILE);
   await expect(page).toHaveTitle(`${PATTERN_FILE} – Pattern – Assurance Forge`);
   await expect(mode(page)).toHaveText('Pattern argument-over-each-command 1.0');
-  await expect(mode(page)).toHaveAttribute('title', /This file is a pattern/);
+  // What a pattern file allows is behind the (?) beside it.
+  await expect(mode(page)).not.toHaveAttribute('title');
+  await page.getByTestId('pattern-mode-tip').getByRole('button', { name: 'About Pattern' }).click();
+  await expect(await toggletipSaid(page.getByTestId('pattern-mode-tip'))).toHaveText('Pattern notation is set here.');
+  await page.keyboard.press('Escape');
   // A case is no pattern.
   await opened(page, PATTERN);
   await expect(page).toHaveTitle(`${PATTERN} – Assurance Forge`);

@@ -180,7 +180,7 @@ test('Save Review while the proposals are made again saves them made again on th
   const proposal = Object.fromEntries(report.proposals.map((each) => [each.id, each]));
   expect(proposal.P1.against).toBe(was);
   for (const id of ['P2', 'P3', 'P4']) expect([id, proposal[id].against]).toEqual([id, report.case.digest]);
-  await expect(page.getByTestId('status')).toHaveText('Downloaded prechecks.review.json. The browser keeps it with your downloads.');
+  await expect(page.getByTestId('status')).toHaveText('Downloaded prechecks.review.json.');
   // The page shows them as saved, the slices it was asking for no longer needed.
   await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 20 * SLOW });
   for (const id of ['P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);

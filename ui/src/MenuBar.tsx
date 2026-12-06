@@ -18,7 +18,7 @@ export interface PanelChoice {
 interface MenuBarProps {
   t: (key: MessageKey) => string;
   canOpen: boolean;
-  /** The core is still starting: why Open… is unavailable, if it is. */
+  /** The core is still starting: why Open… is unavailable, if it is, said when it is chosen (UT5). */
   starting: boolean;
   onOpen: () => void;
   /** File ▸ New Case (W51), available as Open… is. */
@@ -41,9 +41,9 @@ interface MenuBarProps {
   onOpenReview: () => void;
   /** Null until the review has been read: there is nothing to export yet. */
   onExportReview: (() => void) | null;
-  /** File ▸ Export ▸ Diagram as SVG… (X1), while a file is open; `exportSvgNote` says why it is unavailable, if it is (a proposal shown). */
+  /** File ▸ Export ▸ Diagram as SVG… (X1), while a file is open; `exportReason` says why it is unavailable, if it is (a proposal shown). */
   onExportSvg: () => void;
-  exportSvgNote: string | null;
+  exportReason: string | null;
   /** File ▸ Export ▸ Interactive Diagram… (X3), unavailable as Diagram as SVG… is. */
   onExportPage: () => void;
   /** What Undo and Redo can do now; null while nothing is open. */
@@ -88,7 +88,7 @@ export function MenuBar({
   onOpenReview,
   onExportReview,
   onExportSvg,
-  exportSvgNote,
+  exportReason,
   onExportPage,
   history,
   onUndo,
@@ -111,7 +111,7 @@ export function MenuBar({
           shortcut={newCaseShortcut ? newCaseKey() : undefined}
           textValue={t('newCaseMenu')}
           unavailable={!canOpen}
-          note={!canOpen && starting ? t('starting') : undefined}
+          reason={!canOpen && starting ? t('starting') : undefined}
           onAction={onNewCase}
         >
           {t('newCaseMenu')}
@@ -120,7 +120,7 @@ export function MenuBar({
           id="newPattern"
           textValue={t('newPatternMenu')}
           unavailable={!canOpen}
-          note={!canOpen && starting ? t('starting') : undefined}
+          reason={!canOpen && starting ? t('starting') : undefined}
           onAction={onNewPattern}
         >
           {t('newPatternMenu')}
@@ -130,7 +130,7 @@ export function MenuBar({
           shortcut={openShortcut()}
           textValue={t('open')}
           unavailable={!canOpen}
-          note={!canOpen && starting ? t('starting') : undefined}
+          reason={!canOpen && starting ? t('starting') : undefined}
           onAction={onOpen}
         >
           {t('open')}
@@ -144,7 +144,7 @@ export function MenuBar({
             ))}
           </Submenu>
         ) : (
-          <MenuItem id="recent" unavailable note={t('noRecent')}>
+          <MenuItem id="recent" unavailable reason={t('noRecent')}>
             {t('openRecent')}
           </MenuItem>
         )}
@@ -176,8 +176,8 @@ export function MenuBar({
           <MenuItem
             id="exportSvg"
             textValue={t('exportSvgMenu')}
-            unavailable={!canClose || exportSvgNote !== null}
-            note={canClose && exportSvgNote !== null ? exportSvgNote : undefined}
+            unavailable={!canClose || exportReason !== null}
+            reason={canClose && exportReason !== null ? exportReason : undefined}
             onAction={onExportSvg}
           >
             {t('exportSvgMenu')}
@@ -185,8 +185,8 @@ export function MenuBar({
           <MenuItem
             id="exportPage"
             textValue={t('exportPageMenu')}
-            unavailable={!canClose || exportSvgNote !== null}
-            note={canClose && exportSvgNote !== null ? exportSvgNote : undefined}
+            unavailable={!canClose || exportReason !== null}
+            reason={canClose && exportReason !== null ? exportReason : undefined}
             onAction={onExportPage}
           >
             {t('exportPageMenu')}
@@ -203,7 +203,6 @@ export function MenuBar({
           shortcut={undoShortcut()}
           textValue={t('undo')}
           unavailable={!history?.canUndo}
-          note={history && !history.canUndo ? t('nothingToUndo') : undefined}
           onAction={onUndo}
         >
           {t('undo')}
@@ -213,7 +212,6 @@ export function MenuBar({
           shortcut={redoShortcut()}
           textValue={t('redo')}
           unavailable={!history?.canRedo}
-          note={history && !history.canRedo ? t('nothingToRedo') : undefined}
           onAction={onRedo}
         >
           {t('redo')}

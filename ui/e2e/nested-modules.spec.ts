@@ -6,6 +6,7 @@
 // that holds modules); and a file that mixes them drawn as it is.
 
 import { expect, test, type Page } from '@playwright/test';
+import { menuReason } from './patterns';
 
 const NESTED = 'nested-modules.sacm.xmi';
 const MIXED = 'nested-modules-mixed.sacm.xmi';
@@ -91,7 +92,7 @@ test('New Module Inside… on an empty module makes it a module of modules, whos
   const menu = page.getByRole('menu', { name: 'Case Explorer: Platform' });
   const inside = menu.getByRole('menuitem', { name: 'New Module Inside…' });
   await expect(inside).not.toHaveAttribute('aria-disabled', 'true');
-  await inside.click();
+  await inside.click({ force: true });
   await expect(dialog(page).getByRole('heading')).toHaveText('New module in Platform');
   await dialog(page).getByTestId('module-name').fill('Chassis');
   await page.keyboard.press('Enter');
@@ -118,8 +119,10 @@ test('a module is not made inside a module that holds an argument: the item says
   const menu = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
   const inside = menu.getByRole('menuitem', { name: /^New Module Inside…/ });
   await expect(inside).toHaveAttribute('aria-disabled', 'true');
-  await expect(inside).toContainText('Holds an argument');
+  await expect(inside).toHaveText('New Module Inside…');
   await inside.click({ force: true });
+  await expect((await menuReason(inside)).shown).toHaveText('Holds an argument');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   expect(await revision(page)).toBe(1);

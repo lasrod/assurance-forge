@@ -80,7 +80,14 @@ export const REVIEW_NOT_ANSWERED = 'AF-REVIEW-011';
 
 export const RECOVERY_DELAY = 1000;
 
-export type DocumentState =
+/**
+ * What the status line says, of the document and of what was last done to
+ * it. A state an edit gave carries `made`, the revision the edit made, which
+ * the status line's Undo takes back while it is the last (UT3).
+ */
+export type DocumentState = Said & { made?: number };
+
+type Said =
   | { kind: 'starting' }
   | { kind: 'recentGone' }
   | { kind: 'failed'; code: string; detail: string }
@@ -116,28 +123,23 @@ export type DocumentState =
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
   /**
-   * A Goal's undeveloped mark set or cleared: its identifier, whether the
-   * mark replaced its to-be-supported-by-contract mark (MX18), and the
-   * revision the edit made, which the status line's Undo takes back while
-   * it is the last (UT3).
+   * A Goal's undeveloped mark set or cleared: its identifier, and whether
+   * the mark replaced its to-be-supported-by-contract mark (MX18).
    */
-  | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string; wasContract?: boolean; revision?: number }
+  | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string; wasContract?: boolean }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
   /**
    * A node's public mark set or cleared (W67): with `module`, the module that
    * now shares only its public elements, or everything again (MX16); with
-   * `cited`, the away elements that first mark reports, named. With
-   * `module`, the revision the edit made, which the status line's Undo takes
-   * back while it is the last (UT3).
+   * `cited`, the away elements that first mark reports, named.
    */
-  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string; revision?: number }
+  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string }
   /**
    * A Goal's to-be-supported-by-contract mark set or cleared (W70, MX18):
-   * its identifier, whether it was undeveloped, which the mark replaced, and
-   * the revision the edit made, as for `undevelopedSet`.
+   * its identifier, and whether it was undeveloped, which the mark replaced.
    */
-  | { kind: 'contractSet'; supportedByContract: boolean; identifier: string; wasUndeveloped: boolean; revision?: number }
+  | { kind: 'contractSet'; supportedByContract: boolean; identifier: string; wasUndeveloped: boolean }
   /**
    * A line's ball set or removed (W55): the node at its lower end, whether
    * that marked it uninstantiated, and whether its label went with it.
@@ -740,7 +742,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       anchor: string | null,
       about: NodeKind | null,
       onShown: EditShown,
-      said?: DocumentState | ((revision: number) => DocumentState),
+      said?: DocumentState,
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
       if (!on || shown.current === null) return 'refused';
@@ -824,19 +826,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           () => undefined,
         );
       }
-      if (said) setState(typeof said === 'function' ? said(result.revision) : said);
+      // What an edit of the user's did is said with the revision it made,
+      // for the status line's Undo (UT3); an undo, a redo, a proposal shown
+      // and a recovery restored are not edits Undo takes back alone.
+      const say = (next: DocumentState) => setState(followable ? { ...next, made: result.revision } : next);
+      if (said) say(said);
       else if (what === 'proposal') {
-        if (result.result === 'shown' && result.proposal) setState({ kind: 'proposalShown', id: result.proposal });
+        if (result.result === 'shown' && result.proposal) say({ kind: 'proposalShown', id: result.proposal });
       } else if (what === 'add') {
-        if (details) setState({ kind: 'added', added: details.kind, identifier: details.identifier, module: details.away?.module });
+        if (details) say({ kind: 'added', added: details.kind, identifier: details.identifier, module: details.away?.module });
       } else if (what === 'challenge') {
-        if (details) setState({ kind: 'challenged', added: details.kind, identifier: details.identifier });
+        if (details) say({ kind: 'challenged', added: details.kind, identifier: details.identifier });
       } else if (what === 'acp') {
-        if (details) setState({ kind: 'acpAdded', identifier: details.identifier });
-      } else if (history) setState({ kind: what === 'undo' ? 'undone' : 'redone' });
-      else if (what === 'glossary') setState({ kind: 'glossaryChanged' });
-      else if (what === 'location') setState({ kind: 'locationChanged' });
-      else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') setState({ kind: 'textChanged', field: what });
+        if (details) say({ kind: 'acpAdded', identifier: details.identifier });
+      } else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
+      else if (what === 'glossary') say({ kind: 'glossaryChanged' });
+      else if (what === 'location') say({ kind: 'locationChanged' });
+      else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') say({ kind: 'textChanged', field: what });
       return 'applied';
     },
     [showRelayout, readProblems],
@@ -1368,7 +1374,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         id,
         'goal',
         onShown,
-        (made) => ({ kind: 'undevelopedSet', undeveloped, identifier, wasContract, revision: made }),
+        { kind: 'undevelopedSet', undeveloped, identifier, wasContract },
       ),
     [edit, followingEdits],
   );
@@ -1416,7 +1422,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         id,
         about,
         onShown,
-        (made) => ({ kind: 'publicSet', isPublic, identifier, module, cited, revision: made }),
+        { kind: 'publicSet', isPublic, identifier, module, cited },
       ),
     [edit, followingEdits],
   );
@@ -1447,7 +1453,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         id,
         'goal',
         onShown,
-        (made) => ({ kind: 'contractSet', supportedByContract, identifier, wasUndeveloped, revision: made }),
+        { kind: 'contractSet', supportedByContract, identifier, wasUndeveloped },
       ),
     [edit, followingEdits],
   );

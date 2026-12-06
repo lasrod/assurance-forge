@@ -18,7 +18,6 @@ export {
   Menu,
   MenuBar,
   MenuBarMenu,
-  MenuItem,
   MenuSection,
   MenuSeparator,
   Notice,
@@ -73,6 +72,9 @@ export { Consequence, type ConsequenceAction, type ConsequenceProps } from './Co
 // Checkbox are DATUM's, with the reason added.
 export { StatusAction } from './StatusAction';
 export { Button, Checkbox, type ButtonProps, type CheckboxProps } from './Unavailable';
+// Until DATUM has a menu item that says why it is unavailable when it is
+// chosen (UT5): DATUM's MenuItem, with the reason added.
+export { MenuItem, type MenuItemProps } from './MenuItem';
 export {
   Check,
   CircleHelp,

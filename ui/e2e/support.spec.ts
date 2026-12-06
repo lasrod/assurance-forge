@@ -78,7 +78,7 @@ test('each switch is one edit, drawn and said, and one undo step; the goal’s m
   await expect.poll(() => marks(page, 'G3')).toEqual([]);
   await expect(status(page)).toHaveText('To-be-supported-by-contract mark of G3 cleared.');
   await expect(popup(page)).toBeHidden();
-  await expect(page.getByTestId('status-undo')).toHaveCount(0);
+  await expect(page.getByTestId('status-undo')).toBeVisible();
   // None to By contract, and back to Undeveloped.
   await option(page, 'By contract').check();
   await expect.poll(() => marks(page, 'G3')).toEqual(['contract']);
