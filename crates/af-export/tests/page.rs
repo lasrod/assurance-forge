@@ -12,7 +12,7 @@ use sacm::xmi::{self, Mode, ReadOptions};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
-const FIXTURES: [(&str, &str); 8] = [
+const FIXTURES: [(&str, &str); 9] = [
     ("sacm_example_core_argument.sacm.xmi", "en"),
     ("assurance-forge-example.sacm.xmi", "en"),
     ("gallery-shared-support.sacm.xmi", "en"),
@@ -21,6 +21,7 @@ const FIXTURES: [(&str, &str); 8] = [
     ("challenges.sacm.xmi", "en"),
     ("pattern.sacm.xmi", "en"),
     ("modular.sacm.xmi", "en"),
+    ("modular-references.sacm.xmi", "en"),
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -215,6 +216,7 @@ fn ids(element: &Value, out: &mut Vec<String>) {
 #[test]
 fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_outlined() {
     let schema = schema();
+    let mut kinds = std::collections::BTreeSet::new();
     for (file, language) in FIXTURES {
         let (engine, view, diagram) = read(&testdata(&format!("sacm/{file}")), language);
         let page = page_of(&engine, &view, &diagram, language);
@@ -229,6 +231,11 @@ fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_out
             .as_array()
             .unwrap_or_else(|| panic!("{file}: nodes"));
         assert_eq!(nodes.len(), diagram.nodes.len(), "{file}: every node drawn");
+        kinds.extend(
+            nodes
+                .iter()
+                .filter_map(|node| node["kind"].as_str().map(str::to_owned)),
+        );
         // Each node's element is in the drawing, once.
         let mut drawn = Vec::new();
         ids(&data["drawing"], &mut drawn);
@@ -277,6 +284,20 @@ fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_out
         // The drawing is the SVG export's (DX11): the same tree.
         assert_eq!(data["drawing"]["name"], "svg");
         assert_eq!(data["drawing"]["attributes"]["class"], "af-diagram");
+    }
+    // The fixtures between them hold every kind the schema names but the
+    // neutral one, module and contract references (M8) among them.
+    for kind in [
+        "goal",
+        "strategy",
+        "solution",
+        "context",
+        "assumption",
+        "justification",
+        "moduleReference",
+        "contractReference",
+    ] {
+        assert!(kinds.contains(kind), "a fixture holds a {kind}: {kinds:?}");
     }
 }
 

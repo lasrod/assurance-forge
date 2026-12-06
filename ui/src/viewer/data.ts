@@ -17,7 +17,7 @@ export interface TreeElement {
 }
 
 /** A node's kind, a code the viewer words (DX23). */
-export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'neutral';
+export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'moduleReference' | 'contractReference' | 'neutral';
 
 export interface DiagramNode {
   /** The SACM id. */

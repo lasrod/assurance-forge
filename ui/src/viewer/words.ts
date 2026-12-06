@@ -34,6 +34,8 @@ const en = {
   context: 'Context',
   assumption: 'Assumption',
   justification: 'Justification',
+  moduleReference: 'Module reference',
+  contractReference: 'Contract reference',
   neutral: 'GSN type unknown',
   away: 'Away {kind}',
   zoomLevel: 'Zoom {percent}%',
@@ -74,6 +76,8 @@ const ja: Words = {
   context: 'コンテキスト',
   assumption: '仮定',
   justification: '正当化',
+  moduleReference: 'モジュール参照',
+  contractReference: '契約参照',
   neutral: 'GSN 種別不明',
   away: '外部{kind}',
   zoomLevel: '{percent}% 表示',
@@ -95,7 +99,8 @@ export function fill(template: string, values: Record<string, string | number>):
 
 /** The kind of `node` in GSN words: an away element's as "Away goal". */
 export function kindWords(words: Words, node: Pick<DiagramNode, 'kind' | 'away'>): string {
-  const kind = words[node.kind as Kind];
+  // A kind a later minor adds is shown as one GSN does not name.
+  const kind = words[node.kind as Kind] ?? words.neutral;
   if (!node.away) return kind;
   // English lowers the kind after "Away"; Japanese joins it as written.
   return fill(words.away, { kind: words === ja ? kind : kind.toLowerCase() });

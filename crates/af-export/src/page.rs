@@ -81,6 +81,8 @@ pub fn kind_code(kind: NodeKind) -> &'static str {
         NodeKind::Context => "context",
         NodeKind::Assumption => "assumption",
         NodeKind::Justification => "justification",
+        NodeKind::ModuleReference => "moduleReference",
+        NodeKind::ContractReference => "contractReference",
         NodeKind::Neutral => "neutral",
     }
 }
