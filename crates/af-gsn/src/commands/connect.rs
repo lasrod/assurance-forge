@@ -20,7 +20,7 @@ use sacm::edit::{
 use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
 
 use super::move_node::{Strategies, below};
-use super::{AddError, Nodes, Refusal, argument_package, changeable, held_place};
+use super::{AddError, Nodes, Refusal, argument_package, changeable, held_place, package_of};
 use crate::view::{EdgeKind, NodeKind, View};
 
 /// Whether one node can take the node connected.
@@ -174,7 +174,7 @@ impl Connector {
             return Err(Refusal::NotConnectable);
         }
         let element = document.get(id).ok_or(Refusal::NotANode)?;
-        let package = argument_package(element).ok_or(Refusal::NoPackage)?;
+        let package = package_of(element)?;
         let above: Vec<_> = view
             .edges
             .iter()

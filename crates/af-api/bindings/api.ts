@@ -427,7 +427,12 @@ elements: number,
  * file holds; null when it can be. Null for
  * every other package, which is not removed from the Case Explorer.
  */
-removalRefusal: string | null, };
+removalRefusal: string | null, 
+/**
+ * Whether its row opens a diagram (`show_package`): an argument
+ * package, or a contract module the view draws (R30).
+ */
+opens: boolean, };
 
 export type Point = { x: number, y: number, };
 

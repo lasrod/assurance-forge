@@ -3644,3 +3644,35 @@ fn k1_a_contract_module_is_shown_and_its_reference_opens_it() {
         .collect();
     assert!(serious.is_empty(), "{serious:?}");
 }
+
+#[test]
+fn k1_a_contract_module_shown_stays_shown_across_an_edit_and_its_undo() {
+    use af_api::contract::{EditResult, TextField};
+    let mut core = core("en");
+    core.open(&testdata("sacm/contract.sacm.xmi"));
+    // The Case Explorer row opens it; an interface's does not.
+    let opens: Vec<(String, bool)> = core
+        .packages()
+        .into_iter()
+        .map(|package| (package.id, package.opens))
+        .collect();
+    assert!(opens.contains(&("contract_braking".to_owned(), true)));
+    assert!(opens.contains(&("pkg_vehicle".to_owned(), true)));
+    assert!(opens.contains(&("api_vehicle".to_owned(), false)));
+    assert!(core.show_package(Some("contract_braking")));
+    // An edit, here of a goal another module holds, and its undo: the
+    // contract module stays shown, as a module does.
+    assert!(matches!(
+        core.set_text("G1", TextField::Name, "Vehicle"),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        core.diagram().expect("open").package.as_deref(),
+        Some("contract_braking")
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        core.diagram().expect("open").package.as_deref(),
+        Some("contract_braking")
+    );
+}

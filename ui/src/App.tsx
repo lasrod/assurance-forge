@@ -13,7 +13,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
@@ -115,8 +115,6 @@ import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgres
 
 /** The Case Explorer's row for the file itself, above its packages. */
 const FILE_ROW = ':file';
-/** The Case Explorer rows that open a diagram: an argument package's, and a contract module's (R30). */
-const opensDiagram = (kind: string) => kind === 'ArgumentPackage' || kind === 'ArgumentPackageBinding';
 // How long the pointer rests on a use of a term before its definition shows
 // (L5): chosen in the spike over DATUM's 600 ms, since the definition is what
 // pointing at a term is for.
@@ -2003,7 +2001,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // The Case Explorer: the file, and its packages under it.
   const explorer = useMemo(() => {
-    const kind = (sacmClass: string) => packageKind(sacmClass, t);
+    const kind = (item: Package) => packageKind(item.kind, t, item.opens);
     const built = packageTree(packages, kind);
     return fileName === null ? [] : [{ value: FILE_ROW, label: <span title={fileName}>{fileName}</span>, textValue: fileName, children: built.nodes }];
   }, [packages, fileName, t]);
@@ -2021,7 +2019,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const chooseExplorerRow = (row: string | null) => {
     setExplorerSelected(row);
     if (row === FILE_ROW) void showPackage(null);
-    else if (row && packages.some((item) => item.id === row && opensDiagram(item.kind))) void showPackage(row);
+    else if (row && packages.some((item) => item.id === row && item.opens)) void showPackage(row);
   };
   // The Case Explorer's menu (W57 to W59): a new module beside the row's
   // argument package, or the one shown; an argument package's row renamed
@@ -2038,7 +2036,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
   const chooseExplorerMenu = (id: string) => {
-    if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: menuModule?.id ?? shownPackage, name: freshModuleName(t('newModuleName'), packages) });
+    const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage')?.id ?? null;
+    if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: menuModule?.id ?? shownModule, name: freshModuleName(t('newModuleName'), packages) });
     else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '' });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
       void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null));

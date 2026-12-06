@@ -297,6 +297,13 @@ fn af_view_022_stays_for_a_binding_r15_keeps_out() {
     assert_eq!(codes(&whole, "ref"), [Code::ContractNotDrawn]);
     assert!(!ids(&whole).contains(&"inside"));
     assert!(of_package(document, &whole, "hidden").is_none());
+    // The binding kept out is itself unplaced, as before R30.
+    assert!(
+        whole
+            .unplaced
+            .iter()
+            .any(|unplaced| unplaced.id == "hidden" && unplaced.code == Code::KindNotDrawn)
+    );
 }
 
 #[test]
@@ -598,4 +605,94 @@ fn af_gsn_024_a_participant_package_without_an_interface_lends_what_it_holds() {
         .map(|(_, nodes)| nodes)
         .collect();
     assert_eq!(outside, [vec!["away_c".to_owned()]]);
+}
+
+// ===== The editor (K2 edits a contract module) =====
+
+/// A module `outer` holding a module `a`, with its interface, and a
+/// contract module `k` holding an element of its own, `own`: the commands'
+/// package of `own` is `k`, never `outer` around it.
+const NESTED: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="outer"><name content="Outer"/>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="a"><name content="A"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="ga"><name content="ga"/></argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ia" implements="a"><name content="IA"/>
+        <argumentElement xmi:type="sacm:Claim" xmi:id="ia_ga" isCitation="true" citedElement="ga" assertionDeclaration="asCited"><name content=""/></argumentElement>
+      </argumentElement>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageBinding" xmi:id="k" participantPackage="ia ia"><name content="K"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="own"><name content="own"/></argumentElement>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+#[test]
+fn af_edit_079_the_editor_changes_nothing_in_a_contract_module() {
+    use af_gsn::ElementKind;
+    use af_gsn::commands::{self, AddError, Refusal, Target};
+
+    let mut document = read_with_pkg_001(NESTED.as_bytes());
+    let before = bytes(&document);
+    let whole = view(&document, "en");
+    assert_eq!(node(&whole, "own").contract.as_deref(), Some("k"));
+    // A Goal from the empty canvas of the contract module shown goes into
+    // no other module (W9).
+    let refused = commands::add_in(
+        &mut document,
+        &whole,
+        Target::Canvas,
+        ElementKind::Goal,
+        Some("k"),
+    );
+    assert!(
+        matches!(refused, Err(AddError::Refused(Refusal::InContractModule))),
+        "{refused:?}"
+    );
+    assert_eq!(Refusal::InContractModule.code(), "AF-EDIT-079");
+    // Nor under its own goal, into the module around it.
+    let refused = commands::add(
+        &mut document,
+        &whole,
+        Target::Node("own"),
+        ElementKind::Goal,
+    );
+    assert!(
+        matches!(refused, Err(AddError::Refused(Refusal::InContractModule))),
+        "{refused:?}"
+    );
+    // Nor made public by the interface of the module around it (CA7).
+    assert_eq!(
+        commands::public_change(&document, &whole, "own", true),
+        Err(Refusal::InContractModule)
+    );
+    assert_eq!(bytes(&document), before);
+    // A Goal from the empty canvas of a module goes into it, as before.
+    let added = commands::add_in(
+        &mut document,
+        &whole,
+        Target::Canvas,
+        ElementKind::Goal,
+        Some("a"),
+    )
+    .expect("added to a");
+    assert_eq!(
+        view::argument_package_of(&document, &added.element).as_deref(),
+        Some("a")
+    );
+}
+
+#[test]
+fn a_proposal_narrows_no_away_element_of_a_contract_module() {
+    // AF-GSN-024 reports these by the participants (CA6), not AF-GSN-016's
+    // module interfaces, so what an agent is told a new interface narrows
+    // leaves them out.
+    let document = sample("contract-checks.sacm.xmi");
+    let whole = view(&document, "en");
+    assert_eq!(
+        node(&whole, "away_unpublished").contract.as_deref(),
+        Some("contract_checks")
+    );
+    assert!(wellformed::unpublished(&document, &whole).is_empty());
 }

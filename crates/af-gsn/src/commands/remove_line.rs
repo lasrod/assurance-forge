@@ -23,7 +23,7 @@ use sacm::edit::{
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
-use super::{AddError, Line, Refusal, argument_package, deletable, placeholder};
+use super::{AddError, Line, Refusal, deletable, package_of, placeholder};
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
 /// What removing a line would take with it.
@@ -219,7 +219,7 @@ impl Plan {
             if !can_hold_placeholder(document, relationship) {
                 return Err(Refusal::Entangled);
             }
-            let package = argument_package(relationship).ok_or(Refusal::NoPackage)?;
+            let package = package_of(relationship)?;
             return Ok(Plan {
                 change: Change::HoldPlace {
                     inference: id,

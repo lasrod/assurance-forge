@@ -85,8 +85,9 @@ pub enum Code {
     AwayDeclaration,
     /// AF-VIEW-022: a contract reference, drawn, whose contract module the
     /// view does not draw, so it does not open (R28): an
-    /// `ArgumentPackageBinding` held in an `AssuranceCasePackageInterface` or
-    /// `AssuranceCasePackageBinding`, whose elements R15 still keeps out.
+    /// `ArgumentPackageBinding` held in an `ArgumentPackageInterface`, an
+    /// `AssuranceCasePackageInterface` or an `AssuranceCasePackageBinding`,
+    /// whose elements R15 still keeps out.
     /// Narrowed on 6 December 2026 (contracts plan K1): every other binding
     /// is a contract module, drawn and opened (R30).
     ContractNotDrawn,
@@ -498,7 +499,7 @@ const GSN_NAMESPACES: [&str; 3] = [
 pub fn view(document: &Document, language: &str) -> View {
     let elements: Vec<SacmElement<'_>> = document
         .elements()
-        .filter(|element| is_argument_element(element.kind()))
+        .filter(|element| is_argument_element(element.kind()) && !is_contract_module(*element))
         .collect();
     let order: HashMap<&str, usize> = elements
         .iter()
@@ -507,8 +508,9 @@ pub fn view(document: &Document, language: &str) -> View {
         .collect();
 
     // R14, R15: groups, interfaces and what they contain, and what an
-    // assurance case package's interface or binding contains. A binding is
-    // a contract module (R30): a container, as a package is.
+    // assurance case package's interface or binding contains, a binding
+    // there included. Any other binding is a contract module (R30): a
+    // container, as a package is, and left out above.
     let hidden: HashSet<&str> = elements
         .iter()
         .filter(|element| is_hidden(**element))
@@ -1980,11 +1982,7 @@ pub(crate) fn can_hold_placeholder(document: &Document, inference: SacmElement<'
 /// contract module (R30), which are containers. A kind a later libSACM adds
 /// is included, and is unplaced by R14 until a rule names it.
 pub fn is_argument_element(kind: SacmKind) -> bool {
-    kind.package() == MetamodelPackage::Argumentation
-        && !matches!(
-            kind,
-            SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
-        )
+    kind.package() == MetamodelPackage::Argumentation && kind != SacmKind::ArgumentPackage
 }
 
 fn is_node_kind(kind: SacmKind) -> bool {
@@ -2020,7 +2018,12 @@ fn is_relationship(kind: SacmKind) -> bool {
 /// contract module (R30), whose elements are drawn.
 fn is_hidden(element: SacmElement<'_>) -> bool {
     let kind = element.kind();
-    if is_argument_element(kind) && !is_node_kind(kind) && !is_relationship(kind) {
+    // A binding is kept out only where R15 keeps out what it is in.
+    if kind != SacmKind::ArgumentPackageBinding
+        && is_argument_element(kind)
+        && !is_node_kind(kind)
+        && !is_relationship(kind)
+    {
         return true;
     }
     let mut parent = element.parent();

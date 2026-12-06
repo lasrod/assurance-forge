@@ -69,6 +69,18 @@ test('a contract module opens from its Case Explorer row, drawn as away elements
   ]);
   await page.screenshot({ path: 'test-results/contract-module.png' });
 
+  // New Module from its row goes beside an argument package, not into it.
+  await contract.click({ button: 'right' });
+  await page.getByRole('menu', { name: 'Case Explorer: BrakingContract' }).getByRole('menuitem', { name: 'New Module…' }).click();
+  await page.keyboard.type('Steering');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('status')).toHaveText('Module Steering added.');
+  await expect(row(page, /^Steering/)).toContainText('Argument');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(row(page, /^Steering/)).toHaveCount(0);
+  await row(page, /^BrakingContract/).click();
+  await expect.poll(() => shown(page)).toBe('contract_braking');
+
   // The file's row shows the whole case again; a module's row its module.
   await row(page, /contract\.sacm\.xmi/).click();
   await expect.poll(() => shown(page)).toBeNull();

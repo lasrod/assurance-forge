@@ -13,7 +13,7 @@ use sacm::model::{
     AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd,
 };
 
-use super::{AddError, Refusal, TextSet, argument_package, changeable, deletable};
+use super::{AddError, Refusal, TextSet, changeable, deletable, package_of};
 use crate::view::{EdgeKind, NodeKind, View};
 
 /// W26: why the undeveloped mark of the node `id` cannot be set to
@@ -216,7 +216,7 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
         relationship: held.id().clone(),
         sole,
         target: target.clone(),
-        package: argument_package(held).ok_or(Refusal::NoPackage)?,
+        package: package_of(held)?,
         name: held.name().cloned().unwrap_or_default(),
         joined,
     })

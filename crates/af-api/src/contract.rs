@@ -485,6 +485,9 @@ pub struct Package {
     /// file holds; null when it can be. Null for
     /// every other package, which is not removed from the Case Explorer.
     pub removal_refusal: Option<String>,
+    /// Whether its row opens a diagram (`show_package`): an argument
+    /// package, or a contract module the view draws (R30).
+    pub opens: bool,
 }
 
 // ===== The render model =====

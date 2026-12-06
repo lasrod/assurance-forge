@@ -591,6 +591,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-078",
         "Only a goal is marked to be supported by contract (GSN v3 Table 1:4-1): not a strategy, solution, context, assumption, justification, module or contract reference or neutral node, and not a counter goal, whose support no contract can provide since no away goal repeats it.",
     ),
+    (
+        "AF-EDIT-079",
+        "The element, or the diagram shown, is in a contract module (an argument package binding), which the editor does not change yet: nothing is added, connected, moved, made public or challenged there, and nothing goes into a module around it instead.",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (
@@ -722,7 +726,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-022",
-        "The element is a contract reference whose contract module (an argument package binding) is held in an assurance case package's interface or binding, which the view does not draw, so it does not open. The reference itself is drawn.",
+        "The element is a contract reference whose contract module (an argument package binding) is held in an interface, or in an assurance case package's binding, which the view does not draw, so it does not open. The reference itself is drawn.",
     ),
     (
         "AF-VIEW-023",

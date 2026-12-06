@@ -18,7 +18,7 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
-use super::{AddError, Refusal, argument_package, placeholder};
+use super::{AddError, Refusal, package_of, placeholder};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -497,7 +497,7 @@ impl Plan {
         let mut held: Vec<(ElementId, ElementId)> = Vec::new();
         for inference in &relationships.held {
             let element = document.get(inference.as_str()).ok_or(Refusal::Entangled)?;
-            let package = argument_package(element).ok_or(Refusal::NoPackage)?;
+            let package = package_of(element)?;
             held.push((element.id().clone(), package));
         }
 

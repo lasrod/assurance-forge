@@ -150,7 +150,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       with two modules, their interfaces and a binding; the gallery's.
       Built on 6 December 2026: R30 and R31 of the mapping record, R15,
       R28, V16 and AF-GSN-014 and 016 amended, AF-VIEW-022 narrowed, and
-      AF-GSN-021 to 024. An `ArgumentPackageBinding` is a contract module
+      AF-GSN-021 to 024, and AF-EDIT-079. An `ArgumentPackageBinding` is a contract module
       (R30): a diagram of its own, opened from its Case Explorer row
       ("Contract module") and from a contract reference naming it, by
       either tab, its identifier or Element Properties' Open contract
@@ -178,7 +178,9 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       contract module is. Fixtures `contract.sacm.xmi` (in the gallery) and
       `contract-checks.sacm.xmi`. In English and Japanese, Chromium,
       Firefox and WebKit. CA7's refusals by the editor are K2's, with the
-      editing of a contract module: nothing guards an edit inside one yet.
+      editing of a contract module; until then the editor changes nothing in
+      one (AF-EDIT-079), so that nothing goes into a module around it, and a
+      contract module shown stays shown across an edit and its undo.
       Proposed with K1, not decided: R30 and R31 as numbered; R31 itself;
       AF-VIEW-022 narrowed rather than retired; the four codes, their
       numbers and severities, and no repair for any; AF-GSN-024 as a check
@@ -191,7 +193,10 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       still "Module"; the agent's field `contract_module`; the Case
       Explorer's "Contract module"; EV.1's evidence trace and a packet's
       `EVIDENCE_PATH` still not following a contract reference into its
-      contract module, the plan being silent.
+      contract module, the plan being silent; AF-EDIT-079 and what it
+      refuses; AF-GSN-014 leaving out only an away element whose nearest
+      module is a contract module; a binding kept out by an argument
+      package's interface as well.
 - [ ] **K2.** Contract modules made (CA2 to CA4, CA8), after M7 and M8:
       every refusal leaving the document as it was, a write read back
       strictly with no diagnostic; both languages, browser tests.

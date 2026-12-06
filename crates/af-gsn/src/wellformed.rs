@@ -737,9 +737,13 @@ pub fn unpublished(document: &Document, view: &View) -> Vec<String> {
     view.nodes
         .iter()
         .filter(|node| {
-            node.away
-                .as_ref()
-                .is_some_and(|away| not_published(&public, &interfaced, document, away))
+            // An away element in a contract module is AF-GSN-024's, whose
+            // participants a new interface does not narrow alike (CA6).
+            node.contract.is_none()
+                && node
+                    .away
+                    .as_ref()
+                    .is_some_and(|away| not_published(&public, &interfaced, document, away))
         })
         .map(|node| node.id.clone())
         .collect()

@@ -15,9 +15,10 @@ describe('packageKind', () => {
     expect(packageKind('ArgumentPackageInterface', ja)).toBe('論証インターフェース');
   });
 
-  it('words an argument package binding as a contract module', () => {
-    expect(packageKind('ArgumentPackageBinding', en)).toBe('Contract module');
-    expect(packageKind('ArgumentPackageBinding', ja)).toBe('契約モジュール');
+  it('words an argument package binding the view draws as a contract module', () => {
+    expect(packageKind('ArgumentPackageBinding', en, true)).toBe('Contract module');
+    expect(packageKind('ArgumentPackageBinding', ja, true)).toBe('契約モジュール');
+    expect(packageKind('ArgumentPackageBinding', en)).toBe('Argument binding');
     expect(packageKind('AssuranceCasePackageBinding', en)).toBe('Assurance case binding');
   });
 
