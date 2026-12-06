@@ -13,7 +13,7 @@
 //! (`af_agent::link`), one JSON text each.
 
 use std::io;
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -333,6 +333,11 @@ impl Web {
             .as_ref()
             .is_some_and(|given| given.code == code && !given.dropped);
         if !same {
+            // A page paired with the code replaced is not the one the user
+            // means now: it is let go, and is sent no call again.
+            if state.page.take().is_some() {
+                eprintln!("af-mcp: web page let go: its code was replaced");
+            }
             state.given = Some(Given {
                 code,
                 at: Instant::now(),
@@ -398,23 +403,34 @@ impl Web {
     ///
     /// # Errors
     ///
-    /// No page is connected, the connection closed, what came back is not
-    /// a reply, or none came in time: the call may or may not have been
+    /// `NotConnected` when no page is connected or the call was never
+    /// sent to it. Otherwise the connection closed, what came back is not a
+    /// reply, or none came in time: the call may or may not have been
     /// answered, and that connection is not used again.
     pub fn call(&self, call: &Call) -> io::Result<Reply> {
-        let jobs = self
+        let (id, jobs) = self
             .shared
             .lock()
             .page
             .as_ref()
-            .map(|page| page.jobs.clone())
+            .map(|page| (page.id, page.jobs.clone()))
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "no page"))?;
         let (back, reply) = mpsc::channel();
+        // Not queued, or dropped unread when the connection ended: never sent.
         jobs.send((call.clone(), back))
             .map_err(|_| io::Error::new(io::ErrorKind::NotConnected, "page gone"))?;
-        reply
-            .recv_timeout(af_link::CALL_WAIT + POLL * 4)
-            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no reply in time"))?
+        match reply.recv_timeout(af_link::CALL_WAIT + POLL * 4) {
+            Ok(replied) => replied,
+            Err(RecvTimeoutError::Disconnected) => {
+                Err(io::Error::new(io::ErrorKind::NotConnected, "page gone"))
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                // That connection is not used again: a read tried once more
+                // waits for the page to dial again.
+                gone(&self.shared, id);
+                Err(io::Error::new(io::ErrorKind::TimedOut, "no reply in time"))
+            }
+        }
     }
 }
 
@@ -427,7 +443,11 @@ fn listen(
     session: &str,
 ) {
     for stream in listener.incoming() {
-        let Ok(stream) = stream else { continue };
+        let Ok(stream) = stream else {
+            // Out of descriptors, say: wait a moment rather than spin.
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        };
         {
             let mut state = shared.lock();
             if state.handshakes >= HANDSHAKES_AT_ONCE {
@@ -495,6 +515,19 @@ fn handshake(
 ) -> Option<(WebSocket<TcpStream>, u64, mpsc::Receiver<Job>)> {
     stream.set_read_timeout(Some(HANDSHAKE_WAIT)).ok()?;
     stream.set_write_timeout(Some(HANDSHAKE_WAIT)).ok()?;
+    // One deadline for the whole handshake and pairing, however slowly the
+    // other side writes: past it the connection is shut. `_done` ends the
+    // watch when this function returns.
+    let watched = stream.try_clone().ok()?;
+    let (_done, finished) = mpsc::channel::<()>();
+    std::thread::Builder::new()
+        .name("af-mcp web handshake deadline".to_owned())
+        .spawn(move || {
+            if finished.recv_timeout(HANDSHAKE_WAIT) == Err(RecvTimeoutError::Timeout) {
+                let _ = watched.shutdown(Shutdown::Both);
+            }
+        })
+        .ok()?;
     let config = WebSocketConfig::default()
         .max_message_size(Some(MESSAGE_MAX))
         .max_frame_size(Some(MESSAGE_MAX));
@@ -545,18 +578,14 @@ fn handshake(
         },
     };
     send(&mut socket, &challenge).ok()?;
-    let given: PageProof = read_message(&mut socket, started + HANDSHAKE_WAIT)?;
+    // A connection that leaves with af-mcp's proof and proves nothing
+    // counts as a wrong proof: proofs are not handed out without limit.
+    let Some(given) = read_message::<PageProof>(&mut socket, started + HANDSHAKE_WAIT) else {
+        wrong_proof(shared, &code);
+        return None;
+    };
     if !page_proved(&code, &hello.pair.page, &mcp, &given.proof) {
-        {
-            let mut state = shared.lock();
-            if let Some(held) = state.given.as_mut().filter(|held| held.code == code) {
-                held.wrong += 1;
-                if held.wrong >= PROOF_TRIES {
-                    held.dropped = true;
-                    eprintln!("af-mcp: pairing code dropped after {PROOF_TRIES} wrong proofs");
-                }
-            }
-        }
+        wrong_proof(shared, &code);
         eprintln!("af-mcp: web page refused: {}", codes::CODE_MISMATCH);
         return refuse(socket, codes::CODE_MISMATCH);
     }
@@ -587,14 +616,24 @@ fn handshake(
         },
     };
     if send(&mut socket, &welcome).is_err() {
-        let mut state = shared.lock();
-        if state.page.as_ref().is_some_and(|page| page.id == id) {
-            state.page = None;
-        }
+        gone(shared, id);
         return None;
     }
     eprintln!("af-mcp: web page {id} paired");
     Some((socket, id, calls))
+}
+
+/// A wrong proof of `code`, or none: after [`PROOF_TRIES`] the code is
+/// dropped.
+fn wrong_proof(shared: &Shared, code: &str) {
+    let mut state = shared.lock();
+    if let Some(held) = state.given.as_mut().filter(|held| held.code == code) {
+        held.wrong += 1;
+        if held.wrong >= PROOF_TRIES && !held.dropped {
+            held.dropped = true;
+            eprintln!("af-mcp: pairing code dropped after {PROOF_TRIES} wrong proofs");
+        }
+    }
 }
 
 fn refuse<T>(mut socket: WebSocket<TcpStream>, code: &str) -> Option<T> {

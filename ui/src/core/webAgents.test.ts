@@ -89,7 +89,7 @@ function setUp(code = 'K7QM4TXD9PWRH2FB') {
     code: () => code,
   });
   const tick = () => timers.splice(0).forEach((retry) => retry());
-  return { link, sockets, asked, kept, tick, block: () => void (blocked = true) };
+  return { link, sockets, asked, kept, worker, tick, block: () => void (blocked = true) };
 }
 
 /** Lets the page's queued work (the proofs, the worker's answers) run. */
@@ -228,5 +228,35 @@ describe('the web link', () => {
     expect(changes).toBeGreaterThan(0);
     await link.tell(null, 'G1', 'case.sacm');
     expect(asked.at(-1)).toEqual({ method: 'tell', args: [null, 'G1', 'case.sacm'] });
+  });
+
+  it('turned off, sends the worker no call af-mcp makes after, even while the worker takes the setting', async () => {
+    const { link, sockets, asked, worker } = setUp();
+    await link.set(true, []);
+    expect(await pair(sockets[0], 'K7QM4TXD9PWRH2FB')).toBe(true);
+    // The worker takes a while to take the setting, as it does behind a long call.
+    worker.set = () => new Promise((done) => setTimeout(done, 50));
+    const off = link.set(false, []);
+    sockets[0].say({ tool: 'case_overview', arguments: {}, client: 'c', title: null, session: 's', at: 1 });
+    await off;
+    await settle();
+    expect(asked.filter((each) => each.method === 'reply')).toEqual([]);
+    expect(sockets[0].closed()).toBe(true);
+  });
+
+  it('says it is not paired once it ends a paired connection itself', async () => {
+    const { link, sockets, worker } = setUp();
+    await link.set(true, []);
+    expect(await pair(sockets[0], 'K7QM4TXD9PWRH2FB')).toBe(true);
+    // The core's worker failed: the call cannot be answered, and the connection is ended.
+    worker.reply = async () => {
+      throw new Error('core-poisoned');
+    };
+    sockets[0].say({ tool: 'status', arguments: {}, client: 'c', title: null, session: 's', at: 1 });
+    await settle();
+    expect(sockets[0].closed()).toBe(true);
+    const state = await link.state();
+    expect(state.pairing?.state).toBe('dialing');
+    expect(state.listening).toBe(false);
   });
 });

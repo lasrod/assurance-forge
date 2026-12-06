@@ -413,16 +413,18 @@ fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
     let port = port();
     let mut client = Client::start(port, None);
     client.answered("pair", json!({ "code": CODE }));
-    // A page with another code finds af-mcp's proof wrong, and proves nothing.
+    // A page with another code finds af-mcp's proof wrong, and proves
+    // nothing: leaving with af-mcp's proof counts as a wrong proof.
     let mut other = dial(port);
     assert_eq!(
         pair(&mut other, "ANOTHERC0DE00000", None),
         Paired::WrongProof
     );
     drop(other);
-    // One that sends a proof anyway is refused, five times; then the code
-    // is dropped, and the right one is refused too until paired again.
-    for _ in 0..5 {
+    std::thread::sleep(Duration::from_millis(300));
+    // One that sends a proof anyway is refused, four more times; then the
+    // code is dropped, and the right one is refused too until paired again.
+    for _ in 0..4 {
         let mut guessing = dial(port);
         assert_eq!(
             pair(&mut guessing, "ANOTHERC0DE00000", Some(&"00".repeat(32))),
@@ -646,5 +648,66 @@ fn a_change_the_connection_closed_during_is_never_sent_again() {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .calls,
         1
+    );
+}
+
+#[test]
+fn a_new_code_lets_the_page_paired_with_the_last_go() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let mut first = dial(port);
+        let paired = pair(&mut first, READ, None);
+        (first, paired)
+    });
+    assert_eq!(
+        client.answered("pair", json!({ "code": CODE }))["page"],
+        "connected"
+    );
+    let (mut first, paired) = paired.join().unwrap_or_else(|_| panic!("the page"));
+    assert_eq!(paired, Paired::Welcome);
+    // Another tab's code: the first page is let go, and no page is said to
+    // be connected until one proves the new code.
+    assert_eq!(
+        client.answered("pair", json!({ "code": "ZZZZ-4TXD-9PWR-H2FB" }))["page"],
+        "waiting"
+    );
+    assert!(
+        read(&mut first).is_none(),
+        "the page paired with the last code is still connected"
+    );
+    let mut second = dial(port);
+    assert_eq!(pair(&mut second, "ZZZZ4TXD9PWRH2FB", None), Paired::Welcome);
+}
+
+#[test]
+fn a_connection_that_never_finishes_its_handshake_is_shut_in_time() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    client.answered("pair", json!({ "code": CODE }));
+    // A request written a byte a second, never finished.
+    let mut slow =
+        TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
+    let _ = slow.set_read_timeout(Some(Duration::from_millis(900)));
+    let started = std::time::Instant::now();
+    let mut shut = false;
+    for byte in b"GET / HTTP/1.1 Host 127.0.0.1 X-Slow aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+        let mut rest = [0_u8; 64];
+        // Shut: a write fails, or a read ends at once.
+        if slow.write_all(&[*byte]).is_err() || matches!(slow.read(&mut rest), Ok(0)) {
+            shut = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        if started.elapsed() > Duration::from_secs(12) {
+            break;
+        }
+    }
+    assert!(shut, "the connection was not shut");
+    assert!(
+        started.elapsed() < Duration::from_secs(8),
+        "shut late: {:?}",
+        started.elapsed()
     );
 }

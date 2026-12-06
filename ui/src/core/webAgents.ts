@@ -198,6 +198,11 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     const end = () => {
       if (socket !== ws) return;
       socket = null;
+      // Ended from this side once paired: the page is not paired any more.
+      if (connected) {
+        connected = false;
+        say('dialing');
+      }
       try {
         ws.close();
       } catch {
@@ -294,13 +299,16 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   return {
     state,
     set: async (next, always) => {
+      // Off at once: no call af-mcp sends after this reaches the worker,
+      // whose grants the setting clears (DL5).
+      if (!next && on) {
+        on = false;
+        stop();
+      }
       await worker.set(next, always);
       if (next && !on) {
         on = true;
         start();
-      } else if (!next && on) {
-        on = false;
-        stop();
       }
       return state();
     },

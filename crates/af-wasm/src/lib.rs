@@ -49,6 +49,8 @@ pub struct WasmCore {
     /// The open case's name as the page shows it, which agents' answers
     /// give it (MF13): the page tells it with the review request.
     case: Option<String>,
+    /// Agents (MCP) is on in the page: only then are agents' calls answered.
+    agents_on: bool,
 }
 
 /// An agent's call answered (WL9): the reply for af-mcp, and what the page
@@ -113,6 +115,7 @@ impl WasmCore {
             core,
             agents: AgentSide::default(),
             case: None,
+            agents_on: false,
         })
     }
 
@@ -136,6 +139,10 @@ impl WasmCore {
     /// that does not read is refused as af-link refuses one.
     #[wasm_bindgen(js_name = agentReply)]
     pub fn agent_reply(&mut self, instance: &str, call: &str) -> Result<String, JsError> {
+        // Off, nothing is answered: the page ends the connection (DL5).
+        if !self.agents_on {
+            return Err(JsError::new("agents-off"));
+        }
         let reply = match serde_json::from_str::<af_api::agents::Call>(call) {
             Ok(call) => self
                 .agents
@@ -180,6 +187,7 @@ impl WasmCore {
         let always: Vec<String> =
             serde_json::from_str(always).map_err(|_| JsError::new("core-serialize"))?;
         self.agents.set_always(always);
+        self.agents_on = on;
         if !on {
             self.agents.turned_off();
         }

@@ -284,6 +284,10 @@ impl Server {
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match self.web.call(&message) {
             Ok(reply) => replied(reply),
+            // Never sent: the page went first. Answered as without it.
+            Err(error) if error.kind() == std::io::ErrorKind::NotConnected => {
+                return self.answer(name, arguments, client, at);
+            }
             Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
             Err(_) if self.web.redialled() => self
                 .web
