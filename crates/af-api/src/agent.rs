@@ -897,6 +897,16 @@ impl Core {
             .flat_map(|view| &view.nodes)
             .filter_map(|node| Some((node.id.as_str(), node.contract.as_deref()?)))
             .collect();
+        // Each contract module's names once, not once a row: they are read
+        // off the whole document.
+        let mut contract_names: HashMap<&str, af_agent::Names> = HashMap::new();
+        if let Some(open) = self.open.as_ref() {
+            for contract in contracts.values() {
+                contract_names
+                    .entry(contract)
+                    .or_insert_with(|| contract_module(open.session.document(), contract));
+            }
+        }
         let mut balls: HashMap<&str, &af_gsn::view::Multiplicity> = HashMap::new();
         for edge in view.into_iter().flat_map(|view| &view.edges) {
             if let (false, Some(ball)) = (edge.to_relationship, &edge.multiplicity) {
@@ -932,10 +942,9 @@ impl Core {
                 multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
                 away: aways.get(row.id.as_str()).map(|repeated| away(repeated)),
                 names: references.get(row.id.as_str()).map(|named| names(named)),
-                contract_module: contracts.get(row.id.as_str()).and_then(|contract| {
-                    let open = self.open.as_ref()?;
-                    Some(contract_module(open.session.document(), contract))
-                }),
+                contract_module: contracts
+                    .get(row.id.as_str())
+                    .and_then(|contract| contract_names.get(contract).cloned()),
             });
         }
         let (rows, next) = page(
