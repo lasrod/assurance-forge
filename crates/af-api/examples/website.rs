@@ -244,7 +244,9 @@ mod tests {
             "SACM details"
         );
         assert!(data.get("glossary").is_some(), "the glossary");
-        // The whole case first, then each of its two argument packages.
+        // The whole case is the view shown; each of its two argument
+        // packages is a view of its own beside it.
+        assert_eq!(data["title"], "BrakingAssuranceCase");
         let modules: Vec<&str> = data["modules"]
             .as_array()
             .into_iter()

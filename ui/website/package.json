@@ -4,6 +4,9 @@
   "type": "module",
   "description": "The website's files (X6 of docs/roadmap/diagram-export.md): the viewer built and the example cases exported without the interface's dependencies, so DATUM never enters the build. Vite, Rollup and esbuild are the versions ui/pnpm-lock.yaml holds, so the viewer is the same bytes the application exports (website.test.mjs checks it).",
   "packageManager": "pnpm@10.12.4",
+  "engines": {
+    "node": ">=22.18"
+  },
   "devDependencies": {
     "vite": "6.4.6"
   },

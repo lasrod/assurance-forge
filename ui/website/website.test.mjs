@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { deflateSync, gzipSync } from 'node:zlib';
 
-import { CASES, differences, options } from './files.mjs';
+import { CASES, differences, filesIn, options, replaceWith } from './files.mjs';
 import { checkFace, checkTarball, facesOf, integrityOf, plexFaces, readPins, sha256, untar, woffToSfnt } from './plex.mjs';
 import { FORMS } from './viewer.mjs';
 
@@ -198,7 +198,7 @@ describe('IBM Plex, checked by hash', () => {
     }
   });
 
-  it('refuses a cached or handed-in face that is not as pinned', async () => {
+  it('refuses a handed-in face that is not as pinned', async () => {
     const dir = scratch();
     try {
       writeFileSync(join(dir, 'A.ttf'), Buffer.from('not the face'));
@@ -207,6 +207,20 @@ describe('IBM Plex, checked by hash', () => {
       assert.equal(await plexFaces({ pins: pins(), given: dir }), dir);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('fetches again a kept face that is not as pinned, and refuses it if the fetch is not either', async () => {
+    const cache = scratch();
+    try {
+      writeFileSync(join(cache, 'A.ttf'), Buffer.from('a face cut short'));
+      assert.equal(await plexFaces({ pins: pins(), cache, fetchBytes: async () => tarball }), cache);
+      assert.ok(readFileSync(join(cache, 'A.ttf')).equals(font), 'replaced by the face pinned');
+      writeFileSync(join(cache, 'A.ttf'), Buffer.from('a face cut short'));
+      const other = tgz({ 'package/fonts/A.woff': woff(sfnt({ head: head(), glyf: Buffer.alloc(8, 2) })) });
+      await assert.rejects(plexFaces({ pins: pins({ integrity: integrityOf(other) }), cache, fetchBytes: async () => other }), /A\.ttf .*SHA-256 .*refused/);
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
     }
   });
 
@@ -299,5 +313,21 @@ describe('The command', () => {
     ]);
     assert.deepEqual(differences(made, made), []);
     assert.deepEqual(differences(committed, made), ['b.json: committed otherwise', 'c.woff2: not committed', 'old.json: committed, but not made']);
+  });
+
+  it('replaces what a folder holds with what is made, and only that', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'af-website-test-'));
+    try {
+      writeFileSync(join(dir, 'a.js'), 'old');
+      writeFileSync(join(dir, 'gone.json'), 'no longer made');
+      const made = new Map([
+        ['a.js', Buffer.from('new')],
+        ['b.json', Buffer.from('b')],
+      ]);
+      replaceWith(dir, made);
+      assert.deepEqual(differences(filesIn(dir), made), []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -10,18 +10,20 @@
 //
 // It builds the viewer as the application's export does (viewer.mjs), with
 // this folder's Vite or the interface's; takes the export's English words
-// from the interface (src/export/exportWords.ts); takes IBM Plex from IBM's
-// npm packages into target/plex/, or from `--fonts`, a folder of the same
-// five faces, each checked against plex.json; and runs the core's half,
-// `cargo run -p af-api --example website`. `--check` makes them in a
-// folder of its own and compares them with docs/af/, byte for byte;
-// without it they replace docs/af/. `--out` writes them elsewhere.
+// from the interface (src/export/exportWords.ts, read by Node's own type
+// stripping, Node 22.18 or later); takes IBM Plex from IBM's npm packages
+// into target/plex/, or from `--fonts`, a folder of the same five faces,
+// each checked against plex.json; and runs the core's half, `cargo run -p
+// af-api --example website`, into a folder of its own. `--check` compares
+// what it made with docs/af/, byte for byte; without it what it made
+// replaces docs/af/, once the core's half has succeeded. `--out` writes
+// them to an empty or new folder instead.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { plexFaces, readPins } from './plex.mjs';
 import { buildViewer } from './viewer.mjs';
@@ -74,6 +76,13 @@ export function differences(committed, made) {
   return said.sort();
 }
 
+/** `made` written to `out`, and what else `out` held taken away, so it holds only what is made. */
+export function replaceWith(out, made) {
+  mkdirSync(out, { recursive: true });
+  for (const name of filesIn(out).keys()) if (!made.has(name)) rmSync(join(out, name));
+  for (const [name, bytes] of made) writeFileSync(join(out, name), bytes);
+}
+
 /** Vite's `build`: this folder's, else the interface's (Node looks up from here). */
 async function vite() {
   try {
@@ -92,6 +101,8 @@ async function words() {
 
 async function main() {
   const chosen = options(process.argv.slice(2));
+  const out = chosen.out ? resolve(chosen.out) : COMMITTED;
+  if (chosen.out && filesIn(out).size) throw new Error(`${out} is not empty: --out writes only to an empty or new folder.`);
   const fonts = await plexFaces({
     pins: readPins(),
     given: chosen.fonts && resolve(chosen.fonts),
@@ -104,30 +115,35 @@ async function main() {
   try {
     const request = join(work, 'request.json');
     writeFileSync(request, JSON.stringify({ words: await words(), viewer: { script, style } }));
-    const out = chosen.check ? join(work, 'af') : chosen.out ? resolve(chosen.out) : COMMITTED;
-    if (chosen.out && filesIn(out).size) throw new Error(`${out} is not empty: --out writes only to an empty or new folder.`);
-    // docs/af/ holds only what is made: what a case no longer makes goes.
-    if (out === COMMITTED) rmSync(out, { recursive: true, force: true });
-    mkdirSync(out, { recursive: true });
+    // Made apart in every mode, so a run that fails leaves docs/af/ as it was.
+    const apart = join(work, 'af');
+    mkdirSync(apart);
     const cases = CASES.map((file) => join(ROOT, 'testdata', 'sacm', file));
-    const cargo = spawnSync('cargo', ['run', '--quiet', '-p', 'af-api', '--example', 'website', '--', request, fonts, out, ...cases], {
+    const cargo = spawnSync('cargo', ['run', '--quiet', '-p', 'af-api', '--example', 'website', '--', request, fonts, apart, ...cases], {
       cwd: ROOT,
       stdio: 'inherit',
     });
+    if (cargo.error) throw new Error(`cargo could not be started: ${cargo.error.message}`);
     if (cargo.status !== 0) throw new Error(`The core's half failed (cargo exited ${cargo.status ?? cargo.signal}).`);
+    const made = filesIn(apart);
     if (chosen.check) {
-      const said = differences(filesIn(COMMITTED), filesIn(out));
+      const said = differences(filesIn(COMMITTED), made);
       if (said.length) {
-        console.error(`docs/af/ is not what the command makes:\n  ${said.join('\n  ')}\nMake them again with \`node ui/website/files.mjs\` and commit docs/af/.`);
+        console.error(['docs/af/ is not what the command makes:', ...said.map((line) => `  ${line}`), 'Make them again with `node ui/website/files.mjs` and commit docs/af/.'].join('\n'));
         process.exitCode = 1;
-      } else console.log(`docs/af/ is current: ${filesIn(out).size} files, as made.`);
-    } else console.log(`Wrote ${relative(ROOT, out) || out}.`);
+      } else console.log(`docs/af/ is current: ${made.size} files, as made.`);
+      return;
+    }
+    replaceWith(out, made);
+    console.log(`Wrote ${made.size} files to ${relative(ROOT, out) || out}.`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+// Run as a command, not imported by its tests. Compared by real paths, since
+// Node names this module by its real path and argv[1] by the path as typed.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   main().catch((error) => {
     console.error(`website: ${error.message}`);
     process.exitCode = 1;

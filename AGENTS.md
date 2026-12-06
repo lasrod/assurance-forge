@@ -61,7 +61,8 @@ cargo run --release -p af-layout --example gallery -- <out-dir>
 ```
 
 The website's files in `docs/af/`, the example cases' website kits, are made
-by a command without DATUM, from IBM Plex checked by hash. CI fails while
+by a command without DATUM, from IBM Plex checked by hash (Node 22.18 or
+later, which reads the interface's words as TypeScript). CI fails while
 they are not what it makes, so a change to the viewer, the drawing, the
 export's words, the samples or the version commits them made again:
 
