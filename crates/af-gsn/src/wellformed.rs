@@ -36,7 +36,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
+use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 use crate::view::{
     EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind, Node, NodeKind, View,
@@ -101,10 +101,10 @@ pub enum Rule {
     /// a contract reference by `SupportedBy` only, from a goal.
     ContractAsContext,
     /// AF-GSN-019: a module reference naming the module that holds it, or
-    /// one that holds that: "the parent goal is supported by the entire
-    /// argument made in the referenced argument module" (GSN v3 §1:4.3.7),
-    /// which holds the parent goal itself, so the argument would support
-    /// itself.
+    /// one that holds that, or one whose own module references lead back to
+    /// one of those: "the parent goal is supported by the entire argument
+    /// made in the referenced argument module" (GSN v3 §1:4.3.7), which then
+    /// holds the parent goal itself, so the argument would support itself.
     ReferenceToOwnModule,
 }
 
@@ -536,8 +536,8 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
-    // AF-GSN-019: once per module reference naming a module it is part of
-    // (§1:4.3.7).
+    // AF-GSN-019: once per module reference naming a module it is part of,
+    // or one that leads back to one by its own module references (§1:4.3.7).
     for node in &view.nodes {
         let Some(reference) = node
             .reference
@@ -546,7 +546,7 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         else {
             continue;
         };
-        if within(document, &node.id, &reference.names) {
+        if refers_back(document, &node.id, &reference.names) {
             findings.push(Finding {
                 rule: Rule::ReferenceToOwnModule,
                 nodes: vec![node.id.clone()],
@@ -564,9 +564,49 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
     findings
 }
 
-/// AF-GSN-019 (and W68's refusal): whether the element `id` is held, at any
-/// depth, in the package `module`: a module reference naming it would name
-/// an argument it is part of (§1:4.3.7).
+/// AF-GSN-019 (and W68's refusal, AF-EDIT-076): whether a module reference
+/// held where `from` is, `from` being the reference itself or the argument
+/// package it goes into, would name an argument it is part of by naming the
+/// package `module` (§1:4.3.7): `module` is `from` or holds it, at any
+/// depth, or a module reference held in `module`, at any depth, names a
+/// package that is or does, and so on. Each package is followed once, so a
+/// cycle of references that does not come back ends. A module reference is
+/// read here as R27 reads one, however a line reaches it, by either join.
+pub fn refers_back(document: &Document, from: &str, module: &str) -> bool {
+    let references: Vec<(&str, &str)> = document
+        .elements()
+        .filter(|element| {
+            element.kind() == SacmKind::ArtifactReference
+                && element
+                    .hrefs(ReferenceEnd::ReferencedArtifactElement)
+                    .is_empty()
+        })
+        .filter_map(|element| {
+            let [named] = element.references(ReferenceEnd::ReferencedArtifactElement) else {
+                return None;
+            };
+            document
+                .get(named.as_str())
+                .filter(|named| named.kind() == SacmKind::ArgumentPackage)
+                .map(|named| (element.id().as_str(), named.id().as_str()))
+        })
+        .collect();
+    let mut followed: HashSet<&str> = HashSet::from([module]);
+    let mut stack: Vec<&str> = vec![module];
+    while let Some(at) = stack.pop() {
+        if at == from || within(document, from, at) {
+            return true;
+        }
+        for (reference, named) in &references {
+            if within(document, reference, at) && followed.insert(named) {
+                stack.push(named);
+            }
+        }
+    }
+    false
+}
+
+/// Whether the element `id` is held, at any depth, in the package `module`.
 pub fn within(document: &Document, id: &str, module: &str) -> bool {
     let mut holder = document.get(id).and_then(|element| element.parent());
     while let Some(container) = holder {

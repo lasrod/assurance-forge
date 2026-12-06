@@ -55,7 +55,8 @@ pub(crate) struct Numbering<'v> {
     view: &'v View,
     nodes: Nodes<'v>,
     /// The nodes a renumbering counts as sharing an identifier, of a GSN
-    /// kind and not away, by their identifier, in the view's order.
+    /// kind, not away and no module or contract reference, as AF-GSN-009
+    /// counts them, by their identifier, in the view's order.
     sharing: HashMap<&'v str, Vec<&'v str>>,
     /// The identifiers taken, as W10 counts them.
     taken: Vec<String>,
@@ -71,7 +72,7 @@ impl<'v> Numbering<'v> {
     pub(crate) fn of(document: &'v Document, view: &'v View) -> Self {
         let mut sharing: HashMap<&str, Vec<&str>> = HashMap::new();
         for node in &view.nodes {
-            if node.kind != NodeKind::Neutral && node.away.is_none() {
+            if node.kind != NodeKind::Neutral && node.away.is_none() && node.reference.is_none() {
                 sharing
                     .entry(node.identifier.as_str())
                     .or_default()
@@ -79,7 +80,7 @@ impl<'v> Numbering<'v> {
             }
         }
         let mut owners: HashMap<String, Vec<String>> = HashMap::new();
-        for node in &view.nodes {
+        for node in view.nodes.iter().filter(|node| node.reference.is_none()) {
             owners
                 .entry(node.identifier.clone())
                 .or_default()
@@ -127,8 +128,8 @@ impl<'v> Numbering<'v> {
         })
     }
 
-    /// The nodes of a GSN kind, not away, whose identifier is `identifier`,
-    /// in the view's order.
+    /// The nodes of a GSN kind, not away and no reference, whose identifier
+    /// is `identifier`, in the view's order.
     fn sharing(&self, identifier: &str) -> Vec<&'v str> {
         #[cfg(test)]
         if super::reference::searching() {
@@ -139,6 +140,7 @@ impl<'v> Numbering<'v> {
                 .filter(|node| {
                     node.kind != NodeKind::Neutral
                         && node.away.is_none()
+                        && node.reference.is_none()
                         && node.identifier == identifier
                 })
                 .map(|node| node.id.as_str())

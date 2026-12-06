@@ -337,8 +337,9 @@ pub enum Refusal {
     ReferenceIdentifier,
     /// AF-EDIT-076: the module a module reference is to name is not another
     /// argument package of the file than the one it goes into, or one that
-    /// holds that one: its argument would support itself (W68; GSN v3
-    /// §1:4.3.7). Or there is no such module.
+    /// holds that one, or one whose module references lead back to either:
+    /// its argument would support itself (W68; GSN v3 §1:4.3.7). Or there
+    /// is no such module.
     ReferenceNotElsewhere,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
@@ -598,11 +599,13 @@ fn identifier_operation(
 
 /// Whether the identifier `text` is taken by something other than `id`, as
 /// W10 counts them: a drawn node's identifier, and every element's tagged
-/// identifier and SACM id, drawn or not.
+/// identifier and SACM id, drawn or not. A module or contract reference's
+/// identifier is its module's (W69), which AF-GSN-009 does not count: it
+/// takes none.
 fn identifier_taken(document: &Document, view: &View, id: &str, text: &str) -> bool {
     view.nodes
         .iter()
-        .any(|node| node.id != id && node.identifier == text)
+        .any(|node| node.id != id && node.reference.is_none() && node.identifier == text)
         || document.elements().any(|other| {
             other.id().as_str() != id
                 && (other.id().as_str() == text
@@ -1172,13 +1175,15 @@ pub(crate) struct Identifiers {
 }
 
 impl Identifiers {
-    /// Every identifier the file already uses: each drawn node's, and each
+    /// Every identifier the file already uses: each drawn node's, a
+    /// reference's left out as `identifier_taken` leaves it, and each
     /// element's tagged identifier and SACM id, so that an element the view
     /// does not draw keeps its identifier to itself.
     pub(crate) fn of(document: &Document, view: &View) -> Self {
         let mut taken: Vec<String> = view
             .nodes
             .iter()
+            .filter(|node| node.reference.is_none())
             .map(|node| node.identifier.clone())
             .collect();
         for element in document.elements() {

@@ -92,7 +92,7 @@ problem names the element once, not once per relationship.
 | AF-GSN-016 | Warning | GSN3-MOD-003 to 007, by the away element's kind | An away element cites an element its module's interface does not publish (§2:9.6.7, MX6 c; M7) |
 | AF-GSN-017 | Error | GSN3-MOD-008 (a module reference's; a contract reference's, 009) | A line leaves a module or contract reference (Table 1:4-2; [modular plan](modular-extension.md) M8) |
 | AF-GSN-018 | Error | GSN3-MOD-009 | A contract reference is given as context: Table 1:4-2 joins one by `SupportedBy` only (M8) |
-| AF-GSN-019 | Error | GSN3-MOD-008 | A module reference names the module that holds it, at any depth, whose argument would support itself (§1:4.3.7; M8) |
+| AF-GSN-019 | Error | GSN3-MOD-008 | A module reference names the module that holds it, at any depth, or one whose module references lead back to it, whose argument would support itself (§1:4.3.7; M8) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.

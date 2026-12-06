@@ -321,7 +321,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 | AF-GSN-016 (M7) | An away element citing an element that no interface of its package publishes, when that package has one (§2:9.6.7: "an away-goal reference can only be made to a goal that exists in an interface that is directly visible to the module in which it is declared"), warning |
 | AF-GSN-017 (M8) | A `SupportedBy` or `InContextOf` line from a module or contract reference (Table 1:4-2 lists none), error |
 | AF-GSN-018 (M8) | A contract reference as context (Table 1:4-2: goal-to-contract_reference under SupportedBy only), error |
-| AF-GSN-019 (M8) | A module reference naming the module that holds it, or one that holds that (§1:4.3.7), error |
+| AF-GSN-019 (M8) | A module reference naming the module that holds it, or one that holds that, or one whose module references lead back to either (§1:4.3.7), error |
 | A GSN check, M9 | A goal to be supported by contract that is supported in its module (§1:4.3.2), error |
 
 ## What another tool reads, as decided
@@ -528,7 +528,8 @@ As decided:
       R15). The add menu's Add Module Reference… under a Goal (support or
       context) and a Strategy (context only) opens a dialog choosing the
       module and the join; the parent's module is not listed, and one that
-      holds it is listed as one that cannot be named (AF-EDIT-076).
+      holds it, or whose module references lead back to it, is listed as
+      one that cannot be named (AF-EDIT-076).
       Nothing goes under a reference and it is not challenged
       (AF-EDIT-074); its identifier is refused (AF-EDIT-075). `propose`
       takes `addModuleReference`; `element` and `argument_tree` give
@@ -556,7 +557,9 @@ As decided:
       module; a contract's identifier its name unless a module or another
       contract has it; AF-EDIT-074 also refusing a challenge, and
       AF-EDIT-076 also refusing a module that holds the parent's;
-      AF-GSN-019 counting an ancestor module and both joins; a reference
+      AF-GSN-019 counting an ancestor module and both joins, and
+      following a chain of module references, by either join, as
+      AF-EDIT-076 does; a reference
       moved or connected keeping its evidence or context, one under no
       parent not moved; no SCCG role; the choice folded into the away
       choices of the add menu.

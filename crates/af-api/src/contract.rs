@@ -845,7 +845,8 @@ pub struct AwayModule {
     /// interface publishes (MX6 c, MX16): the dialog says so.
     pub interface: bool,
     /// A module reference under the node may name it (W68): it is not the
-    /// parent's module and does not hold it (`AF-EDIT-076`).
+    /// parent's module, does not hold it, and its module references do not
+    /// lead back to either (`AF-EDIT-076`).
     pub referable: bool,
 }
 

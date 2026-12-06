@@ -1205,6 +1205,11 @@ struct ModuleNames {
     /// Every module's id: a name that is another module's id is not used,
     /// since that module may be named by its id.
     ids: HashSet<String>,
+    /// Every contract module's id, which only a contract identifier avoids:
+    /// a module's identifier is as MX5 gives it, contracts or none. A
+    /// contract that falls back to its id, when that id is a module's
+    /// name, is drawn alike with that module; no file has one.
+    contract_ids: HashSet<String>,
 }
 
 impl ModuleNames {
@@ -1212,15 +1217,16 @@ impl ModuleNames {
         let mut counts: HashMap<String, usize> = HashMap::new();
         let mut contracts: HashMap<String, usize> = HashMap::new();
         let mut ids = HashSet::new();
+        let mut contract_ids = HashSet::new();
         for module in document.elements() {
-            let counted = if is_module(module.kind()) {
-                &mut counts
+            let (counted, held) = if is_module(module.kind()) {
+                (&mut counts, &mut ids)
             } else if module.kind() == SacmKind::ArgumentPackageBinding {
-                &mut contracts
+                (&mut contracts, &mut contract_ids)
             } else {
                 continue;
             };
-            ids.insert(module.id().as_str().to_owned());
+            held.insert(module.id().as_str().to_owned());
             if let Some(name) = module_name(module) {
                 *counted.entry(name.to_owned()).or_default() += 1;
             }
@@ -1229,6 +1235,7 @@ impl ModuleNames {
             counts,
             contracts,
             ids,
+            contract_ids,
         }
     }
 
@@ -1258,7 +1265,8 @@ impl ModuleNames {
                 if self.counts.get(name).copied().unwrap_or_default()
                     + self.contracts.get(name).copied().unwrap_or_default()
                     <= 1
-                    && (name == own || !self.ids.contains(name)) =>
+                    && (name == own
+                        || !(self.ids.contains(name) || self.contract_ids.contains(name))) =>
             {
                 name.to_owned()
             }

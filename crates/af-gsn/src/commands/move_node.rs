@@ -288,7 +288,13 @@ impl Mover {
                 | NodeKind::ModuleReference
                 | NodeKind::ContractReference,
             ) => Role::Support,
-            (EdgeKind::InContextOf, kind) if kind != NodeKind::Strategy => Role::Context,
+            // A contract reference as context is AF-GSN-018's (Table 1:4-2):
+            // its line is not carried, as connecting one is refused.
+            (EdgeKind::InContextOf, kind)
+                if !matches!(kind, NodeKind::Strategy | NodeKind::ContractReference) =>
+            {
+                Role::Context
+            }
             (
                 EdgeKind::SupportedBy,
                 NodeKind::Context | NodeKind::Assumption | NodeKind::Justification,

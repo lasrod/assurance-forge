@@ -347,7 +347,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-019",
-        "The module reference names the module that holds it, or one that holds that module: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's.",
+        "The module reference names the module that holds it, or one that holds that module, or one whose own module references lead back to one of those: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's.",
     ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
@@ -557,7 +557,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-076",
-        "A module reference names another module than the one it goes into, and not one that holds that one, whose argument would then support itself (GSN v3 1:4.3.7); or no module of the case can be named from there.",
+        "A module reference names another module than the one it goes into, not one that holds that one, and not one whose module references lead back to either, whose argument would then support itself (GSN v3 1:4.3.7); or no module of the case can be named from there.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

@@ -22,7 +22,7 @@ use sacm::model::{
 use super::{AddError, Added, Parent, Plan, Refusal, Target, plan};
 use crate::ElementKind;
 use crate::view::View;
-use crate::wellformed::within;
+use crate::wellformed::refers_back;
 
 /// Whether a module reference can go under a node, in support and as
 /// context (GSN v3 Table 1:4-2: "goal-to-module_reference" under both,
@@ -60,11 +60,12 @@ pub fn reference_choice(document: &Document, view: &View, parent: &str) -> Refer
 }
 
 /// W68: whether a module reference that goes into the argument package
-/// `home` may name the argument package `module`: another than `home`, and
-/// not one that holds `home`, whose argument would then support itself
-/// (GSN v3 §1:4.3.7; AF-GSN-019).
+/// `home` may name the argument package `module`: another than `home`, not
+/// one that holds `home`, and not one whose module references lead back to
+/// either, whose argument would then support itself (GSN v3 §1:4.3.7;
+/// AF-GSN-019's `refers_back`).
 pub fn referable(document: &Document, home: &ElementId, module: &str) -> bool {
-    home.as_str() != module && !within(document, home.as_str(), module)
+    !refers_back(document, home.as_str(), module)
 }
 
 /// Adds a module reference under the node `parent`, naming the argument

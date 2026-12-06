@@ -275,6 +275,29 @@ fn r28_a_contract_identifier_is_its_name_unless_a_module_has_it() {
     assert_eq!(node(&view, "m").identifier, "Shared");
 }
 
+#[test]
+fn r28_a_contracts_id_leaves_a_modules_identifier_as_mx5_gives_it() {
+    // Module `b` is named `k`, the binding's id: its identifier is still
+    // its name, as MX5 has always given it, bindings or none.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="r" referencedArtifactElement="k"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="m" referencedArtifactElement="b"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e" source="r m" target="g"><name content="e"/></argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="b"><name content="k"/></argumentPackage>
+  <argumentPackage xmi:id="c"><name content="C"/></argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="k" participantPackage="b c"><name content="Brakes"/></argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = read(text.as_bytes());
+    let view = view(&document, "en");
+    assert_eq!(node(&view, "m").identifier, "k");
+    assert_eq!(node(&view, "r").identifier, "Brakes");
+}
+
 // ===== The GSN checks (AF-GSN-017 to 019) =====
 
 #[test]
@@ -404,6 +427,84 @@ fn af_gsn_019_a_reference_to_a_module_that_holds_its_own() {
     );
 }
 
+/// Packages `a`, `b` and `c`, each with a goal, and in each a module
+/// reference in support of its goal to each package of `names`, its own
+/// listed first: `a` naming `b` is `("a", &["b"])`.
+fn referring(names: &[(&str, &[&str])]) -> Document {
+    let mut packages = String::new();
+    for (package, named) in names {
+        let mut body = element("Claim", &format!("g_{package}"), "", "");
+        for target in *named {
+            let id = format!("{package}_to_{target}");
+            body.push_str(&reference(&id, target));
+            body.push_str(&element(
+                "AssertedEvidence",
+                &format!("e_{id}"),
+                &format!(r#" source="{id}" target="g_{package}""#),
+                "",
+            ));
+        }
+        packages.push_str(&format!(
+            r#"<argumentPackage xmi:id="{package}"><name content="{package}"/>{body}</argumentPackage>"#
+        ));
+    }
+    read(format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>{packages}
+</sacm:AssuranceCasePackage>"#
+    )
+    .as_bytes())
+}
+
+fn circular(document: &Document) -> Vec<String> {
+    let mut found: Vec<String> = rules(document)
+        .into_iter()
+        .filter(|(rule, _)| *rule == Rule::ReferenceToOwnModule)
+        .flat_map(|(_, nodes)| nodes)
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn af_gsn_019_references_that_lead_back_to_their_own_module() {
+    // `a` and `b` name each other: each goal is supported by an argument
+    // that contains it, through the other module.
+    let mutual = referring(&[("a", &["b"]), ("b", &["a"]), ("c", &[])]);
+    assert_eq!(circular(&mutual), ["a_to_b", "b_to_a"]);
+    // Through a third, the same.
+    let three = referring(&[("a", &["b"]), ("b", &["c"]), ("c", &["a"])]);
+    assert_eq!(circular(&three), ["a_to_b", "b_to_c", "c_to_a"]);
+    // A chain that does not come back is none.
+    let chain = referring(&[("a", &["b"]), ("b", &["c"]), ("c", &[])]);
+    assert_eq!(circular(&chain), Vec::<String>::new());
+    // A reference beside a cycle it is not on is none either, and the walk
+    // through the cycle ends.
+    let beside = referring(&[("a", &["b"]), ("b", &["c"]), ("c", &["b"])]);
+    assert_eq!(circular(&beside), ["b_to_c", "c_to_b"]);
+}
+
+#[test]
+fn w68_a_module_whose_references_lead_back_is_not_named() {
+    let mut document = referring(&[("a", &["b"]), ("b", &["c"]), ("c", &[])]);
+    let shown = view(&document, "en");
+    let home = |package: &str| sacm::model::ElementId::new(package);
+    // From `c`, `a` leads back through `b`; `b` itself does too.
+    assert!(!af_gsn::commands::referable(&document, &home("c"), "a"));
+    assert!(!af_gsn::commands::referable(&document, &home("c"), "b"));
+    // From `b`, `a` leads back; from `a`, `c` does not.
+    assert!(!af_gsn::commands::referable(&document, &home("b"), "a"));
+    assert!(af_gsn::commands::referable(&document, &home("a"), "c"));
+    let before = bytes(&document);
+    match add_module_reference(&mut document, &shown, "g_c", "a", false) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::ReferenceNotElsewhere),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(bytes(&document), before);
+    assert!(add_module_reference(&mut document, &shown, "g_a", "c", false).is_ok());
+}
+
 #[test]
 fn af_gsn_009_two_references_to_one_module_share_its_identifier() {
     let document = case(
@@ -419,6 +520,56 @@ fn af_gsn_009_two_references_to_one_module_share_its_identifier() {
         .concat(),
     );
     assert!(rules(&document).is_empty(), "{:?}", rules(&document));
+}
+
+#[test]
+fn af_gsn_009_a_references_identifier_neither_blocks_its_repair_nor_is_taken() {
+    // Two goals share `B`, the identifier of module `b` that a reference to
+    // it carries (W69); AF-GSN-009 does not count the reference, so its
+    // repair renumbers the two goals.
+    let named = |id: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"><name content="{id}"/><taggedValue xmi:id="tv_{id}"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="B"/></content></taggedValue></argumentElement>"#
+        )
+    };
+    let document = case(
+        &[
+            named("g"),
+            named("g2"),
+            element("AssertedInference", "i", r#" source="g2" target="g""#, ""),
+            reference("r", "b"),
+            element("AssertedEvidence", "e", r#" source="r" target="g2""#, ""),
+        ]
+        .concat(),
+    );
+    let shown = view(&document, "en");
+    assert_eq!(node(&shown, "r").identifier, "B");
+    assert_eq!(node(&shown, "g").identifier, "B");
+    let shared: Vec<Vec<String>> = rules(&document)
+        .into_iter()
+        .filter(|(rule, _)| *rule == Rule::DuplicateIdentifier)
+        .map(|(_, nodes)| nodes)
+        .collect();
+    assert_eq!(shared, [vec!["g".to_owned(), "g2".to_owned()]]);
+    let given = af_gsn::commands::renumbering(&document, &shown, &shared[0])
+        .expect("the nodes AF-GSN-009 names are renumbered");
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0].0, "g2");
+    // Nor is `B` taken by the reference alone: a goal may be given it.
+    let mut document = case(
+        &[
+            element("Claim", "g", "", ""),
+            reference("r", "b"),
+            element("AssertedEvidence", "e", r#" source="r" target="g""#, ""),
+        ]
+        .concat(),
+    );
+    let shown = view(&document, "en");
+    match set_text(&mut document, &shown, "g", TextField::Identifier, "B", "en") {
+        Ok(TextSet::Changed(_)) => {}
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(node(&view(&document, "en"), "g").identifier, "B");
 }
 
 // ===== Writing (W68, W69) =====
@@ -779,6 +930,30 @@ fn w68_a_module_reference_moves_and_is_connected_keeping_its_evidence() {
     assert_eq!(node(&after, "ref_steering").kind, NodeKind::ModuleReference);
     assert!(rules(&document).is_empty(), "{:?}", rules(&document));
     reads_back(&document);
+}
+
+#[test]
+fn w68_a_contract_reference_as_context_is_not_moved() {
+    // AF-GSN-018's line is not carried to a new parent, as connecting a
+    // contract reference as context is refused.
+    let mut document = case(
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("AssertedInference", "i", r#" source="g2" target="g""#, ""),
+            reference("rk", "k"),
+            element("AssertedContext", "ctx", r#" source="rk" target="g""#, ""),
+        ]
+        .concat(),
+    );
+    let now = view(&document, "en");
+    assert_eq!(node(&now, "rk").kind, NodeKind::ContractReference);
+    let before = bytes(&document);
+    match move_node(&mut document, &now, "rk", Target::Node("g2")) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::JoinNotMoved),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(bytes(&document), before);
 }
 
 #[test]

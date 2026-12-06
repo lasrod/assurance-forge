@@ -727,7 +727,8 @@ elements: Array<AwayCandidate>,
 interface: boolean, 
 /**
  * A module reference under the node may name it (W68): it is not the
- * parent's module and does not hold it (`AF-EDIT-076`).
+ * parent's module, does not hold it, and its module references do not
+ * lead back to either (`AF-EDIT-076`).
  */
 referable: boolean, };
 
