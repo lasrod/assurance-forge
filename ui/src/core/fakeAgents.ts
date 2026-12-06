@@ -80,6 +80,7 @@ export function fakeAgents(): AgentsLink {
     told: () => structuredClone(told),
   };
   return {
+    web: false,
     state: async () => copy(),
     // As a desktop installed on Windows has it, unless a test sets another.
     server: async () =>

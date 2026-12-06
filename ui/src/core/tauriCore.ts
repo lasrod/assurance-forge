@@ -256,6 +256,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       quit: () => invoke('quit'),
     },
     agents: {
+      web: false,
       state: () => invoke<Agents>('agents'),
       server: () => invoke<AgentServer | null>('agents_server'),
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),

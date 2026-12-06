@@ -178,6 +178,8 @@ export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
  * (tauriCore.ts) and the browser's (webAgents.ts).
  */
 export interface AgentsLink {
+  /** The browser's link, which reaches af-mcp by the pairing code and cannot know where it is; the desktop's is not. */
+  readonly web: boolean;
   /** The agents as they are now. */
   state(): Promise<Agents>;
   /** af-mcp beside the desktop application, for the setup of each client; null in the browser. */

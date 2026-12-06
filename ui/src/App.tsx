@@ -518,7 +518,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'pairingCopied':
       return { text: t('agentsPairingCopied') };
     case 'setupCopied':
-      return { text: t('agentsSetupCopied', { client: state.client }) };
+      return state.copied ? { text: t('agentsSetupCopied', { client: state.client }) } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'agentsTurnedOn':
@@ -4010,11 +4010,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             );
           }}
           server={agentServer}
-          web={agentServer === null}
+          web={core?.agents?.web ?? true}
           onCopySetup={(text, client) => {
-            navigator.clipboard?.writeText(text).then(
-              () => doc.say({ kind: 'setupCopied', client }),
-              () => undefined,
+            // What the user pastes next is what was copied, or they are told it was not.
+            const copied = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
+            copied.then(
+              () => doc.say({ kind: 'setupCopied', client, copied: true }),
+              () => doc.say({ kind: 'setupCopied', client, copied: false }),
             );
           }}
           onClose={() => setAgentsShown(false)}

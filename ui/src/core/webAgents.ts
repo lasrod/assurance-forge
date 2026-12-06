@@ -297,6 +297,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   });
 
   return {
+    web: true,
     state,
     // No page can know where af-mcp is: the setup names the program.
     server: async () => null,

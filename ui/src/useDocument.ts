@@ -221,7 +221,7 @@ type Said =
   | { kind: 'reviewAsked'; id: string }
   /** The web page's pairing code copied, for the user's agent (WL11). */
   | { kind: 'pairingCopied' }
-  | { kind: 'setupCopied'; client: string }
+  | { kind: 'setupCopied'; client: string; copied: boolean }
   /** The review request's words copied for the user's agent, or not (R9 of the UI text plan). */
   | { kind: 'requestCopied'; copied: boolean }
   /** Agents (MCP) turned on from the review request (R10). */

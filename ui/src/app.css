@@ -490,12 +490,6 @@
   /* The setup of each client (milestone 5, step 4): the command or the
      configuration as it is copied, in the monospace face, kept whole and
      scrolled sideways rather than wrapped, with Copy and its (?) beside. */
-  .af-agents-setup-title {
-    display: flex;
-    align-items: center;
-    gap: var(--datum-space-4);
-  }
-
   .af-agents-setup {
     display: flex;
     align-items: flex-start;

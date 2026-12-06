@@ -66,9 +66,15 @@ struct Client {
 impl Client {
     /// `command` with `args`, as the manifest gives them once filled in.
     fn launch(command: &str, args: &[String]) -> Self {
+        Self::launch_in(command, args, &std::env::temp_dir())
+    }
+
+    /// The same, started in `folder`, as a client starts it in its own.
+    fn launch_in(command: &str, args: &[String], folder: &Path) -> Self {
         let nowhere = std::env::temp_dir().join("af-mcp-tests-no-applications");
         let mut child = Command::new(command)
             .args(args)
+            .current_dir(folder)
             .env(af_link::INSTANCES_VARIABLE, &nowhere)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -227,15 +233,23 @@ fn the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list(
         "{cases}"
     );
 
-    // Left unset, the option reaches af-mcp as the client leaves it, which
-    // is no folder: it starts, lists its tools, and opens nothing.
-    let (command, args) = plugin_launch(&folder, None);
-    assert_eq!(args, ["--allow", "${user_config.allowed_folder}"]);
-    let mut client = Client::launch(&command, &args);
-    client.initialize();
-    assert_eq!(client.tools(), listed());
-    let answer = client.send("tools/call", json!({ "name": "cases", "arguments": {} }));
-    assert!(answer.to_string().contains("AF-MCP-002"), "{answer}");
+    // Left unset, the option reaches af-mcp empty, as Claude Code puts it in
+    // (`claude mcp list` shows `--allow ` and the server connected), or as
+    // the placeholder itself, as a client that leaves it might: neither is
+    // a folder. af-mcp starts, lists its tools, and opens nothing, not even
+    // the folder it was started in, here one full of cases.
+    let started_in = root().join("testdata/sacm");
+    for (unset, expected) in [(Some(""), ""), (None, "${user_config.allowed_folder}")] {
+        let (command, args) = plugin_launch(&folder, unset);
+        assert_eq!(args, ["--allow", expected]);
+        let mut client = Client::launch_in(&command, &args, &started_in);
+        client.initialize();
+        assert_eq!(client.tools(), listed());
+        let status = client.call("status", json!({}));
+        assert_eq!(status["allowed_folders"], 0, "{status}");
+        let answer = client.send("tools/call", json!({ "name": "cases", "arguments": {} }));
+        assert!(answer.to_string().contains("AF-MCP-002"), "{answer}");
+    }
     let _ = std::fs::remove_dir_all(folder);
 }
 

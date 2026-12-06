@@ -136,10 +136,11 @@ export function AgentsDialog({
         {state}
       </p>
       {/* The setup of each client (RA17): what Copy gives is what is shown. */}
-      <h4 className="af-agents-setup-title">
-        {t('agentsSetup')}
+      {/* The (?) beside the heading, so it is not part of its name. */}
+      <div className="af-heading-tip">
+        <h4>{t('agentsSetup')}</h4>
         {web && <HelpTip label={t('agentsSetupWebAbout')} text={t('agentsSetupWebTip')} data-testid="agents-setup-web-tip" />}
-      </h4>
+      </div>
       <SegmentedControl<SetupClient>
         legend={t('agentsSetupClient')}
         name="agents-setup-client"
@@ -162,7 +163,8 @@ export function AgentsDialog({
           <HelpTip label={t('agentsSetupAbout', { client: clientShown })} text={t(SETUP_TIPS[client])} data-testid="agents-setup-tip" />
         </span>
       </div>
-      {server && !server.found && (
+      {/* The desktop that cannot find af-mcp beside it, or could not say where it is. */}
+      {!web && !server?.found && (
         <p className="datum-meta" role="status" data-testid="agents-setup-missing">
           {t('agentsSetupMissing')}
         </p>

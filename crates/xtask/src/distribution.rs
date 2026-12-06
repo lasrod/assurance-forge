@@ -829,10 +829,23 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
         }
         let skill = path
             .strip_prefix("skills/")
-            .and_then(|p| p.strip_suffix("/SKILL.md"));
+            .and_then(|p| p.strip_suffix("/SKILL.md"))
+            .filter(|name| !name.contains('/'));
         let agent = path
             .strip_prefix("agents/")
-            .and_then(|p| p.strip_suffix(".md"));
+            .and_then(|p| p.strip_suffix(".md"))
+            .filter(|name| !name.contains('/'));
+        // Only what the plugin is made of: a stray file in the source (an
+        // editor's or a file manager's) is refused, not shipped.
+        let known = [".claude-plugin/plugin.json", ".mcp.json"]
+            .iter()
+            .chain(NOTICES.iter())
+            .any(|known| path == *known)
+            || path.strip_prefix("server/") == Some(Os::Windows.exe())
+            || path.strip_prefix("server/") == Some(Os::Linux.exe());
+        if !known && skill.is_none() && agent.is_none() {
+            problems.push(format!("{path}: not a file the plugin is made of"));
+        }
         if skill.is_none() && agent.is_none() {
             continue;
         }
@@ -1146,6 +1159,13 @@ mod tests {
             file.bytes = change(String::from_utf8_lossy(&file.bytes).into_owned()).into_bytes();
             plugin_problems(&files)
         };
+        // A file the source should not hold, as a file manager leaves one.
+        let mut stray = good.clone();
+        stray.push(File::new("agents/.DS_Store".to_owned(), Vec::new()));
+        assert_eq!(
+            plugin_problems(&stray),
+            vec!["agents/.DS_Store: not a file the plugin is made of"]
+        );
         // A name changed, the agent's tools no longer name the plugin's server.
         let renamed = broken(".claude-plugin/plugin.json", &|t| {
             t.replace("\"assurance-forge\"", "\"Assurance Forge\"")

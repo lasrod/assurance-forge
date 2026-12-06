@@ -107,6 +107,25 @@ test('on macOS the path is quoted as a POSIX shell reads it, and af-mcp missing 
   await expect(dialog.getByTestId('agents-setup-missing')).toHaveText('af-mcp is not beside this application.');
 });
 
+test('a desktop that cannot say where af-mcp is says so, and a copy that fails is said', async ({ page }) => {
+  await opened(page, '&lang=en&agents=fake', null);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => Promise.reject(new Error('denied')) },
+    });
+  });
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  const dialog = await agentsDialog(page);
+  await expect(dialog.getByTestId('agents-setup-text')).toHaveText('claude mcp add -s user assurance-forge -- af-mcp');
+  await expect(dialog.getByTestId('agents-setup-missing')).toHaveText('af-mcp is not beside this application.');
+  // The desktop's, not the browser's: no word on getting af-mcp from the desktop.
+  await expect(dialog.getByTestId('agents-setup-web-tip')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Code' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Could not copy.');
+});
+
 test('a long path scrolls in its box and leaves the dialog, Copy and Close inside the window', async ({ page }) => {
   const path = String.raw`C:\Users\someone with a long name\AppData\Local\Programs\Assurance Forge\af-mcp.exe`;
   await opened(page, '&lang=en&agents=fake', { path, os: 'windows', found: true });
@@ -132,8 +151,11 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   // The browser's own link to agents: no fake.
   await opened(page, '&lang=en');
   const dialog = await agentsDialog(page);
+  // The (?) is beside the heading, not part of its name.
+  await expect(dialog.getByRole('heading', { name: 'Set up your agent', exact: true })).toBeVisible();
   const text = dialog.getByTestId('agents-setup-text');
   await expect(text).toHaveText('claude mcp add -s user assurance-forge -- af-mcp');
+  await expect(dialog.getByTestId('agents-setup-missing')).toHaveCount(0);
   const clients = dialog.getByRole('group', { name: 'Your agent' });
   await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
   await expect(text).toHaveText(JSON.stringify({ mcpServers: { 'assurance-forge': { command: 'af-mcp' } } }, null, 2));
