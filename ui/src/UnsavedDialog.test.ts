@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heldCounts, heldIsOne } from './UnsavedDialog';
+import { heldCounts, heldTotal } from './UnsavedDialog';
 import { nameList, translate, type Language } from './i18n/messages';
 
 const words = (language: Language) => ({
@@ -29,8 +29,7 @@ describe('heldCounts, what a review holds that is not saved (DU2, DRc3 of docs/r
     expect(heldCounts({ findings: 0, proposals: 0, marks: 0, requests: 1 }, t, list)).toBe('1 review request');
     expect(heldCounts({ findings: 0, proposals: 0, marks: 0, requests: 2 }, t, list)).toBe('2 review requests');
     // The verb too: one thing is not saved; two, or two kinds, are not.
-    const losing = (held: Parameters<typeof heldIsOne>[0]) =>
-      t(heldIsOne(held) ? 'losingNotSavedOne' : 'losingNotSaved', { counts: heldCounts(held, t, list) });
+    const losing = (held: Parameters<typeof heldTotal>[0]) => t('losingNotSaved', { counts: heldCounts(held, t, list), count: heldTotal(held) });
     expect(losing({ findings: 1, proposals: 0, marks: 0 })).toBe('1 finding is not saved.');
     expect(losing({ findings: 0, proposals: 0, marks: 1 })).toBe('1 check is not saved.');
     expect(losing({ findings: 2, proposals: 0, marks: 0 })).toBe('2 findings are not saved.');

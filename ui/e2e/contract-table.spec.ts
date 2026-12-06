@@ -70,7 +70,7 @@ test('a contract module is shown as its contract table, in the four parts of GSN
   await expect(page.getByTestId('contract-unpublished')).toHaveText('1 reference not published');
   // The (?) says what the table is.
   await page.getByTestId('contract-form-tip').getByRole('button').click();
-  await expect(page.getByText(/GSN's contract table \(GSN v3 Table 2:9-1\)/)).toBeVisible();
+  await expect(page.getByText(/^GSN Table 2:9-1, changed in the diagram\./)).toBeVisible();
   await page.keyboard.press('Escape');
   await page.screenshot({ path: test.info().outputPath('contract-table.png') });
 });

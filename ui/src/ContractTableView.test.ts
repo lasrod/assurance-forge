@@ -46,9 +46,9 @@ describe('the contract table', () => {
   });
 
   it('says a count in words that agree with it', () => {
-    expect(translate('en', 'contractUnaddressedOne', { count: 1 })).toBe('1 goal not addressed');
+    expect(translate('en', 'contractUnaddressed', { count: 1 })).toBe('1 goal not addressed');
     expect(translate('en', 'contractUnaddressed', { count: 2 })).toBe('2 goals not addressed');
-    expect(translate('en', 'contractUnpublishedOne', { count: 1 })).toBe('1 reference not published');
+    expect(translate('en', 'contractUnpublished', { count: 1 })).toBe('1 reference not published');
     expect(translate('en', 'contractUnpublished', { count: 3 })).toBe('3 references not published');
     expect(translate('ja', 'contractUnaddressed', { count: 2 })).toBe('対応のないゴール 2 件');
   });

@@ -572,5 +572,14 @@ operation changes.
       unit test holds every problem and refusal message, and every row's
       toggletip, to 25 English words; U9 widens it. `af_agent::meanings` is
       unchanged (part of #761).
-- [ ] **U9. The guard** (UT11): the unit test of message length, with the
-      list of content messages it allows.
+- [x] **U9. The guard** (UT11): the unit test of message length, with the
+      list of content messages it allows. Every English message, problem,
+      toggletip and refusal is at most 25 words, but `exportSvgNotice`,
+      written into an exported SVG beside the fonts' licence; the pairing
+      code's toggletip, which was 46 words, and the contract table's,
+      which was 43, are two short sentences each. English counts
+      agree in number (#780): a message's `{count}` chooses its singular,
+      `<key>One`, through `Intl.PluralRules` in `messageForm`, and a
+      message of several counts is made of counted pieces ("0 errors, 1
+      warning"); a test fails on a count with a noun and no singular, or a
+      count not named `{count}`. Japanese has no singulars (part of #761).

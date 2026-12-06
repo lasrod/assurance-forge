@@ -664,7 +664,7 @@ export function ReviewPanel({
             {filter === 'checked' && (
               <p className="datum-meta af-review-coverage" data-testid="review-coverage">
                 {[
-                  t('reviewCoverage', { checked: covered.checked, elements: covered.elements }),
+                  t('reviewCoverage', { checked: covered.checked, count: covered.elements }),
                   t('reviewCoverageFindings', { count: covered.withFindings }),
                   t('reviewCoverageChanged', { count: covered.changedSince }),
                 ].join(' · ')}

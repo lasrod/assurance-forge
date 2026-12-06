@@ -141,7 +141,7 @@ export function ContractTableView({
             {t('contractMatched')}
             {unaddressed > 0 && (
               <span className="af-contract-count" data-testid="contract-unaddressed">
-                <Attention>{t(unaddressed === 1 ? 'contractUnaddressedOne' : 'contractUnaddressed', { count: unaddressed })}</Attention>
+                <Attention>{t('contractUnaddressed', { count: unaddressed })}</Attention>
               </span>
             )}
           </span>
@@ -187,7 +187,7 @@ export function ContractTableView({
             {t('contractReferences')}
             {unpublished > 0 && (
               <span className="af-contract-count" data-testid="contract-unpublished">
-                <Attention>{t(unpublished === 1 ? 'contractUnpublishedOne' : 'contractUnpublished', { count: unpublished })}</Attention>
+                <Attention>{t('contractUnpublished', { count: unpublished })}</Attention>
               </span>
             )}
           </span>

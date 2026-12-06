@@ -14,13 +14,13 @@ export interface Held {
   requests?: number;
 }
 
-/** Each count held, with its noun's keys, many and one. */
-function countsHeld(held: Held): { count: number; many: MessageKey; one: MessageKey }[] {
+/** Each count held, with its words, whose singular the count chooses. */
+function countsHeld(held: Held): { count: number; words: MessageKey }[] {
   return [
-    { count: held.findings, many: 'countFindings' as const, one: 'countFindingsOne' as const },
-    { count: held.proposals, many: 'countProposals' as const, one: 'countProposalsOne' as const },
-    { count: held.marks, many: 'countChecks' as const, one: 'countChecksOne' as const },
-    { count: held.requests ?? 0, many: 'countRequests' as const, one: 'countRequestsOne' as const },
+    { count: held.findings, words: 'countFindings' as const },
+    { count: held.proposals, words: 'countProposals' as const },
+    { count: held.marks, words: 'countChecks' as const },
+    { count: held.requests ?? 0, words: 'countRequests' as const },
   ].filter((each) => each.count > 0);
 }
 
@@ -29,13 +29,12 @@ function countsHeld(held: Held): { count: number; many: MessageKey; one: Message
  * proposals and 4 checks", "1 finding"; empty when it holds none of them.
  */
 export function heldCounts(held: Held, t: T, list: ListOf): string {
-  return list(countsHeld(held).map((each) => t(each.count === 1 ? each.one : each.many, { count: each.count })));
+  return list(countsHeld(held).map((each) => t(each.words, { count: each.count })));
 }
 
-/** Whether the counts name one thing, "1 finding", which an English verb agrees with. */
-export function heldIsOne(held: Held): boolean {
-  const counts = countsHeld(held);
-  return counts.length === 1 && counts[0].count === 1;
+/** How many things the counts name: an English verb agrees with it, "1 finding is", "1 finding and 1 proposal are". */
+export function heldTotal(held: Held): number {
+  return countsHeld(held).reduce((total, each) => total + each.count, 0);
 }
 
 /**
@@ -96,7 +95,7 @@ export function LosingDialog({
     >
       <p data-testid="losing-text">
         {/* Only review requests changed (DL16): nothing to count. */}
-        {counts === '' ? t('losingTextChanges') : t(heldIsOne({ findings, proposals, marks }) ? 'losingNotSavedOne' : 'losingNotSaved', { counts })}
+        {counts === '' ? t('losingTextChanges') : t('losingNotSaved', { counts, count: heldTotal({ findings, proposals, marks }) })}
       </p>
     </Dialog>
   );

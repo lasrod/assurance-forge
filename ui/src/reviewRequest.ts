@@ -68,7 +68,7 @@ export function requestWhat(ask: Pick<ReviewAsk, 'scope' | 'nodes'>, node: strin
       return node;
     case 'branch': {
       const count = ask.nodes.length - 1;
-      return t(count === 1 ? 'reviewRequestBranchOne' : 'reviewRequestBranch', { node, count });
+      return t('reviewRequestBranch', { node, count });
     }
     case 'case':
       return t('reviewRequestCase');

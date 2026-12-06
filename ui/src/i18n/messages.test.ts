@@ -3,8 +3,10 @@ import { initialLanguage, isExportRefusal, nameList, translate, type Language, t
 
 describe('messages', () => {
   it('fills the values in either language', () => {
-    expect(translate('en', 'opened', { nodes: 8, edges: 7 })).toBe('8 nodes, 7 edges');
-    expect(translate('ja', 'opened', { nodes: 8, edges: 7 })).toBe('ノード 8 個、エッジ 7 本');
+    const opened = (language: Language) =>
+      translate(language, 'opened', { nodes: translate(language, 'countNodes', { count: 8 }), edges: translate(language, 'countEdges', { count: 7 }) });
+    expect(opened('en')).toBe('8 nodes, 7 edges');
+    expect(opened('ja')).toBe('ノード 8 個、エッジ 7 本');
   });
 
   it('chooses the language from the address, then the browser', () => {

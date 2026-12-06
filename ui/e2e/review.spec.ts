@@ -109,7 +109,7 @@ test('resolved with a note, hidden until asked for, and reopened; edited through
   await rows(page).first().click();
   await expect(page.getByTestId('review-finding-resolved')).toContainText('Reworded with a measure.');
   await page.getByTestId('review-reopen').click();
-  await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
+  await expect(page.getByTestId('problem-counts')).toHaveText('0 errors, 1 warning');
 
   await page.getByTestId('review-more').click();
   await page.getByRole('menuitem', { name: 'Edit…' }).click();

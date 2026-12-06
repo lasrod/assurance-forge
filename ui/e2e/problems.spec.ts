@@ -20,7 +20,7 @@ test('the status bar counts the problems and opens the panel, which lists them e
   // The sample gives an Assumption as an inference's premise (an error) and
   // supports a Goal marked undeveloped (a warning); and, as information, its
   // two pieces of evidence have no location (AF-REG-002).
-  await expect(counts(page)).toHaveText('1 errors, 1 warnings');
+  await expect(counts(page)).toHaveText('1 error, 1 warning');
   await expect(list(page)).toBeHidden();
   await counts(page).getByRole('button').click();
   await expect(list(page)).toBeVisible();
@@ -62,13 +62,13 @@ test('the list follows an edit and its undo', async ({ page }) => {
     { button: 'right' },
   );
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add Strategy' }).click();
-  await expect(counts(page)).toHaveText('1 errors, 2 warnings');
+  await expect(counts(page)).toHaveText('1 error, 2 warnings');
   await expect(list(page).getByRole('option')).toHaveCount(5);
   await expect(list(page).getByRole('option').nth(2)).toContainText('supports nothing: a Strategy needs a Goal under it.');
   await expect(list(page).getByRole('option').nth(2)).toContainText('AF-GSN-008');
 
   await page.keyboard.press('Control+z');
-  await expect(counts(page)).toHaveText('1 errors, 1 warnings');
+  await expect(counts(page)).toHaveText('1 error, 1 warning');
   await expect(list(page).getByRole('option')).toHaveCount(4);
 });
 

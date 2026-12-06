@@ -27,7 +27,7 @@ async function settled(page: Page, at: number) {
   await expect
     .poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: 20 * SLOW })
     .toEqual({ problems: at, evidence: null, glossary: at, termUses: at });
-  await expect(counts(page)).toHaveText(/errors/);
+  await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/);
 }
 
 /** The core sample, slowed, with its problems shown and the stale undeveloped mark's problem chosen: cl_sub_2 is selected. */
@@ -101,7 +101,7 @@ test('a problem list being made again is kept, dimmed and headed Checking…, an
   expect(await revision(page)).toBe(2);
 
   // The list of revision 2 comes: current, nothing marked.
-  await expect(counts(page)).toHaveText(/errors/, { timeout: 20 * SLOW });
+  await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: 20 * SLOW });
   await expect(note(page)).toHaveCount(0);
   await expect(page.getByRole('listbox', { name: 'Problems' })).not.toHaveClass(/af-checking/);
   // Chosen again from it, the repair is made.
@@ -263,7 +263,7 @@ test('a review changed is checked from the moment it changes, and choosing a fin
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=prechecks.sacm.xmi&slowChecks=${slow}`);
   await expect.poll(() => revision(page), { timeout: 20 * slow }).toBe(1);
-  await expect(counts(page)).toHaveText(/errors/, { timeout: 20 * slow });
+  await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: 20 * slow });
   await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
   await expect(review).toBeVisible();
   await select(/ G3$/, 'G3');

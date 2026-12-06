@@ -91,18 +91,17 @@ export function awayFilter(rows: readonly AwayRow[], text: string): readonly Awa
   return rows.filter(({ element }) => [element.identifier, element.name ?? '', element.statement ?? ''].some((held) => folded(held).includes(wanted)));
 }
 
-/** The nouns of a kind: one, and more than one. */
-const NOUNS: Partial<Record<ElementKind, [MessageKey, MessageKey]>> = {
-  goal: ['awayGoalOne', 'awayGoalMany'],
-  solution: ['awaySolutionOne', 'awaySolutionMany'],
-  context: ['awayContextOne', 'awayContextMany'],
-  assumption: ['awayAssumptionOne', 'awayAssumptionMany'],
-  justification: ['awayJustificationOne', 'awayJustificationMany'],
+/** The noun of a kind, whose singular the count chooses. */
+const NOUNS: Partial<Record<ElementKind, MessageKey>> = {
+  goal: 'awayNounGoal',
+  solution: 'awayNounSolution',
+  context: 'awayNounContext',
+  assumption: 'awayNounAssumption',
+  justification: 'awayNounJustification',
 };
 
 function noun(t: T, kind: ElementKind, count: number): string {
-  const [one, many] = NOUNS[kind] ?? NOUNS.goal!;
-  return t(count === 1 ? one : many);
+  return t(NOUNS[kind] ?? 'awayNounGoal', { count });
 }
 
 /** "2 goals", or with a filter "1 of 2 goals". */

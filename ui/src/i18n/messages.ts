@@ -122,16 +122,16 @@ const en = {
   awayIdentifier: 'Identifier',
   awayName: 'Name',
   awayStatement: 'Statement',
-  awayGoalOne: 'goal',
-  awayGoalMany: 'goals',
-  awaySolutionOne: 'solution',
-  awaySolutionMany: 'solutions',
-  awayContextOne: 'context',
-  awayContextMany: 'contexts',
-  awayAssumptionOne: 'assumption',
-  awayAssumptionMany: 'assumptions',
-  awayJustificationOne: 'justification',
-  awayJustificationMany: 'justifications',
+  awayNounGoalOne: 'goal',
+  awayNounGoal: 'goals',
+  awayNounSolutionOne: 'solution',
+  awayNounSolution: 'solutions',
+  awayNounContextOne: 'context',
+  awayNounContext: 'contexts',
+  awayNounAssumptionOne: 'assumption',
+  awayNounAssumption: 'assumptions',
+  awayNounJustificationOne: 'justification',
+  awayNounJustification: 'justifications',
   awayCount: '{count} {kinds}',
   awayShown: '{shown} of {total} {kinds}',
   awayNone: 'No {kinds}',
@@ -242,7 +242,8 @@ const en = {
   reviewFilterChecked: 'Checked {checked}/{elements}',
   reviewSelectedOnly: 'Selected element only',
   reviewShowDone: 'Show done ({count})',
-  reviewCoverage: 'Checked: {checked} of {elements} elements',
+  reviewCoverage: 'Checked: {checked} of {count} elements',
+  reviewCoverageOne: 'Checked: {checked} of {count} element',
   reviewCoverageFindings: 'with findings: {count}',
   reviewCoverageChanged: 'changed since: {count}',
   reviewNoneChecked: 'No element has a check marked as having found nothing yet.',
@@ -330,7 +331,7 @@ const en = {
   agentsPairingCopied: 'Pairing code copied.',
   agentsTurnedOn: 'Agents (MCP) turned on.',
   agentsPairingAbout: 'About the pairing code',
-  agentsPairingTip: 'Give this code to your agent: ask it to pair with Assurance Forge using it. Its af-mcp, on this computer, then reaches this page alone, and the agent still asks you before it reads or files. Turning Agents (MCP) off and on makes a new code.',
+  agentsPairingTip: 'Give it to your agent: its af-mcp, on this computer, pairs with this page alone. Turning Agents (MCP) off and on makes a new code.',
   agentsWebDialing: 'On: waiting for your agent to pair with this code.',
   agentsWebConnected: 'On: paired with your agent’s af-mcp.',
   agentsWebNotPaired: 'Your agent’s af-mcp has no code, or it expired: give your agent this code again.',
@@ -356,6 +357,7 @@ const en = {
   askReviewBranch: 'It and everything under it ({count} more)',
   askReviewBranchNone: 'Nothing is under this element.',
   askReviewCase: 'The whole case ({count} elements)',
+  askReviewCaseOne: 'The whole case ({count} element)',
   askReviewAsk: 'Ask',
   reviewAskedStatus: 'Review request {id} recorded. Ask your agent to review it.',
   askReviewReplaces: 'Replaces {id}.',
@@ -492,6 +494,7 @@ const en = {
   proposalBuiltOn: 'Accepted with {id} or after it.',
   proposalBuiltOnAbout: 'About after {id}',
   proposalAcceptChain: 'Accept {id} and the {count} after it',
+  proposalAcceptChainOne: 'Accept {id} and the one after it',
   proposalAcceptChainResolve: 'Resolve the open findings they answer',
   proposalAcceptAfterFirst: 'Accepted with {id}, or once {id} is accepted.',
   proposalRejectBuiltOn: 'Built on it: {ids}.',
@@ -542,6 +545,7 @@ const en = {
   packetPasses: 'Passes',
   packetOnePass: 'The whole profile',
   packetPassFindings: '{count} open findings',
+  packetPassFindingsOne: '{count} open finding',
   packetNothingFound: 'Nothing found',
   packetNothingFoundStale: 'Nothing found (node changed since)',
   packetNotReviewed: 'Not reviewed',
@@ -587,8 +591,18 @@ const en = {
   countProposalsOne: '{count} proposal',
   countChecks: '{count} checks',
   countChecksOne: '{count} check',
+  countChecksFoundNothing: '{count} checks that found nothing',
+  countChecksFoundNothingOne: '{count} check that found nothing',
   countRequests: '{count} review requests',
   countRequestsOne: '{count} review request',
+  countNodes: '{count} nodes',
+  countNodesOne: '{count} node',
+  countEdges: '{count} edges',
+  countEdgesOne: '{count} edge',
+  countErrors: '{count} errors',
+  countErrorsOne: '{count} error',
+  countWarnings: '{count} warnings',
+  countWarningsOne: '{count} warning',
   recoveryAlso: 'Also {counts}.',
   packetRemark: 'Mark again',
   sectionReview: 'Review',
@@ -626,6 +640,7 @@ const en = {
   sccgByCategory: 'By category',
   sccgByRole: 'By element role',
   sccgCount: '{count} guidelines',
+  sccgCountOne: '{count} guideline',
   sccgChoose: 'Choose a guideline to read it.',
   sccgUnavailable: 'The guideline catalogue could not be read.',
   sccgRationale: 'Why',
@@ -674,11 +689,12 @@ const en = {
   failed: 'The core did not start.',
   fontUnreadable: 'The core did not start: a font file could not be read ({face}).',
   fontMissing: 'The core did not start: a font file could not be loaded.',
-  opened: '{nodes} nodes, {edges} edges',
-  findings: '{errors} errors, {warnings} warnings',
+  opened: '{nodes}, {edges}',
+  findings: '{errors}, {warnings}',
   checking: 'Checking…',
   checkingTip: 'Checking after the last change.',
   problemsHidden: '{count} errors and warnings hidden by filters',
+  problemsHiddenOne: '{count} error or warning hidden by filters',
   problemsHiddenTip: 'Hidden by the Problems filters.',
   notOpened: 'Not opened: {reason}',
   openingFile: 'Opening {name}…',
@@ -810,7 +826,7 @@ const en = {
   recentCopies: 'This browser keeps a copy of each. Nothing is sent.',
   recentCopiesAbout: 'About recent files',
   recentGone: 'That file is no longer there, and is off the list.',
-  recentMeta: '{nodes} nodes, {edges} edges',
+  recentMeta: '{nodes}, {edges}',
   pkgAssuranceCase: 'Assurance case',
   pkgArgument: 'Argument',
   pkgArtifact: 'Artifact',
@@ -822,7 +838,7 @@ const en = {
   contractFormDiagram: 'Diagram',
   contractFormTable: 'Table',
   contractTableAbout: 'About the contract table',
-  contractTableTip: "GSN's contract table (GSN v3 Table 2:9-1), read from the contract module and its participants; it is changed in the diagram. Check that each goal requiring support is matched, its context consistent, each reference published by an interface, and the support sufficient (2:9.4.2).",
+  contractTableTip: 'GSN Table 2:9-1, changed in the diagram. Check each goal needing support is matched, its context agrees, each reference is published and support suffices (2:9.4.2).',
   contractTableOf: 'Contract table of {contract}',
   contractParticipants: 'Participant modules',
   contractModule: 'Module',
@@ -966,7 +982,8 @@ const en = {
   repairs: 'Repairs',
   repaired: '{kind} {identifier} joined as context.',
   removed: '{kind} {identifier} removed.',
-  removedWithMore: '{kind} {identifier} and {more} elements under it removed.',
+  removedWithMore: '{kind} {identifier} and {count} elements under it removed.',
+  removedWithMoreOne: '{kind} {identifier} and the element under it removed.',
   removedWithAcps: 'ACPs removed with it: {acps}.',
   removedFromInterface: 'Removed from its interface too: {identifiers}.',
   moduleSharedAgain: '{module} shares all its elements again.',
@@ -1102,8 +1119,8 @@ const en = {
   reviewDownloaded: 'Downloaded {name}.',
   reviewExported: 'Review written to {name}.',
   reviewExportDownloaded: 'Downloaded {name}.',
-  reviewOpened: 'Review opened: {findings} findings, {marks} checks that found nothing and {proposals} proposals.',
-  reviewOpenedChanged: 'Review opened: {findings} findings, {marks} checks that found nothing and {proposals} proposals; {stale} changed since and {orphaned} on elements no longer in the case.',
+  reviewOpened: 'Review opened: {findings}, {marks} and {proposals}.',
+  reviewOpenedChanged: 'Review opened: {findings}, {marks} and {proposals}; {stale} changed since and {orphaned} on elements no longer in the case.',
   reviewNotOpened: 'The review report was not opened. {reason}',
   reviewNotSaved: 'The review was not saved. {reason}',
   exportMenu: 'Export',
@@ -1249,11 +1266,22 @@ const en = {
   'AF-RECOVER-004': 'The copy could not be written: the folder may be read-only, or the storage full or blocked.',
 };
 
-export type MessageKey = keyof typeof en;
+/** Every message's name, the English singulars' included. */
+type Key = keyof typeof en;
+
+/**
+ * An English singular: `<key>One`, said in place of `<key>` when its count is
+ * one (#780). `translate` chooses it by the value `count`, so no message asks
+ * for it by name; Japanese has none, since its words do not change with a count.
+ */
+export type SingularKey = Extract<Key, `${string}One`>;
+
+/** A message's name: what the interface asks `translate` for. */
+export type MessageKey = Exclude<Key, SingularKey>;
 
 /** Whether `key` is a message, as a code the core sends is when it is worded. */
 export function isMessageKey(key: string): key is MessageKey {
-  return Object.prototype.hasOwnProperty.call(en, key);
+  return Object.prototype.hasOwnProperty.call(en, key) && !key.endsWith('One');
 }
 
 /** Whether `code`, why an export was refused, is worded: every AF-EXPORT code that has words, and AF-SAVE-005. */
@@ -1380,16 +1408,11 @@ const ja: Record<MessageKey, string> = {
   awayIdentifier: '識別子',
   awayName: '名前',
   awayStatement: '記述',
-  awayGoalOne: 'ゴール',
-  awayGoalMany: 'ゴール',
-  awaySolutionOne: 'ソリューション',
-  awaySolutionMany: 'ソリューション',
-  awayContextOne: 'コンテキスト',
-  awayContextMany: 'コンテキスト',
-  awayAssumptionOne: '仮定',
-  awayAssumptionMany: '仮定',
-  awayJustificationOne: '正当化',
-  awayJustificationMany: '正当化',
+  awayNounGoal: 'ゴール',
+  awayNounSolution: 'ソリューション',
+  awayNounContext: 'コンテキスト',
+  awayNounAssumption: '仮定',
+  awayNounJustification: '正当化',
   awayCount: '{kinds} {count} 件',
   awayShown: '{kinds} {total} 件中 {shown} 件',
   awayNone: '{kinds}なし',
@@ -1500,7 +1523,7 @@ const ja: Record<MessageKey, string> = {
   reviewFilterChecked: 'チェック済み {checked}/{elements}',
   reviewSelectedOnly: '選択中の要素のみ',
   reviewShowDone: '完了も表示 ({count})',
-  reviewCoverage: 'チェック済み: {elements} 要素中 {checked}',
+  reviewCoverage: 'チェック済み: {count} 要素中 {checked}',
   reviewCoverageFindings: '指摘あり: {count}',
   reviewCoverageChanged: 'その後に変更: {count}',
   reviewNoneChecked: '「指摘なし」としたチェックのある要素はまだありません。',
@@ -1588,7 +1611,7 @@ const ja: Record<MessageKey, string> = {
   agentsPairingCopied: 'ペアリングコードをコピーしました。',
   agentsTurnedOn: 'エージェント (MCP) をオンにしました。',
   agentsPairingAbout: 'ペアリングコードについて',
-  agentsPairingTip: 'このコードをエージェントに渡し、このコードで Assurance Forge とペアリングするよう頼んでください。このコンピューター上のその af-mcp がこのページにだけ接続し、エージェントは読み取りや記録の前に引き続きあなたに確認します。エージェント (MCP) をオフにしてからオンにすると、新しいコードになります。',
+  agentsPairingTip: 'このコードをエージェントに渡すと、このコンピューター上のその af-mcp がこのページだけとペアリングします。エージェント (MCP) をオフにしてからオンにすると、新しいコードになります。',
   agentsWebDialing: 'オン：エージェントがこのコードでペアリングするのを待っています。',
   agentsWebConnected: 'オン：エージェントの af-mcp とペアリングしました。',
   agentsWebNotPaired: 'エージェントの af-mcp にコードがないか、期限が切れています。このコードをもう一度エージェントに渡してください。',
@@ -1620,7 +1643,6 @@ const ja: Record<MessageKey, string> = {
   reviewWithdrawnStatus: 'レビュー依頼 {id} を取り下げました。',
   reviewRequestTitle: 'レビュー依頼 {id}',
   reviewRequestBranch: '{node} とその下の {count} 件',
-  reviewRequestBranchOne: '{node} とその下の 1 件',
   reviewRequestCase: 'ケース全体',
   reviewRequestProgress: '{total} 件中 {checked} 件を確認済み',
   reviewRequestWithdraw: '取り下げ',
@@ -1838,15 +1860,15 @@ const ja: Record<MessageKey, string> = {
   reviewRefusedPassUnknown: '要素のプロファイルにそのようなチェックはありません。',
   losingTextChanges: 'レビューの変更が保存されていません。',
   losingNotSaved: '{counts}が保存されていません。',
-  losingNotSavedOne: '{counts}が保存されていません。',
   countFindings: '指摘 {count} 件',
-  countFindingsOne: '指摘 {count} 件',
   countProposals: '提案 {count} 件',
-  countProposalsOne: '提案 {count} 件',
   countChecks: '「指摘なし」のチェック {count} 件',
-  countChecksOne: '「指摘なし」のチェック {count} 件',
+  countChecksFoundNothing: '指摘なしのチェック {count} 件',
   countRequests: 'レビュー依頼 {count} 件',
-  countRequestsOne: 'レビュー依頼 {count} 件',
+  countNodes: 'ノード {count} 個',
+  countEdges: 'エッジ {count} 本',
+  countErrors: 'エラー {count} 件',
+  countWarnings: '警告 {count} 件',
   recoveryAlso: 'ほかに{counts}も含まれています。',
   packetRemark: 'もう一度印を付ける',
   sectionReview: 'レビュー',
@@ -1932,8 +1954,8 @@ const ja: Record<MessageKey, string> = {
   failed: 'コアを起動できませんでした。',
   fontUnreadable: 'コアを起動できませんでした: フォントファイルを読めませんでした（{face}）。',
   fontMissing: 'コアを起動できませんでした: フォントファイルを読み込めませんでした。',
-  opened: 'ノード {nodes} 個、エッジ {edges} 本',
-  findings: 'エラー {errors} 件、警告 {warnings} 件',
+  opened: '{nodes}、{edges}',
+  findings: '{errors}、{warnings}',
   checking: '確認しています…',
   checkingTip: '直前の変更のあと、確認しています。',
   problemsHidden: 'フィルターで非表示のエラー・警告 {count} 件',
@@ -2068,7 +2090,7 @@ const ja: Record<MessageKey, string> = {
   recentCopies: 'このブラウザーが各ファイルのコピーを保持します。何も送信されません。',
   recentCopiesAbout: '最近使ったファイルについて',
   recentGone: 'そのファイルはもうありません。一覧から外しました。',
-  recentMeta: 'ノード {nodes} 個、エッジ {edges} 本',
+  recentMeta: '{nodes}、{edges}',
   pkgAssuranceCase: 'アシュアランスケース',
   pkgArgument: '論証',
   pkgArtifact: '成果物',
@@ -2080,7 +2102,7 @@ const ja: Record<MessageKey, string> = {
   contractFormDiagram: '図',
   contractFormTable: '表',
   contractTableAbout: '契約表について',
-  contractTableTip: 'GSN の契約表（GSN v3 表 2:9-1）です。契約モジュールとその参加モジュールから読み取り、変更は図で行います。支持を要する各ゴールが照合されていること、コンテキストが整合すること、各参照がインターフェースで公開されていること、支持が十分であることを確認します（2:9.4.2）。',
+  contractTableTip: 'GSN 表 2:9-1 です。変更は図で行います。支持を要する各ゴールが照合され、そのコンテキストが整合し、各参照が公開され、支持が十分であることを確認します（2:9.4.2）。',
   contractTableOf: '{contract} の契約表',
   contractParticipants: '参加モジュール',
   contractModule: 'モジュール',
@@ -2091,7 +2113,6 @@ const ja: Record<MessageKey, string> = {
   contractAddressedBy: '対応元',
   contractNotAddressed: '対応なし',
   contractUnaddressed: '対応のないゴール {count} 件',
-  contractUnaddressedOne: '対応のないゴール {count} 件',
   contractConsistent: '整合するとしたコンテキストとソリューション',
   contractElement: '要素',
   contractKind: '種類',
@@ -2104,7 +2125,6 @@ const ja: Record<MessageKey, string> = {
   contractPublished: '公開済み',
   contractNotPublished: '公開されていない',
   contractUnpublished: '公開されていない参照 {count} 件',
-  contractUnpublishedOne: '公開されていない参照 {count} 件',
   contractNone: 'なし',
   contractActionHint: 'Enter キーで図に表示します。',
   pkgModules: 'モジュール群',
@@ -2223,7 +2243,7 @@ const ja: Record<MessageKey, string> = {
   repairs: '修復',
   repaired: '{kind} {identifier} を文脈としてつなぎました。',
   removed: '{kind} {identifier} を削除しました。',
-  removedWithMore: '{kind} {identifier} とその下の {more} 個の要素を削除しました。',
+  removedWithMore: '{kind} {identifier} とその下の {count} 個の要素を削除しました。',
   removedWithAcps: '一緒に削除した ACP: {acps}。',
   removedFromInterface: 'インターフェースからも削除: {identifiers}。',
   moduleSharedAgain: '{module} はすべての要素を再び共有します。',
@@ -2359,8 +2379,8 @@ const ja: Record<MessageKey, string> = {
   reviewDownloaded: '{name} をダウンロードしました。',
   reviewExported: 'レビューを {name} に書き出しました。',
   reviewExportDownloaded: '{name} をダウンロードしました。',
-  reviewOpened: 'レビューを開きました: 指摘 {findings} 件、指摘なしのチェック {marks} 件、提案 {proposals} 件。',
-  reviewOpenedChanged: 'レビューを開きました: 指摘 {findings} 件、指摘なしのチェック {marks} 件、提案 {proposals} 件。そのうち {stale} 件はその後変更があり、{orphaned} 件はケースにもうない要素のものです。',
+  reviewOpened: 'レビューを開きました: {findings}、{marks}、{proposals}。',
+  reviewOpenedChanged: 'レビューを開きました: {findings}、{marks}、{proposals}。そのうち {stale} 件はその後変更があり、{orphaned} 件はケースにもうない要素のものです。',
   reviewNotOpened: 'レビューレポートは開かれませんでした。{reason}',
   reviewNotSaved: 'レビューは保存されませんでした。{reason}',
   exportMenu: '書き出し',
@@ -2370,7 +2390,6 @@ const ja: Record<MessageKey, string> = {
   exportSvgShown: '表示中のダイアグラム：{name}',
   exportSvgWholeCase: 'ケース全体',
   exportSvgModules: 'すべてのモジュール（1 つの .zip、{count} ファイル）',
-  exportSvgModulesOne: 'すべてのモジュール（1 つの .zip、{count} ファイル）',
   exportSvgNoModules: 'ケースにモジュールがありません。',
   exportSvgLook: '外観',
   exportSvgExport: '書き出す',
@@ -2392,7 +2411,6 @@ const ja: Record<MessageKey, string> = {
   exportSplitOnlyShown: '分割できるのは表示中のダイアグラムだけです。',
   exportSplitNothingToCut: '分割できる場所がありません',
   exportSplitDropped: '分割点 {count} 個がなくなりました。',
-  exportSplitDroppedOne: '分割点 {count} 個がなくなりました。',
   exportSplitHint: 'ゴールや戦略をクリックすると、そこから別の部分になります。',
   exportSplitAbout: '分割について',
   exportSplitPicture: '表示中のダイアグラム。分割するゴールや戦略をクリックします。',
@@ -2506,11 +2524,32 @@ const ja: Record<MessageKey, string> = {
   'AF-RECOVER-004': 'コピーを書き込めませんでした。フォルダーが読み取り専用か、保存領域がいっぱいかブロックされている可能性があります。',
 };
 
-/** Every message, by language: for the test of their length (UT11). */
-export const MESSAGES: Record<Language, Readonly<Record<MessageKey, string>>> = { en, ja };
+/** Every message, by language: for the tests of their length and their singulars (UT11, #780). */
+export const MESSAGES: { en: Readonly<Record<Key, string>>; ja: Readonly<Record<MessageKey, string>> } = { en, ja };
 
+/** How each language says a count: `Intl.PluralRules`, whose Japanese has no "one". */
+const PLURALS: Record<Language, Intl.PluralRules> = { en: new Intl.PluralRules('en'), ja: new Intl.PluralRules('ja') };
+
+/**
+ * The form of `key` that agrees with the value `count`: its singular
+ * (`<key>One`) where the language calls the count "one" and has the form,
+ * else `key` itself. The one place a count chooses a message's words (#780).
+ */
+export function messageForm(language: Language, key: MessageKey, values: Readonly<Record<string, string | number>> = {}): Key {
+  if (values.count === undefined) return key;
+  const singular = `${key}One`;
+  const has = Object.prototype.hasOwnProperty.call(MESSAGES[language], singular);
+  return has && PLURALS[language].select(Number(values.count)) === 'one' ? (singular as SingularKey) : key;
+}
+
+/**
+ * A message in `language`, its placeholders filled from `values`; a count,
+ * the value `count`, chooses its singular or plural (`messageForm`).
+ */
 export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}): string {
-  return MESSAGES[language][key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? `{${name}}`));
+  const table: Readonly<Partial<Record<Key, string>>> = MESSAGES[language];
+  const text = table[messageForm(language, key, values)] ?? table[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? `{${name}}`));
 }
 
 /**
