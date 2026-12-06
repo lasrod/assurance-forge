@@ -2131,3 +2131,52 @@ fn the_overview_names_each_module_of_a_module_of_modules_and_propose_adds_one_in
     assert!(af_agent::meanings::meaning("AF-EDIT-087").is_some());
     assert!(af_agent::meanings::meaning("AF-EDIT-086").is_some());
 }
+
+// ===== Identifiers per module (modular plan MX22, M11) =====
+
+#[test]
+fn an_agent_tells_two_modules_g1_apart() {
+    // Each module numbers from G1: the tree and the element name each node
+    // as the whole case shows it, `[Module]G1` (GSN v3 §2:9.6.4), by its
+    // SACM id as always; a name is still compared with the identifier
+    // itself, so the text beside it is its name.
+    let path = format!(
+        "{}/../../testdata/sacm/modules-numbered-per-module.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let Answer::Tree(tree) = answer(&mut core, Request::ArgumentTree(TreeRequest::default()))
+    else {
+        panic!("tree");
+    };
+    let row = |id: &str| {
+        tree.rows
+            .iter()
+            .find(|row| row.node.id == id)
+            .unwrap_or_else(|| panic!("{id}: {:?}", tree.rows))
+    };
+    assert_eq!(row("v_G1").node.identifier.as_deref(), Some("[Vehicle]G1"));
+    assert_eq!(row("b_G1").node.identifier.as_deref(), Some("[Braking]G1"));
+    assert_eq!(row("v_G1").text.as_deref(), Some("VehicleSafe"));
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "v_G2".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    assert_eq!(element.node.identifier.as_deref(), Some("[Vehicle]G2"));
+    let below: Vec<Option<&str>> = element
+        .below
+        .iter()
+        .map(|line| line.node.identifier.as_deref())
+        .collect();
+    // The away goal below it shows the cited goal's identifier, its module
+    // in `away`.
+    assert_eq!(below, [Some("G1")]);
+    let problems = core.problems().expect("open").problems;
+    assert!(problems.iter().all(|problem| problem.code != "AF-GSN-009"));
+}

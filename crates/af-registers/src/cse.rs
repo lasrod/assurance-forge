@@ -105,12 +105,13 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
         .iter()
         .map(|node| (node.id.as_str(), node))
         .collect();
+    // Each identifier as it is shown: `[Module]G1` where two modules' nodes
+    // share it (MX22).
     let node_ref = |id: &str| NodeRef {
         id: id.to_owned(),
         identifier: nodes
             .get(id)
-            .map_or(id, |node| node.identifier.as_str())
-            .to_owned(),
+            .map_or_else(|| id.to_owned(), |node| node.shown_identifier()),
     };
     let mut first_line: HashMap<&str, &Edge> = HashMap::new();
     // Support lines by the node they end at; challenge lines by the node
@@ -143,7 +144,7 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
     }
     let side = |node: &Node| Side {
         id: node.id.clone(),
-        identifier: node.identifier.clone(),
+        identifier: node.shown_identifier(),
         name: node.name.clone(),
         statement: node.statement.clone(),
     };

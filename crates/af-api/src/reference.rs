@@ -41,7 +41,7 @@ pub(crate) fn removal_node(view: &View, id: &str) -> Option<RemovalNode> {
             .any(|described| described.id == node.id),
         id: node.id.clone(),
         kind: convert::node_kind(node.kind),
-        identifier: node.identifier.clone(),
+        identifier: node.shown_identifier(),
         name: node.name.clone(),
         statement: node.statement.clone(),
     })

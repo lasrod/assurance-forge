@@ -410,7 +410,8 @@ pub enum Refusal {
     HoldsArgument,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
-    /// AF-EDIT-013: another element of the file has the identifier.
+    /// AF-EDIT-013: another element of the node's module has the
+    /// identifier (MX22).
     IdentifierTaken,
     /// AF-EDIT-014: the text is the value of a terminology expression, which
     /// is not edited as text.
@@ -675,20 +676,35 @@ fn identifier_operation(
     })
 }
 
-/// Whether the identifier `text` is taken by something other than `id`, as
-/// W10 counts them: a drawn node's identifier, and every element's tagged
-/// identifier and SACM id, drawn or not. A module or contract reference's
-/// identifier is its module's (W69), which AF-GSN-009 does not count: it
-/// takes none.
+/// Whether the identifier `text` is taken by something other than `id` in
+/// the module that holds `id`, as W10 counts them: a drawn node's
+/// identifier, and every element's tagged identifier and SACM id, drawn or
+/// not, of that module. "Each argument module has its own namespace for
+/// identifiers" (GSN v3 §1:4.2.2; modular plan MX22): another module's are
+/// not counted. A module or contract reference's identifier is its
+/// module's (W69), which AF-GSN-009 does not count: it takes none.
 fn identifier_taken(document: &Document, view: &View, id: &str, text: &str) -> bool {
-    view.nodes
-        .iter()
-        .any(|node| node.id != id && node.reference.is_none() && node.identifier == text)
-        || document.elements().any(|other| {
-            other.id().as_str() != id
-                && (other.id().as_str() == text
-                    || crate::view::tagged_value(other, GSN_IDENTIFIER_KEY) == Some(text))
-        })
+    let module = module_of(document, id);
+    view.nodes.iter().any(|node| {
+        node.id != id
+            && node.reference.is_none()
+            && node.identifier == text
+            && node.module.as_deref() == module.as_deref()
+    }) || document.elements().any(|other| {
+        other.id().as_str() != id
+            && (other.id().as_str() == text
+                || crate::view::tagged_value(other, GSN_IDENTIFIER_KEY) == Some(text))
+            && crate::view::package_of(other).map(|held| held.id().as_str().to_owned()) == module
+    })
+}
+
+/// The SACM id of the module that holds the element `id`, as
+/// [`crate::view::Node::module`] gives it (MX22).
+fn module_of(document: &Document, id: &str) -> Option<String> {
+    document
+        .get(id)
+        .and_then(crate::view::package_of)
+        .map(|module| module.id().as_str().to_owned())
 }
 
 /// [`identifier_operation`], with `taken` saying whether an identifier,

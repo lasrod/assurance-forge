@@ -69,6 +69,15 @@ export function saidBeside(identifier: string, name: string | null, statement: s
 }
 
 /**
+ * A row's identifier itself: without the `[Module]` it is shown with where
+ * two modules' nodes share it (MX22), which a name is compared with.
+ */
+export function bareIdentifier(row: Pick<OutlineRow, 'identifier' | 'module'>): string {
+  const prefix = row.module === null ? '' : `[${row.module}]`;
+  return prefix !== '' && row.identifier.startsWith(prefix) ? row.identifier.slice(prefix.length) : row.identifier;
+}
+
+/**
  * The argument's tree: each node by its name, or by its statement where the
  * name is the identifier again or there is none, with its GSN identifier
  * after it.
@@ -87,8 +96,9 @@ export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'refer
     return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
-    const text = saidBeside(row.identifier, row.name, row.statement);
-    const label = text.trim() === row.identifier.trim() ? '' : text;
+    const bare = bareIdentifier(row);
+    const text = saidBeside(bare, row.name, row.statement);
+    const label = text.trim() === bare.trim() ? '' : text;
     const textValue = label ? `${row.identifier} ${label}` : row.identifier;
     if (!row.reference) return { label: named(label), textValue, meta: trailing(row.identifier) };
     return {

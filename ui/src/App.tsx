@@ -93,7 +93,7 @@ import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } fro
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
+import { ancestors, bareIdentifier, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
@@ -2597,7 +2597,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       order,
       nodeText: (id) => {
         const row = outline.find((each) => each.id === id && !each.reference);
-        return row ? saidBeside(row.identifier, row.name, row.statement) || null : null;
+        return row ? saidBeside(bareIdentifier(row), row.name, row.statement) || null : null;
       },
       guidelineTitle: (id) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
       passName: (profile, pass) => passName(profile, pass),

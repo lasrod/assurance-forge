@@ -218,7 +218,9 @@ fn view_data(
             json!(elements.get(at).copied().unwrap_or_default()),
         );
         entry.insert("kind".into(), json!(kind_code(node.kind)));
-        entry.insert("identifier".into(), json!(node.identifier));
+        // As shown: `[Module]G1` where the whole case tells two modules' nodes
+        // apart by it (MX22).
+        entry.insert("identifier".into(), json!(node.shown_identifier()));
         if let Some(name) = &node.name {
             entry.insert("name".into(), json!(name));
         }

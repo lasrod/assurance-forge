@@ -236,9 +236,14 @@ pub(crate) fn layout(
 /// The texts a node shows, in order: identifier, name, statement (T1 to T3),
 /// and in a package's diagram the other package it belongs to. A name that
 /// repeats the identifier, and a statement that repeats the name, are shown
-/// once.
+/// once. The identifier is `[Module]G1` where the whole case tells two
+/// modules' nodes apart by it (MX22).
 fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
-    let mut texts = vec![(TextRole::Identifier, Cow::from(node.identifier.as_str()))];
+    let identifier = match node.module_shown {
+        Some(_) => Cow::from(node.shown_identifier()),
+        None => Cow::from(node.identifier.as_str()),
+    };
+    let mut texts = vec![(TextRole::Identifier, identifier)];
     let name = node.name.as_deref().filter(|name| !name.trim().is_empty());
     if let Some(name) = name.filter(|name| name.trim() != node.identifier.trim()) {
         texts.push((TextRole::Name, Cow::from(name)));

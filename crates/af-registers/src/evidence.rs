@@ -129,14 +129,19 @@ const DEPTH: usize = 16;
 /// The evidence of `document`, as `view` (its view) draws it, in document
 /// order; locations in `language` (T3).
 pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidence> {
-    let identifiers: HashMap<&str, &str> = view
+    // Each identifier as it is shown: `[Module]G1` where two modules' nodes
+    // share it (MX22).
+    let identifiers: HashMap<&str, String> = view
         .nodes
         .iter()
-        .map(|node| (node.id.as_str(), node.identifier.as_str()))
+        .map(|node| (node.id.as_str(), node.shown_identifier()))
         .collect();
     let node_ref = |id: &str| NodeRef {
         id: id.to_owned(),
-        identifier: identifiers.get(id).copied().unwrap_or(id).to_owned(),
+        identifier: identifiers
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| id.to_owned()),
     };
     // A relationship's first line, and the lines ending at, or starting from,
     // each node.
@@ -253,7 +258,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
             });
             Evidence {
                 id: node.id.clone(),
-                identifier: node.identifier.clone(),
+                identifier: node.shown_identifier(),
                 name: node.name.clone(),
                 statement: node.statement.clone(),
                 counter: !challenges.is_empty() || !away_challenges.is_empty() || counter_in_file,
@@ -296,7 +301,10 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                                 .iter()
                                 .filter(|other| **other != node.id)
                                 .map(|other| {
-                                    identifiers.get(other).copied().unwrap_or(other).to_owned()
+                                    identifiers
+                                        .get(other)
+                                        .cloned()
+                                        .unwrap_or_else(|| (*other).to_owned())
                                 })
                                 .collect(),
                         })

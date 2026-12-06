@@ -1293,9 +1293,19 @@ docs = ["docs/roadmap/modular-extension.md", "docs/roadmap/modular-contracts.md"
 [[capability]]
 id = "AF-MOD-104"
 title = "Identifiers unique per module"
-description = "A GSN identifier is checked as unique within its module, as GSN v3 asks, rather than in the whole file."
-status = "planned"
+description = "A GSN identifier is checked as unique within its module, as GSN v3 asks, rather than in the whole file: a case whose modules each number from G1 opens with no problem, and a new element is still numbered above every identifier in the case. Where the whole case shows two modules' elements with one identifier, each is shown with its module, as [Vehicle]G1, in the diagram, the Argument Navigator, the problem list, the registers, an agent's answers and the exports."
+status = "available"
 milestone = "later"
+tests = [
+  "crates/af-gsn/tests/identifiers.rs::a_file_numbered_per_module_opens_with_no_af_gsn_009",
+  "crates/af-gsn/tests/identifiers.rs::w15_refuses_only_an_identifier_of_the_same_module",
+  "crates/af-gsn/tests/identifiers.rs::w38_refuses_nodes_of_two_modules",
+  "crates/af-gsn/tests/identifiers.rs::the_whole_case_tells_apart_nodes_of_two_modules_that_share_an_identifier",
+  "crates/af-layout/tests/layout.rs::the_whole_case_draws_two_modules_g1_as_module_and_identifier",
+  "crates/af-api/tests/identifiers.rs::the_navigator_tells_two_modules_g1_apart",
+  "crates/af-api/tests/agent.rs::an_agent_tells_two_modules_g1_apart",
+  "ui/e2e/identifiers.spec.ts::a file numbered per module opens with no shared identifier, and the whole case shows each G1 with its module",
+]
 docs = ["docs/roadmap/modular-extension.md"]
 
 [[capability]]

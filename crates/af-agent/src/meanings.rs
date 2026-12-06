@@ -304,7 +304,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-009",
-        "The elements share one GSN identifier: in GSN each element has its own.",
+        "The elements, of one module, share one GSN identifier: in GSN each element of a module has its own, and two modules may each use it.",
     ),
     (
         "AF-GSN-010",
