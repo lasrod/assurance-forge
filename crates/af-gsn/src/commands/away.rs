@@ -573,7 +573,11 @@ pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> 
 /// away element where the element it repeats stands, as an away goal
 /// developed in a contract module supports the goal it cites (W72, GSN v3
 /// §2:9.4.3): what an away element under `node` may not repeat (W60), or
-/// the argument would be circular, as W22 refuses a move under itself.
+/// the argument would be circular, as W22 refuses a move under itself. A
+/// contract module's top goals, the goals no node of it supports, stand
+/// where each contract reference naming it stands, as EV.1 follows one
+/// (V16); `node` may be the contract module itself, for a top away goal
+/// added on its canvas (W72).
 fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in view.edges.iter().filter(|edge| {
@@ -583,6 +587,50 @@ fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
             .entry(edge.to.as_str())
             .or_default()
             .push(edge.from.as_str());
+    }
+    // The contract references naming each contract module.
+    let mut naming: HashMap<&str, Vec<&str>> = HashMap::new();
+    for reference in &view.nodes {
+        if let Some(named) = &reference.reference {
+            naming
+                .entry(named.names.as_str())
+                .or_default()
+                .push(reference.id.as_str());
+        }
+    }
+    let contract_of: HashMap<&str, &str> = view
+        .nodes
+        .iter()
+        .filter_map(|node| Some((node.id.as_str(), node.contract.as_deref()?)))
+        .collect();
+    let supported_within: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy)
+        .filter(|edge| {
+            contract_of
+                .get(edge.from.as_str())
+                .is_some_and(|from| contract_of.get(edge.to.as_str()) == Some(from))
+        })
+        .map(|edge| edge.to.as_str())
+        .collect();
+    for top in view
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Goal && !supported_within.contains(node.id.as_str()))
+    {
+        if let Some(references) = top.contract.as_deref().and_then(|k| naming.get(k)) {
+            parents
+                .entry(top.id.as_str())
+                .or_default()
+                .extend(references.iter().copied());
+        }
+    }
+    if let Some(references) = naming.get(node) {
+        parents
+            .entry(node)
+            .or_default()
+            .extend(references.iter().copied());
     }
     let mut repeated: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut repeats: HashMap<&str, &str> = HashMap::new();

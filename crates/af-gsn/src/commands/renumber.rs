@@ -240,6 +240,14 @@ fn plan(
         .first()
         .and_then(|id| numbering.node(id))
         .ok_or(Refusal::NothingToRenumber)?;
+    // W74: nothing in a contract module, where the editor does not renumber.
+    if nodes
+        .iter()
+        .filter_map(|id| numbering.node(id))
+        .any(|node| node.contract.is_some())
+    {
+        return Err(Refusal::InContractModule);
+    }
     // Exactly the nodes that share it, as AF-GSN-009 names them: a node
     // given twice, or one left out, would keep the problem or renumber the
     // node that keeps the identifier.

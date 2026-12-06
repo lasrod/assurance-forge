@@ -56,6 +56,14 @@ pub fn strategy_fold(document: &Document, view: &View, strategy: &str) -> Result
     if kind(strategy) != Some(NodeKind::Strategy) {
         return Err(Refusal::NotANode);
     }
+    // W74: not in a contract module, where the editor does not fold one.
+    if view
+        .nodes
+        .iter()
+        .any(|node| node.id == strategy && node.contract.is_some())
+    {
+        return Err(Refusal::InContractModule);
+    }
     let mut above: Vec<SacmElement<'_>> = Vec::new();
     let mut below: Vec<SacmElement<'_>> = Vec::new();
     for referrer in document.referrers(strategy) {

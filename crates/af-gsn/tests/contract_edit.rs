@@ -600,6 +600,71 @@ fn w72_the_canvas_takes_an_away_goal_from_the_participants_only() {
     );
 }
 
+/// A contract reference naming `contract` in support of `goal`, written as
+/// R28 reads one, as a file may hold it: the editor adds none (W68).
+fn contract_reference(document: &mut Document, goal: &str, contract: &str) {
+    use sacm::edit::{CreateArtifactReference, CreateAssertedEvidence, SetReferences};
+    use sacm::model::{ElementId, LangString, ReferenceEnd};
+    sacm::edit::batch(document, |tx| -> Result<(), sacm::edit::BatchError> {
+        let created = tx.apply(CreateArtifactReference::new(
+            ElementId::from("pkg_vehicle"),
+            LangString::default(),
+        ))?;
+        let reference = created.created_ids()[0].clone();
+        tx.apply(SetReferences::new(
+            reference.clone(),
+            ReferenceEnd::ReferencedArtifactElement,
+            [ElementId::from(contract)],
+        ))?;
+        tx.apply(CreateAssertedEvidence::new(
+            ElementId::from("pkg_vehicle"),
+            LangString::default(),
+            [reference],
+            ElementId::from(goal),
+        ))?;
+        Ok(())
+    })
+    .expect("written");
+}
+
+#[test]
+fn w72_an_away_goal_repeating_what_a_contract_reference_supports_would_be_circular() {
+    // G1 rests on a contract reference to K, which stands for K's top
+    // goals (V16): an away goal there repeating G1, or anything above it,
+    // would argue in a circle (AF-EDIT-018), on K's canvas or below.
+    let (mut document, k) = with_contract();
+    contract_reference(&mut document, "G1", &k);
+    let whole = view(&document, "en");
+    assert_eq!(
+        refused(add_away(
+            &mut document,
+            &whole,
+            &k,
+            ElementKind::Goal,
+            "G1",
+            false
+        )),
+        Refusal::UnderItself
+    );
+    let top = away(&mut document, &k, ElementKind::Goal, "BG1", false);
+    let before = written(&document);
+    let whole = view(&document, "en");
+    assert_eq!(
+        refused(add_away(
+            &mut document,
+            &whole,
+            &top,
+            ElementKind::Goal,
+            "G1",
+            false
+        )),
+        Refusal::UnderItself
+    );
+    assert_eq!(written(&document), before, "a refusal changes nothing");
+    // What the reference does not stand above is still cited.
+    away(&mut document, &top, ElementKind::Goal, "G2", false);
+}
+
 #[test]
 fn w72_refusals_leave_the_document_as_it_was() {
     let (mut document, k, [top, below, assumption, _]) = built();
@@ -963,4 +1028,65 @@ fn w74_a_files_marks_in_a_contract_module_are_cleared_not_set() {
     // Cleared.
     commands::set_supported_by_contract(&mut document, &whole, "own", false).expect("cleared");
     assert!(!node(&view(&document, "en"), "own").supported_by_contract);
+}
+
+#[test]
+fn w74_what_the_editor_does_not_edit_in_a_contract_module_is_af_edit_079() {
+    // A file's own elements in a contract module, which CA4 lets it hold
+    // and the view draws (CA5): their marks are not set or cleared, two
+    // sharing an identifier are not renumbered, and a Strategy is not
+    // folded (AF-EDIT-079).
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ia" implements="a"><name content="IA"/></argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ib" implements="b"><name content="IB"/></argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="k" participantPackage="ia ib"><name content="K"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="P1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="below"><name content="P2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s"><name content="S1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_k" source="below" target="top" reasoning="s"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="abs" isAbstract="true"><name content="A1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="d1"><name content="D"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="d2"><name content="D"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let output = xmi::read(text.as_bytes(), &ReadOptions::default()).expect("read");
+    let document = output.document().clone();
+    let whole = view(&document, "en");
+    assert_eq!(node(&whole, "s").kind, NodeKind::Strategy, "setup");
+    assert_eq!(
+        commands::undeveloped_change(&document, &whole, "below", true),
+        Err(Refusal::InContractModule)
+    );
+    assert_eq!(
+        commands::uninstantiated_change(&document, &whole, "abs", false),
+        Err(Refusal::InContractModule)
+    );
+    let edge = whole
+        .edges
+        .iter()
+        .find(|edge| edge.to == "below")
+        .expect("a line into below");
+    let line = Line {
+        relationship: &edge.relationship,
+        from: &edge.from,
+        to: &edge.to,
+    };
+    assert_eq!(
+        commands::balls(&document, &whole, line).err(),
+        Some(Refusal::InContractModule)
+    );
+    assert_eq!(
+        commands::renumbering(&document, &whole, &["d1".to_owned(), "d2".to_owned()]),
+        Err(Refusal::InContractModule)
+    );
+    assert_eq!(
+        commands::strategy_fold(&document, &whole, "s").err(),
+        Some(Refusal::InContractModule)
+    );
 }

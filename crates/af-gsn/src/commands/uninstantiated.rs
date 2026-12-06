@@ -45,6 +45,10 @@ pub fn uninstantiated_change(
     if node.kind == NodeKind::Neutral {
         return Err(Refusal::KindUnknown);
     }
+    // W74: not in a contract module, where the editor does not set it.
+    if node.contract.is_some() {
+        return Err(Refusal::InContractModule);
+    }
     if element.is_abstract() == uninstantiated {
         return Ok(false);
     }

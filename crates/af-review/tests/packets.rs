@@ -1138,6 +1138,51 @@ fn pk2_the_evidence_path_goes_on_into_the_contract_module_a_contract_reference_n
 }
 
 #[test]
+fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways() {
+    // As EV.1 counts it (V16): an away goal of a contract module goes on to
+    // the goal it cites and to what supports it there. A middle away goal
+    // citing G2, the packet's own node, still leads on to the away goal
+    // below it.
+    let middle = CONTRACT
+        .replace(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided" target="away_required">"#,
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_middle" isCitation="true" citedElement="api_G2" assertionDeclaration="asCited"><name content="" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_middle" source="away_provided" target="away_middle"><name content="inf_middle" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_middle" target="away_required">"#,
+        );
+    assert_ne!(middle, CONTRACT, "setup");
+    let held = Held::new(parse(&middle), "en");
+    let g2 = held.built("G2");
+    assert_eq!(
+        ids(field(&g2, "EVIDENCE_PATH", "path_elements")),
+        [
+            "ref_contract",
+            "away_required",
+            "away_middle",
+            "away_provided",
+            "BG1"
+        ]
+    );
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+    // With no line between them, each away goal is a top goal, and the one
+    // citing BG1 leads on to its report through its citation alone.
+    let apart = CONTRACT.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided" target="away_required">
+      <name content="inf_contract" />
+    </argumentElement>"#,
+        "",
+    );
+    assert_ne!(apart, CONTRACT, "setup");
+    let held = Held::new(parse(&apart), "en");
+    let g2 = held.built("G2");
+    assert_eq!(
+        ids(field(&g2, "EVIDENCE_PATH", "path_elements")),
+        ["ref_contract", "away_provided", "BG1"]
+    );
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+}
+
+#[test]
 fn pk1_an_away_element_has_no_packet_and_says_what_it_repeats() {
     let held = Held::new(parse(MODULAR), "en");
     for (away, cites) in [

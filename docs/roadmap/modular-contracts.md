@@ -246,9 +246,12 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       under an away goal (AF-EDIT-066); nothing added under an element of
       its own (AF-EDIT-080); an ACP added refused with 080 while an ACP
       linked, a move and a connection keep 079; the public and contract
-      marks cleared there; a contract module renamed; a citation chain
-      followed when refusing what stands above (AF-EDIT-018), so no circle
-      through a contract; a participant that is an `ArgumentPackage`
+      marks cleared there; a contract module renamed; a citation chain,
+      and a contract reference to the contract module, followed when
+      refusing what stands above (AF-EDIT-018), so no circle through a
+      contract; a packet's evidence path going on from an away goal of a
+      contract module both to the goal it cites and to what supports it
+      there, as EV.1 counts it; a participant that is an `ArgumentPackage`
       itself not listed for citing in the dialog; a proposal that removes a
       contract module still worded as removing a module. A module that
       cannot take part, and Create while it cannot make one, are unavailable
