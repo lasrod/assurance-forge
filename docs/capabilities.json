@@ -1303,7 +1303,7 @@
     {
       "id": "AF-MOD-102",
       "title": "Checks across modules",
-      "description": "Problems between modules are reported: a line from an away element or a module reference, an away element whose own text differs from what it cites, one citing what its module's interface does not publish, a contract reference as context, and a module reference to its own module. The contract checks are still to come.",
+      "description": "Problems between modules are reported: a line from an away element or a module reference, an away element whose own text differs from what it cites, one citing what its module's interface does not publish, a contract reference as context, a module reference to its own module, and a goal to be supported by contract that is supported in its own module. The checks of contract modules are still to come.",
       "status": "in-progress",
       "milestone": "later",
       "tests": [
@@ -1311,6 +1311,7 @@
         "crates/af-gsn/tests/away_checks.rs::af_gsn_014_each_line_from_an_away_goal_is_an_error_repaired_by_removing_it",
         "crates/af-gsn/tests/away_checks.rs::af_gsn_015_is_a_warning_naming_the_requirement_of_its_kind",
         "crates/af-gsn/tests/public.rs::af_gsn_016_fires_on_each_away_element_citing_what_its_module_does_not_publish",
+        "crates/af-gsn/tests/contract.rs::af_gsn_020_a_marked_goal_supported_in_its_module_is_an_error",
         "ui/e2e/away-checks.spec.ts::a line from an away goal is an error under GSN3-MOD-003, repaired by removing the line",
         "ui/e2e/away-checks.spec.ts::an away solution whose own text differs is a warning under GSN3-MOD-004, with no repair, in either language"
       ],
@@ -1368,10 +1369,16 @@
     {
       "id": "AF-MOD-012",
       "title": "To be supported by contract",
-      "description": "A goal to be supported through a contract with another module is drawn with GSN's decorator for it.",
-      "status": "planned",
+      "description": "A goal to be supported through a contract with another module is drawn with GSN's decorator for it, marked or cleared from its menu, and not developed in its own module.",
+      "status": "available",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-gsn/tests/contract.rs::r29_the_fixture_reads_its_marks",
+        "crates/af-gsn/tests/contract.rs::w70_marks_a_goal_and_clears_the_mark_reading_back_as_written",
+        "crates/af-gsn/tests/contract.rs::af_gsn_020_a_marked_goal_supported_in_its_module_is_an_error",
+        "crates/af-layout/tests/layout.rs::mx18_the_contract_decorator_hangs_below_the_goal_and_is_held_by_the_check",
+        "ui/e2e/contract.spec.ts::the mark is set from a goal’s menu in place of the undeveloped mark, cleared again, and taken back by one undo"
+      ],
       "docs": [
         "docs/roadmap/modular-extension.md"
       ]
