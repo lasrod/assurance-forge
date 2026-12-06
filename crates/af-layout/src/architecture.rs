@@ -62,7 +62,8 @@ enum Item {
 struct End {
     /// The link's chain.
     chain: usize,
-    /// The connectors drawn there (CA11).
+    /// The interfaces its relationships go through (CA11), named by the
+    /// one connector drawn there.
     connectors: Vec<Connector>,
     /// What it takes of the edge.
     width: f32,
@@ -135,13 +136,8 @@ pub(crate) fn layout(
 
     // The ends on each symbol's top and bottom edges, in the order of what
     // they lead to, and what each takes.
-    let label_width = |connector: &Connector| {
-        shaper.width(
-            &connector.identifier,
-            style.identifier_size,
-            TextRole::Interface.font(),
-        )
-    };
+    let label_width =
+        |label: &str| shaper.width(label, style.identifier_size, TextRole::Interface.font());
     let mut tops: Vec<Vec<End>> = (0..count).map(|_| Vec::new()).collect();
     let mut bottoms: Vec<Vec<End>> = (0..count).map(|_| Vec::new()).collect();
     for chain_at in 0..chains.len() {
@@ -156,11 +152,11 @@ pub(crate) fn layout(
         };
         for (symbol, list) in [(upper, &mut bottoms), (lower, &mut tops)] {
             let connectors = at(symbol);
-            let taken: f32 = connectors
-                .iter()
-                .map(|connector| SQUARE + LABEL_GAP + label_width(connector))
-                .sum::<f32>()
-                + SLOT_GAP * connectors.len() as f32;
+            let taken = if connectors.is_empty() {
+                0.0
+            } else {
+                SQUARE + LABEL_GAP + label_width(&label_of(&connectors)) + SLOT_GAP
+            };
             list[symbol].push(End {
                 chain: chain_at,
                 connectors,
@@ -340,33 +336,33 @@ pub(crate) fn layout(
             (&tops[symbol], r.y, r.y),
             (&bottoms[symbol], r.bottom(), r.bottom() - s.band_bottom),
         ] {
-            for end in ends {
-                let mut x = end.x - SQUARE / 2.0;
-                for connector in &end.connectors {
-                    let square = Rect {
-                        x,
-                        y: edge_y - SQUARE / 2.0,
-                        width: SQUARE,
-                        height: SQUARE,
-                    };
-                    let width = label_width(connector);
-                    let label = TextLine {
-                        x: square.right() + LABEL_GAP,
-                        baseline: baseline_in(band_y + BAND_PAD, TextRole::Interface),
-                        width,
-                        text: connector.identifier.clone(),
-                        role: TextRole::Interface,
-                        size: label_size,
-                        weight: TextRole::Interface.font().weight(),
-                    };
-                    bounds = bounds.union(&square);
-                    x = label.x + width + SLOT_GAP;
-                    decorators.push(Decorator::Connector {
-                        square,
-                        label,
-                        interface: connector.interface.clone(),
-                    });
-                }
+            for end in ends.iter().filter(|end| !end.connectors.is_empty()) {
+                let square = Rect {
+                    x: end.x - SQUARE / 2.0,
+                    y: edge_y - SQUARE / 2.0,
+                    width: SQUARE,
+                    height: SQUARE,
+                };
+                let text = label_of(&end.connectors);
+                let label = TextLine {
+                    x: square.right() + LABEL_GAP,
+                    baseline: baseline_in(band_y + BAND_PAD, TextRole::Interface),
+                    width: label_width(&text),
+                    text,
+                    role: TextRole::Interface,
+                    size: label_size,
+                    weight: TextRole::Interface.font().weight(),
+                };
+                bounds = bounds.union(&square);
+                decorators.push(Decorator::Connector {
+                    square,
+                    label,
+                    interfaces: end
+                        .connectors
+                        .iter()
+                        .map(|connector| connector.interface.clone())
+                        .collect(),
+                });
             }
         }
         nodes.push(DiagramNode {
@@ -583,6 +579,16 @@ fn order(rows: &mut [Vec<usize>], chains: &[Vec<usize>], items: usize) {
             }
         }
     }
+}
+
+/// A connector's label: the identifiers of the interfaces an end goes
+/// through, in order.
+fn label_of(connectors: &[Connector]) -> String {
+    connectors
+        .iter()
+        .map(|connector| connector.identifier.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The ends on one edge, side by side and centred between `from` and `to`;

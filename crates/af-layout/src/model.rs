@@ -411,14 +411,17 @@ pub enum Decorator {
     },
     /// A module interface connector (GSN v3 Table 1:4-3; contracts plan
     /// CA11), only in the architecture view: a small `square` centred on
-    /// the module symbol's top or bottom edge where a relationship that
-    /// goes through the interface meets it, and the interface identifier
-    /// beside it, inside the symbol.
+    /// the module symbol's top or bottom edge where a line whose
+    /// relationships go through the interface meets it, and the interface
+    /// identifier beside it, inside the symbol. When they go through
+    /// several of the symbol's interfaces, one square names them all, in
+    /// order, so that the line meets it.
     Connector {
         square: Rect,
         label: TextLine,
-        /// The SACM id of the `ArgumentPackageInterface`.
-        interface: String,
+        /// The SACM ids of the `ArgumentPackageInterface`s, in the order
+        /// the label names them.
+        interfaces: Vec<String>,
     },
 }
 

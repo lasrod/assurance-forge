@@ -565,7 +565,7 @@ describe('the architecture view (CA9 to CA11)', () => {
         type: 'connector',
         square: { x: 96, y: -4, width: 8, height: 8 },
         label: { text: 'VehicleInterface', role: 'interface', x: 70, baseline: 16, width: 60, size: 11, weight: 400 },
-        interface: 'api_vehicle',
+        interfaces: ['api_vehicle'],
       },
     ],
     opensModule: 'pkg_vehicle',

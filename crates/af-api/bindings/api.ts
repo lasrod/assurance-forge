@@ -601,9 +601,10 @@ occurrence: number, x: number, baseline: number, width: number, size: number, };
 
 export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], } | { "type": "connector", square: Rect, label: TextLine, 
 /**
- * The SACM id of the interface.
+ * The SACM ids of the interfaces, in the order the label names
+ * them.
  */
-interface: string, };
+interfaces: Array<string>, };
 
 export type AwayMark = { 
 /**

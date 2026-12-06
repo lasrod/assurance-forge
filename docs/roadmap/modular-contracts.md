@@ -285,7 +285,8 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       `architecture.sacm.xmi` is the fixture. In English and Japanese,
       Chromium, Firefox and WebKit. Proposed with K3, not decided: one
       line per pair of symbols, with a connector at each end a relationship
-      of it goes through, side by side; a connector drawn only for an
+      of it goes through, one connector naming every interface the end
+      goes through, so the line meets it; a connector drawn only for an
       interface that implements the symbol at that end, so an interface of
       a held module is not drawn on its holder; in a module of modules'
       view, a relationship with a module outside it not drawn; the whole

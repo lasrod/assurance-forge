@@ -168,11 +168,11 @@ fn decorator(decorator: &layout::Decorator) -> Option<Decorator> {
         layout::Decorator::Connector {
             square,
             label,
-            interface,
+            interfaces,
         } => Decorator::Connector {
             square: rect(*square),
             label: text_line(label),
-            interface: interface.clone(),
+            interfaces: interfaces.clone(),
         },
         layout::Decorator::OffDiagram { .. } => return None,
     })

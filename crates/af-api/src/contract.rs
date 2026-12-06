@@ -681,8 +681,9 @@ pub enum Decorator {
     Connector {
         square: Rect,
         label: TextLine,
-        /// The SACM id of the interface.
-        interface: String,
+        /// The SACM ids of the interfaces, in the order the label names
+        /// them.
+        interfaces: Vec<String>,
     },
 }
 

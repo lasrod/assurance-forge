@@ -92,8 +92,8 @@ pub struct ContractMisplaced {
 pub struct ConnectorMisplaced {
     /// The SACM id of the node.
     pub node: String,
-    /// The SACM id of the interface.
-    pub interface: String,
+    /// The SACM ids of the interfaces it names.
+    pub interfaces: Vec<String>,
 }
 
 /// What [`check`] found.
@@ -345,7 +345,7 @@ pub fn check(diagram: &Diagram) -> Report {
             let Decorator::Connector {
                 square,
                 label,
-                interface,
+                interfaces,
             } = decorator
             else {
                 continue;
@@ -353,7 +353,7 @@ pub fn check(diagram: &Diagram) -> Report {
             if !connector_placed(node, square, label, &ends) {
                 report.connectors_misplaced.push(ConnectorMisplaced {
                     node: node.id.clone(),
-                    interface: interface.clone(),
+                    interfaces: interfaces.clone(),
                 });
             }
         }

@@ -204,6 +204,48 @@ fn interface_connectors_sit_where_a_line_goes_through_an_interface() {
 }
 
 #[test]
+fn a_line_through_several_interfaces_meets_one_connector_naming_them_all() {
+    use af_gsn::architecture::{Connector, Link, Relation, Symbol};
+    let symbol = |id: &str| Symbol {
+        id: id.to_owned(),
+        contract: false,
+        identifier: id.to_owned(),
+        description: None,
+        holds_modules: false,
+    };
+    let connector = |interface: &str| Connector {
+        interface: interface.to_owned(),
+        identifier: interface.to_owned(),
+    };
+    let architecture = Architecture {
+        of: None,
+        symbols: vec![symbol("A"), symbol("B")],
+        links: vec![Link {
+            id: "A->B".to_owned(),
+            from: "A".to_owned(),
+            to: "B".to_owned(),
+            forward: Relation {
+                support: true,
+                context: false,
+            },
+            backward: Relation::default(),
+            at_from: vec![connector("AInterface")],
+            at_to: vec![connector("BFirst"), connector("BSecond")],
+        }],
+    };
+    let diagram = engine().layout_architecture(&architecture);
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    assert_eq!(connectors(node(&diagram, "B")), ["BFirst, BSecond"]);
+    let Some(Decorator::Connector { interfaces, .. }) = node(&diagram, "B").decorators.first()
+    else {
+        panic!("a connector");
+    };
+    assert_eq!(interfaces, &["BFirst", "BSecond"]);
+    assert_eq!(connectors(node(&diagram, "A")), ["AInterface"]);
+}
+
+#[test]
 fn the_check_finds_a_connector_off_its_symbol_s_edge_or_over_its_text() {
     let good = engine().layout_architecture(&of("architecture.sacm.xmi", None, "en"));
     let mut moved = good.clone();

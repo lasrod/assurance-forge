@@ -169,3 +169,23 @@ test('in Japanese: the menu item and the canvas’s name', async ({ page }) => {
   await relaid(page, layout);
   await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN アーキテクチャビュー');
 });
+
+test('a move chosen in an argument view ends when the architecture view is shown', async ({ page }) => {
+  await opened(page, ARCHITECTURE);
+  const goal = await at(page, 'G2');
+  await page.mouse.click(goal.x, goal.y, { button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Move…' }).click();
+  const banner = page.locator('.af-move-banner');
+  await expect(banner).toBeVisible();
+  let layout = (await hook(page)).diagram!.layout;
+  await row(page, 'Architecture Assurance case').click();
+  await relaid(page, layout);
+  await expect(banner).toBeHidden();
+  // A click on a symbol opens it, as with no move chosen.
+  layout = (await hook(page)).diagram!.layout;
+  const vehicle = await at(page, 'pkg_vehicle');
+  await page.mouse.click(vehicle.x, vehicle.y);
+  await relaid(page, layout);
+  expect(await shown(page)).toEqual({ package: 'pkg_vehicle', architecture: false });
+  expect((await hook(page)).revision).toBe(1);
+});

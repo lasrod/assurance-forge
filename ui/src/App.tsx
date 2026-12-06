@@ -1416,6 +1416,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [diagram]);
   const shownRevision = diagram?.revision ?? null;
   if (moving && moving.targets.revision !== shownRevision) setMoving(null);
+  // Nothing moves or connects in the architecture view (CA13): a Move or
+  // Connect chosen before it is shown ends, and a click opens a symbol.
+  if (moving && diagram?.architecture === true) setMoving(null);
   /**
    * Whether the node `id` may be given another parent at all (W47), as the
    * diagram draws it: a node of a known kind other than a Strategy, under at
@@ -2101,7 +2104,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The diagram is of the whole case, or of one argument package (A5 of the
   // ACP plan): the Case Explorer's row for it is the selected one, whatever
   // showed it; the whole case's architecture view is the case's row's.
-  const caseRow = packages.find((item) => item.kind === 'AssuranceCasePackage' && item.architecture)?.id ?? null;
+  // Of several case rows, the one chosen keeps the selection.
+  const chosenCase = useRef<string | null>(null);
+  const caseRow =
+    packages.find((item) => item.id === chosenCase.current && item.kind === 'AssuranceCasePackage')?.id ??
+    packages.find((item) => item.kind === 'AssuranceCasePackage' && item.architecture)?.id ??
+    null;
   useEffect(
     () => setExplorerSelected(shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
     [shownPackage, shownArchitecture, caseRow],
@@ -2117,7 +2125,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const item = packages.find((each) => each.id === row);
     if (row === FILE_ROW) void showPackage(null);
     else if (item?.opens) void showPackage(item.id);
-    else if (item?.architecture) void showArchitecture(item.kind === 'AssuranceCasePackage' ? null : item.id);
+    else if (item?.architecture) {
+      if (item.kind === 'AssuranceCasePackage') chosenCase.current = item.id;
+      void showArchitecture(item.id);
+    }
   };
   // The Case Explorer's menu (W57 to W59): a new module beside the row's
   // argument package, or the one shown; an argument package's row renamed
@@ -2141,7 +2152,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
-      if (menuRow?.architecture) void showArchitecture(menuRow.kind === 'AssuranceCasePackage' ? null : menuRow.id);
+      if (menuRow?.architecture) {
+        if (menuRow.kind === 'AssuranceCasePackage') chosenCase.current = menuRow.id;
+        void showArchitecture(menuRow.id);
+      }
       return;
     }
     const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage')?.id ?? null;
@@ -2254,8 +2268,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   showNodeLatest.current = showNode;
   useEffect(() => {
     const asked = wanted.current;
-    if (asked === null || shownPackage !== asked.package || shownArchitecture) return;
+    if (asked === null || shownPackage !== asked.package) return;
     wanted.current = null;
+    // The package asked for showed its architecture view, which draws none
+    // of its elements: nothing is selected, then or later.
+    if (shownArchitecture) return;
     selectAndShow(asked.id);
     if (asked.field) typeAfter.current = { id: asked.id, field: asked.field };
     // Only once the diagram asked for is the one shown.

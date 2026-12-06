@@ -3944,6 +3944,20 @@ fn k3_the_architecture_view_is_shown_of_the_case_or_a_module_of_modules() {
     assert!(core.show_package(Some("pkg_vehicle")));
     assert!(!core.diagram().expect("drawn").architecture);
     assert!(!core.add_choices(None).expect("open").choices.is_empty());
+    // The case's own package, which its row names, shows the whole case's.
+    assert!(core.show_architecture(Some("case_architecture")));
+    let shown = core.diagram().expect("drawn");
+    assert!(shown.architecture && shown.package.is_none());
+    // Its canvas takes nothing (CA13); the whole case's argument view's does.
+    let revision = core.revision();
+    assert!(matches!(
+        core.add(None, ElementKind::Goal, revision),
+        EditResult::Refused { ref code } if code == "AF-EDIT-088"
+    ));
+    assert_eq!(core.revision(), revision);
+    assert!(core.show_package(None));
+    let added = core.add(None, ElementKind::Goal, revision);
+    assert!(matches!(added, EditResult::Applied { .. }), "{added:?}");
 }
 
 #[test]
@@ -3967,5 +3981,19 @@ fn k3_a_mixed_module_shows_its_argument_view_or_its_architecture_view() {
             .nodes
             .iter()
             .all(|node| node.kind == NodeKind::Module)
+    );
+    // Its canvas takes nothing (CA13); its argument view's refuses for its
+    // own reason, holding modules.
+    let revision = core.revision();
+    assert!(matches!(
+        core.add(None, ElementKind::Goal, revision),
+        EditResult::Refused { ref code } if code == "AF-EDIT-088"
+    ));
+    assert_eq!(core.revision(), revision);
+    assert!(core.show_package(Some("pkg_system")));
+    let added = core.add(None, ElementKind::Goal, revision);
+    assert!(
+        matches!(added, EditResult::Refused { ref code } if code == "AF-EDIT-086"),
+        "{added:?}"
     );
 }

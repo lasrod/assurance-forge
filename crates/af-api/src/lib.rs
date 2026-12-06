@@ -645,19 +645,21 @@ impl Core {
     /// modules and contract modules and the module relationships between
     /// them (CA10, CA11), derived and laid out at each request. Answers
     /// whether it is shown: `false` when nothing is open or `of` holds no
-    /// modules, and the diagram is then as it was.
+    /// modules, and the diagram is then as it was. An assurance case
+    /// package's view, which [`Package::architecture`] marks, is the whole
+    /// case's.
     pub fn show_architecture(&mut self, of: Option<&str>) -> bool {
         let Some(open) = self.open.as_ref() else {
             return false;
         };
+        let mut of = of;
         if let Some(id) = of {
-            if !open
-                .session
-                .document()
-                .get(id)
-                .is_some_and(view::holds_modules)
-            {
+            let document = open.session.document();
+            if !af_gsn::architecture::has_view(document, id) {
                 return false;
+            }
+            if !document.get(id).is_some_and(view::holds_modules) {
+                of = None;
             }
         }
         self.show_view(of, true)
@@ -1037,13 +1039,19 @@ impl Core {
     /// Adds an element of `kind` under the node `parent`, or at the top level
     /// when `None`. `revision` is the one the add menu was made for: an add
     /// chosen from a menu of another revision is refused (AF-EDIT-009), since
-    /// the choices it offered may no longer hold.
+    /// the choices it offered may no longer hold. At the top level, it is
+    /// refused while the architecture view is shown (AF-EDIT-088).
     pub fn add(&mut self, parent: Option<&str>, kind: ElementKind, revision: u32) -> EditResult {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
         if revision != self.revision {
             return refused(OUT_OF_DATE);
+        }
+        // Nothing is added in the architecture view (CA13), which holds no
+        // argument to add to.
+        if open.architecture && parent.is_none() {
+            return refused(ARCHITECTURE_READ_ONLY);
         }
         let kind = convert::gsn_element_kind(kind);
         // A top-level Goal goes into the package shown (W9).
@@ -4300,6 +4308,9 @@ impl<'v> Listed<'v> {
 const OUT_OF_DATE: &str = "AF-EDIT-009";
 /// AF-EDIT-010: libSACM refused the operations the writing rules made.
 const NOT_MADE: &str = "AF-EDIT-010";
+/// AF-EDIT-088: the architecture view is shown, and nothing is added in it
+/// (CA13).
+const ARCHITECTURE_READ_ONLY: &str = "AF-EDIT-088";
 /// AF-EDIT-045: a text given holds a character a SACM file cannot hold (XML
 /// 1.0 cannot represent it, as U+0001 or U+FFFF), which libSACM refuses.
 const UNREPRESENTABLE: &str = "AF-EDIT-045";

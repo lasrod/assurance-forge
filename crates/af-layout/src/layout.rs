@@ -1008,7 +1008,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                 Decorator::Connector {
                     square,
                     label,
-                    interface,
+                    interfaces,
                 } => Decorator::Connector {
                     square: move_rect(square),
                     label: TextLine {
@@ -1016,7 +1016,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                         baseline: label.baseline + origin.y,
                         ..label
                     },
-                    interface,
+                    interfaces,
                 },
             })
             .collect(),

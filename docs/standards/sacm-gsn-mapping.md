@@ -1208,7 +1208,8 @@ architecture view; a contract module's diagram. `af-layout` lays it out
 `af_layout::check` holds its connectors (`connectors_misplaced`).
 
 Proposed with K3, not decided: one line per pair of symbols with a connector
-at each end a relationship of it goes through; a connector only for an
+at each end a relationship of it goes through, one connector naming every
+interface the end goes through, so the line meets it; a connector only for an
 interface that implements the symbol at that end, so a held module's
 interface is not drawn on its holder; in a module of modules' view, a
 relationship with a module outside it not drawn; a contract reference read
