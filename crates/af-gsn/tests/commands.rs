@@ -611,3 +611,109 @@ fn every_enabled_choice_reads_back_as_chosen_on_every_sample() {
     }
     assert!(added > 100, "only {added} adds were checked");
 }
+
+/// An id that XMI metadata names but no element carries is not given to a
+/// new node (libSACM 0.5.3, LIB-COMPAT-026): an `xmi:Difference`'s
+/// `container`, an `xmi:Add`'s `addition` and an `xmi:Replace`'s
+/// `replacement`, under `xmi:XMI` or in an element's `xmi:Extension`, each
+/// name the id libSACM would generate next. A Goal and a Solution added
+/// under `g` take other ids, so the metadata names nothing it did not name
+/// before. With libSACM 0.5.2 they took them, and the metadata then named
+/// the new elements.
+#[test]
+fn an_added_node_takes_no_id_the_files_metadata_names() {
+    let named = [
+        "claim_1",
+        "asserted_inference_1",
+        "artifact_reference_1",
+        "asserted_evidence_1",
+    ];
+    let case = |metadata: [&str; 4]| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:sacm="http://www.omg.org/spec/SACM/20220301">
+  {}
+  {}
+  {}
+  <sacm:AssuranceCasePackage xmi:id="case">
+    <name content="Case"/>
+    <argumentPackage xmi:id="p"><name content="P"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/>{}</argumentElement>
+    </argumentPackage>
+  </sacm:AssuranceCasePackage>
+</xmi:XMI>"#,
+            metadata[0], metadata[1], metadata[2], metadata[3]
+        )
+    };
+    // A Goal and then a Solution added under `g`, and the ids they made.
+    let adds = |document: &mut Document| {
+        let before = view(document, "en");
+        let goal = add(document, &before, Target::Node("g"), ElementKind::Goal)
+            .unwrap_or_else(|error| panic!("{error}"));
+        let middle = view(document, "en");
+        let solution = add(document, &middle, Target::Node("g"), ElementKind::Solution)
+            .unwrap_or_else(|error| panic!("{error}"));
+        [goal.mutation.created_ids(), solution.mutation.created_ids()]
+            .concat()
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect::<Vec<String>>()
+    };
+
+    // Without the metadata, the adds take each id it names: so each is the
+    // one libSACM would generate next.
+    let mut plain = read(case(["", "", "", ""]).as_bytes());
+    let created = adds(&mut plain);
+    for id in named {
+        assert!(
+            created.iter().any(|made| made == id),
+            "setup: {id} is not generated next: {created:?}"
+        );
+    }
+
+    let text = case([
+        &format!(r#"<xmi:Difference container="{}"/>"#, named[0]),
+        &format!(r#"<xmi:Add addition="{}"/>"#, named[1]),
+        &format!(r#"<xmi:Replace replacement="{}"/>"#, named[2]),
+        &format!(
+            r#"<xmi:Extension><xmi:Add addition="{}"/></xmi:Extension>"#,
+            named[3]
+        ),
+    ]);
+    let mut document = read(text.as_bytes());
+    for id in named {
+        assert!(!document.contains(id), "setup: {id} is an element");
+    }
+    let created = adds(&mut document);
+    assert_eq!(created.len(), 6, "setup: {created:?}");
+    for id in named {
+        assert!(
+            !created.iter().any(|made| made == id),
+            "{id} was given to a new element: {created:?}"
+        );
+    }
+
+    // Each still names no element: the write refuses each as dangling, as
+    // it did before the add.
+    let dangling = |document: &Document| -> BTreeSet<String> {
+        xmi::write(document, &WriteOptions::default())
+            .err()
+            .map(|error| error.diagnostics().to_vec())
+            .unwrap_or_default()
+            .iter()
+            .filter(|diagnostic| diagnostic.template() == "SACM-REF-001/metadata-dangling")
+            .flat_map(|diagnostic| diagnostic.affected())
+            .map(|id| id.as_str().to_owned())
+            .filter(|id| named.contains(&id.as_str()))
+            .collect()
+    };
+    let all: BTreeSet<String> = named.iter().map(|id| (*id).to_owned()).collect();
+    assert_eq!(dangling(&read(text.as_bytes())), all, "setup");
+    for id in named {
+        assert!(
+            !document.contains(id),
+            "{id} names an element after the add"
+        );
+    }
+    assert_eq!(dangling(&document), all);
+}

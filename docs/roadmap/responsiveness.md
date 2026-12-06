@@ -13,7 +13,9 @@ beside the budgets, are built; their first tables are
 [after it](#measured-in-the-browser-p2). P3, the fixes of RS11 and of
 H6, is built ([measured below](#the-fixes-measured-p3)). libSACM 0.5.2
 took H9, the undo history's memory, away
-([measured below](#libsacm-052-measured)). Nothing else is built yet.
+([measured below](#libsacm-052-measured)), and 0.5.3 made a removal cost
+about what it removes ([measured below](#libsacm-053-measured)). Nothing
+else is built yet.
 What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
@@ -475,6 +477,78 @@ broken.
 An edit and the page's reads are no slower natively (2% more on the plain
 case at 5,000 nodes, 0 to 11% less on the other cases). Whether any budget
 of P2 moves in the browser is not known: the browser was not run.
+
+### libSACM 0.5.3, measured
+
+On 6 December 2026 Assurance Forge moved from libSACM 0.5.2 to 0.5.3. Two
+of its changes are for this page: `xmi::write` and validation are faster
+(LIB-PERF-004), and deleting an element costs about what it removes, not
+the size of the document (LIB-PERF-005). What libSACM reads, writes and
+refuses is unchanged: every file in `testdata/sacm` and the bench's plain
+cases of 2,000 and 5,000 nodes, its Japanese case and its case with 50
+proposals at 5,000, read strictly and written by each version as the save
+writes, give the same bytes.
+
+The native bench without `--fonts`, on the user's Mac (Apple M2, 8 cores,
+macOS), quiet: both versions built once, at `5619d27b` (0.5.2) and
+`1f511eee` (0.5.3 alone), then run in turn on the same cases (`--reuse`),
+each 5 times at every size (`--runs-large 5`). A first pair, run while the
+Mac was under other load, is not counted. Each value is the median of the
+5 times, in milliseconds.
+
+| Case | Operation | 0.5.2 | 0.5.3 |
+|---|---|--:|--:|
+| 2,000 nodes, plain | Open | 30.4 | 28.8 |
+| | Add | 3.45 | 2.90 |
+| | Text set | 2.00 | 1.61 |
+| | Undo | 1.69 | 1.36 |
+| | Redo | 1.68 | 1.35 |
+| | Problem list | 11.6 | 10.5 |
+| | Checked write | 37.7 | 35.0 |
+| | An edit and the page's reads | 25.7 | 24.3 |
+| 5,000 nodes, plain | Open | 80.4 | 75.5 |
+| | Add | 10.8 | 9.36 |
+| | Text set | 6.37 | 5.21 |
+| | Undo | 5.17 | 4.21 |
+| | Redo | 5.07 | 4.12 |
+| | Removal preview of the top Goal | 15.1 | 14.5 |
+| | Problem list | 51.1 | 47.9 |
+| | Checked write | 98.1 | 91.1 |
+| | Recovery copy | 99.3 | 92.1 |
+| | An edit and the page's reads | 89.9 | 85.1 |
+| 5,000 nodes, 50 proposals | Open, with its review report | 108 | 97.7 |
+| | The rebase, one proposal a slice | 2,570 | 2,210 |
+| | Its longest slice | 53.1 | 46.8 |
+
+The bench does not remove. A probe run beside it (not kept) timed
+`Core::remove` on a fresh core, each the median of 5 to 7 runs on the
+bench's plain cases, and libSACM's own calls on the same documents:
+
+| Case | Operation | Elements deleted | 0.5.2 | 0.5.3 |
+|---|---|--:|--:|--:|
+| 2,000 nodes | Remove a Solution | 4 | 6.7 | 2.6 |
+| | Remove a Goal with a subtree | 7 | 8.8 | 2.9 |
+| | Remove the top Goal | 7,093 | 2,875 | 112 |
+| | `validation::validate` | | 2.7 | 1.8 |
+| | `xmi::write` | | 4.3 | 2.8 |
+| 5,000 nodes | Remove a Solution | 4 | 19.8 | 8.3 |
+| | Remove a Goal with a subtree | 7 | 26.0 | 9.2 |
+| | Remove the top Goal | 17,728 | 21,786 | 675 |
+| | `validation::validate` | | 7.5 | 4.7 |
+| | `xmi::write` | | 12.5 | 8.2 |
+
+**Faster.** A removal: 60 to 65% less for a node or a small subtree, and
+removing the top Goal of the 5,000-node case, everything in it, takes
+0.7 s where it took 22 s (2.9 s and 0.11 s at 2,000). On every case of
+the bench, an add 9 to 19% less, a text set, undo and redo 13 to 21%; the
+checked write and the recovery copy up to 8%, the open up to 10%, the
+problem list up to 16%, an edit and the page's reads up to 6%; the rebase
+of 50 proposals and its longest slice 12 to 18%. The memory held is the
+same to the byte. A strict read alone is about the same (2 to 4% less).
+
+**Slower.** Nothing above noise: on the 5,000-node glossary case the open,
+the problem list and the removal preview of the top Goal 3% more, and an
+edit and the page's reads 4%.
 
 ### Measured in the browser (P2)
 

@@ -32,7 +32,7 @@ af-terms = { path = "../af-terms" }
 # Reads the SVG back (the tree already has it, through sacm).
 roxmltree = "0.21.2"
 # Reads the samples in tests.
-sacm = "0.5.2"
+sacm = "0.5.3"
 # Reads the subsets back, with the ttf-parser it re-exports, as the layout
 # reads the faces: ttf-parser named directly is held unmaintained by
 # cargo-deny (RUSTSEC-2026-0192), and rustybuzz is how the tree has it.
