@@ -467,11 +467,15 @@ fn every_command() -> Vec<Command> {
             name: s("Contract"),
             participants: vec![s("AP1"), s("AP2")],
         },
+        Command::AddModuleInside {
+            inside: s("AP1"),
+            name: s("Module C"),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 36;
+const RUNNABLE: usize = 37;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -513,6 +517,7 @@ fn listed(command: &Command) -> usize {
         Command::AddModuleReference { .. } => 33,
         Command::SetSupportedByContract { .. } => 34,
         Command::AddContractModule { .. } => 35,
+        Command::AddModuleInside { .. } => 36,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

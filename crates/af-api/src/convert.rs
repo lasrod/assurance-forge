@@ -705,6 +705,7 @@ pub(crate) fn proposal(
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
                 | Command::AddModule { name, .. }
+                | Command::AddModuleInside { name, .. }
                 | Command::AddContractModule { name, .. }
                 | Command::RenameModule { name, .. } => vec![name.clone()],
                 // A description's text is set by a later change; an argument

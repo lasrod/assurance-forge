@@ -727,6 +727,14 @@ impl WasmCore {
         json(&self.core.add_module(beside.as_deref(), name))
     }
 
+    /// Adds an empty argument package named `name` inside the argument
+    /// package `inside` (W57, MX21 a). `EditResult` as JSON; its element is
+    /// the package.
+    #[wasm_bindgen(js_name = addModuleInside)]
+    pub fn add_module_inside(&mut self, inside: &str, name: &str) -> Result<String, JsError> {
+        json(&self.core.add_module_inside(inside, name))
+    }
+
     /// `AwayChoices` as JSON: the away elements the add menu offers under
     /// the node `parent` (W60, W61); `None` when nothing is open.
     #[wasm_bindgen(js_name = awayChoices)]

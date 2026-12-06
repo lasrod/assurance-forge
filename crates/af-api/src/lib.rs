@@ -605,9 +605,10 @@ impl Core {
             return false;
         };
         if let Some(id) = package {
+            // MX21 (a): a module of modules with no argument has no
+            // argument view to show.
             let is_package = open.session.document().get(id).is_some_and(|element| {
-                element.kind() == sacm::model::ElementKind::ArgumentPackage
-                    || view::is_contract_module(element)
+                view::has_argument_view(element) || view::is_contract_module(element)
             });
             if !is_package {
                 return false;
@@ -898,8 +899,17 @@ impl Core {
                         .map(|refusal| refusal.code().to_owned())
                 })
                 .flatten(),
-                opens: element.kind() == sacm::model::ElementKind::ArgumentPackage
-                    || view::is_contract_module(element),
+                // MX21 (a): a module of modules opens its argument view
+                // only when it has an argument; its architecture view is
+                // the contracts plan's K3.
+                opens: view::has_argument_view(element) || view::is_contract_module(element),
+                holds_modules: view::holds_modules(element),
+                inside_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
+                    .then(|| {
+                        view::holds_argument(element)
+                            .then(|| commands::Refusal::HoldsArgument.code().to_owned())
+                    })
+                    .flatten(),
             });
             let inner: Vec<_> = element
                 .children()
@@ -1376,6 +1386,7 @@ impl Core {
                     identifier: module.identifier,
                     interface: module.interface,
                     referable: module.referable,
+                    holds_modules: module.holds_modules,
                 })
                 .collect(),
             reference: contract::ReferenceChoice {
@@ -3839,6 +3850,21 @@ impl Core {
             return refused(NOTHING_OPEN);
         };
         match open.session.add_module(beside, name) {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Adds an empty argument package named `name` inside the argument
+    /// package `inside`, which then holds modules (W57, MX21 a). The
+    /// package made is the element answered, which the interface then
+    /// shows.
+    pub fn add_module_inside(&mut self, inside: &str, name: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.add_module_inside(inside, name) {
             Ok((added, record)) => self.changed(&record, Some(added.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),

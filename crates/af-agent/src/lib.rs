@@ -490,7 +490,9 @@ pub struct Count {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
     pub of: Of,
-    /// The packages, depth first: each by its name and SACM class.
+    /// The packages, depth first: each by its name, its SACM class and,
+    /// when named, its id; one held in an argument package says so, `in`
+    /// the holder's id: a module of modules, which holds no node (MX21).
     pub packages: Vec<Count>,
     /// The nodes the diagram draws, by GSN kind.
     pub nodes: Vec<Count>,
@@ -1072,7 +1074,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         Nothing,
         Overview,
-        "The open case at a glance: its packages (an ArgumentPackage is a module; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review."
+        "The open case at a glance: its packages (an ArgumentPackage is a module, and one that holds ArgumentPackages a module of modules, which holds no node; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review."
     ),
     tool!(
         "element",
@@ -1156,7 +1158,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to group modules in a module of modules, propose addModuleInside naming it (a package holds either nodes or modules, never both); to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 

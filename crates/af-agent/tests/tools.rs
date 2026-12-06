@@ -259,6 +259,11 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
     };
     for (name, fields, said) in [
         ("addModule", &["beside", "name"][..], "argument package"),
+        (
+            "addModuleInside",
+            &["inside", "name"][..],
+            "module of modules",
+        ),
         ("renameModule", &["element", "name"][..], "argument package"),
         ("removeModule", &["element"][..], "holds nothing"),
         (
