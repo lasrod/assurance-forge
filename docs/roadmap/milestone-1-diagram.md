@@ -125,7 +125,7 @@ undeveloped Goal that has a Solution. They are drawn as the file says (D3).
 | Fit selection | `Shift+2` | The selected node fits the canvas; with nothing selected, nothing happens |
 | Actual size | `Shift+0` | The zoom returns to 100% around the centre |
 | Select | Click a node | The node is outlined; the right panel shows its GSN kind, identifier, name, statement and SACM id |
-| Select from a panel | Choose a row in the Argument Navigator, Problems, or the Review, Evidence or Glossary tab | The node is selected; if it is not wholly in view, the view moves at the same zoom no further than brings it in, to 16 px from the nearer edge, and centres it only when it is too large for that; a node in view does not move the view. Decided by the user on 7 December 2026, as edits bring in what they add since #765: a centred node pushed the rest of a small diagram off the canvas |
+| Select from a panel | Choose a row in any panel: the Argument Navigator, Problems, or the Review, Evidence, Glossary or Claims and evidence tab | The node or line is selected; if it is not wholly in view, the view moves at the same zoom no further than brings it in, to 16 px from the nearer edge, and centres it on an axis only where it is too large for that; one in view does not move the view, and a dock opened after the choice keeps it in view. Decided by the user on 7 December 2026, as edits bring in what they add since #765: a centred node pushed the rest of a small diagram off the canvas |
 | Clear | Click empty canvas; `Esc` | Nothing is selected; the right panel says so |
 | Hover | Pointer over a node | The node is highlighted and the cursor changes |
 | Resize | Drag a panel edge; collapse and reopen a panel | The canvas fills the centre and keeps its view centre |
