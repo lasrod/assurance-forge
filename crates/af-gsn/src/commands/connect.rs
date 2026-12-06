@@ -159,7 +159,9 @@ impl Connector {
             .find(|node| node.id == id)
             .ok_or(Refusal::NotANode)?;
         match node.kind {
-            NodeKind::Neutral => return Err(Refusal::KindUnknown),
+            NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+                return Err(Refusal::KindUnknown);
+            }
             // A Strategy's second parent would be one reasoning on two
             // inferences, which E1 does not draw as one node.
             NodeKind::Strategy => return Err(Refusal::NotConnectable),
@@ -257,7 +259,9 @@ impl Connector {
             return Err(Refusal::UnderAway);
         }
         let develops = match node.kind {
-            NodeKind::Neutral => return Err(Refusal::KindUnknown),
+            NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+                return Err(Refusal::KindUnknown);
+            }
             NodeKind::Solution
             | NodeKind::Context
             | NodeKind::Assumption

@@ -298,7 +298,9 @@ fn prefix(identifier: &str, kind: NodeKind) -> String {
         NodeKind::Goal
         | NodeKind::Neutral
         | NodeKind::ModuleReference
-        | NodeKind::ContractReference => ElementKind::Goal,
+        | NodeKind::ContractReference
+        | NodeKind::Module
+        | NodeKind::Contract => ElementKind::Goal,
     };
     kind.identifier_prefix().to_owned()
 }

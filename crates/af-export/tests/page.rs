@@ -196,6 +196,7 @@ impl Everything {
                 title: "A view",
                 description: "Goals: 3.",
                 module: module.clone(),
+                architecture: false,
             })
             .collect();
         let modules = if modules { &shown[1..] } else { &[] };
@@ -232,6 +233,7 @@ fn page_of(
         title: "Case <one> & \"two\"",
         description: "Goals: 3.",
         module: None,
+        architecture: false,
     };
     // As X3 made it: the descriptions in the details, nothing else.
     let reading = Reading {
@@ -671,6 +673,7 @@ fn a_viewer_that_could_end_its_element_or_open_a_comment_is_refused() {
         title: "t",
         description: "d",
         module: None,
+        architecture: false,
     };
     for (script, style) in [
         ("a='</script>'", ""),
@@ -701,6 +704,7 @@ fn the_licence_of_the_faces_is_in_a_comment_nothing_ends_early() {
         title: "t",
         description: "d",
         module: None,
+        architecture: false,
     };
     let page = page::page(
         &engine,
@@ -1149,4 +1153,78 @@ fn x4_a_compartment_and_a_module_reference_open_the_module_they_name() {
         }
     }
     assert!(references > 0, "setup: module references");
+}
+
+/// Contracts plan K3 (CA9, CA13): the whole case's architecture view, with
+/// the platform's as a view of its own, is data of the format and schema,
+/// a symbol opening its module's view, a module of modules' its
+/// architecture view.
+#[test]
+fn k3_an_architecture_view_is_data_of_the_schema_its_symbols_opening_their_views() {
+    let bytes = testdata("sacm/architecture.sacm.xmi");
+    let read = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {}", error.code().as_str()));
+    let document = read.document();
+    let view = af_gsn::view::view(document, "en");
+    let mut engine = engine();
+    let whole = af_gsn::architecture::architecture(document, &view, None, "en").expect("a view");
+    let platform = af_gsn::architecture::architecture(document, &view, Some("pkg_platform"), "en")
+        .expect("a view");
+    let (whole_view, platform_view) = (whole.as_view(), platform.as_view());
+    let (whole_laid, platform_laid) = (
+        engine.layout_architecture(&whole),
+        engine.layout_architecture(&platform),
+    );
+    let main = Shown {
+        view: &whole_view,
+        diagram: &whole_laid,
+        title: "Architecture",
+        description: "Modules: 6.",
+        module: None,
+        architecture: true,
+    };
+    let modules = [Shown {
+        view: &platform_view,
+        diagram: &platform_laid,
+        title: "Platform",
+        description: "Modules: 2.",
+        module: Some(page::Module {
+            id: "pkg_platform".to_owned(),
+            identifier: "Platform".to_owned(),
+            name: Some("Platform".to_owned()),
+        }),
+        architecture: true,
+    }];
+    let page = page::page(
+        &engine,
+        &main,
+        &modules,
+        "en",
+        af_export::NOTICE,
+        &viewer(),
+        &Reading::default(),
+    )
+    .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"));
+    let html = written(&engine, &page);
+    let data: Value = serde_json::from_str(data_block(&html)).expect("JSON");
+    let schema = schema();
+    validate(&data, &schema, &schema, "architecture");
+    assert_eq!(data["architecture"], true);
+    assert_eq!(data["modules"][0]["architecture"], true);
+    let node = |id: &str| {
+        data["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|node| node["id"] == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .clone()
+    };
+    assert_eq!(node("pkg_vehicle")["kind"], "module");
+    assert_eq!(node("contract_braking")["kind"], "contract");
+    // Only the platform's view is on the page: its symbol opens it, and
+    // the vehicle's, whose view is not, opens nothing.
+    assert_eq!(node("pkg_platform")["opens"]["package"], "pkg_platform");
+    assert_eq!(node("pkg_platform")["opens"]["architecture"], true);
+    assert!(node("pkg_vehicle").get("opens").is_none());
 }

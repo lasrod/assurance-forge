@@ -1052,7 +1052,8 @@ fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
                     | Decorator::Uninstantiated { centre, .. } => Some((centre.x, centre.y)),
                     Decorator::Letter { .. }
                     | Decorator::Public { .. }
-                    | Decorator::Contract { .. } => None,
+                    | Decorator::Contract { .. }
+                    | Decorator::Connector { .. } => None,
                 })
                 .collect()
         })
@@ -3770,12 +3771,17 @@ fn a_module_of_modules_opens_no_argument_view_and_takes_a_module_inside() {
             .find(|package| package.id == id)
             .unwrap_or_else(|| panic!("{id} listed"))
     };
-    // The module of modules: no argument view until K3's architecture view.
+    // The module of modules: no argument view; its row opens its
+    // architecture view (K3, CA9).
     let system = listed(&core, "pkg_system");
-    assert!(system.holds_modules && !system.opens);
+    assert!(system.holds_modules && !system.opens && system.architecture);
     assert_eq!(system.inside_refusal, None);
     assert_eq!(system.removal_refusal.as_deref(), Some("AF-EDIT-061"));
-    assert!(!core.show_package(Some("pkg_system")));
+    assert!(core.show_package(Some("pkg_system")));
+    let shown = core.diagram().expect("drawn");
+    assert!(shown.architecture);
+    assert_eq!(shown.package.as_deref(), Some("pkg_system"));
+    assert!(core.show_package(None));
     // A module with an argument opens and takes no module inside.
     let vehicle = listed(&core, "pkg_vehicle");
     assert!(!vehicle.holds_modules && vehicle.opens);
@@ -3802,7 +3808,7 @@ fn a_module_of_modules_opens_no_argument_view_and_takes_a_module_inside() {
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(listed(&core, "pkg_system").holds_modules);
     // A module shown that a module is added inside, as a proposal may: it
-    // has no argument view after, so the whole case is shown.
+    // has no argument view after, so its architecture view is shown (CA9).
     let EditResult::Applied {
         element: Some(empty),
         ..
@@ -3820,7 +3826,14 @@ fn a_module_of_modules_opens_no_argument_view_and_takes_a_module_inside() {
         EditResult::Applied { .. }
     ));
     assert!(!listed(&core, &empty).opens);
-    assert_eq!(core.diagram().expect("drawn").package, None);
+    let shown = core.diagram().expect("drawn");
+    assert_eq!(shown.package.as_deref(), Some(empty.as_str()));
+    assert!(shown.architecture);
+    // Undone, it holds no module and its argument view is shown again.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    let shown = core.diagram().expect("drawn");
+    assert_eq!(shown.package.as_deref(), Some(empty.as_str()));
+    assert!(!shown.architecture);
 }
 
 #[test]
@@ -3850,4 +3863,109 @@ fn a_mixed_module_opens_its_argument_and_says_sacm_pkg_001() {
         .map(|node| node.id.as_str())
         .collect();
     assert_eq!(ids.len(), 2, "{ids:?}");
+}
+
+/// Contracts plan K3 (CA9, CA13): the architecture view of the whole case
+/// and of a module of modules, derived as it is shown.
+#[test]
+fn k3_the_architecture_view_is_shown_of_the_case_or_a_module_of_modules() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/architecture.sacm.xmi"));
+    let listed = |core: &Core, id: &str| {
+        core.packages()
+            .into_iter()
+            .find(|package| package.id == id)
+            .unwrap_or_else(|| panic!("{id} listed"))
+    };
+    // The case's row and a module of modules' have one; a module of
+    // arguments and a contract module have none.
+    assert!(listed(&core, "case_architecture").architecture);
+    let platform = listed(&core, "pkg_platform");
+    assert!(platform.architecture && !platform.opens);
+    for id in ["pkg_vehicle", "pkg_sensors", "contract_braking"] {
+        assert!(!listed(&core, id).architecture, "{id}");
+    }
+    // The whole case's: a symbol for each module held in none.
+    let layout = core.diagram().expect("open").layout;
+    assert!(core.show_architecture(None));
+    let shown = core.diagram().expect("drawn");
+    assert!(shown.architecture && shown.package.is_none());
+    assert!(shown.layout > layout, "a new layout of the same revision");
+    let kinds: Vec<(&str, NodeKind)> = shown
+        .diagram
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("pkg_vehicle", NodeKind::Module),
+            ("pkg_steering", NodeKind::Module),
+            ("pkg_environment", NodeKind::Module),
+            ("pkg_platform", NodeKind::Module),
+            ("pkg_braking", NodeKind::Module),
+            ("contract_braking", NodeKind::Contract),
+            ("pkg_confidence", NodeKind::Module),
+        ]
+    );
+    assert_eq!(shown.diagram.edges.len(), 6);
+    let platform = shown
+        .diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == "pkg_platform")
+        .expect("drawn");
+    assert!(platform.opens_architecture);
+    assert_eq!(platform.opens_module.as_deref(), Some("pkg_platform"));
+    // Nothing is added in it (CA13).
+    assert!(core.add_choices(None).expect("open").choices.is_empty());
+    // A module of modules' own; a module of arguments has none, and the
+    // view is as it was.
+    assert!(!core.show_architecture(Some("pkg_vehicle")));
+    assert!(!core.show_architecture(Some("no_such_package")));
+    assert!(core.diagram().expect("drawn").package.is_none());
+    assert!(core.show_architecture(Some("pkg_platform")));
+    let shown = core.diagram().expect("drawn");
+    assert!(shown.architecture);
+    assert_eq!(shown.package.as_deref(), Some("pkg_platform"));
+    let ids: Vec<&str> = shown
+        .diagram
+        .nodes
+        .iter()
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(ids, ["pkg_sensors", "pkg_compute"]);
+    // Its row opens it too, having no argument view (MX21 a).
+    assert!(core.show_package(None));
+    assert!(core.show_package(Some("pkg_platform")));
+    assert!(core.diagram().expect("drawn").architecture);
+    // An argument view after it is no architecture view.
+    assert!(core.show_package(Some("pkg_vehicle")));
+    assert!(!core.diagram().expect("drawn").architecture);
+    assert!(!core.add_choices(None).expect("open").choices.is_empty());
+}
+
+#[test]
+fn k3_a_mixed_module_shows_its_argument_view_or_its_architecture_view() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/nested-modules-mixed.sacm.xmi"));
+    let system = core
+        .packages()
+        .into_iter()
+        .find(|package| package.id == "pkg_system")
+        .expect("listed");
+    assert!(system.opens && system.architecture);
+    assert!(core.show_package(Some("pkg_system")));
+    assert!(!core.diagram().expect("drawn").architecture);
+    assert!(core.show_architecture(Some("pkg_system")));
+    let shown = core.diagram().expect("drawn");
+    assert!(shown.architecture);
+    assert!(
+        shown
+            .diagram
+            .nodes
+            .iter()
+            .all(|node| node.kind == NodeKind::Module)
+    );
 }

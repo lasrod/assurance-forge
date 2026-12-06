@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_architecture">
+  <name content="Architecture" />
+  <description xmi:id="d_case"><content><value lang="en" content="A case of modules for the architecture view: a vehicle module supported by a steering module, a platform module of modules, and a braking module through a contract, in the context of an environment module, with a confidence argument in a module of its own." /><value lang="ja" content="アーキテクチャビューのためのモジュールのケース: 車両モジュールを、操舵モジュール、モジュールを保持するプラットフォームモジュール、および契約を介して制動モジュールが支持し、環境モジュールを文脈とし、確信の論証は独自のモジュールにある。" /></content></description>
+  <!-- The top module. Each relationship to another module is one the architecture view summarises (contracts plan CA10). -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <description xmi:id="d_pkg_vehicle"><content><value lang="en" content="The vehicle argued over its functions." /><value lang="ja" content="機能ごとに論証する車両。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="PlatformSafe" />
+      <description xmi:id="d_G3"><content><value lang="en" content="The computing platform is acceptably safe." /><value lang="ja" content="計算プラットフォームは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name content="SpeedLimited" />
+      <description xmi:id="d_G4"><content><value lang="en" content="The vehicle's speed is limited to 120 km/h." /><value lang="ja" content="車両の速度は時速120 kmに制限される。" /></content></description>
+    </argumentElement>
+    <!-- Support from the steering module by an away goal citing its goal directly: ModuleSupportedBy, no connector (CA10, CA11). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="VG_steering" isCitation="true" citedElement="SG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- Context from the environment module, an away context through its interface: ModuleInContextOf with a connector. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="VC_environment" isCitation="true" citedElement="api_EC1">
+      <name content="" />
+    </argumentElement>
+    <!-- Support from the platform module of modules: a module reference naming it (M8), and an away goal through its interface, which promotes a goal of a module it holds (1:4.6.5). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_platform" referencedArtifactElement="pkg_platform">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="VG_sensors" isCitation="true" citedElement="api_platform_SnG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- Support by contract: a contract reference naming the contract module (R28). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_contract" referencedArtifactElement="contract_braking">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="G2 G3 VG_steering" target="G1">
+      <name content="inf_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_vehicle" source="VC_environment" target="G1" metaClaim="CC1">
+      <name content="ctx_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract" source="ref_contract" target="G2">
+      <name content="ev_contract" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_platform" source="ref_platform" target="G3">
+      <name content="ev_platform" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_platform" source="VG_sensors" target="G3">
+      <name content="inf_platform" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_vehicle" implements="pkg_vehicle">
+      <name content="VehicleInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G2" isCitation="true" citedElement="G2" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G4" isCitation="true" citedElement="G4" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- A module with no interface: what it holds is cited directly. -->
+  <argumentPackage xmi:id="pkg_steering">
+    <name content="Steering" />
+    <description xmi:id="d_pkg_steering"><content><value lang="en" content="Steering control." /><value lang="ja" content="操舵制御。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="SG1">
+      <name content="SteeringSafe" />
+      <description xmi:id="d_SG1"><content><value lang="en" content="Steering is acceptably safe." /><value lang="ja" content="操舵は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- A relationship between two packages, as real files have (MX12): ModuleInContextOf to the environment module. -->
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_steering" source="EC1" target="SG1">
+      <name content="ctx_steering" />
+    </argumentElement>
+  </argumentPackage>
+  <!-- The context module. It also supports the vehicle module, back along the line that gives the vehicle its context. -->
+  <argumentPackage xmi:id="pkg_environment">
+    <name content="Environment" />
+    <description xmi:id="d_pkg_environment"><content><value lang="en" content="The operating environment." /><value lang="ja" content="運用環境。" /></content></description>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="EC1">
+      <name content="OperatingDomain" />
+      <description xmi:id="d_EC1"><content><value lang="en" content="Public roads in dry and wet weather." /><value lang="ja" content="乾燥時と雨天時の公道。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="EG1">
+      <name content="DomainBounded" />
+      <description xmi:id="d_EG1"><content><value lang="en" content="The vehicle stays within its operating domain." /><value lang="ja" content="車両は運用設計領域内にとどまる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="EG_speed" isCitation="true" citedElement="api_G4" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_environment" source="EG_speed" target="EG1">
+      <name content="inf_environment" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_environment" implements="pkg_environment">
+      <name content="EnvironmentInterface" />
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_EC1" isCitation="true" citedElement="EC1">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- A module of modules (MX21, R32): its own architecture view relates the sensors and the compute module. -->
+  <argumentPackage xmi:id="pkg_platform">
+    <name content="Platform" />
+    <description xmi:id="d_pkg_platform"><content><value lang="en" content="The computing platform, module by module." /><value lang="ja" content="モジュールごとの計算プラットフォーム。" /></content></description>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_sensors">
+      <name content="Sensors" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="SnG1">
+        <name content="SensorsReliable" />
+        <description xmi:id="d_SnG1"><content><value lang="en" content="The sensors detect obstacles reliably." /><value lang="ja" content="センサは障害物を確実に検出する。" /></content></description>
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_sensors" implements="pkg_sensors">
+        <name content="SensorsInterface" />
+        <argumentElement xmi:type="sacm:Claim" xmi:id="api_SnG1" isCitation="true" citedElement="SnG1" assertionDeclaration="asCited">
+          <name content="" />
+        </argumentElement>
+      </argumentElement>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_compute">
+      <name content="Compute" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="CG1">
+        <name content="ComputeCorrect" />
+        <description xmi:id="d_CG1"><content><value lang="en" content="The compute unit acts on what the sensors detect." /><value lang="ja" content="計算ユニットはセンサが検出したものに基づいて動作する。" /></content></description>
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="CG_sensors" isCitation="true" citedElement="api_SnG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_compute" source="CG_sensors" target="CG1">
+        <name content="inf_compute" />
+      </argumentElement>
+    </argumentElement>
+    <!-- The platform's interface promotes the sensors' goal (GSN v3 1:4.6.5). -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_platform" implements="pkg_platform">
+      <name content="PlatformInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_platform_SnG1" isCitation="true" citedElement="api_SnG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- The module that gives support through the contract. -->
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <description xmi:id="d_pkg_braking"><content><value lang="en" content="The braking system." /><value lang="ja" content="制動システム。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+      <name content="BrakingSystemSafe" />
+      <description xmi:id="d_BG1"><content><value lang="en" content="The braking system stops the vehicle within the required distance." /><value lang="ja" content="制動システムは、要求される距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BC1">
+      <name content="BrakingConditions" />
+      <description xmi:id="d_BC1"><content><value lang="en" content="Road friction of at least 0.4." /><value lang="ja" content="路面摩擦係数0.4以上。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_BG1" source="BC1" target="BG1">
+      <name content="ctx_BG1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG1" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_BC1" isCitation="true" citedElement="BC1">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- The contract module between the vehicle's and the braking module's interfaces (CA1 to CA4): the vehicle's goal it supports at the top, supported by the braking goal in the braking module's context. -->
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract_braking" participantPackage="api_vehicle api_braking">
+    <name content="BrakingContract" />
+    <description xmi:id="d_contract_braking"><content><value lang="en" content="How braking supports the vehicle." /><value lang="ja" content="制動が車両を支持する方法。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_required" isCitation="true" citedElement="api_G2" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_provided" isCitation="true" citedElement="api_BG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_conditions" isCitation="true" citedElement="api_BC1">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided" target="away_required">
+      <name content="inf_contract" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_contract" source="away_conditions" target="away_required">
+      <name content="ctx_contract" />
+    </argumentElement>
+  </argumentPackage>
+  <!-- An assurance claim point's confidence argument in a module of its own: no module relationship (CA10). -->
+  <argumentPackage xmi:id="pkg_confidence">
+    <name content="Confidence" />
+    <description xmi:id="d_pkg_confidence"><content><value lang="en" content="Confidence in the environment's context." /><value lang="ja" content="環境の文脈に対する確信。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CC1">
+      <name content="DomainDescriptionTrusted" />
+      <description xmi:id="d_CC1"><content><value lang="en" content="The operating domain is described completely." /><value lang="ja" content="運用設計領域は完全に記述されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CSn1">
+      <name content="DomainReview" />
+      <description xmi:id="d_CSn1"><content><value lang="en" content="Review of the operating domain description." /><value lang="ja" content="運用設計領域記述のレビュー。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_confidence" source="CSn1" target="CC1">
+      <name content="ev_confidence" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

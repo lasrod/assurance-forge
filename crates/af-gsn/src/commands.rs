@@ -1088,7 +1088,9 @@ fn plan(
         ElementKind::Goal | ElementKind::Strategy | ElementKind::Solution
     );
     let (parent, develops) = match node.kind {
-        NodeKind::Neutral => return Err(Refusal::KindUnknown),
+        NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+            return Err(Refusal::KindUnknown);
+        }
         NodeKind::Solution | NodeKind::Context | NodeKind::Assumption | NodeKind::Justification => {
             return Err(Refusal::Leaf);
         }
