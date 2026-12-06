@@ -13,7 +13,7 @@ import { distinctNodes, glossaryOf, isUnread, readData, statementParts, termLabe
 import { linksOf } from './links';
 import { placeOf, reachable, rowOfNode, step, toggle, unfoldTo } from './tree';
 import { fit, panBy, reveal, shows, viewBox, zoomAt, ZOOM_STEP } from './view';
-import { tipTop, viewHolding } from './viewer';
+import { tipTop, viewHolding, viewOf } from './viewer';
 import { kindAndMarks, kindWords, rowLabel, wordsFor } from './words';
 
 const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
@@ -120,6 +120,21 @@ describe('what readers can see (X4)', () => {
     expect(viewHolding(withOther, 'g1')).toBe(2);
     expect(viewHolding([views[0]], 'g1')).toBe(0);
     expect(viewHolding(withOther, 'nowhere')).toBe(-1);
+  });
+
+  it('open a module’s architecture view or its argument view, a mixed module having both (CA9, CA13)', () => {
+    const module = { id: 'pkg_s', identifier: 'System' };
+    const views = [
+      { title: 'Architecture', architecture: true, drawing, outline: [], nodes: [node('pkg_s', 'System', { kind: 'module', opens: { package: 'pkg_s', architecture: true, areas: [] } })] },
+      { title: 'System', module, drawing, outline: [], nodes: [node('sg1', 'SG1')] },
+      { title: 'System architecture', module, architecture: true, drawing, outline: [], nodes: [node('pkg_v', 'Vehicle', { kind: 'module' })] },
+    ];
+    expect(viewOf(views, 'pkg_s')).toBe(1);
+    expect(viewOf(views, 'pkg_s', true)).toBe(2);
+    expect(viewOf(views, 'pkg_v')).toBe(-1);
+    expect(viewsOf({ ...data, architecture: true })[0].architecture).toBe(true);
+    expect(kindWords(wordsFor('en'), { kind: 'module' })).toBe('Module');
+    expect(kindWords(wordsFor('ja'), { kind: 'contract' })).toBe('契約モジュール');
   });
 
   it('are the glossary’s terms by name, or by text without one', () => {

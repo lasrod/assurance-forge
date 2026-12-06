@@ -305,8 +305,8 @@ Decided on 5 December 2026: **(b)**.
       counted as libSACM's SACM-PKG-001 counts it (a contained interface or
       binding is no content). With nothing else, its Case Explorer row is
       "Modules" and opens no view: chosen, the status says it holds modules
-      and no argument, until the contracts plan's K3 draws its
-      architecture view. New Module… on that row adds a module inside it
+      and no argument, until the contracts plan's K3 drew its
+      architecture view (6 December 2026), which that row now opens. New Module… on that row adds a module inside it
       (`addModuleInside`, W75); on any other module's row New Module
       Inside… does, unavailable with "Holds an argument" where AF-EDIT-087
       refuses it. A node added to a package that holds modules is refused

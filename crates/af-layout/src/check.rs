@@ -83,6 +83,19 @@ pub struct ContractMisplaced {
     pub node: String,
 }
 
+/// An interface connector (GSN v3 Table 1:4-3; contracts plan CA11) not
+/// where the architecture view draws it: its square centred on its
+/// symbol's top or bottom edge, inside the node's bounds, with a line
+/// ending at it; its label inside the symbol, clear of the symbol's text,
+/// its tabs and every other connector.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConnectorMisplaced {
+    /// The SACM id of the node.
+    pub node: String,
+    /// The SACM ids of the interfaces it names.
+    pub interfaces: Vec<String>,
+}
+
 /// What [`check`] found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
@@ -107,6 +120,8 @@ pub struct Report {
     /// To-be-supported-by-contract decorators not where Table 1:4-1 draws
     /// them.
     pub contracts_misplaced: Vec<ContractMisplaced>,
+    /// Interface connectors not where the architecture view draws them.
+    pub connectors_misplaced: Vec<ConnectorMisplaced>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
     /// The total length of every edge's line, in CSS px.
@@ -131,6 +146,7 @@ impl Report {
             && self.off_diagram_overlaps.is_empty()
             && self.tabs_misplaced.is_empty()
             && self.contracts_misplaced.is_empty()
+            && self.connectors_misplaced.is_empty()
     }
 }
 
@@ -310,6 +326,39 @@ pub fn check(diagram: &Diagram) -> Report {
         }
     }
 
+    // The interface connectors (CA11).
+    let ends: Vec<Point> = diagram
+        .edges
+        .iter()
+        .flat_map(|edge| {
+            let first = edge.points.first().copied();
+            let last = edge.points.last().copied();
+            first
+                .into_iter()
+                .chain(last)
+                .chain(std::iter::once(edge.head[0]))
+                .chain(edge.heads.iter().map(|head| head.points[0]))
+        })
+        .collect();
+    for node in &diagram.nodes {
+        for decorator in &node.decorators {
+            let Decorator::Connector {
+                square,
+                label,
+                interfaces,
+            } = decorator
+            else {
+                continue;
+            };
+            if !connector_placed(node, square, label, &ends) {
+                report.connectors_misplaced.push(ConnectorMisplaced {
+                    node: node.id.clone(),
+                    interfaces: interfaces.clone(),
+                });
+            }
+        }
+    }
+
     for i in 0..lines.len() {
         for j in i + 1..lines.len() {
             if diagram.edges[i].bounds.overlaps(&diagram.edges[j].bounds)
@@ -401,6 +450,66 @@ fn tabs_placed(node: &DiagramNode) -> bool {
                 && tab.bottom() <= node.bounds.bottom()
                 && !node.text.iter().any(|line| line.rough_box().overlaps(tab))
         })
+}
+
+/// Whether the connector `square` with `label` is where the architecture
+/// view draws it on `node` (CA11): the square centred on the rectangle's top
+/// or bottom edge, within its width and the node's bounds, a line ending on
+/// it (`ends`: every line's first and last point and every arrowhead's
+/// tip); the label inside the rectangle, clear of the node's text, its
+/// tabs, and the node's other connectors.
+fn connector_placed(
+    node: &DiagramNode,
+    square: &Rect,
+    label: &crate::TextLine,
+    ends: &[Point],
+) -> bool {
+    let r = node.shape.rect;
+    let near = |a: f32, b: f32| (a - b).abs() <= 0.01;
+    let centre = square.centre();
+    let on_edge = (near(centre.y, r.y) || near(centre.y, r.bottom()))
+        && centre.x >= r.x
+        && centre.x <= r.right();
+    let b = node.bounds;
+    let inside_bounds = square.x >= b.x - 0.01
+        && square.y >= b.y - 0.01
+        && square.right() <= b.right() + 0.01
+        && square.bottom() <= b.bottom() + 0.01;
+    let reached = ends.iter().any(|end| {
+        end.x >= square.x - 1.0
+            && end.x <= square.right() + 1.0
+            && end.y >= square.y - 1.0
+            && end.y <= square.bottom() + 1.0
+    });
+    let text = label.rough_box();
+    let label_inside = text.x >= r.x - 0.01
+        && text.right() <= r.right() + 0.01
+        && text.y >= r.y - 0.01
+        && text.bottom() <= r.bottom() + 0.01;
+    let clear_of_text = !node
+        .text
+        .iter()
+        .any(|line| line.rough_box().overlaps(&text));
+    let clear_of_tabs = !node.shape.tabs().iter().any(|tab| tab.overlaps(&text));
+    let clear_of_others = node.decorators.iter().all(|other| match other {
+        Decorator::Connector {
+            square: other_square,
+            label: other_label,
+            ..
+        } if other_square != square => {
+            !other_label.rough_box().overlaps(&text)
+                && !other_square.overlaps(&text)
+                && !other_square.overlaps(square)
+        }
+        _ => true,
+    });
+    on_edge
+        && inside_bounds
+        && reached
+        && label_inside
+        && clear_of_text
+        && clear_of_tabs
+        && clear_of_others
 }
 
 /// Whether `node`'s to-be-supported-by-contract decorator is where Table

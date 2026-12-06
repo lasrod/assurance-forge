@@ -44,10 +44,10 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   // canvas has a size) with nothing selected.
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  // A new file on screen, or another package of it, or none: the view and
-  // the selection start again. Done while rendering, so the fit below never
-  // sees the old view.
-  const file = diagram ? `${opened} ${diagram.package ?? ''}` : null;
+  // A new file on screen, or another package of it, or its architecture
+  // view (CA9), or none: the view and the selection start again. Done while
+  // rendering, so the fit below never sees the old view.
+  const file = diagram ? `${opened} ${diagram.package ?? ''}${diagram.architecture ? ' architecture' : ''}` : null;
   const [viewFor, setViewFor] = useState<string | null>(file);
   if (viewFor !== file) {
     setViewFor(file);

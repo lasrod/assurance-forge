@@ -164,7 +164,6 @@ export type DocumentState =
   /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
   | { kind: 'moduleAdded'; name: string }
   | { kind: 'moduleAddedInside'; name: string; inside: string }
-  | { kind: 'moduleOfModules'; name: string }
   /** A contract module made (W71), between the modules `modules` names. */
   | { kind: 'contractModuleAdded'; name: string; modules: string }
   | { kind: 'moduleRenamed'; name: string; contract?: boolean }
@@ -2118,6 +2117,25 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
 
   /**
+   * Shows the architecture view (CA9) of the module of modules `id`, or of
+   * the whole case for null. Answers whether it is shown; the diagram comes
+   * as a new layout of the same revision.
+   */
+  const showArchitecture = useCallback(
+    async (id: string | null): Promise<boolean> => {
+      if (!core) return false;
+      try {
+        if (!(await core.showArchitecture(id))) return false;
+        showRelayout(await core.diagram());
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [core, showRelayout],
+  );
+
+  /**
    * A change to the review (milestone 4, step 1): not an edit of the
    * document, so nothing of the diagram is read again; the problem list is,
    * which carries the review's revision (FI6, FI10).
@@ -2147,6 +2165,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     core,
     state,
     showPackage,
+    showArchitecture,
     changeReview,
     diagram,
     outline,

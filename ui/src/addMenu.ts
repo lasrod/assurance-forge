@@ -21,6 +21,8 @@ const KINDS: Record<ElementKind | NodeKind, MessageKey> = {
   moduleReference: 'kindModuleReference',
   contractReference: 'kindContractReference',
   neutral: 'kindNeutral',
+  module: 'kindModule',
+  contract: 'kindContract',
 };
 
 export interface AddItem {

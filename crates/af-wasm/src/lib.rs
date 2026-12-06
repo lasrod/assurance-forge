@@ -962,6 +962,13 @@ impl WasmCore {
         self.core.show_package(package.as_deref())
     }
 
+    /// Shows the architecture view of the module of modules `of`, or of the
+    /// whole case without one (contracts plan CA9). Whether it is shown.
+    #[wasm_bindgen(js_name = showArchitecture)]
+    pub fn show_architecture(&mut self, of: Option<String>) -> bool {
+        self.core.show_architecture(of.as_deref())
+    }
+
     /// Moves the challenge the node `id` makes onto the line from `from` to
     /// `to` of `relationship`, as the targets of `revision` said.
     /// `EditResult` as JSON.

@@ -19,6 +19,7 @@
 //! cycle, a context of two nodes) is routed around the nodes (`route`).
 //! [`check`] measures the result.
 
+mod architecture;
 pub mod check;
 mod layout;
 mod model;
@@ -29,11 +30,12 @@ mod text;
 use std::collections::HashMap;
 
 pub use check::{
-    BallOverlap, ContractMisplaced, OffDiagramOverlap, PublicOverlap, Report, TabMisplaced, check,
+    BallOverlap, ConnectorMisplaced, ContractMisplaced, OffDiagramOverlap, PublicOverlap, Report,
+    TabMisplaced, check,
 };
 pub use layout::{OutlineRow, outline};
 pub use model::{
-    AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
+    AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, Head, LineStyle,
     MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TermMark, TextLine,
     TextRole,
 };
@@ -125,6 +127,18 @@ impl Engine {
         layout::layout(view, &shaper, self.style, &mut self.cache, &[])
     }
 
+    /// The architecture view's diagram (contracts plan CA9 to CA11, CA13):
+    /// its module and contract symbols in rows, a line for each link with
+    /// the arrowheads of Table 1:4-4, and the interface connectors of
+    /// Table 1:4-3. The same architecture gives the same diagram.
+    pub fn layout_architecture(
+        &mut self,
+        architecture: &af_gsn::architecture::Architecture,
+    ) -> Diagram {
+        let shaper = text::Shaper::new(&self.fonts);
+        architecture::layout(architecture, &shaper, self.style, &mut self.cache)
+    }
+
     /// The diagram of a fragment of a split export (DX9 and DX10 of the
     /// diagram export plan): `view`, the fragment's nodes and lines, laid
     /// out as [`Engine::layout`] lays out any view, with GSN's off-diagram
@@ -209,9 +223,12 @@ impl Engine {
                 .iter()
                 .flat_map(|away| &away.label)
                 .for_each(&mut add);
-            // The name an off-diagram decorator gives (DX9).
+            // The name an off-diagram decorator gives (DX9), and an
+            // interface connector's identifier (CA11).
             for decorator in &node.decorators {
-                if let Decorator::OffDiagram { label, .. } = decorator {
+                if let Decorator::OffDiagram { label, .. } | Decorator::Connector { label, .. } =
+                    decorator
+                {
                     add(label);
                 }
             }

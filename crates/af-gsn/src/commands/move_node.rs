@@ -263,7 +263,9 @@ impl Mover {
                 // A Strategy at the top level is the reasoning of no
                 // inference: there is none to give a target.
                 NodeKind::Strategy => return Err(Refusal::StrategyAlone),
-                NodeKind::Neutral => return Err(Refusal::KindUnknown),
+                NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+                    return Err(Refusal::KindUnknown);
+                }
                 // A reference under nothing may be used in support or as
                 // context (Table 1:4-1): which is not known.
                 NodeKind::ModuleReference | NodeKind::ContractReference => {
@@ -397,7 +399,9 @@ impl Mover {
             return Err(Refusal::UnderAway);
         }
         let develops = match node.kind {
-            NodeKind::Neutral => return Err(Refusal::KindUnknown),
+            NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+                return Err(Refusal::KindUnknown);
+            }
             NodeKind::Solution
             | NodeKind::Context
             | NodeKind::Assumption

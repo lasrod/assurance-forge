@@ -63,7 +63,11 @@ pub fn role(view: &View, node: &Node) -> Option<Role> {
         NodeKind::Context => Role::Context,
         NodeKind::Assumption => Role::Assumption,
         NodeKind::Justification => Role::Justification,
-        NodeKind::ModuleReference | NodeKind::ContractReference | NodeKind::Neutral => {
+        NodeKind::ModuleReference
+        | NodeKind::ContractReference
+        | NodeKind::Neutral
+        | NodeKind::Module
+        | NodeKind::Contract => {
             return None;
         }
     })

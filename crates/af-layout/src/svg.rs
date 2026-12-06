@@ -437,6 +437,21 @@ fn underline(class: &'static str, x: f32, baseline: f32, width: f32) -> Element 
     )
 }
 
+/// An arrowhead: its tip, then its two other corners.
+fn head(arrowhead: Arrowhead, [tip, left, right]: [Point; 3]) -> Element {
+    match arrowhead {
+        Arrowhead::Open => Element::new("polyline")
+            .with("class", "af-head-open")
+            .with("points", points(&[left, tip, right])),
+        Arrowhead::Filled => Element::new("polygon")
+            .with("class", "af-head-filled")
+            .with("points", points(&[tip, left, right])),
+        Arrowhead::Hollow => Element::new("polygon")
+            .with("class", "af-head-hollow")
+            .with("points", points(&[tip, left, right])),
+    }
+}
+
 fn draw_edge(edge: &DiagramEdge) -> Element {
     let class = match edge.style {
         LineStyle::Solid => "af-line",
@@ -448,18 +463,11 @@ fn draw_edge(edge: &DiagramEdge) -> Element {
             .with("class", class)
             .with("points", points(&edge.points)),
     );
-    let [tip, left, right] = edge.head;
-    g = g.child(match edge.arrowhead {
-        Arrowhead::Open => Element::new("polyline")
-            .with("class", "af-head-open")
-            .with("points", points(&[left, tip, right])),
-        Arrowhead::Filled => Element::new("polygon")
-            .with("class", "af-head-filled")
-            .with("points", points(&[tip, left, right])),
-        Arrowhead::Hollow => Element::new("polygon")
-            .with("class", "af-head-hollow")
-            .with("points", points(&[tip, left, right])),
-    });
+    g = g.child(head(edge.arrowhead, edge.head));
+    // The architecture view's further heads (Table 1:4-4).
+    for more in &edge.heads {
+        g = g.child(head(more.arrowhead, more.points));
+    }
     // GSN's ball just before the arrowhead (E13).
     if let Some(ball) = &edge.multiplicity {
         let class = match ball.kind {
@@ -502,6 +510,8 @@ fn kind_class(kind: NodeKind) -> &'static str {
         NodeKind::ModuleReference => "af-module-reference",
         NodeKind::ContractReference => "af-contract-reference",
         NodeKind::Neutral => "af-neutral-node",
+        NodeKind::Module => "af-module-symbol",
+        NodeKind::Contract => "af-contract-symbol",
     }
 }
 
@@ -667,6 +677,12 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
                         .with("class", "af-off-diagram")
                         .with("points", points(triangle)),
                 )
+                .child(text_line(label, "af-meta")),
+            // An interface connector (Table 1:4-3, CA11): the small square
+            // on the symbol's edge, and the interface identifier.
+            Decorator::Connector { square, label, .. } => Element::new("g")
+                .with("class", "af-connector")
+                .child(rect("af-mark", *square))
                 .child(text_line(label, "af-meta")),
         });
     }

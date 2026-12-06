@@ -134,15 +134,15 @@ fn away_elements_and_references_read_through_contained_modules() {
     assert_eq!(promoted.module_name, "SystemInterface");
     assert!(node(&whole, "BG1").public, "published by both interfaces");
     // A module reference naming the module of modules (R27): drawn, its
-    // identifier the module's, and it opens nothing until the architecture
-    // view (CA9).
+    // identifier the module's, and it opens its architecture view (CA9,
+    // K3).
     let reference = node(&whole, "ref_system")
         .reference
         .as_ref()
         .expect("a module reference");
     assert_eq!(reference.names, "pkg_system");
     assert_eq!(reference.identifier, "System");
-    assert!(!reference.opens);
+    assert!(reference.opens);
     assert_eq!(
         module_identifier(&document, "pkg_system").as_deref(),
         Some("System")
@@ -503,7 +503,8 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
         Refusal::ReferenceNotElsewhere
     );
     assert_eq!(document, before);
-    // From outside, it is named, and the reference opens nothing yet.
+    // From outside, it is named, and the reference opens its architecture
+    // view (K3).
     let added =
         add_module_reference(&mut document, &shown, "OG1", "pkg_system", true).expect("named");
     let after = view(&document, "en");
@@ -511,7 +512,7 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
         .reference
         .as_ref()
         .expect("a reference");
-    assert!(!reference.opens);
+    assert!(reference.opens);
     reads_back(&document);
 }
 

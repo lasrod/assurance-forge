@@ -1598,6 +1598,11 @@ fn show_package(package: Option<String>, state: Shared<'_>) -> Result<bool, Stri
 }
 
 #[tauri::command]
+fn show_architecture(of: Option<String>, state: Shared<'_>) -> Result<bool, String> {
+    Ok(lock(&state)?.core.show_architecture(of.as_deref()))
+}
+
+#[tauri::command]
 fn move_to_line(
     id: String,
     relationship: String,
@@ -2510,6 +2515,7 @@ pub fn run(args: Args) -> i32 {
             challenge,
             move_to_line,
             show_package,
+            show_architecture,
             acp_choices,
             multiplicity_choices,
             set_multiplicity,

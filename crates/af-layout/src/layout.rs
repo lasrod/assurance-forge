@@ -28,9 +28,9 @@ use crate::text::{Font, Line, Shaper};
 use crate::{Cache, Style};
 
 /// The width of a Goal, Strategy, Context or neutral node.
-const NODE_WIDTH: f32 = 240.0;
+pub(crate) const NODE_WIDTH: f32 = 240.0;
 /// Between a shape's edge and its text.
-const PADDING: f32 = 10.0;
+pub(crate) const PADDING: f32 = 10.0;
 /// How far a Strategy's top and bottom edges are moved sideways.
 const SKEW: f32 = 16.0;
 /// A Context's corner radius, at most half its height: a short Context has
@@ -42,11 +42,11 @@ const ELLIPSE_TEXT_WIDTH: f32 = 180.0;
 /// circle wins.
 const SOLUTION_TEXT_WIDTHS: [f32; 7] = [100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0];
 /// The smallest height of any shape, and diameter of a circle.
-const MIN_HEIGHT: f32 = 48.0;
+pub(crate) const MIN_HEIGHT: f32 = 48.0;
 /// The smallest width of an ellipse.
 const MIN_ELLIPSE_WIDTH: f32 = 96.0;
 /// Between the identifier, the name and the statement.
-const GROUP_GAP: f32 = 4.0;
+pub(crate) const GROUP_GAP: f32 = 4.0;
 /// Above and below an away element's compartment's content.
 const COMPARTMENT_PAD: f32 = 4.0;
 /// An away assumption's or justification's arch: its height to its width,
@@ -66,8 +66,8 @@ const SYMBOL_GAP: f32 = 5.0;
 /// A module or contract reference's tab (GSN v3 Table 1:4-1): a third of
 /// the rectangle's width, short enough that a line arriving at the middle of
 /// the top meets the rectangle, not the tab.
-const REFERENCE_TAB_WIDTH: f32 = NODE_WIDTH / 3.0;
-const REFERENCE_TAB_HEIGHT: f32 = 12.0;
+pub(crate) const REFERENCE_TAB_WIDTH: f32 = NODE_WIDTH / 3.0;
+pub(crate) const REFERENCE_TAB_HEIGHT: f32 = 12.0;
 /// The public decorator inside a rectangle: from its top and right sides.
 const PUBLIC_INSET: f32 = 6.0;
 /// The public decorator outside a curved outline: from the outline, and,
@@ -114,14 +114,14 @@ const COLUMN: f32 = 24.0;
 /// The segments a curve is drawn as.
 const CURVE_STEPS: usize = 12;
 /// Around the whole diagram.
-const MARGIN: f32 = 20.0;
-const ARROW_LENGTH: f32 = 10.0;
-const ARROW_HALF_WIDTH: f32 = 5.0;
+pub(crate) const MARGIN: f32 = 20.0;
+pub(crate) const ARROW_LENGTH: f32 = 10.0;
+pub(crate) const ARROW_HALF_WIDTH: f32 = 5.0;
 /// How far an edge from a node to itself loops out to the right.
 const LOOP: f32 = 24.0;
 
 /// A node's wrapped lines, each with its role.
-type Lines = Vec<(TextRole, Line)>;
+pub(crate) type Lines = Vec<(TextRole, Line)>;
 
 /// A node sized at the origin: its shape's rectangle starts at (0, 0).
 struct Sized {
@@ -258,7 +258,7 @@ fn texts(node: &Node) -> Vec<(TextRole, Cow<'_, str>)> {
     texts
 }
 
-fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
+pub(crate) fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
     match role.font() {
         Font::Mono => (
             style.identifier_size,
@@ -271,7 +271,7 @@ fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
 
 /// The node's text wrapped to `width`: each line with its role, the widest
 /// line and the block's height.
-fn content(
+pub(crate) fn content(
     node: &Node,
     width: f32,
     shaper: &Shaper<'_>,
@@ -408,13 +408,17 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
                 text_height,
             )
         }
-        NodeKind::ModuleReference | NodeKind::ContractReference => {
-            // A rectangle, its tab or tabs outside it (Table 1:4-1): the
-            // module identifier, then the module description.
+        NodeKind::ModuleReference
+        | NodeKind::ContractReference
+        | NodeKind::Module
+        | NodeKind::Contract => {
+            // A rectangle, its tab or tabs outside it (Table 1:4-1; a
+            // module or contract symbol, Table 1:4-3): the module
+            // identifier, then the module description.
             let (lines, _, text_height) =
                 content(node, NODE_WIDTH - 2.0 * PADDING, shaper, style, cache);
             let height = (text_height + 2.0 * PADDING).max(MIN_HEIGHT);
-            let kind = if node.kind == NodeKind::ModuleReference {
+            let kind = if matches!(node.kind, NodeKind::ModuleReference | NodeKind::Module) {
                 ShapeKind::ModuleReference {
                     tab_width: REFERENCE_TAB_WIDTH,
                     tab_height: REFERENCE_TAB_HEIGHT,
@@ -934,6 +938,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
             .as_ref()
             .filter(|reference| reference.opens)
             .map(|reference| reference.names.clone()),
+        opens_architecture: false,
         shape: Shape {
             kind: sized.shape.kind,
             rect: move_rect(sized.shape.rect),
@@ -999,6 +1004,19 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                         baseline: label.baseline + origin.y,
                         ..label
                     },
+                },
+                Decorator::Connector {
+                    square,
+                    label,
+                    interfaces,
+                } => Decorator::Connector {
+                    square: move_rect(square),
+                    label: TextLine {
+                        x: label.x + origin.x,
+                        baseline: label.baseline + origin.y,
+                        ..label
+                    },
+                    interfaces,
                 },
             })
             .collect(),
@@ -1917,7 +1935,7 @@ fn route(view: &View, links: &[Link], tree: &Tree, i: usize) -> Route {
 }
 
 /// A cubic curve from `a` to `b` as points after `a`, `b` included.
-fn curve(a: Point, c1: Point, c2: Point, b: Point, out: &mut Vec<Point>) {
+pub(crate) fn curve(a: Point, c1: Point, c2: Point, b: Point, out: &mut Vec<Point>) {
     for step in 1..=CURVE_STEPS {
         let t = step as f32 / CURVE_STEPS as f32;
         let u = 1.0 - t;
@@ -2175,7 +2193,10 @@ fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
                 }
                 continue;
             }
-            Decorator::Letter { .. } | Decorator::Public { .. } | Decorator::OffDiagram { .. } => {
+            Decorator::Letter { .. }
+            | Decorator::Public { .. }
+            | Decorator::OffDiagram { .. }
+            | Decorator::Connector { .. } => {
                 continue;
             }
         };
@@ -2432,7 +2453,7 @@ fn paths(
     paths.into_iter().map(Option::unwrap_or_default).collect()
 }
 
-fn bounds_of(points: &[Point], head: &[Point; 3]) -> Rect {
+pub(crate) fn bounds_of(points: &[Point], head: &[Point; 3]) -> Rect {
     let points = points.iter().chain(head);
     let (mut x0, mut y0, mut x1, mut y1) = (
         f32::INFINITY,
@@ -2509,6 +2530,7 @@ fn edge_geometry(
         placement,
         acps: Vec::new(),
         multiplicity: None,
+        heads: Vec::new(),
         bounds,
     }
 }
@@ -2945,6 +2967,7 @@ mod tests {
         DiagramNode {
             id: id.to_owned(),
             package: None,
+            opens_architecture: false,
             kind: NodeKind::Goal,
             shape: Shape {
                 kind: ShapeKind::Rectangle,

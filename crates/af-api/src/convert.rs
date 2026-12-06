@@ -3,7 +3,7 @@
 use af_layout as layout;
 
 use crate::contract::{
-    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, EdgeKind, ElementKind,
+    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, EdgeKind, ElementKind, Head,
     LineStyle, MultiplicityKind, MultiplicityMark, NodeKind, Point, Rect, Shape, TextLine,
     TextRole,
 };
@@ -20,6 +20,8 @@ pub(crate) fn node_kind(kind: af_gsn::view::NodeKind) -> NodeKind {
         K::ModuleReference => NodeKind::ModuleReference,
         K::ContractReference => NodeKind::ContractReference,
         K::Neutral => NodeKind::Neutral,
+        K::Module => NodeKind::Module,
+        K::Contract => NodeKind::Contract,
     }
 }
 
@@ -119,6 +121,7 @@ fn text_line(line: &layout::TextLine) -> TextLine {
             layout::TextRole::Multiplicity => TextRole::Multiplicity,
             layout::TextRole::Module => TextRole::Module,
             layout::TextRole::OffDiagram => TextRole::OffDiagram,
+            layout::TextRole::Interface => TextRole::Interface,
         },
         x: line.x,
         baseline: line.baseline,
@@ -134,14 +137,14 @@ fn text_line(line: &layout::TextLine) -> TextLine {
 /// A decorator the canvas draws: never the off-diagram decorator, which
 /// only a split export lays out (DX9).
 fn decorator(decorator: &layout::Decorator) -> Option<Decorator> {
-    Some(match *decorator {
+    Some(match decorator {
         layout::Decorator::Undeveloped { centre, half } => Decorator::Undeveloped {
-            centre: point(centre),
-            half,
+            centre: point(*centre),
+            half: *half,
         },
         layout::Decorator::Uninstantiated { centre, half } => Decorator::Uninstantiated {
-            centre: point(centre),
-            half,
+            centre: point(*centre),
+            half: *half,
         },
         layout::Decorator::Letter {
             text,
@@ -150,17 +153,26 @@ fn decorator(decorator: &layout::Decorator) -> Option<Decorator> {
             size,
         } => Decorator::Letter {
             text: text.to_string(),
-            x,
-            baseline,
-            size,
+            x: *x,
+            baseline: *baseline,
+            size: *size,
         },
         layout::Decorator::Public { symbol, tab } => Decorator::Public {
-            symbol: rect(symbol),
-            tab: rect(tab),
+            symbol: rect(*symbol),
+            tab: rect(*tab),
         },
         layout::Decorator::Contract { symbol, tabs } => Decorator::Contract {
-            symbol: rect(symbol),
+            symbol: rect(*symbol),
             tabs: tabs.map(rect),
+        },
+        layout::Decorator::Connector {
+            square,
+            label,
+            interfaces,
+        } => Decorator::Connector {
+            square: rect(*square),
+            label: text_line(label),
+            interfaces: interfaces.clone(),
         },
         layout::Decorator::OffDiagram { .. } => return None,
     })
@@ -179,11 +191,7 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
             layout::LineStyle::Dotted => LineStyle::Dotted,
         },
         points: edge.points.iter().copied().map(point).collect(),
-        arrowhead: match edge.arrowhead {
-            layout::Arrowhead::Filled => Arrowhead::Filled,
-            layout::Arrowhead::Hollow => Arrowhead::Hollow,
-            layout::Arrowhead::Open => Arrowhead::Open,
-        },
+        arrowhead: arrowhead(edge.arrowhead),
         head: edge.head.iter().copied().map(point).collect(),
         acps: edge
             .acps
@@ -201,7 +209,23 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
             radius: ball.radius,
             label: ball.label.as_ref().map(text_line),
         }),
+        heads: edge
+            .heads
+            .iter()
+            .map(|head| Head {
+                arrowhead: arrowhead(head.arrowhead),
+                points: head.points.iter().copied().map(point).collect(),
+            })
+            .collect(),
         bounds: rect(edge.bounds),
+    }
+}
+
+fn arrowhead(arrowhead: layout::Arrowhead) -> Arrowhead {
+    match arrowhead {
+        layout::Arrowhead::Filled => Arrowhead::Filled,
+        layout::Arrowhead::Hollow => Arrowhead::Hollow,
+        layout::Arrowhead::Open => Arrowhead::Open,
     }
 }
 
@@ -255,6 +279,7 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                     package: away.package.clone(),
                 }),
                 opens_module: node.opens_module.clone(),
+                opens_architecture: node.opens_architecture,
                 bounds: rect(node.bounds),
             })
             .collect(),

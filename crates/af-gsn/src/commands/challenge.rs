@@ -181,7 +181,9 @@ fn plan(
         Challenged::Node(id) => {
             let node = *lines.nodes.get(id).ok_or(Refusal::NotANode)?;
             match node.kind {
-                NodeKind::Neutral => return Err(Refusal::KindUnknown),
+                NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+                    return Err(Refusal::KindUnknown);
+                }
                 // GSN v3 joins nothing to a module or contract reference but
                 // the line it is used by (Table 1:4-2).
                 NodeKind::ModuleReference | NodeKind::ContractReference => {
@@ -301,7 +303,9 @@ pub(crate) fn counter_of(
             .find(|node| node.id == id)
             .ok_or(Refusal::NotANode)?;
         let kind = match node.kind {
-            NodeKind::Neutral => return Err(Refusal::KindUnknown),
+            NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+                return Err(Refusal::KindUnknown);
+            }
             NodeKind::Goal => ElementKind::Goal,
             NodeKind::Solution => ElementKind::Solution,
             // A file's own challenge from another kind: it challenges, and is

@@ -393,13 +393,16 @@ pub fn node_title(node: &af_gsn::view::Node) -> Option<String> {
 
 /// What a picture's description counts (DX4): the goals, strategies and
 /// solutions drawn, away elements left out, and the goals among them
-/// marked undeveloped.
+/// marked undeveloped; in an architecture view (contracts plan CA9), the
+/// module symbols and contract symbols.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub goals: u32,
     pub strategies: u32,
     pub solutions: u32,
     pub undeveloped: u32,
+    pub modules: u32,
+    pub contracts: u32,
 }
 
 pub fn counts(diagram: &Diagram) -> Counts {
@@ -418,6 +421,8 @@ pub fn counts(diagram: &Diagram) -> Counts {
             }
             NodeKind::Strategy => counts.strategies += 1,
             NodeKind::Solution => counts.solutions += 1,
+            NodeKind::Module => counts.modules += 1,
+            NodeKind::Contract => counts.contracts += 1,
             _ => {}
         }
     }

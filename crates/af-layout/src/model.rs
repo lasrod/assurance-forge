@@ -295,6 +295,9 @@ pub enum TextRole {
     /// The name of the diagram an off-diagram decorator names, beside its
     /// triangle, at metadata size (DX9 of the diagram export plan).
     OffDiagram,
+    /// An interface connector's interface identifier, beside its square, at
+    /// metadata size (GSN v3 Table 1:4-3; contracts plan CA11).
+    Interface,
 }
 
 /// One line of text, drawn with the measured faces in their order.
@@ -319,7 +322,8 @@ impl TextRole {
             | TextRole::Package
             | TextRole::Acp
             | TextRole::Multiplicity
-            | TextRole::Module => Font::Mono,
+            | TextRole::Module
+            | TextRole::Interface => Font::Mono,
             TextRole::Name => Font::SemiBold,
             TextRole::Statement | TextRole::OffDiagram => Font::Regular,
         }
@@ -405,6 +409,20 @@ pub enum Decorator {
         /// pointing up).
         label: TextLine,
     },
+    /// A module interface connector (GSN v3 Table 1:4-3; contracts plan
+    /// CA11), only in the architecture view: a small `square` centred on
+    /// the module symbol's top or bottom edge where a line whose
+    /// relationships go through the interface meets it, and the interface
+    /// identifier beside it, inside the symbol. When they go through
+    /// several of the symbol's interfaces, one square names them all, in
+    /// order, so that the line meets it.
+    Connector {
+        square: Rect,
+        label: TextLine,
+        /// The SACM ids of the `ArgumentPackageInterface`s, in the order
+        /// the label names them.
+        interfaces: Vec<String>,
+    },
 }
 
 /// An off-diagram decorator to lay out on a node ([`Decorator::OffDiagram`]):
@@ -439,8 +457,14 @@ pub struct DiagramNode {
     /// A module reference (R27): the SACM id of the argument package it
     /// names, which a click on it opens; a contract reference (R28): the
     /// SACM id of its contract module (R30), unless that is not drawn
-    /// (AF-VIEW-022). `None` for any other node.
+    /// (AF-VIEW-022); a module or contract symbol of the architecture view
+    /// (CA13): the SACM id of its module or contract module. `None` for any
+    /// other node.
     pub opens_module: Option<String>,
+    /// A module symbol of the architecture view whose module holds modules
+    /// (MX21): a click opens its architecture view, not its argument view
+    /// (CA13). `false` for any other node.
+    pub opens_architecture: bool,
     /// Everything drawn for the node, decorators included. No two nodes'
     /// bounds overlap.
     pub bounds: Rect,
@@ -544,8 +568,21 @@ pub struct DiagramEdge {
     /// GSN's ball of multiplicity or optionality on the line, near its
     /// arrowhead (E13).
     pub multiplicity: Option<MultiplicityMark>,
-    /// Everything drawn for the edge: its line, arrowhead, ACPs and ball.
+    /// The arrowheads drawn besides `head`, only in the architecture view
+    /// (GSN v3 Table 1:4-4): the second chevron of a composite
+    /// relationship, and the heads at the `from` end of a link with a
+    /// relationship running back. Empty in an argument view.
+    pub heads: Vec<Head>,
+    /// Everything drawn for the edge: its line, arrowheads, ACPs and ball.
     pub bounds: Rect,
+}
+
+/// An arrowhead of [`DiagramEdge::heads`]: its tip, then its two other
+/// corners, as `DiagramEdge::head`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Head {
+    pub arrowhead: Arrowhead,
+    pub points: [Point; 3],
 }
 
 /// A ball on an edge (GSN v3 Table 1:3-1): a circle on the line just before

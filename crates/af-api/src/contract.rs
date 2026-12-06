@@ -152,6 +152,11 @@ pub struct DiagramAt {
     /// The SACM id of the argument package the diagram is of, or null for
     /// the whole case.
     pub package: Option<String>,
+    /// The diagram is the architecture view (contracts plan CA9) of
+    /// `package`, a module that holds modules, or of the whole case when
+    /// `package` is null; not an argument view. Nothing is edited in it
+    /// (CA13).
+    pub architecture: bool,
     pub diagram: Diagram,
 }
 
@@ -163,6 +168,7 @@ pub struct DiagramAtRef<'a> {
     pub revision: u32,
     pub layout: u32,
     pub package: Option<&'a str>,
+    pub architecture: bool,
     pub diagram: &'a Diagram,
 }
 
@@ -428,6 +434,11 @@ pub enum NodeKind {
     /// A contract reference (R28).
     ContractReference,
     Neutral,
+    /// A module symbol of the architecture view (GSN v3 Table 1:4-3;
+    /// contracts plan CA9).
+    Module,
+    /// A contract symbol of the architecture view, in the full form (CA9).
+    Contract,
 }
 
 /// The argument as a tree, for the Argument Navigator: the tree the diagram
@@ -488,9 +499,14 @@ pub struct Package {
     pub removal_refusal: Option<String>,
     /// Whether its row opens a diagram (`show_package`): an argument
     /// package with an argument view, which one that holds modules and no
-    /// argument has not (MX21 a; its architecture view is the contracts
-    /// plan's K3), or a contract module the view draws (R30).
+    /// argument has not (MX21 a), or a contract module the view draws
+    /// (R30).
     pub opens: bool,
+    /// Whether it has an architecture view (`show_architecture`; contracts
+    /// plan CA9): an argument package that holds modules, mixed or not
+    /// (MX21), or an assurance case package, whose view is the whole
+    /// case's.
+    pub architecture: bool,
     /// Whether it is an argument package that holds argument packages: a
     /// module of modules (MX21 a). New Module… on its row adds one inside
     /// it.
@@ -595,6 +611,8 @@ pub enum TextRole {
     /// The name an off-diagram decorator gives, in a split export only
     /// (DX9): never in the canvas's diagram.
     OffDiagram,
+    /// An interface connector's interface identifier (CA11).
+    Interface,
 }
 
 /// One line of text, drawn with the measured faces in their order:
@@ -657,6 +675,16 @@ pub enum Decorator {
     /// right, outlined (GSN v3 Table 1:4-1). Drawn before a triangle about
     /// the same centre, the two are the table's combined mark.
     Contract { symbol: Rect, tabs: [Rect; 2] },
+    /// An interface connector of the architecture view (GSN v3 Table 1:4-3;
+    /// contracts plan CA11): a small `square` centred on the module
+    /// symbol's edge, outlined, and the interface identifier beside it.
+    Connector {
+        square: Rect,
+        label: TextLine,
+        /// The SACM ids of the interfaces, in the order the label names
+        /// them.
+        interfaces: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -677,9 +705,16 @@ pub struct DiagramNode {
     /// An away element's module compartment, or null (R19, MX14).
     pub away: Option<AwayMark>,
     /// A module reference (R27): the SACM id of the argument package it
-    /// names, whose diagram a click on its tab opens. Null for any other
-    /// node, a contract reference included (`AF-VIEW-022`).
+    /// names, whose diagram a click on its tab opens; a contract reference
+    /// (R28): its contract module's, unless that is not drawn
+    /// (`AF-VIEW-022`); a symbol of the architecture view (CA13): its
+    /// module's or contract module's, which a click anywhere on it opens.
+    /// Null for any other node.
     pub opens_module: Option<String>,
+    /// A module symbol of the architecture view whose module holds modules
+    /// (MX21): a click opens its architecture view rather than its
+    /// argument view (CA13).
+    pub opens_architecture: bool,
     /// Everything drawn for the node. No two nodes' bounds overlap.
     pub bounds: Rect,
 }
@@ -739,6 +774,16 @@ pub enum Arrowhead {
     Open,
 }
 
+/// A further arrowhead of an architecture view's line (GSN v3 Table 1:4-4).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Head {
+    pub arrowhead: Arrowhead,
+    /// The tip, then the other two corners.
+    pub points: Vec<Point>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -765,6 +810,11 @@ pub struct DiagramEdge {
     /// GSN's ball of multiplicity or optionality on the line, just before
     /// the arrowhead, or null (E13).
     pub multiplicity: Option<MultiplicityMark>,
+    /// The architecture view's further arrowheads (Table 1:4-4): a
+    /// composite relationship's second chevron, and the heads at the
+    /// `from` end of a link with a relationship running back. Empty in an
+    /// argument view.
+    pub heads: Vec<Head>,
     /// Everything drawn for the edge, for culling.
     pub bounds: Rect,
 }
@@ -3067,6 +3117,15 @@ pub struct ExportWords {
     pub unnamed_case: String,
     /// The name of an argument package that has none.
     pub unnamed_module: String,
+    /// The title of the whole case's architecture view (contracts plan
+    /// CA9): `{case}`.
+    pub case_architecture_title: String,
+    /// The title of a module of modules' architecture view: `{case}` and
+    /// `{module}`.
+    pub module_architecture_title: String,
+    /// The description of an architecture view: `{modules}` and
+    /// `{contracts}`, the symbols drawn.
+    pub architecture_description: String,
     /// What the file says of the faces it carries, before their licence (the
     /// SIL Open Font License, in English as written): `{version}`, the
     /// application's, and `{sans}`, `{sansJp}` and `{mono}`, the names the
@@ -3140,6 +3199,7 @@ pub fn typescript() -> String {
         EdgeKind::decl(&cfg),
         LineStyle::decl(&cfg),
         Arrowhead::decl(&cfg),
+        Head::decl(&cfg),
         DiagramEdge::decl(&cfg),
         Diagram::decl(&cfg),
         ElementKind::decl(&cfg),

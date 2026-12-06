@@ -132,7 +132,14 @@ layout: number,
  * The SACM id of the argument package the diagram is of, or null for
  * the whole case.
  */
-package: string | null, diagram: Diagram, };
+package: string | null, 
+/**
+ * The diagram is the architecture view (contracts plan CA9) of
+ * `package`, a module that holds modules, or of the whole case when
+ * `package` is null; not an argument view. Nothing is edited in it
+ * (CA13).
+ */
+architecture: boolean, diagram: Diagram, };
 
 export type ElementDetails = { 
 /**
@@ -378,7 +385,7 @@ code: string,
  */
 end: string | null, };
 
-export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "neutral";
+export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "neutral" | "module" | "contract";
 
 export type Outline = { 
 /**
@@ -432,10 +439,17 @@ removalRefusal: string | null,
 /**
  * Whether its row opens a diagram (`show_package`): an argument
  * package with an argument view, which one that holds modules and no
- * argument has not (MX21 a; its architecture view is the contracts
- * plan's K3), or a contract module the view draws (R30).
+ * argument has not (MX21 a), or a contract module the view draws
+ * (R30).
  */
 opens: boolean, 
+/**
+ * Whether it has an architecture view (`show_architecture`; contracts
+ * plan CA9): an argument package that holds modules, mixed or not
+ * (MX21), or an assurance case package, whose view is the whole
+ * case's.
+ */
+architecture: boolean, 
 /**
  * Whether it is an argument package that holds argument packages: a
  * module of modules (MX21 a). New Module… on its row adds one inside
@@ -455,7 +469,7 @@ export type Rect = { x: number, y: number, width: number, height: number, };
 
 export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "moduleReference", rect: Rect, tab: Rect, } | { "type": "contractReference", rect: Rect, tab: Rect, bottomTab: Rect, } | { "type": "neutral", rect: Rect, };
 
-export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module" | "offDiagram";
+export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module" | "offDiagram" | "interface";
 
 export type AcpMark = { 
 /**
@@ -585,7 +599,12 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
-export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], };
+export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], } | { "type": "connector", square: Rect, label: TextLine, 
+/**
+ * The SACM ids of the interfaces, in the order the label names
+ * them.
+ */
+interfaces: Array<string>, };
 
 export type AwayMark = { 
 /**
@@ -630,10 +649,19 @@ terms: Array<TermMark>, decorators: Array<Decorator>,
 away: AwayMark | null, 
 /**
  * A module reference (R27): the SACM id of the argument package it
- * names, whose diagram a click on its tab opens. Null for any other
- * node, a contract reference included (`AF-VIEW-022`).
+ * names, whose diagram a click on its tab opens; a contract reference
+ * (R28): its contract module's, unless that is not drawn
+ * (`AF-VIEW-022`); a symbol of the architecture view (CA13): its
+ * module's or contract module's, which a click anywhere on it opens.
+ * Null for any other node.
  */
 opensModule: string | null, 
+/**
+ * A module symbol of the architecture view whose module holds modules
+ * (MX21): a click opens its architecture view rather than its
+ * argument view (CA13).
+ */
+opensArchitecture: boolean, 
 /**
  * Everything drawn for the node. No two nodes' bounds overlap.
  */
@@ -644,6 +672,12 @@ export type EdgeKind = "supportedBy" | "inContextOf" | "challenge" | "neutral";
 export type LineStyle = "solid" | "dashed" | "dotted";
 
 export type Arrowhead = "filled" | "hollow" | "open";
+
+export type Head = { arrowhead: Arrowhead, 
+/**
+ * The tip, then the other two corners.
+ */
+points: Array<Point>, };
 
 export type DiagramEdge = { 
 /**
@@ -678,6 +712,13 @@ acps: Array<AcpMark>,
  * the arrowhead, or null (E13).
  */
 multiplicity: MultiplicityMark | null, 
+/**
+ * The architecture view's further arrowheads (Table 1:4-4): a
+ * composite relationship's second chevron, and the heads at the
+ * `from` end of a link with a relationship running back. Empty in an
+ * argument view.
+ */
+heads: Array<Head>, 
 /**
  * Everything drawn for the edge, for culling.
  */
@@ -2004,6 +2045,21 @@ unnamedCase: string,
  * The name of an argument package that has none.
  */
 unnamedModule: string, 
+/**
+ * The title of the whole case's architecture view (contracts plan
+ * CA9): `{case}`.
+ */
+caseArchitectureTitle: string, 
+/**
+ * The title of a module of modules' architecture view: `{case}` and
+ * `{module}`.
+ */
+moduleArchitectureTitle: string, 
+/**
+ * The description of an architecture view: `{modules}` and
+ * `{contracts}`, the symbols drawn.
+ */
+architectureDescription: string, 
 /**
  * What the file says of the faces it carries, before their licence (the
  * SIL Open Font License, in English as written): `{version}`, the

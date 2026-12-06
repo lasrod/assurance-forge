@@ -84,6 +84,8 @@ pub fn kind_code(kind: NodeKind) -> &'static str {
         NodeKind::ModuleReference => "moduleReference",
         NodeKind::ContractReference => "contractReference",
         NodeKind::Neutral => "neutral",
+        NodeKind::Module => "module",
+        NodeKind::Contract => "contract",
     }
 }
 
@@ -98,6 +100,9 @@ pub struct Shown<'a> {
     /// The argument package it is the diagram of; `None` for the whole
     /// case.
     pub module: Option<Module>,
+    /// Whether it is the architecture view of its module or of the whole
+    /// case (contracts plan CA9), not an argument view.
+    pub architecture: bool,
 }
 
 /// An argument package as a view of the page names it.
@@ -176,13 +181,14 @@ fn utf16(text: &str, at: usize) -> usize {
 /// with what `reading` chooses; `glossary` gives each term's index in the
 /// data's glossary, and `views` the argument packages the page shows, which
 /// an away element's compartment, a module reference and another package's
-/// name open (X4).
+/// name open (X4), each `true` for its architecture view (CA9), which a
+/// symbol of a module of modules opens.
 fn view_data(
     shown: &Shown<'_>,
     drawing: &Element,
     reading: &Reading,
     glossary: &std::collections::HashMap<&str, usize>,
-    views: &[&str],
+    views: &[(&str, bool)],
 ) -> Map<String, Value> {
     let (view, diagram) = (shown.view, shown.diagram);
     // The `<g>` of each node, in the drawing's order, which is the
@@ -299,6 +305,9 @@ fn view_data(
         .collect();
     let mut out = Map::new();
     out.insert("title".into(), json!(shown.title));
+    if shown.architecture {
+        out.insert("architecture".into(), json!(true));
+    }
     out.insert("drawing".into(), tree(drawing));
     out.insert("nodes".into(), Value::Array(nodes));
     out.insert("outline".into(), Value::Array(outline));
@@ -309,10 +318,12 @@ fn view_data(
 /// (X4): an away element's compartment its cited element's argument package
 /// with that element selected (MX14), a module reference's tab and module
 /// identifier the module it names (R27), a contract reference's two tabs
-/// and identifier its contract module (R30), and the name of another package a
+/// and identifier its contract module (R30), the name of another package a
 /// node of a package's diagram belongs to (A6) that package with the node
-/// selected. `None` when it opens none of `views`.
-fn opens(drawn: &af_layout::DiagramNode, views: &[&str]) -> Option<Value> {
+/// selected, and a symbol of an architecture view its module, or the
+/// architecture view of a module of modules (CA13). `None` when it opens
+/// none of `views`.
+fn opens(drawn: &af_layout::DiagramNode, views: &[(&str, bool)]) -> Option<Value> {
     let r = drawn.shape.rect;
     let line_area = |role: TextRole| {
         drawn
@@ -340,6 +351,15 @@ fn opens(drawn: &af_layout::DiagramNode, views: &[&str]) -> Option<Value> {
                 r.y + r.height - away.divider,
             )],
         )
+    } else if let (Some(package), NodeKind::Module | NodeKind::Contract) =
+        (&drawn.opens_module, drawn.kind)
+    {
+        // A symbol of an architecture view, all of it.
+        (
+            package.as_str(),
+            None,
+            vec![area(r.x, r.y, r.width, r.height)],
+        )
     } else if let Some(package) = &drawn.opens_module {
         // A module reference's tab, or a contract reference's two (R30),
         // then the identifier.
@@ -360,11 +380,18 @@ fn opens(drawn: &af_layout::DiagramNode, views: &[&str]) -> Option<Value> {
     } else {
         return None;
     };
-    if !views.contains(&package) || areas.is_empty() {
+    // A module reference to a module of modules with no argument opens
+    // its architecture view, the only view it has (MX21, CA9).
+    let architecture =
+        drawn.opens_architecture || (!views.contains(&(package, false)) && cites.is_none());
+    if !views.contains(&(package, architecture)) || areas.is_empty() {
         return None;
     }
     let mut out = Map::new();
     out.insert("package".into(), json!(package));
+    if architecture {
+        out.insert("architecture".into(), json!(true));
+    }
     if let Some(cites) = cites {
         out.insert("select".into(), json!(cites));
     }
@@ -431,9 +458,13 @@ pub fn data(
         .enumerate()
         .map(|(at, term)| (term.id.as_str(), at))
         .collect();
-    let views: Vec<&str> = shown
+    let views: Vec<(&str, bool)> = shown
         .iter()
-        .filter_map(|each| each.module.as_ref().map(|module| module.id.as_str()))
+        .filter_map(|each| {
+            each.module
+                .as_ref()
+                .map(|module| (module.id.as_str(), each.architecture))
+        })
         .collect();
     let mut out = Map::new();
     out.insert("format".into(), json!(FORMAT));

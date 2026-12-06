@@ -118,6 +118,10 @@ struct Open {
     /// The argument package the diagram is of, or `None` for the whole case
     /// (A5 of the ACP plan).
     package: Option<String>,
+    /// The diagram is the architecture view of `package`, a module that
+    /// holds modules, or of the whole case (contracts plan CA9), not an
+    /// argument view.
+    architecture: bool,
     /// A digest of what the file held when it was opened or last saved.
     base: String,
     /// The revision [`Core::write`] last wrote, and a digest of what it gave:
@@ -426,6 +430,7 @@ impl Core {
             view,
             diagram: None,
             package: None,
+            architecture: false,
             base: recovery::digest(bytes),
             written: None,
             read,
@@ -565,6 +570,7 @@ impl Core {
             revision: at.revision,
             layout: at.layout,
             package: at.package.map(str::to_owned),
+            architecture: at.architecture,
             diagram: at.diagram.clone(),
         })
     }
@@ -576,6 +582,18 @@ impl Core {
         let engine = self.engine.as_mut()?;
         let language = &self.language;
         let diagram = open.diagram.get_or_insert_with(|| {
+            if open.architecture {
+                // CA9: derived as it is drawn, and nothing of it kept in
+                // the document.
+                let architecture = af_gsn::architecture::architecture(
+                    open.session.document(),
+                    &open.view,
+                    open.package.as_deref(),
+                    language,
+                )
+                .unwrap_or_default();
+                return convert::diagram(&engine.layout_architecture(&architecture));
+            }
             let shown = open
                 .package
                 .as_deref()
@@ -589,33 +607,72 @@ impl Core {
             revision: self.revision,
             layout: self.layout,
             package: open.package.as_deref(),
+            architecture: open.architecture,
             diagram,
         })
     }
 
     /// Shows the argument package with SACM id `package` as the diagram, or
     /// the contract module (R30; contracts plan CA5), or the whole case
-    /// when `None` (A5 of the ACP plan). Answers whether it is shown:
-    /// `false` when nothing is open or `package` is neither an argument
-    /// package nor a contract module the view draws, and the diagram is
-    /// then as it was. Another package than the one shown is a new layout
-    /// of the same revision.
+    /// when `None` (A5 of the ACP plan); a module of modules with no
+    /// argument, which has no argument view, shows its architecture view
+    /// (MX21, CA9), as a module reference naming it opens it. Answers
+    /// whether it is shown: `false` when nothing is open or `package` is
+    /// neither an argument package nor a contract module the view draws,
+    /// and the diagram is then as it was. Another package than the one
+    /// shown is a new layout of the same revision.
     pub fn show_package(&mut self, package: Option<&str>) -> bool {
-        let Some(open) = self.open.as_mut() else {
+        let Some(open) = self.open.as_ref() else {
             return false;
         };
         if let Some(id) = package {
-            // MX21 (a): a module of modules with no argument has no
-            // argument view to show.
-            let is_package = open.session.document().get(id).is_some_and(|element| {
-                view::has_argument_view(element) || view::is_contract_module(element)
-            });
-            if !is_package {
+            let Some(element) = open.session.document().get(id) else {
+                return false;
+            };
+            if view::holds_modules(element) && !view::has_argument_view(element) {
+                return self.show_architecture(Some(id));
+            }
+            if !view::has_argument_view(element) && !view::is_contract_module(element) {
                 return false;
             }
         }
-        if open.package.as_deref() != package {
+        self.show_view(package, false)
+    }
+
+    /// Shows the architecture view (contracts plan CA9) of the module of
+    /// modules with SACM id `of` (MX21: an argument package that holds
+    /// modules, mixed or not), or of the whole case when `None`: its
+    /// modules and contract modules and the module relationships between
+    /// them (CA10, CA11), derived and laid out at each request. Answers
+    /// whether it is shown: `false` when nothing is open or `of` holds no
+    /// modules, and the diagram is then as it was. An assurance case
+    /// package's view, which [`Package::architecture`] marks, is the whole
+    /// case's.
+    pub fn show_architecture(&mut self, of: Option<&str>) -> bool {
+        let Some(open) = self.open.as_ref() else {
+            return false;
+        };
+        let mut of = of;
+        if let Some(id) = of {
+            let document = open.session.document();
+            if !af_gsn::architecture::has_view(document, id) {
+                return false;
+            }
+            if !document.get(id).is_some_and(view::holds_modules) {
+                of = None;
+            }
+        }
+        self.show_view(of, true)
+    }
+
+    /// Shows `package`'s argument view, or its architecture view.
+    fn show_view(&mut self, package: Option<&str>, architecture: bool) -> bool {
+        let Some(open) = self.open.as_mut() else {
+            return false;
+        };
+        if open.package.as_deref() != package || open.architecture != architecture {
             open.package = package.map(str::to_owned);
+            open.architecture = architecture;
             open.diagram = None;
             self.layout += 1;
         }
@@ -900,9 +957,13 @@ impl Core {
                 })
                 .flatten(),
                 // MX21 (a): a module of modules opens its argument view
-                // only when it has an argument; its architecture view is
-                // the contracts plan's K3.
+                // only when it has an argument; its architecture view
+                // otherwise (CA9).
                 opens: view::has_argument_view(element) || view::is_contract_module(element),
+                architecture: af_gsn::architecture::has_view(
+                    open.session.document(),
+                    element.id().as_str(),
+                ),
                 holds_modules: view::holds_modules(element),
                 inside_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
                     .then(|| {
@@ -945,6 +1006,13 @@ impl Core {
     /// cannot be added there. `None` when nothing is open.
     pub fn add_choices(&self, parent: Option<&str>) -> Option<AddChoices> {
         let open = self.open.as_ref()?;
+        // Nothing is added in the architecture view (CA13).
+        if open.architecture && parent.is_none() {
+            return Some(AddChoices {
+                revision: self.revision,
+                choices: Vec::new(),
+            });
+        }
         // A Goal from the canvas goes into the package shown (W9), and none
         // into a contract module shown (W74).
         let choices = commands::choices_in(
@@ -971,13 +1039,19 @@ impl Core {
     /// Adds an element of `kind` under the node `parent`, or at the top level
     /// when `None`. `revision` is the one the add menu was made for: an add
     /// chosen from a menu of another revision is refused (AF-EDIT-009), since
-    /// the choices it offered may no longer hold.
+    /// the choices it offered may no longer hold. At the top level, it is
+    /// refused while the architecture view is shown (AF-EDIT-088).
     pub fn add(&mut self, parent: Option<&str>, kind: ElementKind, revision: u32) -> EditResult {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
         if revision != self.revision {
             return refused(OUT_OF_DATE);
+        }
+        // Nothing is added in the architecture view (CA13), which holds no
+        // argument to add to.
+        if open.architecture && parent.is_none() {
+            return refused(ARCHITECTURE_READ_ONLY);
         }
         let kind = convert::gsn_element_kind(kind);
         // A top-level Goal goes into the package shown (W9).
@@ -2027,10 +2101,16 @@ impl Core {
 
     /// What the export dialog offers to split the diagram shown at (X2):
     /// the stem of the files' names for the case's file `file`, and the
-    /// nodes [`af_export::split::can_cut`] allows. `None` when nothing is
-    /// open.
+    /// nodes [`af_export::split::can_cut`] allows, none in an architecture
+    /// view (contracts plan CA9). `None` when nothing is open.
     pub fn export_split_offer(&self, file: &str) -> Option<contract::ExportSplitOffer> {
         let open = self.open.as_ref()?;
+        if open.architecture {
+            return Some(contract::ExportSplitOffer {
+                stem: af_export::case_stem(file),
+                cuts: Vec::new(),
+            });
+        }
         let shown = open
             .package
             .as_deref()
@@ -2064,15 +2144,12 @@ impl Core {
         request: &contract::SvgExport,
     ) -> Result<af_export::Export, &'static str> {
         // The argument packages and the contract modules (R30), depth first
-        // in document order, as the Case Explorer lists them.
-        let modules: Vec<String> = match request.scope {
+        // in document order, as the Case Explorer lists them, and the
+        // architecture view of each module of modules after its argument
+        // view, if it has one (CA9).
+        let modules: Vec<(String, bool)> = match request.scope {
             contract::ExportScope::Shown => Vec::new(),
-            contract::ExportScope::Modules => self
-                .packages()
-                .into_iter()
-                .filter(|package| package.opens)
-                .map(|package| package.id)
-                .collect(),
+            contract::ExportScope::Modules => export_views(self.packages()),
         };
         let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
             return Err(EXPORT_NOTHING_OPEN);
@@ -2103,21 +2180,34 @@ impl Core {
             let package = package.filter(|_| shown.is_some()).map(str::to_owned);
             (shown, package)
         };
+        // The architecture view of `package`, or of the whole case (CA9),
+        // derived as the canvas derives it.
+        let architecture_of = |package: Option<&str>| {
+            af_gsn::architecture::architecture(document, &open.view, package, &language)
+                .unwrap_or_default()
+        };
         // `view` drawn, titled as `package`'s diagram or the whole case's,
         // or as a fragment of it named `fragment`, with the off-diagram
-        // decorators `marks` (X2).
+        // decorators `marks` (X2); or `architecture` drawn, `view` being
+        // its view.
         let mut draw = |view: &View,
                         package: Option<&str>,
                         marks: &[af_layout::OffDiagram],
-                        fragment: Option<&str>|
+                        fragment: Option<&str>,
+                        architecture: Option<&af_gsn::architecture::Architecture>|
          -> Result<af_export::Unpacked, &'static str> {
-            let mut laid = if marks.is_empty() {
-                engine.layout(view)
+            let laid = if let Some(architecture) = architecture {
+                engine.layout_architecture(architecture)
             } else {
-                engine.layout_split(view, marks)
+                let mut laid = if marks.is_empty() {
+                    engine.layout(view)
+                } else {
+                    engine.layout_split(view, marks)
+                };
+                mark_terms(engine, document, view, &language, &mut laid);
+                laid
             };
-            mark_terms(engine, document, view, &language, &mut laid);
-            let title = diagram_title(document, package, words);
+            let title = diagram_title(document, package, architecture.is_some(), words);
             let title = match fragment {
                 Some(name) => af_export::fill(
                     &words.fragment_title,
@@ -2125,7 +2215,7 @@ impl Core {
                 ),
                 None => title,
             };
-            let description = diagram_description(&laid, words);
+            let description = diagram_description(&laid, architecture.is_some(), words);
             let nodes: std::collections::HashMap<&str, &view::Node> = view
                 .nodes
                 .iter()
@@ -2151,14 +2241,30 @@ impl Core {
             Ok(picture.unpacked())
         };
         match (request.scope, &request.split) {
+            (contract::ExportScope::Shown, None) if open.architecture => {
+                let architecture = architecture_of(open.package.as_deref());
+                let file = draw(
+                    &architecture.as_view(),
+                    open.package.as_deref(),
+                    &[],
+                    None,
+                    Some(&architecture),
+                )?;
+                Ok(af_export::Export::Svg {
+                    name: format!("{stem}.svg"),
+                    file: Box::new(file),
+                })
+            }
             (contract::ExportScope::Shown, None) => {
                 let (shown, package) = view_of(open.package.as_deref());
                 let view = shown.as_ref().unwrap_or(&open.view);
                 Ok(af_export::Export::Svg {
                     name: format!("{stem}.svg"),
-                    file: Box::new(draw(view, package.as_deref(), &[], None)?),
+                    file: Box::new(draw(view, package.as_deref(), &[], None, None)?),
                 })
             }
+            // An architecture view is not split: it has no node to cut at.
+            (_, Some(_)) if open.architecture => Err(EXPORT_NOT_A_CUT),
             // The diagram shown, split at the nodes the user picked (X2):
             // `<case>-<n>.svg` for each fragment, in one `.zip`.
             (_, Some(split)) => {
@@ -2186,7 +2292,13 @@ impl Core {
                                 .join(&words.separator),
                         })
                         .collect();
-                    let file = draw(&fragment.view, package.as_deref(), &marks, Some(names[n]))?;
+                    let file = draw(
+                        &fragment.view,
+                        package.as_deref(),
+                        &marks,
+                        Some(names[n]),
+                        None,
+                    )?;
                     files.push((format!("{stem}-{}.svg", n + 1), file));
                 }
                 Ok(af_export::Export::Zip {
@@ -2196,14 +2308,32 @@ impl Core {
             }
             (contract::ExportScope::Modules, None) => {
                 let mut files: Vec<(String, af_export::Unpacked)> = Vec::new();
-                for id in &modules {
-                    let (shown, package) = view_of(Some(id));
-                    let view = shown.as_ref().unwrap_or(&open.view);
-                    let file = draw(view, package.as_deref(), &[], None)?;
+                for (id, architecture) in &modules {
+                    let file = if *architecture {
+                        let architecture = architecture_of(Some(id));
+                        draw(
+                            &architecture.as_view(),
+                            Some(id),
+                            &[],
+                            None,
+                            Some(&architecture),
+                        )?
+                    } else {
+                        let (shown, package) = view_of(Some(id));
+                        let view = shown.as_ref().unwrap_or(&open.view);
+                        draw(view, package.as_deref(), &[], None, None)?
+                    };
+                    let stem = af_export::file_stem(&module_name(id))
+                        .or_else(|| af_export::file_stem(&words.unnamed_module))
+                        .unwrap_or_else(|| "module".to_owned());
+                    // `<module>-architecture.svg` beside `<module>.svg`.
+                    let stem = if *architecture {
+                        format!("{stem}-architecture")
+                    } else {
+                        stem
+                    };
                     let name = af_export::unique_name(
-                        &af_export::file_stem(&module_name(id))
-                            .or_else(|| af_export::file_stem(&words.unnamed_module))
-                            .unwrap_or_else(|| "module".to_owned()),
+                        &stem,
                         "svg",
                         files.iter().map(|(name, _)| name.as_str()),
                     );
@@ -2241,12 +2371,9 @@ impl Core {
         // The argument packages and the contract modules (R30), depth first
         // in document order, as the Case Explorer lists them: each a view of
         // its own with modules on, as every module's SVG export has them.
-        let packages: Vec<String> = if reading.modules {
-            self.packages()
-                .into_iter()
-                .filter(|package| package.opens)
-                .map(|package| package.id)
-                .collect()
+        // A module of modules' architecture view is a view too (CA9).
+        let packages: Vec<(String, bool)> = if reading.modules {
+            export_views(self.packages())
         } else {
             Vec::new()
         };
@@ -2259,31 +2386,70 @@ impl Core {
         let document = open.session.document();
         let words = &request.words;
         let language = self.language.clone();
+        let architecture_of = |package: Option<&str>| {
+            af_gsn::architecture::architecture(document, &open.view, package, &language)
+                .unwrap_or_default()
+        };
         // The diagram shown, then every other argument package's and
-        // contract module's.
-        let shown = open
-            .package
-            .as_deref()
-            .and_then(|id| view::of_package(document, &open.view, id));
-        let package = open.package.as_deref().filter(|_| shown.is_some());
-        let mut views: Vec<(Option<&str>, std::borrow::Cow<'_, View>)> = vec![(
-            package,
-            shown.map_or(
-                std::borrow::Cow::Borrowed(&open.view),
-                std::borrow::Cow::Owned,
-            ),
-        )];
-        for id in packages.iter().filter(|id| Some(id.as_str()) != package) {
-            if let Some(view) = view::of_package(document, &open.view, id) {
-                views.push((Some(id.as_str()), std::borrow::Cow::Owned(view)));
+        // contract module's, and every other module of modules'
+        // architecture view; an architecture view with the architecture it
+        // draws.
+        type Of<'v> = (
+            Option<&'v str>,
+            std::borrow::Cow<'v, View>,
+            Option<af_gsn::architecture::Architecture>,
+        );
+        let mut views: Vec<Of<'_>> = Vec::new();
+        let main_package = if open.architecture {
+            let architecture = architecture_of(open.package.as_deref());
+            views.push((
+                open.package.as_deref(),
+                std::borrow::Cow::Owned(architecture.as_view()),
+                Some(architecture),
+            ));
+            open.package.as_deref()
+        } else {
+            let shown = open
+                .package
+                .as_deref()
+                .and_then(|id| view::of_package(document, &open.view, id));
+            let package = open.package.as_deref().filter(|_| shown.is_some());
+            views.push((
+                package,
+                shown.map_or(
+                    std::borrow::Cow::Borrowed(&open.view),
+                    std::borrow::Cow::Owned,
+                ),
+                None,
+            ));
+            package
+        };
+        for (id, architecture) in &packages {
+            if Some(id.as_str()) == main_package && *architecture == open.architecture {
+                continue;
+            }
+            if *architecture {
+                let architecture = architecture_of(Some(id));
+                views.push((
+                    Some(id.as_str()),
+                    std::borrow::Cow::Owned(architecture.as_view()),
+                    Some(architecture),
+                ));
+            } else if let Some(view) = view::of_package(document, &open.view, id) {
+                views.push((Some(id.as_str()), std::borrow::Cow::Owned(view), None));
             }
         }
         let mut drawn = Vec::with_capacity(views.len());
-        for (package, view) in &views {
-            let mut laid = engine.layout(view);
-            mark_terms(engine, document, view, &language, &mut laid);
-            let title = diagram_title(document, *package, words);
-            let description = diagram_description(&laid, words);
+        for (package, view, architecture) in &views {
+            let laid = if let Some(architecture) = architecture {
+                engine.layout_architecture(architecture)
+            } else {
+                let mut laid = engine.layout(view);
+                mark_terms(engine, document, view, &language, &mut laid);
+                laid
+            };
+            let title = diagram_title(document, *package, architecture.is_some(), words);
+            let description = diagram_description(&laid, architecture.is_some(), words);
             let module = package.map(|id| af_export::page::Module {
                 id: id.to_owned(),
                 identifier: view::module_identifier(document, id).unwrap_or_else(|| id.to_owned()),
@@ -2296,7 +2462,7 @@ impl Core {
             });
             drawn.push((laid, title, description, module));
         }
-        let nodes = || views.iter().flat_map(|(_, view)| &view.nodes);
+        let nodes = || views.iter().flat_map(|(_, view, _)| &view.nodes);
         let glossary = reading.glossary.then(|| {
             let found = af_terms::glossary(document, &language);
             let matcher = af_terms::Matcher::new(&found);
@@ -2353,12 +2519,15 @@ impl Core {
             .iter()
             .zip(&drawn)
             .map(
-                |((_, view), (laid, title, description, module))| af_export::page::Shown {
-                    view,
-                    diagram: laid,
-                    title,
-                    description,
-                    module: module.clone(),
+                |((_, view, architecture), (laid, title, description, module))| {
+                    af_export::page::Shown {
+                        view,
+                        diagram: laid,
+                        title,
+                        description,
+                        module: module.clone(),
+                        architecture: architecture.is_some(),
+                    }
                 },
             )
             .collect();
@@ -4029,15 +4198,36 @@ impl Core {
             open.kept = Kept::default();
             // A package the command took away, as an undo of the add that
             // made it, or one it made a module of modules with no argument
-            // (MX21 a): the whole case is shown. A contract module shown
-            // stays (R30), as `show_package` takes it.
-            let gone = open.package.as_deref().is_some_and(|package| {
-                open.session.document().get(package).is_none_or(|element| {
-                    !view::has_argument_view(element) && !view::is_contract_module(element)
-                })
-            });
-            if gone {
-                open.package = None;
+            // (MX21 a): the whole case is shown, or that module's
+            // architecture view (CA9). A contract module shown stays (R30),
+            // as `show_package` takes it. An architecture view shown stays
+            // while its module holds modules; once it holds none, its
+            // argument view is shown.
+            let document = open.session.document();
+            let element = open.package.as_deref().and_then(|id| document.get(id));
+            match (open.package.is_some(), element) {
+                (false, _) => {}
+                (true, None) => {
+                    open.package = None;
+                    open.architecture = false;
+                }
+                (true, Some(element)) if open.architecture => {
+                    if !view::holds_modules(element) {
+                        open.architecture = false;
+                        if !view::has_argument_view(element) {
+                            open.package = None;
+                        }
+                    }
+                }
+                (true, Some(element)) => {
+                    if view::holds_modules(element) && !view::has_argument_view(element) {
+                        open.architecture = true;
+                    } else if !view::has_argument_view(element)
+                        && !view::is_contract_module(element)
+                    {
+                        open.package = None;
+                    }
+                }
             }
         }
     }
@@ -4118,6 +4308,9 @@ impl<'v> Listed<'v> {
 const OUT_OF_DATE: &str = "AF-EDIT-009";
 /// AF-EDIT-010: libSACM refused the operations the writing rules made.
 const NOT_MADE: &str = "AF-EDIT-010";
+/// AF-EDIT-088: the architecture view is shown, and nothing is added in it
+/// (CA13).
+const ARCHITECTURE_READ_ONLY: &str = "AF-EDIT-088";
 /// AF-EDIT-045: a text given holds a character a SACM file cannot hold (XML
 /// 1.0 cannot represent it, as U+0001 or U+FFFF), which libSACM refuses.
 const UNREPRESENTABLE: &str = "AF-EDIT-045";
@@ -4445,6 +4638,23 @@ fn write_refused(code: &str) -> WriteResult {
     }
 }
 
+/// The views every module's export draws, in the Case Explorer's order:
+/// each argument package's and contract module's argument view (R30), and
+/// each module of modules' architecture view (MX21, CA9), after its
+/// argument view when it mixes the two. `true` marks an architecture view.
+fn export_views(packages: Vec<Package>) -> Vec<(String, bool)> {
+    let mut views = Vec::new();
+    for package in packages {
+        if package.opens {
+            views.push((package.id.clone(), false));
+        }
+        if package.architecture && package.holds_modules {
+            views.push((package.id, true));
+        }
+    }
+    views
+}
+
 /// The name of the case of `document`, or `words`' for a case with none.
 fn case_name(document: &sacm::model::Document, words: &contract::ExportWords) -> String {
     document
@@ -4473,28 +4683,52 @@ fn module_name(
 }
 
 /// An exported diagram's title (DX4): `package`'s diagram or the whole
-/// case's, in `words`.
+/// case's, its argument view or, with `architecture`, its architecture
+/// view (contracts plan CA9), in `words`.
 fn diagram_title(
     document: &sacm::model::Document,
     package: Option<&str>,
+    architecture: bool,
     words: &contract::ExportWords,
 ) -> String {
     let case = case_name(document, words);
+    let (module_title, case_title) = if architecture {
+        (
+            &words.module_architecture_title,
+            &words.case_architecture_title,
+        )
+    } else {
+        (&words.module_title, &words.case_title)
+    };
     match package {
         Some(id) => af_export::fill(
-            &words.module_title,
+            module_title,
             &[
                 ("case", &case),
                 ("module", &module_name(document, id, words)),
             ],
         ),
-        None => af_export::fill(&words.case_title, &[("case", &case)]),
+        None => af_export::fill(case_title, &[("case", &case)]),
     }
 }
 
-/// An exported diagram's description (DX4): what `laid` draws, counted.
-fn diagram_description(laid: &af_layout::Diagram, words: &contract::ExportWords) -> String {
+/// An exported diagram's description (DX4): what `laid` draws, counted;
+/// the modules and contract modules of an architecture view (CA9).
+fn diagram_description(
+    laid: &af_layout::Diagram,
+    architecture: bool,
+    words: &contract::ExportWords,
+) -> String {
     let counts = af_export::counts(laid);
+    if architecture {
+        return af_export::fill(
+            &words.architecture_description,
+            &[
+                ("modules", &counts.modules.to_string()),
+                ("contracts", &counts.contracts.to_string()),
+            ],
+        );
+    }
     af_export::fill(
         &words.description,
         &[

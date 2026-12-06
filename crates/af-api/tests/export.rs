@@ -45,6 +45,9 @@ fn request(scope: ExportScope, theme: ExportTheme, file: &str) -> SvgExport {
             description: "{goals} goals, {strategies} strategies, {solutions} solutions, {undeveloped} undeveloped".to_owned(),
             unnamed_case: "Unnamed case".to_owned(),
             unnamed_module: "Unnamed module".to_owned(),
+            case_architecture_title: "Architecture of {case}".to_owned(),
+            module_architecture_title: "Architecture of {module} of {case}".to_owned(),
+            architecture_description: "{modules} modules, {contracts} contracts".to_owned(),
             notice: "Drawn by {version}: {sans}, {sansJp}, {mono}.".to_owned(),
             fragment_title: "{title}, part {fragment}".to_owned(),
             separator: " + ".to_owned(),
@@ -814,8 +817,8 @@ fn k1_x4_a_contract_module_is_a_view_and_its_reference_opens_it_from_either_tab(
 }
 
 #[test]
-fn a_module_of_modules_with_no_argument_is_no_file_and_no_view() {
-    // MX21 (a): it has no argument view until K3's architecture view.
+fn a_module_of_modules_with_no_argument_is_its_architecture_view_and_no_argument_view() {
+    // MX21 (a): it has no argument view; its architecture view (K3, CA9).
     let mut core = opened("nested-modules.sacm.xmi");
     let exported = packed(
         &mut core,
@@ -828,7 +831,15 @@ fn a_module_of_modules_with_no_argument_is_no_file_and_no_view() {
     .unwrap_or_else(|code| panic!("{code}"));
     let files = entries(&exported.bytes);
     let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["Vehicle.svg", "Braking.svg", "Operations.svg"]);
+    assert_eq!(
+        names,
+        [
+            "System-architecture.svg",
+            "Vehicle.svg",
+            "Braking.svg",
+            "Operations.svg"
+        ]
+    );
     let page = page_data(
         &mut core,
         PageReading {
@@ -836,19 +847,217 @@ fn a_module_of_modules_with_no_argument_is_no_file_and_no_view() {
             ..PageReading::default()
         },
     );
-    let views: Vec<&str> = page["modules"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|view| view["module"]["id"].as_str())
-        .collect();
-    assert_eq!(views, ["pkg_vehicle", "pkg_braking", "pkg_operations"]);
-    // The module reference naming it opens nothing on the page.
+    assert_eq!(
+        view_ids(&page),
+        [
+            "pkg_system#architecture",
+            "pkg_vehicle",
+            "pkg_braking",
+            "pkg_operations"
+        ]
+    );
+    // The module reference naming it opens its architecture view.
     let reference = page["nodes"]
         .as_array()
         .into_iter()
         .flatten()
         .find(|node| node["id"] == "ref_system")
         .unwrap_or_else(|| panic!("ref_system"));
-    assert!(reference.get("opens").is_none(), "{reference}");
+    assert_eq!(reference["opens"]["package"], "pkg_system");
+    assert_eq!(reference["opens"]["architecture"], true);
+}
+
+/// The ids of the views a page's data carries after its own, each with
+/// `#architecture` for an architecture view (contracts plan CA9).
+fn view_ids(data: &serde_json::Value) -> Vec<String> {
+    data["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|view| {
+            let id = view["module"]["id"].as_str().unwrap_or_default();
+            if view["architecture"] == true {
+                format!("{id}#architecture")
+            } else {
+                id.to_owned()
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn k3_the_architecture_view_shown_is_the_svg_exported_and_is_not_split() {
+    let mut core = opened("architecture.sacm.xmi");
+    assert!(core.show_architecture(None));
+    let exported = packed(
+        &mut core,
+        &request(
+            ExportScope::Shown,
+            ExportTheme::Light,
+            "architecture.sacm.xmi",
+        ),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    assert_eq!(exported.name, "architecture.svg");
+    let svg = text(&exported.bytes);
+    assert_eq!(first(svg, "title"), "Architecture of Architecture");
+    assert_eq!(first(svg, "desc"), "6 modules, 1 contracts");
+    for class in ["af-module-symbol", "af-contract-symbol", "af-connector"] {
+        assert!(svg.contains(class), "{class}");
+    }
+    // A module of modules' view is titled as its module.
+    assert!(core.show_architecture(Some("pkg_platform")));
+    let platform = packed(
+        &mut core,
+        &request(
+            ExportScope::Shown,
+            ExportTheme::Light,
+            "architecture.sacm.xmi",
+        ),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    assert_eq!(
+        first(text(&platform.bytes), "title"),
+        "Architecture of Platform of Architecture"
+    );
+    // Nothing to cut at: no cut offered, and a split asked is refused.
+    let offer = core
+        .export_split_offer("architecture.sacm.xmi")
+        .expect("open");
+    assert!(offer.cuts.is_empty());
+    assert_eq!(
+        core.export_svg(&split_request(&["pkg_sensors"])).err(),
+        Some("AF-EXPORT-009")
+    );
+}
+
+#[test]
+fn k3_every_module_s_export_has_each_module_of_modules_architecture_view() {
+    let mut core = opened("architecture.sacm.xmi");
+    let exported = packed(
+        &mut core,
+        &request(
+            ExportScope::Modules,
+            ExportTheme::Light,
+            "architecture.sacm.xmi",
+        ),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    let files = entries(&exported.bytes);
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Vehicle.svg",
+            "Steering.svg",
+            "Environment.svg",
+            "Platform-architecture.svg",
+            "Sensors.svg",
+            "Compute.svg",
+            "Braking.svg",
+            "BrakingContract.svg",
+            "Confidence.svg",
+        ]
+    );
+    let platform = text(&files[3].1);
+    assert_eq!(
+        first(platform, "title"),
+        "Architecture of Platform of Architecture"
+    );
+    assert!(platform.contains("af-module-symbol"));
+    // A mixed module has both: its argument view, then its architecture view.
+    let mut mixed = opened("nested-modules-mixed.sacm.xmi");
+    let exported = packed(
+        &mut mixed,
+        &request(
+            ExportScope::Modules,
+            ExportTheme::Light,
+            "nested-modules-mixed.sacm.xmi",
+        ),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    let names: Vec<String> = entries(&exported.bytes)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    let at = |name: &str| names.iter().position(|each| each == name);
+    assert!(
+        at("System.svg").is_some() && at("System.svg") < at("System-architecture.svg"),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn k3_the_page_carries_architecture_views_that_symbols_and_references_open() {
+    let mut core = opened("architecture.sacm.xmi");
+    assert!(core.show_architecture(None));
+    let modules = PageReading {
+        modules: true,
+        ..PageReading::default()
+    };
+    let whole = page_data(&mut core, modules);
+    assert_eq!(whole["architecture"], true);
+    assert!(whole.get("module").is_none());
+    assert_eq!(
+        view_ids(&whole),
+        [
+            "pkg_vehicle",
+            "pkg_steering",
+            "pkg_environment",
+            "pkg_platform#architecture",
+            "pkg_sensors",
+            "pkg_compute",
+            "pkg_braking",
+            "contract_braking",
+            "pkg_confidence",
+        ]
+    );
+    // CA13: a symbol opens its module's argument view, a module of
+    // modules' its architecture view, a click anywhere on it.
+    let symbol = |id: &str| {
+        whole["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|node| node["id"] == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .clone()
+    };
+    let vehicle = symbol("pkg_vehicle");
+    assert_eq!(vehicle["kind"], "module");
+    assert_eq!(vehicle["opens"]["package"], "pkg_vehicle");
+    assert!(vehicle["opens"].get("architecture").is_none());
+    // The whole symbol: its rectangle, within its bounds.
+    let areas = vehicle["opens"]["areas"].as_array().expect("areas");
+    assert_eq!(areas.len(), 1);
+    let (area, bounds) = (&areas[0], &vehicle["bounds"]);
+    let n = |value: &serde_json::Value, at: usize| value[at].as_f64().unwrap_or(f64::NAN);
+    assert_eq!(n(area, 0), n(bounds, 0));
+    assert_eq!(n(area, 2), n(bounds, 2));
+    assert!(
+        n(area, 1) >= n(bounds, 1) && n(area, 3) > 50.0,
+        "{area} {bounds}"
+    );
+    let platform = symbol("pkg_platform");
+    assert_eq!(platform["opens"]["package"], "pkg_platform");
+    assert_eq!(platform["opens"]["architecture"], true);
+    assert_eq!(symbol("contract_braking")["kind"], "contract");
+    // The platform's own view is its architecture, shown first when shown.
+    assert!(core.show_architecture(Some("pkg_platform")));
+    let shown = page_data(&mut core, modules);
+    assert_eq!(shown["architecture"], true);
+    assert_eq!(shown["module"]["id"], "pkg_platform");
+    assert!(
+        !view_ids(&shown)
+            .iter()
+            .any(|id| id.starts_with("pkg_platform"))
+    );
+    // A module reference naming a module of modules with no argument opens
+    // its architecture view, the only view it has.
+    let mut nested = opened("nested-modules.sacm.xmi");
+    let page = page_data(&mut nested, modules);
+    assert_eq!(page.get("architecture"), None);
+    let reference = node(&page, "System");
+    assert_eq!(reference["opens"]["package"], "pkg_system");
+    assert_eq!(reference["opens"]["architecture"], true);
 }

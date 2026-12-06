@@ -27,10 +27,12 @@ export interface TermUse {
   end?: number;
 }
 
-/** What a click on part of a node opens (X4): the view of an argument package, with a node selected there. */
+/** What a click on part of a node opens (X4): the view of an argument package, with a node selected there; or its architecture view (CA13). */
 export interface Opens {
   package: string;
   select?: string;
+  /** Its architecture view, not its argument view. */
+  architecture?: boolean;
   areas: Area[];
 }
 
@@ -41,7 +43,7 @@ export interface Sacm {
 }
 
 /** A node's kind, a code the viewer words (DX23). */
-export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'moduleReference' | 'contractReference' | 'neutral';
+export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'moduleReference' | 'contractReference' | 'neutral' | 'module' | 'contract';
 
 export interface DiagramNode {
   /** The SACM id. */
@@ -94,6 +96,8 @@ export interface DiagramView {
   title: string;
   /** The argument package it is of; absent for the whole case. */
   module?: Module;
+  /** The architecture view of its module or of the whole case (CA9), not an argument view. */
+  architecture?: boolean;
   drawing: TreeElement;
   nodes: DiagramNode[];
   outline: Row[];
@@ -117,6 +121,8 @@ export interface DiagramData {
   outline: Row[];
   /** The argument package the diagram is of (X4); absent for the whole case. */
   module?: Module;
+  /** The diagram is an architecture view (CA9). */
+  architecture?: boolean;
   /** With the glossary chosen (X4): the terms the diagrams use. */
   glossary?: Term[];
   /** With modules chosen (X4): every other argument package as a view of its own. */
@@ -155,7 +161,7 @@ function isView(value: unknown): value is DiagramView {
 /** The views of `data`: its own first, then each module's it carries; one it cannot show is left out. */
 export function viewsOf(data: DiagramData): DiagramView[] {
   const modules = Array.isArray(data.modules) ? data.modules.filter(isView) : [];
-  return [{ title: data.title, module: data.module, drawing: data.drawing, nodes: data.nodes, outline: data.outline }, ...modules];
+  return [{ title: data.title, module: data.module, architecture: data.architecture, drawing: data.drawing, nodes: data.nodes, outline: data.outline }, ...modules];
 }
 
 /** The glossary `data` carries, empty when the glossary was not chosen. */

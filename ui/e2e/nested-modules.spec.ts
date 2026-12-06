@@ -1,7 +1,7 @@
 // A module holding modules (MX21 a of the modular plan, M10): New Module… on
 // a module of modules' row adds one inside it, and New Module Inside… on an
-// empty module; a module of modules with no argument opens no argument
-// view, which the status says when its row is chosen; the two refusals (a
+// empty module; a module of modules with no argument opens its
+// architecture view (contracts plan K3, CA9); the two refusals (a
 // module inside a package that holds an argument, a node into a package
 // that holds modules); and a file that mixes them drawn as it is.
 
@@ -16,6 +16,7 @@ const explorer = (page: Page) => page.locator('.af-explorer').getByRole('tree');
 const row = (page: Page, name: string | RegExp) => explorer(page).getByRole('treeitem', { name });
 const status = (page: Page) => page.getByTestId('status');
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
+const architecture = async (page: Page) => (await hook(page)).diagram?.architecture ?? null;
 const revision = async (page: Page) => (await hook(page)).revision;
 const dialog = (page: Page) => page.getByRole('dialog');
 
@@ -40,21 +41,22 @@ async function menuOf(page: Page, id: string) {
   return menu;
 }
 
-test('a module of modules opens no argument view, and New Module… on its row adds one inside it', async ({ page }) => {
+test('a module of modules opens its architecture view, and New Module… on its row adds one inside it', async ({ page }) => {
   await opened(page, NESTED);
-  // Its row says what it is; chosen, it shows nothing new and the status says why.
+  // Its row says what it is; chosen, it shows its architecture view (CA9).
   await expect(row(page, /^System (Modules|Argument and modules)$/)).toContainText('Modules');
   await row(page, /^System (Modules|Argument and modules)$/).click();
-  await expect(status(page)).toHaveText('System holds modules and no argument.');
-  expect(await shown(page)).toBeNull();
+  await expect.poll(() => shown(page)).toBe('pkg_system');
+  expect(await architecture(page)).toBe(true);
   // A module it holds opens its argument.
   await row(page, 'Vehicle Argument').click();
   await expect.poll(() => shown(page)).toBe('pkg_vehicle');
+  expect(await architecture(page)).toBe(false);
 
   // New Module… on its row: inside it, named in the dialog's title.
   await row(page, /^System (Modules|Argument and modules)$/).click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Case Explorer: System' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', 'New Contract Module…', 'Rename Module…', /^Remove Module/]);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Architecture View', 'New Module…', 'New Contract Module…', 'Rename Module…', /^Remove Module/]);
   await menu.getByRole('menuitem', { name: 'New Module…' }).click();
   await expect(dialog(page).getByRole('heading')).toHaveText('New module in System');
   await dialog(page).getByTestId('module-name').fill('Steering');
@@ -96,13 +98,16 @@ test('New Module Inside… on an empty module makes it a module of modules, whos
   await expect(status(page)).toHaveText('Module Chassis added inside Platform.');
   await expect.poll(() => revision(page)).toBe(3);
   await expect(row(page, /^Platform/)).toContainText('Modules');
-  // Platform no longer opens: the status says why.
+  // Chassis is shown; Platform has no argument now: its row shows its architecture view.
+  const chassis = await shown(page);
   await row(page, /^Platform/).click();
-  await expect(status(page)).toHaveText('Platform holds modules and no argument.');
-  // Two undos take both back.
+  await expect.poll(() => architecture(page)).toBe(true);
+  expect(await shown(page)).not.toBe(chassis);
+  // Two undos take both back: Platform's argument view again, then none.
   await page.keyboard.press('ControlOrMeta+z');
   await expect(row(page, /^Chassis/)).toHaveCount(0);
   await expect(row(page, /^Platform/)).toContainText('Argument');
+  await expect.poll(() => architecture(page)).toBe(false);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(row(page, /^Platform/)).toHaveCount(0);
 });

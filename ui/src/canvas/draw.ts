@@ -935,16 +935,20 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
   context.stroke();
   context.setLineDash([]);
   context.lineCap = 'butt';
-  const [tip, left, right] = edge.head;
-  if (edge.arrowhead === 'open') {
-    polyline(context, [left, tip, right]);
-    context.stroke();
-  } else {
-    polyline(context, [tip, left, right]);
-    context.closePath();
-    context.fillStyle = edge.arrowhead === 'filled' ? stroke : palette.ground;
-    context.fill();
-    context.stroke();
+  // The architecture view's further heads (Table 1:4-4): a composite's
+  // second chevron, and the heads of a relationship running back.
+  for (const { arrowhead, points } of [{ arrowhead: edge.arrowhead, points: edge.head }, ...edge.heads]) {
+    const [tip, left, right] = points;
+    if (arrowhead === 'open') {
+      polyline(context, [left, tip, right]);
+      context.stroke();
+    } else {
+      polyline(context, [tip, left, right]);
+      context.closePath();
+      context.fillStyle = arrowhead === 'filled' ? stroke : palette.ground;
+      context.fill();
+      context.stroke();
+    }
   }
   // GSN's ball, just before the arrowhead (E13): solid for multiplicity,
   // hollow for optionality, in the line's colour and weight.
@@ -1128,6 +1132,21 @@ function drawNode(
         context.fillStyle = palette.ground;
         context.fill();
         context.stroke();
+      }
+    } else if (decorator.type === 'connector') {
+      // An interface connector (Table 1:4-3): a small square on the
+      // symbol's edge, where a line goes through the interface, labelled
+      // with the interface's identifier (CA11).
+      const { square, label } = decorator;
+      context.beginPath();
+      context.rect(square.x, square.y, square.width, square.height);
+      context.fillStyle = palette.ground;
+      context.fill();
+      context.stroke();
+      if (!far) {
+        context.fillStyle = palette.secondary;
+        context.font = `${label.weight} ${label.size}px ${families.identifier}`;
+        context.fillText(label.text, label.x, label.baseline);
       }
     } else if (!far) {
       context.fillStyle = palette.text;

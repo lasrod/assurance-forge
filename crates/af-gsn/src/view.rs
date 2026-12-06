@@ -186,6 +186,14 @@ pub enum NodeKind {
     /// A neutral shape: the file does not say which GSN element it is, or
     /// says something this step does not draw. A [`Finding`] says which.
     Neutral,
+    /// A module symbol of the architecture view (GSN v3 Table 1:4-3;
+    /// contracts plan CA9): an argument package. Only
+    /// [`crate::architecture`] makes one; the GSN view never does.
+    Module,
+    /// A contract symbol of the architecture view, in its full form (Table
+    /// 1:4-3, CA9): a contract module (R30). Only [`crate::architecture`]
+    /// makes one.
+    Contract,
 }
 
 impl NodeKind {
@@ -199,7 +207,11 @@ impl NodeKind {
             NodeKind::Context => Some(ElementKind::Context),
             NodeKind::Assumption => Some(ElementKind::Assumption),
             NodeKind::Justification => Some(ElementKind::Justification),
-            NodeKind::ModuleReference | NodeKind::ContractReference | NodeKind::Neutral => None,
+            NodeKind::ModuleReference
+            | NodeKind::ContractReference
+            | NodeKind::Neutral
+            | NodeKind::Module
+            | NodeKind::Contract => None,
         }
     }
 
@@ -293,11 +305,10 @@ pub struct Reference {
     /// The module or contract identifier drawn: [`module_identifier`] of
     /// `names` (MX5).
     pub identifier: String,
-    /// Whether what it names is drawn, so that it opens: for a module
-    /// reference (R27), unless the module holds modules and no argument,
-    /// whose architecture view is not built (MX21, CA9); for a contract
-    /// reference, unless its binding is one R15 still keeps out (R28,
-    /// AF-VIEW-022).
+    /// Whether what it names is drawn, so that it opens: always for a
+    /// module reference (R27), a module of modules with no argument opening
+    /// its architecture view (MX21, CA9); for a contract reference, unless
+    /// its binding is one R15 still keeps out (R28, AF-VIEW-022).
     pub opens: bool,
 }
 
@@ -1256,7 +1267,7 @@ pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
 
 /// How many argument packages and interfaces have each name, counted once
 /// for a view (MX5).
-struct ModuleNames {
+pub(crate) struct ModuleNames {
     counts: HashMap<String, usize>,
     /// How many contract modules (`ArgumentPackageBinding`s) have each
     /// name: a contract identifier is unique among modules and contracts
@@ -1273,7 +1284,7 @@ struct ModuleNames {
 }
 
 impl ModuleNames {
-    fn new(document: &Document) -> Self {
+    pub(crate) fn new(document: &Document) -> Self {
         let mut counts: HashMap<String, usize> = HashMap::new();
         let mut contracts: HashMap<String, usize> = HashMap::new();
         let mut ids = HashSet::new();
@@ -1318,7 +1329,7 @@ impl ModuleNames {
     /// The identifier of `module` as GSN draws it: a contract module's
     /// (R28) for an `ArgumentPackageBinding`, a module's (MX5) for anything
     /// else.
-    fn identifier(&self, module: SacmElement<'_>) -> String {
+    pub(crate) fn identifier(&self, module: SacmElement<'_>) -> String {
         if module.kind() == SacmKind::ArgumentPackageBinding {
             self.of_contract(module)
         } else {
@@ -1573,9 +1584,11 @@ fn node(
                     }
                     (names.of_contract(named), opens)
                 } else {
-                    // MX21: a module of modules opens its argument view
-                    // only when it has an argument.
-                    (names.of(named), has_argument_view(named))
+                    // R27: a module reference opens its module: its
+                    // argument view, or, for a module of modules with no
+                    // argument (MX21), its architecture view (contracts
+                    // plan CA9, K3).
+                    (names.of(named), true)
                 };
                 reference = Some(Reference {
                     names: named.id().as_str().to_owned(),
@@ -2036,7 +2049,7 @@ fn is_relationship(kind: SacmKind) -> bool {
 /// inside an argument package's interface, or an assurance case package's
 /// interface or binding, at any depth. An argument package's binding is a
 /// contract module (R30), whose elements are drawn.
-fn is_hidden(element: SacmElement<'_>) -> bool {
+pub(crate) fn is_hidden(element: SacmElement<'_>) -> bool {
     let kind = element.kind();
     // A binding is kept out only where R15 keeps out what it is in.
     if kind != SacmKind::ArgumentPackageBinding
@@ -2125,8 +2138,8 @@ pub fn holds_argument(element: SacmElement<'_>) -> bool {
 /// MX21 (a), CA13: whether the argument package `element` has an argument
 /// view to open: it holds an argument, or it holds no modules (an empty
 /// module, whose canvas takes its first goal, W9). A module of modules
-/// with no argument opens its architecture view once that view is built
-/// (CA9, the contracts plan's K3); until then it opens nothing.
+/// with no argument opens its architecture view instead (CA9, the
+/// contracts plan's K3; [`crate::architecture`]).
 pub fn has_argument_view(element: SacmElement<'_>) -> bool {
     element.kind() == SacmKind::ArgumentPackage
         && (holds_argument(element) || !holds_modules(element))
@@ -2134,7 +2147,7 @@ pub fn has_argument_view(element: SacmElement<'_>) -> bool {
 
 /// The module an element is held in, nearest first: an argument package,
 /// or a contract module (R30).
-fn package_of(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
+pub(crate) fn package_of(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
     let mut holder = element.parent();
     while let Some(container) = holder {
         if matches!(

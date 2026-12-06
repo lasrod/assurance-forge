@@ -110,6 +110,7 @@ const FORWARDED: Record<Forwarded, true> = {
   connectTargets: true,
   connectNode: true,
   showPackage: true,
+  showArchitecture: true,
   moveToLine: true,
   setUndeveloped: true,
   setUninstantiated: true,

@@ -16,6 +16,7 @@
 //! the well-formedness checks, [`wellformed::check`].
 //! Rule ids in comments (R1, E5a, T3 and so on) are that section's.
 
+pub mod architecture;
 pub mod commands;
 pub mod interfaces;
 pub mod pattern;

@@ -205,6 +205,30 @@ const FIXTURES: [(&str, &str, &str); 16] = [
     ),
 ];
 
+/// The architecture views in the gallery (the contracts plan's K3): file in
+/// `testdata/sacm`, the module of modules it is the view of (`None` for the
+/// whole case), the language, and what it is there to show.
+const ARCHITECTURES: [(&str, Option<&str>, &str, &str); 3] = [
+    (
+        "architecture.sacm.xmi",
+        None,
+        "en",
+        "the architecture view of a case: support, context, composite and two-way links, a contract, a module of modules, and interface connectors",
+    ),
+    (
+        "architecture.sacm.xmi",
+        Some("pkg_platform"),
+        "ja",
+        "the architecture view of a module of modules, in Japanese",
+    ),
+    (
+        "nested-modules.sacm.xmi",
+        None,
+        "en",
+        "the architecture view of a case whose module holds modules",
+    ),
+];
+
 /// Layouts timed for each fixture; the median is reported.
 const RUNS: usize = 5;
 
@@ -268,11 +292,35 @@ fn run() -> Result<(), String> {
     );
     let mut invalid = 0;
     let mut unlike = Vec::new();
-    for (i, (file, language, shows)) in FIXTURES.iter().enumerate() {
+    // Each argument view, then each architecture view (`Some` of its scope).
+    let all: Vec<(&str, Option<Option<&str>>, &str, &str)> = FIXTURES
+        .iter()
+        .map(|&(file, language, shows)| (file, None, language, shows))
+        .chain(
+            ARCHITECTURES
+                .iter()
+                .map(|&(file, of, language, shows)| (file, Some(of), language, shows)),
+        )
+        .collect();
+    for (i, &(file, architecture, language, shows)) in all.iter().enumerate() {
         let bytes = read(&format!("{root}/testdata/sacm/{file}"))?;
         let document = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
             .map_err(|error| format!("{file}: refused: {}", error.code().as_str()))?;
-        let view = af_gsn::view::view(document.document(), language);
+        let whole = af_gsn::view::view(document.document(), language);
+        let architecture = match architecture {
+            Some(of) => Some(
+                af_gsn::architecture::architecture(document.document(), &whole, of, language)
+                    .ok_or_else(|| format!("{file}: no architecture view of {of:?}"))?,
+            ),
+            None => None,
+        };
+        let view = architecture
+            .as_ref()
+            .map_or(whole, af_gsn::architecture::Architecture::as_view);
+        let lay = |engine: &mut Engine| match &architecture {
+            Some(architecture) => engine.layout_architecture(architecture),
+            None => engine.layout(&view),
+        };
 
         // Cold: a new engine, nothing measured yet. Warm: the same engine
         // again, as when the view is laid out a second time.
@@ -282,10 +330,10 @@ fn run() -> Result<(), String> {
         for _ in 0..RUNS {
             let mut engine = Engine::new(fonts()?, Style::default());
             let start = Instant::now();
-            let first = engine.layout(&view);
+            let first = lay(&mut engine);
             cold.push(start.elapsed().as_secs_f64() * 1000.0);
             let start = Instant::now();
-            let _ = engine.layout(&view);
+            let _ = lay(&mut engine);
             warm.push(start.elapsed().as_secs_f64() * 1000.0);
             diagram = Some(first);
         }
@@ -301,7 +349,15 @@ fn run() -> Result<(), String> {
         if !report.is_valid() {
             invalid += 1;
         }
-        let name = file.trim_end_matches(".sacm.xmi");
+        let stem = file.trim_end_matches(".sacm.xmi");
+        let name = match &architecture {
+            Some(architecture) => match &architecture.of {
+                Some(of) => format!("{stem}-architecture-{of}"),
+                None => format!("{stem}-architecture"),
+            },
+            None => stem.to_owned(),
+        };
+        let name = name.as_str();
         let engine = Engine::new(fonts()?, Style::default());
         let words = Words {
             title: name,
@@ -359,7 +415,7 @@ fn run() -> Result<(), String> {
             report.edge_length,
             report.width,
             report.height,
-            if i + 1 < FIXTURES.len() { "," } else { "" }
+            if i + 1 < all.len() { "," } else { "" }
         );
         let _ = writeln!(
             table,

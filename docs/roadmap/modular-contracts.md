@@ -258,7 +258,7 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       and say why on hover, focus and click (UT4 of the UI text plan). Left: adding a
       contract reference from the editor; a move and a connection in a
       contract module.
-- [ ] **K3.** The architecture view (CA9 to CA11, CA13), after M10:
+- [x] **K3.** The architecture view (CA9 to CA11, CA13), after M10:
       from the Case Explorer, for the whole case and for a module that holds
       modules; `af_layout::check` on the gallery's.
       What M10 (6 December 2026) leaves to it: a module of modules with no
@@ -267,6 +267,38 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       naming one does not open, and the SVG export and the interactive page
       have no view of one; K3 gives each its architecture view, and a mixed
       package (R32) both. `nested-modules.sacm.xmi` is a fixture for it.
+      Built on 6 December 2026: `af_gsn::architecture` derives the view
+      (CA9, CA10, CA11) from the document's GSN view, nothing stored;
+      `Engine::layout_architecture` lays it out in rows, one line per pair
+      of symbols with Table 1:4-4's heads at either end, and the interface
+      connectors on the symbols' edges, which `af_layout::check` checks
+      (`connectors_misplaced`); the gallery draws three. `Core::show_architecture`
+      shows it: the case's row in the Case Explorer gives the whole case's,
+      a module of modules' row with no argument its own (as `show_package`
+      and a module reference naming it now do), and every such row's menu
+      Architecture View, which a mixed package needs. A click on a symbol
+      opens its module, or a module of modules' architecture view; no menu,
+      removal or drag on its canvas, and no add choice. The SVG export
+      draws the view shown, every module's export adds
+      `<module>-architecture.svg` for each module of modules, and the
+      interactive page carries those views, its symbols opening them.
+      `architecture.sacm.xmi` is the fixture. In English and Japanese,
+      Chromium, Firefox and WebKit. Proposed with K3, not decided: one
+      line per pair of symbols, with a connector at each end a relationship
+      of it goes through, one connector naming every interface the end
+      goes through, so the line meets it; a connector drawn only for an
+      interface that implements the symbol at that end, so an interface of
+      a held module is not drawn on its holder; in a module of modules'
+      view, a relationship with a module outside it not drawn; the whole
+      case's view the modules held in no module, from the case's row; a
+      contract reference read as support to the contract module; rows from
+      the top, every line downward and a line closing a circle drawn
+      reversed; a composite drawn as two open heads one behind the other;
+      connector labels inside the symbol, under its edge; no glossary
+      underlines in it; Architecture View as the menu item's words; the
+      architecture SVG named `<module>-architecture.svg`, and the whole
+      case's only when it is the view shown; an architecture view never
+      split.
 - [ ] **K4.** Circular support across modules (CA12), and the contract
       check, in the problem list.
 - [ ] **K5.** The contract table (CA14) and what an agent sees (CA15).

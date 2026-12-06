@@ -149,6 +149,7 @@ function node(id: string, x: number): DiagramNode {
     decorators: [],
     away: null,
     opensModule: null,
+    opensArchitecture: false,
     bounds: rect,
   };
 }
@@ -548,9 +549,52 @@ function edge(relationship: string, points: { x: number; y: number }[], tip: { x
     head: [tip, { x: tip.x - 5, y: tip.y - 10 }, { x: tip.x + 5, y: tip.y - 10 }],
     acps: [],
     multiplicity: null,
+    heads: [],
     bounds: { x: Math.min(...xs) - 5, y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + 10, height: Math.max(...ys) - Math.min(...ys) },
   };
 }
+
+describe('the architecture view (CA9 to CA11)', () => {
+  const unit = { scale: 1, offsetX: 0, offsetY: 0 };
+  const at = { width: 800, height: 600, dpr: 1 };
+  const symbol: DiagramNode = {
+    ...node('pkg_vehicle', 0),
+    kind: 'module',
+    decorators: [
+      {
+        type: 'connector',
+        square: { x: 96, y: -4, width: 8, height: 8 },
+        label: { text: 'VehicleInterface', role: 'interface', x: 70, baseline: 16, width: 60, size: 11, weight: 400 },
+        interfaces: ['api_vehicle'],
+      },
+    ],
+    opensModule: 'pkg_vehicle',
+  };
+
+  it('draws an interface connector: its square outlined and its identifier, which goes far out', () => {
+    const near = recorder();
+    draw(near.context, { nodes: [symbol], edges: [], bounds: symbol.bounds }, unit, palette, families, at);
+    expect(near.paths).toContainEqual({ x: 96, y: -4, width: 8, height: 8 });
+    expect(near.texts).toContain('VehicleInterface');
+    const far = recorder();
+    draw(far.context, { nodes: [symbol], edges: [], bounds: symbol.bounds }, { scale: 0.4, offsetX: 0, offsetY: 0 }, palette, families, at);
+    expect(far.paths).toContainEqual({ x: 96, y: -4, width: 8, height: 8 });
+    expect(far.texts).not.toContain('VehicleInterface');
+  });
+
+  it('draws every head of a link: a composite’s two chevrons, and a filled head back', () => {
+    const line = edge('pkg_a->pkg_b', [{ x: 100, y: 80 }, { x: 100, y: 190 }], { x: 100, y: 200 });
+    const plain = recorder();
+    draw(plain.context, { nodes: [], edges: [line], bounds: line.bounds }, unit, palette, families, at);
+    const both = recorder();
+    const back = { ...line, heads: [{ arrowhead: 'filled' as const, points: [{ x: 100, y: 80 }, { x: 95, y: 90 }, { x: 105, y: 90 }] }] };
+    draw(both.context, { nodes: [], edges: [back], bounds: line.bounds }, unit, palette, families, at);
+    // One more stroke and one more fill, in the line's colour: the head back.
+    expect(both.strokes.length).toBe(plain.strokes.length + 1);
+    expect(both.fills.length).toBe(plain.fills.length + 1);
+    expect(both.fills.at(-1)).toBe(palette.line);
+  });
+});
 
 describe('relationships', () => {
   // A bent line from (100, 80) down, across and down to (300, 200); and a second relationship beside it.

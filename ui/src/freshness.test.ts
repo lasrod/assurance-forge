@@ -6,6 +6,7 @@ const at = (revision: number, layout: number): DiagramAt => ({
   revision,
   layout,
   package: null,
+  architecture: false,
   diagram: { nodes: [], edges: [], bounds: { x: 0, y: 0, width: 0, height: 0 } },
 });
 
