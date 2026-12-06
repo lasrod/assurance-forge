@@ -280,9 +280,11 @@ pub fn set_public(
 }
 
 /// An id for a new interface of `package`: `<package>_interface`, or the
-/// first `<package>_interface_<n>` from 2, that no element has and no
-/// module has as its name (MX5: a module named by another's id is drawn
-/// by its own id).
+/// first `<package>_interface_<n>` from 2, that is free (no element, part
+/// or preserved content holds it, and no reference or XMI metadata names
+/// it, so that none comes to name the interface: #778) and that no module
+/// has as its name (MX5: a module named by another's id is drawn by its own
+/// id). One that is no `NCName` is taken as it is, for libSACM to refuse.
 fn interface_id(document: &Document, package: &str) -> ElementId {
     let named = |id: &str| {
         document.elements().any(|element| {
@@ -293,7 +295,9 @@ fn interface_id(document: &Document, package: &str) -> ElementId {
     let base = format!("{package}_interface");
     std::iter::once(base.clone())
         .chain((2u64..).map(|n| format!("{base}_{n}")))
-        .find(|candidate| !document.contains(candidate.as_str()) && !named(candidate))
+        .find(|candidate| {
+            !named(candidate) && super::free_id::is_free(document, candidate) != Some(false)
+        })
         .map(ElementId::from)
         .unwrap_or_else(|| ElementId::from(base))
 }

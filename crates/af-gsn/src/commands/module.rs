@@ -218,8 +218,10 @@ pub fn remove_module(document: &mut Document, package: &str) -> Result<BatchMuta
 
 /// `operation`, with an id no module or contract module has as its name
 /// (W57, W71): libSACM's generated one when none has it, else the next
-/// `<prefix><n>` that libSACM accepts and none has as its name. `with_id`
-/// gives the operation an id.
+/// `<prefix><n>` that is free (no element, part or preserved content holds
+/// it, and no reference or XMI metadata names it: #778), that libSACM
+/// accepts and that none has as its name. `with_id` gives the operation an
+/// id.
 pub(super) fn unnamed_id<O>(
     document: &Document,
     operation: O,
@@ -253,13 +255,15 @@ where
         .strip_prefix(prefix)
         .and_then(|n| n.parse::<u64>().ok())
         .unwrap_or(0);
-    // Each candidate passed over is an element's id or a module's name, or
-    // named by a reference, so one of these is free.
+    // Each candidate passed over is held or named by something in the
+    // document, or is a module's name. Past these tries, libSACM's
+    // generated id is kept: it is free, though a module has it as its name.
     let tries = document.elements().count() * 4 + 2;
     (1..=tries as u64)
         .map(|step| format!("{prefix}{}", first.saturating_add(step)))
         .find(|candidate| {
             !named(candidate)
+                && super::free_id::is_free(document, candidate) == Some(true)
                 && edit::check(
                     document,
                     &with_id(operation.clone(), candidate.clone()).into(),
