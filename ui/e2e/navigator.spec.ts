@@ -62,9 +62,27 @@ test('a node chosen on the canvas is the selected row of the tree, with its bran
   await expect(row).toHaveAttribute('aria-selected', 'true');
 });
 
+type Rect = { x: number; y: number; width: number; height: number };
+type View = { scale: number; offsetX: number; offsetY: number };
+
+/** A node's bounds on the canvas, in CSS px from its top left corner. */
+const onCanvas = (bounds: Rect, view: View) => ({
+  left: bounds.x * view.scale + view.offsetX,
+  top: bounds.y * view.scale + view.offsetY,
+  right: (bounds.x + bounds.width) * view.scale + view.offsetX,
+  bottom: (bounds.y + bounds.height) * view.scale + view.offsetY,
+});
+
+/** Whether the node is wholly on a canvas of `size`. */
+const wholly = (bounds: Rect, view: View, size: { width: number; height: number }) => {
+  const at = onCanvas(bounds, view);
+  return at.left >= 0 && at.top >= 0 && at.right <= size.width && at.bottom <= size.height;
+};
+
 test('a row chosen in the tree comes into view when the canvas does not show it', async ({ page }) => {
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi');
   const size = (await page.getByRole('img', { name: 'GSN diagram' }).boundingBox())!;
+  const before = (await hook(page)).viewport!;
   const rows = navigator(page).getByRole('treeitem');
   const last = rows.last();
   await last.scrollIntoViewIfNeeded();
@@ -72,14 +90,77 @@ test('a row chosen in the tree comes into view when the canvas does not show it'
   const state = await hook(page);
   expect(state.selected).not.toBeNull();
   const bounds = state.diagram!.diagram.nodes.find((node) => node.id === state.selected)!.bounds;
-  await expect
-    .poll(async () => {
-      const view = (await hook(page)).viewport!;
-      const left = bounds.x * view.scale + view.offsetX;
-      const top = bounds.y * view.scale + view.offsetY;
-      return left >= 0 && top >= 0 && left + bounds.width * view.scale <= size.width && top + bounds.height * view.scale <= size.height;
-    })
-    .toBe(true);
+  expect(wholly(bounds, before, size)).toBe(false);
+  await expect.poll(async () => wholly(bounds, (await hook(page)).viewport!, size)).toBe(true);
+  // Moved no further than brings it in: on each axis that moved, it is 16 px
+  // from the nearer edge, not centred (decided 7 December 2026).
+  const view = (await hook(page)).viewport!;
+  expect(view.scale).toBe(before.scale);
+  const at = onCanvas(bounds, view);
+  if (view.offsetX !== before.offsetX) expect(Math.min(Math.abs(at.left - 16), Math.abs(size.width - 16 - at.right))).toBeLessThan(0.5);
+  if (view.offsetY !== before.offsetY) expect(Math.min(Math.abs(at.top - 16), Math.abs(size.height - 16 - at.bottom))).toBeLessThan(0.5);
+});
+
+test('a row chosen in the tree for a node just past an edge moves the view no further than brings it in, the rest staying in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await opened(page);
+  const canvas = page.getByRole('img', { name: 'GSN diagram' });
+  const size = (await canvas.boundingBox())!;
+  const fitted = await hook(page);
+  const nodes = fitted.diagram!.diagram.nodes;
+  // The node furthest right, and how far right the next one reaches.
+  const byRight = [...nodes].sort((a, b) => onCanvas(b.bounds, fitted.viewport!).right - onCanvas(a.bounds, fitted.viewport!).right);
+  const [edge, next] = byRight;
+  const gap = onCanvas(edge.bounds, fitted.viewport!).right - onCanvas(next.bounds, fitted.viewport!).right;
+  expect(gap).toBeGreaterThan(4);
+  // The view panned right, by a drag on empty canvas, until that node is
+  // just past the right edge and every other node is still in view.
+  const past = Math.min(8, gap / 2);
+  const by = size.width - onCanvas(edge.bounds, fitted.viewport!).right + past;
+  await page.mouse.move(size.x + 6, size.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(size.x + 6 + by, size.y + 6, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await hook(page)).viewport!.offsetX).toBeGreaterThan(fitted.viewport!.offsetX + by - 1);
+  const panned = (await hook(page)).viewport!;
+  expect(wholly(edge.bounds, panned, size)).toBe(false);
+  const others = nodes.filter((node) => node.id !== edge.id);
+  for (const node of others) expect(wholly(node.bounds, panned, size), node.id).toBe(true);
+
+  // Chosen in the tree: brought in to 16 px from the right edge, at the same
+  // zoom, and not centred, so every other node stays in view, each moved by
+  // the same few pixels.
+  await navigator(page).getByRole('treeitem').filter({ hasText: edge.id }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(edge.id);
+  await expect.poll(async () => (await hook(page)).viewport!.offsetX).not.toBe(panned.offsetX);
+  const shown = (await hook(page)).viewport!;
+  expect(shown.scale).toBe(panned.scale);
+  expect(shown.offsetY).toBe(panned.offsetY);
+  expect(onCanvas(edge.bounds, shown).right).toBeCloseTo(size.width - 16, 1);
+  const moved = shown.offsetX - panned.offsetX;
+  expect(moved).toBeLessThan(0);
+  expect(-moved).toBeLessThanOrEqual(past + 16 + 0.5);
+  for (const node of nodes) expect(wholly(node.bounds, shown, size), node.id).toBe(true);
+});
+
+test('a row chosen in the tree for a node in view leaves the view where it is', async ({ page }) => {
+  await opened(page);
+  const size = (await page.getByRole('img', { name: 'GSN diagram' }).boundingBox())!;
+  // From the fit, and from a view the user moved.
+  for (const step of ['fit', 'moved']) {
+    if (step === 'moved') {
+      await page.mouse.move(size.x + 6, size.y + 6);
+      await page.mouse.down();
+      await page.mouse.move(size.x + 26, size.y + 16, { steps: 3 });
+      await page.mouse.up();
+    }
+    const before = await hook(page);
+    const id = step === 'fit' ? 'cl_sub_1' : 'ar_1';
+    expect(wholly(before.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds, before.viewport!, size)).toBe(true);
+    await navigator(page).getByRole('treeitem').filter({ hasText: id }).first().click();
+    await expect.poll(async () => (await hook(page)).selected).toBe(id);
+    expect((await hook(page)).viewport).toEqual(before.viewport);
+  }
 });
 
 test('the Case Explorer shows the file and its packages, in words', async ({ page }) => {

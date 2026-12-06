@@ -19,7 +19,10 @@ export interface ViewState {
   onCentreSize: (size: { inline: number; block: number }) => void;
   fitAll: () => void;
   zoomBy: (factor: number) => void;
-  /** Selects a node or a line and brings it into view if it is not wholly in it, at the same zoom. */
+  /**
+   * Selects a node or a line and, if it is not wholly in view, moves the
+   * view no further than brings it in, at the same zoom (`reveal`).
+   */
   selectAndShow: (id: string) => void;
   /** After a relayout for other text sizes: a view that is still the fit made for the earlier sizes is made again. */
   refitIfFitted: () => void;
@@ -100,19 +103,15 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   };
   const zoomBy = (factor: number) => moveView((view) => view && zoomAbout(view, factor, centreSize.width / 2, centreSize.height / 2));
 
+  // Moved no further than brings it in, as an edit's node is: a node
+  // centred pushed the rest of a small diagram off the canvas (decided
+  // 7 December 2026). A view that shows it already stays as it is.
   const selectAndShow = (id: string) => {
     setSelected(id);
     const bounds = diagram ? boundsOf(diagram.diagram, id) : null;
     if (!bounds || !viewport || centreSize.width <= 0 || centreSize.height <= 0) return;
-    const left = bounds.x * viewport.scale + viewport.offsetX;
-    const top = bounds.y * viewport.scale + viewport.offsetY;
-    const [width, height] = [bounds.width * viewport.scale, bounds.height * viewport.scale];
-    if (left >= 0 && top >= 0 && left + width <= centreSize.width && top + height <= centreSize.height) return;
-    moveView({
-      ...viewport,
-      offsetX: viewport.offsetX + (centreSize.width - width) / 2 - left,
-      offsetY: viewport.offsetY + (centreSize.height - height) / 2 - top,
-    });
+    const next = reveal(viewport, bounds, centreSize.width, centreSize.height);
+    if (next !== viewport) moveView(next);
   };
 
   const refitIfFitted = useCallback(() => {
