@@ -76,6 +76,10 @@ pub struct AwayModule {
     /// A module reference under the node may name it: it does not hold the
     /// node's package (W68, §1:4.3.7).
     pub referable: bool,
+    /// It holds modules (MX21 a): a module of modules, whose elements are
+    /// its contained modules', each listed by itself. Listed for a module
+    /// reference to name.
+    pub holds_modules: bool,
 }
 
 /// What the add menu offers of away elements under a node.
@@ -505,6 +509,7 @@ fn participant_modules(
                 elements,
                 interface: true,
                 referable: false,
+                holds_modules: crate::view::holds_modules(document.get(package.as_str())?),
             })
         })
         .collect()
@@ -697,6 +702,7 @@ fn modules(
             elements,
             interface,
             referable: super::referable(document, home, package.id().as_str()),
+            holds_modules: crate::view::holds_modules(package),
         });
     }
     found

@@ -14,7 +14,9 @@ use sacm::edit::{
     self, BatchError, BatchMutation, CreateArgumentPackage, DeleteElement, EditError,
     PackageDeletePolicy,
 };
-use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, LangString, SacmElement};
+use sacm::model::{
+    AbstractClass, Document, ElementId, ElementKind as SacmKind, LangString, SacmElement,
+};
 
 use super::{AddError, Added, Refusal, TextSet, name_operation};
 use crate::view::is_module;
@@ -34,7 +36,8 @@ use crate::view::is_module;
 /// # Errors
 ///
 /// [`Refusal::NotAModule`] when `beside` is no argument package;
-/// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for the
+/// [`Refusal::HoldsArgument`] when what would hold it holds an argument
+/// (MX21 a); [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for the
 /// name; [`AddError::Edit`] when libSACM refuses it: a name with a
 /// character a file cannot hold. The document is then unchanged.
 pub fn add_module(
@@ -43,6 +46,44 @@ pub fn add_module(
     name: &str,
 ) -> Result<Added, AddError> {
     let parent = place(document, beside).map_err(AddError::Refused)?;
+    made_in(document, parent, name)
+}
+
+/// W57 as MX21 (a) extends it: adds an empty argument package named `name`
+/// inside the argument package `inside`, as its last child, which makes
+/// `inside` a module of modules (GSN v3 §1:4.1.3). Named and given its id
+/// as [`add_module`] names one. The package made is the element answered.
+///
+/// # Errors
+///
+/// [`Refusal::NotAModule`] when `inside` is no argument package (a contract
+/// module holds no module); [`Refusal::HoldsArgument`] when it holds an
+/// argument, which SACM 2.3 cannot hold beside modules (§11.4);
+/// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for the
+/// name; [`AddError::Edit`] when libSACM refuses it. The document is then
+/// unchanged.
+pub fn add_module_inside(
+    document: &mut Document,
+    inside: &str,
+    name: &str,
+) -> Result<Added, AddError> {
+    let holder = document
+        .get(inside)
+        .filter(|element| element.kind() == SacmKind::ArgumentPackage)
+        .ok_or(AddError::Refused(Refusal::NotAModule))?
+        .id()
+        .clone();
+    made_in(document, Some(holder), name)
+}
+
+/// W57: an empty argument package named `name` made in `parent`, or at the
+/// top of the file; refused into a package that holds an argument (MX21 a).
+fn made_in(
+    document: &mut Document,
+    parent: Option<ElementId>,
+    name: &str,
+) -> Result<Added, AddError> {
+    super::takes_modules(document, parent.as_ref()).map_err(AddError::Refused)?;
     let name = checked_name(document, None, name).map_err(AddError::Refused)?;
     let operation = match parent {
         Some(parent) => CreateArgumentPackage::new(parent, LangString::new(name)),
@@ -249,10 +290,7 @@ fn module<'a>(document: &'a Document, id: &str) -> Result<SacmElement<'a>, Refus
 }
 
 /// What a new module goes into (W57): `None` for the top of the file.
-fn place(
-    document: &Document,
-    beside: Option<&str>,
-) -> Result<Option<sacm::model::ElementId>, Refusal> {
+fn place(document: &Document, beside: Option<&str>) -> Result<Option<ElementId>, Refusal> {
     if let Some(beside) = beside {
         let package = module(document, beside)?;
         if package.kind() != SacmKind::ArgumentPackage {

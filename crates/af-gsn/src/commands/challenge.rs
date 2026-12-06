@@ -236,6 +236,8 @@ fn plan(
     // A counter goal or counter evidence is an element of its own, which a
     // contract module does not hold (CA4, W74).
     let package = own_package_of(held)?;
+    // MX21 (a): not into a package that holds modules too, as a file may.
+    super::takes_nodes(document, &package)?;
     Ok(Plan { target, package })
 }
 

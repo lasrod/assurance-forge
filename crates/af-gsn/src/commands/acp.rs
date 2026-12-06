@@ -76,14 +76,21 @@ fn own(refusal: Refusal) -> Refusal {
 /// W33 and W36: the ACPs the line may take. Either both new kinds may, or
 /// neither, for the same reason, which every goal then also carries.
 pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoices {
-    let refusal = plan(document, view, line).err();
+    let planned = plan(document, view, line);
+    let refusal = planned.as_ref().err().copied();
     AcpChoices {
         identifier: Identifiers::of(document, view).next_prefixed(ACP_PREFIX),
         // A new ACP's Claim is an element of its own, which a contract
         // module does not hold (CA4, W74).
         choices: ACP_KINDS
             .iter()
-            .map(|kind| (*kind, refusal.map(own)))
+            .map(|kind| {
+                let refusal = match &planned {
+                    Ok(plan) => holder_refusal(document, plan, *kind),
+                    Err(refusal) => Some(own(*refusal)),
+                };
+                (*kind, refusal)
+            })
             .collect(),
         goals: acp_goals(document, view, line, refusal),
     }
@@ -227,6 +234,23 @@ fn plan(document: &Document, view: &View, line: Line<'_>) -> Result<Plan, Refusa
     })
 }
 
+/// MX21 (a): why a new ACP of `kind` cannot go where `plan` puts it: a
+/// description's Claim into the line's package when that holds modules too
+/// (AF-EDIT-086); a confidence argument's package beside it, into a package
+/// that holds an argument (AF-EDIT-087).
+fn holder_refusal(document: &Document, plan: &Plan, kind: AcpKind) -> Option<Refusal> {
+    match kind {
+        AcpKind::Description => super::takes_nodes(document, &plan.package).err(),
+        AcpKind::Argument => {
+            let holder = document
+                .get(plan.package.as_str())
+                .and_then(|package| package.parent())
+                .map(|parent| parent.id().clone());
+            super::takes_modules(document, holder.as_ref()).err()
+        }
+    }
+}
+
 /// W34: adds an ACP of `kind` to `line`, as one batch. The confidence
 /// `Claim` is the element answered. A confidence argument's package is named
 /// `package_name`, which the interface words; a description makes none.
@@ -244,6 +268,9 @@ pub fn add_acp(
     package_name: &str,
 ) -> Result<Added, AddError> {
     let plan = plan(document, view, line).map_err(|refusal| AddError::Refused(own(refusal)))?;
+    if let Some(refusal) = holder_refusal(document, &plan, kind) {
+        return Err(AddError::Refused(refusal));
+    }
     let identifier = Identifiers::of(document, view).next_prefixed(ACP_PREFIX);
     let named: Vec<ElementId> = document
         .get(plan.relationship.as_str())

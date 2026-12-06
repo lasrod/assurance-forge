@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_nested_mixed">
+  <name content="NestedModulesMixed" />
+  <description xmi:id="d_case"><content><value lang="en" content="A module with both an argument and a module, which GSN allows and SACM 2.3 does not." /><value lang="ja" content="論証とモジュールの両方を持つモジュール。GSN では許されるが SACM 2.3 では許されない。" /></content></description>
+  <!-- An argument and a module in one package: libSACM's SACM-PKG-001 (SACM 2.3 11.4), drawn as it is (MX21 a). -->
+  <argumentPackage xmi:id="pkg_system">
+    <name content="System" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="SG1">
+      <name content="SystemSafe" />
+      <description xmi:id="d_SG1"><content><value lang="en" content="The system is acceptably safe." /><value lang="ja" content="システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="SG2">
+      <name content="SystemHazardsControlled" />
+      <description xmi:id="d_SG2"><content><value lang="en" content="Every system hazard is controlled." /><value lang="ja" content="システムのすべてのハザードが制御されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_system" source="SG2" target="SG1">
+      <name content="inf_system" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_braking">
+      <name content="Braking" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+        <name content="BrakingSafe" />
+        <description xmi:id="d_BG1"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
