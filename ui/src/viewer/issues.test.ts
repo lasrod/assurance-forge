@@ -97,6 +97,33 @@ describe('the data (X7)', () => {
     // Data written before X7 has neither.
     expect(problemsOf({ ...data, problems: undefined })).toEqual([]);
   });
+
+  it('keeps of a problem only the arguments and elements it can word, so a node of data made elsewhere still opens', () => {
+    const odd = {
+      ...diagram(),
+      problems: [
+        {
+          code: 'AF-GSN-005',
+          severity: 'error',
+          arguments: [{ name: 'text' }, null, { name: 'n', value: { type: 'count', value: 'x' } }, { name: 'ok', value: { type: 'text', value: 'kept' } }],
+          elements: [null, 7, { identifier: 'G9' }, { id: 'g1', identifier: 'G1', kind: 'gaol' }, { id: 'g4', identifier: 'G4', kind: 'goal' }],
+        },
+      ],
+    } as unknown as DiagramData;
+    expect(problemsOf(odd)).toEqual([
+      {
+        code: 'AF-GSN-005',
+        severity: 'error',
+        arguments: [{ name: 'ok', value: { type: 'text', value: 'kept' } }],
+        elements: [
+          { id: 'g1', identifier: 'G1' },
+          { id: 'g4', identifier: 'G4', kind: 'goal' },
+        ],
+      },
+    ]);
+    const details = chosen(odd, 'G1').querySelector('.afv-details')!;
+    expect(details.querySelector('.afv-problems .afv-issue-text')?.textContent).not.toContain('undefined');
+  });
 });
 
 describe('a node’s problems, findings and locations (X7)', () => {
@@ -126,7 +153,7 @@ describe('a node’s problems, findings and locations (X7)', () => {
     const details = chosen(diagram(), 'G1').querySelector('.afv-details')!;
     const finding = details.querySelector('.afv-findings .afv-finding')!;
     expect(details.querySelector('.afv-findings h3')?.textContent).toBe('Review findings');
-    expect(finding.querySelector('.afv-finding-head')?.textContent).toBe('Finding F1 (Element changed since)');
+    expect(finding.querySelector('.afv-finding-head')?.textContent).toBe('Finding F1 (Changed since it was filed)');
     expect(finding.querySelector('.afv-guidelines')?.textContent).toBe('CL.1 Atomic claim');
     expect(finding.querySelector('.afv-issue-text')?.textContent).toBe('“Acceptably safe” is not defined.');
     expect(finding.querySelector('.afv-finding-repair')?.textContent).toBe('Suggested fixName the criteria.');
@@ -140,7 +167,7 @@ describe('a node’s problems, findings and locations (X7)', () => {
       wordProblem({ code: 'AF-GSN-005', arguments: [], elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }, { id: 'g4', identifier: 'G4', kind: 'goal' }] }, 'ja'),
     );
     expect(details.querySelector('.afv-findings h3')?.textContent).toBe('レビューの指摘');
-    expect(details.querySelector('.afv-finding-head')?.textContent).toBe('指摘 F1 (その後に要素が変更)');
+    expect(details.querySelector('.afv-finding-head')?.textContent).toBe('指摘 F1 (記録後の変更)');
   });
 
   it('show the locations of a piece of evidence, a web address a link and anything else text', () => {

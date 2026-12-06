@@ -245,14 +245,40 @@ export function glossaryOf(data: DiagramData): Term[] {
   return Array.isArray(data.glossary) ? data.glossary.filter((term) => isObject(term) && typeof term.value === 'string') : [];
 }
 
-/** The problems `data` carries (X7), each one the viewer can word: none when they were not chosen. */
+const KINDS: ReadonlySet<string> = new Set<Kind>(['goal', 'strategy', 'solution', 'context', 'assumption', 'justification', 'moduleReference', 'contractReference', 'neutral', 'module', 'contract']);
+
+/** An argument of a problem as the viewer can word it, or null. */
+function problemArgument(argument: unknown): Problem['arguments'][number] | null {
+  if (!isObject(argument) || typeof argument.name !== 'string' || !isObject(argument.value)) return null;
+  const { type, value } = argument.value;
+  if (type === 'text' && typeof value === 'string') return { name: argument.name, value: { type, value } };
+  if (type === 'count' && typeof value === 'number' && Number.isFinite(value)) return { name: argument.name, value: { type, value } };
+  return null;
+}
+
+/** An element a problem names, as the viewer can word it, or null: a kind it does not know is left out. */
+function problemElement(element: unknown): ProblemElement | null {
+  if (!isObject(element) || typeof element.id !== 'string') return null;
+  return {
+    id: element.id,
+    ...(typeof element.identifier === 'string' ? { identifier: element.identifier } : {}),
+    ...(typeof element.kind === 'string' && KINDS.has(element.kind) ? { kind: element.kind as Kind } : {}),
+  };
+}
+
+/** The problems `data` carries (X7), each as the viewer can word it, its arguments and elements of the shapes it reads and no others: none when they were not chosen. */
 export function problemsOf(data: DiagramData): (Problem | null)[] {
   if (!Array.isArray(data.problems)) return [];
-  return data.problems.map((problem) =>
-    isObject(problem) && typeof problem.code === 'string' && (problem.severity === 'error' || problem.severity === 'warning') && Array.isArray(problem.arguments) && Array.isArray(problem.elements)
-      ? problem
-      : null,
-  );
+  return data.problems.map((problem: unknown) => {
+    if (!isObject(problem) || typeof problem.code !== 'string' || (problem.severity !== 'error' && problem.severity !== 'warning') || !Array.isArray(problem.arguments) || !Array.isArray(problem.elements)) return null;
+    return {
+      code: problem.code,
+      severity: problem.severity,
+      ...(typeof problem.requirement === 'string' ? { requirement: problem.requirement } : {}),
+      arguments: problem.arguments.map(problemArgument).filter((each) => each !== null),
+      elements: problem.elements.map(problemElement).filter((each) => each !== null),
+    };
+  });
 }
 
 /** The findings `data` carries (X7), each one the viewer can show: none when they were not chosen. */

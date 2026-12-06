@@ -349,7 +349,9 @@ function mountView(
   const rows = shownRows(shown.outline, visible);
   const glossary: Term[] = glossaryOf(data);
   // The problems and findings on each node (X7), when the export chose them.
-  const onNodes = nodes.map((node) => onNode(node, problemsOf(data), findingsOf(data)));
+  const problems = problemsOf(data);
+  const findings = findingsOf(data);
+  const onNodes = nodes.map((node) => onNode(node, problems, findings));
   const language = languageOf(options.language ?? data.language);
   // Links name a node of any view (DX21): each once, by SACM id; none where the element has no id (X5).
   const links = elementId === null ? null : linksOf(elementId, views);

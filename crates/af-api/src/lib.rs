@@ -2384,7 +2384,9 @@ impl Core {
             Vec::new()
         };
         // X7: the problem list at this revision and the evidence register,
-        // as the panels have them, when chosen.
+        // as the panels have them, when chosen. The list is the app's, its
+        // filters aside: it holds the CSE register's problems while the user
+        // has that register's tab on (PL2), as the Problems panel does.
         let problems = if reading.problems {
             self.problems().map(|list| export_problems(list.problems))
         } else {
@@ -4588,10 +4590,6 @@ fn guidelines() -> Option<contract::Guidelines> {
     })
 }
 
-/// The problem list of `listed`, the problems of a document whose view is
-/// `view` (`af_problems::problems`), with the open findings of `review`, at
-/// `revision`: every problem counted by its severity, those of the diagram
-/// among the information, each with its repairs.
 /// The problems an interactive export carries (X7, DX16): the list's errors
 /// and warnings, as codes and arguments. Information is not a defect, and
 /// the review's open findings are their own choice (`export_findings`),
@@ -4664,23 +4662,27 @@ fn export_findings(
     view: &View,
     review: &af_review::Review,
 ) -> Vec<af_export::page::Finding> {
-    let Ok(catalogue) = af_sccg::built_in() else {
-        return Vec::new();
-    };
-    let case = af_review::Case {
-        document,
-        view,
-        catalogue,
-    };
+    // A catalogue that did not load leaves out the titles and whether a
+    // finding is stale, not the findings: one whose node is gone is dropped
+    // with the nodes not drawn (`af_export::page`).
+    let catalogue = af_sccg::built_in().ok();
     review
         .findings()
         .iter()
         .filter(|finding| finding.status == af_review::Status::Open)
         .filter_map(|finding| {
-            let stale = match review.state(case, finding) {
-                af_review::State::Orphaned => return None,
-                af_review::State::Current => false,
-                af_review::State::Stale(_) => true,
+            let state = catalogue.map(|catalogue| {
+                let case = af_review::Case {
+                    document,
+                    view,
+                    catalogue,
+                };
+                review.state(case, finding)
+            });
+            let stale = match state {
+                Some(af_review::State::Orphaned) => return None,
+                Some(af_review::State::Stale(_)) => true,
+                Some(af_review::State::Current) | None => false,
             };
             Some(af_export::page::Finding {
                 id: finding.id.clone(),
@@ -4690,7 +4692,7 @@ fn export_findings(
                     .iter()
                     .map(|id| {
                         let title = catalogue
-                            .guideline(id)
+                            .and_then(|catalogue| catalogue.guideline(id))
                             .map(|guideline| guideline.title.clone());
                         (id.clone(), title)
                     })
@@ -4703,6 +4705,10 @@ fn export_findings(
         .collect()
 }
 
+/// The problem list of `listed`, the problems of a document whose view is
+/// `view` (`af_problems::problems`), with the open findings of `review`, at
+/// `revision`: every problem counted by its severity, those of the diagram
+/// among the information, each with its repairs.
 pub(crate) fn problem_list(
     listed: Vec<af_problems::Problem>,
     document: &sacm::model::Document,

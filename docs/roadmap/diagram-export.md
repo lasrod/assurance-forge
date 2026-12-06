@@ -830,7 +830,7 @@ As decided:
       each a code, its severity, its requirement, its arguments and the
       elements it names, and `findings`, each an id, its node, its
       guidelines with their titles, its problem, its repair and whether its
-      node changed since (`stale`); and on each node, the indices of those
+      node or the catalogue changed since it was filed (`stale`); and on each node, the indices of those
       that name it and `mark`, where its mark is drawn. A finding carries
       nothing of who filed it, when, with what client or against which
       revision. The viewer shows a node's locations in its details, a link
@@ -862,10 +862,12 @@ As decided:
       nothing of it; a web link opens in a new tab and a mail link does
       not; problems are the problem list's errors and warnings whatever the
       Problems panel's filters, without its information and without the
-      Review source, whose findings are the third option; a problem is on
+      Review source, whose findings are the third option, and with the CSE
+      register's problems only while the user has that register's tab on,
+      as the list holds them (PL2); a problem is on
       each drawn node it names and is dropped when it names none; an open
-      finding whose node is gone is dropped and one whose node changed is
-      shown, said to be stale; a finding counts as a warning in the mark,
+      finding whose node is gone is dropped and one whose node or guidelines
+      changed is shown, "Changed since it was filed", as the app heads it; a finding counts as a warning in the mark,
       as the app marks open findings; a guideline's title is the
       catalogue's, in English, as the app shows it.
 
