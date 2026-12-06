@@ -497,7 +497,7 @@ is checked in the running application, desktop and web, with screenshots
 before and after in the pull request. No core code, code meaning or SACM
 operation changes.
 
-- [ ] **U1. The patterns** (UT2 to UT4). `HelpTip`, `Consequence`, and
+- [x] **U1. The patterns** (UT2 to UT4). `HelpTip`, `Consequence`, and
       `unavailable` with a reason on `Button` and `Checkbox`, as stand-ins
       in `ui/src/design/` with the icons they need (CircleHelp); the status
       line's Undo button. Unit tests of keyboard, Escape, hover and a
