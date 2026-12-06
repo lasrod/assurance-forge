@@ -73,10 +73,17 @@ site follows it with a script of its own,
 [`docs/javascripts/af-theme.js`](https://github.com/lasrod/assurance-forge/blob/main/docs/javascripts/af-theme.js),
 which sets each diagram's `theme`.
 
-**Docusaurus**: in `docusaurus.config.js`, then in a page (`.mdx`):
+**Docusaurus**: the kit in `static/af/`; in `docusaurus.config.js`, with
+the site's own `baseUrl`, then in a page (`.mdx`):
 
 ```js
-scripts: [{src: baseUrl + 'af/af-diagram-1.js', type: 'module'}],
+const baseUrl = '/';
+
+export default {
+  baseUrl,
+  scripts: [{src: baseUrl + 'af/af-diagram-1.js', type: 'module'}],
+  // the rest of the configuration
+};
 ```
 
 ```jsx
@@ -108,8 +115,9 @@ element's attributes, and `kit`, the kit's folder (`af` unless given):
 {{< af-diagram src="af/case.diagram.json" >}}
 ```
 
-**Antora**: the viewer as supplemental UI, loaded by a head partial; the data
-as an attachment of the module; then in a page at its root:
+**Antora**: the viewer as supplemental UI, with `af-diagram-1.css` and the
+`.woff2` files beside it, loaded by a head partial; the data as an
+attachment of the module; then in a page at its root:
 
 ```text
 ++++

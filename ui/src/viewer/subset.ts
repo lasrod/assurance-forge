@@ -48,20 +48,26 @@ export function shownNodes(nodes: readonly DiagramNode[], names: readonly string
 
 /**
  * Whether each of `edges` is drawn: a line between two nodes shown, and a
- * challenge of a relationship (a line to a line) from a node shown to a line
- * drawn. Without the edges' ends (data written before X5), every line.
+ * challenge of a relationship (a line to a line) from a node shown when the
+ * line its arrow is on, the relationship's first, is drawn. Without the
+ * edges' ends (data written before X5), every line.
  */
 export function shownEdges(edges: readonly Edge[] | undefined, count: number, nodes: readonly DiagramNode[], shown: readonly boolean[]): boolean[] {
   if (!Array.isArray(edges) || edges.length !== count) return Array.from({ length: count }, () => true);
   const nodeShown = new Map(nodes.map((node, index) => [node.id, shown[index]]));
   const drawn = edges.map((edge) => !edge.toRelationship && nodeShown.get(edge.from) === true && nodeShown.get(edge.to) === true);
+  // Each relationship's first line, which a challenge of it points at.
+  const first = new Map<string, number>();
+  edges.forEach((edge, index) => {
+    if (!first.has(edge.relationship)) first.set(edge.relationship, index);
+  });
   // A challenge of a challenge is drawn once what it challenges is.
   for (let changed = true; changed; ) {
     changed = false;
-    const lines = new Set(edges.filter((_, index) => drawn[index]).map((edge) => edge.relationship));
     edges.forEach((edge, index) => {
       if (drawn[index] || !edge.toRelationship) return;
-      if (nodeShown.get(edge.from) === true && lines.has(edge.to)) {
+      const target = first.get(edge.to);
+      if (nodeShown.get(edge.from) === true && target !== undefined && drawn[target]) {
         drawn[index] = true;
         changed = true;
       }

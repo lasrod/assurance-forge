@@ -25,3 +25,10 @@
 .afv-refused {
   margin: 16px;
 }
+/* Printed, the element is as high as the drawing and the panes viewer.css stacks under it. */
+@media print {
+  :host,
+  .af-viewer {
+    height: auto;
+  }
+}

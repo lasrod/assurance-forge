@@ -739,7 +739,10 @@ As decided:
       is under the nearest node shown above it; an element without an `id`
       is `case` in links, as DX21 says, so a page of several diagrams gives
       each its own; `af-select` is sent for the reader's choice only, not
-      for a `selected` the page sets; `outline="none"` hides the Navigator
+      for a `selected` the page sets, which leaves the address as it is and
+      which the page can set back after the reader has chosen, or take away
+      to select nothing; a `theme` is read as written, as the style reads
+      it; `outline="none"` hides the Navigator
       and keeps its button; `below`, or an element narrower than 760 px,
       puts the details and the Navigator under the drawing; in a page, the
       wheel scrolls the page and the buttons and keys zoom, and the

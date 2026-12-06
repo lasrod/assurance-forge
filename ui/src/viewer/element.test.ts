@@ -71,6 +71,17 @@ describe('show (DX12)', () => {
     expect(shownEdges(edges, 4, nodes, [true, true, false, true])).toEqual([true, false, true, false]);
   });
 
+  it('draws a challenge only when the line its arrow is on, its relationship’s first, is drawn', () => {
+    // One relationship drawn as two lines, from S1 to G1 and to G2; the challenge's arrow is on the first.
+    const split: Edge[] = [
+      { relationship: 'r1', from: 's1', to: 'g1' },
+      { relationship: 'r1', from: 's1', to: 'g2' },
+      { relationship: 'r4', from: 'c1', to: 'r1', toRelationship: true },
+    ];
+    expect(shownEdges(split, 3, nodes, [false, true, true, true])).toEqual([false, true, false]);
+    expect(shownEdges(split, 3, nodes, [true, true, false, true])).toEqual([true, false, true]);
+  });
+
   it('draws every line where the data does not say their ends', () => {
     expect(shownEdges(undefined, 3, nodes, [true, false, false, false])).toEqual([true, true, true]);
     expect(shownEdges(edges, 5, nodes, [true, false, false, false])).toEqual([true, true, true, true, true]);
@@ -131,7 +142,9 @@ describe('the attributes (DX12)', () => {
   });
 
   it("theme is light, dark, or the reader's", () => {
-    expect([null, 'auto', 'Light', 'dark', 'blue'].map(chosenTheme)).toEqual([null, null, 'light', 'dark', null]);
+    expect([null, 'auto', 'light', 'dark', 'blue'].map(chosenTheme)).toEqual([null, null, 'light', 'dark', null]);
+    // As the style reads it: a theme it would not match is the reader's.
+    expect(['Dark', ' dark'].map(chosenTheme)).toEqual([null, null]);
   });
 
   it('view names a module by its identifier or SACM id, its argument view first', () => {

@@ -55,10 +55,12 @@ export function outlinePlace(value: string | null): OutlinePlace {
   return place === 'below' || place === 'none' ? place : 'beside';
 }
 
-/** The theme the attribute `theme` chooses: light, dark, or the reader's (auto, or anything else). */
+/**
+ * The theme the attribute `theme` chooses: light, dark, or the reader's (auto, or anything else). Read as
+ * written, as the style's `:host([theme=dark])` reads it, so the Dark button and the colours agree.
+ */
 export function chosenTheme(value: string | null): 'light' | 'dark' | null {
-  const theme = (value ?? '').trim().toLowerCase();
-  return theme === 'light' || theme === 'dark' ? theme : null;
+  return value === 'light' || value === 'dark' ? value : null;
 }
 
 // What every element of the page shares: the style, each data file read once, and each data file's faces.

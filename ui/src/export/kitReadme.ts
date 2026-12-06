@@ -16,12 +16,12 @@ const SNIPPETS = {
   mkdocs:
     'mkdocs.yml:\n    extra_javascript:\n      - path: af/{script}\n        type: module\n  docs/guide/case.md (served at guide/case/):\n    <af-diagram src="../../af/{data}"></af-diagram>',
   docusaurus:
-    "docusaurus.config.js:\n    scripts: [{src: baseUrl + 'af/{script}', type: 'module'}],\n  a page (.mdx):\n    import useBaseUrl from '@docusaurus/useBaseUrl';\n    <af-diagram src={useBaseUrl('/af/{data}')}></af-diagram>",
+    "the kit in static/af/; in docusaurus.config.js, with the site's own baseUrl:\n    const baseUrl = '/';\n    export default {baseUrl, scripts: [{src: baseUrl + 'af/{script}', type: 'module'}], ...};\n  a page (.mdx):\n    import useBaseUrl from '@docusaurus/useBaseUrl';\n    <af-diagram src={useBaseUrl('/af/{data}')}></af-diagram>",
   sphinx:
     'conf.py:\n    html_static_path = ["_static"]\n    html_js_files = [("af/{script}", {"type": "module"})]\n  guide/case.rst:\n    .. raw:: html\n\n       <af-diagram src="../_static/af/{data}"></af-diagram>',
   hugo: 'layouts/shortcodes/af-diagram.html: copy the kit\'s\n  a page:\n    {{< af-diagram src="af/{data}" >}}',
   antora:
-    'supplemental UI: af/{script}, loaded by a head partial\n  the data as an attachment of the module, then in a page at its root:\n    ++++\n    <af-diagram src="_attachments/{data}"></af-diagram>\n    ++++',
+    'supplemental UI: af/{script}, with af-diagram-1.css and the .woff2 files beside it, loaded by a head partial\n  the data as an attachment of the module, then in a page at its root:\n    ++++\n    <af-diagram src="_attachments/{data}"></af-diagram>\n    ++++',
   jekyll:
     "a layout:\n    <script type=\"module\" src=\"{{ '/af/{script}' | relative_url }}\"></script>\n  a page:\n    <af-diagram src=\"{{ '/af/{data}' | relative_url }}\"></af-diagram>",
 };

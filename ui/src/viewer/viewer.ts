@@ -213,7 +213,10 @@ interface Kept {
 /** A view mounted: what tears it down, and its selection by a page. */
 interface Mounted {
   teardown(): void;
+  /** Selects the node the page names, telling no one and leaving the address as it is. */
   select(name: string): void;
+  /** Selects nothing: the page took its `selected` away. */
+  clear(): void;
 }
 
 /**
@@ -240,7 +243,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     ...chosen,
   };
   const kept: Kept = { navigatorHidden: null, glossaryHidden: false, view: null, fitted: true, selected: null };
-  let current: Mounted = { teardown: () => {}, select: () => {} };
+  let current: Mounted = { teardown: () => {}, select: () => {}, clear: () => {} };
   let shownAt = 0;
   // A view that opens another as it mounts (a link to a node only another view holds) has the other
   // opened once it has mounted, so the first is torn down whole and nothing of it stays listening.
@@ -284,7 +287,17 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
       if (changed('outline')) kept.navigatorHidden = null;
       const redraws: (keyof Options)[] = ['language', 'show', 'highlight', 'outline', 'narrowAt', 'headings', 'wheelPans', 'elementId', 'prefix'];
       if (redraws.some(changed)) open(shownAt, { select: kept.selected, focus: null, follow: false, keepView: true });
-      if (changed('selected') && options.selected !== null) current.select(options.selected);
+      // The page's `selected` against what is selected now, which the reader may have changed since
+      // the page last set it: setting back what it set before moves the selection back.
+      if ('selected' in next) {
+        if (options.selected === null) {
+          if (kept.selected !== null) current.clear();
+        } else {
+          const { nodes } = views[shownAt];
+          const index = nodeNamed(nodes, options.selected);
+          if (index >= 0 && nodes[index].id !== kept.selected) current.select(options.selected);
+        }
+      }
     },
     destroy: () => current.teardown(),
   };
@@ -415,7 +428,7 @@ function mountView(
   const svg = build(document, shown.drawing, prefix) as SVGSVGElement | null;
   if (!svg) {
     refuse(host, { refused: 'format' }, options.language ?? data.language);
-    return { teardown: () => {}, select: () => {} };
+    return { teardown: () => {}, select: () => {}, clear: () => {} };
   }
   const bounds = (shown.drawing.attributes.viewBox ?? '0 0 1 1').split(/\s+/).map(Number) as unknown as Box;
   svg.setAttribute('width', '100%');
@@ -755,9 +768,10 @@ function mountView(
    * above it expanded and it scrolled into view, and the keys on it unless `keepRow` (a reference row chosen
    * stays where it is); its details shown, its link written in place of the page's (DX21), and the view moved
    * to show it. The page is told of a node the reader chose (`af-select`, X5); a node it does not show is not
-   * selected.
+   * selected. A node the page selects (`quiet`: its `selected`, or the selection kept as it redraws) leaves
+   * the address as it is, which may name the page's own anchor or another diagram's node (X5).
    */
-  const select = (index: number, keepRow = false, byReader = false) => {
+  const select = (index: number, keepRow = false, byReader = false, quiet = false) => {
     if (!visible[index]) return;
     kept.selected = nodes[index].id;
     const own = rowOfNode(rows, folded, index);
@@ -772,7 +786,7 @@ function mountView(
     showDetails(index);
     status.textContent = '';
     // A node no link names alone leaves the address naming none, not another.
-    if (links) {
+    if (links && !quiet) {
       const location = page.window.location;
       const fragment = fragmentOfNode(index) ?? '';
       if (location.hash !== fragment) page.window.history.replaceState(null, '', fragment || `${location.pathname}${location.search}`);
@@ -1059,13 +1073,13 @@ function mountView(
   // The page's selection (X5), unless a link names a node.
   const selectNamed = (name: string) => {
     const index = nodeNamed(nodes, name);
-    if (index >= 0) select(index);
+    if (index >= 0) select(index, false, false, true);
   };
   const hash = links ? page.window.location.hash : '';
   if (opening.follow && links && links.read(hash) !== null) follow();
   else if (opening.select !== null) {
     const index = nodes.findIndex((node) => node.id === opening.select);
-    if (index >= 0) select(index);
+    if (index >= 0) select(index, false, false, opening.keepView === true);
   } else if (opening.follow && options.selected !== null) selectNamed(options.selected);
   else if (!opening.follow) {
     // A view opened with nothing selected (the picker, a module's reference): the address names no node of it.
@@ -1081,5 +1095,11 @@ function mountView(
       host.replaceChildren();
     },
     select: selectNamed,
+    clear: () => {
+      kept.selected = null;
+      items.forEach((item) => item.setAttribute('aria-selected', 'false'));
+      setRect(selectionMark, null, 3);
+      closeDetails(false);
+    },
   };
 }

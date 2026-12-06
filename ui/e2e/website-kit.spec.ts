@@ -12,6 +12,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -79,11 +80,10 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * The folder `root` served on a port of its own for the worker (4193 to
- * 4195), every file with the kit's policy as a header; the paths asked for
- * are recorded.
+ * The folder `root` served on a port the system gives, every file with the
+ * kit's policy as a header; the paths asked for are recorded.
  */
-async function served(root: string, info: TestInfo): Promise<{ origin: string; asked: string[]; close: () => Promise<void> }> {
+async function served(root: string): Promise<{ origin: string; asked: string[]; close: () => Promise<void> }> {
   const asked: string[] = [];
   const server: Server = createServer((request, response) => {
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
@@ -104,13 +104,12 @@ async function served(root: string, info: TestInfo): Promise<{ origin: string; a
       response.end();
     }
   });
-  const port = 4193 + (info.parallelIndex % 3);
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
+    server.listen(0, '127.0.0.1', resolve);
   });
   return {
-    origin: `http://127.0.0.1:${port}`,
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     asked,
     // The reader's page may still hold a connection open, which close alone would wait for.
     close: () =>
@@ -201,7 +200,6 @@ test('Diagram for a Website… downloads a kit whose elements, served under a pr
           `<af-diagram src="${src}" outline="none" theme="light"></af-diagram>`,
       ),
     }),
-    info,
   );
   try {
     const reader = await context.newPage();
@@ -295,7 +293,6 @@ test('af-select tells the page the reader’s choice, selected moves it both way
     site(info, kit.files, {
       'index.html': htmlPage(`<af-diagram id="case" src="../../af/${stem}.diagram.json" show="${root.identifier}"></af-diagram>`),
     }),
-    info,
   );
   try {
     const reader = await context.newPage();
@@ -334,9 +331,21 @@ test('af-select tells the page the reader’s choice, selected moves it both way
     await reader.locator('#case').evaluate((host, name) => host.setAttribute('selected', name), child.identifier);
     await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveAttribute('data-node', String(data.nodes.indexOf(child)));
     expect(await chosen()).toHaveLength(1);
+    // The page's choice leaves the address as the reader's choice left it.
+    expect(await reader.evaluate(() => location.hash)).toBe(`#case.${encodeURIComponent(root.identifier)}`);
+    // The reader chooses again, and the page sets back what it set before: the selection moves back.
+    await reader.locator(`#case [role=treeitem][data-node="${data.nodes.indexOf(root)}"]`).click();
+    await expect(reader.locator('#case')).toHaveAttribute('selected', root.identifier);
+    await reader.locator('#case').evaluate((host, name) => host.setAttribute('selected', name), child.identifier);
+    await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveAttribute('data-node', String(data.nodes.indexOf(child)));
+    // The page takes `selected` away: nothing is selected, and a redraw selects nothing again.
+    await reader.locator('#case').evaluate((host) => host.removeAttribute('selected'));
+    await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveCount(0);
+    await expect(reader.locator('#case .afv-details')).toBeHidden();
     // highlight added by the page marks the node.
     await reader.locator('#case').evaluate((host, name) => host.setAttribute('highlight', name), child.identifier);
     await expect(reader.locator('#case .afv-highlight')).toHaveCount(1);
+    await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveCount(0);
     // The theme set by the page; the Dark button sets it too.
     await reader.locator('#case').evaluate((host) => host.setAttribute('theme', 'dark'));
     await expect(reader.locator('#case .afv-dark')).toHaveAttribute('aria-pressed', 'true');
@@ -367,7 +376,6 @@ test('view opens a module, a second copy of the viewer defines nothing again, an
         '\n<script type="module" src="../../af/af-diagram-1.js?again"></script>',
       ),
     }),
-    info,
   );
   try {
     const reader = await context.newPage();
