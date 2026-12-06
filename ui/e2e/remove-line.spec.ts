@@ -84,7 +84,7 @@ test('a line that cannot be removed says why, and nothing changes', async ({ pag
   await lineMenu(page, 'ae_1', 'ev_1');
   await menu(page).getByRole('menuitem', { name: 'Remove Line' }).click();
   await expect(status(page)).toHaveText(
-    'Nothing changed. Without this line, the file would no longer say what the element at its end is: a Solution or a Context is known only by its line. Remove the element instead.',
+    'Nothing changed. A Solution or Context is known only by its line: without it, the file could not tell what it is. Remove the element instead.',
   );
   // The line from a Goal to its Strategy goes with the Strategy.
   await lineMenu(page, 'inf_1', 'ar_1');
@@ -151,5 +151,5 @@ test('removing a line is worded in Japanese', async ({ page }) => {
   await expect(status(page)).toHaveText('cl_sub_1 から cl_assumption_1 への線を削除しました。');
   await lineMenu(page, 'ae_1', 'ev_1');
   await menu(page).getByRole('menuitem', { name: '線を削除' }).click();
-  await expect(status(page)).toHaveText(/^変更していません。この線がないと/);
+  await expect(status(page)).toHaveText(/^変更していません。ソリューションやコンテキストは線によってのみ区別される/);
 });

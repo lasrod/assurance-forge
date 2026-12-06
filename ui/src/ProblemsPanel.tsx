@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { Problem, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
 import { refusalText } from './addMenu';
-import { Button, ChevronDown, CircleX, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
+import { Button, ChevronDown, CircleX, HelpTip, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
 import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
 import type { Language, MessageKey } from './i18n/messages';
-import { problemMeta, wordProblem } from './i18n/problems';
+import { problemMeta, problemTip, wordProblem } from './i18n/problems';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
 
@@ -205,19 +205,35 @@ export function ProblemsPanel({
     );
   }
   const all = problems.problems;
+  const chosenRow = chosen?.revision === problems.revision ? chosen.row : null;
   // Each row keeps its place in the whole list as its value.
-  const items = all
-    .map((problem, index) => ({ problem, index }))
-    .filter(({ problem }) => shown(problem, filters))
-    .map(({ problem, index }) => ({
-      value: String(index),
+  const rows = all.map((problem, index) => ({ problem, value: String(index) })).filter(({ problem }) => shown(problem, filters));
+  // A row the filters hide is not chosen.
+  const value = chosenRow !== null && rows.some((row) => row.value === chosenRow) ? chosenRow : null;
+  // The row Tab reaches in the list: the chosen one, else the first.
+  const tabStop = value ?? rows[0]?.value ?? null;
+  // Its meta is its code and requirement, then, where its words leave the
+  // standard out, a toggletip with the clause (U8). Tab reaches only the
+  // tab stop row's, so the list stays one stop and one more; pressing it
+  // opens the tip and leaves the row as it is.
+  const items = rows.map(({ problem, value: row }) => {
+    const tip = problemTip(problem, language);
+    return {
+      value: row,
       label: wordProblem(problem, language),
       icon: <Mark problem={problem} t={t} />,
-      meta: problemMeta(problem, language),
-    }));
-  const chosenRow = chosen?.revision === problems.revision ? chosen.row : null;
-  // A row the filters hide is not chosen.
-  const value = chosenRow !== null && items.some((item) => item.value === chosenRow) ? chosenRow : null;
+      meta: tip ? (
+        <>
+          {problemMeta(problem, language)}
+          <span className="af-problem-tip" onClick={(event) => event.stopPropagation()}>
+            <HelpTip label={t('problemTipAbout', { code: problem.code })} text={tip} tabbable={row === tabStop} data-testid="problem-tip" />
+          </span>
+        </>
+      ) : (
+        problemMeta(problem, language)
+      ),
+    };
+  });
   const picked = value === null ? undefined : problems.problems[Number(value)];
   const repairs = picked?.repairs ?? [];
   const offered = repairs.map((repair, index) => ({ repair, index })).filter(({ repair }) => refusalOf(repair) === null);
