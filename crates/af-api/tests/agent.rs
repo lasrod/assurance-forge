@@ -1963,7 +1963,7 @@ fn propose_makes_a_contract_module_and_its_away_elements() {
     // The top away goal is added in it.
     assert_eq!(proposed.added.len(), 1, "{proposed:?}");
     assert_eq!(proposed.created.len(), 2, "{proposed:?}");
-    assert_eq!(proposed.created[0], [k.clone()], "{proposed:?}");
+    assert_eq!(proposed.created[0], std::slice::from_ref(&k), "{proposed:?}");
     // One module is refused with its code (CA2), which has a meaning.
     let refused = propose(
         &mut core,
