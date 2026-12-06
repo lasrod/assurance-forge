@@ -2,8 +2,9 @@
 // or contract module is fitted to what is first added, as an existing
 // module is when it is opened, and a node added out of view is brought in
 // no further than it must be, so the rest of a small diagram stays in view,
-// in a new case too. An edit in a view that already holds nodes is no fit:
-// the node it was asked on stays where it was.
+// in a new case too. An edit in a view that already holds nodes, or in one
+// an edit emptied, is no fit: the node it was asked on stays where it was
+// while what it adds is in view.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -150,13 +151,41 @@ test('the first goal of a new module, and what is added under it, are drawn in v
   await expect.poll(() => revision(page)).toBe(5);
   await expect.poll(() => outOfView(page)).toEqual([]);
 
-  // Undo to the empty module, and Redo: the Goal is in view again.
+  // Undo to the empty module, and Redo: the view is kept, as for any edit,
+  // and the Goal is in view again.
   for (let undo = 0; undo < 3; undo += 1) await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await hook(page)).diagram?.diagram.nodes.length).toBe(0);
+  const emptied = (await hook(page)).viewport!;
   await page.keyboard.press('ControlOrMeta+y');
   await expect.poll(async () => (await hook(page)).diagram?.diagram.nodes.length).toBe(1);
   await expect.poll(() => outOfView(page)).toEqual([]);
-  expect(await centred(page)).toBe(true);
+  expect((await hook(page)).viewport).toEqual(emptied);
+});
+
+test('a view an edit emptied is no fit: Undo brings its nodes back into the view the user had', async ({ page }) => {
+  await opened(page, 'modular.sacm.xmi');
+  await row(page, 'Vehicle Argument').click({ button: 'right' });
+  await page.getByRole('menu', { name: 'Case Explorer: Vehicle' }).getByRole('menuitem', { name: 'New Module…' }).click();
+  await dialog(page).getByTestId('module-confirm').click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await (await menuOf(page, null)).getByRole('menuitem', { name: /^Add Goal/ }).click();
+  await expect.poll(() => revision(page)).toBe(3);
+  const goal = (await hook(page)).diagram!.diagram.nodes[0]!.id;
+  await expect.poll(async () => (await hook(page)).selected).toBe(goal);
+
+  // The user zooms in on the Goal, then removes it: the module is empty.
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await hook(page)).viewport!.scale).toBeGreaterThan(1);
+  await canvas(page).focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await hook(page)).diagram?.diagram.nodes.length).toBe(0);
+  const zoomed = (await hook(page)).viewport!;
+
+  // Undo brings it back where it was, at the user's zoom: no fit.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await hook(page)).diagram?.diagram.nodes.length).toBe(1);
+  expect((await hook(page)).viewport).toEqual(zoomed);
+  await expect.poll(() => outOfView(page)).toEqual([]);
 });
 
 test('the goal of a new case, and what is first added under it, are drawn in view', async ({ page }) => {
@@ -178,17 +207,22 @@ test('the goal of a new case, and what is first added under it, are drawn in vie
 
 test('an edit in a view that holds nodes keeps the view: no fit, the node asked on stays where it was', async ({ page }) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi');
-  // The user pans: the view is no fit.
+  // The user zooms out, leaving room about the diagram for what is added,
+  // and pans: the view is no fit.
   const fitted = (await hook(page)).viewport!;
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect.poll(async () => (await hook(page)).viewport!.scale).toBeLessThan(fitted.scale);
+  const zoomed = (await hook(page)).viewport!;
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(30, 20);
-  await expect.poll(async () => (await hook(page)).viewport!.offsetY).toBeCloseTo(fitted.offsetY - 20, 3);
+  await expect.poll(async () => (await hook(page)).viewport!.offsetY).toBeCloseTo(zoomed.offsetY - 20, 3);
   const before = await placeOf(page, 'cl_top');
 
   // A Goal under the top claim, which moves it in the layout, and a Context
-  // of it: each in view where the top claim is, and neither moves it on
-  // the screen.
+  // of it: each lands in view, so neither moves the top claim on the screen
+  // (one out of view would be brought in, moving the view no further than
+  // it must).
   for (const [item, revisionAfter] of [
     ['Add Goal', 2],
     ['Add Context', 3],

@@ -30,8 +30,8 @@ export interface ViewState {
    * gives to select, is selected and brought into view. Without one, a
    * selection that is gone is cleared. With `keepSelection`, `added` is
    * brought into view and the selection stays, as Add as Context leaves the
-   * node it was asked for (L7). The first nodes of an empty view are fitted
-   * instead, as a file opened with them would be.
+   * node it was asked for (L7). The first nodes of an empty view the
+   * application fitted are fitted instead, as a file opened with them would be.
    */
   followEdit: (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection?: boolean) => void;
 }
@@ -122,11 +122,14 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   const followEdit = useCallback(
     (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection = false) => {
       const nodes = before?.diagram.nodes ?? [];
-      // The first nodes of an empty view: it has nothing to keep in place,
+      // The first nodes of an empty view still as the application fitted it
+      // (a new module's, or a new file's): it has nothing to keep in place,
       // and its fit centred nothing, so they are fitted as a file opened
-      // with them would be (#765). Only this view's: another package's is
-      // started again as it is shown.
+      // with them would be (#765). A view the user moved, or one an edit
+      // emptied (Undo of that keeps the view), is no fit. Only this view's:
+      // another package's is started again as it is shown.
       const first =
+        fitted.current &&
         before !== null &&
         nodes.length === 0 &&
         next.diagram.nodes.length > 0 &&
