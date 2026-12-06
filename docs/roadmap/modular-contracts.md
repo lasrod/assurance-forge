@@ -341,4 +341,47 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       the goal it cites (K2), the other way round from this walk, so the
       check builds its own successor list from the same pieces
       (`referenced_goals`, the citations) and `wellformed`'s Tarjan walk.
-- [ ] **K5.** The contract table (CA14) and what an agent sees (CA15).
+- [x] **K5.** The contract table (CA14) and what an agent sees (CA15).
+      Built on 7 December 2026: "The contract table" of the mapping record.
+      `af_gsn::contract_table` derives a contract module's table from the
+      document and its GSN view, nothing stored, in Table 2:9-1's four
+      parts: the participant modules (each `participantPackage`, the
+      interface and the module it implements); the goals matched (§2:9.4.2
+      step 1), each away goal with the nearest away goals under it in
+      support, followed through what is no away goal, one row a pair, and a
+      top away goal with none a row of its own, not addressed; the context
+      and solutions held consistent (step 2), the contract's away context,
+      assumptions and justifications, then its away solutions, each with the
+      goals it is for; and the away element references between the
+      participant modules (step 3), resolved when a participant interface
+      publishes the element, as AF-GSN-024 counts it, else AF-GSN-016's.
+      `Core::contract_table` gives it to both shells. A contract module
+      shown has **Diagram | Table** beside the zoom controls, with a (?);
+      Table shows the four parts in DATUM's tables in place of the canvas,
+      the goals not addressed and the references not published counted in
+      their parts' titles ("1 goal not addressed"), and a row, by Enter or a
+      double click, opens its element in its diagram. In English and
+      Japanese, Chromium, Firefox and WebKit. **CA15**: K1 had put what a
+      contract module is in `case_overview`'s description and
+      `contract_module` in `element` and `argument_tree`; K2 had brought
+      `addContractModule` (with `renameModule`, `removeModule` and `addAway`)
+      to `propose`; K1 to K4 had given each new code its meaning in
+      `af_agent::meanings`, which K5 adds none to. K5 adds to
+      `case_overview` `architecture`, every architecture view of K3 (the
+      whole case's, then each module of modules'): its modules, contract
+      modules and module relationships (`supportedBy`, `inContextOf` or
+      `composite` each way, and the interfaces they go through), absent for
+      a case of one module and no contract; and `contracts`, every contract
+      module's table, its elements named by the away elements `element`
+      reads. `contract-table.sacm.xmi` is the fixture. Proposed with K5, not
+      decided: the table in place of the diagram, chosen beside the zoom
+      controls, and the diagram again when another package is shown; a match
+      followed through what is no away goal, and a lower away goal with
+      nothing under it not a goal requiring support; only what the contract
+      cites held consistent, not the context a matched goal inherits in its
+      own module, solutions after context; the references between
+      participants only; "resolved" as AF-GSN-024 counts it; the counts in
+      the parts' titles; the agent's table in `case_overview` rather than
+      `element`, and the architecture views there; the SVG export and the
+      interactive page not carrying the table, which a later step could add
+      to the interactive page as a contract module's second view.

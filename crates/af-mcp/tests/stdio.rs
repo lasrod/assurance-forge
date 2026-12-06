@@ -1288,6 +1288,50 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
 }
 
 #[test]
+fn an_agent_reads_the_modules_and_each_contract_as_its_table_in_the_overview() {
+    // K5, CA15 on a file: case_overview gives the architecture views and
+    // every contract module's table, and an element the table names is one
+    // element reads.
+    let folder = scratch("contract-table", &["contract-table.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "contract-table.sacm.xmi" }));
+    let overview = client.answered("case_overview", json!({}));
+    let whole = &overview["architecture"][0];
+    assert!(whole.get("module").is_none(), "{overview}");
+    assert_eq!(
+        whole["contracts"],
+        json!([{ "id": "contract_vehicle", "name": "VehicleContract" }]),
+        "{overview}"
+    );
+    assert!(
+        whole["relationships"]
+            .as_array()
+            .is_some_and(
+                |links| links.iter().any(|link| link["from"] == "pkg_vehicle"
+                    && link["to"] == "contract_vehicle"
+                    && link["kind"] == "supportedBy")
+            ),
+        "{overview}"
+    );
+    let table = &overview["contracts"][0];
+    assert_eq!(table["contract"]["name"], "VehicleContract", "{table}");
+    assert_eq!(
+        table["matched"][2]["required"]["element"], "v_G3",
+        "{table}"
+    );
+    assert!(table["matched"][2].get("addressed").is_none(), "{table}");
+    assert_eq!(table["references"][1]["published"], false, "{table}");
+    let away = table["matched"][0]["required"]["away"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{table}"));
+    let element = client.answered("element", json!({ "id": away }));
+    assert_eq!(
+        element["contract_module"]["id"], "contract_vehicle",
+        "{element}"
+    );
+}
+
+#[test]
 fn an_agent_reads_what_an_away_element_repeats_and_is_sent_to_review_it_there() {
     // MX19 on a file: element and the outline mark an away element with
     // what it repeats and its module; it has no packet of its own, and the
@@ -1769,7 +1813,7 @@ const MARKER: &str = "INJECTED";
 /// artifacts, versions, dates and locations, terms with categories,
 /// definitions and sources, assurance claim points, challenges, claims and
 /// evidence, the registers, and away elements with their modules.
-const MARKED_SAMPLES: [&str; 10] = [
+const MARKED_SAMPLES: [&str; 11] = [
     "prechecks.sacm.xmi",
     "terms.sacm.xmi",
     "acps.sacm.xmi",
@@ -1784,6 +1828,9 @@ const MARKED_SAMPLES: [&str; 10] = [
     // its module's name is the case's text too (modular plan MX19): each
     // of the five kinds, directly and through an interface.
     "modular.sacm.xmi",
+    // A contract module's table names its participants and the elements
+    // its away elements cite, by the case's identifiers (K5, CA15).
+    "contract-table.sacm.xmi",
 ];
 
 /// The attributes whose value is a text of the case: every `content` (of a
@@ -1980,7 +2027,22 @@ const ENTRIES: &[Entry] = &[
     Entry {
         tool: "case_overview",
         calls: |_| vec![json!({})],
-        case_text: &["packages.*.name"],
+        case_text: &[
+            "packages.*.name",
+            // An architecture view's modules and contract modules, and each
+            // contract module's table, name the modules by their names, as
+            // `packages` does (K5, CA15).
+            "architecture.*.modules.*.name",
+            "architecture.*.contracts.*.name",
+            "contracts.*.contract.name",
+            "contracts.*.participants.*.interface.name",
+            "contracts.*.participants.*.module.name",
+            "contracts.*.matched.*.required.module.name",
+            "contracts.*.matched.*.addressed.module.name",
+            "contracts.*.consistent.*.element.module.name",
+            "contracts.*.references.*.element.module.name",
+            "contracts.*.references.*.referenced_from.name",
+        ],
     },
     Entry {
         tool: "element",
@@ -2017,6 +2079,10 @@ const ENTRIES: &[Entry] = &[
             "evidence.artifacts.*.date",
             // An away element's module, by its name (MX5, MX19).
             "away.module_name",
+            // What a contract reference names, and the contract module a
+            // node is held in, by their names (MX17, CA5).
+            "names.name",
+            "contract_module.name",
         ],
     },
     Entry {
@@ -2036,6 +2102,9 @@ const ENTRIES: &[Entry] = &[
             "rows.*.statement",
             "rows.*.multiplicity.label",
             "rows.*.away.module_name",
+            // As `element` gives them (MX17, CA5).
+            "rows.*.names.name",
+            "rows.*.contract_module.name",
         ],
     },
     Entry {

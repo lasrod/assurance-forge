@@ -944,7 +944,12 @@ fn af_gsn_016_is_silent_on_every_other_sample_though_the_modular_one_has_an_inte
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("");
-        if !name.ends_with(".sacm.xmi") || name == "modular-public.sacm.xmi" {
+        // The contract table's sample has one on purpose: a reference
+        // between participants that no interface publishes (K5, step 3).
+        if !name.ends_with(".sacm.xmi")
+            || name == "modular-public.sacm.xmi"
+            || name == "contract-table.sacm.xmi"
+        {
             continue;
         }
         let bytes = std::fs::read(&path).expect("setup: a sample");

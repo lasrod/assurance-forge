@@ -555,6 +555,140 @@ pub struct Overview {
     /// removed (AF-EDIT-069).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<PatternSummary>,
+    /// The architecture views (GSN v3 §1:4.4, §1:4.5): the whole case's
+    /// first, then one for each module of modules, each with its modules,
+    /// contract modules and the module relationships between them, read
+    /// from the relationships between their elements. Absent when the case
+    /// has one module and no contract module.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub architecture: Vec<ArchitectureView>,
+    /// Each contract module as its contract table (GSN v3 Table 2:9-1):
+    /// its participants, the goals it matches, the context and solutions it
+    /// holds to be consistent, and the away element references between its
+    /// participant modules. Absent when there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contracts: Vec<ContractTable>,
+}
+
+/// An architecture view (GSN v3 §1:4.5): derived from the case, nothing of
+/// it stored.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ArchitectureView {
+    /// The module of modules it is the view of; absent for the whole
+    /// case's, which shows the modules held in none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<Names>,
+    /// The modules shown, each by its id and module identifier.
+    pub modules: Vec<Names>,
+    /// The contract modules shown, each by its id and contract identifier.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contracts: Vec<Names>,
+    /// One for each pair of modules or contracts a relationship joins.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub relationships: Vec<ModuleRelationship>,
+}
+
+/// A module relationship (GSN v3 Table 1:4-4): a summary of the element
+/// relationships between two modules, made by making those.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ModuleRelationship {
+    /// The SACM id of the module or contract module it runs from.
+    pub from: String,
+    /// The SACM id of the one it runs to.
+    pub to: String,
+    /// `supportedBy`, `inContextOf` or `composite` (both): from `from` to
+    /// `to`.
+    pub kind: String,
+    /// What runs back from `to` to `from`, as `kind`; absent when nothing
+    /// does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<String>,
+    /// The SACM ids of the interfaces a relationship it summarises goes
+    /// through (interface connectors, Table 1:4-3), at either end.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub interfaces: Vec<String>,
+}
+
+/// A contract module as its contract table (GSN v3 Table 2:9-1, §2:9.4.2):
+/// derived from it, nothing stored. Each element is named by the away
+/// element of the contract module that repeats it, which `element` reads.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ContractTable {
+    /// The SACM id of the contract module, and its contract identifier.
+    pub contract: Names,
+    /// Participant modules: each interface it relates, and the module it is
+    /// the interface of.
+    pub participants: Vec<ContractParticipant>,
+    /// Goals matched (step 1): each goal requiring support, with a goal
+    /// addressing it, or with none when nothing in the contract does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matched: Vec<GoalMatch>,
+    /// Context and solutions held to be consistent (step 2): the away
+    /// context, assumptions, justifications and solutions of the contract
+    /// module.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consistent: Vec<HeldConsistent>,
+    /// Away element references between participant modules (step 3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<CrossReference>,
+}
+
+/// A participant of a contract module.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ContractParticipant {
+    /// The interface (or, in a file that names one, the argument package)
+    /// the binding names, by its id and identifier.
+    pub interface: Names,
+    /// The module it is the interface of; absent when it implements none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<Names>,
+}
+
+/// An element of a participant module, as the contract table names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TableElement {
+    /// The SACM id of the away element that repeats it.
+    pub away: String,
+    /// The SACM id of the element repeated.
+    pub element: String,
+    pub identifier: String,
+    pub kind: String,
+    /// The module that declares it.
+    pub module: Names,
+}
+
+/// A goal requiring support, and the goal addressing it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct GoalMatch {
+    pub required: TableElement,
+    /// Absent when nothing in the contract addresses the goal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addressed: Option<TableElement>,
+}
+
+/// A context, assumption, justification or solution held to be
+/// consistent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldConsistent {
+    pub element: TableElement,
+    /// The SACM ids of the away goals of the contract module it is context
+    /// of, or evidence for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub of: Vec<String>,
+}
+
+/// An away element of one participant module citing an element of
+/// another.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CrossReference {
+    /// The element cited, and the module declaring it; `away` is the away
+    /// element in the module referring.
+    pub element: TableElement,
+    /// The participant module referring to it.
+    pub referenced_from: Names,
+    /// A participant interface publishes it (step 3); when not, the
+    /// problem list has AF-GSN-016 on the away element.
+    pub published: bool,
 }
 
 /// What a pattern file says of itself (TP3, TP4): its texts are the file's,
@@ -1118,7 +1252,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         Nothing,
         Overview,
-        "The open case at a glance: its packages (an ArgumentPackage is a module, and one that holds ArgumentPackages a module of modules, which holds no node; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review."
+        "The open case at a glance: its packages (an ArgumentPackage is a module, and one that holds ArgumentPackages a module of modules, which holds no node; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review. With modules, architecture gives each architecture view: the modules and contract modules, and the module relationships summarising the support and context between their elements; contracts gives each contract module as its contract table (participants, goals matched, context and solutions held consistent, references between the participant modules)."
     ),
     tool!(
         "element",

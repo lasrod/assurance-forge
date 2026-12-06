@@ -4060,6 +4060,16 @@ impl Core {
         })
     }
 
+    /// The contract table of the contract module `id` (GSN v3 Table 2:9-1;
+    /// contracts plan CA14), derived from the case as it is; `None` when
+    /// nothing is open or `id` is no contract module the view draws.
+    pub fn contract_table(&self, id: &str) -> Option<contract::ContractTable> {
+        let open = self.open.as_ref()?;
+        let table =
+            af_gsn::contract_table::contract_table(open.session.document(), &open.view, id)?;
+        Some(convert::contract_table(table, self.revision))
+    }
+
     /// Makes a contract module named `name` relating the argument packages
     /// `participants`, through their interfaces (W71). The binding made is
     /// the element answered, which the interface then shows.

@@ -79,6 +79,7 @@ const FORWARDED: Record<Forwarded, true> = {
   addModule: true,
   addModuleInside: true,
   contractParticipants: true,
+  contractTable: true,
   addContractModule: true,
   renameModule: true,
   removeModule: true,
