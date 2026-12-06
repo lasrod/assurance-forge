@@ -6,6 +6,7 @@ import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type Ag
 import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
+import { kitReadme } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog, moduleFiles } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
@@ -456,8 +457,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'reviewSaveRefused':
       return { text: t('reviewNotSaved', { reason: reportReason(state.code, [], t) }), tone: 'error' };
     case 'svgExported':
-      // The interactive page says what it is and holds (X10, X11 of the UI text plan).
-      if (state.page) return { text: t(state.downloaded ? 'pageExportDownloaded' : 'pageExported', { name: state.name }) };
+      // The interactive page says what it is and holds (X10, X11 of the UI text plan); the kit, where to read how it goes on a site (X5).
+      if (state.as === 'page') return { text: t(state.downloaded ? 'pageExportDownloaded' : 'pageExported', { name: state.name }) };
+      if (state.as === 'kit') return { text: t(state.downloaded ? 'kitExportDownloaded' : 'kitExported', { name: state.name }) };
       return { text: t(state.downloaded ? 'svgExportDownloaded' : 'svgExported', { name: state.name }) };
     case 'svgExportRefused': {
       return { text: t('svgNotExported', { reason: isExportRefusal(state.code) ? t(state.code) : state.code }), tone: 'error' };
@@ -2821,16 +2823,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // File ▸ Export ▸ Interactive Diagram… (X3): what readers can see, then
   // the page the core makes with the viewer, which is built apart and loaded
-  // only now (vite.config.ts, `viewer()`).
-  const [exportingPage, setExportingPage] = useState(false);
+  // only now (vite.config.ts, `viewer()`). File ▸ Export ▸ Diagram for a
+  // Website… (X5) asks the same, and makes the website kit with the viewer
+  // as a module and the README in the interface's words.
+  const [exportingPage, setExportingPage] = useState<'page' | 'kit' | null>(null);
   const { exportPage: exportPageWith } = doc;
   const argumentModules = packages.filter((item) => item.kind === 'ArgumentPackage').length;
-  const exportPage = (reading: PageReading) => {
-    setExportingPage(false);
+  const exportPage = (reading: PageReading, kit: boolean) => {
+    setExportingPage(null);
     // What readers can see is kept as chosen (X4), and asked of the core as the case allows.
     saveReading(reading);
-    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentModules) }, async () => {
-      const { script, style } = await import('virtual:af-viewer');
+    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentModules), kit: kit ? { readme: kitReadme(language) } : null }, async () => {
+      const { script, style } = kit ? await import('virtual:af-viewer-kit') : await import('virtual:af-viewer');
       return { script, style };
     });
   };
@@ -2994,7 +2998,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onOpenReview={openReview}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
-        onExportPage={() => setExportingPage(true)}
+        onExportPage={() => setExportingPage('page')}
+        onExportKit={() => setExportingPage('kit')}
         exportReason={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
         history={hasFile ? history : null}
         onUndo={undo}
@@ -3833,13 +3838,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
           />
         )}
-        {hasFile && exportingPage && (
+        {hasFile && exportingPage !== null && (
           <ExportPageDialog
             t={t}
+            kit={exportingPage === 'kit'}
             modules={argumentModules}
             kept={loadReading()}
-            onExport={exportPage}
-            onClose={() => setExportingPage(false)}
+            onExport={(reading) => exportPage(reading, exportingPage === 'kit')}
+            onClose={() => setExportingPage(null)}
           />
         )}
         {hasFile && exportingSvg !== null && (

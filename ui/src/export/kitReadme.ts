@@ -1,0 +1,205 @@
+// The website kit's README.txt (X5 of docs/roadmap/diagram-export.md, DX18 a):
+// what each file is, the element's attributes, and the snippet that puts the
+// diagram on a page for each documentation system, in the interface's
+// language. The core fills {title}, {stem}, {data} (the data's file as a URL),
+// {script} and {version}. The snippets are for a page one folder below the
+// site's root with the kit in af/: no path starts at the site's root, which a
+// site served under a prefix would miss. The user guide says the same
+// (docs/user-guide/website-kit.md).
+
+import type { Language } from '../i18n/messages';
+
+/** The snippets, the same in every language: code, not words. */
+const SNIPPETS = {
+  element: '<af-diagram src="../af/{data}"></af-diagram>',
+  plain: '<script type="module" src="../af/{script}"></script>\n  <af-diagram id="case" src="../af/{data}"></af-diagram>',
+  mkdocs:
+    'mkdocs.yml:\n    extra_javascript:\n      - path: af/{script}\n        type: module\n  docs/guide/case.md (served at guide/case/):\n    <af-diagram src="../../af/{data}"></af-diagram>',
+  docusaurus:
+    "docusaurus.config.js:\n    scripts: [{src: baseUrl + 'af/{script}', type: 'module'}],\n  a page (.mdx):\n    import useBaseUrl from '@docusaurus/useBaseUrl';\n    <af-diagram src={useBaseUrl('/af/{data}')}></af-diagram>",
+  sphinx:
+    'conf.py:\n    html_static_path = ["_static"]\n    html_js_files = [("af/{script}", {"type": "module"})]\n  guide/case.rst:\n    .. raw:: html\n\n       <af-diagram src="../_static/af/{data}"></af-diagram>',
+  hugo: 'layouts/shortcodes/af-diagram.html: copy the kit\'s\n  a page:\n    {{< af-diagram src="af/{data}" >}}',
+  antora:
+    'supplemental UI: af/{script}, loaded by a head partial\n  the data as an attachment of the module, then in a page at its root:\n    ++++\n    <af-diagram src="_attachments/{data}"></af-diagram>\n    ++++',
+  jekyll:
+    "a layout:\n    <script type=\"module\" src=\"{{ '/af/{script}' | relative_url }}\"></script>\n  a page:\n    <af-diagram src=\"{{ '/af/{data}' | relative_url }}\"></af-diagram>",
+};
+
+interface Words {
+  heading: string;
+  made: string;
+  files: string;
+  fileScript: string;
+  fileStyle: string;
+  fileData: string;
+  fileFonts: string;
+  fileLicence: string;
+  filePicture: string;
+  fileIndex: string;
+  fileShortcode: string;
+  where: string;
+  policy: string;
+  preview: string;
+  attributes: string;
+  src: string;
+  view: string;
+  show: string;
+  highlight: string;
+  selected: string;
+  outline: string;
+  theme: string;
+  lang: string;
+  id: string;
+  event: string;
+  colours: string;
+  parts: string;
+  systems: string;
+  plain: string;
+  hugo: string;
+}
+
+const en: Words = {
+  heading: '{title}: an interactive diagram for a website',
+  made: 'Made by Assurance Forge {version}. Data format af-diagram, version 1.',
+  files: 'Files',
+  fileScript: 'the viewer, which defines the <af-diagram> element',
+  fileStyle: 'its style, which it loads itself',
+  fileData: "the diagram's data",
+  fileFonts: 'the fonts, subsets of IBM Plex, which the viewer loads',
+  fileLicence: "the fonts' licence",
+  filePicture: 'the diagram as a picture, for where scripts do not run',
+  fileIndex: 'a preview',
+  fileShortcode: "Hugo's shortcode",
+  where:
+    "Put every file in one folder of the site; below it is af/, and the page is one folder below the site's root. A path starts at the page, never at the site's root, so a site served under a prefix works. Several diagrams share one af-diagram-1.js.",
+  policy: "A Content-Security-Policy needs to allow only script-src 'self', connect-src 'self' and font-src 'self'. Nothing else is loaded, and no style is inline.",
+  preview: 'To preview, serve this folder, for example with python -m http.server, and open index.html from there. A page opened from disk cannot read the data.',
+  attributes: 'The element',
+  src: 'the data, relative to the page',
+  view: "a module to show first, by its identifier or SACM id",
+  show: 'only these elements, by identifier, at their places in the whole diagram',
+  highlight: 'elements to mark, by identifier',
+  selected: 'the element selected; set by the reader too',
+  outline: 'where the Argument Navigator is: beside (the default), below or none',
+  theme: "auto (the reader's), light or dark",
+  lang: 'the language of the viewer\'s words: en or ja',
+  id: 'names the diagram in links, case if not set: page.html#case.G1. Give each diagram of a page its own.',
+  event: 'af-select is sent when the reader selects an element; its detail holds id, identifier, name, kind, selected and view, and sacm when the data has it.',
+  colours: 'Colours are custom properties set on the element: --af-ground, --af-fill, --af-line, --af-text, --af-secondary, --af-module and --af-highlight. Its height is the page\'s to set (70vh unless set).',
+  parts: 'Parts: toolbar, diagram, details, outline and glossary (af-diagram::part(toolbar)).',
+  systems: 'On a documentation site',
+  plain: 'Any HTML page',
+  hugo: 'Hugo (raw HTML is dropped, so use the shortcode; relURL adds the site\'s path)',
+};
+
+const ja: Words = {
+  heading: '{title}：ウェブサイト用のインタラクティブなダイアグラム',
+  made: 'Assurance Forge {version} で作成。データ形式 af-diagram、バージョン 1。',
+  files: 'ファイル',
+  fileScript: 'ビューアー。<af-diagram> 要素を定義します',
+  fileStyle: 'ビューアーのスタイル。ビューアーが読み込みます',
+  fileData: 'ダイアグラムのデータ',
+  fileFonts: 'フォント（IBM Plex のサブセット）。ビューアーが読み込みます',
+  fileLicence: 'フォントのライセンス',
+  filePicture: 'スクリプトが動かない場所のための、ダイアグラムの画像',
+  fileIndex: 'プレビュー',
+  fileShortcode: 'Hugo のショートコード',
+  where:
+    'すべてのファイルをサイトの一つのフォルダーに置きます。以下では af/ に置き、ページはサイトのルートから一つ下のフォルダーにあるものとします。パスはページから始め、サイトのルートからは始めないので、プレフィックスの下で公開されるサイトでも動きます。複数のダイアグラムで af-diagram-1.js を共有できます。',
+  policy: "Content-Security-Policy で許可が必要なのは script-src 'self'、connect-src 'self'、font-src 'self' だけです。ほかには何も読み込まず、インラインのスタイルもありません。",
+  preview: 'プレビューするには、このフォルダーを python -m http.server などで公開し、そこから index.html を開きます。ディスクから開いたページはデータを読めません。',
+  attributes: '要素',
+  src: 'データ。ページからの相対パス',
+  view: '最初に表示するモジュール。識別子または SACM ID',
+  show: '表示する要素だけを識別子で。ダイアグラム全体での位置に描きます',
+  highlight: '目立たせる要素。識別子',
+  selected: '選択された要素。読み手の選択でも変わります',
+  outline: '論証ナビゲーターの位置：beside（既定）、below、none',
+  theme: 'auto（読み手の設定）、light、dark',
+  lang: 'ビューアーの言葉の言語：en または ja',
+  id: 'リンクでダイアグラムを指す名前。指定がなければ case：page.html#case.G1。ページの各ダイアグラムに別の名前を付けます。',
+  event: '読み手が要素を選択すると af-select が送られます。detail には id、identifier、name、kind、selected、view があり、データにあれば sacm もあります。',
+  colours: '色は要素に設定するカスタムプロパティです：--af-ground、--af-fill、--af-line、--af-text、--af-secondary、--af-module、--af-highlight。高さはページが決めます（指定がなければ 70vh）。',
+  parts: 'パーツ：toolbar、diagram、details、outline、glossary（af-diagram::part(toolbar)）。',
+  systems: 'ドキュメントサイトでは',
+  plain: '任意の HTML ページ',
+  hugo: 'Hugo（生の HTML は削除されるのでショートコードを使います。relURL がサイトのパスを付けます）',
+};
+
+/** README.txt in `language`, its names left for the core to fill. */
+export function kitReadme(language: Language): string {
+  const w = language === 'ja' ? ja : en;
+  const lines = [
+    // The case's title is filled in by the core, so the rule under it is the line's whole width.
+    w.heading,
+    '='.repeat(72),
+    '',
+    w.made,
+    '',
+    w.files,
+    '-'.repeat([...w.files].length),
+    ...(
+      [
+        ['{script}', w.fileScript],
+        ['af-diagram-1.css', w.fileStyle],
+        ['{stem}.diagram.json', w.fileData],
+        ['{stem}.*.woff2', w.fileFonts],
+        ['OFL.txt', w.fileLicence],
+        ['{stem}.svg', w.filePicture],
+        ['index.html', w.fileIndex],
+        ['layouts/shortcodes/af-diagram.html', w.fileShortcode],
+      ] as const
+    ).flatMap(([name, said]) => [`  ${name}`, `      ${said}`]),
+    '',
+    w.where,
+    '',
+    w.policy,
+    '',
+    w.preview,
+    '',
+    w.attributes,
+    '-'.repeat([...w.attributes].length),
+    `  ${SNIPPETS.element}`,
+    '',
+    `  src        ${w.src}`,
+    `  id         ${w.id}`,
+    `  view       ${w.view}`,
+    `  show       ${w.show}`,
+    `  highlight  ${w.highlight}`,
+    `  selected   ${w.selected}`,
+    `  outline    ${w.outline}`,
+    `  theme      ${w.theme}`,
+    `  lang       ${w.lang}`,
+    '',
+    w.event,
+    w.colours,
+    w.parts,
+    '',
+    w.systems,
+    '-'.repeat([...w.systems].length),
+    '',
+    w.plain,
+    `  ${SNIPPETS.plain}`,
+    '',
+    'MkDocs (Material)',
+    `  ${SNIPPETS.mkdocs}`,
+    '',
+    'Docusaurus',
+    `  ${SNIPPETS.docusaurus}`,
+    '',
+    'Sphinx, Read the Docs',
+    `  ${SNIPPETS.sphinx}`,
+    '',
+    w.hugo,
+    `  ${SNIPPETS.hugo}`,
+    '',
+    'Antora',
+    `  ${SNIPPETS.antora}`,
+    '',
+    'GitHub Pages (Jekyll)',
+    `  ${SNIPPETS.jekyll}`,
+    '',
+  ];
+  return lines.join('\n');
+}

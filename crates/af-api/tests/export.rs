@@ -2,12 +2,13 @@
 //! the diagram shown or every module, named after the case's file, with the
 //! page's words, and refused while there is nothing to draw or a proposal is
 //! shown; and File ▸ Export ▸ Interactive Diagram… (X3), the diagram shown as
-//! one HTML page, with what readers can see (X4).
+//! one HTML page, with what readers can see (X4), or as the website kit
+//! (X5).
 
 use af_api::Core;
 use af_api::contract::{
-    ExportCut, ExportScope, ExportSplit, ExportTheme, ExportViewer, ExportWords, PageExport,
-    PageReading, SvgExport,
+    ExportCut, ExportKit, ExportScope, ExportSplit, ExportTheme, ExportViewer, ExportWords,
+    PageExport, PageReading, SvgExport,
 };
 use af_layout::{Fonts, Style};
 
@@ -486,6 +487,7 @@ fn page_request(file: &str, script: &str) -> PageExport {
             descriptions: true,
             ..PageReading::default()
         },
+        kit: None,
     }
 }
 
@@ -1083,4 +1085,147 @@ fn m11_the_page_carries_the_identifier_and_the_module_it_is_shown_with() {
     assert_eq!(by_id("b_G1")["module"], "Braking");
     assert!(by_id("v_away_G1").get("module").is_none());
     assert!(by_id("b_Sn2").get("module").is_none());
+}
+
+/// File ▸ Export ▸ Diagram for a Website… (X5): the page's request with a
+/// stand-in module and README.
+fn kit_request(file: &str) -> PageExport {
+    let mut asked = page_request(file, "export {};");
+    asked.kit = Some(ExportKit {
+        readme: "{title}: <af-diagram src=\"af/{data}\"> in {script}, {stem}, {other}".to_owned(),
+    });
+    asked
+}
+
+#[test]
+fn x5_the_kit_is_a_zip_of_the_viewer_its_style_data_faces_picture_and_readme() {
+    let mut core = opened("sacm_example_core_argument.sacm.xmi");
+    let asked = kit_request("Brake #2.sacm.xmi");
+    let export = core
+        .export_page(&asked)
+        .unwrap_or_else(|code| panic!("{code}"));
+    assert_eq!(export.name(), "Brake #2.zip");
+    // It crosses to the browser's export module as JSON and packs there to
+    // the desktop's bytes (DX3).
+    let json = serde_json::to_string(&export).unwrap_or_default();
+    let crossed: af_export::Export =
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let bytes = af_export::pack(&crossed, |face| core.font_bytes(face).unwrap_or_default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let desktop = af_export::pack(&export, |face| core.font_bytes(face).unwrap_or_default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(bytes == desktop, "the same bytes");
+    let files = entries(&bytes);
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "README.txt",
+            "index.html",
+            "af-diagram-1.js",
+            "af-diagram-1.css",
+            "Brake #2.diagram.json",
+            "Brake #2.svg",
+            "Brake #2.sans.woff2",
+            "Brake #2.sans-semibold.woff2",
+            "Brake #2.mono.woff2",
+            "OFL.txt",
+            "layouts/shortcodes/af-diagram.html",
+        ]
+    );
+    let file = |name: &str| {
+        files
+            .iter()
+            .find(|(each, _)| each == name)
+            .map(|(_, bytes)| text(bytes))
+            .unwrap_or_else(|| panic!("{name}"))
+    };
+    // The README in the interface's words, its names filled.
+    assert_eq!(
+        file("README.txt"),
+        "Case VehicleBrakingAssuranceCase: <af-diagram src=\"af/Brake%20%232.diagram.json\"> in af-diagram-1.js, Brake #2, {other}"
+    );
+    assert_eq!(file("af-diagram-1.js"), "export {};");
+    // The style: the colours on the element, the families it sets, then the viewer's.
+    let style = file("af-diagram-1.css");
+    assert!(style.starts_with(":host{color-scheme:light dark;--af-ground:"));
+    assert!(style.contains(":host([theme=dark]){color-scheme:dark;"));
+    assert!(style.contains(".af-sans{font-family:var(--afv-sans)}"));
+    assert!(style.ends_with(".afv-stage{cursor:grab}"));
+    // The data names its faces, each a file of the kit, and every line's ends.
+    let data: serde_json::Value = serde_json::from_str(file("Brake #2.diagram.json"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        (data["format"].as_str(), data["version"].as_u64()),
+        (Some("af-diagram"), Some(1))
+    );
+    let fonts: Vec<(String, u64, String)> = data["fonts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|font| {
+            (
+                font["family"].as_str().unwrap_or_default().to_owned(),
+                font["weight"].as_u64().unwrap_or_default(),
+                font["file"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        fonts,
+        [
+            ("sans".to_owned(), 400, "Brake #2.sans.woff2".to_owned()),
+            (
+                "sans".to_owned(),
+                600,
+                "Brake #2.sans-semibold.woff2".to_owned()
+            ),
+            ("mono".to_owned(), 400, "Brake #2.mono.woff2".to_owned()),
+        ]
+    );
+    for (_, _, name) in &fonts {
+        let (_, bytes) = files
+            .iter()
+            .find(|(each, _)| each == name)
+            .unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(&bytes[..4], b"wOF2", "{name} is WOFF2");
+    }
+    let edges = data["edges"].as_array().map_or(0, Vec::len);
+    assert!(edges > 0, "the lines");
+    // The preview: the element on a page under the kit's policy, nothing inline.
+    let index = file("index.html");
+    assert!(index.contains(
+        "content=\"default-src 'none'; script-src 'self'; connect-src 'self'; font-src 'self'\""
+    ));
+    assert!(index.contains("<script type=\"module\" src=\"af-diagram-1.js\"></script>"));
+    assert!(
+        index.contains("<af-diagram id=\"case\" src=\"Brake%20%232.diagram.json\"></af-diagram>")
+    );
+    assert!(
+        !index.contains("<style")
+            && !index.contains("style=")
+            && index.matches("<script").count() == 1
+    );
+    // The picture, light, with its faces; the faces' licence; Hugo's shortcode.
+    assert!(file("Brake #2.svg").contains("@font-face"));
+    assert!(file("OFL.txt").contains("SIL OPEN FONT LICENSE"));
+    assert!(file("layouts/shortcodes/af-diagram.html").contains("relURL"));
+    // The page is still the page.
+    let mut page = asked.clone();
+    page.kit = None;
+    assert_eq!(
+        core.export_page(&page)
+            .map(|export| export.name().to_owned()),
+        Ok("Brake #2.html".to_owned())
+    );
+}
+
+#[test]
+fn x5_the_kit_is_refused_as_the_page_is() {
+    let asked = kit_request("a.sacm.xmi");
+    let mut nothing = Core::new(fonts(), Style::default(), "en");
+    assert_eq!(nothing.export_page(&asked).err(), Some("AF-EXPORT-001"));
+    let mut core = opened("sacm_example_core_argument.sacm.xmi");
+    core.start_proposal(None, None, 1.0);
+    assert_eq!(core.export_page(&asked).err(), Some("AF-EXPORT-002"));
 }

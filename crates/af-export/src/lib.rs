@@ -1,13 +1,15 @@
 //! The diagram as a file to give away (`docs/roadmap/diagram-export.md`):
 //! an SVG drawn from the render model, with the measured faces subset to
 //! the characters drawn and embedded (X1, DX1 to DX6), and several such
-//! files as one `.zip` (DX17); and the interactive page, one HTML file with
-//! the viewer, its faces and the drawing as data (`page`, X3).
+//! files as one `.zip` (DX17); the interactive page, one HTML file with
+//! the viewer, its faces and the drawing as data (`page`, X3); and the
+//! website kit, the same as files a site serves (`kit`, X5).
 //!
 //! It is pure: it builds for `wasm32-unknown-unknown` and does no I/O. The
 //! shells write the bytes where the user chooses. The words it writes into
 //! a file, the title and the description, are the interface's, handed in.
 
+pub mod kit;
 pub mod page;
 pub mod split;
 #[cfg(feature = "pack")]
@@ -154,13 +156,21 @@ pub enum Export {
         name: String,
         page: Box<page::Page>,
     },
+    /// The website kit (X5), a `.zip`.
+    Kit {
+        name: String,
+        kit: Box<kit::Kit>,
+    },
 }
 
 impl Export {
     /// The file's name: `<case>.svg`, `<case>.zip` or `<case>.html`.
     pub fn name(&self) -> &str {
         match self {
-            Export::Svg { name, .. } | Export::Zip { name, .. } | Export::Html { name, .. } => name,
+            Export::Svg { name, .. }
+            | Export::Zip { name, .. }
+            | Export::Html { name, .. }
+            | Export::Kit { name, .. } => name,
         }
     }
 }
@@ -193,6 +203,28 @@ impl Picture {
     }
 }
 
+/// The subset of `face` in `fonts` to what `used` draws, renamed, as
+/// WOFF2.
+///
+/// # Errors
+///
+/// [`Refusal::Face`] when it cannot be subset.
+#[cfg(feature = "pack")]
+pub(crate) fn woff2_face<'a>(
+    face: FaceName,
+    used: &Used,
+    fonts: &impl Fn(FaceName) -> &'a [u8],
+) -> Result<Vec<u8>, Refusal> {
+    let (family, style) = naming(face);
+    let subset = subset::subset(
+        fonts(face),
+        &used.face_use(),
+        subset::Naming { family, style },
+    )
+    .map_err(|_| Refusal::Face(face))?;
+    Ok(woff2::encode(&subset))
+}
+
 /// The `@font-face` rules of `faces`, each the subset of its face in
 /// `fonts` to the characters drawn, as WOFF2 in a `data:` URL.
 ///
@@ -207,13 +239,8 @@ fn font_faces<'a>(
     let mut rules = String::new();
     for (face, used) in FaceName::ALL.into_iter().zip(faces) {
         let Some(used) = used else { continue };
-        let (family, style) = naming(face);
-        let subset = subset::subset(
-            fonts(face),
-            &used.face_use(),
-            subset::Naming { family, style },
-        )
-        .map_err(|_| Refusal::Face(face))?;
+        let (family, _) = naming(face);
+        let woff2 = woff2_face(face, used, fonts)?;
         let weight = match face.weight() {
             af_layout::Weight::Regular => 400,
             af_layout::Weight::SemiBold => 600,
@@ -221,7 +248,7 @@ fn font_faces<'a>(
         // Nothing in it is escaped in XML text, so it goes in as written.
         rules.push_str(&format!(
             "@font-face{{font-family:'{family}';font-style:normal;font-weight:{weight};src:url(data:font/woff2;base64,{}) format('woff2')}}",
-            base64(&woff2::encode(&subset))
+            base64(&woff2)
         ));
     }
     Ok(rules)
@@ -269,6 +296,14 @@ pub fn pack<'a>(export: &Export, fonts: impl Fn(FaceName) -> &'a [u8]) -> Result
         Export::Html { page, .. } => {
             let faces = font_faces(&page.faces, &fonts)?;
             Ok(page::assemble(page, &faces).into_bytes())
+        }
+        Export::Kit { kit, .. } => {
+            let files = kit::files(kit, &fonts)?;
+            let entries: Vec<zip::Entry<'_>> = files
+                .iter()
+                .map(|(name, bytes)| zip::Entry { name, bytes })
+                .collect();
+            Ok(zip::zip(&entries))
         }
     }
 }

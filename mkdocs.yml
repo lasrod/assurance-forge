@@ -26,6 +26,14 @@ theme:
         icon: material/weather-night
         name: Switch to dark mode
 
+# The website kit's viewer, for the sample in the user guide (docs/af/,
+# exported from the application), and the script that gives each diagram the
+# theme Material shows.
+extra_javascript:
+  - path: af/af-diagram-1.js
+    type: module
+  - javascripts/af-theme.js
+
 markdown_extensions:
   - admonition
   - attr_list
@@ -40,6 +48,8 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - User guide:
+    - A diagram on a website: user-guide/website-kit.md
   - Roadmap:
     - Rust rebuild, Phase 0: roadmap/rust-rebuild-phase-0.md
     - "Milestone 1, step 1: the diagram": roadmap/milestone-1-diagram.md

@@ -108,6 +108,28 @@ export interface DiagramView {
   drawing: TreeElement;
   nodes: DiagramNode[];
   outline: Row[];
+  /** Each line's ends (X5); absent from data written before. */
+  edges?: Edge[];
+}
+
+/**
+ * A line drawn, in the drawing's order (the `<g>`s of `af-edges`), with its
+ * ends (X5): the SACM ids of its relationship, of the node it is from and of
+ * the node it points at, or of the relationship a challenge points at.
+ * Absent from data written before X5.
+ */
+export interface Edge {
+  relationship: string;
+  from: string;
+  to: string;
+  toRelationship?: boolean;
+}
+
+/** A face of the kit (X5): a family code, its weight, and its file beside the viewer. Absent from the interactive page's data. */
+export interface Font {
+  family: string;
+  weight: number;
+  file: string;
 }
 
 /** A row of the outline, depth first: a node's index in `nodes`, its level (1 for a root), and whether it repeats a node listed under another parent (SP8). */
@@ -134,10 +156,13 @@ export interface DiagramData {
   glossary?: Term[];
   /** With modules chosen (X4): every other argument package as a view of its own. */
   modules?: DiagramView[];
+  edges?: Edge[];
+  /** In the website kit (X5): the faces it is drawn with. */
+  fonts?: Font[];
 }
 
-/** Why data is not read: not this format, or another major of it. */
-export type Unread = { refused: 'format' } | { refused: 'version'; version: number };
+/** Why data is not read: not this format, or another major of it; or, in the kit (X5), not loaded. */
+export type Unread = { refused: 'format' } | { refused: 'version'; version: number } | { refused: 'load' };
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -168,7 +193,7 @@ function isView(value: unknown): value is DiagramView {
 /** The views of `data`: its own first, then each module's it carries; one it cannot show is left out. */
 export function viewsOf(data: DiagramData): DiagramView[] {
   const modules = Array.isArray(data.modules) ? data.modules.filter(isView) : [];
-  return [{ title: data.title, module: data.module, architecture: data.architecture, drawing: data.drawing, nodes: data.nodes, outline: data.outline }, ...modules];
+  return [{ title: data.title, module: data.module, architecture: data.architecture, drawing: data.drawing, nodes: data.nodes, outline: data.outline, edges: data.edges }, ...modules];
 }
 
 /** The glossary `data` carries, empty when the glossary was not chosen. */

@@ -656,7 +656,9 @@ export interface Core {
   /**
    * File ▸ Export ▸ Interactive Diagram… (X3 of the diagram export plan):
    * the page the core makes for `request`, one HTML file with the viewer
-   * `request` hands in, saved or downloaded as an SVG is.
+   * `request` hands in, saved or downloaded as an SVG is. With
+   * `request.kit`, File ▸ Export ▸ Diagram for a Website… (X5): the website
+   * kit, a `.zip` of the viewer as a module, its data and its faces.
    */
   exportPage(request: PageExport): Promise<SaveResult>;
   /**

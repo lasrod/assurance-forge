@@ -35,6 +35,8 @@ function samples(): Plugin {
 
 /** The interactive page's viewer (src/viewer/), as `virtual:af-viewer` gives it. */
 const VIEWER = 'virtual:af-viewer';
+/** The website kit's viewer (src/viewer/element.ts), as `virtual:af-viewer-kit` gives it. */
+const KIT = 'virtual:af-viewer-kit';
 
 /**
  * Builds the interactive page's viewer (X3 of docs/roadmap/diagram-export.md)
@@ -42,32 +44,44 @@ const VIEWER = 'virtual:af-viewer';
  * strings: `import { script, style } from 'virtual:af-viewer'`. The export
  * hands them to the core, which puts them in the page and names each by its
  * SHA-256 (DX14). The page imports it only when it exports one.
+ *
+ * The website kit's (X5) is the same viewer as an ES module defining
+ * `<af-diagram>`, its style the kit's before the viewer's:
+ * `import { script, style } from 'virtual:af-viewer-kit'`. The core writes
+ * them as `af-diagram-1.js` and, after the colours and the drawing's rules,
+ * `af-diagram-1.css`.
  */
 function viewer(): Plugin {
-  const resolved = `\0${VIEWER}`;
-  const entry = resolve(__dirname, 'src/viewer/main.ts');
+  const built = async (watch: (file: string) => void, entry: string, format: 'iife' | 'es', styles: string[]) => {
+    const output = (await build({
+      configFile: false,
+      logLevel: 'warn',
+      build: {
+        write: false,
+        target: 'es2022',
+        minify: true,
+        lib: { entry: resolve(__dirname, entry), formats: [format], name: 'afViewer', fileName: () => 'viewer.js' },
+      },
+    })) as Rollup.RollupOutput | Rollup.RollupOutput[];
+    const chunk = (Array.isArray(output) ? output[0] : output).output.find((each) => each.type === 'chunk');
+    if (!chunk || chunk.type !== 'chunk') throw new Error('The viewer was not built.');
+    for (const module of Object.keys(chunk.modules)) watch(module);
+    let style = '';
+    for (const sheet of styles) {
+      const css = resolve(__dirname, sheet);
+      watch(css);
+      style += await readFile(css, 'utf-8');
+    }
+    return `export const script = ${JSON.stringify(chunk.code.trim())};\nexport const style = ${JSON.stringify(style)};\n`;
+  };
   return {
     name: 'assurance-forge-viewer',
-    resolveId: (id) => (id === VIEWER ? resolved : null),
+    resolveId: (id) => (id === VIEWER || id === KIT ? `\0${id}` : null),
     async load(id) {
-      if (id !== resolved) return null;
-      const output = (await build({
-        configFile: false,
-        logLevel: 'warn',
-        build: {
-          write: false,
-          target: 'es2022',
-          minify: true,
-          lib: { entry, formats: ['iife'], name: 'afViewer', fileName: () => 'viewer.js' },
-        },
-      })) as Rollup.RollupOutput | Rollup.RollupOutput[];
-      const chunk = (Array.isArray(output) ? output[0] : output).output.find((each) => each.type === 'chunk');
-      if (!chunk || chunk.type !== 'chunk') throw new Error('The viewer was not built.');
-      for (const module of Object.keys(chunk.modules)) this.addWatchFile(module);
-      const css = resolve(__dirname, 'src/viewer/viewer.css');
-      this.addWatchFile(css);
-      const style = await readFile(css, 'utf-8');
-      return `export const script = ${JSON.stringify(chunk.code.trim())};\nexport const style = ${JSON.stringify(style)};\n`;
+      const watch = (file: string) => this.addWatchFile(file);
+      if (id === `\0${VIEWER}`) return built(watch, 'src/viewer/main.ts', 'iife', ['src/viewer/viewer.css']);
+      if (id === `\0${KIT}`) return built(watch, 'src/viewer/element.ts', 'es', ['src/viewer/viewer.css', 'src/viewer/kit.css']);
+      return null;
     },
   };
 }

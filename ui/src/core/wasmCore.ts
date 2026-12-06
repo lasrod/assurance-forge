@@ -267,7 +267,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     exportPage: async (request): Promise<SaveResult> => {
       const file = await worker('exportPageFile')(request);
       if (file.result === 'refused') return file;
-      download(file.bytes as Uint8Array<ArrayBuffer>, file.name, 'text/html');
+      download(file.bytes as Uint8Array<ArrayBuffer>, file.name, file.name.endsWith('.zip') ? 'application/zip' : 'text/html');
       return { result: 'saved', revision: 0, name: file.name };
     },
     closeGuard: null,

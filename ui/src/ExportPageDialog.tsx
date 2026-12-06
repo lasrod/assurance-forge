@@ -7,7 +7,10 @@
 // details off; modules offered only for a case of more than one. A picture is
 // Diagram as SVG…, beside it in the menu, and what the file is and holds is
 // said in the status line once it is written (UT9 and R7 of
-// docs/roadmap/ui-text.md). A documentation site (the kit, X5) comes later.
+// docs/roadmap/ui-text.md). File ▸ Export ▸ Diagram for a Website… (X5)
+// is the same dialog under its own title, beside it in the menu as the
+// picture is: the website kit holds the same data, and its README says how
+// it goes on a site, which the status line points to once it is written.
 // Nothing is sent anywhere.
 
 import { useState } from 'react';
@@ -28,12 +31,15 @@ const OPTIONS: { key: keyof PageReading; label: MessageKey }[] = [
 
 export function ExportPageDialog({
   t,
+  kit = false,
   modules,
   kept,
   onExport,
   onClose,
 }: {
   t: T;
+  /** The website kit (X5), not the page. */
+  kit?: boolean;
   /** How many modules (argument packages) the case has: Modules is offered for more than one. */
   modules: number;
   /** What readers could see in the last export. */
@@ -46,7 +52,7 @@ export function ExportPageDialog({
   const offered = OPTIONS.filter((option) => option.key !== 'modules' || modules > 1);
   return (
     <Dialog
-      title={t('exportPageTitle')}
+      title={t(kit ? 'exportKitTitle' : 'exportPageTitle')}
       open
       onOpenChange={(open) => {
         if (!open) onClose();

@@ -1,0 +1,27 @@
+/* The website kit's element (X5 of docs/roadmap/diagram-export.md), after
+   viewer.css in the style its shadow root adopts, so that the viewer fills
+   the element rather than the window: the element is a block of the page,
+   70% of the window high unless the page says otherwise, which it can, since
+   a page's rule for af-diagram comes before the element's own.
+   Its colours are --af-* custom properties on it (DX12, DX20), which a page
+   sets to follow its theme; its pieces are parts (toolbar, diagram, details,
+   outline, glossary). */
+:host {
+  display: block;
+  position: relative;
+  height: 70vh;
+  min-height: 320px;
+}
+:host([hidden]) {
+  display: none;
+}
+.af-viewer {
+  box-sizing: border-box;
+  height: 100%;
+  border: 1px solid var(--af-secondary);
+  /* The page's own line height and size are not the viewer's. */
+  text-align: start;
+}
+.afv-refused {
+  margin: 16px;
+}

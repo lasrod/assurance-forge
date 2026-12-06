@@ -1,0 +1,263 @@
+// @vitest-environment happy-dom
+// The website kit's element (X5 of docs/roadmap/diagram-export.md, DX12): what
+// `show` draws and lists, how a page names a node, the faces it loads beside
+// itself and nothing else, its attributes read, its definition guarded, two
+// viewers on one page with ids of their own, and the module the kit carries.
+// The element itself is tried in the browsers (e2e/website-kit.spec.ts).
+
+import { describe, expect, it } from 'vitest';
+
+import type { DiagramData, DiagramNode, Edge, Row, TreeElement } from './data';
+import { AfDiagram, chosenTheme, define, fontsOf, isFontFile, outlinePlace, stacks, TAG } from './element';
+import { nameOf, namesIn, nodeNamed, shownEdges, shownNodes, shownRows } from './subset';
+import { mount, viewNamed, type Chosen, type Page } from './viewer';
+
+const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
+  id,
+  element: `af-${id}`,
+  kind: 'goal',
+  identifier,
+  undeveloped: false,
+  uninstantiated: false,
+  public: false,
+  bounds: [0, 0, 100, 50],
+  ...more,
+});
+
+describe('a node named by the page', () => {
+  const nodes = [node('g1', 'G1'), node('s1', 'S1', { kind: 'strategy' }), node('away', 'G1', { away: { module: 'M' } }), node('n', ''), node('m1', 'G9', { module: 'Brakes' })];
+
+  it('is read by its identifier, its identifier as shown, or its SACM id', () => {
+    expect(nodeNamed(nodes, 'G1')).toBe(0);
+    expect(nodeNamed(nodes, ' S1 ')).toBe(1);
+    expect(nodeNamed(nodes, 'away')).toBe(2);
+    expect(nodeNamed(nodes, 'n')).toBe(3);
+    expect(nodeNamed(nodes, '[Brakes]G9')).toBe(4);
+    expect(nodeNamed(nodes, 'G7')).toBe(-1);
+    expect(nodeNamed(nodes, '')).toBe(-1);
+  });
+
+  it('is given back by its identifier where that names it alone, else its SACM id', () => {
+    expect(nameOf(nodes, 0)).toBe('G1');
+    expect(nameOf(nodes, 2)).toBe('away');
+    expect(nameOf(nodes, 3)).toBe('n');
+  });
+
+  it('may be one of several, separated by spaces or commas', () => {
+    expect(namesIn(' G1  S1,G2 ,, ')).toEqual(['G1', 'S1', 'G2']);
+    expect(namesIn(null)).toEqual([]);
+  });
+});
+
+describe('show (DX12)', () => {
+  const nodes = [node('g1', 'G1'), node('s1', 'S1'), node('g2', 'G2'), node('c1', 'C1')];
+  const edges: Edge[] = [
+    { relationship: 'r1', from: 's1', to: 'g1' },
+    { relationship: 'r2', from: 'g2', to: 's1' },
+    { relationship: 'r3', from: 'c1', to: 'g1' },
+    { relationship: 'r4', from: 'c1', to: 'r2', toRelationship: true },
+  ];
+
+  it('draws the nodes it names, every node without it', () => {
+    expect(shownNodes(nodes, null)).toEqual([true, true, true, true]);
+    expect(shownNodes(nodes, ['G1', 'S1', 'nothing'])).toEqual([true, true, false, false]);
+    expect(shownNodes(nodes, [])).toEqual([false, false, false, false]);
+  });
+
+  it('draws a line between two nodes shown, and a challenge of a line drawn', () => {
+    expect(shownEdges(edges, 4, nodes, [true, true, false, false])).toEqual([true, false, false, false]);
+    expect(shownEdges(edges, 4, nodes, [true, true, true, true])).toEqual([true, true, true, true]);
+    // The challenger shown, what it challenges not.
+    expect(shownEdges(edges, 4, nodes, [true, true, false, true])).toEqual([true, false, true, false]);
+  });
+
+  it('draws every line where the data does not say their ends', () => {
+    expect(shownEdges(undefined, 3, nodes, [true, false, false, false])).toEqual([true, true, true]);
+    expect(shownEdges(edges, 5, nodes, [true, false, false, false])).toEqual([true, true, true, true, true]);
+  });
+
+  it('lists the nodes shown, each under the nearest node shown above it', () => {
+    const rows: Row[] = [
+      { node: 0, level: 1, reference: false },
+      { node: 1, level: 2, reference: false },
+      { node: 2, level: 3, reference: false },
+      { node: 3, level: 2, reference: false },
+    ];
+    expect(shownRows(rows, [true, false, true, true])).toEqual([
+      { node: 0, level: 1, reference: false },
+      { node: 2, level: 2, reference: false },
+      { node: 3, level: 2, reference: false },
+    ]);
+    expect(shownRows(rows, [false, false, true, true])).toEqual([
+      { node: 2, level: 1, reference: false },
+      { node: 3, level: 1, reference: false },
+    ]);
+    expect(shownRows(rows, [true, true, true, true])).toEqual(rows);
+  });
+});
+
+describe('the faces (DX12, DX14)', () => {
+  const base = 'https://docs.example/prefix/af/af-diagram-1.js';
+
+  it('are loaded beside the viewer, never from a path or an address the data gives', () => {
+    for (const file of ['case.sans.woff2', 'Brake #2.sans.woff2', 'ブレーキ.mono.woff2']) expect(isFontFile(file), file).toBe(true);
+    for (const file of ['../case.sans.woff2', 'fonts/case.woff2', 'https://evil.example/x.woff2', 'a\\b.woff2', '.hidden.woff2', 'case.ttf', 7, null]) expect(isFontFile(file), String(file)).toBe(false);
+    const fonts = fontsOf(
+      {
+        fonts: [
+          { family: 'sans', weight: 400, file: 'Brake #2.sans.woff2' },
+          { family: 'mono', weight: 400, file: 'https://evil.example/x.woff2' },
+          { family: 'serif', weight: 400, file: 'case.serif.woff2' },
+          { family: 'sansJp', weight: 700, file: 'case.jp.woff2' },
+        ],
+      },
+      base,
+    );
+    expect(fonts.map((font) => font.url)).toEqual(['https://docs.example/prefix/af/Brake%20%232.sans.woff2']);
+    expect(fontsOf({}, base)).toEqual([]);
+  });
+
+  it('are named for their data alone, in the stacks the drawing is set in', () => {
+    expect(stacks({ sans: 'a-sans', sansJp: 'a-jp', mono: 'a-mono' })).toEqual({
+      sans: "'a-sans','a-jp',system-ui,sans-serif",
+      mono: "'a-mono','a-sans','a-jp',ui-monospace,monospace",
+    });
+  });
+});
+
+describe('the attributes (DX12)', () => {
+  it('outline is beside unless it says below or none', () => {
+    expect([null, '', 'beside', 'BELOW', ' none ', 'left'].map(outlinePlace)).toEqual(['beside', 'beside', 'beside', 'below', 'none', 'beside']);
+  });
+
+  it("theme is light, dark, or the reader's", () => {
+    expect([null, 'auto', 'Light', 'dark', 'blue'].map(chosenTheme)).toEqual([null, null, 'light', 'dark', null]);
+  });
+
+  it('view names a module by its identifier or SACM id, its argument view first', () => {
+    const drawing: TreeElement = { name: 'svg', attributes: {}, children: [] };
+    const views = [
+      { title: 'Case', drawing, nodes: [], outline: [] },
+      { title: 'Brakes architecture', module: { id: 'pkg', identifier: 'Brakes' }, architecture: true, drawing, nodes: [], outline: [] },
+      { title: 'Brakes', module: { id: 'pkg', identifier: 'Brakes' }, drawing, nodes: [], outline: [] },
+    ];
+    expect(viewNamed(views, 'Brakes')).toBe(2);
+    expect(viewNamed(views, 'pkg')).toBe(2);
+    expect(viewNamed(views, 'Other')).toBe(-1);
+    expect(viewNamed(views, null)).toBe(-1);
+  });
+});
+
+describe('the element is defined once (DX12)', () => {
+  it('by the module, and not again by a second copy or another major', () => {
+    expect(customElements.get(TAG)).toBe(AfDiagram);
+    expect(define()).toBe(false);
+    expect(customElements.get(TAG)).toBe(AfDiagram);
+    // A registry another major defined it in first keeps that one.
+    class Other extends HTMLElement {}
+    const registry = { defined: new Map<string, CustomElementConstructor>([[TAG, Other]]) };
+    const fake = {
+      get: (name: string) => registry.defined.get(name),
+      define: (name: string, made: CustomElementConstructor) => registry.defined.set(name, made),
+    } as unknown as CustomElementRegistry;
+    expect(define(fake)).toBe(false);
+    expect(registry.defined.get(TAG)).toBe(Other);
+  });
+});
+
+/** A diagram of three nodes and two lines, drawn as the core draws one. */
+function diagram(): DiagramData {
+  const g = (id: string): TreeElement => ({ name: 'g', attributes: { id, class: 'af-node' }, children: [{ name: 'rect', attributes: { class: 'af-shape', x: '0', y: '0', width: '10', height: '10' }, children: [] }] });
+  return {
+    format: 'af-diagram',
+    version: 1,
+    generator: 'x',
+    language: 'en',
+    title: 'Case',
+    drawing: {
+      name: 'svg',
+      attributes: { viewBox: '0 0 400 300', 'aria-labelledby': 'af-title' },
+      children: [
+        { name: 'title', attributes: { id: 'af-title' }, children: ['Case'] },
+        { name: 'g', attributes: { class: 'af-edges' }, children: [{ name: 'g', attributes: { class: 'af-edge' }, children: [] }, { name: 'g', attributes: { class: 'af-edge' }, children: [] }] },
+        { name: 'g', attributes: { class: 'af-nodes' }, children: [g('af-g1'), g('af-s1'), g('af-g2')] },
+      ],
+    },
+    nodes: [node('g1', 'G1', { bounds: [10, 10, 100, 50] }), node('s1', 'S1', { kind: 'strategy', bounds: [10, 100, 100, 50] }), node('g2', 'G2', { bounds: [10, 200, 100, 50] })],
+    outline: [
+      { node: 0, level: 1, reference: false },
+      { node: 1, level: 2, reference: false },
+      { node: 2, level: 3, reference: false },
+    ],
+    edges: [
+      { relationship: 'r1', from: 's1', to: 'g1' },
+      { relationship: 'r2', from: 'g2', to: 's1' },
+    ],
+  };
+}
+
+/** A page for a viewer in `root`, light, nothing watched. */
+function pageFor(root: Document | ShadowRoot): Page {
+  return { window, document, root, theme: { isDark: () => false, toggle: () => {}, watch: () => () => {} } };
+}
+
+describe('two viewers on one page (DX12)', () => {
+  it('share no id, and each draws what its page chose', () => {
+    const one = document.createElement('div');
+    const two = document.createElement('div');
+    document.body.append(one, two);
+    const chosen: Chosen[] = [];
+    const first = mount(one, diagram(), pageFor(document), { elementId: null, prefix: 'af-diagram-1-', headings: false, wheelPans: false });
+    const second = mount(two, diagram(), pageFor(document), {
+      elementId: null,
+      prefix: 'af-diagram-2-',
+      show: ['G1', 'S1'],
+      highlight: ['S1', 'G2'],
+      headings: false,
+      onSelect: (each) => chosen.push(each),
+    });
+    const ids = [...document.querySelectorAll('[id]')].map((element) => element.id);
+    expect(ids.length).toBeGreaterThan(8);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((id) => !id.startsWith('af-diagram-1-') && !id.startsWith('af-diagram-2-'))).toEqual([]);
+    // Every reference to an id names one of its own viewer's.
+    for (const host of [one, two]) {
+      const own = new Set([...host.querySelectorAll('[id]')].map((element) => element.id));
+      for (const element of host.querySelectorAll('[aria-labelledby],[aria-describedby],[aria-controls]')) {
+        for (const name of ['aria-labelledby', 'aria-describedby', 'aria-controls']) {
+          for (const id of (element.getAttribute(name) ?? '').split(/\s+/).filter(Boolean)) expect(own.has(id), `${name} ${id}`).toBe(true);
+        }
+      }
+    }
+    // The first draws every node and line; the second the two it shows, the line between them, and its row of each.
+    const hidden = (host: HTMLElement, selector: string) => [...host.querySelectorAll(selector)].map((element) => element.classList.contains('afv-hide'));
+    expect(hidden(one, '.af-nodes > g')).toEqual([false, false, false]);
+    expect(hidden(two, '.af-nodes > g')).toEqual([false, false, true]);
+    expect(hidden(two, '.af-edges > g')).toEqual([false, true]);
+    expect([...two.querySelectorAll('[role=treeitem]')].map((row) => row.getAttribute('aria-level'))).toEqual(['1', '2']);
+    // Only a node shown is marked; the titles are not headings, so the page's outline stays its own.
+    expect(two.querySelectorAll('.afv-highlight')).toHaveLength(1);
+    expect(one.querySelectorAll('.afv-highlight')).toHaveLength(0);
+    expect(two.querySelectorAll('h1, h2')).toHaveLength(0);
+    // The parts a page styles.
+    expect([...two.querySelectorAll('[part]')].map((element) => element.getAttribute('part'))).toEqual(['toolbar', 'diagram', 'details', 'outline']);
+    // The reader's choice is told; the page's is not.
+    second.update({ selected: 'G1' });
+    expect(two.querySelector('[aria-selected=true]')?.getAttribute('data-node')).toBe('0');
+    expect(chosen).toEqual([]);
+    (two.querySelector('[role=treeitem][data-node="1"]') as HTMLElement).click();
+    expect(chosen.map((each) => each.name)).toEqual(['S1']);
+    // A node it does not show is not selected.
+    second.update({ selected: 'G2' });
+    expect(two.querySelector('[aria-selected=true]')?.getAttribute('data-node')).toBe('1');
+    // A new subset draws again, the others' nodes where they were.
+    second.update({ show: ['G1', 'S1', 'G2'] });
+    expect(hidden(two, '.af-nodes > g')).toEqual([false, false, false]);
+    expect(hidden(two, '.af-edges > g')).toEqual([false, false]);
+    first.destroy();
+    second.destroy();
+    expect(one.childElementCount + two.childElementCount).toBe(0);
+    one.remove();
+    two.remove();
+  });
+});

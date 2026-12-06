@@ -12,7 +12,7 @@ here, waiting for the user's word) or a **question for the user** (no answer
 is obvious), and, once the user has answered, **decided**. The user decided
 DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
 recommendation, and the same day accepted every other proposed decision as
-a set, DX20 with them as recommended. X1 to X4 are built; the rest is not. What is decided is folded into
+a set, DX20 with them as recommended. X1 to X5 are built; the rest is not. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -692,10 +692,62 @@ As decided:
       show; a reference row chosen selects its node and keeps the keys
       where they are; the drawing's region is named "Diagram" and the view's
       title; the data's `outline` keeps its name and meaning.
-- [ ] **X5. The website kit** (DX12): the element and its attributes for
+- [x] **X5. The website kit** (DX12): the element and its attributes for
       #564, the `.zip`, the snippets and the Hugo shortcode, the user guide
       page. This repository's own documentation site (MkDocs) shows a sample
       case through it, as the first site to use it.
+      **Built on** 7 December 2026: **File ▸ Export ▸ Diagram for a
+      Website…** opens the dialog of what readers can see, titled "Export a
+      diagram for a website", and the browser downloads `<case>.zip` (the
+      desktop asks where to save it): `af-diagram-1.js`, the viewer of X3
+      and X4 as one ES module that defines `<af-diagram>` once, guarded;
+      `af-diagram-1.css`, which it fetches beside itself and adopts in each
+      element's shadow root; `<case>.diagram.json`; the faces as WOFF2
+      files beside it, subset as the page's are, and `OFL.txt`;
+      `<case>.svg`, light; `index.html`, a preview under the kit's policy;
+      `README.txt`, in the interface's language, with each system's snippet
+      (any HTML page, MkDocs, Docusaurus, Sphinx, Hugo, Antora, Jekyll); and
+      `layouts/shortcodes/af-diagram.html`, Hugo's shortcode (DX18 a).
+      `af_export::kit` makes it, `Core::export_page` with `kit` asks for it,
+      and the viewer is built from `ui/src/viewer/element.ts` with nothing of
+      DATUM or React (a test fails otherwise). Every attribute of DX12
+      works and can change after the diagram is drawn; `src` is resolved
+      against the page and the style and faces against `import.meta.url`;
+      each element's ids start `af-diagram-<n>-`; `af-select` bubbles out of
+      the shadow root with `id`, `identifier`, `name`, `kind`, `selected`,
+      `view` and `sacm`. The data adds, as minor additions of version 1
+      (DX22, the schema updated), `edges`, each line's relationship and ends,
+      so `show` draws the lines between the nodes shown, and `fonts`, each
+      face's family, weight and file. The user guide page,
+      [A diagram on a website](../user-guide/website-kit.md), shows the
+      sample case through the kit, committed in `docs/af/` (X6 makes it in
+      CI), with a script of the site's own giving each diagram the theme
+      Material shows. The browser tests serve the kit under a path prefix
+      with the policy as a header in Chromium, Firefox and WebKit: each
+      attribute, `af-select`, three elements on one page with no shared id
+      and faces of their own, a second copy of the viewer, another major
+      refused, nothing asked for but the kit's files and no breach of the
+      policy. Choices of this step that no decision above makes,
+      **proposed**: the kit is a menu item of its own beside Interactive
+      Diagram…, with the same dialog and no choice of system or snippet in
+      it (UT9 removed the dialog's chooser; the README carries every
+      snippet); the style is a file the viewer fetches, not text in the
+      script; each kit's faces are families of the element's own
+      (`af-diagram-<n>-sans`), so two kits on one page each draw with their
+      own subsets; `show` keeps the whole diagram's fit and places, so a
+      larger `show` moves nothing already drawn, and a row of the Navigator
+      is under the nearest node shown above it; an element without an `id`
+      is `case` in links, as DX21 says, so a page of several diagrams gives
+      each its own; `af-select` is sent for the reader's choice only, not
+      for a `selected` the page sets; `outline="none"` hides the Navigator
+      and keeps its button; `below`, or an element narrower than 760 px,
+      puts the details and the Navigator under the drawing; in a page, the
+      wheel scrolls the page and the buttons and keys zoom, and the
+      diagram's titles are not headings, so the page's outline stays its
+      own; the Dark button sets `theme`; the element is 70% of the window
+      high unless the page sets its height; `highlight` draws a frame in
+      `--af-highlight`, the text colour unless set; the viewer's sizes are
+      in px, since a rem in a shadow root is the host page's.
 - [ ] **X6. The website's files** (DX19): the command, run in CI on the
       example cases with IBM's Plex checked by hash.
 - [ ] **X7. Evidence links, problems and review findings**, as DX15 and DX16

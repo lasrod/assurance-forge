@@ -2360,6 +2360,10 @@ impl Core {
     /// its own, and each node's SACM class and declaration. `af_export::pack` embeds the faces and
     /// writes the page, as for an SVG. Nothing of the case changes.
     ///
+    /// With `request.kit`, File ▸ Export ▸ Diagram for a Website… (X5): the
+    /// same views and reading as the website kit, `<case>.zip`, its viewer
+    /// the module `request.viewer` hands in (`af_export::kit`).
+    ///
     /// # Errors
     ///
     /// As [`Core::export_svg`]: `AF-EXPORT-001`, `AF-EXPORT-002` and
@@ -2536,25 +2540,47 @@ impl Core {
         let Some((main, modules)) = shown.split_first() else {
             return Err(EXPORT_NOTHING_OPEN);
         };
+        let viewer = af_export::page::Viewer {
+            script: request.viewer.script.clone(),
+            style: request.viewer.style.clone(),
+        };
+        let reading = af_export::page::Reading {
+            descriptions: reading.descriptions,
+            glossary,
+            sacm,
+        };
+        let stem = af_export::case_stem(&request.file);
+        // The website kit (X5): the same views and reading, as files.
+        if let Some(kit) = &request.kit {
+            let kit = af_export::kit::kit(
+                engine,
+                main,
+                modules,
+                &language,
+                &words.notice,
+                &viewer,
+                &reading,
+                &stem,
+                &kit.readme,
+            )
+            .map_err(af_export::Refusal::code)?;
+            return Ok(af_export::Export::Kit {
+                name: format!("{stem}.zip"),
+                kit: Box::new(kit),
+            });
+        }
         let page = af_export::page::page(
             engine,
             main,
             modules,
             &language,
             &words.notice,
-            &af_export::page::Viewer {
-                script: request.viewer.script.clone(),
-                style: request.viewer.style.clone(),
-            },
-            &af_export::page::Reading {
-                descriptions: reading.descriptions,
-                glossary,
-                sacm,
-            },
+            &viewer,
+            &reading,
         )
         .map_err(af_export::Refusal::code)?;
         Ok(af_export::Export::Html {
-            name: format!("{}.html", af_export::case_stem(&request.file)),
+            name: format!("{stem}.html"),
             page: Box::new(page),
         })
     }
