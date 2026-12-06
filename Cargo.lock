@@ -2993,9 +2993,9 @@ dependencies = [
 
 [[package]]
 name = "sacm"
-version = "0.5.2"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fabfdae5540b30b2bf5b728614e2dbd550f9fc77d23d69d9b15f9fb9f3669641"
+checksum = "4e54d9490ae2a4f2ec9a41594a1407950657be2747767d69bfa7ece1e0d66fc2"
 dependencies = [
  "roxmltree",
 ]
