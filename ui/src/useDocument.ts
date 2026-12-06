@@ -124,10 +124,20 @@ export type DocumentState =
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string; wasContract?: boolean; revision?: number }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
-  /** A node's public mark set or cleared (W67): with `module`, the module that now shares only its public elements, or everything again (MX16). */
-  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string }
-  /** A Goal's to-be-supported-by-contract mark set or cleared (W70, MX18): its identifier, and whether it was undeveloped, which the mark replaced. */
-  | { kind: 'contractSet'; supportedByContract: boolean; identifier: string; wasUndeveloped: boolean }
+  /**
+   * A node's public mark set or cleared (W67): with `module`, the module that
+   * now shares only its public elements, or everything again (MX16); with
+   * `cited`, the away elements that first mark reports, named. With
+   * `module`, the revision the edit made, which the status line's Undo takes
+   * back while it is the last (UT3).
+   */
+  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string; revision?: number }
+  /**
+   * A Goal's to-be-supported-by-contract mark set or cleared (W70, MX18):
+   * its identifier, whether it was undeveloped, which the mark replaced, and
+   * the revision the edit made, as for `undevelopedSet`.
+   */
+  | { kind: 'contractSet'; supportedByContract: boolean; identifier: string; wasUndeveloped: boolean; revision?: number }
   /**
    * A line's ball set or removed (W55): the node at its lower end, whether
    * that marked it uninstantiated, and whether its label went with it.
@@ -145,9 +155,10 @@ export type DocumentState =
   | { kind: 'categoryRemoved'; name: string }
   /** A term's text or categories, or a category's name, changed. */
   | { kind: 'glossaryChanged' }
-  | { kind: 'locationChanged' }
-  /** An evidence's version or date changed (W53). */
-  | { kind: 'artifactChanged'; field: ArtifactField }
+  /** An evidence's location changed: with `shared`, every evidence whose location it is, its own first (EV8). */
+  | { kind: 'locationChanged'; shared?: string[] }
+  /** An evidence's version or date changed (W53): with `shared`, every evidence whose artifact it is, its own first. */
+  | { kind: 'artifactChanged'; field: ArtifactField; shared?: string[] }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null }
   /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
@@ -273,6 +284,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The revision on screen, or null. A relayout (language, text size) shows a
   // diagram only of that revision, and only a newer layout of it.
   const shown = useRef<number | null>(null);
+  /**
+   * The edits applied lately: the revision on screen when each was sent, and
+   * the one it made. A command asked at a revision these alone have moved on
+   * from was asked on the same screen as they were, by the click that sent
+   * them (a text field left by it), and follows them ({@link followingEdits}),
+   * for as long as a click takes: a second after, it is refused again.
+   */
+  const followed = useRef<{ from: number; made: number; at: number }[]>([]);
   // A relayout answered for a revision newer than the one on screen: an edit
   // is on its way, and reads its picture again once shown, so a language or
   // text size chosen meanwhile is not lost.
@@ -289,6 +308,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Nothing is open on the page: the welcome page shows. */
   const clear = useCallback(() => {
     shown.current = null;
+    followed.current = [];
     setDiagram(null);
     setOutline([]);
     setPackages([]);
@@ -726,6 +746,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on || shown.current === null) return 'refused';
       const request = latest.current;
+      const from = shown.current;
+      // Undo, redo and a proposal change the argument other than the click
+      // that sent them: a command decided before they are shown is refused.
+      const followable = what !== 'undo' && what !== 'redo' && what !== 'proposal' && what !== 'restore';
       let result: EditResult;
       try {
         result = await run(on);
@@ -772,6 +796,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // and relayout are taken as current and bring the picture back.
         if (request === latest.current) {
           shown.current = result.revision;
+          if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
           setState({ kind: 'relayoutFailed' });
           readProblems(on, request);
         }
@@ -781,6 +806,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // Another file was opened meanwhile, or a later command is on its way.
       if (request !== latest.current || !next || next.revision !== result.revision) return 'applied';
       shown.current = result.revision;
+      if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
       readProblems(on, request);
       onShown(diagramRef.current, next, anchor, added);
       // As every answer: shown only if no older a layout than the one shown.
@@ -834,12 +860,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * The revision a command asked at `revision` is sent with. Asked at the
    * revision on screen while edits are on their way, it follows them: they
    * are the user's own, made just before (a text field left by the click
-   * that asked), and the command is of the argument they make. Asked at
-   * another revision, it stays out of date and the core refuses it.
+   * that asked), and the command is of the argument they make. So it does
+   * when those edits were sent from the same screen and are applied, not yet
+   * shown. Asked at another revision, it stays out of date and the core
+   * refuses it.
    */
   const followingEdits = useCallback(async (revision: number): Promise<number> => {
-    if (revision !== shown.current || inflight.current.size === 0) return revision;
-    await Promise.allSettled([...inflight.current]);
+    // Applied already, before the screen showed them: WebKit leaves a field
+    // on the press, and its text can be applied before the click is.
+    const sameScreen = () => {
+      const now = shown.current;
+      if (now === null || now <= revision) return false;
+      const lately = performance.now() - 1000;
+      return followed.current.filter((edit) => edit.from === revision && edit.made > revision && edit.made <= now && edit.at >= lately).length === now - revision;
+    };
+    if (revision !== shown.current && !sameScreen()) return revision;
+    if (inflight.current.size > 0) await Promise.allSettled([...inflight.current]);
     return shown.current ?? revision;
   }, []);
   /**
@@ -1360,14 +1396,28 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * asked at `revision`; the view keeps the node in place.
    */
   const setPublic = useCallback(
-    (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown, module?: string) =>
+    (
+      id: string,
+      isPublic: boolean,
+      revision: number,
+      identifier: string,
+      about: NodeKind | null,
+      onShown: EditShown,
+      module?: string,
+      cited?: string,
+      onMade?: (revision: number) => void,
+    ) =>
       edit(
-        async (on) => on.setPublic(id, isPublic, await followingEdits(revision)),
+        async (on) => {
+          const result = await on.setPublic(id, isPublic, await followingEdits(revision));
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
         'mark',
         id,
         about,
         onShown,
-        { kind: 'publicSet', isPublic, identifier, module },
+        (made) => ({ kind: 'publicSet', isPublic, identifier, module, cited, revision: made }),
       ),
     [edit, followingEdits],
   );
@@ -1379,14 +1429,26 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * says so in the status.
    */
   const setSupportedByContract = useCallback(
-    (id: string, supportedByContract: boolean, revision: number, identifier: string, wasUndeveloped: boolean, onShown: EditShown) =>
+    (
+      id: string,
+      supportedByContract: boolean,
+      revision: number,
+      identifier: string,
+      wasUndeveloped: boolean,
+      onShown: EditShown,
+      onMade?: (revision: number) => void,
+    ) =>
       edit(
-        async (on) => on.setSupportedByContract(id, supportedByContract, await followingEdits(revision)),
+        async (on) => {
+          const result = await on.setSupportedByContract(id, supportedByContract, await followingEdits(revision));
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
         'mark',
         id,
         'goal',
         onShown,
-        { kind: 'contractSet', supportedByContract, identifier, wasUndeveloped },
+        (made) => ({ kind: 'contractSet', supportedByContract, identifier, wasUndeveloped, revision: made }),
       ),
     [edit, followingEdits],
   );
@@ -1483,8 +1545,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * and selection.
    */
   const setLocation = useCallback(
-    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown) =>
-      edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text), 'location', evidence, 'solution', onShown),
+    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown, shared?: string[]) =>
+      edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text), 'location', evidence, 'solution', onShown, {
+        kind: 'locationChanged',
+        shared,
+      }),
     [edit],
   );
   /**
@@ -1494,10 +1559,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * The canvas keeps its view and selection.
    */
   const setArtifact = useCallback(
-    (evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string, onShown: EditShown) =>
+    (evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string, onShown: EditShown, shared?: string[]) =>
       edit((on) => on.setEvidenceArtifact(evidence, artifact, newPackageName, field, text), 'location', evidence, 'solution', onShown, {
         kind: 'artifactChanged',
         field,
+        shared,
       }),
     [edit],
   );

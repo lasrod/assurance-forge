@@ -55,8 +55,11 @@ test('Element Properties lists the selected node’s candidates, each guideline 
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn2$/ }).click();
   const candidates = page.getByTestId('element-sccg-candidates');
   await expect(candidates.getByRole('listitem')).toHaveCount(2);
-  // The catalogue's interpretation goes with them, as published.
-  await expect(candidates).toContainText('Candidate finding only; reviewer or AI judgment is still required.');
+  // The catalogue's interpretation goes with them, as published, behind a (?) on the heading (EP19).
+  await expect(candidates).not.toContainText('Candidate finding only; reviewer or AI judgment is still required.');
+  await candidates.getByRole('button', { name: 'About the pre-check' }).click();
+  await expect(page.getByTestId('element-sccg-interpretation').getByRole('status')).toContainText('Candidate finding only; reviewer or AI judgment is still required.');
+  await expect(page.getByTestId('element-sccg-interpretation').locator('[lang="en"]')).toHaveCount(1);
   await candidates.getByRole('button', { name: 'EV.7' }).click();
   await expect(page.getByTestId('guideline-detail').getByRole('heading', { level: 3 })).toContainText('EV.7');
   // A node with none has no such list.

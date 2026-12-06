@@ -503,7 +503,7 @@ operation changes.
       line's Undo button. Unit tests of keyboard, Escape, hover and a
       screen reader's description; a browser test of each. The DATUM
       components they stand in for are named to the DATUM maintainer.
-- [ ] **U2. Element Properties** (UT7, UT8; R1 to R3; EP1 to EP19).
+- [x] **U2. Element Properties** (UT7, UT8; R1 to R3; EP1 to EP19).
 - [ ] **U3. Menus and the status bar** (UT5; MN1 to MN9, SB1 to SB13). The
       status line's messages with Undo, and the tooltips shortened.
 - [ ] **U4. No confirm for undoable edits** (R4, R6; DPu1, DPu2, DRm1 to

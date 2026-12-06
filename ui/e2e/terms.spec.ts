@@ -87,14 +87,16 @@ test('Element Properties lists the terms a statement uses, each once, with its d
   await expect(terms(page).locator('dt .datum-reference')).toHaveText(['safety case', 'ODD']);
 });
 
-test('a statement that uses no term says so, and a case with no terms shows no list', async ({ page }) => {
+test('a statement that uses no term has no list, and nor does a case with no terms', async ({ page }) => {
   await opened(page);
   // The statement edited to use none, then taken back.
   await select(page, 'G2');
   const statement = page.getByTestId('element-statement');
   await statement.fill('Every risk is controlled.');
   await statement.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
-  await expect(page.getByTestId('element-terms-none')).toHaveText('The description uses no terms of the glossary.');
+  // No standing sentence: the section is not shown (EP15).
+  await expect(page.getByTestId('element-terms')).toHaveCount(0);
+  await expect(page.getByTestId('element-properties')).not.toContainText('Terms in the description');
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' }).click();
   await expect(terms(page).locator('.af-term')).toHaveCount(2);

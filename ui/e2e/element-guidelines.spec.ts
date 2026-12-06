@@ -54,9 +54,10 @@ test('a counter goal is reviewed as a challenge; a node of unknown type has no p
   await expect(page.getByTestId('element-sccg-profile')).toContainText('Challenge review');
   await opened(page, 'evidence.sacm.xmi');
   await select(page, /X1/, 'X1');
-  await expect(section(page)).toContainText('SCCG has no review profile for an element of this kind.');
+  // No profile: no Review section, rather than a sentence saying so (EP17).
+  await expect(section(page)).toHaveCount(0);
   await expect(page.getByTestId('element-sccg-role')).toHaveCount(0);
-  await expect(section(page).getByRole('button', { name: 'File finding…' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'File finding…' })).toHaveCount(0);
 });
 
 test('opened from a challenge in the role order, the profile’s guidelines are shown under Challenge, the focus following', async ({ page }) => {

@@ -137,8 +137,26 @@
     gap: var(--datum-space-4);
   }
 
-  /* A Goal's undeveloped mark, with what it means behind a (?) beside it. */
-  .af-undeveloped-row {
+  /* A mark set in Element Properties, with its (?) beside it (UT2, UT8). */
+  .af-mark-row,
+  .af-mark-legend {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  /* The Support choice (UT7): its legend and (?) over the choice, which takes the width. */
+  .af-text-property[data-testid='element-support'] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .af-support {
+    min-inline-size: 0;
+  }
+
+  /* A heading with a (?) after it (EP19). */
+  .af-heading-tip {
     display: flex;
     align-items: center;
     gap: var(--datum-space-4);
@@ -858,13 +876,6 @@
     margin-inline-start: calc(-1 * var(--datum-control-pad-inline));
   }
 
-  /* Under the fields, across both their columns: in one, its length would
-     set the labels' width. */
-  .af-term-context-hint {
-    grid-column: 1 / -1;
-    margin: 0;
-  }
-
   /* The definition of a term the pointer is on, on the canvas (L5): DATUM's
      tooltip surface, placed at the term's stretch of its line. A long one is
      cut at eight lines: the whole is in Element Properties and the Glossary.
@@ -1199,6 +1210,11 @@
 
   .af-text-value[data-mono] {
     font-family: var(--datum-font-family-mono);
+  }
+
+  /* An away element's statement, as it is written (R3). */
+  .af-text-value[data-prose] {
+    white-space: pre-wrap;
   }
 
   .af-text-input[data-mono] {

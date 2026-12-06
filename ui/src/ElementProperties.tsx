@@ -5,14 +5,16 @@
 // Glossary (L6): the keyboard's way to them, where the canvas underlines them.
 // Each can be added as a Context of the element (L7), or shows the Context it
 // is already. A Solution's locations are given, changed and cleared here
-// (EV10 of the evidence plan; W45, W46).
+// (EV10 of the evidence plan; W45, W46). A Goal's support marks are one
+// choice, and a node's public mark a checkbox (UT7, UT8 of the UI text
+// plan); an away element reads as a citation of the element it repeats (R3).
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
-import { Button, Checkbox, Consequence, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
-import { refusalText } from './addMenu';
+import { Button, Checkbox, Consequence, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
+import { citerNames, publicOffered, refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
@@ -33,7 +35,7 @@ import { checkingClass } from './CheckingNote';
  */
 export type OnText = (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => Promise<TextOutcome>;
 
-/** What the core made of an undeveloped mark: applied, at the revision it made; or not. */
+/** What the core made of a mark: applied, at the revision it made; or not. */
 export interface MarkOutcome {
   outcome: TextOutcome;
   /** The revision the mark made, when it was applied. */
@@ -43,44 +45,145 @@ export interface MarkOutcome {
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`, and answers what the core made of it. */
 export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract?: boolean) => Promise<MarkOutcome>;
 
+/** Marks the Goal `id` to be supported by contract, or clears the mark (W70), as asked at `revision`; `wasUndeveloped`, the mark it replaces. */
+export type OnContract = (id: string, contract: boolean, revision: number, identifier: string, wasUndeveloped: boolean) => Promise<MarkOutcome>;
+
+/**
+ * Makes the node `id` public, or clears the mark (W67), as asked at
+ * `revision`: `module`, the module that then shares only its public
+ * elements, or all of them again (MX16); `cited`, the away elements that
+ * narrowing reports, named.
+ */
+export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string) => Promise<MarkOutcome>;
+
 /** Takes back the edit that made `revision`, if it is still the last one once the edits on their way are answered. */
 export type OnUndo = (revision: number) => unknown;
 
-/** A mark the undeveloped checkbox replaced on the element `id`, by the edit that made `made`. */
-export interface Replaced {
-  id: string;
-  identifier: string;
-  made: number;
+/** How the marks Element Properties sets are set, and what decides where they are offered. */
+export interface MarksShown {
+  onUndeveloped: OnUndeveloped;
+  onContract: OnContract;
+  onPublic: OnPublic;
+  /** The case's argument packages: with one, no other module could cite a node, so none is made public (MX16). */
+  modules: number;
 }
 
 /**
- * Whether what the checkbox replaced is still said beside it, over the
+ * What an edit made from a control changed besides what was clicked, said
+ * at that control (UT3) until the next change: by the edit that made `made`,
+ * on the element `id`.
+ */
+export interface Said {
+  at: 'support' | 'public';
+  id: string;
+  made: number;
+  text: MessageKey;
+  values: Record<string, string>;
+}
+
+/**
+ * Whether what an edit changed is still said beside its control, over the
  * details of `id` at `revision`: once they are of the revision it made, and
  * until the next change.
  */
-export function consequenceShown(replaced: Replaced, id: string, revision: number): boolean {
-  return replaced.id === id && replaced.made === revision;
+export function consequenceShown(said: Pick<Said, 'id' | 'made'>, id: string, revision: number): boolean {
+  return said.id === id && said.made === revision;
 }
 
-/** The undeveloped mark the checkbox asked for, of the element `id` at the revision `revision`. */
-export interface Marking {
+/** A mark a control asked for, of the element `id` at the revision `revision`. */
+export interface Marking<V> {
   id: string;
   revision: number;
-  undeveloped: boolean;
+  value: V;
   /** The revision the mark made, once the core has applied it; null until it answers. */
   made: number | null;
 }
 
 /**
- * Whether the checkbox still shows the mark it asked for, over the details of
+ * Whether a control still shows the mark it asked for, over the details of
  * `id` at `revision`: until the core answers, and once applied, until the
  * details are of the revision the mark made. Details of a revision before
  * it, as of a text left by the same click, which is applied first, may come
  * after the answer and still show the mark as it was.
  */
-export function markingShown(marking: Marking, id: string, revision: number): boolean {
+export function markingShown(marking: Marking<unknown>, id: string, revision: number): boolean {
   if (marking.id !== id) return false;
   return marking.made === null || (revision >= marking.revision && revision < marking.made);
+}
+
+/** A Goal's support mark (UT7): none, undeveloped, or to be supported by contract. GSN makes the two marks exclusive (Table 1:4-1). */
+export type Support = 'none' | 'undeveloped' | 'contract';
+
+export function supportOf(details: Pick<ElementDetails, 'undeveloped' | 'supportedByContract'>): Support {
+  if (details.supportedByContract) return 'contract';
+  return details.undeveloped ? 'undeveloped' : 'none';
+}
+
+type SupportDetails = Pick<
+  ElementDetails,
+  'kind' | 'acpDescription' | 'away' | 'supported' | 'undeveloped' | 'undevelopedRefusal' | 'supportedByContract' | 'supportedByContractRefusal'
+>;
+
+/**
+ * Whether the Support choice is shown (UT7, R1): on a Goal of the module,
+ * not an away one, whose declaration is free for a mark (not AF-EDIT-021),
+ * and that has no support of its own; on a supported one only while a mark
+ * is out of date (EP3), so it can be cleared.
+ */
+export function supportShown(details: SupportDetails): boolean {
+  if (details.kind !== 'goal' || details.acpDescription || details.away !== null) return false;
+  if (details.undevelopedRefusal === 'AF-EDIT-021') return false;
+  return !details.supported || details.undeveloped || details.supportedByContract;
+}
+
+/** Whether the Goal's mark is out of date: it is supported (AF-GSN-010, AF-GSN-020). */
+export function supportStale(details: Pick<ElementDetails, 'supported' | 'undeveloped' | 'supportedByContract'>): boolean {
+  return details.supported && (details.undeveloped || details.supportedByContract);
+}
+
+/**
+ * What the toggletip on the Support legend says (UT2): what the marks mean;
+ * or, where a mark is out of date, a warning that it is (whose problem's
+ * repair, or None, clears it).
+ */
+export function supportTip(stale: boolean): { tone: 'info' | 'warning'; label: MessageKey; text: MessageKey } {
+  return stale ? { tone: 'warning', label: 'supportWarningLabel', text: 'undevelopedStale' } : { tone: 'info', label: 'supportAbout', text: 'supportTip' };
+}
+
+/**
+ * Why Undeveloped cannot be chosen, or cleared (UT4): a supported Goal is not
+ * undeveloped (AF-EDIT-022); a contract module's goal is not marked there
+ * (AF-EDIT-079).
+ */
+export function undevelopedReason(refusal: string, t: T): string {
+  if (refusal === 'AF-EDIT-022') return t('undevelopedSupported');
+  if (refusal === 'AF-EDIT-079') return t('supportContractInContract');
+  return isMessageKey(refusal) ? t(refusal) : refusal;
+}
+
+/**
+ * Why By contract cannot be chosen (UT4): the Goal is supported
+ * (AF-EDIT-077), a counter goal (AF-EDIT-078), or in a contract module,
+ * where GSN does not use the mark (AF-EDIT-082).
+ */
+export function contractReason(refusal: string, t: T): string {
+  if (refusal === 'AF-EDIT-077') return t('supportContractSupported');
+  if (refusal === 'AF-EDIT-078') return t('supportContractCounter');
+  if (refusal === 'AF-EDIT-082') return t('supportContractInContract');
+  return isMessageKey(refusal) ? t(refusal) : refusal;
+}
+
+/**
+ * Why each Support option cannot be chosen, or undefined where it can: a
+ * mark is refused as the core refuses it, cleared (None) included: an
+ * undeveloped mark in a contract module is neither set nor cleared there.
+ */
+export function supportReasons(details: SupportDetails, t: T): Record<Support, string | undefined> {
+  return {
+    none: details.undeveloped && details.undevelopedRefusal !== null ? undevelopedReason(details.undevelopedRefusal, t) : undefined,
+    undeveloped: !details.undeveloped && details.undevelopedRefusal !== null ? undevelopedReason(details.undevelopedRefusal, t) : undefined,
+    contract: !details.supportedByContract && details.supportedByContractRefusal !== null ? contractReason(details.supportedByContractRefusal, t) : undefined,
+  };
 }
 
 /**
@@ -137,28 +240,6 @@ export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' |
   return details.undeveloped ? t('kindUndeveloped', { kind }) : kind;
 }
 
-/**
- * What the (?) beside the undeveloped checkbox says (UT2): what the mark
- * means; or, on a Goal that is supported and still marked, a warning that the
- * mark is out of date (AF-GSN-010, whose repair clears it).
- */
-export function undevelopedTip(details: Pick<ElementDetails, 'supported'>, undeveloped: boolean): { tone: 'info' | 'warning'; label: MessageKey; text: MessageKey } {
-  return details.supported && undeveloped
-    ? { tone: 'warning', label: 'undevelopedWarningLabel', text: 'undevelopedStale' }
-    : { tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' };
-}
-
-/** Why the undeveloped checkbox is unavailable (UT4): a supported Goal is not undeveloped (AF-EDIT-022). */
-export function undevelopedReason(refusal: string, t: T): string {
-  if (refusal === 'AF-EDIT-022') return t('undevelopedSupported');
-  return isMessageKey(refusal) ? t(refusal) : refusal;
-}
-
-/** The hint under To be supported by contract: set from the goal's menu, or, on an away goal, the cited goal's mark, changed there (W62, MX4). */
-export function contractHint(details: Pick<ElementDetails, 'away'>): MessageKey {
-  return details.away ? 'supportedByContractAwayHint' : 'supportedByContractHint';
-}
-
 /** An end as the diagram names it: a node's GSN identifier, or the relationship's id. */
 export function endLabel(end: RelationshipEnd, t: T): string {
   if (end.identifier !== null) return end.identifier;
@@ -196,7 +277,8 @@ export interface TermsShown {
  * them: the term as it is written, as a link to it in the Glossary; its name
  * when that differs; its whole definition; and the Context it is of the
  * element, or Add as Context (L7). A leaf takes no context, so it offers
- * none; where a Context cannot go for another reason, the button says why.
+ * none; where a Context cannot go for another reason, the button is
+ * unavailable and says why (UT4). Not shown when the statement uses none.
  */
 function TermsSection({
   terms,
@@ -232,67 +314,55 @@ function TermsSection({
   };
   return (
     <Section title={t('sectionTerms')}>
-      {terms.length === 0 ? (
-        <p className="datum-meta" data-testid="element-terms-none">
-          {t('termsNone')}
-        </p>
-      ) : (
-        <dl className="af-terms" data-testid="element-terms" ref={list}>
-          {terms.map((term) => {
-            const name = term.name && term.name !== term.value ? term.name : null;
-            const definition = definitionOf(term);
-            const context = contextOf(term.id);
-            const why = `term-context-why-${term.id}`;
-            return (
-              <div className="af-term" key={term.id} data-term={term.id}>
-                <dt>
-                  <ReferenceLink aria-label={t('termShowInGlossary', { term: term.value })} onClick={() => onOpen(term.id)}>
-                    {term.value}
+      <dl className="af-terms" data-testid="element-terms" ref={list}>
+        {terms.map((term) => {
+          const name = term.name && term.name !== term.value ? term.name : null;
+          const definition = definitionOf(term);
+          const context = contextOf(term.id);
+          return (
+            <div className="af-term" key={term.id} data-term={term.id}>
+              <dt>
+                <ReferenceLink aria-label={t('termShowInGlossary', { term: term.value })} onClick={() => onOpen(term.id)}>
+                  {term.value}
+                </ReferenceLink>
+                {name && <span className="datum-meta">{name}</span>}
+              </dt>
+              <dd className="af-term-definition" data-none={definition ? undefined : ''}>
+                {definition ?? t('termNoDefinition')}
+              </dd>
+              {context ? (
+                <dd className="af-term-context">
+                  <ReferenceLink
+                    mono
+                    aria-label={t('termIsContextLabel', { term: term.value, identifier: context.identifier })}
+                    onClick={() => onShowContext(context.context)}
+                    data-testid="term-context"
+                  >
+                    {t('termIsContext', { identifier: context.identifier })}
                   </ReferenceLink>
-                  {name && <span className="datum-meta">{name}</span>}
-                </dt>
-                <dd className="af-term-definition" data-none={definition ? undefined : ''}>
-                  {definition ?? t('termNoDefinition')}
                 </dd>
-                {context ? (
+              ) : (
+                offered && (
                   <dd className="af-term-context">
-                    <ReferenceLink
-                      mono
-                      aria-label={t('termIsContextLabel', { term: term.value, identifier: context.identifier })}
-                      onClick={() => onShowContext(context.context)}
-                      data-testid="term-context"
+                    <Button
+                      variant="ghost"
+                      unavailable={refusal !== null}
+                      reason={refusal !== null ? refusalText(refusal, details.kind, t) : undefined}
+                      aria-label={t('termAddAsContextLabel', { term: term.value, identifier: details.identifier })}
+                      onClick={() => {
+                        if (refusal === null && !behind) add(term);
+                      }}
+                      data-testid="term-add-context"
                     >
-                      {t('termIsContext', { identifier: context.identifier })}
-                    </ReferenceLink>
+                      {t('termAddAsContext')}
+                    </Button>
                   </dd>
-                ) : (
-                  offered && (
-                    <dd className="af-term-context">
-                      <Button
-                        variant="ghost"
-                        unavailable={refusal !== null}
-                        aria-label={t('termAddAsContextLabel', { term: term.value, identifier: details.identifier })}
-                        aria-describedby={refusal !== null ? why : undefined}
-                        onClick={() => {
-                          if (refusal === null && !behind) add(term);
-                        }}
-                        data-testid="term-add-context"
-                      >
-                        {t('termAddAsContext')}
-                      </Button>
-                      {refusal !== null && (
-                        <span className="datum-meta" id={why}>
-                          {refusalText(refusal, details.kind, t)}
-                        </span>
-                      )}
-                    </dd>
-                  )
-                )}
-              </div>
-            );
-          })}
-        </dl>
-      )}
+                )
+              )}
+            </div>
+          );
+        })}
+      </dl>
     </Section>
   );
 }
@@ -305,10 +375,14 @@ export interface EvidenceShown {
   rows: readonly EvidenceRow[];
   /** The register's revision: a field follows a newer register even when its text is the same (RS5). */
   revision: number | null;
-  /** Sets the location in the Resource `resource`, or in a new one; answers what the core made of it. */
-  onLocation: (evidence: string, resource: string | null, text: string) => Promise<TextOutcome>;
-  /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53); answers what the core made of it. */
-  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string) => Promise<TextOutcome>;
+  /**
+   * Sets the location in the Resource `resource`, or in a new one; answers
+   * what the core made of it. `shared`, when other evidence cites the
+   * Resource too: every evidence whose location it is, said with the change (EV8).
+   */
+  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[]) => Promise<TextOutcome>;
+  /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53), as `onLocation` the location. */
+  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[]) => Promise<TextOutcome>;
 }
 
 /** The version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
@@ -387,6 +461,8 @@ function EvidenceSection({
 }) {
   const fields = locationFields(row, rows);
   const dated = artifactFields(row, rows);
+  // What a change to a shared field changes too, said when it is made (EV8).
+  const shared = (others: string[]) => (others.length > 0 ? [row.identifier, ...others] : undefined);
   // As a location's: the pair of evidence that cites no Artifact is keyed
   // "new", and so is the Artifact its first set makes, so the date field
   // keeps what is typed in it while the version makes the Artifact.
@@ -399,7 +475,7 @@ function EvidenceSection({
   const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
   const setArtifact = (pair: ArtifactFields, field: ArtifactField) => (text: string) => {
     if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
-    return onArtifact(row.id, pair.artifact, field, text);
+    return onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith));
   };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
@@ -411,7 +487,7 @@ function EvidenceSection({
     field.resource === null || (made.current !== null && !made.current.before.has(field.resource)) ? 'new' : field.resource;
   const commit = (field: LocationField) => (text: string) => {
     if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))) };
-    return onLocation(row.id, field.resource, text);
+    return onLocation(row.id, field.resource, text, shared(field.sharedWith));
   };
   return (
     <Section title={t('sectionEvidence')}>
@@ -431,7 +507,7 @@ function EvidenceSection({
             />
             {field.sharedWith.length > 0 && (
               <p className="datum-meta af-location-shared" data-testid="location-shared">
-                {t('locationShared', { identifiers: field.sharedWith.join(', ') })}
+                {t('sharedWith', { identifiers: field.sharedWith.join(', ') })}
               </p>
             )}
           </Fragment>
@@ -461,7 +537,7 @@ function EvidenceSection({
             />
             {pair.sharedWith.length > 0 && (
               <p className="datum-meta af-location-shared" data-testid="artifact-shared">
-                {t('artifactShared', { identifiers: pair.sharedWith.join(', ') })}
+                {t('sharedWith', { identifiers: pair.sharedWith.join(', ') })}
               </p>
             )}
           </Fragment>
@@ -518,18 +594,22 @@ export interface GuidelinesShown {
  * its pre-check candidates, each of which can be filed as a finding; and
  * File finding…, with Ask an agent to review… beside it while an agent can
  * be reached (DL16). The catalogue's names are English, as published (SG8). A
- * node with no role says SCCG reviews none such.
+ * node SCCG has no profile for has no section, unless proposals touch it.
  */
 function ReviewSection({ details, guidelines, t, language }: { details: ElementDetails; guidelines: GuidelinesShown; t: T; language: Language }) {
   const catalogue = guidelines.catalogue;
   if (!catalogue || catalogue === 'unavailable' || details.acpDescription) return null;
   const sccg = details.sccg;
   const profile = sccg?.profile ? catalogue.profiles.find((each) => each.id === sccg.profile) : undefined;
+  if ((!sccg || !profile) && guidelines.proposals.length === 0) return null;
+  // While a proposal is previewed, findings wait: they are filed on the case (PP8).
+  const previewing = guidelines.onPropose === null;
+  const interpretations = [
+    ...new Set(guidelines.candidates.map((candidate) => catalogue.prechecks.find((each) => each.id === candidate.code)?.interpretation)),
+  ].filter((interpretation): interpretation is string => !!interpretation);
   return (
     <Section title={t('sectionReview')} data-testid="element-review">
-      {!sccg || !profile ? (
-        <p className="datum-meta">{t('sccgNoProfile')}</p>
-      ) : (
+      {sccg && profile && (
         <>
           <p className="af-review-profile">
             <span data-testid="element-sccg-role" title={t('sccgRole')} aria-label={`${t('sccgRole')}: ${roleText(sccg.role, t)}`}>
@@ -588,7 +668,13 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
           )}
           {guidelines.candidates.length > 0 && (
             <div className="af-element-pass" data-testid="element-sccg-candidates">
-              <h4>{t('sccgCandidates')}</h4>
+              <div className="af-heading-tip">
+                <h4>{t('sccgCandidates')}</h4>
+                {/* How the pre-check reads, in the catalogue's English (EP19): beside the heading, so it is not part of its name. */}
+                {interpretations.length > 0 && (
+                  <HelpTip label={t('sccgCandidatesAbout')} text={interpretations.join(' ')} lang="en" data-testid="element-sccg-interpretation" />
+                )}
+              </div>
               <ul className="af-element-guidelines">
                 {guidelines.candidates.map((candidate) => (
                   <li key={candidate.code}>
@@ -608,55 +694,39 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                   </li>
                 ))}
               </ul>
-              {[...new Set(guidelines.candidates.map((candidate) => catalogue.prechecks.find((each) => each.id === candidate.code)?.interpretation))]
-                .filter((interpretation): interpretation is string => !!interpretation)
-                .map((interpretation) => (
-                  <p key={interpretation} className="datum-meta" lang="en">
-                    {interpretation}
-                  </p>
-                ))}
             </div>
           )}
-          {guidelines.onPropose ? (
-            <div className="af-element-actions">
-              <Button data-testid="element-review-file" onClick={() => guidelines.onFile([], '')}>
-                {t('reviewFileFinding')}
+          {/* Previewing a proposal, filing and proposing wait, and say why when tried (UT4). */}
+          <div className="af-element-actions">
+            <Button
+              data-testid="element-review-file"
+              unavailable={previewing}
+              reason={previewing ? t('previewingReason') : undefined}
+              onClick={() => {
+                if (!previewing) guidelines.onFile([], '');
+              }}
+            >
+              {t('reviewFileFinding')}
+            </Button>
+            {guidelines.onAskReview && (
+              <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
+                {t('askReview')}
               </Button>
-              {guidelines.onAskReview && (
-                <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
-                  {t('askReview')}
-                </Button>
-              )}
-              <Button data-testid="element-review-propose" onClick={() => guidelines.onPropose?.()}>
-                {t('proposalPropose')}
+            )}
+            <Button
+              data-testid="element-review-propose"
+              unavailable={previewing}
+              reason={previewing ? t('previewingReason') : undefined}
+              onClick={() => guidelines.onPropose?.()}
+            >
+              {t('proposalPropose')}
+            </Button>
+            {guidelines.onPacket && (
+              <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                {t('packetOpen')}
               </Button>
-              {guidelines.onPacket && (
-                <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
-                  {t('packetOpen')}
-                </Button>
-              )}
-            </div>
-          ) : (
-            <>
-              <p className="datum-meta" data-testid="element-review-proposing">
-                {t('proposalFindingsWait')}
-              </p>
-              {(guidelines.onAskReview || guidelines.onPacket) && (
-                <div className="af-element-actions">
-                  {guidelines.onAskReview && (
-                    <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
-                      {t('askReview')}
-                    </Button>
-                  )}
-                  {guidelines.onPacket && (
-                    <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
-                      {t('packetOpen')}
-                    </Button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
+            )}
+          </div>
         </>
       )}
       {guidelines.proposals.length > 0 && (
@@ -680,9 +750,11 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
           </ul>
         </div>
       )}
-      <p className="datum-meta" lang={language}>
-        {t('sccgVersion', { version: catalogue.sccgVersion })}
-      </p>
+      {sccg && profile && (
+        <p className="datum-meta" lang={language}>
+          {t('sccgVersion', { version: catalogue.sccgVersion })}
+        </p>
+      )}
     </Section>
   );
 }
@@ -697,7 +769,7 @@ function ElementSection({
   revision,
   t,
   onText,
-  onUndeveloped,
+  marks,
   onUndo,
   onOpenAway,
   onOpenModule,
@@ -712,7 +784,7 @@ function ElementSection({
   revision: number;
   t: T;
   onText: OnText;
-  onUndeveloped: OnUndeveloped;
+  marks: MarksShown;
   onUndo: OnUndo;
   onOpenAway: OnOpenAway;
   onOpenModule: OnOpenModule;
@@ -728,8 +800,9 @@ function ElementSection({
   // texts are read-only. Dimmed once it has taken 300 ms, as an answer being
   // checked is (RS10), so a quick read never flickers.
   const freshness = useFreshness(behind);
-  // An away element (R19): its texts are the cited element's, shown here
-  // and changed there (W62, MX4).
+  // An away element (R19): it reads as a citation (R3). Its texts and marks
+  // are the cited element's, shown here as values and changed there (W62,
+  // MX4), where "Edit in" goes.
   const away = details.away;
   // A module or contract reference (R27, R28): its identifier is the
   // module's, changed by renaming the module (W69); its texts are its own.
@@ -737,41 +810,205 @@ function ElementSection({
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
-  // The undeveloped mark as the checkbox asked for it, shown at once: the
-  // core answers after the click, in its worker (P5) or the desktop's. Not
-  // applied, the box shows the mark as it is; applied, the asked one until
-  // the details are of the revision it made (`markingShown`).
-  const [marking, setMarking] = useState<Marking | null>(null);
-  const undeveloped = marking && markingShown(marking, details.id, revision) ? marking.undeveloped : details.undeveloped;
-  useEffect(() => setMarking((now) => (now && now.made !== null && !markingShown(now, details.id, revision) ? null : now)), [details, revision]);
-  // What marking it undeveloped replaced, said at the checkbox (UT3) until
-  // the next change, a press elsewhere or Escape.
-  const [replaced, setReplaced] = useState<Replaced | null>(null);
-  const replacedShown = replaced !== null && consequenceShown(replaced, details.id, revision) && !behind;
-  useEffect(() => setReplaced((now) => (now && (now.id !== details.id || revision > now.made) ? null : now)), [details.id, revision]);
-  const undevelopedBox = useRef<HTMLInputElement>(null);
-  const markUndeveloped = (to: boolean) => {
-    // Inert already; never sent for an element the user has left.
-    if (behind) return;
-    const asked: Marking = { id: details.id, revision, undeveloped: to, made: null };
-    setMarking(asked);
-    setReplaced(null);
+  // Each mark as its control asked for it, shown at once: the core answers
+  // after the click, in its worker (P5) or the desktop's. Not applied, the
+  // control shows the mark as it is; applied, the asked one until the
+  // details are of the revision it made (`markingShown`).
+  const [supportMarking, setSupportMarking] = useState<Marking<Support> | null>(null);
+  const [publicMarking, setPublicMarking] = useState<Marking<boolean> | null>(null);
+  const support = supportMarking && markingShown(supportMarking, details.id, revision) ? supportMarking.value : supportOf(details);
+  const isPublic = publicMarking && markingShown(publicMarking, details.id, revision) ? publicMarking.value : details.public;
+  useEffect(() => {
+    const done = <V,>(now: Marking<V> | null) => (now && now.made !== null && !markingShown(now, details.id, revision) ? null : now);
+    setSupportMarking(done);
+    setPublicMarking(done);
+  }, [details, revision]);
+  // What a mark changed besides what was clicked, said at its control (UT3)
+  // until the next change, a press elsewhere or Escape.
+  const [said, setSaid] = useState<Said | null>(null);
+  const saidShown = said !== null && consequenceShown(said, details.id, revision) && !behind;
+  useEffect(() => setSaid((now) => (now && (now.id !== details.id || revision > now.made) ? null : now)), [details.id, revision]);
+  // The Support choice's radio that is checked: its popup is placed there, and Undo gives it the focus back.
+  const supportGroup = useRef<HTMLDivElement>(null);
+  const supportAnchor = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return supportGroup.current?.querySelector<HTMLElement>('input:checked') ?? supportGroup.current;
+      },
+    }),
+    [],
+  );
+  const publicBox = useRef<HTMLInputElement>(null);
+  // A choice that clears its row's reason to be (a stale mark cleared, or a
+  // node no longer public where it no longer could be) takes the row away:
+  // the focus it had stays in the panel rather than falling to the page.
+  const panel = useRef<HTMLDivElement>(null);
+  const focusInMark = useRef(false);
+  const markFocus = {
+    onFocus: () => {
+      focusInMark.current = true;
+    },
+    onBlur: (event: FocusEvent) => {
+      if (event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget as Node)) focusInMark.current = false;
+    },
+  };
+
+  /** Asks for a mark, shown at once, and says what it changed besides when the core has made it. */
+  const mark = <V,>(
+    setMarking: (update: (now: Marking<V> | null) => Marking<V> | null) => void,
+    value: V,
+    run: () => Promise<MarkOutcome>,
+    consequence: Omit<Said, 'id' | 'made'> | null,
+  ) => {
+    const asked: Marking<V> = { id: details.id, revision, value, made: null };
+    setMarking(() => asked);
+    setSaid(null);
     const answered = (made: number | null) => setMarking((now) => (now !== asked ? now : made !== null ? { ...asked, made } : null));
-    // Marking a Goal to be supported by contract undeveloped replaces that
-    // mark (GSN v3 Table 1:4-1): the status says so, and a popup at the checkbox.
-    const replaces = to && details.supportedByContract;
-    const { id, identifier } = details;
-    onUndeveloped(id, to, revision, identifier, replaces).then(
+    const { id } = details;
+    run().then(
       ({ outcome, revision: made }) => {
         answered(outcome === 'applied' ? made : null);
-        if (replaces && outcome === 'applied' && made !== null) setReplaced({ id, identifier, made });
+        if (consequence && outcome === 'applied' && made !== null) setSaid({ ...consequence, id, made });
       },
       () => answered(null),
     );
   };
-  const tip = undevelopedTip(details, undeveloped);
+
+  // Support (UT7, R1): one mark in place of the other is one edit of the
+  // core (W26, W70), said at the choice and in the status line (UT3).
+  const reasons = supportReasons(details, t);
+  const chooseSupport = (to: Support) => {
+    // Inert already; never sent for an element the user has left. While a
+    // choice is on its way, the next would be asked from a mark the goal may
+    // not have: it waits for the answer.
+    if (behind || to === support || reasons[to] !== undefined) return;
+    if (supportMarking !== null && supportMarking.id === details.id && supportMarking.made === null) return;
+    const from = support;
+    const { id, identifier } = details;
+    const run = () => {
+      if (to === 'undeveloped') return marks.onUndeveloped(id, true, revision, identifier, from === 'contract');
+      if (to === 'contract') return marks.onContract(id, true, revision, identifier, from === 'undeveloped');
+      return from === 'undeveloped' ? marks.onUndeveloped(id, false, revision, identifier) : marks.onContract(id, false, revision, identifier, false);
+    };
+    const replaced =
+      from !== 'none' && to !== 'none'
+        ? { at: 'support' as const, text: (to === 'undeveloped' ? 'markedUndevelopedReplaced' : 'markedSupportedByContractReplaced') as MessageKey, values: { identifier } }
+        : null;
+    mark(setSupportMarking, to, run, replaced);
+  };
+  // The arrow keys move through a radio group and check each option they
+  // pass. Each is held, shown checked, and asked for only once the keys
+  // rest, Enter or Space is pressed, or the focus leaves the choice: passing
+  // an option is not an edit (UT7).
+  const [held, setHeld] = useState<{ id: string; value: Support } | null>(null);
+  const heldNow = useRef<{ id: string; value: Support } | null>(null);
+  const arrowed = useRef(false);
+  const resting = useRef<number | undefined>(undefined);
+  const chosen = useRef(chooseSupport);
+  chosen.current = chooseSupport;
+  const settle = () => {
+    window.clearTimeout(resting.current);
+    // The choice before it is still on its way: held until it is answered.
+    if (heldNow.current && supportMarking !== null && supportMarking.id === details.id && supportMarking.made === null) {
+      resting.current = window.setTimeout(() => settled.current(), 200);
+      return;
+    }
+    const choice = heldNow.current;
+    heldNow.current = null;
+    setHeld(null);
+    if (choice && choice.id === details.id) chosen.current(choice.value);
+  };
+  const settled = useRef(settle);
+  settled.current = settle;
+  useEffect(() => {
+    heldNow.current = null;
+    setHeld(null);
+    window.clearTimeout(resting.current);
+  }, [details.id]);
+  useEffect(() => () => window.clearTimeout(resting.current), []);
+  const supportChanged = (to: Support) => {
+    if (!arrowed.current) {
+      // A click after the keys: it is the choice, not what they passed.
+      window.clearTimeout(resting.current);
+      heldNow.current = null;
+      setHeld(null);
+      return chooseSupport(to);
+    }
+    if (behind || reasons[to] !== undefined) return;
+    heldNow.current = { id: details.id, value: to };
+    setHeld(heldNow.current);
+    window.clearTimeout(resting.current);
+    resting.current = window.setTimeout(() => settled.current(), 800);
+  };
+  const supportKeys = {
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key.startsWith('Arrow')) arrowed.current = true;
+      else if ((event.key === 'Enter' || event.key === ' ') && heldNow.current) settle();
+    },
+    onKeyUp: () => {
+      arrowed.current = false;
+    },
+    // Focus gone elsewhere settles it; gone nowhere (WebKit, on a press on
+    // another option), the click decides, or the keys' rest does.
+    onBlur: (event: FocusEvent) => {
+      if (heldNow.current && event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget as Node)) settle();
+    },
+  };
+  const supportValue = held && held.id === details.id ? held.value : support;
+  const stale = supportStale(details);
+  const tip = supportTip(stale);
+
+  // Public (UT8, R2): set and cleared as from the node's menu (W67). The
+  // first public mark of a module narrows it, the last shares it again
+  // (MX16): said at the checkbox and in the status line (UT3).
+  const publicOffer = away === null ? publicOffered(details, marks.modules) : null;
+  const supportRow = supportShown(details);
+  const publicRow = publicOffer !== null;
+  useLayoutEffect(() => {
+    if (!focusInMark.current) return;
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    const target = panel.current;
+    if (lost && target) {
+      focusInMark.current = false;
+      // Focusable only while it holds that focus: a click in the panel
+      // still focuses what it lands on, or nothing.
+      target.tabIndex = -1;
+      target.focus();
+      target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
+    }
+  }, [supportRow, publicRow]);
+  const setPublic = (to: boolean) => {
+    if (behind || !publicOffer || publicOffer.refusal !== null || to === isPublic) return;
+    const { id, identifier, kind } = details;
+    // A mark asked for and not yet in the details is taken back by this one:
+    // what it narrowed is shared again, or the other way round.
+    const pending = isPublic !== details.public;
+    const module = (to !== pending ? publicOffer.narrowing?.module : publicOffer.widening) ?? undefined;
+    const cited = to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.affected, t) : '';
+    const changed =
+      module === undefined
+        ? null
+        : {
+            at: 'public' as const,
+            text: (to ? (cited ? 'madePublicNarrowedCited' : 'madePublicNarrowed') : 'clearedPublicShared') as MessageKey,
+            values: { identifier, module, names: cited },
+          };
+    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined), changed);
+  };
+  const consequence = (at: Said['at'], anchor: RefObject<HTMLElement | null>) => (
+    <Consequence
+      open={saidShown && said?.at === at}
+      anchor={anchor}
+      action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
+      onDismiss={() => setSaid(null)}
+      data-testid={`element-${at}-consequence`}
+    >
+      {said?.at === at && t(said.text, said.values)}
+    </Consequence>
+  );
+
   return (
-    <div data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={checkingClass(freshness) || undefined}>
+    <div ref={panel} data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={checkingClass(freshness) || undefined}>
       <Section title={t('sectionElement')}>
         {/* What it is, then as the element reads: its identifier, its name,
             then what it says. The SACM id is the file's own and is not
@@ -784,84 +1021,101 @@ function ElementSection({
               {kindLabel(details, t)}
             </p>
           </div>
-          <TextProperty
-            label={t('propertyId')}
-            value={details.identifier}
-            of={revision}
-            waiting={behind}
-            onCommit={set('identifier')}
-            hint={away ? t('awayReadOnlyHint') : reference ? t('referenceIdentifierHint') : t('fieldHint')}
-            readOnly={away !== null || reference !== null}
-            mono
-            data-testid="element-identifier"
-          />
-          {/* A module reference: the module it names; a contract
-              reference: its contract module (R30). Each opens, unless the
-              view does not draw it (AF-VIEW-022). */}
-          {reference && (
-            <div className="af-text-property" data-testid="element-reference">
-              <span className="af-text-label">{t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')}</span>
-              <p className="af-text-value">
-                <span data-testid="element-reference-module">{reference.identifier}</span>{' '}
-                {reference.opens && (
-                  <ReferenceLink onClick={() => onOpenModule(reference.names)} data-testid="element-reference-open">
-                    {t(details.kind === 'contractReference' ? 'referenceOpenContract' : 'referenceOpenModule')}
+          {away ? (
+            <>
+              {/* A citation: what it repeats, and where that is edited (MX14). */}
+              <div className="af-text-property">
+                <span className="af-text-label">{t('propertyId')}</span>
+                <p className="af-text-value" data-mono="" data-testid="element-identifier">
+                  {details.identifier}
+                </p>
+              </div>
+              <div className="af-text-property" data-testid="element-away">
+                <span className="af-text-label">{t('propertyModule')}</span>
+                <p className="af-text-value">
+                  <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
+                    {t('awayEditIn', { module: away.module })}
                   </ReferenceLink>
-                )}
-              </p>
-            </div>
-          )}
-          {/* An away element: the module it repeats an element of, which
-              opens there with that element selected (MX14). */}
-          {away && (
-            <div className="af-text-property" data-testid="element-away">
-              <span className="af-text-label">{t('propertyModule')}</span>
-              <p className="af-text-value">
-                <span data-testid="element-away-module">{away.module}</span>{' '}
-                <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
-                  {t('awayOpenInModule')}
-                </ReferenceLink>
-              </p>
-            </div>
-          )}
-          {/* A term context (T4): the term it names. While a text of its
-              own is empty, the term's is drawn, and the field shows it. */}
-          {term && (
-            <div className="af-text-property" data-testid="element-term">
-              <span className="af-text-label">{t('propertyTerm')}</span>
-              <p className="af-text-value">
-                <ReferenceLink onClick={() => terms.onOpen(term.id)}>{term.name}</ReferenceLink>
-              </p>
-            </div>
-          )}
-          <TextProperty
-            label={t('propertyName')}
-            value={details.name ?? ''}
-            of={revision}
-            waiting={behind}
-            onCommit={set('name')}
-            readOnly={away !== null}
-            hint={away ? t('awayReadOnlyHint') : term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
-            placeholder={term?.name}
-            data-testid="element-name"
-          />
-          <TextProperty
-            label={t('propertyStatement')}
-            value={details.statement ?? ''}
-            of={revision}
-            waiting={behind}
-            onCommit={set('statement')}
-            readOnly={away !== null}
-            hint={away ? t('awayReadOnlyHint') : term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
-            placeholder={term?.definition ?? undefined}
-            multiline
-            data-testid="element-statement"
-          />
-          {term && <p className="datum-meta af-term-context-hint">{t('termContextHint')}</p>}
-          {away && (
-            <p className="datum-meta af-term-context-hint" data-testid="element-away-hint">
-              {t('awayReadOnlyHint')}
-            </p>
+                </p>
+              </div>
+              {details.name && (
+                <div className="af-text-property">
+                  <span className="af-text-label">{t('propertyName')}</span>
+                  <p className="af-text-value" data-testid="element-name">
+                    {details.name}
+                  </p>
+                </div>
+              )}
+              {details.statement && (
+                <div className="af-text-property" data-multiline="">
+                  <span className="af-text-label">{t('propertyStatement')}</span>
+                  <p className="af-text-value" data-prose="" data-testid="element-statement">
+                    {details.statement}
+                  </p>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <TextProperty
+                label={t('propertyId')}
+                value={details.identifier}
+                of={revision}
+                waiting={behind}
+                onCommit={set('identifier')}
+                hint={reference ? t('referenceIdentifierHint') : t('fieldHint')}
+                readOnly={reference !== null}
+                mono
+                data-testid="element-identifier"
+              />
+              {/* A module reference: the module it names; a contract
+                  reference: its contract module (R30). Each opens, unless the
+                  view does not draw it (AF-VIEW-022). */}
+              {reference && (
+                <div className="af-text-property" data-testid="element-reference">
+                  <span className="af-text-label">{t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')}</span>
+                  <p className="af-text-value">
+                    <span data-testid="element-reference-module">{reference.identifier}</span>{' '}
+                    {reference.opens && (
+                      <ReferenceLink onClick={() => onOpenModule(reference.names)} data-testid="element-reference-open">
+                        {t(details.kind === 'contractReference' ? 'referenceOpenContract' : 'referenceOpenModule')}
+                      </ReferenceLink>
+                    )}
+                  </p>
+                </div>
+              )}
+              {/* A term context (T4): the term it names. While a text of its
+                  own is empty, the term's is drawn, and the field shows it. */}
+              {term && (
+                <div className="af-text-property" data-testid="element-term">
+                  <span className="af-text-label">{t('propertyTerm')}</span>
+                  <p className="af-text-value">
+                    <ReferenceLink onClick={() => terms.onOpen(term.id)}>{term.name}</ReferenceLink>
+                  </p>
+                </div>
+              )}
+              <TextProperty
+                label={t('propertyName')}
+                value={details.name ?? ''}
+                of={revision}
+                waiting={behind}
+                onCommit={set('name')}
+                hint={term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
+                placeholder={term?.name}
+                data-testid="element-name"
+              />
+              <TextProperty
+                label={t('propertyStatement')}
+                value={details.statement ?? ''}
+                of={revision}
+                waiting={behind}
+                onCommit={set('statement')}
+                hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
+                placeholder={term?.definition ?? undefined}
+                multiline
+                data-testid="element-statement"
+              />
+            </>
           )}
           {/* The ball on the line into it (R18), set from the line's menu
               (W55); a solid ball's label is typed here (W56). */}
@@ -886,52 +1140,56 @@ function ElementSection({
           {labelShown(details) === 'remove' && (
             <div className="af-text-property" data-testid="element-multiplicity-label-case">
               <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
-              <p className="af-text-value">{details.multiplicityLabel}</p>
-              <p className="datum-meta af-term-context-hint">{t('multiplicityLabelCaseHint')}</p>
+              <p className="af-text-value">
+                {details.multiplicityLabel} <HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
+              </p>
               <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
                 {t('removeLabel')}
               </Button>
             </div>
           )}
-          {/* Only a Goal is undeveloped. One that is supported cannot be
-              marked, and says why; a mark the file left on one is cleared. */}
-          {details.kind === 'goal' && !details.acpDescription && away === null && details.undevelopedRefusal !== 'AF-EDIT-021' && (
-            <div className="af-text-property" data-testid="element-undeveloped">
-              <div className="af-undeveloped-row">
-                <Checkbox
-                  ref={undevelopedBox}
-                  label={t('undeveloped')}
-                  checked={undeveloped}
-                  unavailable={details.undevelopedRefusal !== null}
-                  reason={details.undevelopedRefusal === null ? undefined : undevelopedReason(details.undevelopedRefusal, t)}
-                  onChange={(event) => markUndeveloped(event.target.checked)}
+          {/* Support (UT7, R1): only a Goal of the module, with no support
+              of its own, or with a mark out of date, which is cleared here. */}
+          {supportRow && (
+            <div className="af-text-property" data-testid="element-support" {...markFocus}>
+              <span className="af-mark-legend">
+                {/* The group's name is its legend; this is what is seen. */}
+                <span className="af-text-label" aria-hidden>
+                  {t('support')}
+                </span>
+                <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} data-testid="element-support-tip" />
+              </span>
+              <div ref={supportGroup} className="af-support" {...supportKeys}>
+                <SegmentedControl<Support>
+                  legend={t('support')}
+                  value={supportValue}
+                  onChange={supportChanged}
+                  options={[
+                    { value: 'none', label: t('supportNone'), unavailable: reasons.none },
+                    { value: 'undeveloped', label: t('undeveloped'), unavailable: reasons.undeveloped },
+                    { value: 'contract', label: t('supportByContract'), unavailable: reasons.contract },
+                  ]}
                 />
-                {/* Its Undo follows the checkbox in the Tab order. */}
-                <Consequence
-                  open={replacedShown}
-                  anchor={undevelopedBox}
-                  action={replaced ? { label: t('undo'), onClick: () => onUndo(replaced.made) } : undefined}
-                  onDismiss={() => setReplaced(null)}
-                  data-testid="element-undeveloped-consequence"
-                >
-                  {replaced && t('markedUndevelopedReplaced', { identifier: replaced.identifier })}
-                </Consequence>
-                <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} data-testid="element-undeveloped-tip" />
+                {/* Its Undo follows the choice in the Tab order. */}
+                {consequence('support', supportAnchor)}
               </div>
             </div>
           )}
-          {/* The to-be-supported-by-contract decorator (R29, MX18): set and cleared from the goal's menu. */}
-          {details.supportedByContract && (
-            <div className="af-text-property" data-testid="element-supported-by-contract">
-              <span className="af-text-label">{t('propertySupportedByContract')}</span>
-              <p className="datum-meta">{t(contractHint(details))}</p>
-            </div>
-          )}
-          {/* The public decorator (R26, MX16): set and cleared from the node's menu. */}
-          {details.public && (
-            <div className="af-text-property" data-testid="element-public">
-              <span className="af-text-label">{t('propertyPublic')}</span>
-              <p className="datum-meta">{t('publicHint')}</p>
+          {/* Public (UT8, R2): where the node's menu offers it. */}
+          {publicOffer && (
+            <div className="af-text-property" data-testid="element-public" {...markFocus}>
+              <div className="af-mark-row">
+                <Checkbox
+                  ref={publicBox}
+                  label={t('propertyPublic')}
+                  checked={isPublic}
+                  unavailable={publicOffer.refusal !== null}
+                  reason={publicOffer.refusal === null ? undefined : refusalText(publicOffer.refusal, details.kind, t, citerNames(publicOffer.citedBy, t))}
+                  onChange={(event) => setPublic(event.target.checked)}
+                />
+                {consequence('public', publicBox)}
+                <HelpTip label={t('publicAbout')} text={t('publicTip')} data-testid="element-public-tip" />
+              </div>
             </div>
           )}
           {/* What the view says of it: not edited here. */}
@@ -946,16 +1204,7 @@ function ElementSection({
         </div>
       </Section>
       {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
-      {/* An away solution is no evidence of this module (V1): its location,
-          version and date are the cited solution's, given there. */}
-      {away && details.kind === 'solution' && (
-        <Section title={t('sectionEvidence')}>
-          <p className="datum-meta" data-testid="element-away-evidence">
-            {t('awayEvidenceHint')}
-          </p>
-        </Section>
-      )}
-      {terms.terms && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
+      {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
     </div>
   );
@@ -1005,7 +1254,7 @@ export function ElementProperties({
   selected,
   t,
   onText,
-  onUndeveloped,
+  marks,
   onUndo,
   onOpenAway,
   onOpenModule,
@@ -1019,9 +1268,10 @@ export function ElementProperties({
   selected: string | null;
   t: T;
   onText: OnText;
-  onUndeveloped: OnUndeveloped;
+  /** How a Goal's support marks and a node's public mark are set, and where they are offered. */
+  marks: MarksShown;
   onUndo: OnUndo;
-  /** Shows the diagram of the package `pkg` with the element `cites` selected: "Open in module". */
+  /** Shows the diagram of the package `pkg` with the element `cites` selected: "Edit in {module}". */
   onOpenAway: OnOpenAway;
   /** Shows the diagram of a module a module reference names: "Open module". */
   onOpenModule: OnOpenModule;
@@ -1040,7 +1290,7 @@ export function ElementProperties({
       revision={details.revision}
       t={t}
       onText={onText}
-      onUndeveloped={onUndeveloped}
+      marks={marks}
       onUndo={onUndo}
       onOpenAway={onOpenAway}
       onOpenModule={onOpenModule}

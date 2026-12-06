@@ -58,11 +58,13 @@ test('a goal to be supported by contract is drawn with the decorator and said so
   const g4 = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'G4')!;
   expect(g4.decorators.map((decorator) => decorator.type).sort()).toEqual(['contract', 'uninstantiated']);
   await clickNode(page, 'G2');
-  await expect(page.getByTestId('element-supported-by-contract')).toContainText('To be supported by contract');
   await expect(page.getByTestId('element-properties')).toContainText('Goal, to be supported by contract');
-  // No standing sentence beside Undeveloped (UT1): marking it says what it replaced when it is done (e2e/ui-patterns.spec.ts).
-  await expect(page.getByTestId('element-undeveloped')).toHaveText('Undeveloped');
-  await expect(page.getByTestId('element-undeveloped').getByRole('checkbox', { name: 'Undeveloped' })).toBeEnabled();
+  // One Support choice, By contract chosen, and no standing sentence (UT1, UT7): choosing the other
+  // mark says what it replaced when it is done (e2e/support.spec.ts).
+  const support = page.getByTestId('element-support');
+  await expect(support.getByRole('radio', { name: 'By contract' })).toBeChecked();
+  await expect(support.getByRole('radio', { name: 'Undeveloped' })).toBeEnabled();
+  await expect(support).toHaveText('SupportSupportNoneUndevelopedBy contract');
 });
 
 test('the mark is set from a goal’s menu in place of the undeveloped mark, cleared again, and taken back by one undo', async ({ page }) => {

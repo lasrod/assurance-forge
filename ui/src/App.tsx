@@ -18,7 +18,7 @@ import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
+import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { PublicDialog } from './PublicDialog';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
@@ -365,6 +365,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'uninstantiatedSet':
       return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
     case 'publicSet':
+      if (state.module !== undefined && state.isPublic && state.cited)
+        return { text: t('madePublicNarrowedCited', { identifier: state.identifier, module: state.module, names: state.cited }) };
       if (state.module !== undefined)
         return { text: t(state.isPublic ? 'madePublicNarrowed' : 'clearedPublicShared', { identifier: state.identifier, module: state.module }) };
       return { text: t(state.isPublic ? 'madePublic' : 'clearedPublic', { identifier: state.identifier }) };
@@ -391,9 +393,11 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('categoryRemoved', { name: state.name }) };
     case 'glossaryChanged':
       return { text: t('glossaryChanged') };
+    // Shared with other evidence (EV8): the change is theirs too, and said so.
     case 'locationChanged':
-      return { text: t('locationChanged') };
+      return { text: state.shared ? t('locationChangedFor', { identifiers: nameList(language, state.shared) }) : t('locationChanged') };
     case 'artifactChanged':
+      if (state.shared) return { text: t(state.field === 'version' ? 'versionChangedFor' : 'dateChangedFor', { identifiers: nameList(language, state.shared) }) };
       return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
     case 'resourceRemoved':
       return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
@@ -1161,8 +1165,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
-    onLocation: (id, resource, text) => doc.setLocation(id, resource, t('evidence'), text, followEdit),
-    onArtifact: (id, artifact, field, text) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit),
+    onLocation: (id, resource, text, shared) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared),
+    onArtifact: (id, artifact, field, text, shared) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
   // the layout is and never in a file. Claims and evidence is off until the
@@ -1264,16 +1268,39 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   );
   /** The to-be-supported-by-contract mark of a Goal set or cleared (W70, MX18); the view keeps the Goal in place. */
   const setSupportedByContract = useCallback(
-    (id: string, supportedByContract: boolean, revision: number, identifier: string, wasUndeveloped: boolean) =>
-      setSupportedByContractWith(id, supportedByContract, revision, identifier, wasUndeveloped, followEdit),
+    async (id: string, supportedByContract: boolean, revision: number, identifier: string, wasUndeveloped: boolean): Promise<MarkOutcome> => {
+      let made: number | null = null;
+      const outcome = await setSupportedByContractWith(id, supportedByContract, revision, identifier, wasUndeveloped, followEdit, (at) => {
+        made = at;
+      });
+      return { outcome, revision: made };
+    },
     [setSupportedByContractWith, followEdit],
   );
-  /** The public mark of a node set or cleared (W67, MX16); the view keeps the node in place. */
+  /**
+   * The public mark of a node set or cleared (W67, MX16); the view keeps the
+   * node in place. `module`, the module it narrows or shares again; `cited`,
+   * the away elements a narrowing reports, named.
+   */
   const setPublic = useCallback(
-    (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string) =>
-      setPublicWith(id, isPublic, revision, identifier, about, followEdit, module),
+    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string): Promise<MarkOutcome> => {
+      let made: number | null = null;
+      const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
+        made = at;
+      });
+      return { outcome, revision: made };
+    },
     [setPublicWith, followEdit],
   );
+  // How Element Properties sets a Goal's support marks and a node's public
+  // mark (UT7, UT8), and where it offers them: as the node's menu does.
+  const argumentPackages = packages.filter((item) => item.kind === 'ArgumentPackage').length;
+  const selectedMarks: MarksShown = {
+    onUndeveloped: setUndeveloped,
+    onContract: setSupportedByContract,
+    onPublic: setPublic,
+    modules: argumentPackages,
+  };
   // The first public mark of a module with no interface, waiting for the
   // user: the away elements it narrows are listed first (MX16).
   const [confirmPublic, setConfirmPublic] = useState<{
@@ -2954,7 +2981,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       selected={selected}
                       t={t}
                       onText={setText}
-                      onUndeveloped={setUndeveloped}
+                      marks={selectedMarks}
                       onUndo={undoOf}
                       onOpenAway={(cites, pkg) => showIn(cites, pkg)}
                       onOpenModule={(pkg) => void showPackage(pkg)}
@@ -3527,7 +3554,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onConfirm={() => {
               const asked = confirmPublic;
               setConfirmPublic(null);
-              if (asked) setPublic(asked.id, true, asked.revision, asked.identifier, asked.about, asked.narrowing.module);
+              if (asked) void setPublic(asked.id, true, asked.revision, asked.identifier, asked.about, asked.narrowing.module, citerNames(asked.narrowing.affected, t));
             }}
           />
         )}

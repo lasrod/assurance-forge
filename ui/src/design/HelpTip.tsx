@@ -16,6 +16,8 @@ export interface HelpTipProps {
   text: string;
   /** `warning` for a state that needs attention: a warning sign in place of the (?). */
   tone?: 'info' | 'warning';
+  /** The text's language, where it is not the interface's: a catalogue's English, say. */
+  lang?: string;
   'data-testid'?: string;
 }
 
@@ -27,7 +29,7 @@ export interface HelpTipProps {
  * The text is put in a live region beside the button as it opens, so a
  * screen reader says it without the focus moving. One is open at a time.
  */
-export function HelpTip({ label, text, tone = 'info', 'data-testid': testId }: HelpTipProps) {
+export function HelpTip({ label, text, tone = 'info', lang, 'data-testid': testId }: HelpTipProps) {
   const button = useRef<HTMLButtonElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
   const tip = useTip(button, bubble);
@@ -55,7 +57,7 @@ export function HelpTip({ label, text, tone = 'info', 'data-testid': testId }: H
       <span role="status" className="af-help-tip-live">
         {tip.open && (
           <TipBubble open anchor={button} bubble={bubble} role={null} tone={tone} onPointerEnter={tip.onTip} onPointerLeave={tip.leave}>
-            {text}
+            {lang ? <span lang={lang}>{text}</span> : text}
           </TipBubble>
         )}
       </span>

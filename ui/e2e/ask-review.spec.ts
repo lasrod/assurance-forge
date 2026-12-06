@@ -278,7 +278,7 @@ test('the marks are not drawn while a proposal is open, nor the legend shown', a
   await askForSelected(page);
   await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [] });
   await page.getByTestId('element-review-propose').click();
-  await expect(page.getByTestId('element-review-proposing')).toBeVisible();
+  await expect(page.getByTestId('element-review-file')).toHaveAttribute('aria-disabled', 'true');
   await expect.poll(() => requested(page)).toBeNull();
   await expect(strip(page)).toBeVisible();
   await expect(strip(page).getByTestId('review-request-legend')).toHaveCount(0);
@@ -291,7 +291,7 @@ test('not offered while a proposal is open, whose elements an agent does not rea
   await select(page, /\bG3$/, 'G3');
   await expect(page.getByTestId('element-review-ask')).toBeVisible();
   await page.getByTestId('element-review-propose').click();
-  await expect(page.getByTestId('element-review-proposing')).toBeVisible();
+  await expect(page.getByTestId('element-review-file')).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('element-review-ask')).toHaveCount(0);
   // Nor from the node's menu.
   await rightClickNode(page, 'G3');

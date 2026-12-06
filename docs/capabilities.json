@@ -1340,14 +1340,15 @@
     {
       "id": "AF-MOD-011",
       "title": "Public decorator",
-      "description": "An element other modules may cite is drawn with GSN's public decorator, and made public or private from its menu.",
+      "description": "An element other modules may cite is drawn with GSN's public decorator, and made public or private from its menu or from the Public checkbox in Element Properties.",
       "status": "available",
       "milestone": "later",
       "tests": [
         "crates/af-gsn/tests/public.rs::r26_what_an_interface_cites_is_public_and_nothing_else",
         "crates/af-gsn/tests/public.rs::w67_setting_it_cites_the_element_in_its_module_s_interface",
         "crates/af-layout/tests/layout.rs::mx16_on_a_box_the_decorator_is_inside_at_the_top_right_with_the_text_below_it",
-        "ui/e2e/public.spec.ts::a goal is made public from its menu, drawn and said so, cleared again, and taken back by one undo"
+        "ui/e2e/public.spec.ts::a goal is made public from its menu, drawn and said so, cleared again, and taken back by one undo",
+        "ui/e2e/public.spec.ts::sets and clears the mark as the menu does; narrowing the module, and sharing it again, is said at the checkbox with Undo"
       ],
       "docs": [
         "docs/roadmap/modular-extension.md"
@@ -1372,7 +1373,7 @@
     {
       "id": "AF-MOD-012",
       "title": "To be supported by contract",
-      "description": "A goal to be supported through a contract with another module is drawn with GSN's decorator for it, marked or cleared from its menu, and not developed in its own module.",
+      "description": "A goal to be supported through a contract with another module is drawn with GSN's decorator for it, marked or cleared from its menu or from the Support choice in Element Properties, and not developed in its own module.",
       "status": "available",
       "milestone": "later",
       "tests": [
@@ -1380,7 +1381,8 @@
         "crates/af-gsn/tests/contract.rs::w70_marks_a_goal_and_clears_the_mark_reading_back_as_written",
         "crates/af-gsn/tests/contract.rs::af_gsn_020_a_marked_goal_supported_in_its_module_is_an_error",
         "crates/af-layout/tests/layout.rs::mx18_the_contract_decorator_hangs_below_the_goal_and_is_held_by_the_check",
-        "ui/e2e/contract.spec.ts::the mark is set from a goal’s menu in place of the undeveloped mark, cleared again, and taken back by one undo"
+        "ui/e2e/contract.spec.ts::the mark is set from a goal’s menu in place of the undeveloped mark, cleared again, and taken back by one undo",
+        "ui/e2e/support.spec.ts::each switch is one edit, drawn and said, and one undo step; the goal’s menu keeps its items"
       ],
       "docs": [
         "docs/roadmap/modular-extension.md"
