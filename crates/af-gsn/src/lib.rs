@@ -18,6 +18,7 @@
 
 pub mod architecture;
 pub mod commands;
+pub mod contract_table;
 pub mod interfaces;
 pub mod pattern;
 pub mod view;

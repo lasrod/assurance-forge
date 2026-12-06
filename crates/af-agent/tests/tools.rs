@@ -349,3 +349,19 @@ fn an_element_and_a_row_of_the_tree_carry_away_with_its_three_fields() {
     let schema = serde_json::to_value((tool.output)()).unwrap_or_default();
     assert!(schema.pointer("/properties/away").is_some(), "{schema}");
 }
+
+#[test]
+fn case_overview_carries_the_architecture_views_and_the_contract_tables() {
+    // K5, CA15: their shapes are in the tool's output schema.
+    let tool = af_agent::tool("case_overview").unwrap_or_else(|| panic!("case_overview"));
+    let schema = serde_json::to_value((tool.output)()).unwrap_or_default();
+    for pointer in [
+        "/properties/architecture",
+        "/properties/contracts",
+        "/$defs/ModuleRelationship/properties/back",
+        "/$defs/ContractTable/properties/matched",
+        "/$defs/CrossReference/properties/published",
+    ] {
+        assert!(schema.pointer(pointer).is_some(), "{pointer}: {schema}");
+    }
+}

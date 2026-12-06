@@ -4051,3 +4051,68 @@ fn k3_a_mixed_module_shows_its_argument_view_or_its_architecture_view() {
         "{added:?}"
     );
 }
+
+// ===== The contract table (contracts plan CA14, K5) =====
+
+#[test]
+fn k5_a_contract_module_has_its_contract_table_at_the_revision_shown() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/contract-table.sacm.xmi"));
+    let table = core.contract_table("contract_vehicle").expect("a table");
+    assert_eq!(table.revision, core.revision());
+    assert_eq!(table.identifier, "VehicleContract");
+    assert_eq!(table.participants.len(), 3);
+    let matched: Vec<(String, Option<String>)> = table
+        .matched
+        .iter()
+        .map(|row| {
+            (
+                format!(
+                    "[{}]{}",
+                    row.required.module.identifier, row.required.identifier
+                ),
+                row.addressed.as_ref().map(|addressed| {
+                    format!("[{}]{}", addressed.module.identifier, addressed.identifier)
+                }),
+            )
+        })
+        .collect();
+    assert_eq!(
+        matched,
+        [
+            ("[Vehicle]G2".to_owned(), Some("[Braking]G1".to_owned())),
+            ("[Vehicle]G2".to_owned(), Some("[Sensing]G1".to_owned())),
+            ("[Vehicle]G3".to_owned(), None),
+        ]
+    );
+    assert_eq!(table.matched[0].required.kind, NodeKind::Goal);
+    assert_eq!(
+        table.consistent[0]
+            .of
+            .iter()
+            .map(|of| of.away.as_str())
+            .collect::<Vec<_>>(),
+        ["away_v_G2"]
+    );
+    assert_eq!(
+        table
+            .references
+            .iter()
+            .map(|row| row.published)
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+    // Its texts in the language of the interface.
+    core.set_language("ja");
+    let table = core.contract_table("contract_vehicle").expect("a table");
+    assert_eq!(
+        table.matched[0].required.statement.as_deref(),
+        Some("制動は許容できる程度に安全である。")
+    );
+    // Only a contract module has one.
+    for id in ["pkg_vehicle", "api_vehicle", "v_G1", "nothing"] {
+        assert!(core.contract_table(id).is_none(), "{id}");
+    }
+    core.close();
+    assert!(core.contract_table("contract_vehicle").is_none());
+}

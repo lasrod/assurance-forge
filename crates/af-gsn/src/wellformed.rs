@@ -1044,6 +1044,39 @@ pub fn unpublished_module(document: &Document, view: &View, finding: &Finding) -
     crate::view::module_identifier(document, &module)
 }
 
+/// What AF-GSN-024 lets be cited in a contract module (CA6), found once for
+/// many questions: the contract table's resolved references (§2:9.4.2
+/// step 3, CA14) are counted as the check counts them.
+pub(crate) struct CitedInContract<'v> {
+    public: HashMap<&'v str, bool>,
+    interfaced: crate::interfaces::Interfaced,
+}
+
+impl<'v> CitedInContract<'v> {
+    pub(crate) fn new(document: &Document, view: &'v View) -> Self {
+        CitedInContract {
+            public: view
+                .nodes
+                .iter()
+                .map(|node| (node.id.as_str(), node.public))
+                .collect(),
+            interfaced: crate::interfaces::Interfaced::of(document),
+        }
+    }
+
+    /// Whether what `away` repeats is published by an interface taking
+    /// part in the contract module `contract`: what AF-GSN-024 does not
+    /// report.
+    pub(crate) fn allows(
+        &self,
+        document: &Document,
+        away: &crate::view::Away,
+        contract: &str,
+    ) -> bool {
+        !outside_contract(&self.public, &self.interfaced, document, away, contract)
+    }
+}
+
 /// AF-GSN-024: whether the element the away element `away`, held in the
 /// contract module `contract`, repeats is published by no interface taking
 /// part in the contract (§1:4.7.3; CA6). Published by one when its citation
