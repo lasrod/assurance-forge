@@ -1125,7 +1125,7 @@ status = "available"
 milestone = "later"
 tests = [
   "ui/e2e/away.spec.ts::each away element is drawn with the cited texts and its module below a line",
-  "ui/e2e/references.spec.ts::references are drawn with their tabs; a module reference opens its module, a contract reference does not",
+  "ui/e2e/references.spec.ts::references are drawn with their tabs; a module reference opens its module, a contract reference its contract module",
 ]
 docs = ["docs/roadmap/modular-extension.md"]
 
@@ -1160,7 +1160,7 @@ docs = ["docs/roadmap/modular-extension.md"]
 [[capability]]
 id = "AF-MOD-102"
 title = "Checks across modules"
-description = "Problems between modules are reported: a line from an away element or a module reference, an away element whose own text differs from what it cites, one citing what its module's interface does not publish, a contract reference as context, a module reference to its own module, and a goal to be supported by contract that is supported in its own module. The checks of contract modules are still to come."
+description = "Problems between modules are reported: a line from an away element or a module reference, an away element whose own text differs from what it cites, one citing what its module's interface does not publish, a contract reference as context, a module reference to its own module, a goal to be supported by contract that is supported in its own module, and what a contract module may not hold: a module or contract reference, the contract mark, a public element, or an away element citing what no module taking part publishes. Circular support across modules is still to come."
 status = "in-progress"
 milestone = "later"
 tests = [
@@ -1169,7 +1169,10 @@ tests = [
   "crates/af-gsn/tests/away_checks.rs::af_gsn_015_is_a_warning_naming_the_requirement_of_its_kind",
   "crates/af-gsn/tests/public.rs::af_gsn_016_fires_on_each_away_element_citing_what_its_module_does_not_publish",
   "crates/af-gsn/tests/contract.rs::af_gsn_020_a_marked_goal_supported_in_its_module_is_an_error",
+  "crates/af-gsn/tests/contract_module.rs::af_gsn_021_a_module_or_contract_reference_in_a_contract_module",
+  "crates/af-gsn/tests/contract_module.rs::af_gsn_023_and_024_the_checks_fixture",
   "ui/e2e/away-checks.spec.ts::a line from an away goal is an error under GSN3-MOD-003, repaired by removing the line",
+  "ui/e2e/contract-module.spec.ts::what a contract module may not hold is said in the Problems panel",
   "ui/e2e/away-checks.spec.ts::an away solution whose own text differs is a warning under GSN3-MOD-004, with no repair, in either language",
 ]
 docs = ["docs/roadmap/modular-extension.md", "docs/roadmap/modular-contracts.md"]
@@ -1232,10 +1235,17 @@ docs = ["docs/roadmap/modular-extension.md"]
 [[capability]]
 id = "AF-MOD-008"
 title = "Contract modules"
-description = "Contract modules and contract references join modules as GSN's modular extension describes. Contract references are read and drawn; contract modules, and adding and opening a contract reference, are still to come."
+description = "Contract modules and contract references join modules as GSN's modular extension describes. A contract module is read and drawn as a diagram of its own, opened from the Case Explorer and from a contract reference naming it. Making contract modules, and adding a contract reference, are still to come."
 status = "in-progress"
 milestone = "later"
-tests = ["crates/af-gsn/tests/references.rs::r27_r28_the_fixture_reads_its_references"]
+tests = [
+  "crates/af-gsn/tests/references.rs::r27_r28_the_fixture_reads_its_references",
+  "crates/af-gsn/tests/contract_module.rs::r30_a_binding_is_a_contract_module_of_away_elements",
+  "crates/af-gsn/tests/contract_module.rs::r28_a_contract_reference_opens_its_contract_module",
+  "crates/af-layout/tests/layout.rs::k1_a_contract_module_is_laid_out_as_an_argument_view",
+  "ui/e2e/contract-module.spec.ts::a contract module opens from its Case Explorer row, drawn as away elements citing the interfaces taking part",
+  "ui/e2e/contract-module.spec.ts::a contract reference opens its contract module from either tab and from Element Properties",
+]
 docs = ["docs/roadmap/modular-contracts.md"]
 
 [[capability]]

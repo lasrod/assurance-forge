@@ -15,6 +15,12 @@ describe('packageKind', () => {
     expect(packageKind('ArgumentPackageInterface', ja)).toBe('論証インターフェース');
   });
 
+  it('words an argument package binding as a contract module', () => {
+    expect(packageKind('ArgumentPackageBinding', en)).toBe('Contract module');
+    expect(packageKind('ArgumentPackageBinding', ja)).toBe('契約モジュール');
+    expect(packageKind('AssuranceCasePackageBinding', en)).toBe('Assurance case binding');
+  });
+
   it('shows a class it does not know by its name', () => {
     expect(packageKind('SomethingNew', en)).toBe('SomethingNew');
     expect(packageKind('Interface', en)).toBe('Interface');

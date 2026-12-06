@@ -13,6 +13,8 @@ const BASES: Record<string, MessageKey> = {
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 export function packageKind(sacmClass: string, t: T): string {
+  // An argument package's binding is a contract module (R30; GSN v3 1:4.7).
+  if (sacmClass === 'ArgumentPackageBinding') return t('pkgContract');
   for (const [suffix, form] of [
     ['Interface', 'pkgInterface'],
     ['Binding', 'pkgBinding'],

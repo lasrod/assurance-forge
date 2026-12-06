@@ -115,6 +115,8 @@ import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgres
 
 /** The Case Explorer's row for the file itself, above its packages. */
 const FILE_ROW = ':file';
+/** The Case Explorer rows that open a diagram: an argument package's, and a contract module's (R30). */
+const opensDiagram = (kind: string) => kind === 'ArgumentPackage' || kind === 'ArgumentPackageBinding';
 // How long the pointer rests on a use of a term before its definition shows
 // (L5): chosen in the spike over DATUM's 600 ms, since the definition is what
 // pointing at a term is for.
@@ -2015,11 +2017,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // showed it.
   const shownPackage = diagram?.package ?? null;
   useEffect(() => setExplorerSelected(shownPackage ?? FILE_ROW), [shownPackage]);
-  /** The file's row shows the whole case, an argument package's row that package; another row is only selected. */
+  /** The file's row shows the whole case, an argument package's or a contract module's row that diagram (R30); another row is only selected. */
   const chooseExplorerRow = (row: string | null) => {
     setExplorerSelected(row);
     if (row === FILE_ROW) void showPackage(null);
-    else if (row && packages.some((item) => item.id === row && item.kind === 'ArgumentPackage')) void showPackage(row);
+    else if (row && packages.some((item) => item.id === row && opensDiagram(item.kind))) void showPackage(row);
   };
   // The Case Explorer's menu (W57 to W59): a new module beside the row's
   // argument package, or the one shown; an argument package's row renamed

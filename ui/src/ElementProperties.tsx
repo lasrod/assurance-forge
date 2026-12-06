@@ -756,24 +756,20 @@ function ElementSection({
             mono
             data-testid="element-identifier"
           />
-          {/* A module reference: the module it names, which opens; a
-              contract reference: the contract, which does not yet. */}
+          {/* A module reference: the module it names; a contract
+              reference: its contract module (R30). Each opens, unless the
+              view does not draw it (AF-VIEW-022). */}
           {reference && (
             <div className="af-text-property" data-testid="element-reference">
               <span className="af-text-label">{t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')}</span>
               <p className="af-text-value">
                 <span data-testid="element-reference-module">{reference.identifier}</span>{' '}
-                {details.kind === 'moduleReference' && (
+                {reference.opens && (
                   <ReferenceLink onClick={() => onOpenModule(reference.names)} data-testid="element-reference-open">
-                    {t('referenceOpenModule')}
+                    {t(details.kind === 'contractReference' ? 'referenceOpenContract' : 'referenceOpenModule')}
                   </ReferenceLink>
                 )}
               </p>
-              {details.kind === 'contractReference' && (
-                <p className="datum-meta" data-testid="element-reference-contract">
-                  {t('referenceContractHint')}
-                </p>
-              )}
             </div>
           )}
           {/* An away element: the module it repeats an element of, which

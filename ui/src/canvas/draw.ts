@@ -454,10 +454,11 @@ export function hitPackage(diagram: Diagram, viewport: Viewport, x: number, y: n
 }
 
 /**
- * The module a module reference names, when its tab or, near enough to
- * read, its module identifier is under the canvas point: a click there
- * opens that module's diagram (R27). Null anywhere else, and on a contract
- * reference, whose contract module is not drawn (AF-VIEW-022).
+ * The module a module or contract reference names, when its tab or, near
+ * enough to read, its module identifier is under the canvas point: a click
+ * there opens that module's diagram (R27) or contract module (R30). Null
+ * anywhere else, and on a reference whose module is not drawn
+ * (AF-VIEW-022).
  */
 export function hitModuleReference(diagram: Diagram, viewport: Viewport, x: number, y: number): string | null {
   const node = hitTest(diagram, viewport, x, y);

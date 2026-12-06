@@ -81,7 +81,7 @@
       <description xmi:id="d_SG1"><content><value lang="en" content="The steering system is acceptably safe." /><value lang="ja" content="操舵システムは許容できる程度に安全である。" /></content></description>
     </argumentElement>
   </argumentPackage>
-  <!-- A contract module between the two (CA1): an empty binding, which the view does not draw yet (R15). -->
+  <!-- A contract module between the two (CA1): an empty binding, opened by the contract reference as an empty contract module (R30). -->
   <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract_brakes" participantPackage="pkg_braking pkg_steering">
     <name content="BrakingContract" />
   </argumentPackage>

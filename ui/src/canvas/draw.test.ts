@@ -374,11 +374,15 @@ describe('hit testing', () => {
     expect(hitModuleReference(shown, viewport, 10, -6)).toBe('pkg_braking');
     expect(hitModuleReference(shown, viewport, 50, 16)).toBe('pkg_braking');
     expect(hitModuleReference(shown, viewport, 50, 40)).toBeNull();
-    // A contract reference opens nothing (AF-VIEW-022).
+    // A contract reference opens its contract module from either tab (R30),
+    // and nothing when its contract module is not drawn (AF-VIEW-022).
     const bottomTab = { x: 67, y: 50, width: 33, height: 12 };
-    const contract: DiagramNode = { ...reference, kind: 'contractReference', shape: { type: 'contractReference', rect, tab, bottomTab }, opensModule: null };
+    const contract: DiagramNode = { ...reference, kind: 'contractReference', shape: { type: 'contractReference', rect, tab, bottomTab }, opensModule: 'contract_braking' };
     expect(insideShape(contract, { x: 90, y: 56 })).toBe(true);
-    expect(hitModuleReference({ ...shown, nodes: [contract] }, viewport, 10, -6)).toBeNull();
+    expect(hitModuleReference({ ...shown, nodes: [contract] }, viewport, 10, -6)).toBe('contract_braking');
+    expect(hitModuleReference({ ...shown, nodes: [contract] }, viewport, 90, 56)).toBe('contract_braking');
+    const undrawn: DiagramNode = { ...contract, opensModule: null };
+    expect(hitModuleReference({ ...shown, nodes: [undrawn] }, viewport, 10, -6)).toBeNull();
   });
 
   it('finds the node under a canvas point through the viewport', () => {
