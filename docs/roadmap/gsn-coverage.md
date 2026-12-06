@@ -76,7 +76,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
 |---|---|---|---|---|---|
 | Module, and its argument view | Partly: each argument package is a diagram of its own, opened from the Case Explorer; the module symbol drawn in an away element's compartment (M1); a module added, renamed and, when empty, removed from the Case Explorer (M2) | A5, A6 of the [ACP plan](milestone-2-acps.md); `of_package` in `crates/af-gsn/src/view.rs`, tested by `package_view.rs` `a_package_draws_its_nodes_and_marks_the_ones_its_lines_reach_elsewhere`; W34, W51; W57 to W59, `crates/af-gsn/tests/module.rs`, `ui/e2e/modules.spec.ts` | `ArgumentPackage` [M] | Packages edited, no module notation (AF-STD-016, AF-MOD-001) | Done for a second module ([modular plan](modular-extension.md) M2); the symbol in an away element (M1, MX14) and as a module reference (M8) |
-| A module holding modules (§1:4.1.3) | Read: a nested package is drawn as its elements, not as a module | `view.rs` `a_nested_package_is_drawn_as_its_elements` | A nested `ArgumentPackage` (§11.4) | Packages only | Modular plan MX21 (decided 5 December 2026: a package holds an argument or modules, not both), M10; its architecture view in the [contracts and architecture plan](modular-contracts.md) (CA9, K3) |
+| A module holding modules (§1:4.1.3) | Built: a module made inside a module of modules from the Case Explorer, renamed and removed when empty; a node refused in a package that holds modules (AF-EDIT-086) and a module in one that holds an argument (AF-EDIT-087); a module of modules with no argument opens no view yet, its row saying so; a mixed file drawn as it is with SACM-PKG-001. In the whole case a nested package is drawn as its elements | R32, W75, W76; `view.rs` `a_nested_package_is_drawn_as_its_elements`, `crates/af-gsn/tests/nested_modules.rs`, `ui/e2e/nested-modules.spec.ts` | A nested `ArgumentPackage` (§11.4) | Packages only | Modular plan MX21 (decided 5 December 2026: a package holds an argument or modules, not both), M10 (built 6 December 2026); its architecture view in the [contracts and architecture plan](modular-contracts.md) (CA9, K3) |
 | Away goal | Read: drawn with the cited goal's identifier, texts and undeveloped mark and its module in a compartment, which opens it; directly or through an interface citation; a citation that is no away element drawn neutral with its code (AF-VIEW-004, 019 to 021). Added from the add menu, by support or as context; its texts read-only; nothing under it; what it cites not removed (M3) | R12, R19 to R23, W60 to W63; `crates/af-gsn/tests/away.rs`, `away_add.rs`, `ui/e2e/away.spec.ts`, `away-add.spec.ts` | `Claim` with `isCitation` and `citedElement`, `asCited` or as its kind [M] | Supported (AF-MOD-003) | Read in modular plan M1; added in M3 (built) |
 | Away assumption, away justification | Read, as an away goal: a shallow semi-ellipse on a body and its compartment, with its letter at the top right; added as context, as an away goal is | R19, W60 to W63 | `Claim` [M] | Supported (AF-MOD-006) | Read in modular plan M1; added in M3 (built) |
 | Away solution | Read: a semi-circle on a body and its compartment, with the cited solution's identifier and texts, directly or through an interface citation. Added under a Goal, joined as evidence; its location, version and date the cited one's; not a row of the evidence registers | R25, W66 | `ArtifactReference` [M] | Supported (AF-MOD-004) | Modular plan M4 (built) |
@@ -142,7 +142,7 @@ which the modular plan keeps as they are (MX12).
 |---|---|---|
 | Choice | Not built | Pattern G5 |
 | A second module made in the editor; the module symbol (AF-MOD-001) | Built: a module added, renamed and removed (M2); the symbol in an away element (M1) and as a module reference (M8) | Modular M2, M8 |
-| A module holding modules drawn as one | Read | Modular MX21 (decided), M10; contracts and architecture K3 |
+| A module holding modules drawn as one | Made and kept apart from an argument (M10); its architecture view not built | Modular MX21 (decided), M10 (built); contracts and architecture K3 |
 | Cross-module checks | Not built | Modular M5 |
 | Public decorator, interfaces | Built: drawn, set and cleared; one interface per module edited, several read | Modular M7 |
 | Module and contract references | Built: read, drawn and opened; a module reference added. A contract reference is not added | Modular M8; contracts K1 (opened), K2 |
@@ -201,7 +201,8 @@ the standards feedback is tracked in issue #200.
 7. **Pattern G5 (choice), then modular M7 to M9.** Each has its decisions
    already decided.
 8. **Modular M10 and M11** (a module holding modules, identifiers per
-   module), MX21 and MX22 decided by the user on 5 December 2026.
+   module), MX21 and MX22 decided by the user on 5 December 2026. M10 is
+   built (6 December 2026).
 9. **Contract modules and the architecture view** (K1 to K5), after M7 to
    M10; what a contract module holds decided (CA4).
 10. **GSN Metamodel files, read-only** (GF-1); the import (GF-2) after

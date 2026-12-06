@@ -261,6 +261,12 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
 - [ ] **K3.** The architecture view (CA9 to CA11, CA13), after M10:
       from the Case Explorer, for the whole case and for a module that holds
       modules; `af_layout::check` on the gallery's.
+      What M10 (6 December 2026) leaves to it: a module of modules with no
+      argument opens no view (`Package.opens` false; chosen, its row says it
+      holds modules and no argument in the status), a module reference
+      naming one does not open, and the SVG export and the interactive page
+      have no view of one; K3 gives each its architecture view, and a mixed
+      package (R32) both. `nested-modules.sacm.xmi` is a fixture for it.
 - [ ] **K4.** Circular support across modules (CA12), and the contract
       check, in the problem list.
 - [ ] **K5.** The contract table (CA14) and what an agent sees (CA15).
