@@ -13,6 +13,12 @@ interface Common {
   text: string;
   /** The text's language, where it is not the interface's: a catalogue's English, say. */
   lang?: string;
+  /**
+   * Whether Tab reaches it (true by default). In a list's row, only the
+   * chosen row's is reached, so the list stays one stop and the one beside
+   * it; a pointer opens any of them.
+   */
+  tabbable?: boolean;
   'data-testid'?: string;
 }
 
@@ -42,7 +48,7 @@ export type HelpTipProps = Common &
  * Put it straight after the word it is about: DATUM joins it to that word,
  * so it never wraps alone.
  */
-export function HelpTip({ label, text, tone = 'info', warningLead, lang, 'data-testid': testId }: HelpTipProps) {
+export function HelpTip({ label, text, tone = 'info', warningLead, lang, tabbable = true, 'data-testid': testId }: HelpTipProps) {
   const host = useRef<HTMLSpanElement>(null);
   // DATUM's toggletips keep one open among themselves; a reason open beside
   // one closes as it opens (and claimTip closes it the other way round).
@@ -55,6 +61,11 @@ export function HelpTip({ label, text, tone = 'info', warningLead, lang, 'data-t
     watch.observe(button, { attributes: true, attributeFilter: ['aria-expanded'] });
     return () => watch.disconnect();
   }, []);
+  // DATUM's Toggletip takes no tabIndex: set on its button.
+  useEffect(() => {
+    const button = host.current?.querySelector('button');
+    if (button) button.tabIndex = tabbable ? 0 : -1;
+  }, [tabbable]);
   return (
     <span ref={host} className="af-help-tip" data-testid={testId}>
       <Toggletip label={label} variant={tone} warningLead={warningLead}>

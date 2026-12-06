@@ -125,10 +125,10 @@ test('what a contract module may not hold is said in the Problems panel', async 
   const published = problems(page).filter({ hasText: 'AF-GSN-023' });
   await expect(published).toHaveCount(1);
   await expect(published).toContainText('AF-GSN-023 · GSN3-MOD-012');
-  await expect(published).toContainText('a contract module cannot publish public elements (GSN 1:4.7.3).');
+  await expect(published).toContainText('a contract module cannot publish public elements.');
   const outside = problems(page).filter({ hasText: 'AF-GSN-024' });
   await expect(outside).toHaveCount(2);
-  await expect(outside.first()).toContainText('no interface taking part in its contract module publishes (GSN 1:4.7.3).');
+  await expect(outside.first()).toContainText('no interface taking part in its contract module publishes.');
   // In its place, not beside it: no AF-GSN-016 for an away element in a contract module.
   await expect(problems(page).filter({ hasText: 'AF-GSN-016' })).toHaveCount(0);
 });
