@@ -114,8 +114,13 @@ export type DocumentState =
   | { kind: 'connected'; connected: NodeKind; identifier: string; to: string }
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
-  /** A Goal's undeveloped mark set or cleared: its identifier, and whether the mark replaced its to-be-supported-by-contract mark (MX18). */
-  | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string; wasContract?: boolean }
+  /**
+   * A Goal's undeveloped mark set or cleared: its identifier, whether the
+   * mark replaced its to-be-supported-by-contract mark (MX18), and the
+   * revision the edit made, which the status line's Undo takes back while
+   * it is the last (UT3).
+   */
+  | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string; wasContract?: boolean; revision?: number }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
   /** A node's public mark set or cleared (W67): with `module`, the module that now shares only its public elements, or everything again (MX16). */
@@ -711,7 +716,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       anchor: string | null,
       about: NodeKind | null,
       onShown: EditShown,
-      said?: DocumentState,
+      said?: DocumentState | ((revision: number) => DocumentState),
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
       if (!on || shown.current === null) return 'refused';
@@ -789,7 +794,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           () => undefined,
         );
       }
-      if (said) setState(said);
+      if (said) setState(typeof said === 'function' ? said(result.revision) : said);
       else if (what === 'proposal') {
         if (result.result === 'shown' && result.proposal) setState({ kind: 'proposalShown', id: result.proposal });
       } else if (what === 'add') {
@@ -1323,7 +1328,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         id,
         'goal',
         onShown,
-        { kind: 'undevelopedSet', undeveloped, identifier, wasContract },
+        (made) => ({ kind: 'undevelopedSet', undeveloped, identifier, wasContract, revision: made }),
       ),
     [edit, followingEdits],
   );

@@ -11,10 +11,10 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
-import { Button, Checkbox, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
+import { Button, Checkbox, Consequence, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section } from './design';
 import { refusalText } from './addMenu';
 import { definitionOf } from './terms';
-import type { Language, MessageKey } from './i18n/messages';
+import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
 import { proposalSummary, type TermName } from './proposalWords';
 import { wordProblem } from './i18n/problems';
@@ -42,6 +42,25 @@ export interface MarkOutcome {
 
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`, and answers what the core made of it. */
 export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract?: boolean) => Promise<MarkOutcome>;
+
+/** Takes back the edit that made `revision`, if it is still the last one once the edits on their way are answered. */
+export type OnUndo = (revision: number) => unknown;
+
+/** A mark the undeveloped checkbox replaced on the element `id`, by the edit that made `made`. */
+export interface Replaced {
+  id: string;
+  identifier: string;
+  made: number;
+}
+
+/**
+ * Whether what the checkbox replaced is still said beside it, over the
+ * details of `id` at `revision`: once they are of the revision it made, and
+ * until the next change.
+ */
+export function consequenceShown(replaced: Replaced, id: string, revision: number): boolean {
+  return replaced.id === id && replaced.made === revision;
+}
 
 /** The undeveloped mark the checkbox asked for, of the element `id` at the revision `revision`. */
 export interface Marking {
@@ -119,15 +138,20 @@ export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' |
 }
 
 /**
- * The hint under the undeveloped checkbox, with the mark it shows. A Goal
- * to be supported by contract that may be marked says marking replaces that
- * mark (W26, W70); one that may not, being supported (AF-EDIT-022), says
- * why, as any supported Goal does.
+ * What the (?) beside the undeveloped checkbox says (UT2): what the mark
+ * means; or, on a Goal that is supported and still marked, a warning that the
+ * mark is out of date (AF-GSN-010, whose repair clears it).
  */
-export function undevelopedHint(details: Pick<ElementDetails, 'supported' | 'supportedByContract' | 'undevelopedRefusal'>, undeveloped: boolean): MessageKey {
-  if (details.supportedByContract && !undeveloped && details.undevelopedRefusal === null) return 'undevelopedContract';
-  if (!details.supported) return 'undevelopedHint';
-  return undeveloped ? 'undevelopedStale' : 'undevelopedSupported';
+export function undevelopedTip(details: Pick<ElementDetails, 'supported'>, undeveloped: boolean): { tone: 'info' | 'warning'; label: MessageKey; text: MessageKey } {
+  return details.supported && undeveloped
+    ? { tone: 'warning', label: 'undevelopedWarningLabel', text: 'undevelopedStale' }
+    : { tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' };
+}
+
+/** Why the undeveloped checkbox is unavailable (UT4): a supported Goal is not undeveloped (AF-EDIT-022). */
+export function undevelopedReason(refusal: string, t: T): string {
+  if (refusal === 'AF-EDIT-022') return t('undevelopedSupported');
+  return isMessageKey(refusal) ? t(refusal) : refusal;
 }
 
 /** The hint under To be supported by contract: set from the goal's menu, or, on an away goal, the cited goal's mark, changed there (W62, MX4). */
@@ -674,6 +698,7 @@ function ElementSection({
   t,
   onText,
   onUndeveloped,
+  onUndo,
   onOpenAway,
   onOpenModule,
   terms,
@@ -688,6 +713,7 @@ function ElementSection({
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  onUndo: OnUndo;
   onOpenAway: OnOpenAway;
   onOpenModule: OnOpenModule;
   terms: TermsShown;
@@ -718,19 +744,32 @@ function ElementSection({
   const [marking, setMarking] = useState<Marking | null>(null);
   const undeveloped = marking && markingShown(marking, details.id, revision) ? marking.undeveloped : details.undeveloped;
   useEffect(() => setMarking((now) => (now && now.made !== null && !markingShown(now, details.id, revision) ? null : now)), [details, revision]);
+  // What marking it undeveloped replaced, said at the checkbox (UT3) until
+  // the next change, a press elsewhere or Escape.
+  const [replaced, setReplaced] = useState<Replaced | null>(null);
+  const replacedShown = replaced !== null && consequenceShown(replaced, details.id, revision) && !behind;
+  useEffect(() => setReplaced((now) => (now && (now.id !== details.id || revision > now.made) ? null : now)), [details.id, revision]);
+  const undevelopedBox = useRef<HTMLInputElement>(null);
   const markUndeveloped = (to: boolean) => {
     // Inert already; never sent for an element the user has left.
     if (behind) return;
     const asked: Marking = { id: details.id, revision, undeveloped: to, made: null };
     setMarking(asked);
+    setReplaced(null);
     const answered = (made: number | null) => setMarking((now) => (now !== asked ? now : made !== null ? { ...asked, made } : null));
     // Marking a Goal to be supported by contract undeveloped replaces that
-    // mark (GSN v3 Table 1:4-1): the status says so.
-    onUndeveloped(details.id, to, revision, details.identifier, to && details.supportedByContract).then(
-      ({ outcome, revision: made }) => answered(outcome === 'applied' ? made : null),
+    // mark (GSN v3 Table 1:4-1): the status says so, and a popup at the checkbox.
+    const replaces = to && details.supportedByContract;
+    const { id, identifier } = details;
+    onUndeveloped(id, to, revision, identifier, replaces).then(
+      ({ outcome, revision: made }) => {
+        answered(outcome === 'applied' ? made : null);
+        if (replaces && outcome === 'applied' && made !== null) setReplaced({ id, identifier, made });
+      },
       () => answered(null),
     );
   };
+  const tip = undevelopedTip(details, undeveloped);
   return (
     <div data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={checkingClass(freshness) || undefined}>
       <Section title={t('sectionElement')}>
@@ -858,15 +897,27 @@ function ElementSection({
               marked, and says why; a mark the file left on one is cleared. */}
           {details.kind === 'goal' && !details.acpDescription && away === null && details.undevelopedRefusal !== 'AF-EDIT-021' && (
             <div className="af-text-property" data-testid="element-undeveloped">
-              <Checkbox
-                label={t('undeveloped')}
-                checked={undeveloped}
-                disabled={details.undevelopedRefusal !== null}
-                onChange={(event) => markUndeveloped(event.target.checked)}
-              />
-              <p className="datum-meta af-undeveloped-hint">
-                {t(undevelopedHint(details, undeveloped))}
-              </p>
+              <div className="af-undeveloped-row">
+                <Checkbox
+                  ref={undevelopedBox}
+                  label={t('undeveloped')}
+                  checked={undeveloped}
+                  unavailable={details.undevelopedRefusal !== null}
+                  reason={details.undevelopedRefusal === null ? undefined : undevelopedReason(details.undevelopedRefusal, t)}
+                  onChange={(event) => markUndeveloped(event.target.checked)}
+                />
+                {/* Its Undo follows the checkbox in the Tab order. */}
+                <Consequence
+                  open={replacedShown}
+                  anchor={undevelopedBox}
+                  action={replaced ? { label: t('undo'), onClick: () => onUndo(replaced.made) } : undefined}
+                  onDismiss={() => setReplaced(null)}
+                  data-testid="element-undeveloped-consequence"
+                >
+                  {replaced && t('markedUndevelopedReplaced', { identifier: replaced.identifier })}
+                </Consequence>
+                <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} data-testid="element-undeveloped-tip" />
+              </div>
             </div>
           )}
           {/* The to-be-supported-by-contract decorator (R29, MX18): set and cleared from the goal's menu. */}
@@ -955,6 +1006,7 @@ export function ElementProperties({
   t,
   onText,
   onUndeveloped,
+  onUndo,
   onOpenAway,
   onOpenModule,
   terms,
@@ -968,6 +1020,7 @@ export function ElementProperties({
   t: T;
   onText: OnText;
   onUndeveloped: OnUndeveloped;
+  onUndo: OnUndo;
   /** Shows the diagram of the package `pkg` with the element `cites` selected: "Open in module". */
   onOpenAway: OnOpenAway;
   /** Shows the diagram of a module a module reference names: "Open module". */
@@ -988,6 +1041,7 @@ export function ElementProperties({
       t={t}
       onText={onText}
       onUndeveloped={onUndeveloped}
+      onUndo={onUndo}
       onOpenAway={onOpenAway}
       onOpenModule={onOpenModule}
       terms={terms}

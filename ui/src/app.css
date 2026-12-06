@@ -137,9 +137,11 @@
     gap: var(--datum-space-4);
   }
 
-  /* Why a Goal is, or cannot be, undeveloped: under its checkbox. */
-  .af-undeveloped-hint {
-    margin: var(--datum-space-4) 0 0;
+  /* A Goal's undeveloped mark, with what it means behind a (?) beside it. */
+  .af-undeveloped-row {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
   }
 
   /* Under a location whose Resource other evidence cites too (EV8). */

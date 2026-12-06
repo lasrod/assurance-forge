@@ -1,3 +1,4 @@
 @layer legacy, datum.tokens, datum.base, datum.components, app;
 @import "@assurance-forge/datum-fonts";
 @import "@assurance-forge/datum-css";
+@import "./standins.css";

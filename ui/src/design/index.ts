@@ -1,15 +1,15 @@
-// The one place the interface imports DATUM.
+// The one place the interface imports DATUM: this module, and the stand-ins
+// beside it in this folder for what DATUM does not have yet, which build on
+// DATUM's components.
 //
 // DATUM is private and installed from tarballs packed locally
-// (scripts/pack-datum.mjs). Keeping every DATUM import here means a plain
-// replacement, for builds without DATUM, has one module to stand in for.
+// (scripts/pack-datum.mjs). Keeping every DATUM import in this folder means
+// a plain replacement, for builds without DATUM, has one folder to stand in for.
 // The icons DATUM leaves to each product come from lucide-react, here too.
 
 import './styles.css';
 
 export {
-  Button,
-  Checkbox,
   ContextMenu,
   DatumRoot,
   Dialog,
@@ -63,8 +63,17 @@ export type {
 export { watchCanvasStyle, type CanvasStyle } from '@assurance-forge/datum-charts';
 // Until DATUM has a tooltip anchored at a rectangle: its stand-in.
 export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
+// Until DATUM has a toggletip, a consequence popup, an action beside a
+// status message, and a reason on an unavailable Button and Checkbox: their
+// stand-ins (UT2 to UT4 of docs/roadmap/ui-text.md). Button and Checkbox are
+// DATUM's, with the reason added.
+export { HelpTip, type HelpTipProps } from './HelpTip';
+export { Consequence, type ConsequenceAction, type ConsequenceProps } from './Consequence';
+export { StatusAction } from './StatusAction';
+export { Button, Checkbox, type ButtonProps, type CheckboxProps } from './Unavailable';
 export {
   Check,
+  CircleHelp,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
