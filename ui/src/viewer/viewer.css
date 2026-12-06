@@ -1,0 +1,283 @@
+/* The interactive page's viewer (X3 of docs/roadmap/diagram-export.md). Its
+   colours are the page's --af-* custom properties, the drawing's own, light
+   and dark (DX20); nothing of DATUM. The core puts it in the page after them
+   and names it by its SHA-256 (DX14). The drawing's classes are af-*; the
+   viewer's own are afv-*. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--af-ground);
+  color: var(--af-text);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.af-viewer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+}
+.afv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 6px 12px;
+  background: var(--af-fill);
+  border-bottom: 1px solid var(--af-secondary);
+}
+.afv-title {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.afv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.afv-button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid var(--af-secondary);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+  font: inherit;
+  cursor: pointer;
+}
+.afv-button[aria-pressed='true'] {
+  background: var(--af-module);
+  border-color: var(--af-line);
+  font-weight: 600;
+}
+.afv-zoom-level {
+  min-width: 4.5em;
+  text-align: center;
+  color: var(--af-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.af-viewer :focus-visible {
+  outline: 2px solid var(--af-text);
+  outline-offset: 2px;
+}
+.afv-body {
+  display: grid;
+  grid-template-areas: 'stage details outline';
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 0;
+}
+.afv-outline {
+  grid-area: outline;
+  width: 18rem;
+  overflow: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-outline-title,
+.afv-details-title {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.afv-outline-list {
+  margin: 0;
+  padding-left: 1.1em;
+  list-style: none;
+}
+.afv-outline > .afv-outline-list {
+  padding-left: 0;
+}
+.afv-outline-item {
+  margin: 4px 0;
+}
+.afv-outline-link {
+  color: var(--af-text);
+  text-decoration: none;
+}
+.afv-outline-link:hover .afv-outline-identifier,
+.afv-outline-link:focus-visible .afv-outline-identifier {
+  text-decoration: underline;
+}
+.afv-outline-kind,
+.afv-outline-repeated {
+  color: var(--af-secondary);
+  font-size: 0.85em;
+}
+.afv-outline-identifier {
+  font-weight: 600;
+}
+.afv-outline-statement {
+  margin: 2px 0 0;
+  color: var(--af-secondary);
+}
+.afv-stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--af-ground);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.afv-stage.afv-dragging {
+  cursor: grabbing;
+}
+.afv-stage > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.afv-stage [data-node] {
+  cursor: pointer;
+}
+.afv-stage [data-node]:focus {
+  outline: none;
+}
+.afv-faint {
+  opacity: 0.35;
+}
+.afv-ring {
+  fill: none;
+  stroke: var(--af-text);
+  stroke-width: 2;
+}
+.afv-selection {
+  fill: none;
+  stroke: var(--af-line);
+  stroke-width: 3;
+  stroke-dasharray: 6 3;
+}
+.afv-hide {
+  display: none;
+}
+.afv-details {
+  grid-area: details;
+  width: 20rem;
+  overflow: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-details-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.afv-details-list {
+  margin: 0;
+}
+.afv-details-list dt {
+  margin-top: 8px;
+  color: var(--af-secondary);
+  font-size: 0.85em;
+}
+.afv-details-list dd {
+  margin: 0;
+}
+.afv-case-text {
+  font-family: 'AF Export Sans', 'AF Export Sans JP', system-ui, sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.afv-details-list dd.af-mono,
+.afv-outline-identifier.af-mono {
+  font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
+}
+.afv-status {
+  margin: 0;
+  padding: 4px 12px;
+  background: var(--af-fill);
+  border-top: 1px solid var(--af-secondary);
+}
+.afv-status:empty {
+  display: none;
+}
+.afv-hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.afv-refused {
+  margin: 2rem;
+}
+@media (max-width: 760px) {
+  .afv-body {
+    grid-template-areas: 'stage' 'details' 'outline';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(55vh, 1fr) auto auto;
+    overflow: auto;
+  }
+  .afv-outline,
+  .afv-details {
+    width: auto;
+    border: 0;
+    border-top: 1px solid var(--af-secondary);
+  }
+}
+@media (forced-colors: active) {
+  .afv-ring {
+    stroke: Highlight;
+  }
+  .afv-selection {
+    stroke: Highlight;
+  }
+  .afv-button[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none;
+    transition: none;
+    scroll-behavior: auto;
+  }
+}
+@media print {
+  .afv-tools,
+  .afv-details,
+  .afv-status,
+  .afv-marks {
+    display: none;
+  }
+  .af-viewer,
+  .afv-body {
+    display: block;
+    height: auto;
+  }
+  .afv-bar {
+    border: 0;
+    background: none;
+  }
+  .afv-stage {
+    overflow: visible;
+    background: none;
+  }
+  .afv-stage > svg {
+    height: auto;
+    max-height: 100vh;
+  }
+  .afv-outline,
+  .afv-outline[hidden] {
+    display: block;
+    width: auto;
+    border: 0;
+    background: none;
+    break-before: page;
+  }
+}

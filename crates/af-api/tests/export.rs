@@ -1,10 +1,14 @@
 //! File ▸ Export ▸ Diagram as SVG… (X1 of `docs/roadmap/diagram-export.md`):
 //! the diagram shown or every module, named after the case's file, with the
 //! page's words, and refused while there is nothing to draw or a proposal is
-//! shown.
+//! shown; and File ▸ Export ▸ Interactive Diagram… (X3), the diagram shown as
+//! one HTML page.
 
 use af_api::Core;
-use af_api::contract::{ExportCut, ExportScope, ExportSplit, ExportTheme, ExportWords, SvgExport};
+use af_api::contract::{
+    ExportCut, ExportScope, ExportSplit, ExportTheme, ExportViewer, ExportWords, PageExport,
+    SvgExport,
+};
 use af_layout::{Fonts, Style};
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -464,4 +468,75 @@ fn x2_the_dialog_is_offered_every_node_the_split_takes_and_no_other() {
     }
     let none = Core::new(fonts(), Style::default(), "en");
     assert_eq!(none.export_split_offer("brakes.sacm.xmi"), None);
+}
+
+/// File ▸ Export ▸ Interactive Diagram… with a stand-in viewer (X3).
+fn page_request(file: &str, script: &str) -> PageExport {
+    PageExport {
+        file: file.to_owned(),
+        words: request(ExportScope::Shown, ExportTheme::Light, file).words,
+        viewer: ExportViewer {
+            script: script.to_owned(),
+            style: ".afv-stage{cursor:grab}".to_owned(),
+        },
+    }
+}
+
+#[test]
+fn x3_the_interactive_page_of_the_diagram_shown_is_named_after_the_case() {
+    let mut core = opened("modular.sacm.xmi");
+    let asked = page_request("modular.sacm.xmi", "void 0;");
+    let export = core
+        .export_page(&asked)
+        .unwrap_or_else(|code| panic!("{code}"));
+    assert_eq!(export.name(), "modular.html");
+    // It crosses to the browser's export module as JSON, without its faces,
+    // and packs there to the desktop's bytes (DX3).
+    let json = serde_json::to_string(&export).unwrap_or_default();
+    assert!(!json.contains("@font-face"), "no faces cross");
+    let crossed: af_export::Export =
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let bytes = af_export::pack(&crossed, |face| core.font_bytes(face).unwrap_or_default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let desktop = af_export::pack(&export, |face| core.font_bytes(face).unwrap_or_default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(bytes == desktop, "the same bytes");
+    let html = text(&bytes);
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("<title>Case VehicleAssuranceCase</title>"));
+    assert!(html.contains("@font-face"), "faces embedded");
+    assert!(
+        html.contains("<script>void 0;</script>"),
+        "the viewer handed in"
+    );
+    // The package shown is the diagram exported, titled as the SVG's is.
+    let braking = core
+        .packages()
+        .into_iter()
+        .find(|package| package.name.as_deref() == Some("Braking"))
+        .unwrap_or_else(|| panic!("setup: Braking"));
+    assert!(core.show_package(Some(&braking.id)));
+    let module = core
+        .export_page(&asked)
+        .unwrap_or_else(|code| panic!("{code}"));
+    let module = af_export::pack(&module, |face| core.font_bytes(face).unwrap_or_default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(text(&module).contains("<title>Module Braking of VehicleAssuranceCase</title>"));
+}
+
+#[test]
+fn x3_the_interactive_page_is_refused_as_an_svg_is_and_for_a_viewer_it_cannot_hold() {
+    let asked = page_request("a.sacm.xmi", "void 0;");
+    let mut nothing = Core::new(fonts(), Style::default(), "en");
+    assert_eq!(nothing.export_page(&asked).err(), Some("AF-EXPORT-001"));
+    let mut core = opened("sacm_example_core_argument.sacm.xmi");
+    core.start_proposal(None, None, 1.0);
+    assert_eq!(core.export_page(&asked).err(), Some("AF-EXPORT-002"));
+    core.close_proposal(2.0);
+    assert!(core.export_page(&asked).is_ok());
+    assert_eq!(
+        core.export_page(&page_request("a.sacm.xmi", "x='</script>'"))
+            .err(),
+        Some("AF-EXPORT-011")
+    );
 }

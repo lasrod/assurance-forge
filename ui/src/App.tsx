@@ -5,6 +5,7 @@ import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportSplitOffer, ExportTheme, ReviewAsk, ReviewScope } from './core/Core';
+import { ExportPageDialog } from './ExportPageDialog';
 import { ExportSvgDialog } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
@@ -2414,23 +2415,38 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // and its assurance case package, the diagram by the package shown.
   const casePackage = packages.find((item) => item.level === 1 && item.kind === 'AssuranceCasePackage')?.id ?? null;
   const splitKey = fileName === null ? null : caseKey(fileName, casePackage);
+  // The words an exported file holds, in the interface's language: the core sends none.
+  const exportWords = () => ({
+    caseTitle: t('exportSvgCaseTitle'),
+    moduleTitle: t('exportSvgModuleTitle'),
+    description: t('exportSvgDescription'),
+    unnamedCase: t('exportSvgUnnamedCase'),
+    unnamedModule: t('exportSvgUnnamedModule'),
+    notice: t('exportSvgNotice'),
+    fragmentTitle: t('exportSplitFragmentTitle'),
+    separator: t('exportSplitSeparator'),
+  });
   const exportSvg = (scope: ExportScope, look: ExportTheme, split: KeptSplit) => {
     setExportingSvg(null);
     if (splitKey !== null) saveSplit(splitKey, viewKey(diagram?.package ?? null), split);
     void exportSvgWith({
       scope,
       theme: look,
-      words: {
-        caseTitle: t('exportSvgCaseTitle'),
-        moduleTitle: t('exportSvgModuleTitle'),
-        description: t('exportSvgDescription'),
-        unnamedCase: t('exportSvgUnnamedCase'),
-        unnamedModule: t('exportSvgUnnamedModule'),
-        notice: t('exportSvgNotice'),
-        fragmentTitle: t('exportSplitFragmentTitle'),
-        separator: t('exportSplitSeparator'),
-      },
+      words: exportWords(),
       split: scope === 'shown' ? splitRequest(split, (n) => t('exportSplitFragment', { n })) : null,
+    });
+  };
+
+  // File ▸ Export ▸ Interactive Diagram… (X3): where it will go, then the
+  // page the core makes with the viewer, which is built apart and loaded
+  // only now (vite.config.ts, `viewer()`).
+  const [exportingPage, setExportingPage] = useState(false);
+  const { exportPage: exportPageWith } = doc;
+  const exportPage = () => {
+    setExportingPage(false);
+    void exportPageWith({ words: exportWords() }, async () => {
+      const { script, style } = await import('virtual:af-viewer');
+      return { script, style };
     });
   };
 
@@ -2586,6 +2602,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onOpenReview={openReview}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
+        onExportPage={() => setExportingPage(true)}
         exportSvgNote={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
         history={hasFile ? history : null}
         onUndo={undo}
@@ -3387,6 +3404,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onUnmark={(pass) => marking(packetFor.node, packetFor.name, pass, false)}
             onClose={() => setPacketFor(null)}
             identifierOf={(id) => outline?.find((row) => row.id === id)?.identifier ?? id}
+          />
+        )}
+        {hasFile && exportingPage && (
+          <ExportPageDialog
+            t={t}
+            onExport={exportPage}
+            onPicture={() => {
+              setExportingPage(false);
+              openExportSvg();
+            }}
+            onClose={() => setExportingPage(false)}
           />
         )}
         {hasFile && exportingSvg !== null && (

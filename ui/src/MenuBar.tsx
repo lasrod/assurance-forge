@@ -44,6 +44,8 @@ interface MenuBarProps {
   /** File ▸ Export ▸ Diagram as SVG… (X1), while a file is open; `exportSvgNote` says why it is unavailable, if it is (a proposal shown). */
   onExportSvg: () => void;
   exportSvgNote: string | null;
+  /** File ▸ Export ▸ Interactive Diagram… (X3), unavailable as Diagram as SVG… is. */
+  onExportPage: () => void;
   /** What Undo and Redo can do now; null while nothing is open. */
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
@@ -87,6 +89,7 @@ export function MenuBar({
   onExportReview,
   onExportSvg,
   exportSvgNote,
+  onExportPage,
   history,
   onUndo,
   onRedo,
@@ -178,6 +181,15 @@ export function MenuBar({
             onAction={onExportSvg}
           >
             {t('exportSvgMenu')}
+          </MenuItem>
+          <MenuItem
+            id="exportPage"
+            textValue={t('exportPageMenu')}
+            unavailable={!canClose || exportSvgNote !== null}
+            note={canClose && exportSvgNote !== null ? exportSvgNote : undefined}
+            onAction={onExportPage}
+          >
+            {t('exportPageMenu')}
           </MenuItem>
         </Submenu>
         <MenuSeparator />

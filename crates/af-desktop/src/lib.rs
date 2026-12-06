@@ -1270,11 +1270,33 @@ async fn export_svg(
     request: SvgExport,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
+    export_with(&app, &window, &state, |core| core.export_svg(&request))
+}
+
+/// File ▸ Export ▸ Interactive Diagram… (X3 of the diagram export plan):
+/// the page `request` asks for, made by the core, written as an SVG is.
+#[tauri::command]
+async fn export_page(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    request: af_api::contract::PageExport,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    export_with(&app, &window, &state, |core| core.export_page(&request))
+}
+
+/// What `draw` makes, its faces embedded, to where the user chooses.
+fn export_with(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    state: &Shared<'_>,
+    draw: impl FnOnce(&mut af_api::Core) -> Result<af_export::Export, &'static str>,
+) -> Result<SaveResult, String> {
     // Drawn while the core is held; its faces embedded after, so the page's
     // calls and the agent's are not kept waiting while they are compressed.
     let (drawn, fonts, beside) = {
-        let mut desktop = lock(&state)?;
-        let drawn = desktop.core.export_svg(&request);
+        let mut desktop = lock(state)?;
+        let drawn = draw(&mut desktop.core);
         let fonts = FaceName::ALL.map(|face| {
             desktop
                 .core
@@ -1299,11 +1321,13 @@ async fn export_svg(
     let name = export.name();
     let filter: (&str, &[&str]) = if name.ends_with(".zip") {
         ("ZIP", &["zip"])
+    } else if name.ends_with(".html") {
+        ("HTML", &["html"])
     } else {
         ("SVG", &["svg"])
     };
     let start = beside.map(|folder| folder.join(name));
-    let Some(path) = choose_path(&app, &window, start, name, filter) else {
+    let Some(path) = choose_path(app, window, start, name, filter) else {
         return Ok(SaveResult::Cancelled);
     };
     if write_whole(&path, &bytes).is_err() {
@@ -2436,6 +2460,7 @@ pub fn run(args: Args) -> i32 {
             open_review_beside,
             save_review_markdown,
             export_svg,
+            export_page,
             connect_targets,
             connect_node,
             set_undeveloped,

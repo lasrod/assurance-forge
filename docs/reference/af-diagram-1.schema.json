@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lasrod/assurance-forge/blob/main/docs/reference/af-diagram-1.schema.json",
+  "title": "Assurance Forge diagram data, version 1",
+  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major.",
+  "type": "object",
+  "required": ["format", "version", "generator", "language", "title", "drawing", "nodes", "outline"],
+  "properties": {
+    "format": { "const": "af-diagram" },
+    "version": { "const": 1, "description": "The major version of the format." },
+    "generator": { "type": "string", "description": "The application and version that wrote it: \"Assurance Forge 0.4.0\"." },
+    "language": { "type": "string", "description": "The language of the words and of the case's text, a BCP 47 tag." },
+    "title": { "type": "string", "description": "The diagram's title, in the interface's words." },
+    "drawing": { "$ref": "#/$defs/element", "description": "The diagram drawn as an SVG tree (DX1, DX11 b): an <svg> holding <title>, <desc>, the ground, the edges (class af-edges) and the nodes (class af-nodes), each node a <g> with an id." },
+    "nodes": {
+      "type": "array",
+      "description": "Each node drawn, in the drawing's order.",
+      "items": { "$ref": "#/$defs/node" }
+    },
+    "outline": {
+      "type": "array",
+      "description": "The argument as the Argument Navigator nests it, depth first: the keyboard tree and the outline (DX13).",
+      "items": { "$ref": "#/$defs/row" }
+    }
+  },
+  "$defs": {
+    "element": {
+      "type": "object",
+      "required": ["name", "attributes", "children"],
+      "properties": {
+        "name": { "type": "string", "description": "An SVG element's local name." },
+        "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
+        "children": {
+          "type": "array",
+          "items": { "anyOf": [{ "$ref": "#/$defs/element" }, { "type": "string", "description": "Text." }] }
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "element", "kind", "identifier", "undeveloped", "uninstantiated", "public", "bounds"],
+      "properties": {
+        "id": { "type": "string", "description": "The SACM id." },
+        "element": { "type": "string", "description": "The id of the node's <g> in the drawing." },
+        "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "neutral"] },
+        "identifier": { "type": "string", "description": "The GSN identifier." },
+        "name": { "type": "string" },
+        "statement": { "type": "string" },
+        "undeveloped": { "type": "boolean" },
+        "uninstantiated": { "type": "boolean" },
+        "public": { "type": "boolean", "description": "An interface of its module cites it (the public decorator)." },
+        "away": {
+          "type": "object",
+          "description": "An away element: the module identifier it names.",
+          "required": ["module"],
+          "properties": { "module": { "type": "string" } }
+        },
+        "bounds": {
+          "type": "array",
+          "description": "x, y, width and height of everything drawn for the node, in the drawing's units.",
+          "items": { "type": "number" },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": ["node", "level", "reference"],
+      "properties": {
+        "node": { "type": "integer", "minimum": 0, "description": "The node's index in nodes." },
+        "level": { "type": "integer", "minimum": 1, "description": "1 for a root." },
+        "reference": { "type": "boolean", "description": "The node again, under another of its parents than the one the diagram places it by (SP8): a leaf." }
+      }
+    }
+  }
+}

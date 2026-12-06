@@ -12,7 +12,7 @@ here, waiting for the user's word) or a **question for the user** (no answer
 is obvious), and, once the user has answered, **decided**. The user decided
 DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
 recommendation, and the same day accepted every other proposed decision as
-a set, DX20 with them as recommended. X1 and X2 are built; the rest is not. What is decided is folded into
+a set, DX20 with them as recommended. X1 to X3 are built; the rest is not. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -539,11 +539,65 @@ As decided:
       context, assumption or justification shared with another fragment
       is drawn there plainly, without the decorator: it does not continue
       anywhere.
-- [ ] **X3. The interactive page** (DX11, DX13, DX14, DX21 to DX23): one
+- [x] **X3. The interactive page** (DX11, DX13, DX14, DX21 to DX23): one
       file, the argument as drawn, details, outline, keyboard, pan and zoom,
       light and dark, print; File ▸ Export ▸ Interactive Diagram… with "A
       file to send or open". The data block escaped as DX14 says, with the
       closing-tag test under [how it is tested](#how-it-is-tested).
+      **Built on** 6 December 2026: `af_export::page` makes the page of the
+      diagram shown, `<case>.html`: the data
+      (`{"format": "af-diagram", "version": 1, …}`, its schema in
+      [`docs/reference/af-diagram-1.schema.json`](../reference/af-diagram-1.schema.json))
+      holds the drawing of X1 as an SVG tree, each node's identifier, texts,
+      kind as a code, marks, module and bounds, and the outline the Argument
+      Navigator nests; the data block is escaped as DX14 says; the style
+      holds the faces as WOFF2 `data:` URLs, the colours of light and dark as
+      `--af-*` properties (system colours under `forced-colors`), the
+      drawing's class rules and the viewer's; and the policy is DX14's, with
+      the SHA-256 of the one script and the one style. `Core::export_page`
+      draws it, refused as an SVG is (AF-EXPORT-001, 002, 006) and for a
+      viewer that could end its own element or open a comment
+      (AF-EXPORT-011); `af_export::pack` embeds the faces and writes it, in
+      the desktop at once and in the browser in `af-export-wasm`. The viewer
+      (`ui/src/viewer/`, no React and nothing of DATUM) builds the drawing
+      with `createElementNS` and text nodes, and only the elements and
+      attributes a drawing has; it is one tab stop, a tree of the outline's
+      rows (`treeitem`, `aria-level`, `aria-posinset`, `aria-setsize`,
+      `aria-expanded`); Enter shows the details, Escape closes them; the
+      focused node is moved into view; the buttons zoom, fit and pan, the
+      pointer drags, the wheel pans and with Ctrl zooms; the outline is a list
+      of links beside the drawing; Dark follows the reader's choice until
+      pressed; print hides the controls and prints the whole drawing and the
+      outline; `#case.G1` selects and shows its node, and selection writes it
+      with `replaceState`. Its words are English and Japanese. The browser
+      tests open the file from disk in Chromium, Firefox and WebKit: the
+      policy holds and refuses a style, a script and an image put in later,
+      nothing is requested but the file, and a stylesheet adopted by a shadow
+      root applies without `'unsafe-inline'` (the open question of DX14,
+      answered for the kit).
+      Choices of this step that no decision above makes, **proposed**: the
+      page is put together in the core (`af_export::page`), the interface
+      handing in the viewer built as one classic script and its style, where
+      [the pieces](#the-pieces) put it in `ui/src/export/`, so the hashes and
+      the escaping are tested in Rust and the desktop writes the page without
+      sending the faces back to the page; the viewer lives in `ui/src/viewer/`,
+      built by a Vite plugin and loaded on the first export, not yet a
+      `viewer/` package, which the kit (X5) can make it; the page mounts the
+      viewer on `<div id="case">` with the page's own style, no custom
+      element or shadow root, which are the kit's (DX12); the faces' licence
+      is an HTML comment in the head; ids in the drawing are prefixed with
+      the element's id; the focus ring and the selection are rectangles the
+      viewer draws round the node's bounds; Left folds a row and Right
+      unfolds it, a folded row's nodes faint in the drawing; Enter and Space
+      select; `+` and `-` zoom; nothing moves by animation, so reduced motion
+      holds; the look is the reader's with a Dark button, not chosen in the
+      dialog; the drawing comes first, then the details and the outline on
+      the right, below on a narrow screen, so the tree is the first stop after
+      the buttons; the dialog offers "A file to send or open" and "A
+      picture", which opens Diagram as SVG…, and neither the documentation
+      site (X5) nor what readers can see (X4) nor the file's size; a link to
+      no node is said in a status line; the viewer, when it could not be
+      loaded, is refused as the export module is (AF-EXPORT-007).
 - [ ] **X4. What readers can see**: descriptions, the glossary's toggletips
       and list, modules as views with the compartment opening its module,
       SACM details; each a checkbox of the dialog.
@@ -594,5 +648,6 @@ decisions, accepted as a set.
 - **The font subsetting crate** (DX3): it must build for
   `wasm32-unknown-unknown`, keep advances and kerning, and write WOFF2 or a
   compact TrueType; and pass `cargo deny`.
-- **Constructed stylesheets under a strict `style-src`** (DX14): believed
-  not to need `'unsafe-inline'`; to be shown in all three engines in X3.
+- **Constructed stylesheets under a strict `style-src`** (DX14): shown in
+  X3 not to need `'unsafe-inline'` in Chromium, Firefox and WebKit, under
+  the page's own policy (`ui/e2e/interactive-export.spec.ts`).

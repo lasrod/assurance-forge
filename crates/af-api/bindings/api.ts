@@ -1969,3 +1969,17 @@ export type ExportCut = {
 node: string, name: string, };
 
 export type ExportSplitOffer = { stem: string, cuts: Array<string>, };
+
+export type PageExport = { 
+/**
+ * The open case's file name, which the page is named after:
+ * `brake.html` for `brake.sacm.xmi`.
+ */
+file: string, 
+/**
+ * The words the page holds, as an SVG's: its title, its description
+ * and the notice of its faces.
+ */
+words: ExportWords, viewer: ExportViewer, };
+
+export type ExportViewer = { script: string, style: string, };

@@ -49,6 +49,7 @@ import type {
   TermUses,
   SaveResult,
   SvgExport,
+  PageExport,
   ExportSplitOffer,
   TextField,
 } from '../../../crates/af-api/bindings/api';
@@ -608,6 +609,12 @@ export interface Core {
    * case changes.
    */
   exportSvg(request: SvgExport): Promise<SaveResult>;
+  /**
+   * File ▸ Export ▸ Interactive Diagram… (X3 of the diagram export plan):
+   * the page the core makes for `request`, one HTML file with the viewer
+   * `request` hands in, saved or downloaded as an SVG is.
+   */
+  exportPage(request: PageExport): Promise<SaveResult>;
   /**
    * The desktop window is to close while changes are not saved: the shell
    * holds it and calls `ask`, which answers with `quit` or not at all. Null

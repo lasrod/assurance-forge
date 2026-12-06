@@ -40,6 +40,7 @@ import type {
   Removal,
   SaveResult,
   SvgExport,
+  PageExport,
   WriteResult,
 } from './Core';
 import { reviewName } from '../reviewFile';
@@ -63,6 +64,7 @@ type OnThePage =
   | 'openDialog'
   | 'saveReviewMarkdown'
   | 'exportSvg'
+  | 'exportPage'
   | 'save'
   | 'saveReview'
   | 'onOpenPhase'
@@ -100,6 +102,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   reviewSaved(caseName: string, reviewRevision: number, opening: number): Promise<SaveResult>;
   /** `Core.exportSvg`'s file, which the page downloads. */
   exportSvgFile(request: SvgExport): Promise<Exported>;
+  /** `Core.exportPage`'s file, which the page downloads. */
+  exportPageFile(request: PageExport): Promise<Exported>;
   recoveryFound: Core['recovery']['found'];
   recoveryRestore: Core['recovery']['restore'];
   recoveryDiscard: Core['recovery']['discard'];
@@ -132,6 +136,17 @@ export function createWasmCalls(
   const answered = <T>(json: string): T => new JsonText(json) as unknown as T;
   const parse = <T>(json: string | undefined): T | null => (json === undefined ? null : answered<T>(json));
   const recovery = createWebRecovery(core, indexedDbRecovery);
+  // An export af-wasm drew, packed by the export module; or why there is none.
+  const packDrawn = async (drawn: { refused?: string | null; unpacked: string; free(): void }): Promise<Exported> => {
+    let unpacked: string;
+    try {
+      if (drawn.refused !== undefined && drawn.refused !== null) return { result: 'refused', code: drawn.refused };
+      unpacked = drawn.unpacked;
+    } finally {
+      drawn.free();
+    }
+    return pack(unpacked);
+  };
   // Holds the worker, as the core's own long work does: nothing else runs meanwhile.
   const hold = (ms: number) => {
     const until = performance.now() + ms;
@@ -345,17 +360,8 @@ export function createWasmCalls(
       if (!history.modified) await recovery.saved(caseName);
       return { result: 'saved', revision: reviewRevision, name };
     },
-    exportSvgFile: async (request): Promise<Exported> => {
-      const drawn = core.exportSvg(JSON.stringify(request));
-      let unpacked: string;
-      try {
-        if (drawn.refused !== undefined && drawn.refused !== null) return { result: 'refused', code: drawn.refused };
-        unpacked = drawn.unpacked;
-      } finally {
-        drawn.free();
-      }
-      return pack(unpacked);
-    },
+    exportSvgFile: async (request): Promise<Exported> => packDrawn(core.exportSvg(JSON.stringify(request))),
+    exportPageFile: async (request): Promise<Exported> => packDrawn(core.exportPage(JSON.stringify(request))),
     openReviewBytes: async (bytes, at) => answered<ReviewOpened>(core.openReview(bytes, at)),
     setLanguage: async (language) => core.setLanguage(language),
     setCseProblems: async (on) => core.setCseProblems(on),
