@@ -4,6 +4,7 @@
 // the finding listed on its node and as a warning in the Problems list.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 import { copies } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -33,6 +34,9 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await expect(dialog(page)).toContainText('File a finding on Goal G3');
   // The claim profile's four passes; File waits for a guideline and a problem.
   await expect(page.getByTestId('finding-pass')).toHaveCount(4);
+  // The picker is named by its profile, a label seen, not a sentence (DF1).
+  await expect(page.getByTestId('finding-picker')).toHaveAccessibleName('Guidelines of Claim review');
+  await expect(page.getByTestId('finding-picker-legend')).toBeVisible();
   const file = page.getByTestId('finding-file');
   await expect(file).toBeDisabled();
   // Typing finds a guideline.
@@ -41,7 +45,16 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await guideline(page, 'CL.1').check();
   await page.getByTestId('finding-search').fill('');
   // Once one is chosen, the other passes cannot be (FI2).
-  await expect(page.getByTestId('finding-pass').filter({ hasText: 'Another check' })).toHaveCount(3);
+  // Each says why behind a (?) in its legend; the group's name is the pass's alone (DF2).
+  const others = page.getByTestId('finding-pass').filter({ has: page.getByTestId('finding-other-pass') });
+  await expect(others).toHaveCount(3);
+  await expect(others.first().getByRole('checkbox').first()).toBeDisabled();
+  await expect(others.first()).toHaveAccessibleName('Structure');
+  const why = others.first().getByTestId('finding-other-pass');
+  await why.getByRole('button', { name: 'Why this check cannot be chosen' }).click();
+  await expect(await toggletipSaid(why)).toHaveText('One check per finding.');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeVisible();
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
   await expect(file).toBeEnabled();
   await file.click();

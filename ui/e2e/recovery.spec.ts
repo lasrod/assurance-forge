@@ -4,6 +4,9 @@
 // offers it back before anything else.
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { toggletipSaid } from './patterns';
 import { copies } from './recovery-copies';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
@@ -57,7 +60,9 @@ test('a copy a crash left is offered on open; Restore makes one change that Undo
   await opened(again);
   await expect(dialog(again)).toBeVisible();
   await expect(dialog(again)).toContainText(`Restore the changes to ${SAMPLE}?`);
-  await expect(dialog(again)).toContainText('were not saved when Assurance Forge last closed');
+  await expect(dialog(again)).toContainText('Unsaved changes, kept at');
+  // Undo is said after Restore, not before it (DRc4).
+  await expect(dialog(again)).not.toContainText('Undo');
   await expect(again.getByTestId('recovery-base-changed')).toBeHidden();
   // The file as saved, until it is decided.
   expect((await hook(again)).diagram!.diagram.nodes).toHaveLength(8);
@@ -71,6 +76,21 @@ test('a copy a crash left is offered on open; Restore makes one change that Undo
   await expect.poll(async () => (await hook(again)).diagram!.diagram.nodes.length).toBe(8);
   // Back in its saved state: the copy goes.
   await expect.poll(() => copies(again)).toEqual([]);
+});
+
+test('a copy of changes to other content says so in a short line, with what restoring does behind its warning sign (DRc2)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await again.goto('/?lang=en');
+  // A file of the same name, holding another case.
+  const other = readFileSync(fileURLToPath(new URL('../../testdata/sacm/prechecks.sacm.xmi', import.meta.url)));
+  await again.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: other });
+  await expect(dialog(again)).toBeVisible();
+  const changed = again.getByTestId('recovery-base-changed');
+  await expect(changed).toContainText('The file opened holds other content.');
+  await expect(changed).not.toContainText('Restored');
+  const tip = again.getByTestId('recovery-base-changed-tip');
+  await tip.getByRole('button', { name: 'Warning about the file' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText('Warning: The changes were made to another file. Restored, they replace what this one holds.');
 });
 
 test('Escape restores, since Undo takes it back', async ({ page, context }) => {

@@ -4,6 +4,7 @@
 // something still uses is not removed, the refusal naming what uses it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const status = (page: Page) => page.getByTestId('status');
@@ -84,7 +85,15 @@ test('with several packages and none chosen, the add asks which', async ({ page 
   await opened(page);
   await page.getByTestId('glossary-add').click();
   const dialog = page.getByRole('dialog', { name: 'Add a term' });
-  await expect(dialog).toContainText('Choose the package it goes in.');
+  // The list is labelled, with no sentence above it (DG2); how Text is
+  // matched is behind its (?) (DG1).
+  await expect(dialog.locator('.datum-meta, .datum-field-message')).toHaveCount(0);
+  await expect(dialog.getByRole('listbox', { name: 'Package' })).toBeVisible();
+  const matched = dialog.getByTestId('add-term-text-tip');
+  await matched.getByRole('button', { name: 'About Text' }).click();
+  await expect(await toggletipSaid(matched)).toHaveText('Matched as written, capitals too.');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
   await dialog.getByTestId('add-term-text').fill('fault');
   await expect(dialog.getByTestId('add-term-confirm')).toBeDisabled();
   await dialog.getByRole('option', { name: 'CoreTerms' }).click();
@@ -173,10 +182,12 @@ test('the first term of a file with no glossary makes one', async ({ page }) => 
   await expect(list(page)).toHaveText('The case has no terms.');
   await page.getByTestId('glossary-add').click();
   const dialog = page.getByRole('dialog', { name: 'Add a term' });
-  await expect(dialog).toContainText('The file has no glossary yet. One named “Glossary” is made for this term.');
+  // Said once it is made, not before (DG3).
+  await expect(dialog.locator('.datum-meta')).toHaveCount(0);
   await dialog.getByTestId('add-term-text').fill('hazard');
   await dialog.getByTestId('add-term-text').press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Term hazard added, in a new glossary.');
   await expect(list(page).getByRole('treeitem')).toHaveText([/^Glossary\s*1/, /^hazard/]);
   // One step takes back both.
   await page.locator('body').click({ position: { x: 1, y: 1 } });

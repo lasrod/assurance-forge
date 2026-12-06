@@ -8,7 +8,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { PacketPackageShown, PacketResult, ReviewFinding, ReviewMark, ReviewPacket } from './core/Core';
-import { Button, Dialog } from './design';
+import { Button, Dialog, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -272,6 +272,7 @@ export function PacketDialog({
   return (
     <Dialog
       title={t('packetTitle', { node: packetFor.name })}
+      titleTip={<HelpTip label={t('packetAbout')} text={t('packetExplain')} data-testid="packet-tip" />}
       open
       onOpenChange={(next) => {
         if (!next) onClose();
@@ -304,7 +305,6 @@ export function PacketDialog({
             <p className="datum-meta" data-testid="packet-profile">
               <span lang="en">{packet.profileName}</span> · <span lang="en">{packet.elementType}</span> · {t('sccgVersion', { version: packet.sccgVersion })}
             </p>
-            <p className="datum-meta">{t('packetExplain')}</p>
             <section>
               <h4>{t('packetPasses')}</h4>
               <ul className="af-packet-passes" data-testid="packet-passes">
@@ -320,17 +320,35 @@ export function PacketDialog({
                         {standing.kind === 'nothingFound' ? (
                           <>
                             {standing.mark.state.state !== 'current' && (
-                              <Button variant="ghost" disabled={!canMark} onClick={() => act(onMark(pass.id))} data-testid="packet-remark">
+                              <Button
+                                variant="ghost"
+                                unavailable={!canMark}
+                                reason={t('previewingReason')}
+                                onClick={() => canMark && act(onMark(pass.id))}
+                                data-testid="packet-remark"
+                              >
                                 {t('packetRemark')}
                               </Button>
                             )}
-                            <Button variant="ghost" disabled={!canMark} onClick={() => act(onUnmark(pass.id))} data-testid="packet-unmark">
+                            <Button
+                              variant="ghost"
+                              unavailable={!canMark}
+                              reason={t('previewingReason')}
+                              onClick={() => canMark && act(onUnmark(pass.id))}
+                              data-testid="packet-unmark"
+                            >
                               {t('packetUnmark')}
                             </Button>
                           </>
                         ) : (
                           standing.kind === 'notReviewed' && (
-                            <Button variant="ghost" disabled={!canMark} onClick={() => act(onMark(pass.id))} data-testid="packet-mark">
+                            <Button
+                              variant="ghost"
+                              unavailable={!canMark}
+                              reason={t('previewingReason')}
+                              onClick={() => canMark && act(onMark(pass.id))}
+                              data-testid="packet-mark"
+                            >
                               {t('packetMark')}
                             </Button>
                           )
@@ -346,7 +364,6 @@ export function PacketDialog({
                   );
                 })}
               </ul>
-              {!canMark && <p className="datum-meta">{t('packetMarksWait')}</p>}
               {why && (
                 <p className="af-finding-refusal" role="alert" data-testid="packet-refusal">
                   {why}
@@ -377,7 +394,6 @@ export function PacketDialog({
                         ))}
                       </dl>
                     )}
-                    {shown.state === 'empty' && <p className="datum-meta">{t('packetEmptyText')}</p>}
                     {shown.reason && (
                       <p className="datum-meta" data-testid="packet-package-reason">
                         {reasonText(shown, t, identifierOf)}

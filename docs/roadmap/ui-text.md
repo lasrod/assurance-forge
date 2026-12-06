@@ -127,6 +127,7 @@ and a toggletip beside a `Field`'s or a `Checkbox`'s label (their
 | `Checkbox` `unavailable` with a reason | UT4 on a checkbox | `Checkbox` has `disabled` only |
 | A reason on `Button`'s `unavailable` | UT4 on a button | `Button` has `unavailable`, with no reason shown |
 | An unavailable `MenuItem` that reports being chosen | UT5: the reason said when an unavailable item is chosen | An unavailable item's action is dropped, for the item and the menu (DATUM 0.4.0-rc.3: "choosing it does nothing"); its reason is a standing `note`. A stand-in in `ui/src/design/MenuItem.tsx` since U3 |
+| A toggletip by a `Dialog`'s title | UT2 by a dialog's title (DA1, DR1, DPk1, DAA3) | `Dialog`'s title is a heading the dialog is named by: a toggletip in it joins the name. A stand-in in `ui/src/design/Dialog.tsx` since U5 puts it first in the body and draws it on the title's line |
 
 `ui/src/design/index.ts` does not export DATUM's `Popover` today; nothing
 here needs it.
@@ -533,8 +534,14 @@ operation changes.
       line's menu, the second counting the confidence argument. Accepting
       a proposal that sets a public mark says what it changed in modules'
       sharing as the menu does (#753) (part of #761).
-- [ ] **U5. The other dialogs** (R5; DA, DR, DM, DP, DU, DRc, DAg, DAA,
-      DAR, DRv, DF, DPk, DPr, DG). DAA2 as UT10 decides.
+- [x] **U5. The other dialogs** (R5; DA, DR, DM, DP, DU, DRc, DAg, DAA,
+      DAR, DRv, DF, DPk, DPr, DG). DAA2 as UT10 decides. A toggletip by a
+      dialog's title is a stand-in `Dialog` in `ui/src/design/`, so it is
+      not part of the dialog's name. Agents (MCP) changed at the same time
+      for the web link (#773), so of DAg only DAg2 is made here: DAg1 (the
+      intro behind a (?) by the checkbox) and DAg3 (the On and Off line
+      deleted, `agentsFailed` kept) wait for the dialog that change leaves
+      (part of #761).
 - [ ] **U6. The export dialogs** (UT9; R7, R12; X1 to X11).
 - [ ] **U7. The panels** (R8 to R11; W, N1, PP, RV, RQ, PB, the empty
       states).

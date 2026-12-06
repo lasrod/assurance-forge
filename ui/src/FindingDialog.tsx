@@ -3,10 +3,13 @@
 // grouped by pass where the profile has passes and filtered by typing, the
 // problem and the repair. A guideline chosen offers its published repair
 // statements to copy; the repair is the reviewer's, never applied (SCCG).
+// The picker is named by its profile, and the one-check rule is shown by the
+// other checks becoming unavailable, with a (?) on each (DF1, DF2 of
+// docs/roadmap/ui-text.md).
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { Guideline, GuidelineProfile, Guidelines } from './core/Core';
-import { Button, Checkbox, Dialog, Field } from './design';
+import { Button, Checkbox, Dialog, Field, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -127,6 +130,7 @@ export function FindingDialog({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const problemId = useId();
+  const pickerId = useId();
   const repairId = useId();
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
   const byId = useMemo(() => new Map(catalogue.guidelines.map((guideline) => [guideline.id, guideline])), [catalogue]);
@@ -174,7 +178,6 @@ export function FindingDialog({
       )}
     >
       <div className="af-finding-form" data-testid="finding-dialog">
-        <p className="datum-meta">{t('reviewFileProfile', { profile: profile.displayName })}</p>
         <Field
           label={t('reviewFindGuideline')}
           value={query}
@@ -182,54 +185,75 @@ export function FindingDialog({
           onChange={(event) => setQuery(event.target.value)}
           data-testid="finding-search"
         />
-        <div className="af-finding-picker" role="group" aria-label={t('reviewGuidelines')} data-testid="finding-picker">
-          {all.map((group) => {
-            if (group.id === OUTSIDE) {
+        <div>
+          <span id={pickerId} className="datum-field-label af-finding-legend" data-testid="finding-picker-legend">
+            {t('reviewGuidelinesOf', { profile: profile.displayName })}
+          </span>
+          <div className="af-finding-picker" role="group" aria-labelledby={pickerId} data-testid="finding-picker">
+            {all.map((group) => {
+              if (group.id === OUTSIDE) {
+                return (
+                  <fieldset key={OUTSIDE} className="af-finding-pass" data-testid="finding-outside">
+                    <legend>{group.name}</legend>
+                    {group.ids.map((id) => (
+                      <div key={id} className="af-finding-guideline">
+                        <Checkbox
+                          label={
+                            <span lang="en">
+                              <span className="datum-mono">{id}</span> {byId.get(id)?.title ?? catalogue.retired.find((each) => each.id === id)?.title ?? ''}
+                            </span>
+                          }
+                          checked={chosen.includes(id)}
+                          onChange={(event) => toggle(id, event.target.checked)}
+                        />
+                      </div>
+                    ))}
+                  </fieldset>
+                );
+              }
+              const shown = group.ids.map((id) => byId.get(id)).filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen.includes(guideline.id)));
+              if (shown.length === 0) return null;
+              const other = chosenPass !== null && group.id !== chosenPass;
+              const nameId = `${pickerId}-${group.id ?? 'all'}`;
               return (
-                <fieldset key={OUTSIDE} className="af-finding-pass" data-testid="finding-outside">
-                  <legend>{group.name}</legend>
-                  {group.ids.map((id) => (
-                    <div key={id} className="af-finding-guideline">
+                <fieldset
+                  key={group.id ?? 'all'}
+                  className="af-finding-pass"
+                  disabled={other}
+                  aria-labelledby={group.name ? nameId : undefined}
+                  data-testid="finding-pass"
+                >
+                  {/* Only a profile with passes has another to choose. The (?) is
+                      in the legend, which a disabled fieldset leaves usable, and
+                      out of the group's name, which is the pass's alone. */}
+                  {group.name && (
+                    <legend>
+                      <span id={nameId} lang="en">
+                        {group.name}
+                      </span>
+                      {other && <HelpTip label={t('reviewOtherPassAbout')} text={t('reviewOtherPass')} data-testid="finding-other-pass" />}
+                    </legend>
+                  )}
+                  {shown.map((guideline) => (
+                    <div key={guideline.id} className="af-finding-guideline">
                       <Checkbox
                         label={
                           <span lang="en">
-                            <span className="datum-mono">{id}</span> {byId.get(id)?.title ?? catalogue.retired.find((each) => each.id === id)?.title ?? ''}
+                            <span className="datum-mono">{guideline.id}</span> {guideline.title}
                           </span>
                         }
-                        checked={chosen.includes(id)}
-                        onChange={(event) => toggle(id, event.target.checked)}
+                        checked={chosen.includes(guideline.id)}
+                        onChange={(event) => toggle(guideline.id, event.target.checked)}
                       />
+                      <p className="datum-meta" lang="en">
+                        {guideline.shortRule}
+                      </p>
                     </div>
                   ))}
                 </fieldset>
               );
-            }
-            const shown = group.ids.map((id) => byId.get(id)).filter((guideline): guideline is Guideline => !!guideline && (matches(guideline, query) || chosen.includes(guideline.id)));
-            if (shown.length === 0) return null;
-            const other = chosenPass !== null && group.id !== chosenPass;
-            return (
-              <fieldset key={group.id ?? 'all'} className="af-finding-pass" disabled={other} data-testid="finding-pass">
-                {group.name && <legend lang="en">{group.name}</legend>}
-                {other && <p className="datum-meta">{t('reviewOtherPass')}</p>}
-                {shown.map((guideline) => (
-                  <div key={guideline.id} className="af-finding-guideline">
-                    <Checkbox
-                      label={
-                        <span lang="en">
-                          <span className="datum-mono">{guideline.id}</span> {guideline.title}
-                        </span>
-                      }
-                      checked={chosen.includes(guideline.id)}
-                      onChange={(event) => toggle(guideline.id, event.target.checked)}
-                    />
-                    <p className="datum-meta" lang="en">
-                      {guideline.shortRule}
-                    </p>
-                  </div>
-                ))}
-              </fieldset>
-            );
-          })}
+            })}
+          </div>
         </div>
         <div className="af-text-property" data-multiline="">
           <label className="af-text-label" htmlFor={problemId}>

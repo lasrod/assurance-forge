@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOGGLETIP_DELAY } from '@assurance-forge/datum-react';
 import { Consequence } from './Consequence';
+import { Dialog } from './Dialog';
 import { HelpTip } from './HelpTip';
 import { placeBelow, TIP_CLOSE_DELAY, TIP_DELAY } from './tip';
 import { Button, Checkbox } from './Unavailable';
@@ -353,6 +354,42 @@ describe('unavailable with a reason (UT4)', () => {
     await act(async () => help.click());
     expect(live(help).textContent).toBe('One.');
     expect(shown(box)).toBe(false);
+  });
+});
+
+describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', () => {
+  const TITLE = 'Add a module reference under G2';
+  const dialog = (titleTip?: ReactNode) => (
+    <Dialog title={TITLE} titleTip={titleTip} open onOpenChange={() => undefined} actions={() => null}>
+      <p>Its body.</p>
+    </Dialog>
+  );
+  const named = () => {
+    const shown = document.querySelector('[role="dialog"]')!;
+    return document.getElementById(shown.getAttribute('aria-labelledby')!)!;
+  };
+
+  it('is drawn first in the dialog’s body, not in its title, so the dialog’s name is the title’s alone', () => {
+    render(dialog(<HelpTip label="About module references" text="It stands for another module’s whole argument." />));
+    const tip = byName('About module references');
+    expect(named().textContent).toBe(TITLE);
+    expect(named().contains(tip)).toBe(false);
+    expect(document.querySelector('.datum-dialog-body')!.firstElementChild!.contains(tip)).toBe(true);
+    expect(document.querySelector('.af-dialog-titled')).not.toBeNull();
+  });
+
+  it('leaves DATUM’s dialog as it is without one', () => {
+    render(dialog());
+    expect(named().textContent).toBe(TITLE);
+    expect(document.querySelector('.af-dialog-titled')).toBeNull();
+    expect(document.querySelector('.af-dialog-title-tip')).toBeNull();
+  });
+
+  it('is beside a checkbox’s label, not in it, so the checkbox’s name is the label’s alone', () => {
+    render(<Checkbox label="Public" toggletip={<HelpTip label="About Public" text="Other modules can cite it." />} />);
+    const tip = byName('About Public');
+    expect(document.querySelector('input')!.closest('label')!.textContent).toBe('Public');
+    expect(document.querySelector('label')!.contains(tip)).toBe(false);
   });
 });
 

@@ -1046,6 +1046,39 @@
     align-items: end;
   }
 
+  /* Module's label, drawn with the (?) beside it when the select's own is hidden (DA2). */
+  .af-away-module-legend {
+    margin-block-end: var(--datum-space-4);
+  }
+
+  /* A caution that stays on screen (UT10): its warning sign, in DATUM's
+     status colour, before the sentence, which also starts with "Warning:"
+     for a screen reader, so colour is never the only cue. */
+  .af-warning-line {
+    display: flex;
+    align-items: baseline;
+    gap: var(--datum-space-8);
+  }
+
+  .af-warning-sign {
+    flex: none;
+    align-self: center;
+    color: var(--datum-status-warning);
+  }
+
+  /* Rejecting a proposal others are built on: who, beside the choice to reject them too (DPr3). */
+  .af-reject-built-on {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  /* The finding picker's legend, which names the guidelines' group (DF1). */
+  .af-finding-legend {
+    margin-block-end: var(--datum-space-4);
+  }
+
   /* The table's region: it scrolls under its heading row. As high as a
      dozen rows, less in a short window. */
   .af-away-table {

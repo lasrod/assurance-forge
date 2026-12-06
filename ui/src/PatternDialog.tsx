@@ -4,7 +4,7 @@
 // until the user types one of their own.
 
 import { useState } from 'react';
-import { Button, Dialog, Field } from './design';
+import { Button, Dialog, Field, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -99,7 +99,6 @@ function PatternDialogBody({
       >
         <Field
           label={t('patternName')}
-          hint={t('patternNameHint')}
           value={name}
           required
           autoFocus
@@ -110,7 +109,7 @@ function PatternDialogBody({
         />
         <Field
           label={t('patternIdentifier')}
-          hint={t('patternIdentifierHint')}
+          toggletip={<HelpTip label={t('patternIdentifierAbout')} text={t('patternIdentifierHint')} data-testid="pattern-identifier-tip" />}
           value={identifier}
           required
           autoComplete="off"
@@ -119,7 +118,7 @@ function PatternDialogBody({
         />
         <Field
           label={t('patternVersion')}
-          hint={t('patternVersionHint')}
+          placeholder={t('patternVersionPlaceholder')}
           value={version}
           required
           autoComplete="off"

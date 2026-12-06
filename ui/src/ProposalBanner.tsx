@@ -104,7 +104,6 @@ export function ProposalBanner({
 export function AcceptProposalDialog({
   id,
   finding,
-  changes,
   chain = [],
   open,
   t,
@@ -116,8 +115,6 @@ export function AcceptProposalDialog({
   id: string;
   /** Accepted as a chain (AU4): it and those built on it, in order, each with its changes in a line. */
   chain?: readonly string[];
-  /** How many changes it makes. */
-  changes: number;
   /** The open finding it answers, if any. */
   finding: string | null;
   open: boolean;
@@ -146,19 +143,15 @@ export function AcceptProposalDialog({
         </>
       )}
     >
-      {chain.length > 1 ? (
-        <>
-          <p>{t('proposalAcceptChainText')}</p>
-          <ul data-testid="proposal-accept-chain">
-            {chain.map((each) => (
-              <li key={each} className="datum-mono">
-                {each}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p>{t('proposalAcceptText', { count: changes })}</p>
+      {/* The title asks it; Undo is said after (UT3). A chain lists what it accepts. */}
+      {chain.length > 1 && (
+        <ul data-testid="proposal-accept-chain">
+          {chain.map((each) => (
+            <li key={each} className="datum-mono">
+              {each}
+            </li>
+          ))}
+        </ul>
       )}
       {finding && (
         <Checkbox
@@ -217,15 +210,15 @@ export function RejectProposalDialog({
     >
       <Field label={t('proposalRejectNote')} value={note} onChange={(event) => setNote(event.target.value)} data-testid="proposal-reject-note" />
       {builtOnIt.length > 0 && (
-        <>
-          <p data-testid="proposal-reject-built-on">{t('proposalRejectBuiltOn', { ids: builtOnIt.join(', ') })}</p>
+        <div className="af-reject-built-on">
+          <span data-testid="proposal-reject-built-on">{t('proposalRejectBuiltOn', { ids: builtOnIt.join(', ') })}</span>
           <Checkbox
             data-testid="proposal-reject-those"
             label={t('proposalRejectThoseToo')}
             checked={those}
             onChange={(event) => setThose(event.target.checked)}
           />
-        </>
+        </div>
       )}
       {recorded}
     </Dialog>

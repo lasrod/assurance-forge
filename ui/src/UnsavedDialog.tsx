@@ -3,6 +3,23 @@ import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/** Names as one, in the interface language: "3 findings, 2 proposals and 4 checks". */
+export type ListOf = (items: readonly string[]) => string;
+
+/**
+ * What a review holds that is not saved, as counts: "3 findings, 2
+ * proposals and 4 checks"; empty when it holds none of them.
+ */
+export function heldCounts(held: { findings: number; proposals: number; marks: number; requests?: number }, t: T, list: ListOf): string {
+  const counts = [
+    held.findings > 0 ? t('countFindings', { count: held.findings }) : null,
+    held.proposals > 0 ? t('countProposals', { count: held.proposals }) : null,
+    held.marks > 0 ? t('countChecks', { count: held.marks }) : null,
+    (held.requests ?? 0) > 0 ? t('countRequests', { count: held.requests ?? 0 }) : null,
+  ].filter((each): each is string => each !== null);
+  return list(counts);
+}
+
 /**
  * Asks before changes that are not saved would be lost: by Close, Open, a
  * recent file, a dropped file or closing the window (plan decision S8).
@@ -21,6 +38,7 @@ export function LosingDialog({
   marks,
   open,
   t,
+  list,
   onCancel,
   onClose,
   onSave,
@@ -32,10 +50,12 @@ export function LosingDialog({
   marks: number;
   open: boolean;
   t: T;
+  list: ListOf;
   onCancel: () => void;
   onClose: () => void;
   onSave: () => void;
 }) {
+  const counts = heldCounts({ findings, proposals, marks }, t, list);
   return (
     <Dialog
       role="alertdialog"
@@ -57,15 +77,8 @@ export function LosingDialog({
       )}
     >
       <p data-testid="losing-text">
-        {findings === 0 && proposals === 0 && marks === 0
-          ? // Only review requests (DL16).
-            t('losingTextChanges')
-          : findings === 0 && proposals === 0
-            ? t('losingTextMarks', { count: marks })
-            : proposals === 0
-              ? t('losingText', { count: findings })
-              : t('losingTextProposals', { findings, proposals })}
-        {(findings > 0 || proposals > 0) && marks > 0 && ` ${t('losingAlsoMarks', { count: marks })}`}
+        {/* Only review requests changed (DL16): nothing to count. */}
+        {counts === '' ? t('losingTextChanges') : t('losingNotSaved', { counts })}
       </p>
     </Dialog>
   );
@@ -107,7 +120,8 @@ export function UnsavedDialog({
         </>
       )}
     >
-      <p>{t('unsavedIntro')}</p>
+      {/* The title asks it all (DU1). */}
+      {null}
     </Dialog>
   );
 }
@@ -134,7 +148,8 @@ export function ReplaceReviewDialog({ open, t, onCancel, onReplace }: { open: bo
         </>
       )}
     >
-      <p>{t('replaceReviewText')}</p>
+      {/* The title asks it all (DU3). */}
+      {null}
     </Dialog>
   );
 }
@@ -157,7 +172,9 @@ export function BesideReviewDialog({ name, t, onNot, onOpen }: { name: string; t
         </>
       )}
     >
-      <p>{t('besideText', { name })}</p>
+      <p data-testid="beside-name">
+        {name}
+      </p>
     </Dialog>
   );
 }

@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import type { AwayChoices, NodeKind } from './core/Core';
-import { Button, Dialog, SegmentedControl, Select, type SelectItem } from './design';
+import { Button, Dialog, HelpTip, SegmentedControl, Select, type SelectItem } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -92,6 +92,7 @@ function ReferenceDialogBody({
     <Dialog
       className="af-reference-dialog"
       title={ask ? t('referenceAddTitle', { identifier: ask.parentIdentifier }) : ''}
+      titleTip={<HelpTip label={t('referenceAbout')} text={t('referenceTip')} data-testid="reference-tip" />}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -113,7 +114,6 @@ function ReferenceDialogBody({
         }}
         data-testid="reference-dialog"
       >
-        <p className="datum-meta">{t('referenceHint')}</p>
         <div data-testid="reference-module">
           <Select
             label={t('referenceModule')}

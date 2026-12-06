@@ -57,6 +57,8 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await chain.click();
   const dialog = page.getByRole('dialog', { name: 'Accept P1 and the 2 after it' });
   await expect(dialog.getByTestId('proposal-accept-chain').getByRole('listitem')).toHaveText(['P1', 'P2', 'P3']);
+  // Undo is said after, not before (DPr1, DPr2).
+  await expect(dialog).not.toContainText('Undo');
   await dialog.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toContainText('P1, P2, P3');
   // Accepted while previewed: it was closed first, and the case is shown.
@@ -73,7 +75,7 @@ test('rejecting one names those built on it and rejects them too when asked', as
   await choose(page, 'P1');
   await page.getByTestId('review-proposal-reject').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByTestId('proposal-reject-built-on')).toHaveText('Built on it, and stale once it is rejected: P2, P3.');
+  await expect(dialog.getByTestId('proposal-reject-built-on')).toHaveText('Built on it: P2, P3.');
   await dialog.getByTestId('proposal-reject-those').check();
   await dialog.getByTestId('proposal-reject-confirm').click();
   await expect(page.getByTestId('status')).toContainText('P1, P2, P3');

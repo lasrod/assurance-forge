@@ -181,7 +181,11 @@ test('with an interface, the add-away dialog offers only what it publishes, and 
   // BG1 is published; BG2 is not, so it is not listed.
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).nth(0)).toContainText('BG1');
-  await expect(dialog(page).getByTestId('away-published-hint')).toHaveText('This module has an interface, so only the elements it publishes are listed.');
+  // Said behind a (?) by Module, not under it (DA2).
+  const published = dialog(page).getByTestId('away-published-hint');
+  await published.getByRole('button', { name: 'About the elements listed' }).click();
+  await expect(await toggletipSaid(published)).toHaveText('Only its public elements are listed.');
+  await page.keyboard.press('Escape');
   // Steering has none: all its goals, and no word of an interface.
   await moduleField(page).click();
   await listbox(page).getByRole('option', { name: /^Steering/ }).click();
@@ -213,7 +217,9 @@ test('the menu and the dialog speak Japanese', async ({ page }) => {
   await expect(status(page)).toHaveText('SG1 を公開しました。Steering は公開要素だけを共有します。');
   await showModule(page, 'Vehicle', 'pkg_vehicle');
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: '外部ゴールを追加…' }).click();
-  await expect(dialog(page).getByTestId('away-published-hint')).toHaveText('このモジュールにはインターフェースがあるため、公開されている要素だけを表示しています。');
+  const published = dialog(page).getByTestId('away-published-hint');
+  await published.getByRole('button', { name: '表示される要素について' }).click();
+  await expect(await toggletipSaid(published)).toHaveText('公開されている要素だけを表示しています。');
 });
 
 test.describe('the Public checkbox in Element Properties (UT8, R2)', () => {

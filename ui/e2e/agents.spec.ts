@@ -7,6 +7,7 @@
 // to a real af-mcp is web-agents.spec.ts's (step 3).
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -38,7 +39,7 @@ test('Agents (MCP) is off until the user turns it on, and is kept per user', asy
   await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
   await expect(dialog.getByTestId('agents-none')).toHaveText('No agent has called yet.');
   expect(await setting(page)).toEqual({ on: false, always: [] });
-  await dialog.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).check();
+  await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).check();
   await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
   expect(await setting(page)).toEqual({ on: true, always: [] });
   await dialog.getByTestId('agents-close').click();
@@ -54,15 +55,25 @@ test('the user is asked before an agent reads the case, and Escape is Not now', 
   const id = await ask(page, 'Claude Code', 'read');
   const question = page.getByRole('alertdialog');
   await expect(question).toContainText('Allow Claude Code to read prechecks.sacm.xmi?');
-  await expect(question.getByTestId('agent-ask-text')).toHaveText(
-    'Claude Code will send what it reads to the model its user set up. Nothing else leaves this computer.',
-  );
+  await expect(question.getByTestId('agent-ask-text')).toHaveText('Claude Code sends what it reads to its own model.');
   // A case may carry text aimed at the agent (MF10): said where the user
-  // decides whether its text reaches a model.
-  await expect(question.getByTestId('agent-ask-caution')).toHaveText(
-    'A case from someone else may hold text written to mislead an agent. Assurance Forge gives that text to the agent as content and brings its changes back as proposals for you to decide, but what the agent does with its own tools (files, the network, other servers) is outside Assurance Forge.',
+  // decides whether its text reaches a model, as one sentence that stays on
+  // screen, with a warning sign and, for a screen reader, its lead (UT10).
+  const caution = question.getByTestId('agent-ask-caution');
+  await expect(caution).toHaveText(
+    'Warning: A case from someone else may mislead an agent, and Assurance Forge cannot control what the agent does with its own tools.',
   );
-  await expect(question).toContainText('“Claude Code” is the name the agent gives itself: nothing proves it.');
+  await expect(caution).toBeVisible();
+  await expect(caution.locator('svg')).toBeVisible();
+  // The name is the agent's own: a warning sign by the title says so when pressed (DAA3).
+  const nameTip = question.getByTestId('agent-ask-name-tip');
+  await expect(question.getByRole('heading')).toHaveText('Allow Claude Code to read prechecks.sacm.xmi?');
+  await expect(question).toHaveAccessibleName('Allow Claude Code to read prechecks.sacm.xmi?');
+  await expect(await toggletipSaid(nameTip)).toHaveText('');
+  await nameTip.getByRole('button', { name: 'Warning about the name Claude Code' }).click();
+  await expect(await toggletipSaid(nameTip)).toHaveText('Warning: The agent names itself.');
+  await page.keyboard.press('Escape');
+  await expect(question).toBeVisible();
   await question.getByRole('button', { name: 'While this case is open' }).click();
   await expect(question).toHaveCount(0);
   expect(await answered(page, id)).toBe('whileOpen');
@@ -79,9 +90,7 @@ test('filing is asked apart, and Always for this client is kept per user', async
   const id = await ask(page, 'Claude Code', 'file');
   const question = page.getByRole('alertdialog');
   await expect(question).toContainText('Allow Claude Code to file findings and proposals in this review?');
-  await expect(question.getByTestId('agent-ask-text')).toHaveText(
-    'Each finding and proposal is named as Claude Code’s. A proposal changes the case only when you accept it.',
-  );
+  await expect(question.getByTestId('agent-ask-text')).toHaveText('A proposal changes the case only when you accept it.');
   // Said where reading is asked, not again for filing.
   await expect(question.getByTestId('agent-ask-caution')).toHaveCount(0);
   await question.getByRole('button', { name: 'Always for this client' }).click();
@@ -367,7 +376,7 @@ test('a client that gives no name is not quoted as having given one', async ({ p
   await ask(page, '', 'read');
   const question = page.getByRole('alertdialog');
   await expect(question.getByTestId('agent-ask-text')).toBeVisible();
-  await expect(question).not.toContainText('is the name the agent gives itself');
+  await expect(question.getByTestId('agent-ask-name-tip')).toHaveCount(0);
 });
 
 test('a client is shown by its title and allowed by its name', async ({ page }) => {

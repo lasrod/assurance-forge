@@ -103,8 +103,9 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(dialog(page)).toHaveAccessibleName('Add an away goal under Braking supply');
   await expect(rows(page).first()).toBeVisible();
   // The top away goal supports nothing and is no context: by support, fixed.
-  await expect(dialog(page).getByTestId('away-as-context')).not.toBeChecked();
-  await expect(dialog(page).getByTestId('away-as-context')).toBeDisabled();
+  const join = dialog(page).getByRole('group', { name: 'Joined' });
+  await expect(join.getByRole('radio', { name: 'In support' })).toBeChecked();
+  await expect(join.getByRole('radio', { name: 'As context' })).toBeDisabled();
   const goal = rows(page).filter({ hasText: 'G2' });
   await goal.click();
   await dialog(page).getByTestId('away-confirm').click();

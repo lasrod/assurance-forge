@@ -1,5 +1,6 @@
-import { Button, Dialog } from './design';
+import { Button, Dialog, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
+import { heldCounts, type ListOf } from './UnsavedDialog';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -23,14 +24,16 @@ export interface OfferedRecovery {
 /**
  * Asks, before anything else, whether to restore the changes a copy kept
  * when the application ended without closing the file (plan decision R5).
- * Restore makes them one change, which Edit ▸ Undo takes back, so it is the
- * answer that loses nothing: Escape restores too. Discard deletes the copy.
+ * Restore makes them one change, which Edit ▸ Undo takes back, and says so
+ * after (DRc4 of docs/roadmap/ui-text.md), so it is the answer that loses
+ * nothing: Escape restores too. Discard deletes the copy.
  */
 export function RecoveryDialog({
   offered,
   time,
   asksWhere,
   t,
+  list,
   onRestore,
   onDiscard,
 }: {
@@ -40,10 +43,12 @@ export function RecoveryDialog({
   /** Whether Save asks where after restoring a copy of other content (the desktop). */
   asksWhere: boolean;
   t: T;
+  list: ListOf;
   onRestore: () => void;
   onDiscard: () => void;
 }) {
   const name = offered?.name ?? '';
+  const also = offered ? heldCounts(offered, t, list) : '';
   return (
     <Dialog
       role="alertdialog"
@@ -63,28 +68,22 @@ export function RecoveryDialog({
         </>
       )}
     >
-      <p>{t('recoveryIntro', { name, time })}</p>
+      <p>{t('recoveryIntro', { time })}</p>
+      {/* A risk: said in a short line, with what restoring then does behind its warning sign (DRc2). */}
       {offered && !offered.baseMatches && (
-        <p data-testid="recovery-base-changed">{t(asksWhere ? 'recoveryBaseChanged' : 'recoveryBaseChangedWeb')}</p>
-      )}
-      {offered && (offered.findings > 0 || offered.proposals > 0) && (
-        <p data-testid="recovery-findings">
-          {offered.proposals === 0
-            ? t('recoveryFindings', { count: offered.findings })
-            : offered.findings === 0
-              ? t('recoveryProposals', { count: offered.proposals })
-              : t('recoveryFindingsProposals', { findings: offered.findings, proposals: offered.proposals })}
+        <p data-testid="recovery-base-changed">
+          {t(asksWhere ? 'recoveryBaseChanged' : 'recoveryBaseChangedWeb')}
+          <HelpTip
+            tone="warning"
+            warningLead={t('warningLead')}
+            label={t('recoveryBaseChangedAbout')}
+            text={t(asksWhere ? 'recoveryBaseChangedTip' : 'recoveryBaseChangedWebTip')}
+            data-testid="recovery-base-changed-tip"
+          />
         </p>
       )}
-      {offered && offered.marks > 0 && (
-        <p data-testid="recovery-marks">
-          {t(offered.findings > 0 || offered.proposals > 0 ? 'recoveryMarks' : 'recoveryMarksOnly', { count: offered.marks })}
-        </p>
-      )}
-      {offered && offered.requests > 0 && (
-        <p data-testid="recovery-requests">{t('recoveryRequests', { count: offered.requests })}</p>
-      )}
-      <p>{t('recoveryUndo')}</p>
+      {/* What else comes back with it, counted (DRc3). */}
+      {also !== '' && <p data-testid="recovery-also">{t('recoveryAlso', { counts: also })}</p>}
     </Dialog>
   );
 }

@@ -97,6 +97,15 @@ test('File ▸ New Pattern… asks for the name, identifier and version, and ope
   await expect(page.getByTestId('pattern-identifier')).toHaveValue('argument-over-each-hazard');
   await page.getByTestId('pattern-version').fill('');
   await expect(page.getByTestId('pattern-confirm')).toBeDisabled();
+  // No sentence under a field (DP1 to DP3): the version's format is its
+  // placeholder, the identifier's purpose behind a (?).
+  await expect(page.getByTestId('pattern-version')).toHaveAttribute('placeholder', '1.0');
+  await expect(dialog.locator('.datum-field-message')).toHaveCount(0);
+  const identifierTip = dialog.getByTestId('pattern-identifier-tip');
+  await identifierTip.getByRole('button', { name: 'About Identifier' }).click();
+  await expect(await toggletipSaid(identifierTip)).toHaveText('Its ID in a pattern catalogue.');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
   await page.getByTestId('pattern-version').fill('1.0');
   await page.getByTestId('pattern-confirm').click();
   await expect(dialog).toBeHidden();

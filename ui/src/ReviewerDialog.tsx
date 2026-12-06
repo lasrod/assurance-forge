@@ -1,11 +1,11 @@
 // The user's name for reviews (FI5 of "Review findings" in ARCHITECTURE.md,
-// as RT10 amends it): set in Edit ▸ Your name for reviews…, which says where
-// it is used, and shown where it is recorded, in the dialogs that file,
+// as RT10 amends it): set in Edit ▸ Your name for reviews…, whose (?) says
+// where it is used (DRv1 of docs/roadmap/ui-text.md), and shown where it is recorded, in the dialogs that file,
 // accept and reject and in the form that resolves, as "Recorded as …" with a
 // link to change it. The storage is reviewer.ts.
 
 import { useState } from 'react';
-import { Button, Dialog, Field, ReferenceLink } from './design';
+import { Button, Dialog, Field, HelpTip, ReferenceLink } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -38,6 +38,7 @@ export function ReviewerNameDialog({ name, t, onSave, onCancel }: { name: string
       >
         <Field
           label={t('reviewerNameField')}
+          toggletip={<HelpTip label={t('reviewerNameAbout')} text={t('reviewerNameWhere')} data-testid="reviewer-name-where" />}
           value={typed}
           placeholder={t('reviewReviewerNone')}
           autoComplete="off"
@@ -46,8 +47,6 @@ export function ReviewerNameDialog({ name, t, onSave, onCancel }: { name: string
           data-testid="reviewer-name"
         />
       </form>
-      <p data-testid="reviewer-name-where">{t('reviewerNameWhere')}</p>
-      <p className="datum-meta">{t('reviewerNameKept')}</p>
     </Dialog>
   );
 }

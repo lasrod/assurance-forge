@@ -140,12 +140,9 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   expect(await requested(page)).toBeNull();
   await page.getByTestId('element-review-ask').click();
   const dialog = page.getByRole('dialog', { name: 'Ask an agent to review Goal G2' });
-  await expect(dialog.getByTestId('ask-review-intro')).toHaveText(
-    'Assurance Forge calls no AI itself: your own agent does the review when you ask it in its chat.',
-  );
-  await expect(dialog.getByTestId('ask-review-next')).toHaveText(
-    'The request is recorded as R1 and shown in the Review tab. To start the review, ask your agent to review your request in Assurance Forge.',
-  );
+  // No standing sentences: Agents (MCP) says who reviews, and the status
+  // line what to do next, once the request is recorded (DAR1, DAR2).
+  await expect(dialog.locator('p')).toHaveCount(0);
   // None is active yet: nothing is replaced.
   await expect(dialog.getByTestId('ask-review-replaces')).toHaveCount(0);
   // G2 has G4 under it, and G4 its six Solutions.
@@ -178,7 +175,7 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await rightClickNode(page, 'G3');
   await page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' }).click();
   const second = page.getByRole('dialog', { name: 'Ask an agent to review Goal G3' });
-  await expect(second.getByTestId('ask-review-replaces')).toHaveText('It replaces review request R1, which is active now.');
+  await expect(second.getByTestId('ask-review-replaces')).toHaveText('Replaces R1.');
   // Nothing is under G3: that choice says why it cannot be made.
   await expect(second.getByRole('radio', { name: /It and everything under it/ })).toBeDisabled();
   await second.getByRole('radio', { name: /^The whole case/ }).check();
@@ -258,7 +255,7 @@ test('with Agents (MCP) turned off, the strip says agents cannot reach the case,
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
   const agents = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  await agents.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).uncheck();
+  await agents.getByRole('checkbox', { name: 'Let my agents reach this case' }).uncheck();
   await agents.getByTestId('agents-close').click();
   await expect(agents).toHaveCount(0);
   // The request stays, and says why no agent can read it.
@@ -266,7 +263,7 @@ test('with Agents (MCP) turned off, the strip says agents cannot reach the case,
   await expect(unreachable).toContainText('Agents cannot reach this case: Agents (MCP) is off.');
   await unreachable.getByTestId('review-request-agents').click();
   await expect(agents).toBeVisible();
-  await agents.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).check();
+  await agents.getByRole('checkbox', { name: 'Let my agents reach this case' }).check();
   await agents.getByTestId('agents-close').click();
   await expect(strip(page).getByTestId('review-request-unreachable')).toHaveCount(0);
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
@@ -307,9 +304,7 @@ test('closing the case drops the request, and the shell is told none', async ({ 
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
   // The request is a change to the review: closing asks first.
-  await expect(page.getByTestId('losing-text')).toHaveText(
-    'This review has changes not saved to a review report. They are lost when it closes, unless the review is saved.',
-  );
+  await expect(page.getByTestId('losing-text')).toHaveText('The review’s changes are not saved.');
   await page.getByTestId('losing-close').click();
   await expect.poll(async () => (await hook(page))?.revision ?? null).toBeNull();
   // Held for a moment: an effect that sends the old request again would land by now.
@@ -382,9 +377,7 @@ test('in Japanese', async ({ page }) => {
   await select(page, /\bG2$/, 'G2');
   await page.getByTestId('element-review-ask').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByTestId('ask-review-intro')).toHaveText(
-    'Assurance Forge 自体は AI を呼び出しません。レビューは、あなたがチャットで依頼したときに、あなた自身のエージェントが行います。',
-  );
+  await expect(dialog).toHaveAccessibleName('ゴール G2 のレビューをエージェントに依頼');
   await dialog.getByRole('radio', { name: /^この要素とその下のすべて/ }).check();
   await dialog.getByTestId('ask-review-ask').click();
   await expect(page.getByTestId('status')).toHaveText('レビュー依頼 R1 を記録しました。エージェントにレビューを頼んでください。');
