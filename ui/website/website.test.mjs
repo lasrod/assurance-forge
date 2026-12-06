@@ -10,7 +10,7 @@ import { describe, it } from 'node:test';
 import { deflateSync, gzipSync } from 'node:zlib';
 
 import { CASES, differences, filesIn, options, replaceWith } from './files.mjs';
-import { checkFace, checkTarball, facesOf, integrityOf, plexFaces, readPins, sha256, untar, woffToSfnt } from './plex.mjs';
+import { checkFace, checkTarball, facesOf, integrityOf, plexFaces, readPins, sha256, tarballOf, untar, woffToSfnt } from './plex.mjs';
 import { FORMS } from './viewer.mjs';
 
 const here = (path) => new URL(path, import.meta.url);
@@ -154,7 +154,7 @@ describe('IBM Plex, checked by hash', () => {
       {
         name: '@ibm/plex-test',
         version: '1.0.0',
-        tarball: 'https://registry.example/plex-test-1.0.0.tgz',
+        tarball: changes.tarball ?? 'https://registry.npmjs.org/@ibm/plex-test/-/plex-test-1.0.0.tgz',
         integrity: changes.integrity ?? integrityOf(tarball),
         faces: [{ file: 'A.ttf', woff: 'package/fonts/A.woff', sha256: changes.sha256 ?? sha256(font) }],
       },
@@ -224,6 +224,25 @@ describe('IBM Plex, checked by hash', () => {
     }
   });
 
+  it("fetches only IBM's package on npm, whatever the pins give", async () => {
+    const cache = scratch();
+    try {
+      const asked = [];
+      const fetchBytes = async (url) => {
+        asked.push(url);
+        return tarball;
+      };
+      await assert.rejects(plexFaces({ pins: pins({ tarball: 'https://elsewhere.example/plex-test-1.0.0.tgz' }), cache, fetchBytes }), /not IBM's package on npm .*refused/);
+      assert.deepEqual(asked, [], 'nothing fetched');
+      assert.throws(() => tarballOf({ name: '@other/plex-test', version: '1.0.0', tarball: 'https://registry.npmjs.org/@other/plex-test/-/plex-test-1.0.0.tgz' }), /not an IBM package/);
+      assert.throws(() => tarballOf({ name: '@ibm/plex-test', version: '1.0.0/../../x', tarball: '' }), /not an IBM package/);
+      await plexFaces({ pins: pins(), cache, fetchBytes });
+      assert.deepEqual(asked, ['https://registry.npmjs.org/@ibm/plex-test/-/plex-test-1.0.0.tgz']);
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
+    }
+  });
+
   it('checks a hash and an integrity, and says what it found', () => {
     assert.throws(() => checkFace(Buffer.from('x'), sha256(Buffer.from('y')), 'face'), new RegExp(sha256(Buffer.from('x'))));
     assert.throws(() => checkTarball(Buffer.from('x'), integrityOf(Buffer.from('y')), 'pkg'), /integrity/);
@@ -242,7 +261,7 @@ describe('plex.json', () => {
     for (const pkg of pins.packages) {
       assert.match(pkg.name, /^@ibm\/plex-/);
       assert.equal(pkg.licence, 'OFL-1.1');
-      assert.equal(pkg.tarball, `https://registry.npmjs.org/${pkg.name}/-/${pkg.name.split('/')[1]}-${pkg.version}.tgz`);
+      assert.equal(tarballOf(pkg), pkg.tarball);
       assert.match(pkg.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
     }
   });

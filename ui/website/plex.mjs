@@ -167,6 +167,19 @@ export function facesFromTarball(pkg, tgz) {
 }
 
 /**
+ * Where `pkg` is fetched from: IBM's package on the npm registry, by its name
+ * and version. A pin naming another package or any other address is refused,
+ * so the command fetches from nowhere else, whatever plex.json says.
+ */
+export function tarballOf(pkg) {
+  const label = `${pkg.name} ${pkg.version}`;
+  if (!/^@ibm\/[a-z0-9-]+$/.test(pkg.name) || !/^\d+\.\d+\.\d+$/.test(pkg.version)) throw new Error(`${label}: not an IBM package at a version: refused.`);
+  const url = `https://registry.npmjs.org/${pkg.name}/-/${pkg.name.slice('@ibm/'.length)}-${pkg.version}.tgz`;
+  if (pkg.tarball !== url) throw new Error(`${label}: plex.json gives ${pkg.tarball}, not IBM's package on npm (${url}): refused.`);
+  return url;
+}
+
+/**
  * A folder holding the five faces, each checked by its SHA-256: `given`, a
  * folder of them (DATUM's measured faces are the same files); else `cache`,
  * filled from IBM's packages where a face is missing or not as pinned.
@@ -183,8 +196,9 @@ export async function plexFaces({ pins = readPins(), given = null, cache, fetchB
   };
   for (const pkg of pins.packages) {
     if (pkg.faces.every(kept)) continue;
-    log(`Fetching ${pkg.name} ${pkg.version} from ${pkg.tarball}`);
-    for (const [file, bytes] of facesFromTarball(pkg, await fetchBytes(pkg.tarball))) {
+    const url = tarballOf(pkg);
+    log(`Fetching ${pkg.name} ${pkg.version} from ${url}`);
+    for (const [file, bytes] of facesFromTarball(pkg, await fetchBytes(url))) {
       // Written aside and moved, so a face cut short is never taken for one.
       writeFileSync(join(cache, `${file}.part`), bytes);
       renameSync(join(cache, `${file}.part`), join(cache, file));
