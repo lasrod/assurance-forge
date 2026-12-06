@@ -26,16 +26,17 @@ async function choose(page: Page, id: string) {
   await row(page, id).click();
 }
 
-async function opened(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 1100 });
+async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, width = 1280, query = '&lang=en' }: { report?: string; size?: Record<string, number>; width?: number; query?: string } = {}) {
+  await page.setViewportSize({ width, height: 1100 });
   // A dock tall enough to show the list beside the detail.
-  await page.addInitScript(() =>
-    localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 26 } })),
+  await page.addInitScript(
+    (size) => localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size })),
+    size,
   );
-  await page.goto(`/?sample=${SAMPLE}&lang=en`);
+  await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(REPORT) });
-  const name = /^Review( \(\d+\))?$/;
+  await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report) });
+  const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
   await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
   await expect(row(page, 'P3')).toHaveCount(1);
@@ -102,6 +103,65 @@ test('rejected alone, those built on it are stale and say why', async ({ page })
   await choose(page, 'P2');
   await expect(page.getByTestId('review-proposal-held')).toHaveText('It is built on P1, which is rejected, removed or stale.');
 });
+
+/**
+ * The chain, with an agent's finding F1 on G3 that P2 answers: P2 is then
+ * nested under F1, the row #785 squeezed, its tags saying what it waits
+ * for, what it is built on and which agent made it.
+ */
+function nested(): string {
+  const report = JSON.parse(REPORT);
+  report.findings.push({
+    id: 'F1',
+    node: 'G3',
+    guidelines: ['CL.1'],
+    pass: 'wording',
+    problem: 'Vague.',
+    repair: null,
+    reviewer: null,
+    filedAt: report.savedAt,
+    editedAt: null,
+    sccgVersion: report.sccgVersion,
+    filedAgainst: { role: 'claim', identifier: 'G3', statement: [{ lang: 'en', text: 'Unintended braking is mitigated.' }] },
+    status: { state: 'open' },
+    client: 'Claude Code',
+  });
+  report.proposals.find((each: { id: string }) => each.id === 'P2').answers = 'F1';
+  return JSON.stringify(report);
+}
+
+/** How many lines tall `option` is, in its label's lines. */
+const lines = (option: ReturnType<typeof row>) =>
+  option.evaluate((element) => {
+    const label = element.querySelector('.datum-list-item-label')!;
+    return element.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight);
+  });
+
+// #785: the label was left a column one letter wide beside tags that did not
+// wrap, twenty lines tall. It keeps room to be read, the tags under it when
+// the row is short of room: in a dock of its default height, a tall one, a
+// narrow one beside wide Element Properties, and in Japanese.
+for (const [name, size, width, query] of [
+  ['the default dock', {}, 1280, '&lang=en'],
+  ['a tall dock', { bottom: 26 }, 1280, '&lang=en'],
+  ['a narrow dock', { end: 24 }, 1000, '&lang=en'],
+  ['Japanese', {}, 1280, '&lang=ja'],
+] as const) {
+  test(`a row nested under its finding keeps its label readable beside long tags: ${name}`, async ({ page }) => {
+    await opened(page, { report: nested(), size, width, query });
+    await expect(rows(page)).toHaveText([/^P1 · /, /^P3 · /, /^F1 · /, /^P2 · /]);
+    const p2 = row(page, 'P2');
+    await expect(p2).toHaveAttribute('data-level', '2');
+    await expect(p2).toContainText(query === '&lang=en' ? 'after P1' : 'P1 の後');
+    // The label keeps a width to be read in: 160px, or most of a narrower row.
+    const label = await p2.locator('.datum-list-item-label').boundingBox();
+    const option = await p2.boundingBox();
+    expect(label!.width).toBeGreaterThanOrEqual(Math.min(160, option!.width * 0.6));
+    // A few lines, as the level-1 rows are: not the twenty it was.
+    expect(await lines(p2)).toBeLessThanOrEqual(5);
+    expect(await lines(p2)).toBeLessThanOrEqual((await lines(row(page, 'P1'))) + 2);
+  });
+}
 
 test('previewed, one built on another shows that one changes as its, and is not accepted alone', async ({ page }) => {
   await opened(page);
