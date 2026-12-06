@@ -75,6 +75,120 @@ body {
   grid-template-columns: minmax(0, 1fr) auto auto;
   min-height: 0;
 }
+/* The glossary (X4) under the outline, each scrolling on its own. */
+.afv-body.afv-has-glossary {
+  grid-template-areas: 'stage details outline' 'stage details glossary';
+  grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+}
+.afv-has-glossary .afv-outline[hidden] + .afv-glossary {
+  grid-row: 1 / -1;
+}
+.afv-has-glossary .afv-outline:has(+ .afv-glossary[hidden]) {
+  grid-row: 1 / -1;
+}
+.afv-glossary {
+  grid-area: glossary;
+  width: 18rem;
+  overflow: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--af-secondary);
+  border-top: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-glossary-title {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.afv-glossary-list {
+  margin: 0;
+}
+.afv-glossary-list dt {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.afv-glossary-list dd {
+  margin: 0;
+}
+.afv-glossary-value {
+  color: var(--af-secondary);
+  font-weight: 400;
+}
+.afv-tip-none {
+  color: var(--af-secondary);
+  font-style: italic;
+}
+/* The views of the modules (X4). */
+.afv-view {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.afv-view-label {
+  color: var(--af-secondary);
+  font-size: 0.85em;
+}
+.afv-view-picker {
+  min-height: 32px;
+  max-width: 24rem;
+  border: 1px solid var(--af-secondary);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+  font: inherit;
+}
+.afv-open-module {
+  margin-top: 12px;
+}
+/* Where a click opens a term or a module: over the drawing, drawing nothing. */
+.afv-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+  cursor: pointer;
+}
+.afv-hit-term {
+  cursor: help;
+}
+/* A term in a description: a button in the sentence, its definition a toggletip (WCAG 1.4.13). */
+.afv-term {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.afv-term[aria-expanded='true'] {
+  text-decoration-style: solid;
+}
+.afv-tip {
+  position: fixed;
+  z-index: 10;
+  max-width: min(22rem, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid var(--af-line);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+}
+.afv-tip p {
+  margin: 0;
+}
+.afv-tip-term {
+  font-weight: 600;
+}
+.afv-tip-value {
+  color: var(--af-secondary);
+}
+.afv-tip-definition {
+  margin-top: 4px;
+}
 .afv-outline {
   grid-area: outline;
   width: 18rem;
@@ -199,6 +313,11 @@ body {
 .afv-outline-identifier.af-mono {
   font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
 }
+/* The SACM details (X4) are not drawn, so the page's faces do not carry them: the reader's own. */
+.afv-details-list dd.afv-literal {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
 .afv-status {
   margin: 0;
   padding: 4px 12px;
@@ -220,13 +339,15 @@ body {
   margin: 2rem;
 }
 @media (max-width: 760px) {
-  .afv-body {
-    grid-template-areas: 'stage' 'details' 'outline';
+  .afv-body,
+  .afv-body.afv-has-glossary {
+    grid-template-areas: 'stage' 'details' 'outline' 'glossary';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(55vh, 1fr) auto auto;
+    grid-template-rows: minmax(55vh, 1fr) auto auto auto;
     overflow: auto;
   }
   .afv-outline,
+  .afv-glossary,
   .afv-details {
     width: auto;
     border: 0;
@@ -243,6 +364,9 @@ body {
   .afv-button[aria-pressed='true'] {
     border-color: Highlight;
   }
+  .afv-tip {
+    border-color: CanvasText;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -253,8 +377,11 @@ body {
 }
 @media print {
   .afv-tools,
+  .afv-view,
   .afv-details,
   .afv-status,
+  .afv-tip,
+  .afv-hits,
   .afv-marks {
     display: none;
   }
@@ -276,7 +403,9 @@ body {
     max-height: 100vh;
   }
   .afv-outline,
-  .afv-outline[hidden] {
+  .afv-outline[hidden],
+  .afv-glossary,
+  .afv-glossary[hidden] {
     display: block;
     width: auto;
     border: 0;

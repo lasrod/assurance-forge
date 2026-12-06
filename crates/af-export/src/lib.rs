@@ -331,17 +331,44 @@ pub fn picture(
 /// [`Refusal::Shaping`] when text drawn with a face shapes beyond what a
 /// subset of it carries.
 pub(crate) fn faces(engine: &Engine, diagram: &Diagram) -> Result<[Option<Used>; 5], Refusal> {
-    let used = engine.text_use(diagram);
+    faces_of(engine, &[diagram])
+}
+
+/// What each face draws of all of `diagrams`, as [`faces`]: what one file
+/// showing them all must carry (the interactive page's views, X4).
+pub(crate) fn faces_of(
+    engine: &Engine,
+    diagrams: &[&Diagram],
+) -> Result<[Option<Used>; 5], Refusal> {
+    let uses: Vec<af_layout::TextUse> = diagrams
+        .iter()
+        .map(|diagram| engine.text_use(diagram))
+        .collect();
     let mut faces: [Option<Used>; 5] = Default::default();
     for (face, slot) in FaceName::ALL.into_iter().zip(&mut faces) {
-        let face_use = used.face(face);
-        if face_use.is_empty() {
+        let mut merged = FaceUse::default();
+        for used in &uses {
+            let face_use = used.face(face);
+            if face_use.is_empty() {
+                continue;
+            }
+            if face_use.complex {
+                return Err(Refusal::Shaping(face));
+            }
+            merged.glyphs.extend(&face_use.glyphs);
+            merged.ligatures.extend(
+                face_use
+                    .ligatures
+                    .iter()
+                    .map(|(from, to)| (from.clone(), *to)),
+            );
+            merged.kerning.extend(&face_use.kerning);
+            merged.missing.extend(&face_use.missing);
+        }
+        if merged.is_empty() {
             continue;
         }
-        if face_use.complex {
-            return Err(Refusal::Shaping(face));
-        }
-        *slot = Some(Used::of(face_use));
+        *slot = Some(Used::of(&merged));
     }
     Ok(faces)
 }

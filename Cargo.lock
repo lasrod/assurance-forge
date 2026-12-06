@@ -70,6 +70,7 @@ dependencies = [
  "af-export",
  "af-gsn",
  "af-layout",
+ "af-terms",
  "brotli",
  "roxmltree",
  "rustybuzz",

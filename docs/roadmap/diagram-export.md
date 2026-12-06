@@ -12,7 +12,7 @@ here, waiting for the user's word) or a **question for the user** (no answer
 is obvious), and, once the user has answered, **decided**. The user decided
 DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
 recommendation, and the same day accepted every other proposed decision as
-a set, DX20 with them as recommended. X1 to X3 are built; the rest is not. What is decided is folded into
+a set, DX20 with them as recommended. X1 to X4 are built; the rest is not. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -602,9 +602,55 @@ As decided:
       site (X5) nor what readers can see (X4) nor the file's size; a link to
       no node is said in a status line; the viewer, when it could not be
       loaded, is refused as the export module is (AF-EXPORT-007).
-- [ ] **X4. What readers can see**: descriptions, the glossary's toggletips
+- [x] **X4. What readers can see**: descriptions, the glossary's toggletips
       and list, modules as views with the compartment opening its module,
       SACM details; each a checkbox of the dialog.
+      **Built on** 6 December 2026: the dialog's "A file to send or open"
+      has a checkbox for each, with its hint and the default of the table
+      above, kept per user in the browser's storage, never in the file;
+      Modules is offered only for a case of more than one argument package.
+      `Core::export_page` takes them as `PageReading` and the data carries
+      each only when chosen (DX22, the schema updated): a node's `statement`
+      for Descriptions; for the Glossary, the glossary's terms the views use,
+      in its order (`glossary`: id, kind, name, value, definition in the
+      export's language), and on each node the `terms` it uses, with the
+      statement's UTF-16 range and the area the drawing underlines; for the
+      SACM details, `sacm` with the class and the declaration (none for an
+      element that has none); for Modules, `modules`, each other argument
+      package as a view of its own (`module`, `title`, `drawing`, `nodes`,
+      `outline`), the view shown first carrying its `module` when it is one,
+      and on a node `opens`, the package it opens, the element it selects
+      there and the areas that open it. The faces hold the characters of
+      every view. The viewer shows a picker, "Diagram", when there is more
+      than one view; the away compartment opens its module with the cited
+      element selected, a module reference's tab and identifier open its
+      module, and the details of either have an "Open module" button; a
+      link to a node another view holds opens that view (DX21). A term is a
+      button in the details' description and an area over the drawing; its
+      definition is one toggletip, said as it opens (`aria-live`), shown on
+      hover after 300 ms, kept while the pointer is on the term or on it,
+      pinned by a click or Enter, closed by Escape without moving the focus
+      or by a click elsewhere (WCAG 1.4.13); the Glossary list is a pane
+      under the outline with a button that hides it, and prints. Words in
+      English and Japanese. The browser tests open the files from disk in
+      Chromium, Firefox and WebKit: each option on and off, the toggletip by
+      keyboard and pointer, a module opened by its compartment, the picker,
+      the button and a link, and no request and no breach of the policy.
+      Choices of this step that no decision above makes, **proposed**:
+      Descriptions is the element's description as the view draws it (T3,
+      the app's "Description"), shown in the details, now labelled
+      Description, and in the outline; off, the data carries no statement
+      and the drawing still shows it, since the argument as drawn is always
+      there; the Element details and the Outline are not checkboxes, they
+      are always on; the glossary lists only the terms the views use; a term
+      is reached by keyboard in the details and the Glossary list, not in
+      the tree; a contract reference opens nothing (R15); a node drawn as
+      another package's element (A6) opens that package with itself
+      selected; the picker clears the page's link; a link names an element
+      whose identifier away elements share (they repeat it, Table 1:4-1),
+      where X3 left it without one; the SACM details are the class, the
+      declaration and the SACM id, in the reader's monospace, since the
+      faces carry only what is drawn; Modules is on by default when offered.
 - [ ] **X5. The website kit** (DX12): the element and its attributes for
       #564, the `.zip`, the snippets and the Hugo shortcode, the user guide
       page. This repository's own documentation site (MkDocs) shows a sample

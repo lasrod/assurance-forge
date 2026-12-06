@@ -2,12 +2,12 @@
 //! the diagram shown or every module, named after the case's file, with the
 //! page's words, and refused while there is nothing to draw or a proposal is
 //! shown; and File ▸ Export ▸ Interactive Diagram… (X3), the diagram shown as
-//! one HTML page.
+//! one HTML page, with what readers can see (X4).
 
 use af_api::Core;
 use af_api::contract::{
     ExportCut, ExportScope, ExportSplit, ExportTheme, ExportViewer, ExportWords, PageExport,
-    SvgExport,
+    PageReading, SvgExport,
 };
 use af_layout::{Fonts, Style};
 
@@ -479,6 +479,10 @@ fn page_request(file: &str, script: &str) -> PageExport {
             script: script.to_owned(),
             style: ".afv-stage{cursor:grab}".to_owned(),
         },
+        reading: PageReading {
+            descriptions: true,
+            ..PageReading::default()
+        },
     }
 }
 
@@ -538,5 +542,185 @@ fn x3_the_interactive_page_is_refused_as_an_svg_is_and_for_a_viewer_it_cannot_ho
         core.export_page(&page_request("a.sacm.xmi", "x='</script>'"))
             .err(),
         Some("AF-EXPORT-011")
+    );
+}
+
+/// The data of the page `core` makes for `reading`, read back from its
+/// block.
+fn page_data(core: &mut Core, reading: PageReading) -> serde_json::Value {
+    let mut asked = page_request("case.sacm.xmi", "void 0;");
+    asked.reading = reading;
+    let export = core
+        .export_page(&asked)
+        .unwrap_or_else(|code| panic!("{code}"));
+    let bytes = af_export::pack(&export, |face| core.font_bytes(face).unwrap_or_default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let html = text(&bytes);
+    let open = "<script type=\"application/json\" id=\"af-data\">";
+    let start = html.find(open).unwrap_or_else(|| panic!("a data block")) + open.len();
+    let end = start + html[start..].find("</script>").unwrap_or(0);
+    serde_json::from_str(&html[start..end]).unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn node<'a>(data: &'a serde_json::Value, identifier: &str) -> &'a serde_json::Value {
+    data["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|node| node["identifier"] == identifier)
+        .unwrap_or_else(|| panic!("{identifier}"))
+}
+
+#[test]
+fn x4_what_the_dialog_chooses_is_what_the_data_carries() {
+    let mut core = opened("terms.sacm.xmi");
+    let none = page_data(&mut core, PageReading::default());
+    assert!(none.get("glossary").is_none() && none.get("modules").is_none());
+    for key in ["statement", "terms", "sacm", "opens"] {
+        assert!(
+            none["nodes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .all(|node| node.get(key).is_none()),
+            "no {key}"
+        );
+    }
+    let all = page_data(
+        &mut core,
+        PageReading {
+            descriptions: true,
+            glossary: true,
+            modules: true,
+            sacm: true,
+        },
+    );
+    // The descriptions, in the interface's language.
+    let g1 = node(&all, "G1");
+    assert_eq!(
+        g1["statement"],
+        "This safety case shows the system is acceptably safe in its ODD, whatever the ODDS of failure."
+    );
+    // The glossary lists the terms the diagram uses, in its order, and no
+    // other: "safety" is only ever inside "safety case".
+    let listed: Vec<&str> = all["glossary"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|term| term["value"].as_str())
+        .collect();
+    assert_eq!(listed, ["ODD", "hazard", "safety case", "ISO 26262"]);
+    assert_eq!(
+        all["glossary"][0]["definition"],
+        "The conditions under which the system is designed to operate."
+    );
+    assert_eq!(all["glossary"][3]["kind"], "expression");
+    let terms: Vec<u64> = g1["terms"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|term| term["term"].as_u64())
+        .collect();
+    assert_eq!(terms, [2, 0], "safety case, then ODD, not ODDS");
+    // The SACM details: the class, and the declaration of an assertion only.
+    assert_eq!(g1["sacm"]["class"], "Claim");
+    assert_eq!(g1["sacm"]["declaration"], "asserted");
+    let c1 = node(&all, "C1");
+    assert_eq!(c1["sacm"]["class"], "ArtifactReference");
+    assert!(c1["sacm"].get("declaration").is_none());
+    // One argument package: the whole case and its module.
+    assert_eq!(all["modules"].as_array().map_or(0, Vec::len), 1);
+    assert_eq!(all["modules"][0]["module"]["name"], "MainArgument");
+
+    // In Japanese, the descriptions and definitions are the Japanese ones.
+    let mut core = Core::new(fonts(), Style::default(), "ja");
+    core.open(&testdata("sacm/terms.sacm.xmi"));
+    let ja = page_data(
+        &mut core,
+        PageReading {
+            descriptions: true,
+            glossary: true,
+            ..PageReading::default()
+        },
+    );
+    assert_eq!(ja["language"], "ja");
+    assert_eq!(
+        node(&ja, "G1")["statement"],
+        "この論証は、ODD においてシステムが許容できる程度に安全であることを示す。"
+    );
+    let odd = ja["glossary"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|term| term["value"] == "ODD")
+        .unwrap_or_else(|| panic!("ODD"));
+    assert_eq!(odd["definition"], "システムが動作するよう設計された条件。");
+}
+
+#[test]
+fn x4_every_module_is_a_view_the_one_shown_first() {
+    let mut core = opened("modular.sacm.xmi");
+    let modules = PageReading {
+        modules: true,
+        ..PageReading::default()
+    };
+    let packages: Vec<String> = core
+        .packages()
+        .into_iter()
+        .filter(|package| package.kind == "ArgumentPackage")
+        .map(|package| package.id)
+        .collect();
+    assert!(packages.len() > 1, "setup: modules");
+    // The whole case shown: every module after it.
+    let whole = page_data(&mut core, modules);
+    assert!(whole.get("module").is_none());
+    let views: Vec<&str> = whole["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|view| view["module"]["id"].as_str())
+        .collect();
+    assert_eq!(views, packages);
+    assert_eq!(
+        whole["modules"][1]["title"],
+        "Module Braking of VehicleAssuranceCase"
+    );
+    // An away element's compartment opens the module of what it repeats.
+    let away = whole["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|node| node["id"] == "away_goal_cited")
+        .unwrap_or_else(|| panic!("away_goal_cited"));
+    assert_eq!(away["opens"]["package"], "pkg_braking");
+    assert_eq!(away["opens"]["select"], "BG1");
+    // A module shown: it first, the others after.
+    let braking = packages[1].clone();
+    assert!(core.show_package(Some(&braking)));
+    let shown = page_data(&mut core, modules);
+    assert_eq!(shown["module"]["id"], braking.as_str());
+    assert_eq!(shown["module"]["name"], "Braking");
+    let others: Vec<&str> = shown["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|view| view["module"]["id"].as_str())
+        .collect();
+    let expected: Vec<&str> = packages
+        .iter()
+        .map(String::as_str)
+        .filter(|id| *id != braking)
+        .collect();
+    assert_eq!(others, expected);
+    // Without modules, a compartment opens nothing: no view to open.
+    assert!(core.show_package(None));
+    let alone = page_data(&mut core, PageReading::default());
+    assert!(alone.get("modules").is_none());
+    assert!(
+        alone["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .all(|node| node.get("opens").is_none())
     );
 }

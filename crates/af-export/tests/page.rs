@@ -3,16 +3,19 @@
 //! escaped so no text of a case can end it or open a comment in it, the
 //! page's policy naming the SHA-256 of its one script and its one style and
 //! allowing nothing else but `data:` fonts and images (DX14), and a viewer
-//! the page cannot hold refused.
+//! the page cannot hold refused. And what readers can see (X4): each
+//! option in the data only when chosen, and in the schema; the glossary's
+//! terms where the statements use them; every module a view, its
+//! compartments opening the views the data holds; and the faces carrying
+//! every view's characters.
 
-use af_export::page::{self, Viewer};
-use af_layout::svg::Words;
+use af_export::page::{self, Reading, Shown, Viewer};
 use af_layout::{Diagram, Engine, Fonts, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
-const FIXTURES: [(&str, &str); 10] = [
+const FIXTURES: [(&str, &str); 11] = [
     ("sacm_example_core_argument.sacm.xmi", "en"),
     ("assurance-forge-example.sacm.xmi", "en"),
     ("gallery-shared-support.sacm.xmi", "en"),
@@ -23,6 +26,7 @@ const FIXTURES: [(&str, &str); 10] = [
     ("modular.sacm.xmi", "en"),
     ("modular-references.sacm.xmi", "en"),
     ("modular-contract.sacm.xmi", "ja"),
+    ("terms.sacm.xmi", "en"),
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -54,6 +58,160 @@ fn read(xmi_bytes: &[u8], language: &str) -> (Engine, af_gsn::view::View, Diagra
     (engine, view, diagram)
 }
 
+/// The glossary of `document` as the core reads it for a page (X4), and
+/// where the statements of `views` use its terms.
+fn glossary_of(
+    document: &sacm::model::Document,
+    views: &[&af_gsn::view::View],
+    language: &str,
+) -> page::Glossary {
+    let found = af_terms::glossary(document, language);
+    let matcher = af_terms::Matcher::new(&found);
+    let mut uses = std::collections::HashMap::new();
+    for node in views.iter().flat_map(|view| &view.nodes) {
+        if let Some(statement) = &node.statement {
+            let found: Vec<(std::ops::Range<usize>, String)> = matcher
+                .find(statement)
+                .into_iter()
+                .map(|each| (each.start..each.end, each.term))
+                .collect();
+            if !found.is_empty() {
+                uses.insert(node.id.clone(), found);
+            }
+        }
+    }
+    page::Glossary {
+        terms: found
+            .packages
+            .into_iter()
+            .flat_map(|package| package.terms)
+            .map(|term| page::Term {
+                id: term.id,
+                kind: match term.kind {
+                    af_terms::TermKind::Term => "term",
+                    af_terms::TermKind::Expression => "expression",
+                },
+                name: term.name,
+                value: term.value,
+                definition: term.definition,
+            })
+            .collect(),
+        uses,
+    }
+}
+
+/// A case laid out for a page with everything a reader can see (X4): the
+/// whole case, then every argument package as a view, the terms marked as
+/// the core marks them, and the reading with every option on.
+struct Everything {
+    engine: Engine,
+    views: Vec<(Option<page::Module>, af_gsn::view::View, Diagram)>,
+    reading: Reading,
+}
+
+fn everything(xmi_bytes: &[u8], language: &str) -> Everything {
+    let read = xmi::read(xmi_bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {}", error.code().as_str()));
+    let document = read.document();
+    let whole = af_gsn::view::view(document, language);
+    let mut views = vec![(None, whole.clone())];
+    for package in document
+        .elements()
+        .filter(|element| element.kind() == sacm::model::ElementKind::ArgumentPackage)
+    {
+        let id = package.id().as_str();
+        if let Some(view) = af_gsn::view::of_package(document, &whole, id) {
+            let module = page::Module {
+                id: id.to_owned(),
+                identifier: af_gsn::view::module_identifier(document, id).unwrap_or_default(),
+                name: package
+                    .name()
+                    .and_then(|name| name.content())
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned),
+            };
+            views.push((Some(module), view));
+        }
+    }
+    let glossary = glossary_of(
+        document,
+        &views.iter().map(|(_, view)| view).collect::<Vec<_>>(),
+        language,
+    );
+    let mut engine = engine();
+    let views: Vec<(Option<page::Module>, af_gsn::view::View, Diagram)> = views
+        .into_iter()
+        .map(|(module, view)| {
+            let mut diagram = engine.layout(&view);
+            for node in &mut diagram.nodes {
+                let statement = view
+                    .nodes
+                    .iter()
+                    .find(|each| each.id == node.id)
+                    .and_then(|each| each.statement.clone());
+                if let (Some(statement), Some(uses)) = (statement, glossary.uses.get(&node.id)) {
+                    node.terms = engine.term_marks(node, &statement, uses);
+                }
+            }
+            (module, view, diagram)
+        })
+        .collect();
+    let sacm = views
+        .iter()
+        .flat_map(|(_, view, _)| &view.nodes)
+        .filter_map(|node| {
+            let element = document.get(node.id.as_str())?;
+            Some((
+                node.id.clone(),
+                page::Sacm {
+                    class: element.kind().name().to_owned(),
+                    declaration: element
+                        .assertion_declaration()
+                        .map(|declaration| declaration.as_str().to_owned()),
+                },
+            ))
+        })
+        .collect();
+    Everything {
+        engine,
+        views,
+        reading: Reading {
+            descriptions: true,
+            glossary: Some(glossary),
+            sacm: Some(sacm),
+        },
+    }
+}
+
+impl Everything {
+    /// The page of the whole case, with every module as a view when
+    /// `modules`, as `reading` chooses.
+    fn page(&self, language: &str, reading: &Reading, modules: bool) -> page::Page {
+        let shown: Vec<Shown<'_>> = self
+            .views
+            .iter()
+            .map(|(module, view, diagram)| Shown {
+                view,
+                diagram,
+                title: "A view",
+                description: "Goals: 3.",
+                module: module.clone(),
+            })
+            .collect();
+        let modules = if modules { &shown[1..] } else { &[] };
+        page::page(
+            &self.engine,
+            &shown[0],
+            modules,
+            language,
+            af_export::NOTICE,
+            &viewer(),
+            reading,
+        )
+        .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"))
+    }
+}
+
 /// A stand-in for the viewer the interface builds.
 fn viewer() -> Viewer {
     Viewer {
@@ -68,13 +226,28 @@ fn page_of(
     diagram: &Diagram,
     language: &str,
 ) -> page::Page {
-    let words = Words {
+    let shown = Shown {
+        view,
+        diagram,
         title: "Case <one> & \"two\"",
         description: "Goals: 3.",
-        language,
+        module: None,
     };
-    page::page(engine, view, diagram, &words, af_export::NOTICE, &viewer())
-        .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"))
+    // As X3 made it: the descriptions in the details, nothing else.
+    let reading = Reading {
+        descriptions: true,
+        ..Reading::default()
+    };
+    page::page(
+        engine,
+        &shown,
+        &[],
+        language,
+        af_export::NOTICE,
+        &viewer(),
+        &reading,
+    )
+    .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"))
 }
 
 /// The page's bytes, its faces embedded with the test faces, as text.
@@ -492,10 +665,12 @@ fn a_hash_follows_the_text_it_names() {
 #[test]
 fn a_viewer_that_could_end_its_element_or_open_a_comment_is_refused() {
     let (engine, view, diagram) = read(&testdata("sacm/sacm_example_core_argument.sacm.xmi"), "en");
-    let words = Words {
+    let shown = Shown {
+        view: &view,
+        diagram: &diagram,
         title: "t",
         description: "d",
-        language: "en",
+        module: None,
     };
     for (script, style) in [
         ("a='</script>'", ""),
@@ -509,7 +684,7 @@ fn a_viewer_that_could_end_its_element_or_open_a_comment_is_refused() {
             style: style.to_owned(),
         };
         assert_eq!(
-            page::page(&engine, &view, &diagram, &words, "", &viewer).err(),
+            page::page(&engine, &shown, &[], "en", "", &viewer, &Reading::default()).err(),
             Some(af_export::Refusal::Viewer),
             "{script}{style}"
         );
@@ -520,18 +695,21 @@ fn a_viewer_that_could_end_its_element_or_open_a_comment_is_refused() {
 #[test]
 fn the_licence_of_the_faces_is_in_a_comment_nothing_ends_early() {
     let (engine, view, diagram) = read(&testdata("sacm/sacm_example_core_argument.sacm.xmi"), "en");
-    let words = Words {
+    let shown = Shown {
+        view: &view,
+        diagram: &diagram,
         title: "t",
         description: "d",
-        language: "en",
+        module: None,
     };
     let page = page::page(
         &engine,
-        &view,
-        &diagram,
-        &words,
+        &shown,
+        &[],
+        "en",
         "Notice --> {sans} <!-- x --!>",
         &viewer(),
+        &Reading::default(),
     )
     .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let html = page::assemble(&page, "");
@@ -548,4 +726,389 @@ fn the_licence_of_the_faces_is_in_a_comment_nothing_ends_early() {
         html[close..].starts_with("-->\n<style>"),
         "the comment ends where it was written to"
     );
+}
+
+/// The data of `page`, packed and read back from its block.
+fn data_of(engine: &Engine, page: &page::Page) -> Value {
+    let html = written(engine, page);
+    serde_json::from_str(data_block(&html)).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// Every view of `data`: its own, then each module's.
+fn views_of(data: &Value) -> Vec<&Value> {
+    std::iter::once(data)
+        .chain(data["modules"].as_array().into_iter().flatten())
+        .collect()
+}
+
+/// The text `element` draws: that of its `<text>` elements, not of its
+/// `<title>` and `<desc>`, which no face draws.
+fn drawn_text(element: &Value, drawn: bool, out: &mut String) {
+    let drawn = drawn || element["name"] == "text";
+    for child in element["children"].as_array().into_iter().flatten() {
+        match child {
+            Value::String(text) if drawn => out.push_str(text),
+            Value::String(_) => {}
+            child => drawn_text(child, drawn, out),
+        }
+    }
+}
+
+fn utf16_slice(text: &str, start: usize, end: usize) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    String::from_utf16_lossy(&units[start..end])
+}
+
+#[test]
+fn x4_every_fixtures_data_with_everything_a_reader_can_see_is_in_the_schema() {
+    let schema = schema();
+    let mut opened = 0;
+    let mut terms_used = 0;
+    for (file, language) in FIXTURES {
+        let case = everything(&testdata(&format!("sacm/{file}")), language);
+        let page = case.page(language, &case.reading, true);
+        let data = data_of(&case.engine, &page);
+        validate(&data, &schema, &schema, file);
+        // Every argument package is a view, and the whole case the first.
+        assert!(data.get("module").is_none(), "{file}: the whole case");
+        let modules = data["modules"].as_array().map_or(0, Vec::len);
+        assert_eq!(modules, case.views.len() - 1, "{file}: a view per module");
+        let glossary = data["glossary"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{file}: the glossary chosen is there"));
+        let ids: std::collections::HashSet<&str> = views_of(&data)
+            .iter()
+            .filter_map(|view| view["module"]["id"].as_str())
+            .collect();
+        let mut used = std::collections::BTreeSet::new();
+        for (at, view) in views_of(&data).into_iter().enumerate() {
+            let (_, viewed, _) = &case.views[at];
+            for node in view["nodes"].as_array().into_iter().flatten() {
+                let id = node["id"].as_str().unwrap_or_default();
+                let each = viewed
+                    .nodes
+                    .iter()
+                    .find(|each| each.id == id)
+                    .unwrap_or_else(|| panic!("{file}: {id}"));
+                assert_eq!(node["statement"].as_str(), each.statement.as_deref());
+                assert!(node["sacm"]["class"].is_string(), "{file}: {id}'s class");
+                // Each use names a term of the list, and with the statement
+                // is where the statement says the term's text.
+                for term in node["terms"].as_array().into_iter().flatten() {
+                    let index = term["term"].as_u64().unwrap_or(u64::MAX) as usize;
+                    assert!(index < glossary.len(), "{file}: a term of the list");
+                    used.insert(index);
+                    terms_used += 1;
+                    let (start, end) = (
+                        term["start"].as_u64().unwrap_or_default() as usize,
+                        term["end"].as_u64().unwrap_or_default() as usize,
+                    );
+                    assert_eq!(
+                        utf16_slice(each.statement.as_deref().unwrap_or_default(), start, end),
+                        glossary[index]["value"].as_str().unwrap_or("?"),
+                        "{file}: {id}'s term"
+                    );
+                }
+                // What it opens is a view of the data, the node selected there
+                // one of its nodes.
+                if let Some(opens) = node.get("opens") {
+                    opened += 1;
+                    let package = opens["package"].as_str().unwrap_or_default();
+                    assert!(ids.contains(package), "{file}: {id} opens a view");
+                    if let Some(select) = opens["select"].as_str() {
+                        let there = views_of(&data)
+                            .into_iter()
+                            .find(|view| view["module"]["id"] == package)
+                            .unwrap_or_else(|| panic!("{file}: the view"));
+                        assert!(
+                            there["nodes"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .any(|each| each["id"] == select),
+                            "{file}: {id} selects {select} in {package}"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            used.len(),
+            glossary.len(),
+            "{file}: only terms used are listed"
+        );
+        // The faces carry what every view draws, not only the first.
+        let mut drawn = String::new();
+        for view in views_of(&data) {
+            drawn_text(&view["drawing"], false, &mut drawn);
+        }
+        let glyphs: std::collections::HashSet<char> = page
+            .faces
+            .iter()
+            .flatten()
+            .flat_map(|used| used.glyphs.iter().map(|(c, _)| *c))
+            .collect();
+        // But for those no face has, which the test subsets lack.
+        let missing: std::collections::HashSet<char> = case
+            .views
+            .iter()
+            .flat_map(|(_, _, diagram)| {
+                let used = case.engine.text_use(diagram);
+                af_layout::FaceName::ALL
+                    .into_iter()
+                    .flat_map(|face| used.face(face).missing.clone())
+                    .collect::<Vec<char>>()
+            })
+            .collect();
+        for c in drawn
+            .chars()
+            .filter(|c| !c.is_whitespace() && !missing.contains(c))
+        {
+            assert!(glyphs.contains(&c), "{file}: {c:?} is in a face");
+        }
+    }
+    assert!(opened > 0, "the fixtures have nodes that open a module");
+    assert!(terms_used > 0, "the fixtures use terms");
+}
+
+#[test]
+fn x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen() {
+    let fields = |data: &Value| {
+        let mut found = std::collections::BTreeSet::new();
+        for key in ["glossary", "modules", "module"] {
+            if data.get(key).is_some() {
+                found.insert(key);
+            }
+        }
+        for view in views_of(data) {
+            for node in view["nodes"].as_array().into_iter().flatten() {
+                for key in ["statement", "terms", "sacm", "opens"] {
+                    if node.get(key).is_some() {
+                        found.insert(key);
+                    }
+                }
+                for term in node["terms"].as_array().into_iter().flatten() {
+                    if term.get("start").is_some() {
+                        found.insert("start");
+                    }
+                }
+            }
+        }
+        found.into_iter().collect::<Vec<_>>()
+    };
+    for file in ["terms.sacm.xmi", "modular.sacm.xmi"] {
+        let case = everything(&testdata(&format!("sacm/{file}")), "en");
+        let all = case.reading.clone();
+        let none = Reading::default();
+        let only = |change: &dyn Fn(&mut Reading)| {
+            let mut reading = Reading::default();
+            change(&mut reading);
+            reading
+        };
+        let cases: [(&str, Reading, bool, &[&str]); 6] = [
+            ("nothing", none.clone(), false, &[]),
+            (
+                "descriptions",
+                only(&|reading| reading.descriptions = true),
+                false,
+                &["statement"],
+            ),
+            (
+                "glossary",
+                only(&|reading| reading.glossary = all.glossary.clone()),
+                false,
+                &["glossary", "terms"],
+            ),
+            (
+                "SACM details",
+                only(&|reading| reading.sacm = all.sacm.clone()),
+                false,
+                &["sacm"],
+            ),
+            ("modules", none.clone(), true, &["modules", "opens"]),
+            (
+                "everything",
+                all.clone(),
+                true,
+                &[
+                    "glossary",
+                    "modules",
+                    "opens",
+                    "sacm",
+                    "start",
+                    "statement",
+                    "terms",
+                ],
+            ),
+        ];
+        for (what, reading, modules, expected) in cases {
+            let data = data_of(&case.engine, &case.page("en", &reading, modules));
+            let mut expected: Vec<&str> = expected.to_vec();
+            // A case without terms used has none to list or mark; a case of
+            // one package has nothing for a compartment to open.
+            if file == "modular.sacm.xmi" {
+                expected.retain(|key| !["terms", "start"].contains(key));
+            }
+            if file == "terms.sacm.xmi" {
+                expected.retain(|key| *key != "opens");
+            }
+            expected.sort_unstable();
+            assert_eq!(fields(&data), expected, "{file}: {what}");
+        }
+    }
+}
+
+#[test]
+fn x4_a_terms_and_a_descriptions_text_cannot_end_the_data_block_or_open_a_comment() {
+    let term = "</script>";
+    let definition = "Ends </SCRIPT > early, <!-- opens -->, & \u{2028}line\u{2029}para";
+    let name = "<img src=x onerror=alert(1)>";
+    let statement = "The <!-- case --> holds </script> & more";
+    let attribute = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let xmi = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case" />
+  <terminologyPackage xmi:id="tp">
+    <name content="Terms" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t1" value="{value}">
+      <name content="{name}" />
+      <description xmi:id="d_t1"><content><value lang="en" content="{definition}" /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg">
+    <name content="Argument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="{statement}" /></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
+"#,
+        value = attribute(term),
+        name = attribute(name),
+        definition = attribute(definition),
+        statement = attribute(statement),
+    );
+    let case = everything(xmi.as_bytes(), "en");
+    let page = case.page("en", &case.reading, true);
+    let html = written(&case.engine, &page);
+    let block = data_block(&html);
+    for raw in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+        assert!(!block.contains(raw), "the block holds a raw {raw:?}");
+    }
+    assert_eq!(
+        html.to_ascii_lowercase().matches("</script").count(),
+        2,
+        "only the data block and the viewer end a script"
+    );
+    assert_eq!(
+        html.matches("<!--").count(),
+        1,
+        "only the licence opens a comment"
+    );
+    // And each reads back exactly as written.
+    let data: Value = serde_json::from_str(block).unwrap_or_else(|error| panic!("{error}"));
+    let listed = &data["glossary"][0];
+    assert_eq!(listed["value"], term);
+    assert_eq!(listed["name"], name);
+    assert_eq!(listed["definition"], definition);
+    let node = &data["nodes"][0];
+    assert_eq!(node["statement"], statement);
+    let used = &node["terms"][0];
+    assert_eq!(
+        utf16_slice(
+            statement,
+            used["start"].as_u64().unwrap_or_default() as usize,
+            used["end"].as_u64().unwrap_or_default() as usize
+        ),
+        term
+    );
+}
+
+#[test]
+fn x4_a_compartment_and_a_module_reference_open_the_module_they_name() {
+    // modular.sacm.xmi: away elements citing the braking module's goals.
+    let case = everything(&testdata("sacm/modular.sacm.xmi"), "en");
+    let data = data_of(&case.engine, &case.page("en", &case.reading, true));
+    let away: Vec<&Value> = data["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|node| node.get("away").is_some() && node.get("opens").is_some())
+        .collect();
+    assert!(!away.is_empty(), "setup: away elements that open");
+    for node in away {
+        let opens = &node["opens"];
+        let package = opens["package"].as_str().unwrap_or_default();
+        let view = views_of(&data)
+            .into_iter()
+            .find(|view| view["module"]["id"] == package)
+            .unwrap_or_else(|| panic!("the view of {package}"));
+        // The compartment, below the divider, inside the node.
+        let area = &opens["areas"][0];
+        let bounds = &node["bounds"];
+        let (y, height) = (
+            area[1].as_f64().unwrap_or_default(),
+            area[3].as_f64().unwrap_or_default(),
+        );
+        let (top, bottom) = (
+            bounds[1].as_f64().unwrap_or_default(),
+            bounds[1].as_f64().unwrap_or_default() + bounds[3].as_f64().unwrap_or_default(),
+        );
+        assert!(
+            y > top && y + height <= bottom + 0.01,
+            "the compartment is in the node"
+        );
+        // The element it repeats is there, under the same identifier.
+        let select = opens["select"].as_str().unwrap_or_default();
+        let cited = view["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|each| each["id"] == select)
+            .unwrap_or_else(|| panic!("{select} in {package}"));
+        assert_eq!(cited["identifier"], node["identifier"]);
+    }
+    // modular-references.sacm.xmi: a module reference opens its module; a
+    // contract reference, whose binding is not drawn, opens none (R15).
+    let case = everything(&testdata("sacm/modular-references.sacm.xmi"), "en");
+    let data = data_of(&case.engine, &case.page("en", &case.reading, true));
+    let mut references = 0;
+    for node in data["nodes"].as_array().into_iter().flatten() {
+        match node["kind"].as_str() {
+            Some("moduleReference") => {
+                references += 1;
+                let opens = &node["opens"];
+                let package = opens["package"].as_str().unwrap_or_default();
+                assert!(
+                    data["modules"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|view| view["module"]["id"] == package
+                            && view["module"]["identifier"] == node["identifier"]),
+                    "{} opens its module",
+                    node["id"]
+                );
+                assert!(
+                    opens.get("select").is_none(),
+                    "a module opens with nothing selected"
+                );
+                assert_eq!(
+                    opens["areas"].as_array().map_or(0, Vec::len),
+                    2,
+                    "the tab and the identifier"
+                );
+            }
+            Some("contractReference") => assert!(node.get("opens").is_none()),
+            _ => {}
+        }
+    }
+    assert!(references > 0, "setup: module references");
 }

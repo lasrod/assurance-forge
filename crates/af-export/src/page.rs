@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 
 use af_gsn::view::{NodeKind, View};
 use af_layout::svg::{self, Content, Element, Theme, Words};
-use af_layout::{Diagram, Engine};
+use af_layout::{Diagram, Engine, ShapeKind, TextRole};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
@@ -87,25 +87,104 @@ pub fn kind_code(kind: NodeKind) -> &'static str {
     }
 }
 
-/// The data of a diagram (DX22): `{"format": "af-diagram", "version": 1,
-/// …}`, its shape in `docs/reference/af-diagram-1.schema.json`.
-///
-/// - `drawing`: the SVG tree, each element `{"name", "attributes",
-///   "children"}`, a child an element or a string of text;
-/// - `nodes`: each node drawn, in the drawing's order, with the `id` of
-///   its `<g>` (`element`), its kind as a code, its identifier and texts,
-///   its marks, the module an away element names, and its bounds;
-/// - `outline`: the argument as the Argument Navigator nests it, depth
-///   first, each row a node's index in `nodes`, its level (1 for a root)
-///   and whether it is a reference to a node listed under another parent
-///   (SP8).
-pub fn data(
-    view: &View,
-    diagram: &Diagram,
+/// A diagram the page shows: the diagram shown, or an argument package's
+/// when the page carries every module as a view (X4, DX6).
+pub struct Shown<'a> {
+    pub view: &'a View,
+    pub diagram: &'a Diagram,
+    /// The diagram's title and description, in the interface's words.
+    pub title: &'a str,
+    pub description: &'a str,
+    /// The argument package it is the diagram of; `None` for the whole
+    /// case.
+    pub module: Option<Module>,
+}
+
+/// An argument package as a view of the page names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Module {
+    /// The SACM id.
+    pub id: String,
+    /// The module identifier (MX5), which an away element's compartment
+    /// and a module reference draw.
+    pub identifier: String,
+    /// Its name (T2); `None` when it has none.
+    pub name: Option<String>,
+}
+
+/// What readers can see (X4 of `docs/roadmap/diagram-export.md`, the
+/// dialog's checkboxes), beyond the argument as drawn and the details and
+/// the outline of X3. The data carries each only when it is chosen; a
+/// viewer shows what the data carries. Modules are the views of
+/// [`page`]'s `modules`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reading {
+    /// Each node's description: its statement, as T3 reads it in the
+    /// export's language and Element Properties names it.
+    pub descriptions: bool,
+    /// The glossary's terms the diagrams use, and where (L5).
+    pub glossary: Option<Glossary>,
+    /// Each node's SACM class and assertion declaration, by its SACM id.
+    pub sacm: Option<std::collections::HashMap<String, Sacm>>,
+}
+
+/// The case's glossary as an export reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Glossary {
+    /// Every term of the case's glossary, in its order (L1).
+    pub terms: Vec<Term>,
+    /// Where each node's statement uses a term (L3), by the node's SACM id:
+    /// the bytes of the statement and the term's SACM id, in text order,
+    /// as the layout's term marks number them.
+    pub uses: std::collections::HashMap<String, Vec<(std::ops::Range<usize>, String)>>,
+}
+
+/// A term of the glossary (L2): its definition in the export's language.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Term {
+    /// The SACM id.
+    pub id: String,
+    /// `term` or `expression`: a code (§10.10, §10.11).
+    pub kind: &'static str,
+    pub name: Option<String>,
+    /// The text matched in statements.
+    pub value: String,
+    pub definition: Option<String>,
+}
+
+/// A node's SACM element: its class as the metamodel spells it (`Claim`,
+/// `ArgumentReasoning`, `ArtifactReference`) and its assertion declaration
+/// (`asserted`, `needsSupport`, …) when it has one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sacm {
+    pub class: String,
+    pub declaration: Option<String>,
+}
+
+/// A box as the data carries it: x, y, width and height, to a hundredth.
+fn area(x: f32, y: f32, width: f32, height: f32) -> Value {
+    json!([round(x), round(y), round(width), round(height)])
+}
+
+/// The byte `at` of `text` as JavaScript counts: UTF-16 code units.
+fn utf16(text: &str, at: usize) -> usize {
+    text.get(..at)
+        .map_or(0, |before| before.encode_utf16().count())
+}
+
+/// The drawing, nodes and outline of `shown` drawn as `drawing` (DX11 b),
+/// with what `reading` chooses; `glossary` gives each term's index in the
+/// data's glossary, and `views` the argument packages the page shows, which
+/// an away element's compartment, a module reference and another package's
+/// name open (X4).
+fn view_data(
+    shown: &Shown<'_>,
     drawing: &Element,
-    title: &str,
-    language: &str,
-) -> Value {
+    reading: &Reading,
+    glossary: &std::collections::HashMap<&str, usize>,
+    views: &[&str],
+) -> Map<String, Value> {
+    let (view, diagram) = (shown.view, shown.diagram);
     // The `<g>` of each node, in the drawing's order, which is the
     // diagram's.
     let elements: Vec<&str> = drawing
@@ -137,7 +216,8 @@ pub fn data(
         if let Some(name) = &node.name {
             entry.insert("name".into(), json!(name));
         }
-        if let Some(statement) = &node.statement {
+        let statement = node.statement.as_deref().filter(|_| reading.descriptions);
+        if let Some(statement) = statement {
             entry.insert("statement".into(), json!(statement));
         }
         entry.insert("undeveloped".into(), json!(node.undeveloped));
@@ -154,6 +234,52 @@ pub fn data(
             "bounds".into(),
             json!([round(b.x), round(b.y), round(b.width), round(b.height)]),
         );
+        // The terms its statement uses (L5): where each is drawn, and, with
+        // the description, where it is in the statement.
+        if let Some(found) = reading.glossary.as_ref() {
+            let uses = found.uses.get(&node.id);
+            let terms: Vec<Value> = drawn
+                .terms
+                .iter()
+                .filter_map(|mark| {
+                    let term = *glossary.get(mark.term.as_str())?;
+                    let mut used = Map::new();
+                    used.insert("term".into(), json!(term));
+                    used.insert(
+                        "area".into(),
+                        area(
+                            mark.x,
+                            mark.baseline - mark.size,
+                            mark.width,
+                            mark.size * 1.3,
+                        ),
+                    );
+                    let range = uses
+                        .and_then(|uses| uses.get(mark.occurrence as usize))
+                        .filter(|(_, id)| *id == mark.term)
+                        .map(|(range, _)| range);
+                    if let (Some(statement), Some(range)) = (statement, range) {
+                        used.insert("start".into(), json!(utf16(statement, range.start)));
+                        used.insert("end".into(), json!(utf16(statement, range.end)));
+                    }
+                    Some(Value::Object(used))
+                })
+                .collect();
+            if !terms.is_empty() {
+                entry.insert("terms".into(), Value::Array(terms));
+            }
+        }
+        if let Some(sacm) = reading.sacm.as_ref().and_then(|each| each.get(&node.id)) {
+            let mut details = Map::new();
+            details.insert("class".into(), json!(sacm.class));
+            if let Some(declaration) = &sacm.declaration {
+                details.insert("declaration".into(), json!(declaration));
+            }
+            entry.insert("sacm".into(), Value::Object(details));
+        }
+        if let Some(opens) = opens(drawn, views) {
+            entry.insert("opens".into(), opens);
+        }
         nodes.push(Value::Object(entry));
     }
     let outline: Vec<Value> = af_layout::outline(view)
@@ -163,16 +289,190 @@ pub fn data(
             Some(json!({ "node": at, "level": row.level, "reference": row.reference }))
         })
         .collect();
-    json!({
-        "format": FORMAT,
-        "version": VERSION,
-        "generator": format!("Assurance Forge {}", env!("CARGO_PKG_VERSION")),
-        "language": language,
-        "title": title,
-        "drawing": tree(drawing),
-        "nodes": nodes,
-        "outline": outline,
-    })
+    let mut out = Map::new();
+    out.insert("title".into(), json!(shown.title));
+    out.insert("drawing".into(), tree(drawing));
+    out.insert("nodes".into(), Value::Array(nodes));
+    out.insert("outline".into(), Value::Array(outline));
+    out
+}
+
+/// What a click on part of `drawn` opens, when the page shows that view
+/// (X4): an away element's compartment its cited element's argument package
+/// with that element selected (MX14), a module reference's tab and module
+/// identifier the module it names (R27), and the name of another package a
+/// node of a package's diagram belongs to (A6) that package with the node
+/// selected. `None` when it opens none of `views`.
+fn opens(drawn: &af_layout::DiagramNode, views: &[&str]) -> Option<Value> {
+    let r = drawn.shape.rect;
+    let line_area = |role: TextRole| {
+        drawn
+            .text
+            .iter()
+            .filter(|line| line.role == role)
+            .map(|line| {
+                area(
+                    line.x,
+                    line.baseline - line.size,
+                    line.width,
+                    line.size * 1.3,
+                )
+            })
+            .collect::<Vec<Value>>()
+    };
+    let (package, cites, areas) = if let Some(away) = &drawn.away {
+        (
+            away.package.as_str(),
+            Some(away.cites.as_str()),
+            vec![area(
+                r.x,
+                away.divider,
+                r.width,
+                r.y + r.height - away.divider,
+            )],
+        )
+    } else if let Some(package) = &drawn.opens_module {
+        let mut areas = line_area(TextRole::Identifier);
+        if let ShapeKind::ModuleReference {
+            tab_width,
+            tab_height,
+        } = drawn.shape.kind
+        {
+            areas.insert(0, area(r.x, r.y - tab_height, tab_width, tab_height));
+        }
+        (package.as_str(), None, areas)
+    } else if let Some(package) = &drawn.package {
+        (
+            package.as_str(),
+            Some(drawn.id.as_str()),
+            line_area(TextRole::Package),
+        )
+    } else {
+        return None;
+    };
+    if !views.contains(&package) || areas.is_empty() {
+        return None;
+    }
+    let mut out = Map::new();
+    out.insert("package".into(), json!(package));
+    if let Some(cites) = cites {
+        out.insert("select".into(), json!(cites));
+    }
+    out.insert("areas".into(), Value::Array(areas));
+    Some(Value::Object(out))
+}
+
+/// A module as the data names it.
+fn module_data(module: &Module) -> Value {
+    let mut out = Map::new();
+    out.insert("id".into(), json!(module.id));
+    out.insert("identifier".into(), json!(module.identifier));
+    if let Some(name) = &module.name {
+        out.insert("name".into(), json!(name));
+    }
+    Value::Object(out)
+}
+
+/// The data of a page (DX22): `{"format": "af-diagram", "version": 1,
+/// …}`, its shape in `docs/reference/af-diagram-1.schema.json`.
+///
+/// - `drawing`: the SVG tree of `main`, each element `{"name",
+///   "attributes", "children"}`, a child an element or a string of text;
+/// - `nodes`: each node drawn, in the drawing's order, with the `id` of
+///   its `<g>` (`element`), its kind as a code, its identifier and texts,
+///   its marks, the module an away element names, and its bounds; and,
+///   as `reading` chooses (X4), where its statement uses the glossary's
+///   terms, its SACM class and declaration, and what a click on part of it
+///   opens;
+/// - `outline`: the argument as the Argument Navigator nests it, depth
+///   first, each row a node's index in `nodes`, its level (1 for a root)
+///   and whether it is a reference to a node listed under another parent
+///   (SP8);
+/// - `module`: the argument package `main` is of, when it is one;
+/// - `glossary`: with the glossary chosen, the terms the diagrams use;
+/// - `modules`: with modules chosen, each other argument package as a view
+///   of its own: its module, title, drawing, nodes and outline.
+///
+/// Each of `drawings` is the drawing of the diagram at its place in `main`
+/// then `modules`.
+pub fn data(
+    main: &Shown<'_>,
+    modules: &[Shown<'_>],
+    drawings: &[Element],
+    language: &str,
+    reading: &Reading,
+) -> Value {
+    let shown: Vec<&Shown<'_>> = std::iter::once(main).chain(modules).collect();
+    // The terms the diagrams use, in the glossary's order.
+    let mut used = std::collections::HashSet::new();
+    for each in &shown {
+        for node in &each.diagram.nodes {
+            used.extend(node.terms.iter().map(|mark| mark.term.as_str()));
+        }
+    }
+    let terms: Vec<&Term> = reading
+        .glossary
+        .iter()
+        .flat_map(|glossary| &glossary.terms)
+        .filter(|term| used.contains(term.id.as_str()))
+        .collect();
+    let index: std::collections::HashMap<&str, usize> = terms
+        .iter()
+        .enumerate()
+        .map(|(at, term)| (term.id.as_str(), at))
+        .collect();
+    let views: Vec<&str> = shown
+        .iter()
+        .filter_map(|each| each.module.as_ref().map(|module| module.id.as_str()))
+        .collect();
+    let mut out = Map::new();
+    out.insert("format".into(), json!(FORMAT));
+    out.insert("version".into(), json!(VERSION));
+    out.insert(
+        "generator".into(),
+        json!(format!("Assurance Forge {}", env!("CARGO_PKG_VERSION"))),
+    );
+    out.insert("language".into(), json!(language));
+    let empty = Element::new("svg");
+    let drawing = |at: usize| drawings.get(at).unwrap_or(&empty);
+    out.extend(view_data(main, drawing(0), reading, &index, &views));
+    if let Some(module) = &main.module {
+        out.insert("module".into(), module_data(module));
+    }
+    if reading.glossary.is_some() {
+        let terms: Vec<Value> = terms
+            .iter()
+            .map(|term| {
+                let mut entry = Map::new();
+                entry.insert("id".into(), json!(term.id));
+                entry.insert("kind".into(), json!(term.kind));
+                if let Some(name) = &term.name {
+                    entry.insert("name".into(), json!(name));
+                }
+                entry.insert("value".into(), json!(term.value));
+                if let Some(definition) = &term.definition {
+                    entry.insert("definition".into(), json!(definition));
+                }
+                Value::Object(entry)
+            })
+            .collect();
+        out.insert("glossary".into(), Value::Array(terms));
+    }
+    if !modules.is_empty() {
+        let views: Vec<Value> = modules
+            .iter()
+            .enumerate()
+            .map(|(at, shown)| {
+                let mut entry = view_data(shown, drawing(at + 1), reading, &index, &views);
+                if let Some(module) = &shown.module {
+                    entry.insert("module".into(), module_data(module));
+                }
+                Value::Object(entry)
+            })
+            .collect();
+        out.insert("modules".into(), Value::Array(views));
+    }
+    Value::Object(out)
 }
 
 /// A number as the drawing writes it, to a hundredth.
@@ -245,10 +545,13 @@ fn holds(text: &str, needle: &str) -> bool {
     text.to_ascii_lowercase().contains(needle)
 }
 
-/// The interactive page of `diagram`, its faces not yet embedded: the data
-/// of [`data`] with the drawing of [`svg::drawing`] titled by `words`, the
-/// viewer handed in, and `notice` (a template as [`crate::NOTICE`]) with
-/// the faces' licence.
+/// The interactive page of `main`, its faces not yet embedded: the data
+/// of [`data`], each diagram drawn by [`svg::drawing`] with its title and
+/// description, in `language`; `modules`, each argument package as a view
+/// of its own when the reader is to see them (X4); what else `reading`
+/// chooses; the viewer handed in; and `notice` (a template as
+/// [`crate::NOTICE`]) with the faces' licence. The faces carry what every
+/// diagram draws.
 ///
 /// # Errors
 ///
@@ -257,11 +560,12 @@ fn holds(text: &str, needle: &str) -> bool {
 /// style could end its own.
 pub fn page(
     engine: &Engine,
-    view: &View,
-    diagram: &Diagram,
-    words: &Words<'_>,
+    main: &Shown<'_>,
+    modules: &[Shown<'_>],
+    language: &str,
     notice: &str,
     viewer: &Viewer,
+    reading: &Reading,
 ) -> Result<Page, Refusal> {
     if holds(&viewer.script, "</script")
         || viewer.script.contains("<!--")
@@ -269,21 +573,36 @@ pub fn page(
     {
         return Err(Refusal::Viewer);
     }
-    let faces = crate::faces(engine, diagram)?;
-    let titles = |drawn: &af_layout::DiagramNode| {
-        view.nodes
-            .iter()
-            .find(|node| node.id == drawn.id)
-            .and_then(crate::node_title)
-    };
-    let drawing = svg::drawing(diagram, words, titles);
-    let data = data(view, diagram, &drawing, words.title, words.language);
+    let shown: Vec<&Shown<'_>> = std::iter::once(main).chain(modules).collect();
+    let faces = crate::faces_of(
+        engine,
+        &shown.iter().map(|each| each.diagram).collect::<Vec<_>>(),
+    )?;
+    let drawings: Vec<Element> = shown
+        .iter()
+        .map(|each| {
+            let titles = |drawn: &af_layout::DiagramNode| {
+                each.view
+                    .nodes
+                    .iter()
+                    .find(|node| node.id == drawn.id)
+                    .and_then(crate::node_title)
+            };
+            let words = Words {
+                title: each.title,
+                description: each.description,
+                language,
+            };
+            svg::drawing(each.diagram, &words, titles)
+        })
+        .collect();
+    let data = data(main, modules, &drawings, language, reading);
     let mut style = colours();
     style.push_str(&svg::style(Theme::Light, FAMILIES));
     style.push_str(&viewer.style);
     Ok(Page {
-        title: words.title.to_owned(),
-        language: words.language.to_owned(),
+        title: main.title.to_owned(),
+        language: language.to_owned(),
         licence: crate::licence(notice),
         data: data_block(&data.to_string()),
         script: viewer.script.clone(),

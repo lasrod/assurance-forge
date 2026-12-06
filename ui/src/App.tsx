@@ -4,8 +4,9 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportSplitOffer, ExportTheme, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
+import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
@@ -2485,9 +2486,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // only now (vite.config.ts, `viewer()`).
   const [exportingPage, setExportingPage] = useState(false);
   const { exportPage: exportPageWith } = doc;
-  const exportPage = () => {
+  const argumentModules = packages.filter((item) => item.kind === 'ArgumentPackage').length;
+  const exportPage = (reading: PageReading) => {
     setExportingPage(false);
-    void exportPageWith({ words: exportWords() }, async () => {
+    // What readers can see is kept as chosen (X4), and asked of the core as the case allows.
+    saveReading(reading);
+    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentModules) }, async () => {
       const { script, style } = await import('virtual:af-viewer');
       return { script, style };
     });
@@ -3455,6 +3459,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {hasFile && exportingPage && (
           <ExportPageDialog
             t={t}
+            modules={argumentModules}
+            kept={loadReading()}
             onExport={exportPage}
             onPicture={() => {
               setExportingPage(false);

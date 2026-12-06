@@ -9,10 +9,11 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { builds, buildsElement } from './build';
-import { isUnread, readData, type DiagramNode, type Row } from './data';
+import { distinctNodes, glossaryOf, isUnread, readData, statementParts, termLabel, viewsOf, type DiagramData, type DiagramNode, type Row } from './data';
 import { anchorOf, fragmentOf, nodeOfFragment } from './links';
 import { hiddenNodes, placeOf, reachable, step, unfoldTo } from './tree';
 import { fit, panBy, reveal, shows, viewBox, zoomAt, ZOOM_STEP } from './view';
+import { viewHolding } from './viewer';
 import { kindWords, nodeLabel, wordsFor } from './words';
 
 const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
@@ -45,6 +46,86 @@ describe('the data', () => {
   it('reads back the escapes the core writes (DX14)', () => {
     const read = readData('{"format":"af-diagram","version":1,"generator":"x","language":"en","title":"\\u003c/script\\u003e \\u0026 \\u2028","drawing":{"name":"svg","attributes":{},"children":[]},"nodes":[],"outline":[]}');
     expect(isUnread(read) ? null : read.title).toBe('</script> & \u2028');
+  });
+});
+
+describe('what readers can see (X4)', () => {
+  const drawing = { name: 'svg', attributes: {}, children: [] };
+  const data: DiagramData = {
+    format: 'af-diagram',
+    version: 1,
+    generator: 'x',
+    language: 'en',
+    title: 'Whole case',
+    drawing,
+    nodes: [node('g1', 'G1'), node('away', 'BG1', { away: { module: 'Braking' }, opens: { package: 'pkg_b', select: 'bg1', areas: [[0, 40, 100, 10]] } })],
+    outline: [{ node: 0, level: 1, reference: false }],
+    glossary: [{ id: 't1', kind: 'term', name: 'Hazard', value: 'hazard', definition: 'A source of harm.' }, { id: 't2', kind: 'expression', value: 'ISO 26262' }],
+    modules: [
+      { title: 'Braking', module: { id: 'pkg_b', identifier: 'Braking' }, drawing, nodes: [node('bg1', 'BG1'), node('g1', 'G1')], outline: [] },
+      { title: 'Broken', drawing: null, nodes: [], outline: [] } as unknown as NonNullable<DiagramData['modules']>[number],
+    ],
+  };
+
+  it('are the views of the modules after the diagram’s own, leaving out one it cannot show', () => {
+    const views = viewsOf(data);
+    expect(views.map((view) => view.title)).toEqual(['Whole case', 'Braking']);
+    expect(views[1].module?.id).toBe('pkg_b');
+    expect(viewsOf({ ...data, modules: 'no' as unknown as [] }).length).toBe(1);
+  });
+
+  it('link each node once, the first view’s first, so a link names the same node in every view (DX21)', () => {
+    const linked = distinctNodes(viewsOf(data));
+    expect(linked.map((each) => each.id)).toEqual(['g1', 'away', 'bg1']);
+    // The away element repeats BG1's identifier: the identifier names BG1, the away element its SACM id.
+    expect(fragmentOf('case', linked, 0)).toBe('#case.G1');
+    expect(fragmentOf('case', linked, 1)).toBe('#case.away');
+    expect(fragmentOf('case', linked, 2)).toBe('#case.BG1');
+    expect(nodeOfFragment('#case.BG1', 'case', linked)).toBe(2);
+    expect(nodeOfFragment('#case.away', 'case', linked)).toBe(1);
+    // Two elements of one identifier, each repeated, are named by their SACM ids.
+    const twice = [node('a', 'G9'), node('b', 'G9'), node('c', 'G9', { away: { module: 'M' } })];
+    expect([0, 1, 2].map((index) => fragmentOf('case', twice, index))).toEqual(['#case.a', '#case.b', '#case.c']);
+  });
+
+  it('open a link to a node the view shown lacks in its own module’s view, not where it is another package’s', () => {
+    const views = viewsOf(data);
+    const other = { title: 'Other', module: { id: 'pkg_o', identifier: 'Other' }, drawing, outline: [], nodes: [node('bg1', 'BG1', { opens: { package: 'pkg_b', select: 'bg1', areas: [] } })] };
+    const withOther = [views[0], other, views[1]];
+    expect(viewHolding(withOther, 'bg1')).toBe(2);
+    expect(viewHolding(withOther, 'g1')).toBe(2);
+    expect(viewHolding([views[0]], 'g1')).toBe(0);
+    expect(viewHolding(withOther, 'nowhere')).toBe(-1);
+  });
+
+  it('are the glossary’s terms by name, or by text without one', () => {
+    const terms = glossaryOf(data);
+    expect(terms.map(termLabel)).toEqual(['Hazard', 'ISO 26262']);
+    expect(glossaryOf({ ...data, glossary: undefined })).toEqual([]);
+    expect(glossaryOf({ ...data, glossary: [{ id: 'x' }] as unknown as [] })).toEqual([]);
+  });
+
+  it('cut a description at its terms, in UTF-16 units, leaving out a use with no place or overlapping one', () => {
+    const statement = 'Each hazard of the ODD — 危険源 — is controlled.';
+    const at = (text: string) => statement.indexOf(text);
+    const parts = statementParts(statement, [
+      { term: 1, area: [0, 0, 1, 1], start: at('ODD'), end: at('ODD') + 3 },
+      { term: 0, area: [0, 0, 1, 1], start: at('hazard'), end: at('hazard') + 6 },
+      { term: 2, area: [0, 0, 1, 1], start: at('危険源'), end: at('危険源') + 3 },
+      { term: 3, area: [0, 0, 1, 1], start: at('ODD') + 1, end: at('ODD') + 2 },
+      { term: 4, area: [0, 0, 1, 1] },
+      { term: 5, area: [0, 0, 1, 1], start: 0, end: 999 },
+    ]);
+    expect(parts.map((part) => (typeof part === 'string' ? part : `[${part.text}]`)).join('')).toBe('Each [hazard] of the [ODD] — [危険源] — is controlled.');
+    expect(statementParts('plain')).toEqual(['plain']);
+  });
+
+  it('have their words in both languages', () => {
+    for (const language of ['en', 'ja']) {
+      const words = wordsFor(language);
+      for (const key of ['glossary', 'view', 'openModule', 'sacmClass', 'declaration', 'sacmId', 'noDefinition'] as const) expect(words[key], `${language} ${key}`).toBeTruthy();
+    }
+    expect(wordsFor('ja').glossary).toBe('用語集');
   });
 });
 

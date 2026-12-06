@@ -2910,6 +2910,27 @@ pub struct PageExport {
     /// and the notice of its faces.
     pub words: ExportWords,
     pub viewer: ExportViewer,
+    /// What readers can see (X4), as the dialog's checkboxes leave it.
+    pub reading: PageReading,
+}
+
+/// What readers of the interactive page can see (X4 of
+/// `docs/roadmap/diagram-export.md`): each a checkbox of the dialog, the
+/// data carrying it only when it is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PageReading {
+    /// Each node's description (its statement, T3) in the details.
+    pub descriptions: bool,
+    /// The terms of the glossary the diagram uses, as toggletips on the
+    /// terms and a list (L5).
+    pub glossary: bool,
+    /// Every argument package as a view of its own, an away element's
+    /// compartment opening its module (DX6, M1).
+    pub modules: bool,
+    /// Each node's SACM class and assertion declaration.
+    pub sacm: bool,
 }
 
 /// The viewer of the interactive page as the interface built it
@@ -3182,6 +3203,7 @@ pub fn typescript() -> String {
         ExportSplitOffer::decl(&cfg),
         PageExport::decl(&cfg),
         ExportViewer::decl(&cfg),
+        PageReading::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

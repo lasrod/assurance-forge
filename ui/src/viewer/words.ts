@@ -1,5 +1,6 @@
 // The viewer's own words (DX23 of docs/roadmap/diagram-export.md), in English
-// and Japanese: its buttons, its panes and the GSN kinds. The data carries
+// and Japanese: its buttons, its panes, the GSN kinds and, for what readers
+// can see (X4), the glossary, the views of modules and the SACM details. The data carries
 // codes and the case's text, never sentences; the page is in the language it
 // was exported in.
 
@@ -21,8 +22,16 @@ const en = {
   identifier: 'Identifier',
   kind: 'Kind',
   name: 'Name',
-  statement: 'Statement',
+  statement: 'Description',
   module: 'Module',
+  view: 'Diagram',
+  openModule: 'Open module {module}',
+  glossary: 'Glossary',
+  termText: 'Text',
+  noDefinition: 'No definition',
+  sacmClass: 'SACM class',
+  declaration: 'Declaration',
+  sacmId: 'SACM ID',
   marks: 'Marks',
   undeveloped: 'Undeveloped',
   uninstantiated: 'Uninstantiated',
@@ -64,8 +73,16 @@ const ja: Words = {
   identifier: '識別子',
   kind: '種別',
   name: '名前',
-  statement: '記述',
+  statement: '説明',
   module: 'モジュール',
+  view: 'ダイアグラム',
+  openModule: 'モジュール {module} を開く',
+  glossary: '用語集',
+  termText: 'テキスト',
+  noDefinition: '定義なし',
+  sacmClass: 'SACM クラス',
+  declaration: '宣言',
+  sacmId: 'SACM ID',
   marks: '印',
   undeveloped: '未展開',
   uninstantiated: '未具体化',
