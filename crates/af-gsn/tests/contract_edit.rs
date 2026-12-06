@@ -151,6 +151,31 @@ fn built() -> (Document, String, [String; 4]) {
     (document, k, [top, below, assumption, context])
 }
 
+/// Two modules, A and B, inside Outer, each with an interface publishing
+/// its goal; and C, beside Outer, with an interface publishing nothing.
+const NESTED: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="outer"><name content="Outer"/>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="a"><name content="A"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="ga"><name content="ga"/></argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ia" implements="a"><name content="IA"/>
+        <argumentElement xmi:type="sacm:Claim" xmi:id="ia_ga" isCitation="true" citedElement="ga" assertionDeclaration="asCited"><name content=""/></argumentElement>
+      </argumentElement>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="b"><name content="B"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="gb"><name content="gb"/></argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ib" implements="b"><name content="IB"/>
+        <argumentElement xmi:type="sacm:Claim" xmi:id="ib_gb" isCitation="true" citedElement="gb" assertionDeclaration="asCited"><name content=""/></argumentElement>
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="c"><name content="C"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="gc"><name content="gc"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ic" implements="c"><name content="IC"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
 // ===== W71: made =====
 
 #[test]
@@ -216,28 +241,7 @@ fn w71_a_module_named_twice_takes_part_once_and_the_name_is_trimmed() {
 #[test]
 fn w71_ca3_it_is_held_by_the_nearest_package_holding_every_participant() {
     // Two modules inside Outer: the contract module goes into Outer.
-    let nested = r#"<?xml version="1.0" encoding="UTF-8"?>
-<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
-  <name content="Case"/>
-  <argumentPackage xmi:id="outer"><name content="Outer"/>
-    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="a"><name content="A"/>
-      <argumentElement xmi:type="sacm:Claim" xmi:id="ga"><name content="ga"/></argumentElement>
-      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ia" implements="a"><name content="IA"/>
-        <argumentElement xmi:type="sacm:Claim" xmi:id="ia_ga" isCitation="true" citedElement="ga" assertionDeclaration="asCited"><name content=""/></argumentElement>
-      </argumentElement>
-    </argumentElement>
-    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="b"><name content="B"/>
-      <argumentElement xmi:type="sacm:Claim" xmi:id="gb"><name content="gb"/></argumentElement>
-      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ib" implements="b"><name content="IB"/>
-        <argumentElement xmi:type="sacm:Claim" xmi:id="ib_gb" isCitation="true" citedElement="gb" assertionDeclaration="asCited"><name content=""/></argumentElement>
-      </argumentElement>
-    </argumentElement>
-  </argumentPackage>
-  <argumentPackage xmi:id="c"><name content="C"/>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="gc"><name content="gc"/></argumentElement>
-    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="ic" implements="c"><name content="IC"/></argumentElement>
-  </argumentPackage>
-</sacm:AssuranceCasePackage>"#;
+    let nested = NESTED;
     let mut document = read_strictly(nested);
     let inner = add_contract_module(&mut document, "Inner", &["a", "b"]).expect("made");
     assert_eq!(
@@ -276,6 +280,29 @@ fn w71_ca3_it_is_held_by_the_nearest_package_holding_every_participant() {
             .is_some_and(|binding| binding.parent().is_none())
     );
     round_trip(&document);
+}
+
+#[test]
+fn w71_a_module_reference_to_the_package_holding_a_contract_module_does_not_stand_for_its_goals() {
+    // Inner is held in Outer (CA3). A module reference to Outer stands for
+    // Outer's top goals, not for the top away goal of the contract module
+    // inside it, which is a module of its own (R30): only a contract
+    // reference naming Inner stands for that (V16, V27).
+    let mut document = read_strictly(NESTED);
+    let inner = add_contract_module(&mut document, "Inner", &["a", "b"])
+        .expect("made")
+        .element;
+    let top = away(&mut document, &inner, ElementKind::Goal, "ga", false);
+    away(&mut document, &top, ElementKind::Goal, "gb", false);
+    let whole = view(&document, "en");
+    assert_eq!(
+        view::referenced_goals(&document, &whole, "outer"),
+        ["ga", "gb"]
+    );
+    assert_eq!(
+        view::referenced_goals(&document, &whole, &inner),
+        [top.as_str()]
+    );
 }
 
 #[test]

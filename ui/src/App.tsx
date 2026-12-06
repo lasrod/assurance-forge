@@ -2085,17 +2085,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage')?.id ?? null;
     const beside = menuContract ? null : (menuModule?.id ?? null);
     if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: freshModuleName(t('newModuleName'), packages) });
-    else if (id === NEW_CONTRACT_MODULE)
+    else if (id === NEW_CONTRACT_MODULE) {
+      // An answer that comes after another file was opened is of that one.
+      const request = contractRequest.current;
       void contractParticipants().then((answer) => {
-        if (answer) setContractAsk({ name: freshModuleName(t('newContractModuleName'), packages), modules: answer.modules });
+        if (answer && request === contractRequest.current)
+          setContractAsk({ name: freshModuleName(t('newContractModuleName'), packages), modules: answer.modules });
       });
+    }
     else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
       void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
   };
   // A new contract module being named and given its modules (W71).
   const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
+  const contractRequest = useRef(0);
   useEffect(() => {
+    contractRequest.current += 1;
     setContractAsk(null);
   }, [opened]);
   /** The contract module dialog's answer: the contract module made is shown; a refusal is said in the dialog. */
