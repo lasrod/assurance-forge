@@ -827,9 +827,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         );
       }
       // What an edit of the user's did is said with the revision it made,
-      // for the status line's Undo (UT3); an undo, a redo, a proposal shown
-      // and a recovery restored are not edits Undo takes back alone.
-      const say = (next: DocumentState) => setState(followable ? { ...next, made: result.revision } : next);
+      // for the status line's Undo (UT3), a proposal accepted included: one
+      // undo step. An undo, a redo, a proposal shown or closed and a
+      // recovery restored are not edits Undo takes back alone.
+      const undoable = followable || said?.kind === 'proposalAccepted';
+      const say = (next: DocumentState) => setState(undoable ? { ...next, made: result.revision } : next);
       if (said) say(said);
       else if (what === 'proposal') {
         if (result.result === 'shown' && result.proposal) say({ kind: 'proposalShown', id: result.proposal });

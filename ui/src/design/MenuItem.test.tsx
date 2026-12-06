@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Menu, MenuSection } from '@assurance-forge/datum-react';
 import { HelpTip } from './HelpTip';
 import { MenuItem } from './MenuItem';
-import { TIP_DELAY } from './tip';
+import { placeBeside, TIP_DELAY } from './tip';
 import { Button } from './Unavailable';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -138,8 +138,13 @@ describe('an unavailable menu item with a reason (UT5)', () => {
     wait(20);
     expect(shown(remove)).toBe(true);
     expect(said()).toBe(NOT_EMPTY);
+    const heard = vi.fn();
+    const list = remove.closest('[role="menu"]')!;
+    list.addEventListener('keydown', heard);
     const escape = key(remove, 'Escape');
+    list.removeEventListener('keydown', heard);
     expect(escape.defaultPrevented).toBe(true);
+    expect(heard).not.toHaveBeenCalled();
     expect(shown(remove)).toBe(false);
     expect(said()).toBe('');
     expect(remove.isConnected).toBe(true);
@@ -158,6 +163,15 @@ describe('an unavailable menu item with a reason (UT5)', () => {
     expect(shown(remove)).toBe(true);
     // Hovered, not chosen: nothing is announced.
     expect(said()).toBe('');
+    // Escape closes it and is let through to the menu, to close it as well.
+    const heard = vi.fn();
+    const list = remove.closest('[role="menu"]')!;
+    list.addEventListener('keydown', heard);
+    key(remove, 'Escape');
+    list.removeEventListener('keydown', heard);
+    expect(heard).toHaveBeenCalled();
+    wait(0);
+    expect(document.querySelector('[data-testid="menu-reason"]:not([hidden])')).toBeNull();
   });
 
   it('closes as the focus moves to another item, and on a press elsewhere', () => {
@@ -234,5 +248,33 @@ describe('an unavailable menu item with a reason (UT5)', () => {
     act(() => rename.click());
     wait(0);
     expect(chosen).toHaveBeenCalledWith('rename', expect.anything());
+  });
+});
+
+describe('placeBeside, where a menu item’s reason goes', () => {
+  const room = { width: 1000, height: 800 };
+  const size = { width: 150, height: 30 };
+  const item = { x: 100, y: 200, width: 200, height: 28 };
+  const menu = { x: 100, y: 150, width: 200, height: 160 };
+
+  it('goes past the menu’s end edge, level with the item', () => {
+    expect(placeBeside(item, menu, size, room)).toEqual({ x: 304, y: 200 });
+  });
+
+  it('goes before the menu where it does not fit after', () => {
+    const right = { ...menu, x: 700 };
+    expect(placeBeside({ ...item, x: 700 }, right, size, room)).toEqual({ x: 546, y: 200 });
+  });
+
+  it('goes below the whole menu, or above it, where it fits beside neither: never over the other items', () => {
+    const narrow = { width: 360, height: 800 };
+    const wide = { ...menu, x: 20, width: 300 };
+    expect(placeBeside({ ...item, x: 20 }, wide, size, narrow)).toEqual({ x: 20, y: 314 });
+    const low = { ...wide, y: 600, height: 180 };
+    expect(placeBeside({ ...item, x: 20, y: 700 }, low, size, narrow)).toEqual({ x: 20, y: 566 });
+  });
+
+  it('stays in the window', () => {
+    expect(placeBeside({ ...item, y: 790 }, { ...menu, height: 650 }, size, room).y).toBe(762);
   });
 });

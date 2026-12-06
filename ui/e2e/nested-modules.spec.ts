@@ -92,7 +92,7 @@ test('New Module Inside… on an empty module makes it a module of modules, whos
   const menu = page.getByRole('menu', { name: 'Case Explorer: Platform' });
   const inside = menu.getByRole('menuitem', { name: 'New Module Inside…' });
   await expect(inside).not.toHaveAttribute('aria-disabled', 'true');
-  await inside.click({ force: true });
+  await inside.click();
   await expect(dialog(page).getByRole('heading')).toHaveText('New module in Platform');
   await dialog(page).getByTestId('module-name').fill('Chassis');
   await page.keyboard.press('Enter');

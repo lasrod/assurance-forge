@@ -521,8 +521,8 @@ operation changes.
       pointed at, it says why beside the menu, which stays open, and the
       reason is its description and said politely when chosen; a stand-in
       `MenuItem` in `ui/src/design/` until DATUM has one. Every edit's
-      message in the status line has Undo while it is the last edit
-      (part of #761).
+      message in the status line, a proposal accepted included, has Undo
+      while it is the last edit (part of #761).
 - [ ] **U4. No confirm for undoable edits** (R4, R6; DPu1, DPu2, DRm1 to
       DRm6). `PublicDialog`, `RemoveDialog`, `LineRemoveDialog` and
       `AcpRemoveDialog` go, with their keys; UT3's popup says the rest.

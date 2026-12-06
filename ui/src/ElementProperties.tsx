@@ -14,7 +14,7 @@ import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow,
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, Consequence, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
-import { citerNames, publicOffered, refusalText } from './addMenu';
+import { citerNames, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
@@ -1185,7 +1185,7 @@ function ElementSection({
                   label={t('propertyPublic')}
                   checked={isPublic}
                   unavailable={publicOffer.refusal !== null}
-                  reason={publicOffer.refusal === null ? undefined : refusalText(publicOffer.refusal, details.kind, t, citerNames(publicOffer.citedBy, t))}
+                  reason={publicOffer.refusal === null ? undefined : reasonPhrase(publicOffer.refusal, details.kind, t, citerNames(publicOffer.citedBy, t))}
                   onChange={(event) => setPublic(event.target.checked)}
                 />
                 {consequence('public', publicBox)}

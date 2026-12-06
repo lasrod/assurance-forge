@@ -14,7 +14,7 @@ import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, menuReason, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
@@ -218,7 +218,7 @@ function multiplicityItem(offered: MultiplicityChoices, t: T) {
   const refused = offered.choices.find((choice) => choice.refusal !== null)?.refusal;
   if (refused && offered.choices.every((choice) => choice.refusal !== null)) {
     return (
-      <MenuItem id={MULTIPLICITY} unavailable reason={menuReason(refused, null, t)}>
+      <MenuItem id={MULTIPLICITY} unavailable reason={reasonPhrase(refused, null, t)}>
         {t('multiplicity')}
       </MenuItem>
     );
@@ -235,7 +235,7 @@ function multiplicityItem(offered: MultiplicityChoices, t: T) {
             key={key(choice.kind)}
             id={`${MULTIPLICITY_CHOICE}${key(choice.kind)}`}
             unavailable={choice.refusal !== null}
-            reason={choice.refusal ? menuReason(choice.refusal, null, t) : undefined}
+            reason={choice.refusal ? reasonPhrase(choice.refusal, null, t) : undefined}
           >
             {t(BALL_WORDS[key(choice.kind)])}
           </MenuItem>
@@ -2988,7 +2988,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               id={REMOVE_MODULE}
                               danger
                               unavailable={menuModule.removalRefusal !== null}
-                              reason={menuModule.removalRefusal ? menuReason(menuModule.removalRefusal, null, t) : undefined}
+                              reason={menuModule.removalRefusal ? reasonPhrase(menuModule.removalRefusal, null, t) : undefined}
                             >
                               {t(menuContract ? 'removeContractModule' : 'removeModule')}
                             </MenuItem>
@@ -3406,7 +3406,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               <MenuItem
                 id={PUBLIC}
                 unavailable={addMenu.public.refusal !== null}
-                reason={addMenu.public.refusal ? menuReason(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
+                reason={addMenu.public.refusal ? reasonPhrase(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
               >
                 {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
               </MenuItem>

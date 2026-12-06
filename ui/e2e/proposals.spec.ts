@@ -120,6 +120,8 @@ test('accepting resolves the finding it answers, as one change Undo takes back',
   await page.getByTestId('proposal-accept-confirm').click();
   await expect(banner(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 accepted.');
+  // One undo step, offered beside what it did (UT3).
+  await expect(page.getByTestId('status-undo')).toBeVisible();
   await expect(statement(page)).toHaveValue(PROPOSED);
   // F1 is resolved: no longer a warning.
   await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 0 warnings/);

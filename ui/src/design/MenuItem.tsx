@@ -8,8 +8,10 @@
 // Its reason is its description, read after its name; chosen (a click, Enter
 // or Space) the reason shows beside the item, the menu staying open, and is
 // said politely to a screen reader; it shows on hover too. Escape, a press
-// elsewhere and the focus moving to another item close it. One is open at a
-// time, a toggletip's or an unavailable control's reason included.
+// elsewhere and the focus moving to another item close it: Escape closes a
+// reason chosen alone, the menu staying, and one shown on hover with the
+// menu. One is open at a time, a toggletip's or an unavailable control's
+// reason included.
 //
 // An option of a MenuSection with `selection`, which DATUM would leave out
 // of reach with `disabled`, may be unavailable here, in reach with its
@@ -64,7 +66,9 @@ function Reasoned({ reason, children }: { reason: string; children: ReactNode })
   const [popup, setPopup] = useState<HTMLElement | null>(null);
   const [said, setSaid] = useState('');
   const id = useId();
-  const tip = useTip(item, bubble);
+  // Escape closes a reason chosen, and the menu stays; one shown on hover
+  // lets it close the menu.
+  const tip = useTip(item, bubble, 'pinned');
   const { pin, close, enter, leave } = tip;
 
   useLayoutEffect(() => {

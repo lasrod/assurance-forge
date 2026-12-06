@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AddChoice, ElementDetails, ElementKind, RemovalCiter } from './core/Core';
-import { addItems, citerNames, contractOffered, menuReason, publicOffered, refusalText } from './addMenu';
+import { addItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -100,20 +100,20 @@ describe('a node menu’s public item (W67, MX16)', () => {
   });
 });
 
-describe('a menu item’s reason (UT5)', () => {
+describe('the reason of an unavailable menu item or control (UT4, UT5)', () => {
   it('is a phrase where the code has one, in either language', () => {
-    expect(menuReason('AF-EDIT-061', null, en)).toBe('Not empty');
-    expect(menuReason('AF-EDIT-062', null, en)).toBe('In use');
-    expect(menuReason('AF-EDIT-063', null, en)).toBe('The only module');
-    expect(menuReason('AF-EDIT-054', null, en)).toBe('Under several parents');
-    expect(menuReason('AF-EDIT-071', 'goal', en)).toBe('Its module has several interfaces');
-    expect(menuReason('AF-EDIT-061', null, ja)).toBe('空ではありません');
+    expect(reasonPhrase('AF-EDIT-061', null, en)).toBe('Not empty');
+    expect(reasonPhrase('AF-EDIT-062', null, en)).toBe('In use');
+    expect(reasonPhrase('AF-EDIT-063', null, en)).toBe('The only module');
+    expect(reasonPhrase('AF-EDIT-054', null, en)).toBe('Under several parents');
+    expect(reasonPhrase('AF-EDIT-071', 'goal', en)).toBe('Its module has several interfaces');
+    expect(reasonPhrase('AF-EDIT-061', null, ja)).toBe('空ではありません');
   });
 
   it('is the code’s words where it has none, naming the away elements that cite it', () => {
-    expect(menuReason('AF-EDIT-072', 'goal', en, 'BA1 (Vehicle), BA1 (Steering)')).toBe('Cited by BA1 (Vehicle), BA1 (Steering)');
-    expect(menuReason('AF-EDIT-069', null, en)).toBe('Pattern notation is added in a pattern file. In a case it is only removed.');
-    expect(menuReason('NOT-A-CODE', null, en)).toBe('NOT-A-CODE');
+    expect(reasonPhrase('AF-EDIT-072', 'goal', en, 'BA1 (Vehicle), BA1 (Steering)')).toBe('Cited by BA1 (Vehicle), BA1 (Steering)');
+    expect(reasonPhrase('AF-EDIT-069', null, en)).toBe('Pattern notation is added in a pattern file. In a case it is only removed.');
+    expect(reasonPhrase('NOT-A-CODE', null, en)).toBe('NOT-A-CODE');
   });
 });
 
