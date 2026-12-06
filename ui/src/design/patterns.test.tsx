@@ -244,6 +244,24 @@ describe('unavailable with a reason (UT4)', () => {
     expect(box.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('stays open while the pointer moves from the label to the reason and back', () => {
+    render(<Checkbox label="Undeveloped" checked={false} unavailable reason="A supported Goal is not undeveloped." onChange={() => undefined} />);
+    const box = document.querySelector('input')!;
+    const label = box.closest('label')!;
+    pointer(label, true);
+    wait(TIP_DELAY);
+    const tip = document.getElementById(box.getAttribute('aria-describedby')!)!;
+    pointer(label, false, tip);
+    pointer(tip, true, label);
+    pointer(tip, false, label);
+    pointer(label, true, tip);
+    wait(10 * TIP_CLOSE_DELAY);
+    expect(shown(box)).toBe(true);
+    pointer(label, false);
+    wait(TIP_CLOSE_DELAY);
+    expect(shown(box)).toBe(false);
+  });
+
   it('keeps the caller’s own handlers', () => {
     const captured = vi.fn();
     render(
