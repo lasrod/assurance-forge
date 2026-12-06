@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "assurance-forge": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/server/af-mcp",
+      "args": ["--allow", "${user_config.allowed_folder}"]
+    }
+  }
+}

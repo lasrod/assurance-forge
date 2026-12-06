@@ -33,5 +33,10 @@ hmac = "0.13.0"
 sha2 = "0.11.0"
 getrandom = "0.4.3"
 
+[dev-dependencies]
+# The bundle and the plugin as `cargo xtask distribution` makes them, for
+# the check that they launch af-mcp (milestone 5, step 4).
+xtask = { path = "../xtask" }
+
 [lints]
 workspace = true

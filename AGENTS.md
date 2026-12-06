@@ -90,6 +90,15 @@ folders allowed it:
 cargo run -p af-mcp -- --allow testdata/sacm   # speaks MCP on stdin and stdout
 ```
 
+The Claude Desktop bundle and the Claude Code plugin carry it, with the
+review skill; they are made as files, for this system, and published nowhere
+(`distribution/`, ARCHITECTURE's "Distribution"):
+
+```bash
+cargo build -p af-mcp && cargo xtask distribution target/debug/af-mcp   # into target/distribution
+claude --plugin-dir target/distribution/claude-code/plugins/assurance-forge   # try the plugin for one session
+```
+
 On Linux, `af-desktop` needs WebKitGTK to build (Tauri's prerequisites); CI
 checks it on Windows and leaves it out of the Linux job.
 

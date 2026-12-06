@@ -1,13 +1,21 @@
 //! `cargo xtask capabilities` makes `docs/capabilities.json` from
 //! `docs/capabilities.toml` after checking it; with `--check` it writes
 //! nothing and fails when the JSON is not the one the TOML makes.
+//!
+//! `cargo xtask distribution <af-mcp> [<out-dir>]` makes the Claude Desktop
+//! bundle and the Claude Code plugin for this system around an af-mcp built
+//! before, after checking them (milestone 5, step 4): in `<out-dir>`,
+//! `target/distribution` unless given, the `.mcpb` and `claude-code/`, a
+//! marketplace holding the plugin. Nothing is published.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
+use xtask::distribution;
 
-const USAGE: &str = "usage: cargo xtask capabilities [--check]";
+const USAGE: &str = "usage: cargo xtask capabilities [--check]
+       cargo xtask distribution <af-mcp> [<out-dir>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -15,6 +23,10 @@ fn main() -> ExitCode {
     match args.as_slice() {
         ["capabilities"] => capabilities(false),
         ["capabilities", "--check"] => capabilities(true),
+        ["distribution", binary] => {
+            distribution(Path::new(binary), &root().join("target/distribution"))
+        }
+        ["distribution", binary, out] => distribution(Path::new(binary), Path::new(out)),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
@@ -61,4 +73,94 @@ fn capabilities(only_check: bool) -> ExitCode {
     }
     eprintln!("{SOURCE}: {} capabilities checked", rows.len());
     ExitCode::SUCCESS
+}
+
+fn distribution(binary: &Path, out: &Path) -> ExitCode {
+    match make_distribution(binary, out) {
+        Ok(made) => {
+            for path in made {
+                eprintln!("{} written", path.display());
+            }
+            ExitCode::SUCCESS
+        }
+        Err(problems) => {
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The bundle and the plugin's marketplace, in `out`, once both are checked.
+fn make_distribution(binary: &Path, out: &Path) -> Result<Vec<PathBuf>, Vec<String>> {
+    let one = |e: String| vec![e];
+    fn io(path: &Path) -> impl Fn(std::io::Error) -> Vec<String> + '_ {
+        move |e| vec![format!("{}: {e}", path.display())]
+    }
+    let root = root();
+    let os = distribution::Os::host().ok_or_else(|| one("this system has no bundle".to_owned()))?;
+    let version = distribution::version(&root).map_err(one)?;
+    // `target/debug/af-mcp` names af-mcp.exe on Windows too.
+    let suffixed = binary.with_extension(std::env::consts::EXE_EXTENSION);
+    let binary = if binary.is_file() || std::env::consts::EXE_EXTENSION.is_empty() {
+        binary
+    } else {
+        &suffixed
+    };
+    let bytes = std::fs::read(binary).map_err(io(binary))?;
+
+    let bundle = distribution::bundle(&root, os, &version, &bytes).map_err(one)?;
+    let schema: serde_json::Value = std::fs::read(root.join(distribution::BUNDLE_SCHEMA))
+        .map_err(|e| e.to_string())
+        .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
+        .map_err(|e| one(format!("{}: {e}", distribution::BUNDLE_SCHEMA)))?;
+    let manifest = distribution::bundle_manifest(&root, os, &version).map_err(one)?;
+    let problems = distribution::schema_problems(&schema, &manifest);
+    if !problems.is_empty() {
+        return Err(problems
+            .into_iter()
+            .map(|p| format!("{}: {p}", distribution::BUNDLE_MANIFEST))
+            .collect());
+    }
+    let plugin = distribution::plugin(&root, os, &version, &bytes).map_err(one)?;
+    let problems = distribution::plugin_problems(&plugin);
+    if !problems.is_empty() {
+        return Err(problems
+            .into_iter()
+            .map(|p| format!("{}: {p}", distribution::PLUGIN))
+            .collect());
+    }
+
+    std::fs::create_dir_all(out).map_err(io(out))?;
+    let mcpb = out.join(distribution::bundle_name(
+        os,
+        std::env::consts::ARCH,
+        &version,
+    ));
+    std::fs::write(&mcpb, distribution::zip(&bundle).map_err(one)?).map_err(io(&mcpb))?;
+    let market = out.join("claude-code");
+    if market.exists() {
+        std::fs::remove_dir_all(&market).map_err(io(&market))?;
+    }
+    let inside = market.join("plugins").join(distribution::NAME);
+    let mut files: Vec<(PathBuf, distribution::File)> = plugin
+        .into_iter()
+        .map(|f| (inside.join(&f.path), f))
+        .collect();
+    let listing = distribution::marketplace(&version);
+    files.push((market.join(&listing.path), listing));
+    for (path, file) in files {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io(parent))?;
+        }
+        std::fs::write(&path, &file.bytes).map_err(io(&path))?;
+        #[cfg(unix)]
+        if file.executable {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .map_err(io(&path))?;
+        }
+    }
+    Ok(vec![mcpb, market])
 }

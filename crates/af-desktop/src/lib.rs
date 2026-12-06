@@ -43,7 +43,7 @@ use af_api::contract::{
 };
 use af_api::{Core, OpenWatch, Unwatched};
 use af_layout::{FaceName, Fonts, Style};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{Emitter, Manager, State, WindowEvent};
@@ -1786,6 +1786,42 @@ fn guidelines(state: Shared<'_>) -> Result<Option<af_api::contract::Guidelines>,
     Ok(lock(&state)?.core.guidelines())
 }
 
+/// af-mcp as this application has it, for the MCP dialog's setup of each
+/// client (milestone 5, step 4): beside the application's executable,
+/// where a package puts it (Tauri's `externalBin`: the install folder on
+/// Windows, `Contents/MacOS` on macOS, `/usr/bin` or the AppImage's on
+/// Linux) and where Cargo builds it; and whether it is there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentServer {
+    /// Its absolute path, as the system writes it.
+    pub path: String,
+    /// The system, as the setup must quote for it: `windows`, `macos` or `linux`.
+    pub os: &'static str,
+    /// It is there; false in a build made without it.
+    pub found: bool,
+}
+
+/// af-mcp beside the executable `exe`, on this system.
+pub fn agent_server(exe: &Path) -> Option<AgentServer> {
+    let path = exe
+        .parent()?
+        .join(format!("af-mcp{}", std::env::consts::EXE_SUFFIX));
+    Some(AgentServer {
+        found: path.is_file(),
+        path: path.to_string_lossy().into_owned(),
+        os: std::env::consts::OS,
+    })
+}
+
+/// af-mcp beside this application (milestone 5, step 4).
+#[tauri::command]
+fn agents_server() -> Option<AgentServer> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| agent_server(&exe))
+}
+
 /// The agents: the setting, the questions waiting, the clients and their
 /// latest requests (milestone 5, step 2, DL5, DL10).
 #[tauri::command]
@@ -2453,6 +2489,7 @@ pub fn run(args: Args) -> i32 {
         .invoke_handler(off_main::off_main_thread(tauri::generate_handler![
             start,
             agents,
+            agents_server,
             set_agents,
             tell_agents,
             answer_agent,
@@ -2638,6 +2675,22 @@ mod tests {
             "{}/../../testdata/{path}",
             env!("CARGO_MANIFEST_DIR")
         ))
+    }
+
+    #[test]
+    fn af_mcp_is_looked_for_beside_the_application() {
+        let folder = std::env::temp_dir().join(format!("af-desktop-server-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
+        let exe = folder.join(format!("af-desktop{}", std::env::consts::EXE_SUFFIX));
+        let beside = folder.join(format!("af-mcp{}", std::env::consts::EXE_SUFFIX));
+        let server = agent_server(&exe).unwrap_or_else(|| panic!("a folder"));
+        assert_eq!(server.path, beside.to_string_lossy());
+        assert_eq!(server.os, std::env::consts::OS);
+        assert!(!server.found, "not built");
+        std::fs::write(&beside, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
+        assert!(agent_server(&exe).is_some_and(|server| server.found));
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

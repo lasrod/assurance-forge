@@ -5,7 +5,7 @@
 // as af-mcp would through the desktop, and the page answers as it would there.
 
 import type { AgentFiled, AgentNeed, Agents, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentsLink } from './Core';
+import type { AgentAnswer, AgentServer, AgentsLink } from './Core';
 
 export interface FakeAgentsHook {
   /** A client asks to read or to file: a question, as the desktop's grants make it. `title` is its `clientInfo.title`. */
@@ -31,6 +31,8 @@ declare global {
     __assuranceForgeAgentsAskOnStart?: { client: string; need: AgentNeed };
     /** Set before the page loads: how long, in ms, the shell takes to listen. */
     __assuranceForgeAgentsListenDelay?: number;
+    /** Set before the page loads: af-mcp as the desktop has it, or null for none; a Windows install's when unset. */
+    __assuranceForgeAgentsServer?: AgentServer | null;
   }
 }
 
@@ -78,7 +80,13 @@ export function fakeAgents(): AgentsLink {
     told: () => structuredClone(told),
   };
   return {
+    web: false,
     state: async () => copy(),
+    // As a desktop installed on Windows has it, unless a test sets another.
+    server: async () =>
+      window.__assuranceForgeAgentsServer !== undefined
+        ? structuredClone(window.__assuranceForgeAgentsServer)
+        : { path: String.raw`C:\Program Files\Assurance Forge\af-mcp.exe`, os: 'windows', found: true },
     set: async (on, always) => {
       state.on = on;
       state.listening = on;

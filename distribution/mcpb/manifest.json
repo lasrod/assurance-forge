@@ -1,0 +1,55 @@
+{
+  "manifest_version": "0.3",
+  "name": "assurance-forge",
+  "display_name": "Assurance Forge",
+  "description": "Review a safety case against the Safety Case Core Guidelines in Assurance Forge, on the case open there or on a file.",
+  "long_description": "af-mcp, Assurance Forge's MCP server. With Assurance Forge open and Agents (MCP) turned on, your agent reads the case open there and files findings and proposals, each only once you allow it in Assurance Forge. With it closed, af-mcp opens case files read-only in the folder you choose here. Assurance Forge holds no API key and calls no AI service: what your agent reads goes to the model you use in this client.",
+  "author": {
+    "name": "Assurance Forge",
+    "url": "https://github.com/lasrod/assurance-forge"
+  },
+  "homepage": "https://github.com/lasrod/assurance-forge",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lasrod/assurance-forge"
+  },
+  "license": "MIT",
+  "keywords": ["safety case", "GSN", "SACM", "SCCG", "review"],
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/af-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/server/af-mcp",
+      "args": ["--allow", "${user_config.allowed_folder}"]
+    }
+  },
+  "tools": [
+    { "name": "status" },
+    { "name": "cases" },
+    { "name": "open_case" },
+    { "name": "case_overview" },
+    { "name": "element" },
+    { "name": "argument_tree" },
+    { "name": "problems" },
+    { "name": "review" },
+    { "name": "review_request" },
+    { "name": "guidelines" },
+    { "name": "review_packet" },
+    { "name": "file_finding" },
+    { "name": "mark_nothing_found" },
+    { "name": "save_review" },
+    { "name": "pair" },
+    { "name": "outcome" },
+    { "name": "propose" }
+  ],
+  "prompts_generated": true,
+  "user_config": {
+    "allowed_folder": {
+      "type": "directory",
+      "title": "Folder of case files",
+      "description": "A folder whose case files af-mcp may open while Assurance Forge is closed. Leave it empty to work only with the case open in Assurance Forge.",
+      "required": false
+    }
+  }
+}

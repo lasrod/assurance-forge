@@ -1,0 +1,419 @@
+//! The bundle and the plugin launch af-mcp as their manifests say
+//! (milestone 5, step 4; RA17): each laid out for this system as
+//! `cargo xtask distribution` makes it, with this af-mcp in it, its command
+//! and arguments read from its manifest with the client's variables put in,
+//! as Claude Code and Claude Desktop do; af-mcp then answers `initialize`
+//! and `tools/list`, with the tools the manifests list and the pass reviewer
+//! names, and opens the cases of the folder the user chose. And what the
+//! skill and the agent tell an agent to read is what af-mcp answers.
+
+use std::collections::BTreeSet;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+use serde_json::{Value, json};
+use xtask::distribution::{self, Os};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn host() -> Os {
+    Os::host().unwrap_or_else(|| panic!("no bundle for this system"))
+}
+
+/// `files` written under a scratch folder for `test`, af-mcp runnable.
+fn lay_out(test: &str, files: &[distribution::File]) -> PathBuf {
+    let folder =
+        std::env::temp_dir().join(format!("af-mcp-distribution-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    for file in files {
+        let path = folder.join(&file.path);
+        std::fs::create_dir_all(path.parent().unwrap_or(&folder)).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(&path, &file.bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        #[cfg(unix)]
+        if file.executable {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .unwrap_or_else(|e| panic!("{e}"));
+        }
+    }
+    folder
+}
+
+/// A path as a client puts it into a variable: with `/`, as Claude Code
+/// gives `${CLAUDE_PLUGIN_ROOT}` on Windows too.
+fn slashed(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// `text` with each `${name}` of `given` put in; others are left as they
+/// are, as both clients leave an option the user did not set.
+fn put_in(text: &str, given: &[(&str, String)]) -> String {
+    given.iter().fold(text.to_owned(), |text, (name, value)| {
+        text.replace(&format!("${{{name}}}"), value)
+    })
+}
+
+struct Client {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next: u64,
+}
+
+impl Client {
+    /// `command` with `args`, as the manifest gives them once filled in.
+    fn launch(command: &str, args: &[String]) -> Self {
+        Self::launch_in(command, args, &std::env::temp_dir())
+    }
+
+    /// The same, started in `folder`, as a client starts it in its own.
+    fn launch_in(command: &str, args: &[String], folder: &Path) -> Self {
+        let nowhere = std::env::temp_dir().join("af-mcp-tests-no-applications");
+        let mut child = Command::new(command)
+            .args(args)
+            .current_dir(folder)
+            .env(af_link::INSTANCES_VARIABLE, &nowhere)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("{command}: {error}"));
+        let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
+        let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
+        Self {
+            child,
+            stdin,
+            stdout,
+            next: 0,
+        }
+    }
+
+    fn write(&mut self, message: &Value) {
+        let line = format!("{message}\n");
+        self.stdin
+            .write_all(line.as_bytes())
+            .and_then(|()| self.stdin.flush())
+            .unwrap_or_else(|error| panic!("write: {error}"));
+    }
+
+    fn send(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let id = self.next;
+        self.write(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        loop {
+            let mut line = String::new();
+            let read = self
+                .stdout
+                .read_line(&mut line)
+                .unwrap_or_else(|e| panic!("read: {e}"));
+            assert!(read > 0, "af-mcp closed its output");
+            let message: Value =
+                serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line}"));
+            if message["id"] == id {
+                return message;
+            }
+        }
+    }
+
+    /// The handshake a 2025-11-25 client makes, as Claude Code and Claude
+    /// Desktop do; what af-mcp answers.
+    fn initialize(&mut self) -> Value {
+        let answer = self.send(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": { "name": "distribution-check", "version": "1.0.0" }
+            }),
+        );
+        self.write(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        answer
+    }
+
+    fn tools(&mut self) -> Vec<String> {
+        let listed = self.send("tools/list", json!({}));
+        listed["result"]["tools"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{listed}"))
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// A tool's structured answer; a refusal fails the test.
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        let answer = self.send(
+            "tools/call",
+            json!({ "name": name, "arguments": arguments }),
+        );
+        assert_ne!(answer["result"]["isError"], true, "{name}: {answer}");
+        answer["result"]["structuredContent"].clone()
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn af_mcp() -> Vec<u8> {
+    std::fs::read(env!("CARGO_BIN_EXE_af-mcp")).unwrap_or_else(|e| panic!("af-mcp: {e}"))
+}
+
+fn version() -> String {
+    distribution::version(&root()).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// af-mcp's tools, as it lists them.
+fn listed() -> Vec<String> {
+    af_mcp::tools()
+        .iter()
+        .map(|tool| tool.name.to_string())
+        .collect()
+}
+
+/// The sample cases' folder, as a user would choose it.
+fn samples() -> String {
+    slashed(
+        &root()
+            .join("testdata/sacm")
+            .canonicalize()
+            .unwrap_or_else(|e| panic!("{e}")),
+    )
+}
+
+/// The server's command and arguments as `.mcp.json` gives them, filled in.
+fn plugin_launch(folder: &Path, chosen: Option<&str>) -> (String, Vec<String>) {
+    let config: Value = serde_json::from_slice(
+        &std::fs::read(folder.join(".mcp.json")).unwrap_or_else(|e| panic!("{e}")),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let server = &config["mcpServers"][distribution::NAME];
+    let mut given = vec![("CLAUDE_PLUGIN_ROOT", slashed(folder))];
+    if let Some(chosen) = chosen {
+        given.push(("user_config.allowed_folder", chosen.to_owned()));
+    }
+    let command = put_in(server["command"].as_str().unwrap_or_default(), &given);
+    let args = server["args"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{server}"))
+        .iter()
+        .map(|arg| put_in(arg.as_str().unwrap_or_default(), &given))
+        .collect();
+    (command, args)
+}
+
+#[test]
+fn the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list() {
+    let files = distribution::plugin(&root(), host(), &version(), &af_mcp())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let folder = lay_out("plugin", &files);
+    let (command, args) = plugin_launch(&folder, Some(&samples()));
+    let mut client = Client::launch(&command, &args);
+    let initialized = client.initialize();
+    assert_eq!(
+        initialized["result"]["serverInfo"]["name"], "af-mcp",
+        "{initialized}"
+    );
+    assert_eq!(
+        initialized["result"]["serverInfo"]["version"],
+        json!(version())
+    );
+    assert_eq!(client.tools(), listed());
+    // The folder the user chose is the one allowed.
+    let cases = client.call("cases", json!({}));
+    let paths = cases.to_string();
+    assert!(
+        paths.contains("sacm_example_core_argument.sacm.xmi"),
+        "{cases}"
+    );
+
+    // Left unset, the option reaches af-mcp empty, as Claude Code puts it in
+    // (`claude mcp list` shows `--allow ` and the server connected), or as
+    // the placeholder itself, as a client that leaves it might: neither is
+    // a folder. af-mcp starts, lists its tools, and opens nothing, not even
+    // the folder it was started in, here one full of cases.
+    let started_in = root().join("testdata/sacm");
+    for (unset, expected) in [(Some(""), ""), (None, "${user_config.allowed_folder}")] {
+        let (command, args) = plugin_launch(&folder, unset);
+        assert_eq!(args, ["--allow", expected]);
+        let mut client = Client::launch_in(&command, &args, &started_in);
+        client.initialize();
+        assert_eq!(client.tools(), listed());
+        let status = client.call("status", json!({}));
+        assert_eq!(status["allowed_folders"], 0, "{status}");
+        let answer = client.send("tools/call", json!({ "name": "cases", "arguments": {} }));
+        assert!(answer.to_string().contains("AF-MCP-002"), "{answer}");
+    }
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list() {
+    let files = distribution::bundle(&root(), host(), &version(), &af_mcp())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let folder = lay_out("bundle", &files);
+    let manifest: Value = serde_json::from_slice(
+        &std::fs::read(folder.join("manifest.json")).unwrap_or_else(|e| panic!("{e}")),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let config = &manifest["server"]["mcp_config"];
+    assert!(
+        config.get("platform_overrides").is_none(),
+        "one bundle per system"
+    );
+    let given = [
+        ("__dirname", slashed(&folder)),
+        ("user_config.allowed_folder", samples()),
+    ];
+    let command = put_in(config["command"].as_str().unwrap_or_default(), &given);
+    let args: Vec<String> = config["args"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{config}"))
+        .iter()
+        .map(|arg| put_in(arg.as_str().unwrap_or_default(), &given))
+        .collect();
+    let mut client = Client::launch(&command, &args);
+    let initialized = client.initialize();
+    assert_eq!(
+        initialized["result"]["serverInfo"]["name"], "af-mcp",
+        "{initialized}"
+    );
+    let tools = client.tools();
+    assert_eq!(tools, listed());
+    // The tools the manifest shows are af-mcp's.
+    let shown: Vec<String> = manifest["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{manifest}"))
+        .iter()
+        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        shown.iter().collect::<BTreeSet<_>>(),
+        tools.iter().collect::<BTreeSet<_>>()
+    );
+    assert!(
+        client
+            .call("cases", json!({}))
+            .to_string()
+            .contains("sacm_example_core_argument.sacm.xmi")
+    );
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+/// What the pass reviewer may call: af-mcp's tools, and of them only those
+/// a reviewer of one pass needs (no `propose`, no `save_review`, no
+/// `open_case`), by the plugin's server and by the name the MCP dialog
+/// registers it under.
+#[test]
+fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
+    let text = std::fs::read_to_string(
+        root()
+            .join(distribution::PLUGIN)
+            .join("agents/pass-reviewer.md"),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
+        .unwrap_or_else(|| panic!("frontmatter"));
+    let tools = distribution::agent_tools(&keys["tools"], distribution::NAME);
+    let listed = listed();
+    let reviewing: BTreeSet<&str> = [
+        "status",
+        "element",
+        "argument_tree",
+        "guidelines",
+        "review_packet",
+        "file_finding",
+        "mark_nothing_found",
+        "outcome",
+    ]
+    .into();
+    for (server, tool) in &tools {
+        assert_eq!(server, distribution::NAME);
+        assert!(listed.contains(tool), "{tool} is not af-mcp's");
+    }
+    let names: BTreeSet<&str> = tools.iter().map(|(_, tool)| tool.as_str()).collect();
+    assert_eq!(names, reviewing);
+    // Each under both names.
+    assert_eq!(tools.len(), 2 * reviewing.len());
+}
+
+/// Each name the skill and the agent put in code (`like_this`) is a tool of
+/// af-mcp, a field of what it answers on the sample, a value they say it
+/// gives, or the agent's own name: a renamed field fails here rather than
+/// mislead an agent.
+#[test]
+fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
+    let mut client = Client::launch(
+        env!("CARGO_BIN_EXE_af-mcp"),
+        &["--allow".to_owned(), samples()],
+    );
+    client.initialize();
+    let path = format!("{}/sacm_example_core_argument.sacm.xmi", samples());
+    let mut answers = vec![
+        client.call("status", json!({})),
+        client.call("open_case", json!({ "path": path })),
+    ];
+    let tree = client.call("argument_tree", json!({ "limit": 1 }));
+    let node = tree.to_string();
+    answers.push(tree.clone());
+    let first = tree["rows"][0]["node"]["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{node}"))
+        .to_owned();
+    let packet = client.call("review_packet", json!({ "node": first }));
+    answers.push(packet.clone());
+    answers.push(client.call("element", json!({ "id": first })));
+    // The request a tool takes is a field too.
+    let schemas: Vec<Value> = af_mcp::tools()
+        .iter()
+        .map(|tool| Value::Object((*tool.input_schema).clone()))
+        .collect();
+    answers.extend(schemas);
+
+    let mut fields = BTreeSet::new();
+    fn walk(value: &Value, fields: &mut BTreeSet<String>) {
+        match value {
+            Value::Object(object) => {
+                for (key, inner) in object {
+                    fields.insert(key.clone());
+                    walk(inner, fields);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| walk(item, fields)),
+            _ => {}
+        }
+    }
+    answers.iter().for_each(|answer| walk(answer, &mut fields));
+    let tools = listed();
+    // Values `outcome` and `status` give, and the agent's own name.
+    let values = [
+        "allowed",
+        "refused",
+        "file",
+        "assurance-forge:pass-reviewer",
+    ];
+
+    for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
+        let text = std::fs::read_to_string(root().join(distribution::PLUGIN).join(path))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let body = text.split("\n---").nth(1).unwrap_or_default();
+        for (index, piece) in body.split('`').enumerate() {
+            if index % 2 == 0 {
+                continue;
+            }
+            let known = tools.iter().any(|tool| tool == piece)
+                || fields.contains(piece)
+                || values.contains(&piece);
+            assert!(
+                known,
+                "{path}: `{piece}` is not a tool, a field or a value of af-mcp's"
+            );
+        }
+    }
+}

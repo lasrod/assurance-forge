@@ -297,7 +297,10 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
   });
 
   return {
+    web: true,
     state,
+    // No page can know where af-mcp is: the setup names the program.
+    server: async () => null,
     set: async (next, always) => {
       // Off at once: no call af-mcp sends after this reaches the worker,
       // whose grants the setting clears (DL5).

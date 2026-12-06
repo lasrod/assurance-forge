@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import type {
   AgentFiled,
   Agents,
+  AgentServer,
   AcpChoices,
   AddChoices,
   AwayChoices,
@@ -255,7 +256,9 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       quit: () => invoke('quit'),
     },
     agents: {
+      web: false,
       state: () => invoke<Agents>('agents'),
+      server: () => invoke<AgentServer | null>('agents_server'),
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),
       answer: (id, answer) => invoke<Agents>('answer_agent', { id, answer }),
       tell: (asked, selected) => invoke('tell_agents', { asked, selected }),
