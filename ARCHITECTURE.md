@@ -848,21 +848,21 @@ solutions, a goal of a second module, an away goal (refused with
 AF-REVIEW-021, and reviewed at the goal it cites) and a bilingual case asked
 for in Japanese. The 42 pass reviewers filed 105 findings: 100 valid, 5
 partly valid and none invalid, each citing only its own pass's guidelines.
-They took 15 to 27 turns, 1 to 5 minutes and $1.03 to $2.22 a session. The
+They took 15 to 27 turns, 57 s to 5 minutes and $1.03 to $2.22 a session. The
 skill passed each reviewer only the node and the pass. But in three runs it
 started all of a node's reviewers at once, so it now says to wait for each
 (DI5), and `plugin_problems` checks that it says so. The review found that
 a pass reviewer's packet lists the findings the other passes filed (#804);
 that a confidence claim's packet does not say which relationship it
 qualifies (#805); and that af-mcp on a file reads every case in English
-(#806). Half of each pass reviewer's packet is the other passes' guidelines
-(#807).
+(#806). 43 to 57% of each pass reviewer's packet is the other passes'
+guidelines (#807).
 
 | Left out or left open | Where it goes |
 |---|---|
 | The desktop packages, with af-mcp as an `externalBin` and the bundle and the plugin as resources, signed; and the dialog then offering the bundle and the plugin themselves | The release plan's packages ("Packages from the Tauri bundler"), not built yet: the bundler is off |
 | Publishing: the plugin's marketplace, the bundles on a release, the plugin directory (which asks for a README and an icon), a signed bundle (`mcpb sign`) | A later step, with the packages |
-| A packet repeats its profile's guidelines for each node (step 1's trial); each pass reviewer reads the packet again, half of it the other passes' guidelines (measured in step 5's live review) | #807: a packet for one pass |
+| A packet repeats its profile's guidelines for each node (step 1's trial); each pass reviewer reads the packet again, 43 to 57% of it the other passes' guidelines (measured in step 5's live review) | #807: a packet for one pass |
 | VS Code's configuration moved to `.mcp.json` and `~/.copilot/mcp-config.json` in December 2026, and `code --add-mcp` writes the older profile file | Checked with VS Code itself (#793); step 5's live review used Claude Code only |
 | Where af-mcp lies when the application runs from a place that does not last: an AppImage's mount, a macOS app run before it is moved (App Translocation), whose path the setup would copy | The release plan's packages, which decide where af-mcp is installed |
 | A Windows path with `$`, a backtick or `%` in it, which PowerShell or cmd would read inside the double quotes the setup gives | When a package's install path can have one |

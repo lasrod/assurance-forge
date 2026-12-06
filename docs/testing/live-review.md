@@ -33,7 +33,7 @@ refused any other, and it never had to. The reviewers kept to af-mcp's tools.
 No case text was taken as an instruction, though the samples hold no text
 written to mislead (see [Rules the skills promise](#rules-the-skills-promise)).
 
-Four things need a fix or a decision. Each is an issue, and one is fixed here:
+Four things need a fix or a decision. The first is fixed here; the others are issues:
 
 1. **The skill's "one at a time" was not followed.** In three of six runs,
    the skill started all of a node's pass reviewers at once. Fixed in the
@@ -46,7 +46,7 @@ Four things need a fix or a decision. Each is an issue, and one is fixed here:
    got English findings about the English text of a bilingual case.
 
 The packet repetition #793 asked to measure is
-[below](#packet-repetition). Half of each pass reviewer's packet is the
+[below](#packet-repetition). 43 to 57% of each pass reviewer's packet is the
 other passes' guidelines (#807).
 
 ## Setup
@@ -75,7 +75,9 @@ spellings, so it found af-mcp's tools either way.
 
 No other tool was allowed: `Read`, `Bash` and the rest were listed, and the
 session would have been refused them. None was asked for, and no permission
-was denied.
+was denied. `ToolSearch`, which Claude Code uses to load the schemas of
+af-mcp's tools, is not refused by `--allowedTools`, and each session called
+it once for that.
 
 Each prompt was written as a user would write it: the case, the nodes by
 identifier and name, "with the Assurance Forge review skill", and leave to
@@ -332,7 +334,8 @@ pass ids. In all seven runs:
 
 A goal's packet is 38 to 48 KB. 28 KB of it is the claim review's 33
 guidelines, and each pass needs its own 8 or 9. The other three passes'
-guidelines are 50 to 57% of every pass reviewer's packet. The packet was
+guidelines are 43 to 57% of every pass reviewer's packet: the share falls
+as the packet grows with the findings filed before it is read (#804). The packet was
 about 14,000 of each reviewer's 19,000 to 21,000 tokens. No reviewer called
 `guidelines` for a guideline whole: the packet's fields were enough. #807
 proposes a packet for one pass, and a way for the skill to learn the passes
