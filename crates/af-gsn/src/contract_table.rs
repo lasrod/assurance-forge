@@ -30,9 +30,9 @@ pub struct ContractTable {
     pub participants: Vec<Participant>,
     /// "Goals Matched Between Participant Modules" (§2:9.4.2 step 1): a row
     /// for each goal requiring support and each goal addressing it, in the
-    /// order of the contract module's away goals; a goal at the top that
-    /// nothing in the contract addresses has a row of its own, with no goal
-    /// addressing it.
+    /// order of the contract module's away goals; one that no away goal
+    /// addresses, under which the contract gives no goal and no evidence,
+    /// has a row of its own, with no goal addressing it.
     pub matched: Vec<Matched>,
     /// "Collective Context and Solutions of Participant Modules held to be
     /// consistent" (step 2): the away context, assumptions and
@@ -126,7 +126,9 @@ pub struct CrossReference {
     pub referenced_from: ModuleAt,
     /// Whether it is resolved against the published interface (step 3): a
     /// participant interface of the contract publishes it, as AF-GSN-024
-    /// counts what may be cited in a contract (CA6).
+    /// counts what may be cited in a contract (CA6). AF-GSN-016 reports one
+    /// that no interface of its module publishes, not one that an interface
+    /// outside the contract does.
     pub published: bool,
 }
 
@@ -223,7 +225,6 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
         .iter()
         .filter(|edge| !edge.to_relationship && held(&edge.from) && held(&edge.to));
     let mut support: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut supported: HashSet<&str> = HashSet::new();
     let mut context_of: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in lines {
         match edge.kind {
@@ -232,7 +233,6 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
                     .entry(edge.from.as_str())
                     .or_default()
                     .push(edge.to.as_str());
-                supported.insert(edge.to.as_str());
             }
             EdgeKind::InContextOf => {}
             EdgeKind::Challenge | EdgeKind::Neutral => continue,
@@ -247,12 +247,10 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
     // Goals Matched (step 1): under each away goal, the nearest away goals
     // in support, through what is no away goal (a Strategy, or a goal of
     // the contract module's own, which a file may hold: CA4, CA5).
-    let mut matched = Vec::new();
+    let mut under: Vec<(&Node, Vec<&Node>, bool)> = Vec::new();
     for node in own.iter().copied().filter(|node| away_goal(node)) {
-        let Some(required) = cited(node) else {
-            continue;
-        };
         let mut found: Vec<&Node> = Vec::new();
+        let mut evidenced = false;
         let mut seen: HashSet<&str> = HashSet::from([node.id.as_str()]);
         let mut stack: Vec<&str> = support
             .get(node.id.as_str())
@@ -267,15 +265,31 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
             };
             if away_goal(below) {
                 found.push(below);
+            } else if below.kind == NodeKind::Solution {
+                evidenced = true;
             } else if let Some(further) = support.get(id) {
                 stack.extend(further.iter().rev().copied());
             }
         }
+        under.push((node, found, evidenced));
+    }
+    // An away goal that another addresses is that one's support.
+    let addresses: HashSet<&str> = under
+        .iter()
+        .flat_map(|(_, found, _)| found.iter().map(|node| node.id.as_str()))
+        .collect();
+    let mut matched = Vec::new();
+    for (node, found, evidenced) in under {
+        let Some(required) = cited(node) else {
+            continue;
+        };
         let addressing: Vec<Cited> = found.into_iter().filter_map(cited).collect();
         if addressing.is_empty() {
-            // A lower away goal addresses another; only one at the top
-            // requires support that nothing here gives.
-            if !supported.contains(node.id.as_str()) {
+            // One that no away goal above addresses requires support: when
+            // nothing here gives it, not even evidence, it is not addressed.
+            // One the contract gives evidence alone is matched with no goal;
+            // its evidence is held consistent below (step 2).
+            if !addresses.contains(node.id.as_str()) && !evidenced {
                 matched.push(Matched {
                     required,
                     addressed: None,
@@ -296,6 +310,30 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
             NodeKind::Context | NodeKind::Assumption | NodeKind::Justification
         )
     };
+    // The nearest away goals above an element, through what is no away
+    // goal, as the matching reads support below one.
+    let goals_above = |id: &str| -> Vec<&Node> {
+        let mut found: Vec<&Node> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::from([id]);
+        let mut stack: Vec<&str> = context_of
+            .get(id)
+            .map(|above| above.iter().rev().copied().collect())
+            .unwrap_or_default();
+        while let Some(id) = stack.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let Some(above) = nodes.get(id) else {
+                continue;
+            };
+            if away_goal(above) {
+                found.push(above);
+            } else if let Some(further) = context_of.get(id) {
+                stack.extend(further.iter().rev().copied());
+            }
+        }
+        found
+    };
     let consistent: Vec<Consistent> = own
         .iter()
         .filter(|node| node.away.is_some() && contextual(node))
@@ -306,16 +344,10 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
         .filter_map(|node| {
             Some(Consistent {
                 element: cited(node)?,
-                of: context_of
-                    .get(node.id.as_str())
-                    .map(|of| {
-                        of.iter()
-                            .filter_map(|id| nodes.get(id).copied())
-                            .filter(|above| away_goal(above))
-                            .filter_map(cited)
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                of: goals_above(node.id.as_str())
+                    .into_iter()
+                    .filter_map(cited)
+                    .collect(),
             })
         })
         .collect();

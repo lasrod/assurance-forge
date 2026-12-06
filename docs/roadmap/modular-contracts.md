@@ -348,13 +348,14 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       parts: the participant modules (each `participantPackage`, the
       interface and the module it implements); the goals matched (§2:9.4.2
       step 1), each away goal with the nearest away goals under it in
-      support, followed through what is no away goal, one row a pair, and a
-      top away goal with none a row of its own, not addressed; the context
+      support, followed through what is no away goal, one row a pair, and an
+      away goal no away goal addresses with none a row of its own, not
+      addressed, unless the contract gives it evidence; the context
       and solutions held consistent (step 2), the contract's away context,
       assumptions and justifications, then its away solutions, each with the
       goals it is for; and the away element references between the
       participant modules (step 3), resolved when a participant interface
-      publishes the element, as AF-GSN-024 counts it, else AF-GSN-016's.
+      publishes the element, as AF-GSN-024 counts it.
       `Core::contract_table` gives it to both shells. A contract module
       shown has **Diagram | Table** beside the zoom controls, with a (?);
       Table shows the four parts in DATUM's tables in place of the canvas,
@@ -379,7 +380,8 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       followed through what is no away goal, and a lower away goal with
       nothing under it not a goal requiring support; only what the contract
       cites held consistent, not the context a matched goal inherits in its
-      own module, solutions after context; the references between
+      own module, solutions after context; an away goal the contract gives
+      evidence alone not listed as not addressed; the references between
       participants only; "resolved" as AF-GSN-024 counts it; the counts in
       the parts' titles; the agent's table in `case_overview` rather than
       `element`, and the architecture views there; the SVG export and the
