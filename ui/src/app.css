@@ -1622,4 +1622,45 @@
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
     outline-offset: 2px;
   }
+
+  /* A contract module's form, beside the zoom controls: its diagram or its
+     contract table (CA14). */
+  .af-contract-form {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  /* The contract table covers the canvas, which stays as it was beneath it:
+     its view and selection come back with the diagram. It scrolls. */
+  .af-contract-table {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: auto;
+    padding: var(--datum-space-16);
+    background: var(--datum-surface-canvas, var(--datum-surface-base));
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-16);
+  }
+
+  .af-contract-title {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
+  /* What needs attention says so in words, with the warning sign before. */
+  .af-contract-attention {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+    color: var(--datum-status-warning);
+  }
+
+  .af-contract-count {
+    font-weight: normal;
+  }
 }

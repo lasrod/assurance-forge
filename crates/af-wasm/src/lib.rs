@@ -930,6 +930,17 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `ContractTable` as JSON: the contract table of the contract module
+    /// `id` (CA14); `None` when nothing is open or `id` is no contract
+    /// module.
+    #[wasm_bindgen(js_name = contractTable)]
+    pub fn contract_table(&self, id: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .contract_table(id)
+            .map(|table| json(&table))
+            .transpose()
+    }
+
     /// Makes a contract module named `name` relating the argument packages
     /// `participants` (W71). `EditResult` as JSON; its element is the
     /// contract module.

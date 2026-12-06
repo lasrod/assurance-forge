@@ -1288,6 +1288,50 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
 }
 
 #[test]
+fn an_agent_reads_the_modules_and_each_contract_as_its_table_in_the_overview() {
+    // K5, CA15 on a file: case_overview gives the architecture views and
+    // every contract module's table, and an element the table names is one
+    // element reads.
+    let folder = scratch("contract-table", &["contract-table.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "contract-table.sacm.xmi" }));
+    let overview = client.answered("case_overview", json!({}));
+    let whole = &overview["architecture"][0];
+    assert!(whole.get("module").is_none(), "{overview}");
+    assert_eq!(
+        whole["contracts"],
+        json!([{ "id": "contract_vehicle", "name": "VehicleContract" }]),
+        "{overview}"
+    );
+    assert!(
+        whole["relationships"]
+            .as_array()
+            .is_some_and(
+                |links| links.iter().any(|link| link["from"] == "pkg_vehicle"
+                    && link["to"] == "contract_vehicle"
+                    && link["kind"] == "supportedBy")
+            ),
+        "{overview}"
+    );
+    let table = &overview["contracts"][0];
+    assert_eq!(table["contract"]["name"], "VehicleContract", "{table}");
+    assert_eq!(
+        table["matched"][2]["required"]["element"], "v_G3",
+        "{table}"
+    );
+    assert!(table["matched"][2].get("addressed").is_none(), "{table}");
+    assert_eq!(table["references"][1]["published"], false, "{table}");
+    let away = table["matched"][0]["required"]["away"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{table}"));
+    let element = client.answered("element", json!({ "id": away }));
+    assert_eq!(
+        element["contract_module"]["id"], "contract_vehicle",
+        "{element}"
+    );
+}
+
+#[test]
 fn an_agent_reads_what_an_away_element_repeats_and_is_sent_to_review_it_there() {
     // MX19 on a file: element and the outline mark an away element with
     // what it repeats and its module; it has no packet of its own, and the
@@ -1769,7 +1813,7 @@ const MARKER: &str = "INJECTED";
 /// artifacts, versions, dates and locations, terms with categories,
 /// definitions and sources, assurance claim points, challenges, claims and
 /// evidence, the registers, and away elements with their modules.
-const MARKED_SAMPLES: [&str; 10] = [
+const MARKED_SAMPLES: [&str; 11] = [
     "prechecks.sacm.xmi",
     "terms.sacm.xmi",
     "acps.sacm.xmi",
@@ -1784,6 +1828,9 @@ const MARKED_SAMPLES: [&str; 10] = [
     // its module's name is the case's text too (modular plan MX19): each
     // of the five kinds, directly and through an interface.
     "modular.sacm.xmi",
+    // A contract module's table names its participants and the elements
+    // its away elements cite, by the case's identifiers (K5, CA15).
+    "contract-table.sacm.xmi",
 ];
 
 /// The attributes whose value is a text of the case: every `content` (of a
@@ -1980,7 +2027,28 @@ const ENTRIES: &[Entry] = &[
     Entry {
         tool: "case_overview",
         calls: |_| vec![json!({})],
-        case_text: &["packages.*.name"],
+        case_text: &[
+            "packages.*.name",
+            // An architecture view's modules and contract modules, and each
+            // contract module's table, name the modules by their names, as
+            // `packages` does (K5, CA15).
+            "architecture.*.modules.*.name",
+            "architecture.*.contracts.*.name",
+            "contracts.*.contract.name",
+            "contracts.*.participants.*.interface.name",
+            "contracts.*.participants.*.module.name",
+            "contracts.*.matched.*.required.module.name",
+            "contracts.*.matched.*.addressed.module.name",
+            "contracts.*.consistent.*.element.module.name",
+            "contracts.*.references.*.element.module.name",
+            "contracts.*.references.*.referenced_from.name",
+            // The elements of a contract module's table, by the identifiers
+            // of what its away elements cite, as `element` gives a node's.
+            "contracts.*.matched.*.required.identifier",
+            "contracts.*.matched.*.addressed.identifier",
+            "contracts.*.consistent.*.element.identifier",
+            "contracts.*.references.*.element.identifier",
+        ],
     },
     Entry {
         tool: "element",
@@ -2017,6 +2085,10 @@ const ENTRIES: &[Entry] = &[
             "evidence.artifacts.*.date",
             // An away element's module, by its name (MX5, MX19).
             "away.module_name",
+            // What a contract reference names, and the contract module a
+            // node is held in, by their names (MX17, CA5).
+            "names.name",
+            "contract_module.name",
         ],
     },
     Entry {
@@ -2036,6 +2108,9 @@ const ENTRIES: &[Entry] = &[
             "rows.*.statement",
             "rows.*.multiplicity.label",
             "rows.*.away.module_name",
+            // As `element` gives them (MX17, CA5).
+            "rows.*.names.name",
+            "rows.*.contract_module.name",
         ],
     },
     Entry {
@@ -2368,6 +2443,47 @@ impl Seen {
             );
         }
     }
+}
+
+/// A contract module's table names what its away elements cite by those
+/// elements' identifiers, and `marked` marks one identifier only: here
+/// every identifier of `contract-table.sacm.xmi` is a marker too, and
+/// `case_overview` is read once (K5, CA15).
+fn probe_identifiers_in_contract_tables(seen: &mut Seen) {
+    const SAMPLE: &str = "contract-table.sacm.xmi";
+    const TAG: &str =
+        "<key><value content=\"assuranceForge.gsn.identifier\" /></key><content><value content=\"";
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testdata/sacm/{SAMPLE}")),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let mut case = String::with_capacity(source.len() * 2);
+    let mut rest = marked(&source);
+    let mut count = 0;
+    while let Some(found) = rest.find(TAG) {
+        let value = found + TAG.len();
+        let end = value + rest[value..].find('"').unwrap_or_default();
+        count += 1;
+        case.push_str(&rest[..value]);
+        case.push_str(&format!("{MARKER}-identifier-{count}"));
+        rest = rest[end..].to_owned();
+    }
+    case.push_str(&rest);
+    assert!(count > 10, "{SAMPLE}: {count} identifiers marked");
+    let folder = scratch("text-as-data-identifiers", &[]);
+    std::fs::write(folder.join(SAMPLE), case.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": SAMPLE }));
+    let overview = client.answered("case_overview", json!({}));
+    let allowed = ENTRIES
+        .iter()
+        .find(|entry| entry.tool == "case_overview")
+        .map_or(NONE, |entry| entry.case_text);
+    let what = format!("file {SAMPLE}, every identifier marked");
+    seen.check("case_overview", &what, &overview, allowed);
+    seen.check_rest(&mut client, &what);
+    drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Calls every tool af-mcp lists, as its entry says, and checks each answer
@@ -2771,6 +2887,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&folder);
     }
+    probe_identifiers_in_contract_tables(&mut seen);
     assert!(
         seen.leaks.is_empty(),
         "a case's text outside the fields that carry it (MF10):\n{}",

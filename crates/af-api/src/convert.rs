@@ -832,3 +832,69 @@ pub(crate) fn proposal(
         built_on_it: Vec::new(),
     }
 }
+
+/// The contract table (CA14) as the contract gives it, at `revision`.
+pub(crate) fn contract_table(
+    table: af_gsn::contract_table::ContractTable,
+    revision: u32,
+) -> crate::contract::ContractTable {
+    use crate::contract::{
+        ContractTable, ContractTableElement, ContractTableHeld, ContractTableMatch,
+        ContractTableModule, ContractTableParticipant, ContractTableReference,
+    };
+    use af_gsn::contract_table::{Cited, ModuleAt};
+    let module = |module: ModuleAt| ContractTableModule {
+        id: module.id,
+        identifier: module.identifier,
+    };
+    let element = |cited: Cited| ContractTableElement {
+        away: cited.away,
+        held: cited.held,
+        element: cited.element,
+        kind: node_kind(cited.kind),
+        identifier: cited.identifier,
+        name: cited.name,
+        statement: cited.statement,
+        module: module(cited.module),
+    };
+    ContractTable {
+        revision,
+        contract: table.contract,
+        identifier: table.identifier,
+        participants: table
+            .participants
+            .into_iter()
+            .map(|participant| ContractTableParticipant {
+                id: participant.id,
+                identifier: participant.identifier,
+                interface: participant.interface,
+                module: participant.module.map(module),
+            })
+            .collect(),
+        matched: table
+            .matched
+            .into_iter()
+            .map(|row| ContractTableMatch {
+                required: element(row.required),
+                addressed: row.addressed.map(element),
+            })
+            .collect(),
+        consistent: table
+            .consistent
+            .into_iter()
+            .map(|row| ContractTableHeld {
+                element: element(row.element),
+                of: row.of.into_iter().map(element).collect(),
+            })
+            .collect(),
+        references: table
+            .cross_references
+            .into_iter()
+            .map(|row| ContractTableReference {
+                element: element(row.element),
+                referenced_from: module(row.referenced_from),
+                published: row.published,
+            })
+            .collect(),
+    }
+}

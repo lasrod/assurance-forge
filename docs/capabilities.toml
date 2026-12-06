@@ -1320,6 +1320,24 @@ tests = [
 docs = ["docs/roadmap/modular-extension.md"]
 
 [[capability]]
+id = "AF-MOD-106"
+title = "A contract as a table"
+description = "A contract module is shown as GSN's contract table in place of its diagram: the modules taking part and their interfaces, each goal needing support with the goals that address it, the context and evidence the contract holds to be consistent, and the references between the modules taking part, whether their interfaces publish what they cite. A goal nothing addresses and a reference not published are counted. It is derived and read-only, a row opening its element in the diagram, and an agent reads every contract module's table, with the modules and the relationships between them, in its overview of the case."
+status = "available"
+milestone = "later"
+tests = [
+  "crates/af-gsn/tests/contract_table.rs::a_goal_requiring_support_is_matched_with_each_goal_addressing_it_and_one_with_none_stands_alone",
+  "crates/af-gsn/tests/contract_table.rs::the_context_held_consistent_is_the_contract_s_away_context_then_its_away_solutions",
+  "crates/af-gsn/tests/contract_table.rs::a_cross_reference_between_participants_is_resolved_when_a_participant_interface_publishes_it",
+  "crates/af-api/tests/core.rs::k5_a_contract_module_has_its_contract_table_at_the_revision_shown",
+  "crates/af-api/tests/agent.rs::k5_case_overview_lists_modules_contracts_and_their_relationships",
+  "crates/af-api/tests/agent.rs::k5_case_overview_gives_each_contract_module_as_its_table",
+  "ui/e2e/contract-table.spec.ts::a contract module is shown as its contract table, in the four parts of GSN Table 2:9-1",
+  "ui/e2e/contract-table.spec.ts::a row of the table shows its element in the diagram, and another package goes back to the diagram",
+]
+docs = ["docs/roadmap/modular-contracts.md"]
+
+[[capability]]
 id = "AF-MOD-105"
 title = "Modules in separate files"
 description = "A module published in a file of its own is opened read-only beside the case, whose away elements cite it."

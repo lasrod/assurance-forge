@@ -102,6 +102,146 @@ fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
 
+/// `case_overview`'s modules (contracts plan CA15): the architecture views
+/// of K3 (CA9, CA10, CA11), the whole case's then each module of modules',
+/// and each contract module's table (CA14). No views when the case has one
+/// module and no contract module.
+fn modules_overview(
+    document: &sacm::model::Document,
+    view: &af_gsn::view::View,
+    language: &str,
+) -> (
+    Vec<af_agent::ArchitectureView>,
+    Vec<af_agent::ContractTable>,
+) {
+    use af_gsn::architecture::{Relation, architecture};
+    let relation = |relation: Relation| {
+        if relation.composite() {
+            "composite"
+        } else if relation.support {
+            "supportedBy"
+        } else {
+            "inContextOf"
+        }
+    };
+    let names = |id: &str, name: &str| af_agent::Names {
+        id: id.to_owned(),
+        name: name.to_owned(),
+    };
+    let scopes = std::iter::once(None).chain(
+        document
+            .elements()
+            .filter(|element| af_gsn::view::holds_modules(*element))
+            .map(|element| Some(element.id().as_str())),
+    );
+    let mut views: Vec<af_agent::ArchitectureView> = scopes
+        .filter_map(|scope| architecture(document, view, scope, language))
+        .map(|shown| {
+            let (contracts, modules): (Vec<_>, Vec<_>) =
+                shown.symbols.iter().partition(|symbol| symbol.contract);
+            af_agent::ArchitectureView {
+                module: shown.of.as_deref().map(|id| {
+                    names(
+                        id,
+                        &af_gsn::view::module_identifier(document, id)
+                            .unwrap_or_else(|| id.to_owned()),
+                    )
+                }),
+                modules: modules
+                    .iter()
+                    .map(|symbol| names(&symbol.id, &symbol.identifier))
+                    .collect(),
+                contracts: contracts
+                    .iter()
+                    .map(|symbol| names(&symbol.id, &symbol.identifier))
+                    .collect(),
+                relationships: shown
+                    .links
+                    .iter()
+                    .map(|link| af_agent::ModuleRelationship {
+                        from: link.from.clone(),
+                        to: link.to.clone(),
+                        kind: relation(link.forward).to_owned(),
+                        back: link
+                            .backward
+                            .any()
+                            .then(|| relation(link.backward).to_owned()),
+                        interfaces: link
+                            .at_from
+                            .iter()
+                            .chain(&link.at_to)
+                            .map(|connector| connector.interface.clone())
+                            .collect(),
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    let modular = views.len() > 1
+        || views.first().is_some_and(|whole| {
+            whole.modules.len() + whole.contracts.len() > 1 || !whole.relationships.is_empty()
+        });
+    if !modular {
+        views.clear();
+    }
+    let element = |cited: af_gsn::contract_table::Cited| af_agent::TableElement {
+        away: cited.away,
+        element: cited.element,
+        identifier: cited.identifier,
+        kind: word(&convert::node_kind(cited.kind)),
+        module: names(&cited.module.id, &cited.module.identifier),
+    };
+    let contracts = document
+        .elements()
+        .filter(|element| af_gsn::view::is_contract_module(*element))
+        .filter_map(|binding| {
+            af_gsn::contract_table::contract_table(document, view, binding.id().as_str())
+        })
+        .map(|table| af_agent::ContractTable {
+            contract: names(&table.contract, &table.identifier),
+            participants: table
+                .participants
+                .into_iter()
+                .map(|participant| af_agent::ContractParticipant {
+                    interface: names(&participant.id, &participant.identifier),
+                    module: participant
+                        .module
+                        .map(|module| names(&module.id, &module.identifier)),
+                })
+                .collect(),
+            matched: table
+                .matched
+                .into_iter()
+                .map(|row| af_agent::GoalMatch {
+                    required: element(row.required),
+                    addressed: row.addressed.map(element),
+                })
+                .collect(),
+            consistent: table
+                .consistent
+                .into_iter()
+                .map(|row| af_agent::HeldConsistent {
+                    element: element(row.element),
+                    of: row.of.into_iter().map(|of| of.away).collect(),
+                })
+                .collect(),
+            references: table
+                .cross_references
+                .into_iter()
+                .map(|row| af_agent::CrossReference {
+                    element: element(row.element),
+                    referenced_from: names(
+                        &row.referenced_from.id,
+                        &row.referenced_from.identifier,
+                    ),
+                    published: row.published,
+                })
+                .collect(),
+        })
+        .collect();
+    (views, contracts)
+}
+
 /// Refused when the request the agent names is not the active one the
 /// application holds (DL17): an id the user remembers from before they
 /// asked again would have the agent review what they did not ask for.
@@ -655,9 +795,13 @@ impl Core {
             .iter()
             .filter(|finding| finding.status == af_review::Status::Open)
             .count();
+        let (architecture, contracts) =
+            modules_overview(open.session.document(), &open.view, &self.language);
         Ok(Overview {
             of,
             packages,
+            architecture,
+            contracts,
             nodes,
             away,
             problems: by_severity,

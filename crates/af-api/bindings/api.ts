@@ -873,6 +873,114 @@ refusal: string | null, };
 
 export type ContractParticipants = { revision: number, modules: Array<ContractParticipant>, };
 
+export type ContractTable = { 
+/**
+ * The document's revision it was read at.
+ */
+revision: number, 
+/**
+ * The SACM id of the contract module (an `ArgumentPackageBinding`).
+ */
+contract: string, 
+/**
+ * Its contract identifier (R28).
+ */
+identifier: string, 
+/**
+ * "Participant Modules", in the file's order.
+ */
+participants: Array<ContractTableParticipant>, 
+/**
+ * "Goals Matched Between Participant Modules" (§2:9.4.2 step 1).
+ */
+matched: Array<ContractTableMatch>, 
+/**
+ * "Context and Solutions held to be consistent" (step 2).
+ */
+consistent: Array<ContractTableHeld>, 
+/**
+ * "Resolved Away element references between participant modules"
+ * (step 3).
+ */
+references: Array<ContractTableReference>, };
+
+export type ContractTableModule = { 
+/**
+ * The SACM id of the argument package.
+ */
+id: string, 
+/**
+ * Its module identifier (MX5).
+ */
+identifier: string, };
+
+export type ContractTableParticipant = { 
+/**
+ * The SACM id the binding names.
+ */
+id: string, 
+/**
+ * Its identifier (MX5).
+ */
+identifier: string, 
+/**
+ * It is an interface, as SACM 2.3 asks; else an argument package.
+ */
+interface: boolean, 
+/**
+ * The module it is the interface of, or the package itself; null when
+ * it implements none.
+ */
+module: ContractTableModule | null, };
+
+export type ContractTableElement = { 
+/**
+ * The SACM id of the away element, which the diagram draws.
+ */
+away: string, 
+/**
+ * The SACM id of the module whose diagram draws the away element: the
+ * contract module, or the participant module referring.
+ */
+held: string | null, 
+/**
+ * The SACM id of the element it repeats (R20).
+ */
+element: string, kind: NodeKind, identifier: string, name: string | null, statement: string | null, 
+/**
+ * The module that declares it.
+ */
+module: ContractTableModule, };
+
+export type ContractTableMatch = { required: ContractTableElement, 
+/**
+ * Null when nothing in the contract addresses a goal at its top.
+ */
+addressed: ContractTableElement | null, };
+
+export type ContractTableHeld = { element: ContractTableElement, 
+/**
+ * The goals it is context of or evidence for, as the away goals of the
+ * contract module repeat them.
+ */
+of: Array<ContractTableElement>, };
+
+export type ContractTableReference = { 
+/**
+ * The element cited, and the module declaring it (its owner).
+ */
+element: ContractTableElement, 
+/**
+ * The participant module referring to it.
+ */
+referencedFrom: ContractTableModule, 
+/**
+ * Resolved against the published interface (step 3): a participant
+ * interface publishes it. When no interface of its module publishes
+ * it, AF-GSN-016 also reports the away element in the problem list.
+ */
+published: boolean, };
+
 export type RemovalCiter = { 
 /**
  * The SACM id of the away element.

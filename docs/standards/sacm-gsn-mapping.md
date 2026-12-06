@@ -1275,6 +1275,49 @@ interface is not drawn on its holder; in a module of modules' view, a
 relationship with a module outside it not drawn; a contract reference read
 as support to the contract module; the composite as two open heads.
 
+### The contract table (CA14, K5)
+
+Decided with the [contracts plan](../roadmap/modular-contracts.md) (CA14) and
+built with its K5 (7 December 2026). GSN v3 §1:4.7.1 allows a contract "in
+textual form (e.g. as a table)", and Table 2:9-1 gives the table's four parts,
+on which §2:9.4.2's steps are performed. SACM 2.3 has no class for it and
+needs none: like the architecture view it is derived from a contract module
+(R30) at each request, stored nowhere and edited nowhere, every change made in
+the contract module's diagram or its participants'. `af_gsn::contract_table`
+reads it from the document and its GSN view, each part as below. An element
+is named as the away element that repeats it draws it (MX3: the cited
+element's kind, identifier and text), with the module that declares it: the
+participant module holding it at any depth, else the argument package holding
+it.
+
+| Part of Table 2:9-1 | Read from SACM 2.3 |
+|---|---|
+| **Participant Modules**: "Module A {interface x}" | Each `participantPackage` of the `ArgumentPackageBinding`, in the file's order (CA2): an `ArgumentPackageInterface` with the `ArgumentPackage` it `implements`, or an `ArgumentPackage` a file names itself (§11.5's OCL asks for interfaces), with its module identifier (MX5) |
+| **Goals Matched**, "Goal", "Required by" | Each away goal (R19) of the contract module with an away goal under it, and each that no away goal of the contract addresses, the top away goal of §2:9.4.3 (one under a Strategy or a goal of the contract's own too): the goal it cites through the interface (R20), and the module declaring that goal |
+| **Goals Matched**, "Addressed by", "Goal" | For that away goal, each nearest away goal under it by `SupportedBy` lines of the contract module, followed through what is no away goal (a Strategy, an `AssertedInference`'s `ArgumentReasoning`, or a goal of the contract's own a file may hold, CA4, CA5): what it cites, and its module. One row for each pair. An away goal that no away goal addresses and under which none is found has one row with none (step 1: "full or partial support"), unless the contract gives it evidence: an away solution under it, followed the same way, matches no goal, so it has no row, and the solution is held consistent as its evidence. A lower away goal with none under it is no goal requiring support |
+| **Context and Solutions held to be consistent**: "Context", "Evidence" | The contract module's away contexts, assumptions and justifications (R19, R25: Table 1:4-2's away_goal-to-away_context, -assumption and -justification), then its away solutions: what each cites, its module, and the away goals of the contract it is context of or evidence for: the nearest above it by its `AssertedContext` or `AssertedEvidence`, followed up through what is no away goal, as the matching follows support down. Only what the contract cites is held consistent by it: a context in scope of a matched goal in its own module that the contract does not cite (step 2's "inherited" context) is not listed |
+| **Resolved Away element references between participant modules**: "Cross Referenced element", "Declared in (owner)", "Referenced from" | Each away element held in one participant module (at any depth) citing an element held in another (not in a contract module): the element cited, the participant module holding it, the participant module holding the away element. "Resolved" (step 3: checked "against the published module interface"): a participant interface of the contract publishes it, as AF-GSN-024 counts what a contract may cite (CA6). AF-GSN-016 reports the away element when no interface of the module publishes the element; one that only an interface outside the contract publishes is not resolved here, and AF-GSN-016 does not report it |
+
+Step 4, the sufficiency of the support, is the reader's judgement on what the
+table shows; the table names no problem of its own. A file's binding that R15
+keeps out (AF-VIEW-022) has no table, as it has no diagram.
+
+The application shows it in place of the contract module's diagram, by a
+Diagram | Table choice beside the zoom controls when a contract module is
+shown; a row opens its element in the diagram. An agent reads every contract
+module's table in `case_overview` (`contracts`, CA15).
+
+Proposed with K5, not decided: the table in place of the diagram, chosen
+beside the zoom controls, and the diagram again when another package is
+shown; a match followed through what is no away goal; a lower away goal with
+nothing under it not listed as needing support; only what the contract cites
+held consistent, solutions after context, each for the nearest away goals above it; an away goal the contract gives evidence alone not listed as not addressed; the references between
+participants only, not the contract's own; "Resolved" as AF-GSN-024 counts
+it; the goals nothing addresses and the references not published counted in
+the parts' titles; `case_overview` carrying the tables and the architecture
+views; the export not carrying the table (a page of its own in the
+interactive export is the one addition proposed).
+
 ### Codes
 
 Each carries the id of the element or relationship as an argument.
