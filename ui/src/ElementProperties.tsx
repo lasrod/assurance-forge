@@ -43,8 +43,8 @@ export interface MarkOutcome {
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`, and answers what the core made of it. */
 export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract?: boolean) => Promise<MarkOutcome>;
 
-/** Takes back the edit that made `revision`, if it is still the last one. */
-export type OnUndo = (revision: number) => void;
+/** Takes back the edit that made `revision`, if it is still the last one once the edits on their way are answered. */
+export type OnUndo = (revision: number) => unknown;
 
 /** A mark the undeveloped checkbox replaced on the element `id`, by the edit that made `made`. */
 export interface Replaced {

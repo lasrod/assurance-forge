@@ -1280,12 +1280,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
   // Undo of the edit that made `revision`, from the status line or a popup
-  // at the control (UT3): only while it is still the last edit.
+  // at the control (UT3): only while it is still the last edit, once the
+  // edits on their way are answered (a field left by the click, an Undo
+  // pressed twice), so it never takes back another.
+  const undoAsked = useRef(false);
+  const { settledHistory: settledForUndo } = doc;
   const undoOf = useCallback(
-    (revision: number) => {
-      if (history?.canUndo && history.revision === revision) undo();
+    async (revision: number) => {
+      if (undoAsked.current) return;
+      undoAsked.current = true;
+      try {
+        const past = await settledForUndo();
+        if (past?.canUndo && past.revision === revision) undo();
+      } finally {
+        undoAsked.current = false;
+      }
     },
-    [history, undo],
+    [settledForUndo, undo],
   );
   const redo = useCallback(() => redoWith(followEdit), [redoWith, followEdit]);
 
@@ -3551,7 +3562,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               {status.text}
             </Status>
             {statusUndo !== null && (
-              <StatusAction onClick={() => undoOf(statusUndo)} data-testid="status-undo">
+              <StatusAction onClick={() => void undoOf(statusUndo)} data-testid="status-undo">
                 {t('undo')}
               </StatusAction>
             )}

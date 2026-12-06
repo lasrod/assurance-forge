@@ -45,12 +45,12 @@ function key(target: Element, name: string) {
   return event;
 }
 
-/** A pointer that hovers coming onto `target`, or leaving it for `to`, as React hears it. */
+/** A pointer that hovers coming onto `target`, or leaving it for `other`, as React and the page hear it. */
 function pointer(target: Element, onto: boolean, other: Element = document.body) {
-  const init = { bubbles: true, pointerType: 'mouse' };
+  const init = { pointerType: 'mouse', relatedTarget: other };
   act(() => {
-    if (onto) target.dispatchEvent(new PointerEvent('pointerover', { ...init, relatedTarget: other }));
-    else target.dispatchEvent(new PointerEvent('pointerout', { ...init, relatedTarget: other }));
+    target.dispatchEvent(new PointerEvent(onto ? 'pointerover' : 'pointerout', { ...init, bubbles: true }));
+    target.dispatchEvent(new PointerEvent(onto ? 'pointerenter' : 'pointerleave', init));
   });
 }
 
@@ -217,6 +217,42 @@ describe('unavailable with a reason (UT4)', () => {
     expect(shown(button)).toBe(true);
     press(document.body);
     expect(shown(button)).toBe(false);
+  });
+
+  it('stays the same control, with the focus, as it becomes unavailable and available again', () => {
+    const view = (unavailable: boolean) => (
+      <>
+        <Checkbox label="Undeveloped" checked={false} unavailable={unavailable} reason="A supported Goal is not undeveloped." onChange={() => undefined} />
+        <Button unavailable={unavailable} reason="Not while a proposal is previewed.">
+          File finding…
+        </Button>
+      </>
+    );
+    render(view(false));
+    const box = document.querySelector('input')!;
+    const button = document.querySelector('button')!;
+    act(() => box.focus());
+    render(view(true));
+    expect(document.querySelector('input')).toBe(box);
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    act(() => button.focus());
+    render(view(false));
+    expect(document.querySelector('button')).toBe(button);
+    expect(document.activeElement).toBe(button);
+    expect(box.hasAttribute('aria-disabled')).toBe(false);
+    expect(box.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('keeps the caller’s own handlers', () => {
+    const captured = vi.fn();
+    render(
+      <Button unavailable reason="Not while a proposal is previewed." onClickCapture={captured}>
+        File finding…
+      </Button>,
+    );
+    act(() => document.querySelector('button')!.click());
+    expect(captured).toHaveBeenCalledOnce();
   });
 
   it('is DATUM’s own control where it is available', () => {

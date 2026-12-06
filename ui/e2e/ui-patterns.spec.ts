@@ -210,6 +210,36 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect(popup).toBeHidden();
   });
 
+  test('Undo takes back that edit only: pressed twice, or after a field left by its click', async ({ page }) => {
+    await opened(page);
+    await select(page, 'G2');
+    const name = page.getByTestId('element-name');
+    await name.fill('Renamed');
+    await name.press('Enter');
+    await expect.poll(() => revision(page)).toBe(2);
+    await box(page).focus();
+    await page.keyboard.press('Space');
+    await expect.poll(() => revision(page)).toBe(3);
+    // Pressed twice: the mark is taken back, and the name stays.
+    await page.getByTestId('status-undo').dblclick();
+    await expect.poll(() => marks(page, 'G2')).toEqual(['contract']);
+    await page.waitForTimeout(500);
+    await expect(name).toHaveValue('Renamed');
+    expect(await revision(page)).toBe(4);
+    // A name typed and not yet applied when Undo is clicked: the name is
+    // applied as the field is left, and the mark, no longer the last edit, stays.
+    await box(page).focus();
+    await page.keyboard.press('Space');
+    await expect.poll(() => marks(page, 'G2')).toEqual(['undeveloped']);
+    await name.fill('Typed');
+    await page.getByTestId('status-undo').click();
+    await expect.poll(() => revision(page)).toBe(6);
+    await page.waitForTimeout(500);
+    expect(await revision(page)).toBe(6);
+    expect(await marks(page, 'G2')).toEqual(['undeveloped']);
+    await expect(name).toHaveValue('Typed');
+  });
+
   test('a mark that replaces nothing has no popup and no Undo in the status line', async ({ page }) => {
     await opened(page);
     await select(page, 'G3');

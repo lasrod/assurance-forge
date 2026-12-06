@@ -63,10 +63,6 @@
   }
 
   /* --- An unavailable checkbox: as a disabled one looks, still in the Tab order --- */
-  .af-unavailable {
-    display: contents;
-  }
-
   .datum-checkbox:has(> input[aria-disabled="true"]) {
     color: var(--datum-text-disabled);
     cursor: not-allowed;

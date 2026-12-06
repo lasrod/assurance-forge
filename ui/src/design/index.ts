@@ -1,8 +1,10 @@
-// The one place the interface imports DATUM.
+// The one place the interface imports DATUM: this module, and the stand-ins
+// beside it in this folder for what DATUM does not have yet, which build on
+// DATUM's components.
 //
 // DATUM is private and installed from tarballs packed locally
-// (scripts/pack-datum.mjs). Keeping every DATUM import here means a plain
-// replacement, for builds without DATUM, has one module to stand in for.
+// (scripts/pack-datum.mjs). Keeping every DATUM import in this folder means
+// a plain replacement, for builds without DATUM, has one folder to stand in for.
 // The icons DATUM leaves to each product come from lucide-react, here too.
 
 import './styles.css';
