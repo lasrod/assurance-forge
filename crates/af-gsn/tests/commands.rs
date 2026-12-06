@@ -628,42 +628,64 @@ fn an_added_node_takes_no_id_the_files_metadata_names() {
         "artifact_reference_1",
         "asserted_evidence_1",
     ];
-    let text = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
+    let case = |metadata: [&str; 4]| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
 <xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:sacm="http://www.omg.org/spec/SACM/20220301">
-  <xmi:Difference container="{}"/>
-  <xmi:Add addition="{}"/>
-  <xmi:Replace replacement="{}"/>
+  {}
+  {}
+  {}
   <sacm:AssuranceCasePackage xmi:id="case">
     <name content="Case"/>
     <argumentPackage xmi:id="p"><name content="P"/>
-      <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/><xmi:Extension><xmi:Add addition="{}"/></xmi:Extension></argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/>{}</argumentElement>
     </argumentPackage>
   </sacm:AssuranceCasePackage>
 </xmi:XMI>"#,
-        named[0], named[1], named[2], named[3]
-    );
+            metadata[0], metadata[1], metadata[2], metadata[3]
+        )
+    };
+    // A Goal and then a Solution added under `g`, and the ids they made.
+    let adds = |document: &mut Document| {
+        let before = view(document, "en");
+        let goal = add(document, &before, Target::Node("g"), ElementKind::Goal)
+            .unwrap_or_else(|error| panic!("{error}"));
+        let middle = view(document, "en");
+        let solution = add(document, &middle, Target::Node("g"), ElementKind::Solution)
+            .unwrap_or_else(|error| panic!("{error}"));
+        [goal.mutation.created_ids(), solution.mutation.created_ids()]
+            .concat()
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect::<Vec<String>>()
+    };
+
+    // Without the metadata, the adds take each id it names: so each is the
+    // one libSACM would generate next.
+    let mut plain = read(case(["", "", "", ""]).as_bytes());
+    let created = adds(&mut plain);
+    for id in named {
+        assert!(
+            created.iter().any(|made| made == id),
+            "setup: {id} is not generated next: {created:?}"
+        );
+    }
+
+    let text = case([
+        &format!(r#"<xmi:Difference container="{}"/>"#, named[0]),
+        &format!(r#"<xmi:Add addition="{}"/>"#, named[1]),
+        &format!(r#"<xmi:Replace replacement="{}"/>"#, named[2]),
+        &format!(
+            r#"<xmi:Extension><xmi:Add addition="{}"/></xmi:Extension>"#,
+            named[3]
+        ),
+    ]);
     let mut document = read(text.as_bytes());
     for id in named {
         assert!(!document.contains(id), "setup: {id} is an element");
     }
-    let before = view(&document, "en");
-    let goal = add(&mut document, &before, Target::Node("g"), ElementKind::Goal)
-        .unwrap_or_else(|error| panic!("{error}"));
-    let middle = view(&document, "en");
-    let solution = add(
-        &mut document,
-        &middle,
-        Target::Node("g"),
-        ElementKind::Solution,
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    let created: Vec<String> = [goal.mutation.created_ids(), solution.mutation.created_ids()]
-        .concat()
-        .iter()
-        .map(|id| id.as_str().to_owned())
-        .collect();
-    assert!(created.len() >= 4, "setup: {created:?}");
+    let created = adds(&mut document);
+    assert_eq!(created.len(), 6, "setup: {created:?}");
     for id in named {
         assert!(
             !created.iter().any(|made| made == id),
