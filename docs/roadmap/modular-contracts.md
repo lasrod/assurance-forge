@@ -374,8 +374,9 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       `composite` each way, and the interfaces they go through), absent for
       a case of one module and no contract; and `contracts`, every contract
       module's table, its elements named by the away elements `element`
-      reads. `contract-table.sacm.xmi` is the fixture. Proposed with K5, not
-      decided: the table in place of the diagram, chosen beside the zoom
+      reads. `contract-table.sacm.xmi` is the fixture. Chosen with K5, and
+      decided by the user on 7 December 2026 (accepted as proposed): the
+      table in place of the diagram, chosen beside the zoom
       controls, and the diagram again when another package is shown; a match
       followed through what is no away goal, and a lower away goal with
       nothing under it not a goal requiring support; only what the contract
@@ -385,5 +386,5 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       participants only; "resolved" as AF-GSN-024 counts it; the counts in
       the parts' titles; the agent's table in `case_overview` rather than
       `element`, and the architecture views there; the SVG export and the
-      interactive page not carrying the table, which a later step could add
-      to the interactive page as a contract module's second view.
+      interactive page not carrying the table yet, which a later step could
+      add to the interactive page as a contract module's second view.
