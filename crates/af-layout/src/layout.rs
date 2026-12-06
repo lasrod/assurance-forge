@@ -199,7 +199,15 @@ pub(crate) fn layout(
         })
         .collect();
 
-    place_acps(view, &nodes, &mut diagram_edges, shaper, style);
+    // The balls, placed after the assurance claim points, whose labels
+    // keep clear of them.
+    let balls: Vec<Rect> = links
+        .iter()
+        .zip(&diagram_edges)
+        .filter(|(link, _)| view.edges[link.edge].multiplicity.is_some())
+        .map(|(_, edge)| ball_circle(&edge.points))
+        .collect();
+    place_acps(view, &nodes, &mut diagram_edges, &balls, shaper, style);
     place_balls(view, &links, &nodes, &mut diagram_edges, shaper, style);
 
     // Everything drawn: the nodes, and the edges, which a loop takes outside
@@ -2548,19 +2556,30 @@ const ACP_GAP: f32 = 4.0;
 /// Around an ACP's label, kept clear of every line and node.
 const ACP_CLEAR: f32 = 2.0;
 
+/// How many steps along its line an ACP's square is moved each way, at
+/// most, to find its label a clear place.
+const ACP_STEPS: usize = 8;
+
 /// E11: each ACP on its relationship's first edge, halfway along its line,
 /// with its label to the right; a second ACP of the same relationship below
-/// the first. A label that would cross a line, cover a node or another
-/// ACP goes where it does not (#754): beside the square on its other side,
-/// above or below it, or at one of its corners, then with the square moved
-/// along its line, a step at a time, towards the arrowhead first.
+/// the first. A label that would cross a line, or cover a node, a ball or
+/// another ACP, goes where it does not (#754): beside the square on its
+/// other side, above or below it, or at one of its corners, then with the
+/// square moved along its line, a step at a time, towards the arrowhead
+/// first.
 fn place_acps(
     view: &View,
     nodes: &[DiagramNode],
     edges: &mut [DiagramEdge],
+    balls: &[Rect],
     shaper: &Shaper<'_>,
     style: Style,
 ) {
+    if view.acps.is_empty() {
+        return;
+    }
+    // Every line, as the check measures it: placing an ACP does not move one.
+    let lines: Vec<Vec<Point>> = edges.iter().map(crate::check::line).collect();
     let (size, line_height, font) = role_style(TextRole::Acp, style);
     let (ascent, descent) = shaper.ascent_descent();
     // How many ACPs each line carries: they are centred on its midpoint.
@@ -2688,9 +2707,8 @@ fn place_acps(
             length / 2.0 - BALL_RUN - ACP_HALF,
         );
         let points = &edge.points;
-        let moved = (1..)
+        let moved = (1..=ACP_STEPS)
             .map(|step| step as f32 * line_height)
-            .take_while(|step| from_middle + step <= reach.1 || from_middle - step >= -reach.0)
             .flat_map(|step| [from_middle + step, from_middle - step])
             .filter(|at| *at <= reach.1 && *at >= -reach.0)
             .flat_map(|at| {
@@ -2703,12 +2721,17 @@ fn place_acps(
                 })
             });
         let preferred = (square, label_at(x, baseline));
+        let taken = Taken {
+            nodes,
+            edges,
+            lines: &lines,
+            balls,
+        };
         let (square, label) = std::iter::once(preferred.clone())
             .chain(around(square))
             .chain(moved)
             .find(|(placed, label)| {
-                (*placed == square || acp_square_clear(placed, index, nodes, edges))
-                    && acp_label_clear(label, nodes, edges)
+                taken.square_clear(placed, index, *placed != square) && taken.label_clear(label)
             })
             .unwrap_or(preferred);
         let drawn = Rect {
@@ -2728,43 +2751,64 @@ fn place_acps(
     }
 }
 
-/// Whether an ACP's label, with [`ACP_CLEAR`] around it, crosses no line,
-/// its own included, and covers no node and no ACP placed before it: as
-/// [`crate::check`] measures it.
-fn acp_label_clear(label: &TextLine, nodes: &[DiagramNode], edges: &[DiagramEdge]) -> bool {
-    let rough = label.rough_box();
-    let area = Rect {
-        x: rough.x - ACP_CLEAR,
-        y: rough.y - ACP_CLEAR,
-        width: rough.width + 2.0 * ACP_CLEAR,
-        height: rough.height + 2.0 * ACP_CLEAR,
-    };
-    !nodes.iter().any(|node| node.covered_by(&area))
-        && !edges.iter().any(|edge| {
-            edge.bounds.overlaps(&area)
-                && (crate::check::crosses(&crate::check::line(edge), &area)
-                    || edge.acps.iter().any(|acp| {
-                        area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box())
-                    }))
-        })
+/// What an ACP's square and label keep clear of: the nodes, the lines
+/// (`lines`, each edge's as [`crate::check`] measures it), the ACPs placed
+/// before it and the balls placed after it.
+struct Taken<'a> {
+    nodes: &'a [DiagramNode],
+    edges: &'a [DiagramEdge],
+    lines: &'a [Vec<Point>],
+    balls: &'a [Rect],
 }
 
-/// Whether an ACP's square moved along the line of `edges[own]` is clear:
-/// over no node, no ACP placed before it, and no other line.
-fn acp_square_clear(
-    square: &Rect,
-    own: usize,
-    nodes: &[DiagramNode],
-    edges: &[DiagramEdge],
-) -> bool {
-    !nodes.iter().any(|node| node.covered_by(square))
-        && !edges.iter().enumerate().any(|(index, edge)| {
-            edge.bounds.overlaps(square)
-                && (edge.acps.iter().any(|acp| {
-                    square.overlaps(&acp.square) || square.overlaps(&acp.label.rough_box())
-                }) || (index != own
-                    && crate::check::crosses(&crate::check::line(edge), square)))
-        })
+impl Taken<'_> {
+    /// Whether `area` covers an ACP placed before or a ball.
+    fn over_mark(&self, area: &Rect) -> bool {
+        self.balls.iter().any(|ball| area.overlaps(ball))
+            || self
+                .edges
+                .iter()
+                .flat_map(|edge| &edge.acps)
+                .any(|acp| area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box()))
+    }
+
+    /// Whether a line runs inside `area`: of every edge but `except`.
+    fn crossed(&self, area: &Rect, except: Option<usize>) -> bool {
+        self.edges
+            .iter()
+            .zip(self.lines)
+            .enumerate()
+            .any(|(index, (edge, line))| {
+                Some(index) != except
+                    && edge.bounds.overlaps(area)
+                    && crate::check::crosses(line, area)
+            })
+    }
+
+    /// Whether an ACP's label, with [`ACP_CLEAR`] around it, crosses no
+    /// line, its own included, and covers no node, ACP or ball.
+    fn label_clear(&self, label: &TextLine) -> bool {
+        let rough = label.rough_box();
+        let area = Rect {
+            x: rough.x - ACP_CLEAR,
+            y: rough.y - ACP_CLEAR,
+            width: rough.width + 2.0 * ACP_CLEAR,
+            height: rough.height + 2.0 * ACP_CLEAR,
+        };
+        !self.nodes.iter().any(|node| node.covered_by(&area))
+            && !self.over_mark(&area)
+            && !self.crossed(&area, None)
+    }
+
+    /// Whether an ACP's square on the line of `edges[own]` covers no ACP
+    /// placed before it or ball; and, `moved` along its line from where it
+    /// is drawn, no node and no other line either.
+    fn square_clear(&self, square: &Rect, own: usize, moved: bool) -> bool {
+        !self.over_mark(square)
+            && (!moved
+                || (!self.nodes.iter().any(|node| node.covered_by(square))
+                    && !self.crossed(square, Some(own))))
+    }
 }
 
 /// The radius of a ball of multiplicity or optionality.
@@ -2848,6 +2892,12 @@ fn place_balls(
 ) {
     let (size, _, font) = role_style(TextRole::Multiplicity, style);
     let (ascent, descent) = shaper.ascent_descent();
+    // Every assurance claim point's square and label, on every line.
+    let acps: Vec<Rect> = edges
+        .iter()
+        .flat_map(|edge| &edge.acps)
+        .flat_map(|acp| [acp.square, acp.label.rough_box()])
+        .collect();
     for (link, edge) in links.iter().zip(edges.iter_mut()) {
         let Some(ball) = &view.edges[link.edge].multiplicity else {
             continue;
@@ -2856,12 +2906,7 @@ fn place_balls(
             continue;
         };
         let (centre, (dx, dy)) = back_from_end(&edge.points, BALL_GAP + BALL_RADIUS);
-        let circle = Rect {
-            x: centre.x - BALL_RADIUS,
-            y: centre.y - BALL_RADIUS,
-            width: 2.0 * BALL_RADIUS,
-            height: 2.0 * BALL_RADIUS,
-        };
+        let circle = ball_circle(&edge.points);
         edge.bounds = edge.bounds.union(&circle);
         let label = ball_label(view, link.edge).map(|text| {
             let width = shaper.width(&text, size, font);
@@ -2910,12 +2955,10 @@ fn place_balls(
                 }
             };
             // The other side when the first would cover a node or an
-            // assurance claim point on the line (placed before the balls).
+            // assurance claim point on any line (placed before the balls).
             let clear = |rect: &Rect| {
                 !nodes.iter().any(|node| node.covered_by(rect))
-                    && !edge.acps.iter().any(|acp| {
-                        rect.overlaps(&acp.square) || rect.overlaps(&acp.label.rough_box())
-                    })
+                    && !acps.iter().any(|acp| rect.overlaps(acp))
             };
             let rect = if clear(&preferred) || !clear(&other) {
                 preferred
@@ -2944,6 +2987,18 @@ fn place_balls(
 
 /// The point `distance` back along a line from its end, kept on the line,
 /// and the line's direction there, towards its end, as a unit vector.
+/// The circle of a ball on the line through `points`: just before its
+/// arrowhead.
+fn ball_circle(points: &[Point]) -> Rect {
+    let (centre, _) = back_from_end(points, BALL_GAP + BALL_RADIUS);
+    Rect {
+        x: centre.x - BALL_RADIUS,
+        y: centre.y - BALL_RADIUS,
+        width: 2.0 * BALL_RADIUS,
+        height: 2.0 * BALL_RADIUS,
+    }
+}
+
 fn back_from_end(points: &[Point], distance: f32) -> (Point, (f32, f32)) {
     let mut left = distance;
     let mut direction = (0.0, 1.0);
@@ -3007,6 +3062,83 @@ fn along(points: &[Point], from_middle: f32) -> (Point, bool) {
 mod tests {
     use super::*;
     use crate::model::{Shape, ShapeKind};
+
+    /// What an ACP keeps clear of (#754): a square placed before it, even
+    /// where it is drawn and not moved; a ball placed after it; and, for its
+    /// label, its own line.
+    #[test]
+    fn an_acp_keeps_clear_of_a_point_placed_before_it_of_a_ball_and_of_its_own_line() {
+        let square = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+        };
+        let label = |x: f32, baseline: f32| TextLine {
+            text: "ACP1".to_owned(),
+            role: TextRole::Acp,
+            x,
+            baseline,
+            width: 30.0,
+            size: 12.0,
+            weight: crate::text::Weight::Regular,
+        };
+        let points = vec![Point { x: 5.0, y: -50.0 }, Point { x: 5.0, y: 50.0 }];
+        let edge = DiagramEdge {
+            relationship: "R1".to_owned(),
+            from: "G1".to_owned(),
+            to: "G2".to_owned(),
+            to_relationship: false,
+            kind: EdgeKind::SupportedBy,
+            style: LineStyle::Solid,
+            points: points.clone(),
+            arrowhead: Arrowhead::Filled,
+            head: [Point { x: 5.0, y: 50.0 }; 3],
+            placement: Placement::Below,
+            acps: vec![AcpMark {
+                claim: "C1".to_owned(),
+                package: None,
+                square,
+                label: label(14.0, 9.0),
+            }],
+            multiplicity: None,
+            heads: Vec::new(),
+            bounds: Rect {
+                x: 0.0,
+                y: -50.0,
+                width: 48.0,
+                height: 100.0,
+            },
+        };
+        let ball = Rect {
+            x: 100.0,
+            y: 100.0,
+            width: 8.0,
+            height: 8.0,
+        };
+        let edges = [edge];
+        let taken = Taken {
+            nodes: &[],
+            edges: &edges,
+            lines: &[points],
+            balls: &[ball],
+        };
+        // A second square where it is drawn, on the first: taken.
+        assert!(!taken.square_clear(&square, 0, false));
+        assert!(taken.square_clear(&Rect { y: 30.0, ..square }, 0, false));
+        // On the ball: taken, moved or not.
+        let on_ball = Rect {
+            x: 99.0,
+            y: 99.0,
+            ..square
+        };
+        assert!(!taken.square_clear(&on_ball, 0, false));
+        assert!(!taken.square_clear(&on_ball, 0, true));
+        // A label over the ball, or across its own line: not clear.
+        assert!(!taken.label_clear(&label(90.0, 110.0)));
+        assert!(!taken.label_clear(&label(-10.0, 39.0)));
+        assert!(taken.label_clear(&label(14.0, 39.0)));
+    }
 
     fn line(role: TextRole, width: f32) -> (TextRole, Line) {
         (

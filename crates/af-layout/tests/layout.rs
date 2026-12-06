@@ -2288,6 +2288,55 @@ fn e11_an_assurance_claim_points_label_where_lines_part_is_clear_of_them() {
     );
 }
 
+/// Where G2's lines part, the example's line to Sn1 given a second
+/// assurance claim point, and each of G2's lines a labelled ball: every
+/// label clear of every line, node, ball and other point, and no two
+/// points' squares on each other.
+#[test]
+fn e11_two_assurance_claim_points_where_lines_part_keep_clear_of_each_other_and_of_balls() {
+    let mut view = sample_view("assurance-forge-example.sacm.xmi", "en");
+    let first = view
+        .acps
+        .iter()
+        .find(|acp| acp.claim == "ACP2")
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: no ACP2"));
+    view.acps.push(af_gsn::view::Acp {
+        claim: "G1".to_owned(),
+        label: "ACP9[ElsewhereConfidence]".to_owned(),
+        ..first
+    });
+    for edge in view.edges.iter_mut().filter(|edge| edge.from == "G2") {
+        edge.multiplicity = Some(Multiplicity {
+            kind: MultiplicityKind::Many,
+            label: Some("one per brake channel".to_owned()),
+        });
+    }
+    let diagram = engine().layout(&view);
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let squares: Vec<af_layout::Rect> = diagram
+        .edges
+        .iter()
+        .flat_map(|edge| edge.acps.iter().map(|acp| acp.square))
+        .collect();
+    assert_eq!(squares.len(), 3, "setup: three points");
+    for (i, a) in squares.iter().enumerate() {
+        for b in &squares[i + 1..] {
+            assert!(!a.overlaps(b), "{a:?} {b:?}");
+        }
+    }
+    assert_eq!(
+        diagram
+            .edges
+            .iter()
+            .filter(|edge| edge.multiplicity.is_some())
+            .count(),
+        2,
+        "setup: two balls"
+    );
+}
+
 #[test]
 fn the_geometry_check_finds_an_assurance_claim_points_label_over_a_node() {
     let diagram = engine().layout(&sample_view("acps.sacm.xmi", "en"));

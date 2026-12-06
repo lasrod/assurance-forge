@@ -63,13 +63,24 @@ fn picture(
         titles,
     )
     .map_err(|refusal| format!("{refusal:?}"))?;
-    // The lines through a node, and those across an assurance claim
-    // point's label.
+    // The lines through a node; an assurance claim point's line, and what
+    // its label is drawn over.
+    let carrying = |claim: &str| {
+        diagram
+            .edges
+            .iter()
+            .find(|edge| edge.acps.iter().any(|acp| acp.claim == claim))
+            .map(|edge| edge.relationship.as_str())
+    };
     let bad_edges: HashSet<usize> = report
         .edge_node_intersections
         .iter()
         .map(|i| i.relationship.as_str())
-        .chain(report.acp_label_overlaps.iter().map(|o| o.other.as_str()))
+        .chain(report.acp_label_overlaps.iter().flat_map(|o| {
+            [Some(o.other.as_str()), carrying(&o.claim)]
+                .into_iter()
+                .flatten()
+        }))
         .flat_map(|relationship| {
             diagram
                 .edges
@@ -84,6 +95,13 @@ fn picture(
         .iter()
         .map(|i| i.node.as_str())
         .chain(report.text_escapes.iter().map(|e| e.node.as_str()))
+        .chain(
+            report
+                .acp_label_overlaps
+                .iter()
+                .map(|o| o.other.as_str())
+                .filter(|other| diagram.nodes.iter().any(|node| node.id == *other)),
+        )
         .chain(
             report
                 .node_overlaps

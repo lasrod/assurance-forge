@@ -750,6 +750,14 @@ fn passes_through(points: &[Point], bounds: &Rect, node: &DiagramNode) -> bool {
 pub(crate) fn crosses(points: &[Point], rect: &Rect) -> bool {
     points.windows(2).any(|pair| {
         let (a, b) = (pair[0], pair[1]);
+        // A segment wholly to one side of the box has no sample inside it.
+        if a.x.max(b.x) <= rect.x
+            || a.x.min(b.x) >= rect.right()
+            || a.y.max(b.y) <= rect.y
+            || a.y.min(b.y) >= rect.bottom()
+        {
+            return false;
+        }
         let steps = (b.x - a.x).hypot(b.y - a.y).ceil().max(1.0) as usize;
         (0..=steps).any(|step| {
             let t = step as f32 / steps as f32;
