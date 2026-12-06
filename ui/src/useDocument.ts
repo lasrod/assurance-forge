@@ -288,9 +288,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * The edits applied lately: the revision on screen when each was sent, and
    * the one it made. A command asked at a revision these alone have moved on
    * from was asked on the same screen as they were, by the click that sent
-   * them (a text field left by it), and follows them ({@link followingEdits}).
+   * them (a text field left by it), and follows them ({@link followingEdits}),
+   * for as long as a click takes: a second after, it is refused again.
    */
-  const followed = useRef<{ from: number; made: number }[]>([]);
+  const followed = useRef<{ from: number; made: number; at: number }[]>([]);
   // A relayout answered for a revision newer than the one on screen: an edit
   // is on its way, and reads its picture again once shown, so a language or
   // text size chosen meanwhile is not lost.
@@ -795,7 +796,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // and relayout are taken as current and bring the picture back.
         if (request === latest.current) {
           shown.current = result.revision;
-          if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
+          if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
           setState({ kind: 'relayoutFailed' });
           readProblems(on, request);
         }
@@ -805,7 +806,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // Another file was opened meanwhile, or a later command is on its way.
       if (request !== latest.current || !next || next.revision !== result.revision) return 'applied';
       shown.current = result.revision;
-      if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
+      if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
       readProblems(on, request);
       onShown(diagramRef.current, next, anchor, added);
       // As every answer: shown only if no older a layout than the one shown.
@@ -870,7 +871,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const sameScreen = () => {
       const now = shown.current;
       if (now === null || now <= revision) return false;
-      return followed.current.filter((edit) => edit.from === revision && edit.made > revision && edit.made <= now).length === now - revision;
+      const lately = performance.now() - 1000;
+      return followed.current.filter((edit) => edit.from === revision && edit.made > revision && edit.made <= now && edit.at >= lately).length === now - revision;
     };
     if (revision !== shown.current && !sameScreen()) return revision;
     if (inflight.current.size > 0) await Promise.allSettled([...inflight.current]);

@@ -150,9 +150,14 @@ export function supportTip(stale: boolean): { tone: 'info' | 'warning'; label: M
   return stale ? { tone: 'warning', label: 'supportWarningLabel', text: 'undevelopedStale' } : { tone: 'info', label: 'supportAbout', text: 'supportTip' };
 }
 
-/** Why Undeveloped cannot be chosen (UT4): a supported Goal is not undeveloped (AF-EDIT-022). */
+/**
+ * Why Undeveloped cannot be chosen, or cleared (UT4): a supported Goal is not
+ * undeveloped (AF-EDIT-022); a contract module's goal is not marked there
+ * (AF-EDIT-079).
+ */
 export function undevelopedReason(refusal: string, t: T): string {
   if (refusal === 'AF-EDIT-022') return t('undevelopedSupported');
+  if (refusal === 'AF-EDIT-079') return t('supportContractInContract');
   return isMessageKey(refusal) ? t(refusal) : refusal;
 }
 
@@ -170,11 +175,12 @@ export function contractReason(refusal: string, t: T): string {
 
 /**
  * Why each Support option cannot be chosen, or undefined where it can: a
- * mark is always cleared (None); one is refused as the core refuses it.
+ * mark is refused as the core refuses it, cleared (None) included: an
+ * undeveloped mark in a contract module is neither set nor cleared there.
  */
 export function supportReasons(details: SupportDetails, t: T): Record<Support, string | undefined> {
   return {
-    none: undefined,
+    none: details.undeveloped && details.undevelopedRefusal !== null ? undevelopedReason(details.undevelopedRefusal, t) : undefined,
     undeveloped: !details.undeveloped && details.undevelopedRefusal !== null ? undevelopedReason(details.undevelopedRefusal, t) : undefined,
     contract: !details.supportedByContract && details.supportedByContractRefusal !== null ? contractReason(details.supportedByContractRefusal, t) : undefined,
   };
@@ -1159,7 +1165,7 @@ function ElementSection({
                   value={supportValue}
                   onChange={supportChanged}
                   options={[
-                    { value: 'none', label: t('supportNone') },
+                    { value: 'none', label: t('supportNone'), unavailable: reasons.none },
                     { value: 'undeveloped', label: t('undeveloped'), unavailable: reasons.undeveloped },
                     { value: 'contract', label: t('supportByContract'), unavailable: reasons.contract },
                   ]}

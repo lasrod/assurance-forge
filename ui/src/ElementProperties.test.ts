@@ -129,6 +129,13 @@ describe('the Support choice (UT7, R1)', () => {
     expect(supportReasons(goal(), en)).toEqual({ none: undefined, undeveloped: undefined, contract: undefined });
   });
 
+  it('makes None unavailable on an undeveloped mark a contract module holds, which is not cleared there', () => {
+    const held = goal({ undeveloped: true, undevelopedRefusal: 'AF-EDIT-079', supportedByContractRefusal: 'AF-EDIT-082' });
+    expect(supportReasons(held, en)).toEqual({ none: 'Not in a contract module.', undeveloped: undefined, contract: 'Not in a contract module.' });
+    // A supported goal's stale undeveloped mark is cleared: AF-EDIT-022 refuses setting it only.
+    expect(supportReasons(goal({ supported: true, undeveloped: true }), en).none).toBeUndefined();
+  });
+
   it('says what the marks mean behind the (?), and warns of a mark out of date', () => {
     expect(supportTip(false)).toEqual({ tone: 'info', label: 'supportAbout', text: 'supportTip' });
     expect(supportTip(true)).toEqual({ tone: 'warning', label: 'supportWarningLabel', text: 'undevelopedStale' });
