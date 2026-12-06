@@ -1,8 +1,8 @@
 # Less text in the interface
 
-**Authority: plan, decided by the user on 6 December 2026** (UT1 to UT4 and UT10 one by one, the rest as a set). Written on 6 December 2026. Nothing on this
-page is decided: each decision gives its options and the recommended one,
-for the user to choose. The inventory is of `ui/src` at `fce5a295`.
+**Authority: plan, decided by the user on 6 December 2026** (UT1 to UT4 and UT10 one by one, the rest as a set). Written on 6 December 2026. Each decision keeps
+its options and the recommended one as the record of what was chosen. The
+inventory is of `ui/src` at `fce5a295`.
 
 ## The need
 
