@@ -150,7 +150,7 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=prechecks.sacm.xmi&slowChecks=${SLOW}`);
   await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
-  await expect(page.getByTestId('problem-counts')).toHaveText(/errors/, { timeout: 20 * SLOW });
+  await expect(page.getByTestId('problem-counts')).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: 20 * SLOW });
   await row(page, 'G3').click();
   await expect(page.getByTestId('element-identifier')).toHaveValue('G3');
   await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
