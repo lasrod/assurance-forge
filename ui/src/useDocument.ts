@@ -16,6 +16,8 @@ import type {
   ReviewOpened,
   SaveResult,
   SvgExport,
+  PageExport,
+  ExportViewer,
   AcpRemoval,
   AcpKind,
   AddChoice,
@@ -1720,14 +1722,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [fileName],
   );
-  /** File ▸ Export ▸ Diagram as SVG… (X1): the file the core makes for `request`. */
-  const exportSvg = useCallback(
-    async (request: Omit<SvgExport, 'file'>): Promise<void> => {
+  /** An export the core makes, saved or downloaded by `make`, said in the status bar. */
+  const exported = useCallback(
+    async (make: (on: Core, file: string) => Promise<SaveResult>): Promise<void> => {
       const on = coreRef.current;
       if (!on || fileName === null) return;
       let result: SaveResult;
       try {
-        result = await on.exportSvg({ ...request, file: fileName });
+        result = await make(on, fileName);
       } catch {
         result = { result: 'refused', code: 'AF-EXPORT-005' };
       }
@@ -1736,6 +1738,33 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       else setState({ kind: 'svgExported', name: result.name, downloaded: on.saveAs === null });
     },
     [fileName],
+  );
+  /** File ▸ Export ▸ Diagram as SVG… (X1): the file the core makes for `request`. */
+  const exportSvg = useCallback(
+    (request: Omit<SvgExport, 'file'>) => exported((on, file) => on.exportSvg({ ...request, file })),
+    [exported],
+  );
+  /**
+   * File ▸ Export ▸ Interactive Diagram… (X3): the page the core makes for
+   * `request`, with the viewer `viewer` loads; one that did not load is
+   * refused as the export module is (AF-EXPORT-007). A file opened while
+   * the viewer loads ends the export, which would write that file's case
+   * under the name of the one asked for.
+   */
+  const exportPage = useCallback(
+    (request: Omit<PageExport, 'file' | 'viewer'>, viewer: () => Promise<ExportViewer>) =>
+      exported(async (on, file): Promise<SaveResult> => {
+        const asked = latest.current;
+        let loaded: ExportViewer;
+        try {
+          loaded = await viewer();
+        } catch {
+          return { result: 'refused', code: 'AF-EXPORT-007' };
+        }
+        if (latest.current !== asked || coreRef.current !== on) return { result: 'cancelled' };
+        return on.exportPage({ ...request, viewer: loaded, file });
+      }),
+    [exported],
   );
   /**
    * A review report opened in place of the review (RR6), by `read`: the
@@ -2103,6 +2132,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     saveReview,
     saveReviewMarkdown,
     exportSvg,
+    exportPage,
     openReview,
     recovery,
     restoreRecovery,

@@ -1314,10 +1314,20 @@ docs = ["docs/roadmap/diagram-export.md", "docs/standards/sacm-gsn-mapping.md#of
 [[capability]]
 id = "AF-ENG-108"
 title = "Interactive diagram for documentation sites"
-description = "The diagram is exported as an interactive page for a documentation site, to pan, zoom and read each element."
-status = "planned"
+description = "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard: one HTML file to send or open is built; the kit for a documentation site is not yet."
+status = "in-progress"
 milestone = "later"
-docs = ["docs/roadmap/diagram-export.md"]
+tests = [
+  "crates/af-export/tests/page.rs::every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_outlined",
+  "crates/af-export/tests/page.rs::a_cases_text_cannot_end_the_data_block_or_open_a_comment_in_it",
+  "crates/af-export/tests/page.rs::the_policy_names_the_hash_of_the_one_script_and_the_one_style_and_nothing_else",
+  "crates/af-api/tests/export.rs::x3_the_interactive_page_of_the_diagram_shown_is_named_after_the_case",
+  "ui/e2e/interactive-export.spec.ts::Interactive Diagram… downloads one page that opens from disk, holds its policy and asks for nothing",
+  "ui/e2e/interactive-export.spec.ts::the tree is walked by keyboard, details open with Enter and close with Escape",
+  "ui/e2e/interactive-export.spec.ts::pan, zoom and fit work by buttons, by dragging and by the wheel",
+  "ui/e2e/interactive-export.spec.ts::a link to a node selects it and shows it; choosing another writes its link",
+]
+docs = ["docs/roadmap/diagram-export.md", "docs/reference/af-diagram-1.schema.json"]
 
 [[capability]]
 id = "AF-METH-005"

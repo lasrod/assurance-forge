@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialLanguage, nameList, translate, type Language, type MessageKey } from './messages';
+import { initialLanguage, isExportRefusal, nameList, translate, type Language, type MessageKey } from './messages';
 
 describe('messages', () => {
   it('fills the values in either language', () => {
@@ -12,6 +12,15 @@ describe('messages', () => {
     expect(initialLanguage('', ['ja-JP', 'en'])).toBe('ja');
     expect(initialLanguage('', ['sv'])).toBe('en');
     expect(initialLanguage('?lang=fr', [])).toBe('en');
+  });
+});
+
+describe('isExportRefusal, why an export was refused said in words', () => {
+  it('words every export code, the interactive page’s too, and no other', () => {
+    for (let n = 1; n <= 11; n++) expect(isExportRefusal(`AF-EXPORT-${String(n).padStart(3, '0')}`), String(n)).toBe(true);
+    expect(isExportRefusal('AF-SAVE-005')).toBe(true);
+    expect(isExportRefusal('AF-EXPORT-999')).toBe(false);
+    expect(isExportRefusal('open')).toBe(false);
   });
 });
 

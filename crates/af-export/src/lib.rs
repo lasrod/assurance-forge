@@ -1,12 +1,14 @@
 //! The diagram as a file to give away (`docs/roadmap/diagram-export.md`):
 //! an SVG drawn from the render model, with the measured faces subset to
 //! the characters drawn and embedded (X1, DX1 to DX6), and several such
-//! files as one `.zip` (DX17).
+//! files as one `.zip` (DX17); and the interactive page, one HTML file with
+//! the viewer, its faces and the drawing as data (`page`, X3).
 //!
 //! It is pure: it builds for `wasm32-unknown-unknown` and does no I/O. The
 //! shells write the bytes where the user chooses. The words it writes into
 //! a file, the title and the description, are the interface's, handed in.
 
+pub mod page;
 pub mod split;
 #[cfg(feature = "pack")]
 pub mod subset;
@@ -28,7 +30,7 @@ pub const MONO: &str = "AF Export Mono";
 
 /// The stacks the drawing names, in the order the layout takes a
 /// character's face (D6 of the diagram plan).
-const FAMILIES: Families<'static> = Families {
+pub(crate) const FAMILIES: Families<'static> = Families {
     sans: "'AF Export Sans','AF Export Sans JP',sans-serif",
     mono: "'AF Export Mono','AF Export Sans','AF Export Sans JP',monospace",
 };
@@ -47,15 +49,20 @@ pub enum Refusal {
     /// glyphs, contextual substitutions, a pair kerned two ways. The file
     /// would draw it otherwise than the layout measured, so it is not made.
     Shaping(FaceName),
+    /// The viewer handed in could end its own element or open a comment in
+    /// it (`page`): a fault of the build that made it.
+    Viewer,
 }
 
 impl Refusal {
     /// The code the interface words: `AF-EXPORT-003` for a face that
-    /// cannot be subset, `AF-EXPORT-006` for text it cannot shape.
+    /// cannot be subset, `AF-EXPORT-006` for text it cannot shape,
+    /// `AF-EXPORT-011` for a viewer the page cannot hold.
     pub fn code(self) -> &'static str {
         match self {
             Refusal::Face(_) => "AF-EXPORT-003",
             Refusal::Shaping(_) => "AF-EXPORT-006",
+            Refusal::Viewer => "AF-EXPORT-011",
         }
     }
 }
@@ -142,13 +149,18 @@ pub enum Export {
         name: String,
         files: Vec<(String, Unpacked)>,
     },
+    /// The interactive page (X3).
+    Html {
+        name: String,
+        page: Box<page::Page>,
+    },
 }
 
 impl Export {
-    /// The file's name: `<case>.svg` or `<case>.zip`.
+    /// The file's name: `<case>.svg`, `<case>.zip` or `<case>.html`.
     pub fn name(&self) -> &str {
         match self {
-            Export::Svg { name, .. } | Export::Zip { name, .. } => name,
+            Export::Svg { name, .. } | Export::Zip { name, .. } | Export::Html { name, .. } => name,
         }
     }
 }
@@ -254,6 +266,10 @@ pub fn pack<'a>(export: &Export, fonts: impl Fn(FaceName) -> &'a [u8]) -> Result
                 .collect();
             Ok(zip::zip(&entries))
         }
+        Export::Html { page, .. } => {
+            let faces = font_faces(&page.faces, &fonts)?;
+            Ok(page::assemble(page, &faces).into_bytes())
+        }
     }
 }
 
@@ -263,7 +279,7 @@ pub const NOTICE: &str = "Drawn by Assurance Forge {version}. The faces {sans}, 
 
 /// What a picture says of the faces it embeds, `notice` with its names
 /// filled, then their licence as written.
-fn licence(notice: &str) -> String {
+pub(crate) fn licence(notice: &str) -> String {
     let notice = fill(
         notice,
         &[
@@ -294,6 +310,27 @@ pub fn picture(
     notice: &str,
     titles: impl Fn(&DiagramNode) -> Option<String>,
 ) -> Result<Picture, Refusal> {
+    let faces = faces(engine, diagram)?;
+    let mut tree = svg::drawing(diagram, words, titles);
+    // After the title and the description.
+    tree.children.insert(
+        2,
+        Content::Element(Element::new("metadata").text(licence(notice))),
+    );
+    tree.children.insert(
+        3,
+        Content::Element(Element::new("style").text(svg::style(theme, FAMILIES))),
+    );
+    Ok(Picture { tree, faces })
+}
+
+/// What each face draws of `diagram`, in the order of [`FaceName::ALL`].
+///
+/// # Errors
+///
+/// [`Refusal::Shaping`] when text drawn with a face shapes beyond what a
+/// subset of it carries.
+pub(crate) fn faces(engine: &Engine, diagram: &Diagram) -> Result<[Option<Used>; 5], Refusal> {
     let used = engine.text_use(diagram);
     let mut faces: [Option<Used>; 5] = Default::default();
     for (face, slot) in FaceName::ALL.into_iter().zip(&mut faces) {
@@ -306,17 +343,7 @@ pub fn picture(
         }
         *slot = Some(Used::of(face_use));
     }
-    let mut tree = svg::drawing(diagram, words, titles);
-    // After the title and the description.
-    tree.children.insert(
-        2,
-        Content::Element(Element::new("metadata").text(licence(notice))),
-    );
-    tree.children.insert(
-        3,
-        Content::Element(Element::new("style").text(svg::style(theme, FAMILIES))),
-    );
-    Ok(Picture { tree, faces })
+    Ok(faces)
 }
 
 /// A node's title (DX4): its identifier and its name, or its statement
@@ -488,7 +515,6 @@ pub fn unique_name<'a>(
 }
 
 /// `bytes` in Base64, with padding (RFC 4648).
-#[cfg(feature = "pack")]
 pub fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -511,7 +537,6 @@ pub fn base64(bytes: &[u8]) -> String {
 mod tests {
     use super::{case_stem, file_stem, fill, unique_name};
 
-    #[cfg(feature = "pack")]
     #[test]
     fn base64_is_rfc_4648s() {
         use super::base64;

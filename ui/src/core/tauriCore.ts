@@ -232,6 +232,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     },
     saveReviewMarkdown: (_caseName, text) => invoke<SaveResult>('save_review_markdown', { text }),
     exportSvg: (request) => invoke<SaveResult>('export_svg', { request }),
+    exportPage: (request) => invoke<SaveResult>('export_page', { request }),
     // The shell holds the window's close while changes are not saved
     // (af-desktop's CLOSE_REQUESTED), and closes it on `quit`.
     closeGuard: {

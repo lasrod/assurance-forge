@@ -236,6 +236,12 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       download(file.bytes as Uint8Array<ArrayBuffer>, file.name, file.name.endsWith('.zip') ? 'application/zip' : 'image/svg+xml');
       return { result: 'saved', revision: 0, name: file.name };
     },
+    exportPage: async (request): Promise<SaveResult> => {
+      const file = await worker('exportPageFile')(request);
+      if (file.result === 'refused') return file;
+      download(file.bytes as Uint8Array<ArrayBuffer>, file.name, 'text/html');
+      return { result: 'saved', revision: 0, name: file.name };
+    },
     closeGuard: null,
     // The browser's link to agents is step 3. The browser tests stand one
     // in, in a build made for them, to try the dialogs.

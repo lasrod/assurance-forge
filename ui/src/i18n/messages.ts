@@ -1067,6 +1067,16 @@ const en = {
   exportSplitFragment: 'Diagram {n}',
   exportSplitFragmentTitle: '{title} ({fragment})',
   exportSplitSeparator: ', ',
+  exportPageMenu: 'Interactive Diagram…',
+  exportPageTitle: 'Export an interactive diagram',
+  exportPageWhere: 'Where will it go?',
+  exportPageFile: 'A file to send or open',
+  exportPagePicture: 'A picture',
+  exportPageFileHint:
+    'One HTML file of the diagram shown, which a reader opens in any browser: the argument as the canvas draws it, panned and zoomed, read by keyboard, with each element’s details and an outline. Its fonts are in the file.',
+  exportPagePictureHint: 'A static picture for a report or a page that takes only images: Diagram as SVG….',
+  exportPagePrivacy: 'The file holds the text of every element drawn. It is made on this computer, and opening it makes no network request.',
+  exportPageContinue: 'Continue…',
   svgExported: 'Diagram written to {name}.',
   svgExportDownloaded: 'Downloaded {name}.',
   svgNotExported: 'The diagram was not exported. {reason}',
@@ -1076,10 +1086,11 @@ const en = {
   'AF-EXPORT-004': 'The case has no module to export.',
   'AF-EXPORT-005': 'The export could not be made: the application did not answer. This is a fault in Assurance Forge.',
   'AF-EXPORT-006': 'Some text of the diagram uses lettering the exported fonts cannot carry, such as accents placed over letters, so the file would not show it as the canvas does.',
-  'AF-EXPORT-007': 'The part of Assurance Forge that makes the file could not be loaded. Check the connection to the site and try again.',
+  'AF-EXPORT-007': 'The part of Assurance Forge that makes the file could not be loaded. In a browser, check the connection to the site and try again; in the desktop application, this is a fault in Assurance Forge.',
   'AF-EXPORT-008': 'The part of Assurance Forge that makes the file stopped part way. Reload the page to export again. This is a fault in Assurance Forge.',
   'AF-EXPORT-009': 'The diagram cannot be split at a node picked: it is no longer a goal or strategy under another node of the diagram shown.',
   'AF-EXPORT-010': 'Only the diagram shown is split, not every module.',
+  'AF-EXPORT-011': 'The viewer could not be put in the page. This is a fault in Assurance Forge.',
   replaceReviewTitle: 'Replace this review?',
   replaceReviewText: 'This review has changes not saved to a review report. Opening another review replaces it, and they are lost.',
   replaceReview: 'Replace it',
@@ -1163,6 +1174,11 @@ export type MessageKey = keyof typeof en;
 /** Whether `key` is a message, as a code the core sends is when it is worded. */
 export function isMessageKey(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(en, key);
+}
+
+/** Whether `code`, why an export was refused, is worded: every AF-EXPORT code that has words, and AF-SAVE-005. */
+export function isExportRefusal(code: string): code is MessageKey {
+  return (/^AF-EXPORT-\d{3}$/.test(code) || code === 'AF-SAVE-005') && isMessageKey(code);
 }
 
 const ja: Record<MessageKey, string> = {
@@ -2229,6 +2245,16 @@ const ja: Record<MessageKey, string> = {
   exportSplitFragment: 'ダイアグラム {n}',
   exportSplitFragmentTitle: '{title}（{fragment}）',
   exportSplitSeparator: '、',
+  exportPageMenu: 'インタラクティブなダイアグラム…',
+  exportPageTitle: 'インタラクティブなダイアグラムを書き出す',
+  exportPageWhere: 'どこで使いますか',
+  exportPageFile: '送ったり開いたりするファイル',
+  exportPagePicture: '画像',
+  exportPageFileHint:
+    '表示中のダイアグラムを 1 つの HTML ファイルにし、どのブラウザーでも開けます。キャンバスが描くとおりの議論を、移動・拡大・キーボードで読め、要素ごとの詳細とアウトラインがあります。フォントはファイルに含めます。',
+  exportPagePictureHint: '報告書や画像しか載せられないページのための静止画です：ダイアグラムを SVG で…。',
+  exportPagePrivacy: 'ファイルには描かれたすべての要素のテキストが含まれます。このコンピューター上で作成し、開いてもネットワークへの要求は行いません。',
+  exportPageContinue: '次へ…',
   svgExported: 'ダイアグラムを {name} に書き出しました。',
   svgExportDownloaded: '{name} をダウンロードしました。',
   svgNotExported: 'ダイアグラムを書き出しませんでした。{reason}',
@@ -2238,10 +2264,11 @@ const ja: Record<MessageKey, string> = {
   'AF-EXPORT-004': 'ケースに書き出すモジュールがありません。',
   'AF-EXPORT-005': 'アプリケーションが応答しなかったため、書き出せませんでした。Assurance Forge の不具合です。',
   'AF-EXPORT-006': 'ダイアグラムの一部の文字（文字の上に付ける記号など）は書き出すフォントでは表せないため、キャンバスと同じようには表示されません。',
-  'AF-EXPORT-007': 'ファイルを作る Assurance Forge の部分を読み込めませんでした。サイトへの接続を確かめて、もう一度試してください。',
+  'AF-EXPORT-007': 'ファイルを作る Assurance Forge の部分を読み込めませんでした。ブラウザでは、サイトへの接続を確かめて、もう一度試してください。デスクトップアプリでは、Assurance Forge の不具合です。',
   'AF-EXPORT-008': 'ファイルを作る Assurance Forge の部分が途中で止まりました。書き出すにはページを再読み込みしてください。Assurance Forge の不具合です。',
   'AF-EXPORT-009': '選んだノードではダイアグラムを分割できません。表示中のダイアグラムで、ほかのノードの下にあるゴールや戦略ではなくなっています。',
   'AF-EXPORT-010': '分割できるのは表示中のダイアグラムだけで、すべてのモジュールは分割できません。',
+  'AF-EXPORT-011': 'ビューアーをページに入れられませんでした。Assurance Forge の不具合です。',
   replaceReviewTitle: 'このレビューを置き換えますか？',
   replaceReviewText: 'このレビューにはレビューレポートに保存されていない変更があります。別のレビューを開くと置き換えられ、失われます。',
   replaceReview: '置き換える',

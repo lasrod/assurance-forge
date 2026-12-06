@@ -2880,6 +2880,32 @@ pub struct SvgExport {
     pub split: Option<ExportSplit>,
 }
 
+/// File ▸ Export ▸ Interactive Diagram… as the page asks it (X3 of
+/// `docs/roadmap/diagram-export.md`): the diagram shown as one HTML page.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PageExport {
+    /// The open case's file name, which the page is named after:
+    /// `brake.html` for `brake.sacm.xmi`.
+    pub file: String,
+    /// The words the page holds, as an SVG's: its title, its description
+    /// and the notice of its faces.
+    pub words: ExportWords,
+    pub viewer: ExportViewer,
+}
+
+/// The viewer of the interactive page as the interface built it
+/// (`ui/src/viewer/`): a classic script and a style sheet, put in the page
+/// as written and named by their SHA-256 in its policy (DX14).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportViewer {
+    pub script: String,
+    pub style: String,
+}
+
 /// Where the diagram shown is split (DX7): the nodes cut at, in the order
 /// the fragments are numbered, and each fragment's name (DX9), in the
 /// interface's language, which the off-diagram decorators show.
@@ -3137,6 +3163,8 @@ pub fn typescript() -> String {
         ExportSplit::decl(&cfg),
         ExportCut::decl(&cfg),
         ExportSplitOffer::decl(&cfg),
+        PageExport::decl(&cfg),
+        ExportViewer::decl(&cfg),
     ];
     let mut out = String::from(
         "// Generated from crates/af-api/src/contract.rs by its tests; do not edit.\n\

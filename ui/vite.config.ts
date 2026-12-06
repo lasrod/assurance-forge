@@ -1,8 +1,8 @@
 /// <reference types="vitest/config" />
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { Connect, Plugin } from 'vite';
-import { defineConfig } from 'vite';
+import type { Connect, Plugin, Rollup } from 'vite';
+import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
@@ -33,8 +33,47 @@ function samples(): Plugin {
   };
 }
 
+/** The interactive page's viewer (src/viewer/), as `virtual:af-viewer` gives it. */
+const VIEWER = 'virtual:af-viewer';
+
+/**
+ * Builds the interactive page's viewer (X3 of docs/roadmap/diagram-export.md)
+ * on its own, as one classic script, and gives it with its style as two
+ * strings: `import { script, style } from 'virtual:af-viewer'`. The export
+ * hands them to the core, which puts them in the page and names each by its
+ * SHA-256 (DX14). The page imports it only when it exports one.
+ */
+function viewer(): Plugin {
+  const resolved = `\0${VIEWER}`;
+  const entry = resolve(__dirname, 'src/viewer/main.ts');
+  return {
+    name: 'assurance-forge-viewer',
+    resolveId: (id) => (id === VIEWER ? resolved : null),
+    async load(id) {
+      if (id !== resolved) return null;
+      const output = (await build({
+        configFile: false,
+        logLevel: 'warn',
+        build: {
+          write: false,
+          target: 'es2022',
+          minify: true,
+          lib: { entry, formats: ['iife'], name: 'afViewer', fileName: () => 'viewer.js' },
+        },
+      })) as Rollup.RollupOutput | Rollup.RollupOutput[];
+      const chunk = (Array.isArray(output) ? output[0] : output).output.find((each) => each.type === 'chunk');
+      if (!chunk || chunk.type !== 'chunk') throw new Error('The viewer was not built.');
+      for (const module of Object.keys(chunk.modules)) this.addWatchFile(module);
+      const css = resolve(__dirname, 'src/viewer/viewer.css');
+      this.addWatchFile(css);
+      const style = await readFile(css, 'utf-8');
+      return `export const script = ${JSON.stringify(chunk.code.trim())};\nexport const style = ${JSON.stringify(style)};\n`;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), samples()],
+  plugins: [react(), samples(), viewer()],
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be
   // shown another project's page that happens to hold Vite's default port.

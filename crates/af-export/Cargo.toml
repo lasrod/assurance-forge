@@ -20,10 +20,13 @@ af-layout = { path = "../af-layout" }
 # WOFF2's compression. The desktop's build already uses it (tauri-codegen).
 brotli = { version = "9.1.3", default-features = false, features = ["std"], optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
+# The interactive page's data block (X3).
+serde_json = "1.0.154"
+# The interactive page's CSP names its script and style by SHA-256 (DX14).
+sha2 = "0.11.0"
 
 [dev-dependencies]
 af-export = { path = ".", features = ["pack"] }
-serde_json = "1.0.154"
 # Reads the SVG back (the tree already has it, through sacm).
 roxmltree = "0.21.2"
 # Reads the samples in tests.

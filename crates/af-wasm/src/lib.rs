@@ -1083,6 +1083,29 @@ impl WasmCore {
         })
     }
 
+    /// File ▸ Export ▸ Interactive Diagram… (X3): the page `request` (a
+    /// `PageExport` as JSON) asks for, its faces not yet embedded, or why
+    /// there is none. The export module packs it, as an SVG.
+    ///
+    /// # Errors
+    ///
+    /// When `request` is not a `PageExport`: `core-request`.
+    #[wasm_bindgen(js_name = exportPage)]
+    pub fn export_page(&mut self, request: &str) -> Result<ExportDrawn, JsError> {
+        let request: af_api::contract::PageExport =
+            serde_json::from_str(request).map_err(|_| JsError::new("core-request"))?;
+        Ok(match self.core.export_page(&request) {
+            Ok(export) => ExportDrawn {
+                refused: None,
+                unpacked: json(&export)?,
+            },
+            Err(code) => ExportDrawn {
+                refused: Some(code.to_owned()),
+                unpacked: String::new(),
+            },
+        })
+    }
+
     /// The bytes of the face at `index` of `FaceName::ALL`, as handed in:
     /// what the export module subsets. Empty for no such face.
     #[wasm_bindgen(js_name = fontBytes)]

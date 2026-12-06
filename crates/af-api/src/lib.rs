@@ -2029,23 +2029,7 @@ impl Core {
         };
         let words = &request.words;
         let stem = af_export::case_stem(&request.file);
-        let case = document
-            .roots()
-            .find(|root| root.kind() == sacm::model::ElementKind::AssuranceCasePackage)
-            .and_then(|root| root.name().and_then(|name| name.content()))
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .unwrap_or(&words.unnamed_case)
-            .to_owned();
-        let module_name = |id: &str| {
-            document
-                .get(id)
-                .and_then(|package| package.name().and_then(|name| name.content()))
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-                .unwrap_or(&words.unnamed_module)
-                .to_owned()
-        };
+        let module_name = |id: &str| module_name(document, id, words);
         let language = self.language.clone();
         // The view of `package`, or of the whole case when it is none or no
         // longer an argument package, as the canvas then shows it, and the
@@ -2069,20 +2053,7 @@ impl Core {
                 engine.layout_split(view, marks)
             };
             mark_terms(engine, document, view, &language, &mut laid);
-            let counts = af_export::counts(&laid);
-            let numbers = [
-                counts.goals.to_string(),
-                counts.strategies.to_string(),
-                counts.solutions.to_string(),
-                counts.undeveloped.to_string(),
-            ];
-            let title = match package {
-                Some(id) => af_export::fill(
-                    &words.module_title,
-                    &[("case", &case), ("module", &module_name(id))],
-                ),
-                None => af_export::fill(&words.case_title, &[("case", &case)]),
-            };
+            let title = diagram_title(document, package, words);
             let title = match fragment {
                 Some(name) => af_export::fill(
                     &words.fragment_title,
@@ -2090,15 +2061,7 @@ impl Core {
                 ),
                 None => title,
             };
-            let description = af_export::fill(
-                &words.description,
-                &[
-                    ("goals", &numbers[0]),
-                    ("strategies", &numbers[1]),
-                    ("solutions", &numbers[2]),
-                    ("undeveloped", &numbers[3]),
-                ],
-            );
+            let description = diagram_description(&laid, words);
             let nodes: std::collections::HashMap<&str, &view::Node> = view
                 .nodes
                 .iter()
@@ -2188,6 +2151,63 @@ impl Core {
                 })
             }
         }
+    }
+
+    /// File ▸ Export ▸ Interactive Diagram… (X3 of
+    /// `docs/roadmap/diagram-export.md`), its faces not yet embedded: the
+    /// diagram shown as one HTML page, `<case>.html`, with `request`'s
+    /// viewer and words: the drawing of [`Core::export_svg`] as data
+    /// (DX11), each node's details and the argument's outline, which the
+    /// viewer reads (DX13, DX22). `af_export::pack` embeds the faces and
+    /// writes the page, as for an SVG. Nothing of the case changes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Core::export_svg`]: `AF-EXPORT-001`, `AF-EXPORT-002` and
+    /// `AF-EXPORT-006`; and `AF-EXPORT-011` for a viewer the page cannot
+    /// hold.
+    pub fn export_page(
+        &mut self,
+        request: &contract::PageExport,
+    ) -> Result<af_export::Export, &'static str> {
+        let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
+            return Err(EXPORT_NOTHING_OPEN);
+        };
+        if open.proposed.is_some() {
+            return Err(EXPORT_PROPOSAL_SHOWN);
+        }
+        let document = open.session.document();
+        let words = &request.words;
+        let shown = open
+            .package
+            .as_deref()
+            .and_then(|id| view::of_package(document, &open.view, id));
+        let package = open.package.as_deref().filter(|_| shown.is_some());
+        let view = shown.as_ref().unwrap_or(&open.view);
+        let mut laid = engine.layout(view);
+        mark_terms(engine, document, view, &self.language, &mut laid);
+        let title = diagram_title(document, package, words);
+        let description = diagram_description(&laid, words);
+        let page = af_export::page::page(
+            engine,
+            view,
+            &laid,
+            &af_layout::svg::Words {
+                title: &title,
+                description: &description,
+                language: &self.language,
+            },
+            &words.notice,
+            &af_export::page::Viewer {
+                script: request.viewer.script.clone(),
+                style: request.viewer.style.clone(),
+            },
+        )
+        .map_err(af_export::Refusal::code)?;
+        Ok(af_export::Export::Html {
+            name: format!("{}.html", af_export::case_stem(&request.file)),
+            page: Box::new(page),
+        })
     }
 
     /// The bytes of `face` as handed in, which `af_export::pack` subsets
@@ -4195,6 +4215,67 @@ fn write_refused(code: &str) -> WriteResult {
     WriteResult::Refused {
         code: code.to_owned(),
     }
+}
+
+/// The name of the case of `document`, or `words`' for a case with none.
+fn case_name(document: &sacm::model::Document, words: &contract::ExportWords) -> String {
+    document
+        .roots()
+        .find(|root| root.kind() == sacm::model::ElementKind::AssuranceCasePackage)
+        .and_then(|root| root.name().and_then(|name| name.content()))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(&words.unnamed_case)
+        .to_owned()
+}
+
+/// The name of the package `id`, or `words`' for a package with none.
+fn module_name(
+    document: &sacm::model::Document,
+    id: &str,
+    words: &contract::ExportWords,
+) -> String {
+    document
+        .get(id)
+        .and_then(|package| package.name().and_then(|name| name.content()))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(&words.unnamed_module)
+        .to_owned()
+}
+
+/// An exported diagram's title (DX4): `package`'s diagram or the whole
+/// case's, in `words`.
+fn diagram_title(
+    document: &sacm::model::Document,
+    package: Option<&str>,
+    words: &contract::ExportWords,
+) -> String {
+    let case = case_name(document, words);
+    match package {
+        Some(id) => af_export::fill(
+            &words.module_title,
+            &[
+                ("case", &case),
+                ("module", &module_name(document, id, words)),
+            ],
+        ),
+        None => af_export::fill(&words.case_title, &[("case", &case)]),
+    }
+}
+
+/// An exported diagram's description (DX4): what `laid` draws, counted.
+fn diagram_description(laid: &af_layout::Diagram, words: &contract::ExportWords) -> String {
+    let counts = af_export::counts(laid);
+    af_export::fill(
+        &words.description,
+        &[
+            ("goals", &counts.goals.to_string()),
+            ("strategies", &counts.strategies.to_string()),
+            ("solutions", &counts.solutions.to_string()),
+            ("undeveloped", &counts.undeveloped.to_string()),
+        ],
+    )
 }
 
 /// Marks where the statements of `laid`'s nodes use the glossary's terms
