@@ -824,13 +824,20 @@ export type ElementReference = {
 /**
  * The SACM id of the argument package a module reference names, which
  * "Open module" shows; of the argument package binding a contract
- * reference names, which is not drawn yet (`AF-VIEW-022`).
+ * reference names, its contract module (R30), which "Open contract
+ * module" shows.
  */
 names: string, 
 /**
  * Its module or contract identifier (MX5), the one drawn.
  */
-identifier: string, };
+identifier: string, 
+/**
+ * Whether what it names is drawn, so that it opens: a module, or a
+ * contract module the view draws; false for a binding R15 keeps out
+ * (`AF-VIEW-022`).
+ */
+opens: boolean, };
 
 export type RemovalNode = { 
 /**

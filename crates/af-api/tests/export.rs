@@ -724,3 +724,48 @@ fn x4_every_module_is_a_view_the_one_shown_first() {
             .all(|node| node.get("opens").is_none())
     );
 }
+
+#[test]
+fn k1_a_contract_module_shown_is_the_diagram_exported_and_one_of_every_module() {
+    // R30 (contracts plan CA5): the SVG and the interactive page draw the
+    // contract module when it is shown, as the canvas does.
+    let mut core = opened("contract.sacm.xmi");
+    assert!(core.show_package(Some("contract_braking")));
+    let exported = packed(
+        &mut core,
+        &request(ExportScope::Shown, ExportTheme::Light, "contract.sacm.xmi"),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    let svg = text(&exported.bytes);
+    for id in ["away_required", "away_provided", "away_context"] {
+        assert!(svg.contains(&format!("id=\"af-{id}\"")), "{id}");
+    }
+    assert!(
+        !svg.contains("id=\"af-G1\""),
+        "the vehicle's goal is not in it"
+    );
+    let page = core
+        .export_page(&page_request("contract.sacm.xmi", "void 0;"))
+        .unwrap_or_else(|code| panic!("{code}"));
+    let page = af_export::pack(&page, |face| core.font_bytes(face).unwrap_or_default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let html = text(&page);
+    assert!(html.contains("away_required") && !html.contains("\"G1\""));
+    // Every module: the two modules and the contract module, as the Case
+    // Explorer lists them.
+    assert!(core.show_package(None));
+    let exported = packed(
+        &mut core,
+        &request(
+            ExportScope::Modules,
+            ExportTheme::Light,
+            "contract.sacm.xmi",
+        ),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    let names: Vec<String> = entries(&exported.bytes)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["Vehicle.svg", "Braking.svg", "BrakingContract.svg"]);
+}

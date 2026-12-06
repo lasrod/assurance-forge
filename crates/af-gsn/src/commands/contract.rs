@@ -13,8 +13,9 @@
 //!
 //! "This decorator cannot be used within a contract module" (Table 1:4-1;
 //! contracts plan CA7): a contract module is an `ArgumentPackageBinding`,
-//! whose elements the view does not draw yet (R15), so no node of one is
-//! marked here. Its own refusal comes with contract modules (K1, K2).
+//! drawn since the contracts plan's K1 (R30), where a file's mark is
+//! reported (AF-GSN-022). A goal of its own is a file's only (CA4), and its
+//! refusal here comes with K2.
 
 use sacm::edit::{
     self, BatchError, CreateTaggedValue, DeleteElement, SetAssertionDeclaration, SetContent,

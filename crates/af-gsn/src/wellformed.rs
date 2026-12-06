@@ -34,7 +34,12 @@
 //! §1:4.3.7): a line from one, a contract reference as context, and a
 //! module reference naming a module it is part of. AF-GSN-020 (M9) is a
 //! goal to be supported by contract that is supported in its module
-//! (§1:4.3.2).
+//! (§1:4.3.2). AF-GSN-021 to 024 (the contracts plan's K1,
+//! `docs/roadmap/modular-contracts.md`, CA6 and CA7) are about what a
+//! contract module may not hold: a module or contract reference, the
+//! to-be-supported-by-contract decorator, a public element (Table 1:4-1,
+//! §1:4.7.3), and an away element citing what no interface taking part in
+//! it publishes (§1:4.7.3).
 
 use std::collections::{HashMap, HashSet};
 
@@ -114,6 +119,24 @@ pub enum Rule {
     /// modular plan MX18). Not an away goal, whose mark is the cited
     /// goal's (AF-GSN-014).
     ContractGoalSupported,
+    /// AF-GSN-021: a module or contract reference held in a contract module:
+    /// each "cannot be used within a contract module" (GSN v3 Table 1:4-1;
+    /// contracts plan CA7).
+    ReferenceInContract,
+    /// AF-GSN-022: a goal of a contract module marked to be supported by
+    /// contract: the decorator "cannot be used within a contract module"
+    /// (GSN v3 Table 1:4-1; CA7).
+    ContractMarkInContract,
+    /// AF-GSN-023: a public element of a contract module: it "does not have
+    /// a module interface of its own and cannot publish public elements"
+    /// (GSN v3 §1:4.7.3; CA7).
+    PublicInContract,
+    /// AF-GSN-024: an away element of a contract module citing an element
+    /// that no interface taking part in the contract publishes: its
+    /// references "can only be made to elements that exist in module
+    /// interfaces that have been made visible to it" (GSN v3 §1:4.7.3;
+    /// CA6). It takes the place of AF-GSN-016 there.
+    AwayOutsideContract,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -129,7 +152,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 20] = [
+    pub const ALL: [Rule; 24] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -150,6 +173,10 @@ impl Rule {
         Rule::ContractAsContext,
         Rule::ReferenceToOwnModule,
         Rule::ContractGoalSupported,
+        Rule::ReferenceInContract,
+        Rule::ContractMarkInContract,
+        Rule::PublicInContract,
+        Rule::AwayOutsideContract,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -175,6 +202,10 @@ impl Rule {
             Rule::ContractAsContext => "AF-GSN-018",
             Rule::ReferenceToOwnModule => "AF-GSN-019",
             Rule::ContractGoalSupported => "AF-GSN-020",
+            Rule::ReferenceInContract => "AF-GSN-021",
+            Rule::ContractMarkInContract => "AF-GSN-022",
+            Rule::PublicInContract => "AF-GSN-023",
+            Rule::AwayOutsideContract => "AF-GSN-024",
         }
     }
 
@@ -203,15 +234,23 @@ impl Rule {
             // Table 1:4-1 defines each away element, and §1:4.3.2 forbids
             // developing an away goal: the C++ application named the
             // element's own requirement for its away checks.
-            Rule::AwayDeveloped | Rule::AwayTextDiffers | Rule::AwayNotPublished => "GSN3-MOD-003",
+            Rule::AwayDeveloped
+            | Rule::AwayTextDiffers
+            | Rule::AwayNotPublished
+            | Rule::AwayOutsideContract => "GSN3-MOD-003",
             // Table 1:4-1 defines the module reference (GSN3-MOD-008) and
             // the contract reference (GSN3-MOD-009); a line from one names
             // its kind's ([`Finding::requirement`]).
-            Rule::ReferenceDeveloped | Rule::ReferenceToOwnModule => "GSN3-MOD-008",
+            Rule::ReferenceDeveloped | Rule::ReferenceToOwnModule | Rule::ReferenceInContract => {
+                "GSN3-MOD-008"
+            }
             Rule::ContractAsContext => "GSN3-MOD-009",
             // Table 1:4-1 defines the decorator, §1:4.3.2 forbids
             // decomposing the goal it marks.
-            Rule::ContractGoalSupported => "GSN3-MOD-013",
+            Rule::ContractGoalSupported | Rule::ContractMarkInContract => "GSN3-MOD-013",
+            // Table 1:4-1 defines the public decorator; §1:4.7.3 forbids it
+            // in a contract module.
+            Rule::PublicInContract => "GSN3-MOD-012",
         }
     }
 
@@ -228,7 +267,8 @@ impl Rule {
             | Rule::BallOnInstantiated
             | Rule::LabelOnHollowBall
             | Rule::AwayTextDiffers
-            | Rule::AwayNotPublished => Severity::Warning,
+            | Rule::AwayNotPublished
+            | Rule::AwayOutsideContract => Severity::Warning,
             Rule::PatternNotation => Severity::Info,
             _ => Severity::Error,
         }
@@ -259,7 +299,10 @@ impl Finding {
     /// node (GSN v3 Table 1:4-1): GSN3-MOD-003 to 007 for an away goal,
     /// solution, context, assumption and justification.
     pub fn requirement(&self, view: &View) -> &'static str {
-        if self.rule == Rule::ReferenceDeveloped {
+        if matches!(
+            self.rule,
+            Rule::ReferenceDeveloped | Rule::ReferenceInContract
+        ) {
             let contract = self
                 .nodes
                 .first()
@@ -273,7 +316,10 @@ impl Finding {
         }
         if !matches!(
             self.rule,
-            Rule::AwayDeveloped | Rule::AwayTextDiffers | Rule::AwayNotPublished
+            Rule::AwayDeveloped
+                | Rule::AwayTextDiffers
+                | Rule::AwayNotPublished
+                | Rule::AwayOutsideContract
         ) {
             return self.rule.requirement();
         }
@@ -335,16 +381,11 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         .map(|node| node.id.as_str())
         .collect();
     // AF-GSN-014: the away elements a line may not leave, those outside a
-    // contract module (§1:4.3.2, MX8).
+    // contract module (§1:4.3.2, MX8; R31).
     let undevelopable: HashSet<&str> = view
         .nodes
         .iter()
-        .filter(|node| node.away.is_some())
-        .filter(|node| {
-            document
-                .get(&node.id)
-                .is_none_or(|element| !in_contract_module(element))
-        })
+        .filter(|node| node.away.is_some() && node.contract.is_none())
         .map(|node| node.id.as_str())
         .collect();
     let mut findings = Vec::new();
@@ -548,11 +589,38 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         .iter()
         .map(|node| (node.id.as_str(), node.public))
         .collect();
+    // AF-GSN-024 in its place in a contract module (§1:4.7.3, CA6).
     for node in &view.nodes {
-        if let Some(away) = &node.away {
-            if not_published(&public, &interfaced, document, away) {
+        let Some(away) = &node.away else {
+            continue;
+        };
+        let rule = match &node.contract {
+            None => not_published(&public, &interfaced, document, away)
+                .then_some(Rule::AwayNotPublished),
+            Some(contract) => outside_contract(&public, &interfaced, document, away, contract)
+                .then_some(Rule::AwayOutsideContract),
+        };
+        if let Some(rule) = rule {
+            findings.push(Finding {
+                rule,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+
+    // AF-GSN-021 to 023: once per node of a contract module that is what
+    // one may not hold (Table 1:4-1, §1:4.7.3; CA7). An away goal there
+    // does not repeat the cited goal's contract mark (R31).
+    for node in view.nodes.iter().filter(|node| node.contract.is_some()) {
+        for (breaks, rule) in [
+            (node.kind.is_reference(), Rule::ReferenceInContract),
+            (node.supported_by_contract, Rule::ContractMarkInContract),
+            (node.public, Rule::PublicInContract),
+        ] {
+            if breaks {
                 findings.push(Finding {
-                    rule: Rule::AwayNotPublished,
+                    rule,
                     nodes: vec![node.id.clone()],
                     relationship: None,
                 });
@@ -690,6 +758,53 @@ pub fn unpublished_module(document: &Document, view: &View, finding: &Finding) -
         .and_then(|node| node.away.as_ref())?;
     let module = crate::interfaces::Interfaced::of(document).module(document, &away.cites)?;
     crate::view::module_identifier(document, &module)
+}
+
+/// AF-GSN-024: whether the element the away element `away`, held in the
+/// contract module `contract`, repeats is published by no interface taking
+/// part in the contract (§1:4.7.3; CA6). Published by one when its citation
+/// goes through a participant interface (R20), or a citation in a
+/// participant interface publishes it (R26). A participant that is an
+/// argument package, not an interface (SACM 2.3 §11.5's OCL asks for
+/// interfaces), takes part with what AF-GSN-016 lets be cited of it: any
+/// element it holds when it has no interface, else what an interface
+/// publishes.
+fn outside_contract(
+    public: &HashMap<&str, bool>,
+    interfaced: &crate::interfaces::Interfaced,
+    document: &Document,
+    away: &crate::view::Away,
+    contract: &str,
+) -> bool {
+    let Some(binding) = document.get(contract) else {
+        return false;
+    };
+    let participants: HashSet<&str> = binding
+        .participant_packages()
+        .iter()
+        .map(|id| id.as_str())
+        .collect();
+    let through = document.get(&away.module).is_some_and(|module| {
+        module.kind() == SacmKind::ArgumentPackageInterface
+            && participants.contains(module.id().as_str())
+    });
+    if through {
+        return false;
+    }
+    let published = crate::interfaces::interface_citations(document, &away.cites)
+        .iter()
+        .filter_map(|citation| document.get(citation.as_str())?.parent())
+        .any(|interface| participants.contains(interface.id().as_str()));
+    if published {
+        return false;
+    }
+    let held = participants.iter().any(|participant| {
+        document
+            .get(participant)
+            .is_some_and(|package| package.kind() == SacmKind::ArgumentPackage)
+            && within(document, &away.cites, participant)
+    });
+    !(held && !not_published(public, interfaced, document, away))
 }
 
 /// AF-GSN-011 to 013: the Pattern Extension (pattern plan PT12). Per node
@@ -836,23 +951,6 @@ pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
         differs.push(OwnText::Statement);
     }
     differs
-}
-
-/// Whether `element` is held, at any depth, in an `ArgumentPackageBinding`:
-/// a contract module (mapping record, ContractModule), where an away
-/// element may be developed (§1:4.3.2, Table 1:4-2). Today the view does
-/// not draw a binding's elements (R15), so no away element it draws is in
-/// one; reading bindings (CA5 of `docs/roadmap/modular-contracts.md`) draws
-/// them, and this keeps AF-GSN-014 from reporting them.
-fn in_contract_module(element: SacmElement<'_>) -> bool {
-    let mut holder = element.parent();
-    while let Some(container) = holder {
-        if container.kind() == SacmKind::ArgumentPackageBinding {
-            return true;
-        }
-        holder = container.parent();
-    }
-    false
 }
 
 /// A Solution, Context, Assumption or Justification: nothing goes under it.

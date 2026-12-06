@@ -722,6 +722,13 @@ pub struct Element {
     /// contract's. Absent for any other node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub names: Option<Names>,
+    /// For a node of a contract module (GSN v3 §1:4.7; contracts plan CA5):
+    /// that contract module, an argument package binding relating the
+    /// interfaces of two or more modules. Its away elements cite what those
+    /// interfaces publish, and an away goal there may be supported by
+    /// others (§1:4.3.2). Absent for a node of an ordinary module.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_module: Option<Names>,
 }
 
 /// What a module or contract reference names: a module reference stands
@@ -730,8 +737,8 @@ pub struct Element {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Names {
     /// The SACM id of the argument package a module reference names, or of
-    /// the argument package binding a contract reference names (a contract
-    /// module, which the application does not draw yet).
+    /// the argument package binding a contract reference names, a contract
+    /// module, or of the contract module a node is held in.
     pub id: String,
     /// The module or contract identifier GSN draws in it: its name, or its
     /// id when it has none or another shares it. The case's text, data.
@@ -822,13 +829,17 @@ pub struct TreeRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiplicity: Option<Multiplicity>,
     /// An away element (MX19): the element it repeats and its module. It
-    /// has nothing under it here.
+    /// has nothing under it here, unless it is in a contract module.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away: Option<Away>,
     /// A module or contract reference (MX17): what it names. It has nothing
     /// under it here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub names: Option<Names>,
+    /// The contract module the node is held in (CA5). Absent for a node of
+    /// an ordinary module.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_module: Option<Names>,
 }
 
 /// `argument_tree`.
@@ -1061,21 +1072,21 @@ pub const TOOLS: &[Tool] = &[
         true,
         Nothing,
         Overview,
-        "The open case at a glance: its packages, its nodes by kind, its problems and its review."
+        "The open case at a glance: its packages (an ArgumentPackage is a module; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review."
     ),
     tool!(
         "element",
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others."
     ),
     tool!(
         "argument_tree",
         true,
         TreeRequest,
         Tree,
-        "The argument as a tree, from a node or the top, to a depth of at most 6, paged. A module or contract reference's row says, in names, what it names."
+        "The argument as a tree, from a node or the top, to a depth of at most 6, paged. A module or contract reference's row says, in names, what it names; a row of a contract module's node says which, in contract_module."
     ),
     tool!(
         "problems",

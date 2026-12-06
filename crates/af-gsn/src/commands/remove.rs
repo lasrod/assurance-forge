@@ -375,8 +375,8 @@ impl Plan {
         }
         let all: HashSet<&str> = deleted.iter().map(ElementId::as_str).collect();
         // MX16: a citation in an interface that something else names, such
-        // as a binding's relationship (R15), which the diagram does not
-        // draw, would change unseen: refused, as W19 refuses. An away
+        // as a relationship of an interface, which the diagram does not
+        // draw (R15), would change unseen: refused, as W19 refuses. An away
         // element citing one is refused above (W63). Between the citations
         // themselves only a promotion's citedElement is part of what goes;
         // one naming another by any other link, such as a metaClaim, is

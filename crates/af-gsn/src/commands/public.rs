@@ -74,9 +74,9 @@ pub fn public_change(
             return Err(Refusal::PublicCitedByAway);
         }
         let citations = interface_citations(document, id);
-        // Anything else that names a citation removed, such as a binding's
-        // relationship (R15), which the diagram does not draw, would change
-        // unseen: refused, as W19 refuses. Only one citation citing another
+        // Anything else that names a citation removed, such as a
+        // relationship of an interface, which the diagram does not draw
+        // (R15), would change unseen: refused, as W19 refuses. Only one citation citing another
         // (a promotion) is part of what goes; a citation naming another by
         // any other link, such as a metaClaim, is refused too.
         for citation in &citations {

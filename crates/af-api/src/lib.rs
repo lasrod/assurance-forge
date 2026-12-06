@@ -594,19 +594,21 @@ impl Core {
     }
 
     /// Shows the argument package with SACM id `package` as the diagram, or
-    /// the whole case when `None` (A5 of the ACP plan). Answers whether it is
-    /// shown: `false` when nothing is open or `package` is no argument
-    /// package, and the diagram is then as it was. Another package than the
-    /// one shown is a new layout of the same revision.
+    /// the contract module (R30; contracts plan CA5), or the whole case
+    /// when `None` (A5 of the ACP plan). Answers whether it is shown:
+    /// `false` when nothing is open or `package` is neither an argument
+    /// package nor a contract module the view draws, and the diagram is
+    /// then as it was. Another package than the one shown is a new layout
+    /// of the same revision.
     pub fn show_package(&mut self, package: Option<&str>) -> bool {
         let Some(open) = self.open.as_mut() else {
             return false;
         };
         if let Some(id) = package {
-            let is_package =
-                open.session.document().get(id).is_some_and(|element| {
-                    element.kind() == sacm::model::ElementKind::ArgumentPackage
-                });
+            let is_package = open.session.document().get(id).is_some_and(|element| {
+                element.kind() == sacm::model::ElementKind::ArgumentPackage
+                    || view::is_contract_module(element)
+            });
             if !is_package {
                 return false;
             }
@@ -739,6 +741,7 @@ impl Core {
                 .map(|reference| contract::ElementReference {
                     names: reference.names.clone(),
                     identifier: reference.identifier.clone(),
+                    opens: reference.opens,
                 }),
             public: node.public,
             public_refusal: public_refusal.map(|refusal| refusal.code().to_owned()),
@@ -2039,16 +2042,27 @@ impl Core {
         &mut self,
         request: &contract::SvgExport,
     ) -> Result<af_export::Export, &'static str> {
-        // The argument packages, depth first in document order, as the Case
-        // Explorer lists them.
+        // The argument packages and the contract modules (R30), depth first
+        // in document order, as the Case Explorer lists them.
         let modules: Vec<String> = match request.scope {
             contract::ExportScope::Shown => Vec::new(),
-            contract::ExportScope::Modules => self
-                .packages()
-                .into_iter()
-                .filter(|package| package.kind == "ArgumentPackage")
-                .map(|package| package.id)
-                .collect(),
+            contract::ExportScope::Modules => {
+                let contracts: Vec<String> = self.open.as_ref().map_or_else(Vec::new, |open| {
+                    let document = open.session.document();
+                    document
+                        .elements()
+                        .filter(|element| view::is_contract_module(*element))
+                        .map(|element| element.id().as_str().to_owned())
+                        .collect()
+                });
+                self.packages()
+                    .into_iter()
+                    .filter(|package| {
+                        package.kind == "ArgumentPackage" || contracts.contains(&package.id)
+                    })
+                    .map(|package| package.id)
+                    .collect()
+            }
         };
         let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
             return Err(EXPORT_NOTHING_OPEN);

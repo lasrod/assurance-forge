@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 19] = [
+const SAMPLES: [&str; 21] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -39,6 +39,9 @@ const SAMPLES: [&str; 19] = [
     // To be supported by contract (M9).
     "modular-contract.sacm.xmi",
     "modular-contract-checks.sacm.xmi",
+    // Contract modules (the contracts plan's K1).
+    "contract.sacm.xmi",
+    "contract-checks.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -3101,4 +3104,54 @@ fn mx18_the_geometry_check_finds_a_contract_decorator_out_of_place() {
             .collect::<Vec<_>>(),
         vec!["S1"]
     );
+}
+
+#[test]
+fn k1_a_contract_module_is_laid_out_as_an_argument_view() {
+    // R30 (contracts plan CA5): its own diagram, drawn with the argument
+    // view's notation (GSN v3 §1:4.3.5, §2:9.4): the away goal requiring
+    // support on top, the one providing it below, each away context and
+    // assumption beside its goal. One geometry, held by the check.
+    let bytes = testdata("sacm/contract.sacm.xmi");
+    let output = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let document = output.document();
+    for language in ["en", "ja"] {
+        let whole = view(document, language);
+        let contract = af_gsn::view::of_package(document, &whole, "contract_braking")
+            .expect("a contract module");
+        let diagram = engine().layout(&contract);
+        let report = check(&diagram);
+        assert!(report.is_valid(), "{language}: {report:?}");
+        assert_eq!(diagram.nodes.len(), 4);
+        let top = node(&diagram, "away_required").shape.rect;
+        let provided = node(&diagram, "away_provided").shape.rect;
+        assert!(provided.y > top.bottom(), "{language}: support below");
+        for (context, of) in [
+            ("away_assumption", "away_required"),
+            ("away_context", "away_provided"),
+        ] {
+            let context = node(&diagram, context).shape.rect;
+            let of = node(&diagram, of).shape.rect;
+            assert!(
+                context.x >= of.right() || context.right() <= of.x,
+                "{language}: context beside"
+            );
+        }
+        // Each is drawn with its module compartment (Table 1:4-1).
+        for id in [
+            "away_required",
+            "away_assumption",
+            "away_provided",
+            "away_context",
+        ] {
+            assert!(node(&diagram, id).away.is_some(), "{language}: {id}");
+        }
+        // The contract reference in the vehicle module opens it (R28).
+        let vehicle = engine().layout(&whole);
+        assert_eq!(
+            node(&vehicle, "ref_contract").opens_module.as_deref(),
+            Some("contract_braking")
+        );
+    }
 }

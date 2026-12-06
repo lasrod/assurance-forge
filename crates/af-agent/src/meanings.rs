@@ -354,6 +354,23 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-020",
         "The goal is marked to be supported by contract, yet it is supported in its own module: a goal whose support is to come from another module by a contract must not be decomposed where it is (GSN v3 1:4.3.2). No repair is offered: the author either clears the mark (setSupportedByContract false) or removes the support.",
     ),
+    // What a contract module may not hold (contracts plan K1, CA6, CA7).
+    (
+        "AF-GSN-021",
+        "A module or contract reference is held in a contract module, where neither can be used (GSN v3 Table 1:4-1): a contract module relates the interfaces of modules through away elements. No repair is offered: whether the reference or its place is wrong is the author's to say.",
+    ),
+    (
+        "AF-GSN-022",
+        "A goal of a contract module is marked to be supported by contract, a decorator that cannot be used within a contract module (GSN v3 Table 1:4-1). No repair is offered.",
+    ),
+    (
+        "AF-GSN-023",
+        "An element of a contract module is public: an interface publishes it, yet a contract module has no interface of its own and cannot publish public elements (GSN v3 1:4.7.3). No repair is offered.",
+    ),
+    (
+        "AF-GSN-024",
+        "An away element of a contract module cites an element that no interface taking part in the contract publishes: a contract module's references can only be made to elements in the interfaces of the modules it relates (GSN v3 1:4.7.3). No repair is offered: the module's author publishes the element, or the contract cites another.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -705,7 +722,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-022",
-        "The element is a contract reference: the contract module it names (an argument package binding) is not drawn yet, so it does not open. The reference itself is drawn.",
+        "The element is a contract reference whose contract module (an argument package binding) is held in an assurance case package's interface or binding, which the view does not draw, so it does not open. The reference itself is drawn.",
     ),
     (
         "AF-VIEW-023",

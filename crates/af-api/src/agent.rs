@@ -68,6 +68,16 @@ fn names(reference: &af_gsn::view::Reference) -> af_agent::Names {
     }
 }
 
+/// The contract module a node is held in, as an agent reads it (R30): its
+/// SACM id and the contract identifier GSN draws (R28).
+fn contract_module(open_document: &sacm::model::Document, contract: &str) -> af_agent::Names {
+    af_agent::Names {
+        id: contract.to_owned(),
+        name: af_gsn::view::module_identifier(open_document, contract)
+            .unwrap_or_else(|| contract.to_owned()),
+    }
+}
+
 /// One more of `name` in `counts`, in the order first met.
 fn tally(counts: &mut Vec<af_agent::Count>, name: &str) {
     match counts.iter_mut().find(|count| count.name == name) {
@@ -822,6 +832,10 @@ impl Core {
             evidence,
             away: node.away.as_ref().map(away),
             names: node.reference.as_ref().map(names),
+            contract_module: node.contract.as_deref().and_then(|contract| {
+                let open = self.open.as_ref()?;
+                Some(contract_module(open.session.document(), contract))
+            }),
         })))
     }
 
@@ -878,6 +892,11 @@ impl Core {
             .flat_map(|view| &view.nodes)
             .filter_map(|node| Some((node.id.as_str(), node.reference.as_ref()?)))
             .collect();
+        let contracts: HashMap<&str, &str> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter_map(|node| Some((node.id.as_str(), node.contract.as_deref()?)))
+            .collect();
         let mut balls: HashMap<&str, &af_gsn::view::Multiplicity> = HashMap::new();
         for edge in view.into_iter().flat_map(|view| &view.edges) {
             if let (false, Some(ball)) = (edge.to_relationship, &edge.multiplicity) {
@@ -913,6 +932,10 @@ impl Core {
                 multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
                 away: aways.get(row.id.as_str()).map(|repeated| away(repeated)),
                 names: references.get(row.id.as_str()).map(|named| names(named)),
+                contract_module: contracts.get(row.id.as_str()).and_then(|contract| {
+                    let open = self.open.as_ref()?;
+                    Some(contract_module(open.session.document(), contract))
+                }),
             });
         }
         let (rows, next) = page(

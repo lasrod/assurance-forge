@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_contract_checks">
+  <name content="ContractChecks" />
+  <description xmi:id="d_case"><content><value lang="en" content="What a contract module may not hold: a contract between a vehicle and a braking module, held in the system module beside them, that also holds a module reference, a contract reference, a goal of its own to be supported by contract, an element the system module's interface publishes, and an away goal citing the steering module, which takes no part in it." /><value lang="ja" content="契約モジュールが保持してはならないもの: 車両モジュールと制動モジュールの間の契約で、それらと並んでシステムモジュールに置かれ、モジュール参照、契約参照、契約による支持予定の独自のゴール、システムモジュールのインターフェースが公開する要素、契約に参加しない操舵モジュールを引用するアウェイゴールも保持するもの。" /></content></description>
+  <!-- A module holding modules and the contract between them (CA3 a; MX21). -->
+  <argumentPackage xmi:id="pkg_system">
+    <name content="System" />
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_vehicle">
+      <name content="Vehicle" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+        <name content="BrakingSafe" />
+        <description xmi:id="d_G1"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_contract" referencedArtifactElement="contract_checks">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract" source="ref_contract" target="G1">
+        <name content="ev_contract" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_vehicle" implements="pkg_vehicle">
+        <name content="VehicleInterface" />
+        <argumentElement xmi:type="sacm:Claim" xmi:id="api_G1" isCitation="true" citedElement="G1" assertionDeclaration="asCited">
+          <name content="" />
+        </argumentElement>
+      </argumentElement>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_braking">
+      <name content="Braking" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+        <name content="BrakingSystemSafe" />
+        <description xmi:id="d_BG1"><content><value lang="en" content="The braking system stops the vehicle within the required distance." /><value lang="ja" content="制動システムは、要求される距離内で車両を停止させる。" /></content></description>
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">
+        <name content="BrakeTestReport" />
+        <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+      </argumentElement>
+      <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">
+        <name content="ev_brake_test" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+        <name content="BrakingInterface" />
+        <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG1" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+          <name content="" />
+        </argumentElement>
+      </argumentElement>
+    </argumentElement>
+    <!-- A module that takes no part in the contract, with no interface. -->
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_steering">
+      <name content="Steering" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="SG1">
+        <name content="SteeringSafe" />
+        <description xmi:id="d_SG1"><content><value lang="en" content="Steering is acceptably safe." /><value lang="ja" content="操舵は許容できる程度に安全である。" /></content></description>
+      </argumentElement>
+    </argumentElement>
+    <!-- The system module's interface publishes an element of the contract (AF-GSN-023: a contract module cannot publish public elements, 1:4.7.3). -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_system" implements="pkg_system">
+      <name content="SystemInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_away_provided" isCitation="true" citedElement="away_provided" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+    <!-- The contract module between the vehicle and the braking interfaces. -->
+    <argumentElement xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract_checks" participantPackage="api_vehicle api_braking">
+      <name content="CheckedContract" />
+      <!-- The vehicle goal itself, which the vehicle interface publishes: no problem. -->
+      <argumentElement xmi:type="sacm:Claim" xmi:id="away_required" isCitation="true" citedElement="G1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <!-- Through the braking interface, and published by the system interface: AF-GSN-023. -->
+      <argumentElement xmi:type="sacm:Claim" xmi:id="away_provided" isCitation="true" citedElement="api_BG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <!-- The steering module takes no part in the contract: AF-GSN-024 under GSN3-MOD-003. -->
+      <argumentElement xmi:type="sacm:Claim" xmi:id="away_steering" isCitation="true" citedElement="SG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <!-- Braking evidence the braking interface does not publish: AF-GSN-024 under GSN3-MOD-004, in place of AF-GSN-016. -->
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_unpublished" isCitation="true" citedElement="BSn1">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_unpublished" source="away_unpublished" target="away_provided">
+        <name content="ev_unpublished" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided away_steering" target="away_required">
+        <name content="inf_contract" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

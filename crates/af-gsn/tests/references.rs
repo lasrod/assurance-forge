@@ -164,8 +164,10 @@ fn r27_r28_the_fixture_reads_its_references() {
         Some("contract_brakes")
     );
     assert!(has_edge(&view, "G3", "ref_contract", EdgeKind::SupportedBy));
-    // R28: drawn; its contract module is not drawn yet (R15).
-    assert_eq!(codes(&view, "ref_contract"), vec![Code::ContractNotDrawn]);
+    // R28: drawn, and it opens its contract module (R30), so no code
+    // (AF-VIEW-022 narrowed by the contracts plan's K1).
+    assert!(codes(&view, "ref_contract").is_empty());
+    assert!(contract.reference.as_ref().is_some_and(|named| named.opens));
     for id in ["ref_braking", "ref_steering", "ref_braking_context"] {
         assert!(codes(&view, id).is_empty(), "{id}: {:?}", codes(&view, id));
     }
