@@ -30,7 +30,8 @@ export interface ViewState {
    * gives to select, is selected and brought into view. Without one, a
    * selection that is gone is cleared. With `keepSelection`, `added` is
    * brought into view and the selection stays, as Add as Context leaves the
-   * node it was asked for (L7).
+   * node it was asked for (L7). The first nodes of an empty view are fitted
+   * instead, as a file opened with them would be.
    */
   followEdit: (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection?: boolean) => void;
 }
@@ -120,9 +121,17 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
 
   const followEdit = useCallback(
     (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null, keepSelection = false) => {
-      // The view is moved now, not a fit: a relayout keeps it.
-      fitted.current = false;
       const nodes = before?.diagram.nodes ?? [];
+      // The first nodes of an empty view: it has nothing to keep in place,
+      // and its fit centred nothing, so they are fitted as a file opened
+      // with them would be (#765). Only this view's: another package's is
+      // started again as it is shown.
+      const first =
+        before !== null &&
+        nodes.length === 0 &&
+        next.diagram.nodes.length > 0 &&
+        before.package === next.package &&
+        Boolean(before.architecture) === Boolean(next.architecture);
       const find = (list: readonly DiagramNode[], id: string | null) => (id ? list.find((node) => node.id === id) : undefined);
       // The node kept in place is one that is still there: a removal takes
       // the anchor and the selection away, and selects what they were under.
@@ -131,8 +140,12 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
         [find(nodes, anchor), find(nodes, selectedRef.current), find(nodes, added)].find(survives) ?? nodes.find(survives);
       const keptAfter = kept && find(next.diagram.nodes, kept.id);
       const addedNode = find(next.diagram.nodes, added);
+      // The view is moved now, not a fit, and a relayout keeps it; the
+      // first nodes' fit is made again as a new file's is.
+      fitted.current = first;
       setViewport((view) => {
         if (!view) return view;
+        if (first) return fit(next.diagram.bounds, centreSize.width, centreSize.height);
         const placed = kept && keptAfter ? keepInPlace(view, kept.bounds, keptAfter.bounds) : view;
         return addedNode ? reveal(placed, addedNode.bounds, centreSize.width, centreSize.height) : placed;
       });

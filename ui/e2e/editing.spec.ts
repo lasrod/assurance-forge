@@ -296,7 +296,7 @@ test('Ctrl+Z held down undoes every add and ends on Undone, not on a refusal', a
   await expect(status(page)).toHaveText('Undone.');
 });
 
-test('on the empty canvas only a top-level Goal can be added, and a line has no menu', async ({ page }) => {
+test('on the empty canvas only a top-level Goal can be added, and a line’s menu is its own', async ({ page }) => {
   await opened(page);
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.click(box.x + 12, box.y + box.height - 12, { button: 'right' });
@@ -308,7 +308,10 @@ test('on the empty canvas only a top-level Goal can be added, and a line has no 
   const added = (await hook(page)).selected!;
   expect((await hook(page)).diagram!.diagram.edges.some((edge) => edge.to === added)).toBe(false);
 
-  // The line from cl_sub_1 down to ev_1, at its middle.
+  // The line from cl_sub_1 down to ev_1, at its middle, in view as the Goal
+  // added beside the tree is brought in: its menu is the line's (R4), not
+  // the empty canvas's. (Once a line had none; this passed only while the
+  // Goal centred in view left the line off the canvas, #765.)
   const state = await hook(page);
   const edge = state.diagram!.diagram.edges.find((candidate) => candidate.from === 'cl_sub_1' && candidate.to === 'ev_1')!;
   const [a, b] = [edge.points[0], edge.points[1]];
@@ -318,7 +321,7 @@ test('on the empty canvas only a top-level Goal can be added, and a line has no 
     box.y + ((a.y + b.y) / 2) * view.scale + view.offsetY,
     { button: 'right' },
   );
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveAccessibleName('Line');
 });
 
 test('an edit keeps the Argument Navigator’s closed branches closed', async ({ page }) => {
