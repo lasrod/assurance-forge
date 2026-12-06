@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type {
-  AcpMark, DiagramAt, DiagramEdge, TextStyle } from '../core/Core';
+  AcpMark, DiagramAt, DiagramEdge, DiagramNode, TextStyle } from '../core/Core';
 import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 import { report } from '../testHook';
@@ -172,6 +172,7 @@ export function DiagramCanvas({
   onMoveTo,
   onMoveToLine,
   onOpenPackage,
+  onOpenSymbol,
   onOpenAway,
   onAcp,
   onMoveCancel,
@@ -205,6 +206,8 @@ export function DiagramCanvas({
   onAcp?: (acp: AcpMark) => void;
   /** The name of another package was clicked, on a node of it: that package is to be shown. */
   onOpenPackage?: (id: string) => void;
+  /** A symbol of the architecture view was clicked, anywhere on it: what it opens is to be shown (CA13). */
+  onOpenSymbol?: (node: DiagramNode) => void;
   /**
    * The module of an away element was clicked: the package that holds the
    * element it repeats is to be shown, with that element selected.
@@ -594,6 +597,12 @@ export function DiagramCanvas({
     const acp = hitTest(diagram.diagram, viewport, point.x, point.y) ? null : hitAcp(diagram.diagram, viewport, point.x, point.y);
     if (acp && onAcp) {
       onAcp(acp);
+      return;
+    }
+    // A symbol of the architecture view opens its module (CA13).
+    const symbol = onOpenSymbol ? hitTest(diagram.diagram, viewport, point.x, point.y) : null;
+    if (symbol && onOpenSymbol && (symbol.kind === 'module' || symbol.kind === 'contract')) {
+      onOpenSymbol(symbol);
       return;
     }
     // An away element's module opens it, at the element it repeats.

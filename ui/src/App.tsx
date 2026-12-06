@@ -13,7 +13,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
@@ -118,6 +118,9 @@ import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgres
 
 /** The Case Explorer's row for the file itself, above its packages. */
 const FILE_ROW = ':file';
+/** The architecture view's canvas opens no menu and removes nothing (CA13). */
+const noMenu = () => undefined;
+const noRemoval = () => undefined;
 // How long the pointer rests on a use of a term before its definition shows
 // (L5): chosen in the spike over DATUM's 600 ms, since the definition is what
 // pointing at a term is for.
@@ -153,6 +156,7 @@ const UNDEVELOPED = 'undeveloped';
 /** The Case Explorer's menu items (W57 to W59). */
 const NEW_MODULE = 'new-module';
 const NEW_MODULE_INSIDE = 'new-module-inside';
+const ARCHITECTURE_VIEW = 'architecture-view';
 const RENAME_MODULE = 'rename-module';
 const REMOVE_MODULE = 'remove-module';
 const NEW_CONTRACT_MODULE = 'new-contract-module';
@@ -405,8 +409,6 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('moduleAdded', { name: state.name }) };
     case 'moduleAddedInside':
       return { text: t('moduleAddedInside', { name: state.name, inside: state.inside }) };
-    case 'moduleOfModules':
-      return { text: t('moduleOfModules', { name: state.name }) };
     case 'contractModuleAdded':
       return { text: t('contractModuleAdded', { name: state.name, modules: state.modules }) };
     case 'moduleRenamed':
@@ -522,7 +524,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const t: T = useCallback((key, values) => translate(language, key, values), [language]);
 
   const doc = useDocument(start, initialLanguage, language);
-  const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened, showPackage } = doc;
+  const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened, showPackage, showArchitecture } = doc;
   const view = useViewport(diagram, opened);
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
     view;
@@ -1603,6 +1605,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The package shown, if not the whole case; and whether it is a contract
   // module, whose canvas adds its top away goal (W72).
   const shownPackage = diagram?.package ?? null;
+  // The architecture view (CA9) of the package shown, or of the whole case:
+  // derived and read-only, nothing is edited in it (CA13).
+  const shownArchitecture = diagram?.architecture === true;
   const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
   const openAddMenu = useCallback(
     (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
@@ -2095,20 +2100,24 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => setExplorerSelected(FILE_ROW), [fileName]);
   // The diagram is of the whole case, or of one argument package (A5 of the
   // ACP plan): the Case Explorer's row for it is the selected one, whatever
-  // showed it.
-  useEffect(() => setExplorerSelected(shownPackage ?? FILE_ROW), [shownPackage]);
+  // showed it; the whole case's architecture view is the case's row's.
+  const caseRow = packages.find((item) => item.kind === 'AssuranceCasePackage' && item.architecture)?.id ?? null;
+  useEffect(
+    () => setExplorerSelected(shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
+    [shownPackage, shownArchitecture, caseRow],
+  );
   /**
    * The file's row shows the whole case, an argument package's or a contract
-   * module's row that diagram (R30); another row is only selected. A module
-   * of modules with no argument has no argument view: the status says so
-   * (MX21 a), until its architecture view (CA9).
+   * module's row that diagram (R30); the case's row the whole case's
+   * architecture view, and a module of modules' with no argument its own
+   * (MX21 a, CA9); another row is only selected.
    */
   const chooseExplorerRow = (row: string | null) => {
     setExplorerSelected(row);
     const item = packages.find((each) => each.id === row);
     if (row === FILE_ROW) void showPackage(null);
     else if (item?.opens) void showPackage(item.id);
-    else if (item?.holdsModules) doc.say({ kind: 'moduleOfModules', name: item.name?.trim() || item.id });
+    else if (item?.architecture) void showArchitecture(item.kind === 'AssuranceCasePackage' ? null : item.id);
   };
   // The Case Explorer's menu (W57 to W59): a new module beside the row's
   // argument package, or the one shown; an argument package's row renamed
@@ -2131,6 +2140,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
   const chooseExplorerMenu = (id: string) => {
+    if (id === ARCHITECTURE_VIEW) {
+      if (menuRow?.architecture) void showArchitecture(menuRow.kind === 'AssuranceCasePackage' ? null : menuRow.id);
+      return;
+    }
     const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage')?.id ?? null;
     const beside = menuContract ? null : (menuModule?.id ?? null);
     const fresh = freshModuleName(t('newModuleName'), packages);
@@ -2187,8 +2200,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // ready to type when asked.
   const wanted = useRef<{ id: string; package: string | null; field?: TypedField } | null>(null);
   const showIn = (id: string, pkg: string | null, field?: TypedField) => {
-    // The package is shown already: no new diagram will come.
-    if (pkg === shownPackage) {
+    // The package is shown already: no new diagram will come. Its
+    // architecture view draws none of its elements: its argument is shown.
+    if (pkg === shownPackage && !shownArchitecture) {
       selectAndShow(id);
       if (field) typeAfter.current = { id, field };
       return;
@@ -2218,12 +2232,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     typeAfter.current = { id, field: 'location' };
   };
+  /** A symbol of the architecture view: its module's argument view, or a module of modules' architecture view (CA13). */
+  const openSymbol = (node: DiagramNode) => {
+    if (node.opensModule === null) return;
+    if (node.opensArchitecture) void showArchitecture(node.opensModule);
+    else void showPackage(node.opensModule);
+  };
   /** A node asked for: in the diagram shown, or else in the whole case, if it draws it. */
   const showNode = (id: string) => {
     const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
     // An ACP's Claim is shown by its ACP, not as a node: selected here.
     const acpClaim = diagram?.diagram.edges.some((edge) => edge.acps.some((acp) => acp.claim === id)) ?? false;
-    if (drawn || shownPackage === null || acpClaim) {
+    if (drawn || (shownPackage === null && !shownArchitecture) || acpClaim) {
       selectAndShow(id);
       return;
     }
@@ -2234,7 +2254,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   showNodeLatest.current = showNode;
   useEffect(() => {
     const asked = wanted.current;
-    if (asked === null || shownPackage !== asked.package) return;
+    if (asked === null || shownPackage !== asked.package || shownArchitecture) return;
     wanted.current = null;
     selectAndShow(asked.id);
     if (asked.field) typeAfter.current = { id: asked.id, field: asked.field };
@@ -2595,6 +2615,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const exportWords = () => ({
     caseTitle: t('exportSvgCaseTitle'),
     moduleTitle: t('exportSvgModuleTitle'),
+    caseArchitectureTitle: t('exportSvgCaseArchitectureTitle'),
+    moduleArchitectureTitle: t('exportSvgModuleArchitectureTitle'),
+    architectureDescription: t('exportSvgArchitectureDescription'),
     description: t('exportSvgDescription'),
     unnamedCase: t('exportSvgUnnamedCase'),
     unnamedModule: t('exportSvgUnnamedModule'),
@@ -2604,7 +2627,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   });
   const exportSvg = (scope: ExportScope, look: ExportTheme, split: KeptSplit) => {
     setExportingSvg(null);
-    if (splitKey !== null) saveSplit(splitKey, viewKey(diagram?.package ?? null), split);
+    // An architecture view is not split (CA9): the argument view's split is kept.
+    if (splitKey !== null && !shownArchitecture) saveSplit(splitKey, viewKey(diagram?.package ?? null), split);
     void exportSvgWith({
       scope,
       theme: look,
@@ -2925,6 +2949,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           {...explorerMenu.menuProps}
                           onAction={(id) => chooseExplorerMenu(String(id))}
                         >
+                          {menuRow?.architecture && <MenuItem id={ARCHITECTURE_VIEW}>{t('architectureView')}</MenuItem>}
+                          {menuRow?.architecture && <MenuSeparator />}
                           <MenuItem id={NEW_MODULE}>{t('newModule')}</MenuItem>
                           {menuModule && !menuContract && !menuInside && (
                             <MenuItem
@@ -3212,24 +3238,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           >
             <DiagramCanvas
               diagram={diagram}
-              label={t('canvas')}
+              label={t(shownArchitecture ? 'canvasArchitecture' : 'canvas')}
               size={centreSize}
               viewport={viewport}
               onViewport={moveView}
               selected={selected}
               onSelect={setSelected}
               onTextStyle={onTextStyle}
-              onContextMenu={openAddMenu}
-              onLineMenu={openLineMenu}
-              onRemove={removeSelected}
+              // The architecture view is read-only (CA13): no menu, no removal, no drag.
+              onContextMenu={shownArchitecture ? noMenu : openAddMenu}
+              onLineMenu={shownArchitecture ? undefined : openLineMenu}
+              onRemove={shownArchitecture ? noRemoval : removeSelected}
               move={moveMarks}
               onMoveTo={moveTo}
               onMoveToLine={moveToLine}
               onOpenPackage={(id) => void showPackage(id)}
+              // A symbol opens its module, or a module of modules' architecture view (CA13).
+              onOpenSymbol={shownArchitecture ? openSymbol : undefined}
               onOpenAway={(cites, pkg) => showIn(cites, pkg)}
               onAcp={openAcp}
               onMoveCancel={() => setMoving(null)}
-              onDragStart={(id) => startMove(id, true)}
+              onDragStart={shownArchitecture ? undefined : (id) => startMove(id, true)}
               onDragEnd={endDrag}
               onTermHover={pointTerm}
               onTermClick={clickTerm}
@@ -3620,7 +3649,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             modules={packages.filter((item) => item.kind === 'ArgumentPackage').length}
             diagram={diagram?.diagram ?? null}
             outline={outline}
-            kept={splitKey === null ? NO_SPLIT : loadSplit(splitKey, viewKey(diagram?.package ?? null))}
+            kept={splitKey === null || shownArchitecture ? NO_SPLIT : loadSplit(splitKey, viewKey(diagram?.package ?? null))}
             offer={exportingSvg}
             t={t}
             onExport={exportSvg}

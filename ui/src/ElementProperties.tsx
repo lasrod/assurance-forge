@@ -222,6 +222,8 @@ const KINDS: Record<NodeKind, MessageKey> = {
   moduleReference: 'kindModuleReference',
   contractReference: 'kindContractReference',
   neutral: 'kindNeutral',
+  module: 'kindModule',
+  contract: 'kindContract',
 };
 
 const RELATIONSHIPS: Record<EdgeKind, MessageKey> = {

@@ -187,6 +187,8 @@ const KINDS: Record<Language, Record<NodeKind, string>> = {
     moduleReference: 'Module Reference',
     contractReference: 'Contract Reference',
     neutral: 'element',
+    module: 'Module',
+    contract: 'Contract Module',
   },
   ja: {
     goal: 'ゴール',
@@ -198,6 +200,8 @@ const KINDS: Record<Language, Record<NodeKind, string>> = {
     moduleReference: 'モジュール参照',
     contractReference: '契約参照',
     neutral: '要素',
+    module: 'モジュール',
+    contract: '契約モジュール',
   },
 };
 

@@ -535,6 +535,8 @@ export interface Core {
   connectNode(id: string, to: string, revision: number): Promise<EditResult>;
   /** Shows the argument package `id` as the diagram, or the whole case for null. Whether it is shown. */
   showPackage(id: string | null): Promise<boolean>;
+  /** Shows the architecture view of the module of modules `id`, or of the whole case for null (CA9). Whether it is shown. */
+  showArchitecture(id: string | null): Promise<boolean>;
   /** Moves the challenge the node `id` makes onto the line `line` of a relationship, as the targets of `revision` said. */
   moveToLine(id: string, line: { relationship: string } & LineEnds, revision: number): Promise<EditResult>;
   /**

@@ -59,6 +59,15 @@ interface Page {
 }
 
 /**
+ * The view of the argument package `id`, or with `architecture` its
+ * architecture view (CA9), which a mixed module has beside its argument
+ * view; -1 when the page does not show it.
+ */
+export function viewOf(views: readonly DiagramView[], id: string, architecture = false): number {
+  return views.findIndex((view) => view.module?.id === id && (view.architecture === true) === architecture);
+}
+
+/**
  * The view a link opens to the node `id` when the view shown does not hold it
  * (DX21, X4): its own module's, where it is not drawn as another package's
  * node (A6); else any module's that holds it; else the page's own view.
@@ -147,8 +156,7 @@ function mountView(
   // Links name a node of any view (DX21): each once, by SACM id.
   const links = linksOf(elementId, views);
   const fragmentOfNode = (index: number) => links.write(nodes[index].id);
-  /** The view of the argument package `id`, -1 when the page does not show it. */
-  const viewOfPackage = (id: string) => views.findIndex((view) => view.module?.id === id);
+  const viewOfPackage = (id: string, architecture = false) => viewOf(views, id, architecture);
   const cleanups: (() => void)[] = [];
   const on = <E extends Event>(target: EventTarget, type: string, listener: (event: E) => void, options?: AddEventListenerOptions) => {
     target.addEventListener(type, listener as EventListener, options);
@@ -275,7 +283,7 @@ function mountView(
     hits.append(rect);
   };
   nodes.forEach((node, index) => {
-    if (node.opens && viewOfPackage(node.opens.package) >= 0) {
+    if (node.opens && viewOfPackage(node.opens.package, node.opens.architecture) >= 0) {
       for (const area of node.opens.areas ?? []) hit(area, 'afv-hit-open', { open: String(index) });
     }
     (node.terms ?? []).forEach((use, k) => {
@@ -432,7 +440,7 @@ function mountView(
     if (marked.length > 0) term(list, words.marks, marked.join(', '));
     const parts: HTMLElement[] = [head, list];
     // What a click on its compartment opens (X4), by keyboard too.
-    const target = node.opens ? viewOfPackage(node.opens.package) : -1;
+    const target = node.opens ? viewOfPackage(node.opens.package, node.opens.architecture) : -1;
     if (node.opens && target >= 0) {
       const opener = button(document, fill(words.openModule, { module: views[target].module?.identifier ?? '' }), fill(words.openModule, { module: views[target].module?.identifier ?? '' }), 'afv-open-module');
       const select = node.opens.select ?? null;
@@ -682,7 +690,7 @@ function mountView(
     const opener = target.closest?.('.afv-hit-open') as SVGElement | null;
     if (opener) {
       const opens = nodes[Number(opener.dataset.open)]?.opens;
-      const view = opens ? viewOfPackage(opens.package) : -1;
+      const view = opens ? viewOfPackage(opens.package, opens.architecture) : -1;
       if (opens && view >= 0) {
         open(view, { select: opens.select ?? null, focus: 'tree', follow: false });
         return;

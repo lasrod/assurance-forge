@@ -306,6 +306,7 @@ export function createWasmCalls(
     connectTargets: async (id) => parse<ConnectTargets>(core.connectTargets(id)),
     connectNode: async (id, to, revision) => answered<EditResult>(core.connectNode(id, to, revision)),
     showPackage: async (id) => core.showPackage(id ?? undefined),
+    showArchitecture: async (id) => core.showArchitecture(id ?? undefined),
     moveToLine: async (id, line, revision) => answered<EditResult>(core.moveToLine(id, line.relationship, line.from, line.to, revision)),
     setUndeveloped: async (id, undeveloped, revision) => answered<EditResult>(core.setUndeveloped(id, undeveloped, revision)),
     setUninstantiated: async (id, uninstantiated, revision) => answered<EditResult>(core.setUninstantiated(id, uninstantiated, revision)),
