@@ -6,11 +6,15 @@
 // dark is chosen (DX5). The core draws the files from the same geometry as
 // the canvas; the desktop then asks where to save them, and the browser
 // downloads them. Nothing is sent anywhere.
+//
+// No sentence stands in it (U6 of docs/roadmap/ui-text.md): how many files
+// and the .zip are said by the choice of modules and by the Export button
+// (R12), how to pick where to split by a (?) beside Split.
 
 import { useMemo, useState } from 'react';
 
-import type { Diagram, ExportScope, ExportSplitOffer, ExportTheme, OutlineRow } from './core/Core';
-import { Button, Checkbox, Dialog, Field, SegmentedControl } from './design';
+import type { Diagram, ExportScope, ExportSplitOffer, ExportTheme, OutlineRow, Package } from './core/Core';
+import { Button, Checkbox, Dialog, Field, HelpTip, SegmentedControl } from './design';
 import { SplitPicture } from './export/SplitPicture';
 import { candidates as cutCandidates, keptAgainst, toggleCut, type KeptSplit } from './exportSplit';
 import type { MessageKey } from './i18n/messages';
@@ -22,9 +26,26 @@ type SplitChoice = 'one' | 'split';
 /** At most this many nodes are listed at once: a filter narrows a longer list. */
 export const LISTED = 200;
 
+/**
+ * How many files every module makes, as the core makes them (`export_views`
+ * in af-api): one for each package that opens a diagram, and one more for
+ * the architecture of each module that holds modules.
+ */
+export function moduleFiles(packages: readonly Package[]): number {
+  return packages.reduce((files, item) => files + (item.opens ? 1 : 0) + (item.architecture && item.holdsModules ? 1 : 0), 0);
+}
+
+/** What the Export button says it will make (R12): one file, the files of a split in a .zip, or every module's. */
+export function exportLabel(scope: ExportScope, splitting: boolean, cuts: number, t: T): string {
+  if (scope === 'modules') return t('exportSvgExportModules');
+  if (splitting && cuts > 0) return t('exportSvgExportZip', { count: cuts + 1 });
+  return t('exportSvgExport');
+}
+
 export function ExportSvgDialog({
   shown,
   modules,
+  files,
   diagram,
   outline,
   kept,
@@ -37,6 +58,8 @@ export function ExportSvgDialog({
   shown: string | null;
   /** How many modules (argument packages) the case has. */
   modules: number;
+  /** How many files every module makes: `moduleFiles`. */
+  files: number;
   /** The diagram shown, which the split is picked on. */
   diagram: Diagram | null;
   /** The Argument Navigator's rows: the argument's order. */
@@ -90,12 +113,11 @@ export function ExportSvgDialog({
         <>
           <Button onClick={close}>{t('cancel')}</Button>
           <Button variant="primary" data-testid="export-svg-export" onClick={() => onExport(scope, theme, split)}>
-            {t('exportSvgExport')}
+            {exportLabel(scope, splitting, split.cuts.length, t)}
           </Button>
         </>
       )}
     >
-      <p data-testid="export-svg-intro">{t('exportSvgIntro')}</p>
       <SegmentedControl<ExportScope>
         legend={t('exportSvgWhat')}
         showLegend
@@ -104,7 +126,7 @@ export function ExportSvgDialog({
           { value: 'shown', label: t('exportSvgShown', { name: shown ?? t('exportSvgWholeCase') }) },
           {
             value: 'modules',
-            label: t('exportSvgModules', { count: modules }),
+            label: t(files === 1 ? 'exportSvgModulesOne' : 'exportSvgModules', { count: files }),
             unavailable: modules === 0 ? t('exportSvgNoModules') : undefined,
           },
         ]}
@@ -112,35 +134,35 @@ export function ExportSvgDialog({
         onChange={setScope}
         className="af-export-svg-scope"
       />
-      {scope === 'modules' && (
-        <p className="datum-meta" data-testid="export-svg-zip">
-          {t('exportSvgModulesZip')}
-        </p>
-      )}
-      <SegmentedControl<SplitChoice>
-        legend={t('exportSplitLegend')}
-        showLegend
-        name="export-svg-split"
-        options={[
-          { value: 'one', label: t('exportSplitNone') },
-          {
-            value: 'split',
-            label: t('exportSplitAt'),
-            unavailable: scope !== 'shown' ? t('exportSplitOnlyShown') : offered.length === 0 ? t('exportSplitNothingToCut') : undefined,
-          },
-        ]}
-        value={splitting ? 'split' : 'one'}
-        onChange={(choice) => setSplit((now) => ({ ...now, on: choice === 'split' }))}
-        className="af-export-svg-split"
-      />
+      {/* Split's legend is drawn here with its (?), outside the group, so the tip is not part of the group's name. */}
+      <div className="af-export-svg-split-group">
+        <span className="af-mark-legend datum-field-label">
+          <span aria-hidden>{t('exportSplitLegend')}</span>
+          <HelpTip label={t('exportSplitAbout')} text={t('exportSplitHint')} data-testid="export-split-tip" />
+        </span>
+        <SegmentedControl<SplitChoice>
+          legend={t('exportSplitLegend')}
+          name="export-svg-split"
+          options={[
+            { value: 'one', label: t('exportSplitNone') },
+            {
+              value: 'split',
+              label: t('exportSplitAt'),
+              unavailable: scope !== 'shown' ? t('exportSplitOnlyShown') : offered.length === 0 ? t('exportSplitNothingToCut') : undefined,
+            },
+          ]}
+          value={splitting ? 'split' : 'one'}
+          onChange={(choice) => setSplit((now) => ({ ...now, on: choice === 'split' }))}
+          className="af-export-svg-split"
+        />
+      </div>
       {scope === 'shown' && dropped > 0 && (
         <p className="datum-meta" role="status" data-testid="export-split-dropped">
-          {t('exportSplitDropped', { count: dropped })}
+          {t(dropped === 1 ? 'exportSplitDroppedOne' : 'exportSplitDropped', { count: dropped })}
         </p>
       )}
       {splitting && diagram && (
         <div className="af-export-split" data-testid="export-split">
-          <p className="datum-meta">{t('exportSplitHint')}</p>
           <SplitPicture diagram={diagram} candidates={candidateIds} chosen={chosen} label={t('exportSplitPicture')} onToggle={toggle} />
           <div className="af-export-split-pick">
             <div className="af-export-split-nodes">
@@ -188,9 +210,6 @@ export function ExportSvgDialog({
               })}
             </ol>
           </div>
-          <p className="datum-meta" data-testid="export-split-zip">
-            {split.cuts.length === 0 ? t('exportSplitNoCut') : t('exportSplitZip', { count: fragments })}
-          </p>
         </div>
       )}
       <SegmentedControl<ExportTheme>

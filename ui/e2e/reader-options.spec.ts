@@ -138,8 +138,11 @@ test('each thing readers can see is in the file only when its checkbox is on, an
   ] as const) {
     await expect(page.getByTestId(`export-page-${key}`)).toBeChecked({ checked: on });
   }
-  // Each a short label, with no sentence beside it.
-  await expect(page.getByTestId('export-page-readers').locator('p')).toHaveCount(0);
+  // Each a short label, with no sentence beside it, and nothing else in the
+  // dialog: no choice of where it goes, no note of what it holds (UT9).
+  await expect(page.getByRole('dialog').locator('p')).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(0);
+  await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(3);
   await page.getByRole('dialog').screenshot({ path: info.outputPath('dialog.png') });
   await expect(page.getByTestId('export-page-modules')).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -454,6 +457,8 @@ test('without modules, a compartment selects its node and opens nothing', async 
 test('in Japanese, the glossary, the toggletip and the view picker are in its words', async ({ page, context }, info) => {
   await opened(page, 'terms.sacm.xmi', 'ja');
   const file = await exported(page, info, { descriptions: true, glossary: true, sacm: true }, 'ja');
+  // What the file is and holds, said in Japanese once it is written (X10, X11 of the UI text plan).
+  await expect(page.getByTestId('status')).toHaveText('terms.html をダウンロードしました。どのブラウザーでも開けます。すべての要素のテキストを含みます。');
   const data = dataOf(file.html);
   const reader = await context.newPage();
   await reader.setViewportSize({ width: 1280, height: 800 });

@@ -7,7 +7,7 @@ import { connectedAgent, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
-import { ExportSvgDialog } from './ExportSvgDialog';
+import { ExportSvgDialog, moduleFiles } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
 import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
@@ -454,6 +454,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'reviewSaveRefused':
       return { text: t('reviewNotSaved', { reason: reportReason(state.code, [], t) }), tone: 'error' };
     case 'svgExported':
+      // The interactive page says what it is and holds (X10, X11 of the UI text plan).
+      if (state.page) return { text: t(state.downloaded ? 'pageExportDownloaded' : 'pageExported', { name: state.name }) };
       return { text: t(state.downloaded ? 'svgExportDownloaded' : 'svgExported', { name: state.name }) };
     case 'svgExportRefused': {
       return { text: t('svgNotExported', { reason: isExportRefusal(state.code) ? t(state.code) : state.code }), tone: 'error' };
@@ -2756,8 +2758,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     });
   };
 
-  // File ▸ Export ▸ Interactive Diagram… (X3): where it will go, then the
-  // page the core makes with the viewer, which is built apart and loaded
+  // File ▸ Export ▸ Interactive Diagram… (X3): what readers can see, then
+  // the page the core makes with the viewer, which is built apart and loaded
   // only now (vite.config.ts, `viewer()`).
   const [exportingPage, setExportingPage] = useState(false);
   const { exportPage: exportPageWith } = doc;
@@ -3742,10 +3744,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             modules={argumentModules}
             kept={loadReading()}
             onExport={exportPage}
-            onPicture={() => {
-              setExportingPage(false);
-              openExportSvg();
-            }}
             onClose={() => setExportingPage(false)}
           />
         )}
@@ -3753,6 +3751,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <ExportSvgDialog
             shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name?.trim() || t('exportSvgUnnamedModule'))}
             modules={packages.filter((item) => item.kind === 'ArgumentPackage').length}
+            files={moduleFiles(packages)}
             diagram={diagram?.diagram ?? null}
             outline={outline}
             kept={splitKey === null || shownArchitecture ? NO_SPLIT : loadSplit(splitKey, viewKey(diagram?.package ?? null))}

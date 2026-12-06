@@ -951,7 +951,7 @@
 
   /* Interactive Diagram…: what readers can see (X4), a checkbox each, one under another. */
   .af-export-page-readers {
-    margin: var(--datum-space-12) 0 0;
+    margin: 0;
     padding: 0;
     border: 0;
     display: grid;
@@ -963,6 +963,21 @@
     margin-block-end: var(--datum-space-4);
     font-size: var(--datum-type-control-size);
     color: var(--datum-text-secondary);
+  }
+
+  /* Diagram as SVG…'s Split: its legend drawn with a (?) beside it, over the
+     choice, as DATUM draws a shown legend (U6 of docs/roadmap/ui-text.md). */
+  .af-export-svg-split-group {
+    display: inline-grid;
+    gap: var(--datum-space-4);
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  /* The (?) is taller than the legend's line: it overhangs, so the choice
+     lines up with the groups beside it. */
+  .af-export-svg-split-group > .af-mark-legend {
+    block-size: 1lh;
   }
 
   /* Diagram as SVG… split at nodes the user picks (X2): the picture of the

@@ -541,7 +541,13 @@ operation changes.
       not part of the dialog's name. DAg1 and DAg3 are made on the dialog
       the web link (#773) left: its pairing states stay in the line under
       the checkbox (part of #761).
-- [ ] **U6. The export dialogs** (UT9; R7, R12; X1 to X11).
+- [x] **U6. The export dialogs** (UT9; R7, R12; X1 to X11). Interactive
+      Diagram…'s dialog keeps only what readers can see; what the file is
+      and holds is said in the status line once it is written. Diagram as
+      SVG… has no sentence: every module's choice counts its files as the
+      core makes them, the Export button says what it makes, and how to
+      pick where to split is behind a (?) by Split, drawn outside the
+      group so it is not part of its name (part of #761).
 - [ ] **U7. The panels** (R8 to R11; W, N1, PP, RV, RQ, PB, the empty
       states).
 - [ ] **U8. The long problem and refusal messages**, each at most 25 words,
