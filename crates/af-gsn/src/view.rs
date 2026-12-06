@@ -1146,6 +1146,44 @@ fn relationship<'a>(
     }
 }
 
+/// The goals of the argument package `module` that a module reference
+/// naming it stands for, in the view's order, where `view` is the whole
+/// case's view of `document`: with an interface (MX6 c, M7), the goals an
+/// interface publishes; otherwise its top goals, those held in it at any
+/// depth that no `SupportedBy` line from another of its nodes reaches. A
+/// counter goal is neither. The evidence trace of SCCG's EV.1 and a review
+/// packet's `EVIDENCE_PATH` follow a module reference into them, as they
+/// follow an away goal to the goal it cites (V16; decided by the user on 6
+/// December 2026).
+pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v str> {
+    let held = |id: &str| crate::wellformed::within(document, id, module);
+    let counter: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Challenge)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    let goals = view.nodes.iter().filter(|node| {
+        node.kind == NodeKind::Goal && !counter.contains(node.id.as_str()) && held(&node.id)
+    });
+    if crate::interfaces::Interfaced::of(document).covers(document, module) {
+        return goals
+            .filter(|node| node.public)
+            .map(|node| node.id.as_str())
+            .collect();
+    }
+    let supported: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && held(&edge.from))
+        .map(|edge| edge.to.as_str())
+        .collect();
+    goals
+        .filter(|node| !supported.contains(node.id.as_str()))
+        .map(|node| node.id.as_str())
+        .collect()
+}
+
 /// MX5: the module identifier GSN draws for an argument package or an
 /// interface: its name, or its id when it has no name, or when another
 /// argument package or interface of the document has the same name. "The

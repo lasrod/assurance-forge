@@ -73,7 +73,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
             missing,
         });
     };
-    let reaching = reaching_evidence(view);
+    let reaching = reaching_evidence(document, view);
     for node in &view.nodes {
         match role(view, node) {
             Some(Role::Claim) => {
@@ -137,9 +137,14 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
 /// Challenges are not support. An away goal is reached when the goal it
 /// cites is, in its own module, read through interface citations (R20,
 /// MX9): the trace follows the citation (V16, decided by the user on 5
-/// December 2026). Each node is walked once, so a cycle of support or of
-/// citations ends.
-fn reaching_evidence(view: &View) -> HashSet<&str> {
+/// December 2026). A module reference is reached when one of the goals it
+/// stands for is (`referenced_goals`: those its module's interface
+/// publishes, or its top goals; decided by the user on 6 December 2026). A
+/// contract reference, whose contract module is not drawn, cannot be
+/// followed and is not reached, as an away goal whose citation cannot be
+/// read is not. Each node is walked once, so a cycle of support, of
+/// citations or of references ends.
+fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str> {
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in view
         .edges
@@ -157,6 +162,17 @@ fn reaching_evidence(view: &View) -> HashSet<&str> {
                 .entry(away.cites.as_str())
                 .or_default()
                 .push(node.id.as_str());
+        }
+    }
+    for node in view
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::ModuleReference)
+    {
+        if let Some(reference) = &node.reference {
+            for goal in af_gsn::view::referenced_goals(document, view, &reference.names) {
+                parents.entry(goal).or_default().push(node.id.as_str());
+            }
         }
     }
     let mut reached: HashSet<&str> = HashSet::new();

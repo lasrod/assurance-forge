@@ -538,7 +538,14 @@ As decided:
       module or one that holds it), each an error under GSN3-MOD-008 or
       009; CA7 (no reference inside a contract module) is the contracts
       plan's, noted and not built. The SCCG gives a reference no role, as
-      an away element (MX20). No contract reference is added: its
+      an away element (MX20). EV.1's evidence trace and a packet's
+      `EVIDENCE_PATH` follow a module reference into its module, as they
+      follow an away goal (M5): from the goals the module's interface
+      publishes (M7), or else its top goals, those no node of the module
+      supports, one cycle-guarded walk (V16, V27; decided by the user on
+      6 December 2026). A contract reference is not followed: its goal
+      has no evidence through it, as one under an away goal whose
+      citation cannot be read has none. No contract reference is added: its
       contract module waits for K2. `modular-references.sacm.xmi` is the
       fixture. In English and Japanese, Chromium, Firefox and WebKit.
       Proposed with M8, not decided: the menu item's wording and its
