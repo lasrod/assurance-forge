@@ -50,6 +50,12 @@ pub fn public_change(
         return Ok(false);
     }
     if public {
+        // CA7 (W74): a contract module "does not have a module interface of
+        // its own and cannot publish public elements" (GSN v3 §1:4.7.3).
+        // A mark a file left there (AF-GSN-023) is still cleared.
+        if node.contract.is_some() {
+            return Err(Refusal::DecoratorInContract);
+        }
         // A node drawn neutral is not made public; one an interface
         // publishes is still made private, which needs no kind.
         if node.kind == NodeKind::Neutral {

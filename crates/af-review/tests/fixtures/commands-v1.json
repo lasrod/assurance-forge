@@ -308,5 +308,16 @@
     ],
     "element": "G2",
     "supportedByContract": true
+  },
+  {
+    "command": "addContractModule",
+    "created": [
+      "new35"
+    ],
+    "name": "Contract",
+    "participants": [
+      "AP1",
+      "AP2"
+    ]
   }
 ]

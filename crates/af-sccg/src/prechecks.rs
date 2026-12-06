@@ -142,10 +142,14 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
 /// December 2026). A module reference is reached when one of the goals it
 /// stands for is (`referenced_goals`: those its module's interface
 /// publishes, or its top goals; decided by the user on 6 December 2026). A
-/// contract reference, whose contract module is not drawn, cannot be
-/// followed and is not reached, as an away goal whose citation cannot be
-/// read is not. Each node is walked once, so a cycle of support, of
-/// citations or of references ends.
+/// contract reference is reached when one of its contract module's top
+/// goals is, the away goals that no node of the contract module supports,
+/// reached in turn through the away goals below them and the goals those
+/// cite in the participant modules (decided by the user on 6 December
+/// 2026, with the contracts plan's K2); one naming a contract module that
+/// is not drawn (AF-VIEW-022) stands for no goal and is not reached, as an
+/// away goal whose citation cannot be read is not. Each node is walked
+/// once, so a cycle of support, of citations or of references ends.
 fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str> {
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in view
@@ -166,11 +170,7 @@ fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str
                 .push(node.id.as_str());
         }
     }
-    for node in view
-        .nodes
-        .iter()
-        .filter(|node| node.kind == NodeKind::ModuleReference)
-    {
+    for node in view.nodes.iter().filter(|node| node.kind.is_reference()) {
         if let Some(reference) = &node.reference {
             for goal in af_gsn::view::referenced_goals(document, view, &reference.names) {
                 parents.entry(goal).or_default().push(node.id.as_str());

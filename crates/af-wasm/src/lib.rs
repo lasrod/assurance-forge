@@ -777,13 +777,37 @@ impl WasmCore {
         )
     }
 
-    /// Renames the argument package `id` (W58). `EditResult` as JSON.
+    /// `ContractParticipants` as JSON: the modules a new contract module
+    /// may relate (W71); `None` when nothing is open.
+    #[wasm_bindgen(js_name = contractParticipants)]
+    pub fn contract_participants(&self) -> Result<Option<String>, JsError> {
+        self.core
+            .contract_participants()
+            .map(|participants| json(&participants))
+            .transpose()
+    }
+
+    /// Makes a contract module named `name` relating the argument packages
+    /// `participants` (W71). `EditResult` as JSON; its element is the
+    /// contract module.
+    #[wasm_bindgen(js_name = addContractModule)]
+    pub fn add_contract_module(
+        &mut self,
+        name: &str,
+        participants: Vec<String>,
+    ) -> Result<String, JsError> {
+        json(&self.core.add_contract_module(name, &participants))
+    }
+
+    /// Renames the argument package or contract module `id` (W58, W73).
+    /// `EditResult` as JSON.
     #[wasm_bindgen(js_name = renameModule)]
     pub fn rename_module(&mut self, id: &str, name: &str) -> Result<String, JsError> {
         json(&self.core.rename_module(id, name))
     }
 
-    /// Removes the argument package `id` (W59), as asked at `revision`.
+    /// Removes the argument package or contract module `id` (W59, W73), as
+    /// asked at `revision`.
     /// `EditResult` as JSON.
     #[wasm_bindgen(js_name = removeModule)]
     pub fn remove_module(&mut self, id: &str, revision: u32) -> Result<String, JsError> {

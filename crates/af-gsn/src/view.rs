@@ -1193,10 +1193,14 @@ fn relationship<'a>(
 /// case's view of `document`: with an interface (MX6 c, M7), the goals an
 /// interface publishes; otherwise its top goals, those held in it at any
 /// depth that no `SupportedBy` line from another of its nodes reaches. A
-/// counter goal is neither. The evidence trace of SCCG's EV.1 and a review
-/// packet's `EVIDENCE_PATH` follow a module reference into them, as they
-/// follow an away goal to the goal it cites (V16; decided by the user on 6
-/// December 2026).
+/// counter goal is neither. For a contract module (R30) that a contract
+/// reference names, its top goals alike: the away goals that no node of it
+/// supports, whatever interface holds it. The evidence trace of SCCG's EV.1
+/// and a review packet's `EVIDENCE_PATH` follow a module reference into
+/// them, as they follow an away goal to the goal it cites (V16; decided by
+/// the user on 6 December 2026), and a contract reference into its
+/// contract module's (decided by the user on 6 December 2026, with the
+/// contracts plan's K2).
 pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v str> {
     let held = |id: &str| crate::wellformed::within(document, id, module);
     let counter: HashSet<&str> = view
@@ -1208,7 +1212,8 @@ pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -
     let goals = view.nodes.iter().filter(|node| {
         node.kind == NodeKind::Goal && !counter.contains(node.id.as_str()) && held(&node.id)
     });
-    if crate::interfaces::Interfaced::of(document).covers(document, module) {
+    let contract = document.get(module).is_some_and(is_contract_module);
+    if !contract && crate::interfaces::Interfaced::of(document).covers(document, module) {
         return goals
             .filter(|node| node.public)
             .map(|node| node.id.as_str())

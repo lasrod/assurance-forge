@@ -27,8 +27,10 @@ use std::collections::{HashMap, HashSet};
 
 use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, plan};
 use crate::ElementKind;
-use crate::interfaces::{Interfaced, has_interface};
-use crate::view::{EdgeKind, Node, NodeKind, PLACEHOLDER_KEY, View, module_identifier};
+use crate::interfaces::{Interfaced, has_interface, interface_citations};
+use crate::view::{
+    EdgeKind, Node, NodeKind, PLACEHOLDER_KEY, View, is_contract_module, module_identifier,
+};
 
 /// The kinds an away element repeats (MX7), in the order the add menu
 /// lists them: GSN v3 Table 1:4-1's, which is the order of the kinds it
@@ -96,12 +98,14 @@ pub struct AwayChoices {
 /// whole case's view of `document`, and the elements of other modules each
 /// may cite.
 pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoices {
-    let home = place(document, view, parent, ElementKind::Context)
-        .ok()
-        .map(|plan| plan.package);
-    let modules: Vec<AwayModule> = match &home {
-        Some(home) => modules(document, view, home, &above(view, parent)),
-        None => Vec::new(),
+    // W72: in a contract module, what its participants' interfaces publish
+    // (CA6); elsewhere, what other modules hold (MX6).
+    let modules: Vec<AwayModule> = match contract_of(document, view, parent) {
+        Some(contract) => participant_modules(document, view, &contract, &above(view, parent)),
+        None => match place(document, view, parent, ElementKind::Context, Join::Context) {
+            Ok(plan) => modules(document, view, &plan.package, &above(view, parent)),
+            Err(_) => Vec::new(),
+        },
     };
     let offered = |kind: ElementKind| {
         modules
@@ -117,7 +121,7 @@ pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoic
         .iter()
         .map(|&kind| {
             let joined = |context: bool| {
-                let refusal = place(document, view, parent, join(kind, context).kind()).err();
+                let refusal = place(document, view, parent, kind, join(kind, context)).err();
                 refusal.or_else(|| (!offered(kind)).then_some(Refusal::AwayNotElsewhere))
             };
             AwayChoice {
@@ -163,13 +167,23 @@ pub fn add_away(
         return Err(AddError::Refused(Refusal::AwayNotOfKind));
     }
     let join = join(kind, as_context);
-    let plan = place(document, view, parent, join.kind()).map_err(AddError::Refused)?;
-    citable(document, view, &plan.package, cites, kind).map_err(AddError::Refused)?;
+    let plan = place(document, view, parent, kind, join).map_err(AddError::Refused)?;
+    // W72 (CA6): in a contract module, through the participant interface
+    // that publishes it, as R20 reads one; elsewhere the element itself.
+    let cited = if document
+        .get(plan.package.as_str())
+        .is_some_and(|package| package.kind() == SacmKind::ArgumentPackageBinding)
+    {
+        participant_citation(document, view, &plan.package, cites, kind)
+            .map_err(AddError::Refused)?
+    } else {
+        citable(document, view, &plan.package, cites, kind).map_err(AddError::Refused)?;
+        ElementId::from(cites)
+    };
     // W60: a repetition of what the parent supports would argue in a circle.
     if above(view, parent).contains(cites) {
         return Err(AddError::Refused(Refusal::UnderItself));
     }
-    let cited = ElementId::from(cites);
     let package = plan.package.clone();
     let mut made: Option<String> = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
@@ -319,18 +333,181 @@ fn join(kind: ElementKind, context: bool) -> Join {
     }
 }
 
-/// Where an add of `kind` under `parent` goes, as the add menu plans it:
-/// its refusals are an away element's too (W61).
+/// The contract module whose canvas `parent` is, or that holds the node
+/// `parent` (R30): where an away element goes by W72.
+fn contract_of(document: &Document, view: &View, parent: &str) -> Option<ElementId> {
+    if let Some(binding) = document
+        .get(parent)
+        .filter(|element| is_contract_module(*element))
+    {
+        return Some(binding.id().clone());
+    }
+    let node = view.nodes.iter().find(|node| node.id == parent)?;
+    node.contract.as_deref().map(ElementId::from)
+}
+
+/// Where an away element of `kind`, joined by `join`, goes under `parent`.
+/// Outside a contract module, where an add of the join's kind goes, as the
+/// add menu plans it: its refusals are an away element's too (W61). In a
+/// contract module (W72; GSN v3 Table 1:4-2, "in a Contract module"):
+/// an away goal on its canvas, its top away goal, joined to nothing
+/// (AF-EDIT-006 for any other kind or join); under an away goal, an away
+/// goal in support (away_goal-to-away_goal) and an away context, assumption
+/// or justification as context (away_goal-to-away_context and the rest);
+/// nothing else under an away element (AF-EDIT-066); nothing under an
+/// element of its own (AF-EDIT-080, CA4). A new away element there never
+/// develops its parent: an away goal's declaration is `asCited` (MX3).
 fn place(
     document: &Document,
     view: &View,
     parent: &str,
     kind: ElementKind,
+    join: Join,
 ) -> Result<Plan, Refusal> {
-    if !view.nodes.iter().any(|node| node.id == parent) {
-        return Err(Refusal::NotANode);
+    if let Some(binding) = document
+        .get(parent)
+        .filter(|element| is_contract_module(*element))
+    {
+        if kind != ElementKind::Goal || join != Join::Support {
+            return Err(Refusal::TopLevelGoalOnly);
+        }
+        return Ok(Plan {
+            parent: Parent::Canvas,
+            package: binding.id().clone(),
+            develops: false,
+        });
     }
-    plan(document, view, Target::Node(parent), kind, None)
+    let node = view
+        .nodes
+        .iter()
+        .find(|node| node.id == parent)
+        .ok_or(Refusal::NotANode)?;
+    let Some(contract) = &node.contract else {
+        return plan(document, view, Target::Node(parent), join.kind(), None);
+    };
+    if node.away.is_none() {
+        return Err(Refusal::ContractOwnElement);
+    }
+    let allowed = node.kind == NodeKind::Goal
+        && matches!(
+            (kind, join),
+            (ElementKind::Goal, Join::Support)
+                | (
+                    ElementKind::Context | ElementKind::Assumption | ElementKind::Justification,
+                    Join::Context
+                )
+        );
+    if !allowed {
+        return Err(Refusal::UnderAway);
+    }
+    let element = document.get(parent).ok_or(Refusal::NotANode)?;
+    Ok(Plan {
+        parent: Parent::Goal(element.id().clone()),
+        package: ElementId::from(contract.as_str()),
+        develops: false,
+    })
+}
+
+/// W72 (CA6, GSN v3 §1:4.7.3): what an away element of `kind` in the
+/// contract module `contract` writes as its `citedElement` to repeat the
+/// element `cites`: the citation in a participant interface that publishes
+/// it (R26), the first in document order, read through as R20 reads one.
+///
+/// # Errors
+///
+/// [`Refusal::AwayNotOfKind`] as [`citable`] refuses an element of another
+/// kind or one no away element repeats; [`Refusal::NotAParticipant`] when no
+/// participant's interface publishes it.
+fn participant_citation(
+    document: &Document,
+    view: &View,
+    contract: &ElementId,
+    cites: &str,
+    kind: ElementKind,
+) -> Result<ElementId, Refusal> {
+    let element = document.get(cites).ok_or(Refusal::AwayNotOfKind)?;
+    let node = view
+        .nodes
+        .iter()
+        .find(|node| node.id == cites)
+        .ok_or(Refusal::AwayNotOfKind)?;
+    if !repeatable(view, element, node) || node.kind.element_kind() != Some(kind) {
+        return Err(Refusal::AwayNotOfKind);
+    }
+    let participants = participants(document, contract);
+    interface_citations(document, cites)
+        .into_iter()
+        .find(|citation| {
+            document
+                .get(citation.as_str())
+                .and_then(|citation| citation.parent())
+                .is_some_and(|interface| participants.contains(interface.id()))
+        })
+        .ok_or(Refusal::NotAParticipant)
+}
+
+/// The participants of the contract module `contract` that are interfaces
+/// (CA2), in the order it names them, each once.
+fn participants(document: &Document, contract: &ElementId) -> Vec<ElementId> {
+    let mut found: Vec<ElementId> = Vec::new();
+    for participant in document
+        .get(contract.as_str())
+        .map(|binding| binding.participant_packages().to_vec())
+        .unwrap_or_default()
+    {
+        let interface = document
+            .get(participant.as_str())
+            .is_some_and(|element| element.kind() == SacmKind::ArgumentPackageInterface);
+        if interface && !found.contains(&participant) {
+            found.push(participant);
+        }
+    }
+    found
+}
+
+/// W72 (CA6): the modules whose interfaces take part in the contract module
+/// `contract`, each with the nodes its interface publishes that an away
+/// element may repeat and that are not above the parent: the module of each
+/// participant interface, in the order the contract names them.
+fn participant_modules(
+    document: &Document,
+    view: &View,
+    contract: &ElementId,
+    above: &HashSet<&str>,
+) -> Vec<AwayModule> {
+    participants(document, contract)
+        .iter()
+        .filter_map(|interface| {
+            let package = document.get(interface.as_str())?.implements()?.clone();
+            let elements = view
+                .nodes
+                .iter()
+                .filter(|node| {
+                    !above.contains(node.id.as_str())
+                        && document
+                            .get(&node.id)
+                            .is_some_and(|element| repeatable(view, element, node))
+                        && interface_citations(document, &node.id)
+                            .iter()
+                            .any(|citation| {
+                                document
+                                    .get(citation.as_str())
+                                    .and_then(|citation| citation.parent())
+                                    .is_some_and(|holder| holder.id() == interface)
+                            })
+                })
+                .map(|node| node.id.clone())
+                .collect();
+            Some(AwayModule {
+                identifier: module_identifier(document, package.as_str())
+                    .unwrap_or_else(|| package.as_str().to_owned()),
+                package: package.as_str().to_owned(),
+                elements,
+                interface: true,
+                referable: false,
+            })
+        })
+        .collect()
 }
 
 /// MX6, MX7, MX9: whether the element `cites` may be repeated by an away
@@ -392,9 +569,11 @@ pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> 
 }
 
 /// The node `node` and what it is under, by support or context, where a
-/// node stands also where an away element repeating it stands (R19): what
-/// an away element under `node` may not repeat (W60), or the argument
-/// would be circular, as W22 refuses a move under itself.
+/// node stands also where an away element repeating it stands (R19), and an
+/// away element where the element it repeats stands, as an away goal
+/// developed in a contract module supports the goal it cites (W72, GSN v3
+/// §2:9.4.3): what an away element under `node` may not repeat (W60), or
+/// the argument would be circular, as W22 refuses a move under itself.
 fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in view.edges.iter().filter(|edge| {
@@ -406,12 +585,14 @@ fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
             .push(edge.from.as_str());
     }
     let mut repeated: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut repeats: HashMap<&str, &str> = HashMap::new();
     for repetition in &view.nodes {
         if let Some(away) = &repetition.away {
             repeated
                 .entry(away.cites.as_str())
                 .or_default()
                 .push(repetition.id.as_str());
+            repeats.insert(repetition.id.as_str(), away.cites.as_str());
         }
     }
     let mut seen: HashSet<&str> = HashSet::new();
@@ -420,6 +601,7 @@ fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
         if !seen.insert(id) {
             continue;
         }
+        stack.extend(repeats.get(id).copied());
         let stands = std::iter::once(id).chain(repeated.get(id).into_iter().flatten().copied());
         for at in stands {
             stack.extend(parents.get(at).into_iter().flatten().copied());

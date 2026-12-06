@@ -890,13 +890,14 @@ impl Core {
                     .and_then(|name| name.content())
                     .map(str::to_owned),
                 elements: count(held),
-                removal_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
-                    .then(|| {
-                        commands::module_removal(open.session.document(), element.id().as_str())
-                            .err()
-                            .map(|refusal| refusal.code().to_owned())
-                    })
-                    .flatten(),
+                removal_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage
+                    || view::is_contract_module(element))
+                .then(|| {
+                    commands::module_removal(open.session.document(), element.id().as_str())
+                        .err()
+                        .map(|refusal| refusal.code().to_owned())
+                })
+                .flatten(),
                 opens: element.kind() == sacm::model::ElementKind::ArgumentPackage
                     || view::is_contract_module(element),
             });
@@ -934,16 +935,23 @@ impl Core {
     /// cannot be added there. `None` when nothing is open.
     pub fn add_choices(&self, parent: Option<&str>) -> Option<AddChoices> {
         let open = self.open.as_ref()?;
-        let choices = commands::choices(open.session.document(), &open.view, target(parent))
-            .into_iter()
-            .filter_map(|choice| {
-                Some(AddChoice {
-                    kind: convert::element_kind(choice.kind)?,
-                    refusal: choice.refusal.map(|refusal| refusal.code().to_owned()),
-                    develops: choice.develops,
-                })
+        // A Goal from the canvas goes into the package shown (W9), and none
+        // into a contract module shown (W74).
+        let choices = commands::choices_in(
+            open.session.document(),
+            &open.view,
+            target(parent),
+            open.package.as_deref(),
+        )
+        .into_iter()
+        .filter_map(|choice| {
+            Some(AddChoice {
+                kind: convert::element_kind(choice.kind)?,
+                refusal: choice.refusal.map(|refusal| refusal.code().to_owned()),
+                develops: choice.develops,
             })
-            .collect();
+        })
+        .collect();
         Some(AddChoices {
             revision: self.revision,
             choices,
@@ -3837,8 +3845,40 @@ impl Core {
         }
     }
 
-    /// Renames the argument package `id` (W58). `Unchanged` when it was
-    /// named that already.
+    /// The modules a new contract module may relate (W71), each with why
+    /// it cannot when it has no interface or several. `None` when nothing
+    /// is open.
+    pub fn contract_participants(&self) -> Option<contract::ContractParticipants> {
+        let open = self.open.as_ref()?;
+        Some(contract::ContractParticipants {
+            revision: self.revision,
+            modules: commands::contract_participants(open.session.document())
+                .into_iter()
+                .map(|participant| contract::ContractParticipant {
+                    id: participant.package,
+                    identifier: participant.identifier,
+                    refusal: participant.refusal.map(|refusal| refusal.code().to_owned()),
+                })
+                .collect(),
+        })
+    }
+
+    /// Makes a contract module named `name` relating the argument packages
+    /// `participants`, through their interfaces (W71). The binding made is
+    /// the element answered, which the interface then shows.
+    pub fn add_contract_module(&mut self, name: &str, participants: &[String]) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.add_contract_module(name, participants) {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Renames the argument package or contract module `id` (W58, W73).
+    /// `Unchanged` when it was named that already.
     pub fn rename_module(&mut self, id: &str, name: &str) -> EditResult {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
@@ -3851,7 +3891,8 @@ impl Core {
         }
     }
 
-    /// Removes the argument package `id` (W59), as the Case Explorer of
+    /// Removes the argument package or contract module `id` (W59, W73), as
+    /// the Case Explorer of
     /// `revision` offered it: one asked for at another revision is refused
     /// (AF-EDIT-009). Shown, the whole case is shown after it.
     pub fn remove_module(&mut self, id: &str, revision: u32) -> EditResult {

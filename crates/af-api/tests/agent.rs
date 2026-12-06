@@ -1928,6 +1928,79 @@ fn an_element_and_the_tree_say_a_goal_is_to_be_supported_by_contract_and_propose
     );
 }
 
+// ===== Contract modules made (contracts plan K2, W71 to W74) =====
+
+#[test]
+fn propose_makes_a_contract_module_and_its_away_elements() {
+    let mut core = opened_sample("contract.sacm.xmi");
+    let state = state(&mut core);
+    // A second contract module between the vehicle and braking modules,
+    // its top away goal on its canvas, and the away goal supporting it.
+    let make = serde_json::json!([
+        {"command": "addContractModule", "name": "Second",
+         "participants": ["pkg_vehicle", "pkg_braking"]},
+    ]);
+    let answer = propose(&mut core, make, true, &state);
+    let Ok(Answer::Proposed(made)) = answer else {
+        panic!("preview: {answer:?}");
+    };
+    // The binding is no node: it is in created, not in added.
+    assert!(made.added.is_empty(), "{made:?}");
+    let [created] = made.created.as_slice() else {
+        panic!("{made:?}");
+    };
+    let k = created.first().expect("the contract module").clone();
+    let commands = serde_json::json!([
+        {"command": "addContractModule", "name": "Second",
+         "participants": ["pkg_vehicle", "pkg_braking"], "created": [k]},
+        {"command": "addAway", "parent": k, "kind": "Goal",
+         "cites": "G2", "asContext": false},
+    ]);
+    let answer = propose(&mut core, commands, true, &state);
+    let Ok(Answer::Proposed(proposed)) = answer else {
+        panic!("preview: {answer:?}");
+    };
+    // The top away goal is added in it.
+    assert_eq!(proposed.added.len(), 1, "{proposed:?}");
+    assert_eq!(proposed.created.len(), 2, "{proposed:?}");
+    assert_eq!(proposed.created[0], [k.clone()], "{proposed:?}");
+    // One module is refused with its code (CA2), which has a meaning.
+    let refused = propose(
+        &mut core,
+        serde_json::json!([{"command": "addContractModule", "name": "Third",
+            "participants": ["pkg_vehicle"]}]),
+        true,
+        &state,
+    )
+    .err()
+    .unwrap_or_else(|| panic!("proposed"));
+    assert!(
+        refused.code.contains("AF-EDIT-084")
+            || refused
+                .arguments
+                .iter()
+                .any(|argument| argument.contains("AF-EDIT-084")),
+        "{refused:?}"
+    );
+    // An element of its own in a contract module is refused (CA4).
+    let refused = propose(
+        &mut core,
+        serde_json::json!([{"command": "add", "parent": "away_required", "kind": "Goal", "package": null}]),
+        true,
+        &state,
+    )
+    .err()
+    .unwrap_or_else(|| panic!("proposed"));
+    assert!(
+        refused.code.contains("AF-EDIT-080")
+            || refused
+                .arguments
+                .iter()
+                .any(|argument| argument.contains("AF-EDIT-080")),
+        "{refused:?}"
+    );
+}
+
 // ===== Contract modules (contracts plan K1, CA5) =====
 
 #[test]

@@ -248,14 +248,16 @@ pub enum Command {
         beside: Option<String>,
         name: String,
     },
-    /// Rename the argument package `element` (W58).
+    /// Rename the argument package or contract module `element` (W58,
+    /// W73).
     RenameModule { element: String, name: String },
-    /// Remove the argument package `element`, which holds nothing and which
-    /// nothing refers to or into (W59).
+    /// Remove the argument package or contract module `element`, which
+    /// holds nothing and which nothing refers to or into (W59, W73).
     RemoveModule { element: String },
     /// Add an away goal, solution, context, assumption or justification of
     /// `kind` under the node `parent`, citing the element `cites` of
-    /// another module (W60 to W62, W66): a goal joined by support, or as
+    /// another module (W60 to W62, W66); or, with a contract module's id as
+    /// `parent`, its top away goal on its canvas (W72): a goal joined by support, or as
     /// context when `asContext`; a solution always as evidence; a context,
     /// an assumption or a justification always as context. `asContext` is
     /// read for a goal alone, and any other kind is recorded with it
@@ -273,6 +275,16 @@ pub enum Command {
         parent: String,
         module: String,
         as_context: bool,
+    },
+    /// Make a contract module named `name` relating the argument packages
+    /// `participants`, two or more, each through its one interface (W71;
+    /// contracts plan CA2, CA3, CA8). It is renamed and removed as a module
+    /// is (`renameModule`, `removeModule`, W73), and its away elements are
+    /// added by `addAway` with its id as the parent: its top away goal on
+    /// its canvas, the rest under an away goal (W72).
+    AddContractModule {
+        name: String,
+        participants: Vec<String>,
     },
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
@@ -339,6 +351,7 @@ impl Command {
             Command::AddAway { parent, cites, .. } => vec![parent, cites],
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
+            Command::AddContractModule { participants, .. } => participants.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::Connect { element, to } => vec![element, to],
             Command::MoveToLine {
@@ -789,6 +802,9 @@ impl Session {
             }
             Command::RenameModule { element, name } => gsn(self.rename_module(element, name))?,
             Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
+            Command::AddContractModule { name, participants } => {
+                Some(gsn(self.add_contract_module(name, participants))?.1)
+            }
             Command::AddAway {
                 parent,
                 kind,
@@ -1771,6 +1787,30 @@ impl Session {
             parent: parent.to_owned(),
             module: module.to_owned(),
             as_context,
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
+    }
+
+    /// Makes a contract module named `name` relating the argument packages
+    /// `participants` (W71). The record's first created id is the binding;
+    /// it holds the name as written, without the space around it.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_contract_module`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn add_contract_module(
+        &mut self,
+        name: &str,
+        participants: &[String],
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let modules: Vec<&str> = participants.iter().map(String::as_str).collect();
+        let added = commands::add_contract_module(&mut self.document, name, &modules)?;
+        let command = Command::AddContractModule {
+            name: name.trim().to_owned(),
+            participants: participants.to_vec(),
         };
         let record = self.made(before, command, &added.mutation);
         Ok((added, record))

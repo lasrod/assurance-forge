@@ -432,11 +432,59 @@ fn v16_ev_1_follows_a_module_reference_into_the_module() {
 }
 
 #[test]
-fn v16_ev_1_does_not_follow_a_contract_reference() {
-    // The contract module is not drawn: the trace cannot follow the
-    // reference, and G3 and G2, which rest on it alone, have no evidence,
-    // as a goal under an away goal whose citation cannot be read has none.
+fn v16_ev_1_a_contract_reference_to_an_empty_contract_module_reaches_nothing() {
+    // The contract module holds no goal: the reference stands for none, and
+    // G3 and G2, which rest on it alone, have no evidence, as a goal under
+    // an away goal whose citation cannot be read has none.
     assert_eq!(referenced(&[]), ["G2", "G3", "SG1"]);
+}
+
+const CONTRACT: &str = include_str!("../../../testdata/sacm/contract.sacm.xmi");
+
+/// `testdata/sacm/contract.sacm.xmi` with each `(from, to)` replaced, and
+/// the claims EV.1 flags in it, sorted.
+fn contracted(edits: &[(&str, &str)]) -> Vec<String> {
+    let mut text = CONTRACT.to_owned();
+    for (from, to) in edits {
+        assert!(text.contains(from), "setup: {from}");
+        text = text.replace(from, to);
+    }
+    let mut flagged: Vec<String> = candidates(&parse(&text))
+        .into_iter()
+        .filter(|(check, _)| check == EVIDENCE_TRACE)
+        .map(|(_, element)| element)
+        .collect();
+    flagged.sort();
+    flagged
+}
+
+/// The braking module's test report no longer supports BG1.
+const BRAKING_UNEVIDENCED: (&str, &str) = (
+    r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">"#,
+    r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="ev_brake_test" source="BSn1" target="BG1">"#,
+);
+
+#[test]
+fn v16_ev_1_follows_a_contract_reference_into_its_contract_module() {
+    // Decided by the user on 6 December 2026, with the contracts plan's
+    // K2: G2 rests on a contract reference, whose contract module's top
+    // goal (the away goal of G2) is supported by an away goal citing BG1,
+    // which has its test report. So G2, and G1 above it, have evidence.
+    assert_eq!(contracted(&[]), Vec::<String>::new());
+    // Without it, BG1, and G2 and G1 through the contract, have none.
+    assert_eq!(contracted(&[BRAKING_UNEVIDENCED]), ["BG1", "G1", "G2"]);
+}
+
+#[test]
+fn v16_ev_1_ends_on_a_cycle_through_a_contract_module() {
+    // BG1 rests on a contract reference to the contract module whose
+    // lower away goal cites BG1: no Solution, and the walk ends.
+    let back = (
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">"#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_back" referencedArtifactElement="contract_braking"><name content="" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="ref_back" target="BG1">"#,
+    );
+    assert_eq!(contracted(&[back]), ["BG1", "G1", "G2"]);
 }
 
 #[test]

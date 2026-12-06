@@ -14,8 +14,8 @@ use sacm::model::{Document, ElementId, LangString, ReferenceEnd};
 
 use super::move_node::{MoveTarget, MoveTargets, Moved, below};
 use super::{
-    AddError, Added, Choice, Identifiers, Refusal, new_node, one_inference, package_of,
-    retargetable,
+    AddError, Added, Choice, Identifiers, Refusal, new_node, one_inference, own_package_of,
+    package_of, retargetable,
 };
 use crate::ElementKind;
 use crate::view::{Edge, EdgeKind, Node, NodeKind, View};
@@ -233,7 +233,9 @@ fn plan(
         return Err(Refusal::NotAChallenger);
     }
     let held = document.get(target.as_str()).ok_or(Refusal::NotANode)?;
-    let package = package_of(held)?;
+    // A counter goal or counter evidence is an element of its own, which a
+    // contract module does not hold (CA4, W74).
+    let package = own_package_of(held)?;
     Ok(Plan { target, package })
 }
 

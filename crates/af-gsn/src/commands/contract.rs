@@ -14,8 +14,9 @@
 //! "This decorator cannot be used within a contract module" (Table 1:4-1;
 //! contracts plan CA7): a contract module is an `ArgumentPackageBinding`,
 //! drawn since the contracts plan's K1 (R30), where a file's mark is
-//! reported (AF-GSN-022). A goal of its own is a file's only (CA4), and its
-//! refusal here comes with K2.
+//! reported (AF-GSN-022). A goal of its own is a file's only (CA4): the
+//! mark is not set on one (AF-EDIT-082, the contracts plan's K2), and is
+//! cleared.
 
 use sacm::edit::{
     self, BatchError, CreateTaggedValue, DeleteElement, SetAssertionDeclaration, SetContent,
@@ -58,6 +59,12 @@ pub fn supported_by_contract_change(
     // (W62, MX4).
     if node.kind == NodeKind::Goal && node.away.is_some() {
         return Err(Refusal::AwayRepeats);
+    }
+    // CA7 (W74): the decorator "cannot be used within a contract module"
+    // (Table 1:4-1). A mark a file left there (AF-GSN-022) is still
+    // cleared.
+    if contract && node.contract.is_some() && !node.supported_by_contract {
+        return Err(Refusal::DecoratorInContract);
     }
     // The declaration is the one slot: it says `needsSupport`, or it says
     // what else the Claim is.

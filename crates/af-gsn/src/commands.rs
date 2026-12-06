@@ -33,6 +33,11 @@
 //! (W68); [`AwayChoices::reference`] says where one can go.
 //! [`set_supported_by_contract`] sets or clears a Goal's
 //! to-be-supported-by-contract mark (W70).
+//! [`add_contract_module`] makes a contract module relating two or more
+//! modules through their interfaces (W71), with [`contract_participants`]
+//! for the modules that may take part; [`add_away`] adds its away elements
+//! (W72); [`rename_module`] and [`remove_module`] rename and remove it
+//! (W73); and what one may not hold is refused (W74).
 
 use std::fmt;
 
@@ -55,6 +60,7 @@ mod away;
 mod challenge;
 mod connect;
 mod contract;
+mod contract_module;
 mod fold;
 #[cfg(test)]
 mod generated;
@@ -84,6 +90,7 @@ pub use challenge::{
 };
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
+pub use contract_module::{Participant, add_contract_module, contract_participants};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, module_removal, remove_module, rename_module};
 pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
@@ -354,10 +361,41 @@ pub enum Refusal {
     /// not a counter goal, which no away goal repeats (W70; GSN v3 Table
     /// 1:4-1; MX7, MX18).
     NotAContractGoal,
-    /// AF-EDIT-079: the element, or the diagram shown, is in a contract
-    /// module, which the editor does not change yet: it is made and edited
-    /// in the contracts plan's K2 (R30).
+    /// AF-EDIT-079: the element is in a contract module, where the editor
+    /// does not make this change: only away elements are added there, and
+    /// the lines between them, and removed (R30; contracts plan K2, CA8).
+    /// A move, a connection, a repair, a renumbering, a fold, an ACP linked,
+    /// and the undeveloped, uninstantiated and multiplicity marks stay
+    /// refused there.
     InContractModule,
+    /// AF-EDIT-080: a contract module holds away elements and the
+    /// relationships between them, nothing else: SACM 2.3 cannot hold an
+    /// element of its own there (§11.5's OCL; contracts plan CA4, gap row
+    /// 18), so no Goal, Strategy, Solution, Context, Assumption,
+    /// Justification, counter goal, counter evidence or ACP is added in
+    /// one, and nothing is added under an element of its own that a file
+    /// holds.
+    ContractOwnElement,
+    /// AF-EDIT-081: a module or contract reference "cannot be used within a
+    /// contract module" (GSN v3 Table 1:4-1; contracts plan CA7).
+    ReferenceInContract,
+    /// AF-EDIT-082: the public and to-be-supported-by-contract decorators
+    /// are not set within a contract module, which "does not have a module
+    /// interface of its own and cannot publish public elements" (GSN v3
+    /// §1:4.7.3) and where the contract mark "cannot be used" (Table 1:4-1;
+    /// contracts plan CA7). Clearing either is allowed.
+    DecoratorInContract,
+    /// AF-EDIT-083: a contract module's participants are the interfaces of
+    /// the modules it relates (SACM 2.3 §11.5; contracts plan CA2, CA8):
+    /// the module named has no interface.
+    ParticipantWithoutInterface,
+    /// AF-EDIT-084: a contract module relates two or more modules (SACM 2.3
+    /// §11.5, `participantPackage[2..*]`; contracts plan CA2).
+    TooFewParticipants,
+    /// AF-EDIT-085: an away element of a contract module cites only what
+    /// the interface of one of its participants publishes (GSN v3 §1:4.7.3;
+    /// contracts plan CA6).
+    NotAParticipant,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -441,6 +479,12 @@ impl Refusal {
             Refusal::ContractGoalSupported => "AF-EDIT-077",
             Refusal::NotAContractGoal => "AF-EDIT-078",
             Refusal::InContractModule => "AF-EDIT-079",
+            Refusal::ContractOwnElement => "AF-EDIT-080",
+            Refusal::ReferenceInContract => "AF-EDIT-081",
+            Refusal::DecoratorInContract => "AF-EDIT-082",
+            Refusal::ParticipantWithoutInterface => "AF-EDIT-083",
+            Refusal::TooFewParticipants => "AF-EDIT-084",
+            Refusal::NotAParticipant => "AF-EDIT-085",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -738,10 +782,21 @@ fn statement_operation(
 /// The six kinds, in [`ElementKind::ALL`] order, for `target` in `view` of
 /// `document`.
 pub fn choices(document: &Document, view: &View, target: Target<'_>) -> Vec<Choice> {
+    choices_in(document, view, target, None)
+}
+
+/// [`choices`], with the canvas of the package `home` shown, as [`add_in`]
+/// adds there: none in a contract module (AF-EDIT-080, W74).
+pub fn choices_in(
+    document: &Document,
+    view: &View,
+    target: Target<'_>,
+    home: Option<&str>,
+) -> Vec<Choice> {
     ElementKind::ALL
         .iter()
         .map(|&kind| {
-            let plan = plan(document, view, target, kind, None);
+            let plan = plan(document, view, target, kind, home);
             Choice {
                 kind,
                 refusal: plan.as_ref().err().copied(),
@@ -971,10 +1026,11 @@ fn plan(
         }
         // W9: the package whose diagram is shown, or else the first
         // ArgumentPackage in document order. A contract module shown takes
-        // none (R30), rather than another module taking it.
+        // no Goal of its own (CA4), rather than another module taking it:
+        // its top away goal is added from its canvas (W72).
         let shown = home.and_then(|home| document.get(home));
         if shown.is_some_and(|element| element.kind() == SacmKind::ArgumentPackageBinding) {
-            return Err(Refusal::InContractModule);
+            return Err(Refusal::ContractOwnElement);
         }
         let shown = shown.filter(|element| element.kind() == SacmKind::ArgumentPackage);
         let package = shown
@@ -995,6 +1051,11 @@ fn plan(
         .iter()
         .find(|node| node.id == id)
         .ok_or(Refusal::KindUnknown)?;
+    // CA4 (W74): a contract module holds no element of its own, so none is
+    // added under any of its nodes; its away elements are added by W72.
+    if node.contract.is_some() {
+        return Err(Refusal::ContractOwnElement);
+    }
     // W61 (MX8): an away element is developed in the module it cites.
     if node.away.is_some() {
         return Err(Refusal::UnderAway);
@@ -1192,9 +1253,10 @@ pub(crate) fn argument_package(element: SacmElement<'_>) -> Option<ElementId> {
 
 /// The `ArgumentPackage` nearest above `element`, where a command puts what
 /// it makes: refused when the nearest module is an
-/// `ArgumentPackageBinding`, a contract module the editor does not change
-/// yet (AF-EDIT-079, R30), so nothing goes into a module around it; and
-/// when there is none (AF-EDIT-005).
+/// `ArgumentPackageBinding`, a contract module, where only away elements
+/// and the lines between them are added (W72) and this command is not made
+/// (AF-EDIT-079, R30), so nothing goes into a module around it; and when
+/// there is none (AF-EDIT-005).
 pub(crate) fn package_of(element: SacmElement<'_>) -> Result<ElementId, Refusal> {
     let mut holder = element.parent();
     while let Some(container) = holder {
@@ -1205,6 +1267,16 @@ pub(crate) fn package_of(element: SacmElement<'_>) -> Result<ElementId, Refusal>
         }
     }
     Err(Refusal::NoPackage)
+}
+
+/// [`package_of`] for a command that makes an element of its own, such as
+/// a counter goal or an ACP's Claim: refused in a contract module with
+/// [`Refusal::ContractOwnElement`], which SACM 2.3 cannot hold (CA4, W74).
+pub(crate) fn own_package_of(element: SacmElement<'_>) -> Result<ElementId, Refusal> {
+    package_of(element).map_err(|refusal| match refusal {
+        Refusal::InContractModule => Refusal::ContractOwnElement,
+        other => other,
+    })
 }
 
 /// The next free GSN identifier of each kind (W10).

@@ -698,7 +698,10 @@ impl<'a> Builder<'a> {
     /// its own module, as EV.1's trace does (V16): the away goal, then the
     /// goal cited and what is below it. At a module reference it goes on
     /// from the goals it stands for (`referenced_goals`; decided by the user
-    /// on 6 December 2026).
+    /// on 6 December 2026), and at a contract reference from its contract
+    /// module's top goals, the away goals no node of it supports, on
+    /// through the goals their away goals cite (decided by the user on 6
+    /// December 2026, with the contracts plan's K2).
     fn evidence_path(&self) -> Built {
         let view = self.case.view;
         let document = self.case.document;
@@ -764,9 +767,9 @@ impl<'a> Builder<'a> {
                             None => false,
                         }
                     }
-                    // On from each goal the module reference stands for,
-                    // each once.
-                    None if child.kind == NodeKind::ModuleReference => {
+                    // On from each goal the module or contract reference
+                    // stands for, each once.
+                    None if child.kind.is_reference() => {
                         let mut found = false;
                         let names = child
                             .reference

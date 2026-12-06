@@ -3,8 +3,10 @@
 //! changed; and one that holds nothing, and that nothing refers to or into,
 //! deleted. Each is one `sacm::edit::batch`. A module's name is what GSN
 //! draws as its identifier (MX5), so it must not be empty or another
-//! module's name or id, and a new module's id is none of their names: then
-//! MX5 draws each as it is.
+//! module's or contract module's name or id, and a new module's id is none
+//! of their names: then MX5 and R28 draw each as it is. A contract module
+//! (an `ArgumentPackageBinding` the view draws, R30) is renamed and removed
+//! alike (W73; the contracts plan's K2, CA8).
 
 use std::collections::HashSet;
 
@@ -46,7 +48,12 @@ pub fn add_module(
         Some(parent) => CreateArgumentPackage::new(parent, LangString::new(name)),
         None => CreateArgumentPackage::root(LangString::new(name)),
     };
-    let operation = unnamed_id(document, operation);
+    let operation = unnamed_id(
+        document,
+        operation,
+        |operation, id| operation.with_id(id),
+        "argument_package_",
+    );
     let mut made = String::new();
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let created = tx.apply(operation)?;
@@ -60,16 +67,17 @@ pub fn add_module(
     })
 }
 
-/// W58: renames the argument package `package` to `name`, without the
+/// W58, W73: renames the argument package or contract module `package` to
+/// `name`, without the
 /// space around it, as W16 sets a node's name: `SetName`, the value
 /// replaced and its language kept. [`TextSet::Unchanged`] when it is named
 /// that already.
 ///
 /// # Errors
 ///
-/// [`Refusal::NotAModule`] when `package` is no argument package;
-/// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for the
-/// name; [`Refusal::TextIsExpression`] for a name that is an
+/// [`Refusal::NotAModule`] when `package` is no argument package or
+/// contract module; [`Refusal::ModuleNameEmpty`] and
+/// [`Refusal::ModuleNameTaken`] for the name; [`Refusal::TextIsExpression`] for a name that is an
 /// `ExpressionLangString`; [`AddError::Edit`] when libSACM refuses it. The
 /// document is then unchanged.
 pub fn rename_module(
@@ -90,7 +98,8 @@ pub fn rename_module(
     Ok(TextSet::Changed(mutation))
 }
 
-/// W59: whether the argument package `package` can be removed: it holds
+/// W59, W73: whether the argument package or contract module `package` can
+/// be removed: it holds
 /// nothing but its own description, notes, constraints and tagged values,
 /// and no link to an element of another file or content libSACM preserves
 /// without reading it; nothing outside it refers to it or to what it holds;
@@ -147,7 +156,8 @@ fn removal(package: &str) -> DeleteElement {
     DeleteElement::new(package).with_package_policy(PackageDeletePolicy::DeleteRecursively)
 }
 
-/// W59: removes the argument package `package`, which [`module_removal`]
+/// W59, W73: removes the argument package or contract module `package`,
+/// which [`module_removal`]
 /// allows: `DeleteElement`, with its own description, notes, constraints
 /// and tagged values.
 ///
@@ -165,14 +175,22 @@ pub fn remove_module(document: &mut Document, package: &str) -> Result<BatchMuta
     .map_err(AddError::Edit)
 }
 
-/// `operation`, with an id no module has as its name (W57): libSACM's
-/// generated one when none has it, else the next `argument_package_<n>`
-/// that libSACM accepts and no module has as its name.
-fn unnamed_id(document: &Document, operation: CreateArgumentPackage) -> CreateArgumentPackage {
-    const PREFIX: &str = "argument_package_";
+/// `operation`, with an id no module or contract module has as its name
+/// (W57, W71): libSACM's generated one when none has it, else the next
+/// `<prefix><n>` that libSACM accepts and none has as its name. `with_id`
+/// gives the operation an id.
+pub(super) fn unnamed_id<O>(
+    document: &Document,
+    operation: O,
+    with_id: impl Fn(O, String) -> O,
+    prefix: &str,
+) -> O
+where
+    O: Clone + Into<edit::Operation>,
+{
     let named = |id: &str| {
         document.elements().any(|element| {
-            is_module(element.kind())
+            is_named_module(element.kind())
                 && element.name().and_then(LangString::content).map(str::trim) == Some(id)
         })
     };
@@ -191,30 +209,42 @@ fn unnamed_id(document: &Document, operation: CreateArgumentPackage) -> CreateAr
         return operation;
     }
     let first = generated
-        .strip_prefix(PREFIX)
+        .strip_prefix(prefix)
         .and_then(|n| n.parse::<u64>().ok())
         .unwrap_or(0);
     // Each candidate passed over is an element's id or a module's name, or
     // named by a reference, so one of these is free.
     let tries = document.elements().count() * 4 + 2;
     (1..=tries as u64)
-        .map(|step| format!("{PREFIX}{}", first.saturating_add(step)))
+        .map(|step| format!("{prefix}{}", first.saturating_add(step)))
         .find(|candidate| {
             !named(candidate)
                 && edit::check(
                     document,
-                    &operation.clone().with_id(candidate.as_str()).into(),
+                    &with_id(operation.clone(), candidate.clone()).into(),
                 )
                 .is_ok()
         })
-        .map_or(operation.clone(), |candidate| operation.with_id(candidate))
+        .map_or(operation.clone(), |candidate| {
+            with_id(operation.clone(), candidate)
+        })
 }
 
-/// The argument package `id`.
+/// What a module's or a contract module's name must not be another's of:
+/// an argument package, an interface (MX5) or a binding (R28), whose
+/// identifier would otherwise fall back to its id.
+fn is_named_module(kind: SacmKind) -> bool {
+    is_module(kind) || kind == SacmKind::ArgumentPackageBinding
+}
+
+/// The argument package `id`, or the contract module `id` (W73: an
+/// `ArgumentPackageBinding` the view draws, R30).
 fn module<'a>(document: &'a Document, id: &str) -> Result<SacmElement<'a>, Refusal> {
     document
         .get(id)
-        .filter(|element| element.kind() == SacmKind::ArgumentPackage)
+        .filter(|element| {
+            element.kind() == SacmKind::ArgumentPackage || crate::view::is_contract_module(*element)
+        })
         .ok_or(Refusal::NotAModule)
 }
 
@@ -225,6 +255,9 @@ fn place(
 ) -> Result<Option<sacm::model::ElementId>, Refusal> {
     if let Some(beside) = beside {
         let package = module(document, beside)?;
+        if package.kind() != SacmKind::ArgumentPackage {
+            return Err(Refusal::NotAModule);
+        }
         return Ok(package.parent().map(|parent| parent.id().clone()));
     }
     if let Some(first) = document
@@ -240,9 +273,10 @@ fn place(
 }
 
 /// `name` without the space around it, which no other module (an argument
-/// package or an interface, as MX5 counts them) than `except` has as its
-/// name, also without the space around it, or as its id.
-fn checked_name<'a>(
+/// package or an interface, as MX5 counts them) or contract module (R28)
+/// than `except` has as its name, also without the space around it, or as
+/// its id.
+pub(super) fn checked_name<'a>(
     document: &Document,
     except: Option<&str>,
     name: &'a str,
@@ -252,7 +286,7 @@ fn checked_name<'a>(
         return Err(Refusal::ModuleNameEmpty);
     }
     let taken = document.elements().any(|element| {
-        is_module(element.kind())
+        is_named_module(element.kind())
             && Some(element.id().as_str()) != except
             && (element.id().as_str() == name
                 || element.name().and_then(LangString::content).map(str::trim) == Some(name))

@@ -8,8 +8,9 @@
 //! whose `referencedArtifactElement` is the one `ArgumentPackage` chosen,
 //! with no text or identifier of its own, joined to the parent by
 //! `AssertedEvidence` (support) or `AssertedContext` (context): the inverse
-//! of R27. A contract reference names a contract module, which is not built
-//! yet (the contracts plan, K2), so none is added.
+//! of R27. A contract reference is not added: the contracts plan makes
+//! contract modules (K2, W71) and leaves contract references to the files
+//! that hold them. Neither goes into a contract module (AF-EDIT-081, CA7).
 
 use sacm::edit::{
     self, BatchError, CreateArtifactReference, CreateAssertedContext, CreateAssertedEvidence,
@@ -163,8 +164,21 @@ fn place(
     parent: &str,
     kind: ElementKind,
 ) -> Result<Plan, Refusal> {
-    if !view.nodes.iter().any(|node| node.id == parent) {
-        return Err(Refusal::NotANode);
+    // CA7 (W74): "A module reference cannot be used within a contract
+    // module" (Table 1:4-1), under any node of one or on its canvas.
+    if document
+        .get(parent)
+        .is_some_and(crate::view::is_contract_module)
+    {
+        return Err(Refusal::ReferenceInContract);
+    }
+    let node = view
+        .nodes
+        .iter()
+        .find(|node| node.id == parent)
+        .ok_or(Refusal::NotANode)?;
+    if node.contract.is_some() {
+        return Err(Refusal::ReferenceInContract);
     }
     plan(document, view, Target::Node(parent), kind, None)
 }
