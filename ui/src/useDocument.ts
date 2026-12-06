@@ -87,6 +87,17 @@ export const RECOVERY_DELAY = 1000;
  */
 export type DocumentState = Said & { made?: number };
 
+/**
+ * A module whose sharing a public mark changed (MX16): narrowed, it shares
+ * only its public elements, and `cited` names the away elements that are
+ * reported for it; or it shares all its elements again.
+ */
+export interface ModuleSharing {
+  module: string;
+  narrowed: boolean;
+  cited?: string;
+}
+
 type Said =
   | { kind: 'starting' }
   | { kind: 'recentGone' }
@@ -115,7 +126,12 @@ type Said =
   | { kind: 'textChanged'; field: TextField }
   /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
   | { kind: 'labelMarked'; identifier: string }
-  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number }
+  /**
+   * A node removed, with `more` elements under it, the labels of the ACPs
+   * that went with it, and the modules whose interface went too, which share
+   * all their elements again (MX16).
+   */
+  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; sharedAgain: string[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null }
   /** A node given another parent: the identifiers of both. */
@@ -190,7 +206,8 @@ type Said =
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
   | { kind: 'proposalShown'; id: string }
   | { kind: 'proposalClosed'; id: string }
-  | { kind: 'proposalAccepted'; id: string }
+  /** Proposals accepted; `modules`, how the public marks they set changed what modules share (MX16, #753). */
+  | { kind: 'proposalAccepted'; id: string; modules?: ModuleSharing[] }
   | { kind: 'proposalRejected'; id: string }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }
@@ -1142,15 +1159,28 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * counts the rest.
    */
   const remove = useCallback(
-    (shownRemoval: Removal, onShown: EditShown) => {
+    (shownRemoval: Removal, onShown: EditShown, onMade?: (revision: number) => void) => {
       const [first] = shownRemoval.nodes;
       if (!first) return;
-      void edit((on) => on.remove(first.id, shownRemoval.revision), 'remove', first.id, first.kind, onShown, {
-        kind: 'removed',
-        removed: first.kind,
-        identifier: first.identifier,
-        more: shownRemoval.nodes.length - 1,
-      });
+      void edit(
+        async (on) => {
+          const result = await on.remove(first.id, shownRemoval.revision);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'remove',
+        first.id,
+        first.kind,
+        onShown,
+        {
+          kind: 'removed',
+          removed: first.kind,
+          identifier: first.identifier,
+          more: shownRemoval.nodes.length - 1,
+          acps: shownRemoval.acps,
+          sharedAgain: shownRemoval.sharedAgain,
+        },
+      );
     },
     [edit],
   );
@@ -1229,14 +1259,25 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * The view keeps the line's upper end in place.
    */
   const removeLine = useCallback(
-    (relationship: string, line: LineEnds, shownRemoval: LineRemoval, named: LineEnds, onShown: EditShown) =>
-      void edit((on) => on.removeLine(relationship, line, shownRemoval.revision), 'remove', line.from, null, onShown, {
-        kind: 'lineRemoved',
-        from: named.from,
-        to: named.to,
-        acps: shownRemoval.acps,
-        ball: shownRemoval.ball,
-      }),
+    (relationship: string, line: LineEnds, shownRemoval: LineRemoval, named: LineEnds, onShown: EditShown, onMade?: (revision: number) => void) =>
+      void edit(
+        async (on) => {
+          const result = await on.removeLine(relationship, line, shownRemoval.revision);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'remove',
+        line.from,
+        null,
+        onShown,
+        {
+          kind: 'lineRemoved',
+          from: named.from,
+          to: named.to,
+          acps: shownRemoval.acps,
+          ball: shownRemoval.ball,
+        },
+      ),
     [edit],
   );
   /**

@@ -36,13 +36,6 @@
     },
     {
       "case": "5,000 nodes",
-      "measure": "menu",
-      "menu": "Remove",
-      "value": 110,
-      "budget": 100
-    },
-    {
-      "case": "5,000 nodes",
       "measure": "longTask",
       "value": 65,
       "budget": 50

@@ -13,18 +13,15 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
-import { AcpRemoveDialog } from './AcpRemoveDialog';
-import { PublicDialog } from './PublicDialog';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
-import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
 import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
@@ -35,9 +32,12 @@ import { reviewMarkdown } from './reviewMarkdown';
 import { reviewName } from './reviewFile';
 import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './ProposalBanner';
 import { undoable } from './statusUndo';
+import { sharingChanged, sharingText } from './moduleSharing';
 import {
   AnchoredTooltip,
+  type AnchorRect,
   Button,
+  Consequence,
   ChevronDown,
   ChevronUp,
   ContextMenu,
@@ -130,6 +130,8 @@ const TERM_DELAY_MS = 300;
 const REMOVE = 'remove';
 /** Remove an ACP of the line, by its Claim's SACM id. */
 const REMOVE_ACP = 'removeAcp:';
+/** Remove an ACP of the line and its confidence argument, by its Claim's SACM id (R6). */
+const REMOVE_ACP_ARGUMENT = 'removeAcpArgument:';
 /** Remove the line itself (W37). */
 const REMOVE_LINE = 'removeLine';
 /** Link an ACP of the line to a goal that exists, by its Claim's SACM id. */
@@ -334,13 +336,18 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return {
         text: [t('textChanged', { field: t('propertyMultiplicityLabel') }), t('markedUninstantiated', { identifier: state.identifier })].join(t('sentenceJoin')),
       };
-    case 'removed':
-      return {
-        text:
-          state.more === 0
-            ? t('removed', { kind: kindName(state.removed, t), identifier: state.identifier })
-            : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, more: state.more }),
-      };
+    case 'removed': {
+      const said = [
+        state.more === 0
+          ? t('removed', { kind: kindName(state.removed, t), identifier: state.identifier })
+          : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, more: state.more }),
+      ];
+      // What went with it besides the elements under it (R4): ACPs, and an
+      // interface left with nothing, whose module shares everything again (MX16).
+      if (state.acps.length > 0) said.push(t('removedWithAcps', { acps: state.acps.join(', ') }));
+      for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'moved': {
       const said = [
         state.to === null
@@ -473,7 +480,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'proposalClosed':
       return { text: t('proposalClosedStatus', { id: state.id }) };
     case 'proposalAccepted':
-      return { text: t('proposalAcceptedStatus', { id: state.id }) };
+      // What the public marks it set changed in modules' sharing, as a mark
+      // made from the menu says it (MX16, #753).
+      return { text: [t('proposalAcceptedStatus', { id: state.id }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin')) };
     case 'proposalRejected':
       return { text: t('proposalRejectedStatus', { id: state.id }) };
     case 'proposalRemoved':
@@ -931,6 +940,25 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // Only once the proposal asked for is the one shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram, proposalOpen]);
+  // What an edit made from the canvas or its menu changed besides what was
+  // chosen (UT3; R4): said in a popup at the node, or where the node or the
+  // line removed was drawn, while the status line says it with Undo. Closed
+  // by the next action, whose message is another.
+  const [canvasSaid, setCanvasSaid] = useState<{ made: number; node: string | null; at: AnchorRect | null; package: string | null } | null>(null);
+  useEffect(() => {
+    setCanvasSaid(null);
+  }, [opened]);
+  /** Where the node or the line `id` is drawn now, in client px; null when the diagram shown does not draw it. */
+  const drawnAt = useCallback(
+    (id: string): AnchorRect | null => {
+      const bounds = diagram ? boundsOf(diagram.diagram, id) : null;
+      const area = document.querySelector('canvas.af-canvas')?.getBoundingClientRect();
+      if (!bounds || !viewport || !area) return null;
+      const { scale, offsetX, offsetY } = viewport;
+      return { x: area.left + offsetX + bounds.x * scale, y: area.top + offsetY + bounds.y * scale, width: bounds.width * scale, height: bounds.height * scale };
+    },
+    [diagram, viewport],
+  );
   // Accept… or Reject… asked of a proposal.
   const [deciding, setDeciding] = useState<{ id: string; how: 'accept' | 'reject' | 'acceptChain' } | null>(null);
   useEffect(() => {
@@ -949,12 +977,74 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     });
   };
   const closeProposal = (id: string) => void proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id }, followEdit);
+  /**
+   * Accepts the proposals `ids` with `accept`, saying with it what the
+   * public marks they set changed in modules' sharing, as a mark made from
+   * the menu says it (MX16; #753): in the status line, and in a popup at the
+   * node when it is drawn (UT3). The marks are read on the case before: a
+   * proposal shown is closed first, as the accept would close it, and shown
+   * again if the accept is refused.
+   */
+  const acceptSaying = (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>) => {
+    const marked = new Set<string>();
+    for (const id of ids) {
+      for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
+        if (change.command === 'setPublic' && change.elements[0]) marked.add(change.elements[0].id);
+      }
+    }
+    const nodes = [...marked];
+    // One that changes nothing drawn is left to the accept, which refuses it.
+    const shownChanges = proposing !== null && proposing.added.length + proposing.changed.length + proposing.removed.length > 0;
+    const open = proposalOpen !== null && ids.includes(proposalOpen) && shownChanges ? proposalOpen : null;
+    let made: number | null = null;
+    let at: string | null = null;
+    void proposal(
+      async (on) => {
+        if (nodes.length === 0) return accept(on);
+        if (open !== null) {
+          const closed = await on.closeProposal(Date.now());
+          if (closed.result === 'refused') return closed;
+        }
+        const read = (id: string) => on.element(id).catch(() => null);
+        const before = await Promise.all(nodes.map(read));
+        const result = await accept(on);
+        if (result.result !== 'applied') {
+          if (open !== null) await on.openProposal(open);
+          return result;
+        }
+        made = result.revision;
+        const after = await Promise.all(nodes.map(read));
+        // An away element is reported once what it cites is not public:
+        // one made public by the same accept is not.
+        const reported = new Map<string, boolean>();
+        for (const was of before) {
+          for (const citer of was?.publicNarrowing?.affected ?? []) {
+            if (reported.has(citer.id)) continue;
+            const away = await read(citer.id);
+            const cited = away?.away ? await read(away.away.cites) : null;
+            reported.set(citer.id, cited === null || !cited.public);
+          }
+        }
+        said.modules = sharingChanged(
+          nodes.map((_, index) => ({ before: before[index], after: after[index] })),
+          (citer) => reported.get(citer.id) ?? true,
+          t,
+        );
+        at = nodes.find((_, index) => before[index]?.public !== after[index]?.public) ?? null;
+        return result;
+      },
+      said,
+      followEdit,
+    ).then((outcome) => {
+      if (outcome === 'applied' && made !== null && (said.modules ?? []).length > 0) setCanvasSaid({ made, node: at, at: null, package: null });
+    });
+  };
   const acceptProposal = (id: string, resolve: boolean) => {
     setDeciding(null);
     // The note is written into the finding as a reviewer's note is, in the
     // interface language of the moment: a text kept, not translated (FI13).
     const note = resolve ? t('proposalResolvedNote', { id }) : null;
-    void proposal((on) => on.acceptProposal(id, note, named, Date.now()), { kind: 'proposalAccepted', id }, followEdit);
+    acceptSaying([id], { kind: 'proposalAccepted', id }, (on) => on.acceptProposal(id, note, named, Date.now()));
   };
   /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
   const acceptChain = (id: string, resolve: boolean) => {
@@ -962,7 +1052,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
     if (chain.length === 0) return;
     const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
-    void proposal((on) => on.acceptChain(chain, notes, named, Date.now()), { kind: 'proposalAccepted', id: chain.join(', ') }, followEdit);
+    acceptSaying(chain, { kind: 'proposalAccepted', id: chain.join(', ') }, (on) => on.acceptChain(chain, notes, named, Date.now()));
   };
   const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
     setDeciding(null);
@@ -1305,15 +1395,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     onPublic: setPublic,
     modules: argumentPackages,
   };
-  // The first public mark of a module with no interface, waiting for the
-  // user: the away elements it narrows are listed first (MX16).
-  const [confirmPublic, setConfirmPublic] = useState<{
-    id: string;
-    revision: number;
-    identifier: string;
-    about: NodeKind | null;
-    narrowing: PublicNarrowing;
-  } | null>(null);
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
     (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => setTextWith(id, field, text, about, followEdit, marks),
@@ -1382,7 +1463,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     /** A Solution's or a Context's menu offers Add ACP, which says why not yet. */
     acpNode?: boolean;
     /** A line's menu: the ACPs it carries, which it offers to remove. */
-    acpsOn?: { claim: string; label: string }[];
+    acpsOn?: { claim: string; label: string; argument: number | null }[];
     /** A support or context line's menu offers Remove Line, which says why when it cannot. */
     removable?: boolean;
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
@@ -1720,13 +1801,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         acpChoices(edge.relationship, ends),
         // A ball goes only on a support or context line (W55).
         removable ? multiplicityChoices(edge.relationship, ends) : Promise.resolve(null),
-      ]).then(([answer, acps, balls]) => {
+        // What removing each ACP takes: a confidence argument of its own is
+        // offered to go with it, as a second item (R6).
+        Promise.all(edge.acps.map((acp) => core?.acpRemoval(edge.relationship, acp.claim).catch(() => null) ?? null)),
+      ]).then(([answer, acps, balls, acpRemovals]) => {
         // A move begun meanwhile changed the request: the answer is dropped.
         if (!answer || request !== menuRequest.current) return;
         // ACPs of another revision than the challenges are not offered.
         const acpChoices = acps && acps.revision === answer.revision ? acps : null;
         const all = [...answer.choices, ...(acpChoices?.choices ?? [])];
-        const acpsOn = edge.acps.map((acp) => ({ claim: acp.claim, label: acp.label.text }));
+        const acpsOn = edge.acps.map((acp, index) => {
+          const removed = acpRemovals[index];
+          const argument = removed && removed.revision === answer.revision && removed.refusal === null ? removed.argument : null;
+          // A tied argument stays: only the ACP is offered.
+          return { claim: acp.claim, label: acp.label.text, argument: argument && argument.refusal === null ? argument.nodes.length : null };
+        });
         // Nothing may go on it, and nothing to remove: no menu opens, and the
         // status says why. A line that may be removed offers that alone.
         const refused = all.find((choice) => choice.refusal !== null);
@@ -1751,11 +1840,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         });
       });
     },
-    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused, isPattern],
+    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core],
   );
 
-  // A removal that waits for the user: it deletes more than the node chosen.
-  const [confirmRemoval, setConfirmRemoval] = useState<Removal | null>(null);
   // An away element being chosen: a module, then an element of it (W60).
   const [awayAsk, setAwayAsk] = useState<AwayAsk | null>(null);
   // Its choices are of the revision the menu opened on: an edit, an undo or
@@ -1770,68 +1857,62 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     setReferenceAsk(null);
   }, [opened]);
-  useEffect(() => {
-    setConfirmRemoval(null);
-  }, [opened]);
-  /** Removes the node `id`: at once when it goes alone, else once the user has seen what goes with it. */
+  /**
+   * Removes the node `id` at once (R4): one undo step. What went with it
+   * besides (elements under it, ACPs, an interface left with nothing) is
+   * said in the status line, and in a popup where the node was drawn, or
+   * at `at`, the point its menu opened at (UT3).
+   */
   const askRemove = useCallback(
-    (id: string) => {
+    (id: string, at: AnchorRect | null = null) => {
       void removal(id).then((answer) => {
         if (!answer) return;
-        // More than the node, an ACP on a line that stays, or its
-        // publications in interfaces (MX16): asked first.
-        if (answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0) setConfirmRemoval(answer);
-        else removeWith(answer, followEdit);
+        const more = answer.nodes.length > 1 || answer.acps.length > 0 || answer.sharedAgain.length > 0;
+        const where = drawnAt(id) ?? at;
+        const shownIn = diagram?.package ?? null;
+        removeWith(answer, followEdit, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
       });
     },
-    [removal, removeWith, followEdit],
+    [removal, removeWith, followEdit, drawnAt, diagram],
   );
-  // An ACP removal that waits for the user: its confidence argument is kept
-  // or deleted. With the line it is on, whose upper end the view keeps.
-  const [confirmAcp, setConfirmAcp] = useState<{ removal: AcpRemoval; relationship: string; claim: string; anchor: string } | null>(null);
-  useEffect(() => {
-    setConfirmAcp(null);
-  }, [opened]);
   /**
-   * Removes the ACP that `relationship` carries for `claim` (W35): at once
-   * with its description, or when it is on a goal of the argument; with a
-   * confidence argument of its own, once the user has said whether it goes.
+   * Removes the ACP that `relationship` carries for `claim` (W35), with its
+   * confidence argument when `withArgument`, as the line's menu offers each
+   * (R6). The view keeps `anchor`, the line's upper end, in place.
    */
   const askRemoveAcp = useCallback(
-    (relationship: string, claim: string, anchor: string) => {
+    (relationship: string, claim: string, anchor: string, withArgument: boolean) => {
       void acpRemoval(relationship, claim).then((answer) => {
-        if (!answer) return;
-        if (answer.argument) setConfirmAcp({ removal: answer, relationship, claim, anchor });
-        else removeAcpWith(relationship, claim, answer, false, anchor, followEdit);
+        if (answer) removeAcpWith(relationship, claim, answer, withArgument, anchor, followEdit);
       });
     },
     [acpRemoval, removeAcpWith, followEdit],
   );
-  // A line's removal that waits for the user: ACPs go with it.
-  const [confirmLine, setConfirmLine] = useState<{
-    removal: LineRemoval;
-    line: { relationship: string } & LineEnds;
-    named: LineEnds;
-  } | null>(null);
-  useEffect(() => {
-    setConfirmLine(null);
-  }, [opened]);
   /**
-   * Removes a line (W37): at once, or once the user has seen the ACPs that
-   * go with it. Why it cannot be removed, the status says.
+   * Removes a line at once (W37, R4). The ACPs that went with it are said
+   * in the status line, and in a popup at `at`, the point its menu opened
+   * at, or at the line (UT3). Why it cannot be removed, the status says.
    */
   const askRemoveLine = useCallback(
-    (line: { relationship: string } & LineEnds): Promise<void> => {
+    (line: { relationship: string } & LineEnds, at: AnchorRect | null = null): Promise<void> => {
       const identifier = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
       const named = { from: identifier(line.from), to: identifier(line.to) };
       const { relationship, ...ends } = line;
       return lineRemoval(relationship, ends).then((answer) => {
         if (!answer) return;
-        if (answer.acps.length > 0) setConfirmLine({ removal: answer, line, named });
-        else removeLineWith(relationship, ends, answer, named, followEdit);
+        const where = at ?? drawnAt(edgeKey(line));
+        const shownIn = diagram?.package ?? null;
+        removeLineWith(
+          relationship,
+          ends,
+          answer,
+          named,
+          followEdit,
+          answer.acps.length > 0 ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined,
+        );
       });
     },
-    [outline, lineRemoval, removeLineWith, followEdit],
+    [outline, lineRemoval, removeLineWith, followEdit, drawnAt, diagram],
   );
   /** Delete on the canvas: a node, the ACP whose description is selected, or a line. */
   const removeSelected = useCallback(
@@ -1843,7 +1924,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const selectedLine = diagram ? findEdge(diagram.diagram, id) : null;
       // Shown by the ACPs of several lines: which goes is chosen from a line's menu.
       if (lines.length > 1) moveRefused('AF-EDIT-032', null);
-      else if (line) askRemoveAcp(line.relationship, id, line.from);
+      // The ACP alone, as the first of its line's menu items (R6).
+      else if (line) askRemoveAcp(line.relationship, id, line.from, false);
       else if (selectedLine) askRemoveLine(selectedLine);
       else askRemove(id);
     },
@@ -1893,8 +1975,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const menu = addMenu;
     setAddMenu(null);
     if (!menu) return;
+    const point = menu.at ? { x: menu.at.x, y: menu.at.y, width: 0, height: 0 } : null;
     if (id === REMOVE) {
-      if (menu.parent) askRemove(menu.parent);
+      if (menu.parent) askRemove(menu.parent, point);
       return;
     }
     if (id === MOVE) {
@@ -1932,7 +2015,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return;
     }
     if (id === REMOVE_LINE) {
-      if (menu.line) askRemoveLine(menu.line);
+      if (menu.line) void askRemoveLine(menu.line, point);
       return;
     }
     if (id.startsWith(MULTIPLICITY_CHOICE)) {
@@ -1952,8 +2035,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       void setMultiplicityWith(relationship, ends, kind, offered, followEdit);
       return;
     }
+    if (id.startsWith(REMOVE_ACP_ARGUMENT)) {
+      if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP_ARGUMENT.length), menu.line.from, true);
+      return;
+    }
     if (id.startsWith(REMOVE_ACP)) {
-      if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP.length), menu.line.from);
+      if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP.length), menu.line.from, false);
       return;
     }
     if (id === ACP_NODE) {
@@ -2010,17 +2097,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       // Sent at the menu's revision: the core refuses a change of another
       // (AF-EDIT-009) and says why it cannot make one (AF-EDIT-070 to 072).
       // MX16 (decided 6 December 2026): the first public mark of a module
-      // with no interface narrows it; asked first when away elements in
-      // other modules are affected, said in the status otherwise. Clearing
-      // the last mark of the interface the editor made shares it again.
+      // with no interface narrows it, and clearing the last mark of the
+      // interface the editor made shares it again. Made at once (R4), and
+      // said in the status line and in a popup at the node, naming the away
+      // elements then reported (UT3).
       const mark = menu.public;
-      if (!menu.parent || !mark || mark.refusal !== null) return;
-      if (!mark.isPublic && mark.narrowing && mark.narrowing.affected.length > 0) {
-        setConfirmPublic({ id: menu.parent, revision: menu.revision, identifier: mark.identifier, about: menu.about, narrowing: mark.narrowing });
-        return;
-      }
-      const module = mark.isPublic ? mark.widening : mark.narrowing?.module;
-      setPublic(menu.parent, !mark.isPublic, menu.revision, mark.identifier, menu.about, module ?? undefined);
+      const node = menu.parent;
+      if (!node || !mark || mark.refusal !== null) return;
+      const module = (mark.isPublic ? mark.widening : mark.narrowing?.module) ?? undefined;
+      const cited = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.affected, t) : '';
+      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined).then(({ outcome, revision }) => {
+        if (module !== undefined && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: null });
+      });
       return;
     }
     add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded());
@@ -2772,6 +2860,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   const status = message(state, t, language);
   const statusUndo = undoable(state, history);
+  // The canvas's popup, while its edit is the last and the package it was
+  // made in is shown; at the node while it is drawn, else where it was.
+  const canvasSaidAnchor = canvasSaid ? ((canvasSaid.node !== null ? drawnAt(canvasSaid.node) : null) ?? canvasSaid.at) : null;
+  const canvasSaidShown =
+    canvasSaid !== null &&
+    statusUndo === canvasSaid.made &&
+    canvasSaidAnchor !== null &&
+    (canvasSaid.package === null || canvasSaid.package === (diagram?.package ?? null));
   const openingShown = useOpeningShown(doc.opening);
   // What a screen reader is told of an open: "Opening safety-case.sacm…"
   // once it is shown, and how it ended, once it has (P7).
@@ -3376,11 +3472,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             ) && <MenuSeparator />}
             {addMenu?.line &&
               !moving &&
-              (addMenu.acpsOn ?? []).map((acp) => (
+              (addMenu.acpsOn ?? []).flatMap((acp) => [
                 <MenuItem key={`${REMOVE_ACP}${acp.claim}`} id={`${REMOVE_ACP}${acp.claim}`} danger>
                   {t('removeAcp', { label: acp.label })}
-                </MenuItem>
-              ))}
+                </MenuItem>,
+                ...(acp.argument !== null
+                  ? [
+                      <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} danger>
+                        {t('removeAcpWithArgument', { label: acp.label, count: acp.argument })}
+                      </MenuItem>,
+                    ]
+                  : []),
+              ])}
             {addMenu?.line &&
               !moving &&
               addMenu.removable &&
@@ -3595,42 +3698,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           />
         )}
         {hasFile && (
-          <PublicDialog
-            asked={confirmPublic}
-            t={t}
-            onCancel={() => setConfirmPublic(null)}
-            onConfirm={() => {
-              const asked = confirmPublic;
-              setConfirmPublic(null);
-              if (asked) void setPublic(asked.id, true, asked.revision, asked.identifier, asked.about, asked.narrowing.module, citerNames(asked.narrowing.affected, t));
-            }}
-          />
-        )}
-        {hasFile && (
-          <AcpRemoveDialog
-            removal={confirmAcp?.removal ?? null}
-            t={t}
-            onCancel={() => setConfirmAcp(null)}
-            onRemove={(answer, withArgument) => {
-              const asked = confirmAcp;
-              setConfirmAcp(null);
-              if (asked) removeAcpWith(asked.relationship, asked.claim, answer, withArgument, asked.anchor, followEdit);
-            }}
-          />
-        )}
-        {hasFile && (
-          <LineRemoveDialog
-            asked={confirmLine && { removal: confirmLine.removal, named: confirmLine.named }}
-            t={t}
-            onCancel={() => setConfirmLine(null)}
-            onRemove={() => {
-              const asked = confirmLine;
-              setConfirmLine(null);
-              if (!asked) return;
-              const { relationship, ...ends } = asked.line;
-              removeLineWith(relationship, ends, asked.removal, asked.named, followEdit);
-            }}
-          />
+          // What an edit from the canvas changed besides what was chosen
+          // (UT3): the status line's sentence, with its Undo, at the node.
+          <Consequence
+            open={canvasSaidShown}
+            anchor={canvasSaidAnchor}
+            action={canvasSaid ? { label: t('undo'), onClick: () => void undoOf(canvasSaid.made) } : undefined}
+            onDismiss={() => setCanvasSaid(null)}
+          >
+            {canvasSaidShown ? status.text : null}
+          </Consequence>
         )}
         {hasFile && development && packetFor && (
           <PacketDialog
@@ -3708,17 +3785,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             recorded={recordedAs}
             onCancel={() => setFiling(null)}
             onFile={fileFinding}
-          />
-        )}
-        {hasFile && (
-          <RemoveDialog
-            removal={confirmRemoval}
-            t={t}
-            onCancel={() => setConfirmRemoval(null)}
-            onRemove={(answer) => {
-              setConfirmRemoval(null);
-              removeWith(answer, followEdit);
-            }}
           />
         )}
       </div>

@@ -179,7 +179,7 @@ test('making a Strategy the reasoning is worded in Japanese', async ({ page }) =
   await expect(status(page)).toHaveText('s を g の下の推論にしました。');
 });
 
-test('a repair whose question is cancelled can be asked for again', async ({ page }) => {
+test('a repair that takes an ACP with its line is made at once, said, and Undo offers it again', async ({ page }) => {
   // a and b support each other; the line from a to b carries ACP1's description.
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
@@ -197,10 +197,13 @@ test('a repair whose question is cancelled can be asked for again', async ({ pag
   const trigger = offered(page).getByRole('button', { name: 'Repair…' });
   await trigger.click();
   await page.getByRole('menu').getByRole('menuitem', { name: 'Remove the line from a to b.' }).click();
-  // The ACP goes with the line: asked first, and cancelled.
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  // The ACP goes with the line: nothing asked (R4), and said with Undo.
+  await expect(status(page)).toHaveText('Line from a to b removed, with ACP1.');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  expect((await hook(page)).revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await page.getByTestId('status-undo').click();
+  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await rows(page).filter({ hasText: 'AF-GSN-001' }).click();
   await expect(trigger).toBeEnabled();
   await trigger.click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(2);

@@ -391,13 +391,13 @@ tests = [
 [[capability]]
 id = "AF-ENG-103"
 title = "Remove elements"
-description = "An element is removed with what is under it, after the user has seen the list of what goes."
+description = "An element is removed with what is under it at once, as one undo step: what went is said, with Undo."
 status = "available"
 milestone = 2
 tests = [
   "crates/af-gsn/tests/remove.rs::w18_what_is_under_a_node_goes_with_it_unless_it_is_also_under_one_that_stays",
   "crates/af-gsn/tests/remove.rs::every_removal_deletes_what_it_lists_on_every_sample",
-  "ui/e2e/editing.spec.ts::removing a node with elements under it lists them and asks first; Cancel keeps them",
+  "ui/e2e/editing.spec.ts::removing a node with elements under it removes them at once, says so where it was, and Undo brings them back (R4)",
 ]
 
 [[capability]]

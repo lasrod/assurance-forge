@@ -4,6 +4,7 @@
 
 import { ConsequencePopover } from '@assurance-forge/datum-react';
 import type { ReactNode, RefObject } from 'react';
+import type { AnchorRect } from './AnchoredTooltip';
 
 export interface ConsequenceAction {
   label: string;
@@ -13,8 +14,12 @@ export interface ConsequenceAction {
 export interface ConsequenceProps {
   /** Keep it mounted and switch this, so its live region is in the page before its text. */
   open: boolean;
-  /** The control that was used: it is shown beside it. */
-  anchor: RefObject<HTMLElement | null>;
+  /**
+   * The control that was used: it is shown beside it. Or a rectangle in
+   * client px, where there is no control: the place on the canvas that a
+   * node, or the point its menu opened at, is drawn.
+   */
+  anchor: RefObject<HTMLElement | null> | AnchorRect | null;
   /** What the action did, in one sentence. */
   children?: ReactNode;
   /** One, usually Undo. */

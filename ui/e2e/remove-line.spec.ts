@@ -1,11 +1,12 @@
 // Removing a line (milestone 2, step 8, G1; W37): a support or context
 // line's menu offers Remove Line, and Delete removes a selected line. The
-// nodes at its ends stay; ACPs that go with it are asked about first; what
-// cannot be removed says why; Undo brings it back.
+// nodes at its ends stay; ACPs that go with it are said where it was, with
+// Undo (R4, UT3); what cannot be removed says why; Undo brings it back.
 
 import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
+import { consequence } from './patterns';
 
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -92,7 +93,7 @@ test('a line that cannot be removed says why, and nothing changes', async ({ pag
   expect((await hook(page)).revision).toBe(1);
 });
 
-test('the ACPs that go with a line are asked about first', async ({ page }) => {
+test('the ACPs that go with a line are said at once, where it was, and Undo brings them back', async ({ page }) => {
   // G3 also supports G2 directly, by a line that carries ACP1's description.
   const sample = readFileSync('../testdata/sacm/acps.sacm.xmi', 'utf8');
   const anchor = '<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2"';
@@ -108,20 +109,30 @@ test('the ACPs that go with a line are asked about first', async ({ page }) => {
 
   await lineMenu(page, 'IX', 'G3');
   await menu(page).getByRole('menuitem', { name: 'Remove Line' }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Remove the line from G2 to G3?' });
-  await expect(dialog.getByTestId('remove-line-list').getByRole('listitem')).toHaveText(['ACP1']);
-  // Cancel changes nothing.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  expect(await drawn(page, 'IX', 'G3')).toBe(true);
-
-  await lineMenu(page, 'IX', 'G3');
-  await menu(page).getByRole('menuitem', { name: 'Remove Line' }).click();
-  await page.getByRole('alertdialog').getByTestId('remove-line-confirm').click();
-  await expect(status(page)).toHaveText('Line from G2 to G3 removed, with ACP1.');
+  // No question (R4): removed, and what went with it said, at the line too.
+  const said = 'Line from G2 to G3 removed, with ACP1.';
+  await expect(status(page)).toHaveText(said);
+  await expect(consequence(page)).toContainText(said);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(await drawn(page, 'IX', 'G3')).toBe(false);
   // ACP1 stays on the Strategy's line, which still names it.
   const labels = (await hook(page)).diagram!.diagram.edges.flatMap((edge) => edge.acps.map((acp) => acp.label.text));
   expect(labels).toContain('ACP1');
+  // The popup's Undo brings the line back, with its ACP.
+  await consequence(page).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => drawn(page, 'IX', 'G3')).toBe(true);
+  await expect(consequence(page)).toBeHidden();
+  const back = (await hook(page)).diagram!.diagram.edges.find((edge) => edge.relationship === 'IX' && edge.to === 'G3')!;
+  expect(back.acps.map((acp) => acp.label.text)).toEqual(['ACP1']);
+});
+
+test('a line removed alone is said in the status line only', async ({ page }) => {
+  await opened(page, CORE);
+  await lineMenu(page, 'inf_2', 'cl_assumption_1');
+  await menu(page).getByRole('menuitem', { name: 'Remove Line' }).click();
+  await expect(status(page)).toHaveText('Line from cl_sub_1 to cl_assumption_1 removed.');
+  await expect(page.getByTestId('status-undo')).toBeVisible();
+  await expect(consequence(page)).toBeHidden();
 });
 
 test('a challenge line offers no Remove Line', async ({ page }) => {

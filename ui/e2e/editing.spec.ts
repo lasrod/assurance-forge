@@ -3,6 +3,7 @@
 // added there, with no notes, and Move… and Remove for a node.
 
 import { expect, test, type Page } from '@playwright/test';
+import { consequence } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 const KINDS = ['Add Goal', 'Add Strategy', 'Add Solution', 'Add Context', 'Add Assumption', 'Add Justification'];
@@ -173,36 +174,49 @@ test('Delete removes a node with nothing under it at once, and selects what it w
   await expect.poll(() => counts(page)).toEqual({ nodes: 8, edges: 7 });
 });
 
-test('removing a node with elements under it lists them and asks first; Cancel keeps them', async ({ page }) => {
+test('removing a node with elements under it removes them at once, says so where it was, and Undo brings them back (R4)', async ({ page }) => {
   await opened(page);
   // A Context under the top claim, for Ctrl+Z to have something to take back.
   await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: 'Add Context' }).click();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
-  let menu = await menuOf(page, 'cl_sub_1');
-  await menu.getByRole('menuitem', { name: 'Remove' }).click();
-  const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toHaveAccessibleName('Remove Goal cl_sub_1 and what is under it?');
-  const rows = page.getByTestId('remove-list').getByRole('listitem');
-  await expect(rows).toHaveCount(3);
-  await expect(rows.first()).toHaveText(/^Goal cl_sub_1/);
-  // While it asks, Edit's keys do nothing underneath it.
-  await page.keyboard.press('Control+z');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect((await hook(page)).revision).toBe(2);
-  expect(await counts(page)).toEqual({ nodes: 9, edges: 8 });
-
-  menu = await menuOf(page, 'cl_sub_1');
-  await menu.getByRole('menuitem', { name: 'Remove' }).click();
-  await page.getByTestId('remove-confirm').click();
+  await (await menuOf(page, 'cl_sub_1')).getByRole('menuitem', { name: 'Remove' }).click();
+  // No question: the edit is made, one undo step.
   await expect.poll(() => counts(page)).toEqual({ nodes: 6, edges: 5 });
-  await expect(status(page)).toHaveText('Goal cl_sub_1 and 2 elements under it removed.');
-  // What it was under is selected; one undo brings all three back.
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  const said = 'Goal cl_sub_1 and 2 elements under it removed.';
+  await expect(status(page)).toHaveText(said);
+  await expect(page.getByTestId('status-undo')).toBeVisible();
+  // More went than the node: the popup where it was says so too (UT3).
+  await expect(consequence(page)).toContainText(said);
+  // What it was under is selected.
   expect((await hook(page)).selected).toBe('ar_1');
-  await page.keyboard.press('Control+z');
+  // The popup's Undo brings all three back, and only them.
+  await consequence(page).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
+  await expect(consequence(page)).toBeHidden();
+  await expect(page.getByTestId('status-undo')).toHaveCount(0);
+
+  // From the keyboard: Delete, then the status line's Undo.
+  const point = await nodeCentre(page, 'cl_sub_1');
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_1');
+  await page.keyboard.press('Delete');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 6, edges: 5 });
+  await expect(consequence(page)).toContainText(said);
+  await page.getByTestId('status-undo').click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
+  // The Context added first stays: each Undo took back only its removal.
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 8, edges: 7 });
+});
+
+test('removing a node says it in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await (await menuOf(page, 'cl_sub_1')).getByRole('menuitem', { name: '削除', exact: true }).click();
+  const said = 'ゴール cl_sub_1 とその下の 2 個の要素を削除しました。';
+  await expect(status(page)).toHaveText(said);
+  await expect(consequence(page)).toContainText(said);
+  await expect(consequence(page).getByRole('button', { name: '元に戻す' })).toBeVisible();
 });
 
 test('Shift+F10 opens the selected node’s menu from the keyboard, and Enter adds the first kind', async ({ page }) => {
