@@ -6,18 +6,36 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /** Names as one, in the interface language: "3 findings, 2 proposals and 4 checks". */
 export type ListOf = (items: readonly string[]) => string;
 
+/** What a review holds that is not saved: findings, proposals, checks marked as having found nothing, review requests. */
+export interface Held {
+  findings: number;
+  proposals: number;
+  marks: number;
+  requests?: number;
+}
+
+/** Each count held, with its noun's keys, many and one. */
+function countsHeld(held: Held): { count: number; many: MessageKey; one: MessageKey }[] {
+  return [
+    { count: held.findings, many: 'countFindings' as const, one: 'countFindingsOne' as const },
+    { count: held.proposals, many: 'countProposals' as const, one: 'countProposalsOne' as const },
+    { count: held.marks, many: 'countChecks' as const, one: 'countChecksOne' as const },
+    { count: held.requests ?? 0, many: 'countRequests' as const, one: 'countRequestsOne' as const },
+  ].filter((each) => each.count > 0);
+}
+
 /**
  * What a review holds that is not saved, as counts: "3 findings, 2
- * proposals and 4 checks"; empty when it holds none of them.
+ * proposals and 4 checks", "1 finding"; empty when it holds none of them.
  */
-export function heldCounts(held: { findings: number; proposals: number; marks: number; requests?: number }, t: T, list: ListOf): string {
-  const counts = [
-    held.findings > 0 ? t('countFindings', { count: held.findings }) : null,
-    held.proposals > 0 ? t('countProposals', { count: held.proposals }) : null,
-    held.marks > 0 ? t('countChecks', { count: held.marks }) : null,
-    (held.requests ?? 0) > 0 ? t('countRequests', { count: held.requests ?? 0 }) : null,
-  ].filter((each): each is string => each !== null);
-  return list(counts);
+export function heldCounts(held: Held, t: T, list: ListOf): string {
+  return list(countsHeld(held).map((each) => t(each.count === 1 ? each.one : each.many, { count: each.count })));
+}
+
+/** Whether the counts name one thing, "1 finding", which an English verb agrees with. */
+export function heldIsOne(held: Held): boolean {
+  const counts = countsHeld(held);
+  return counts.length === 1 && counts[0].count === 1;
 }
 
 /**
@@ -78,7 +96,7 @@ export function LosingDialog({
     >
       <p data-testid="losing-text">
         {/* Only review requests changed (DL16): nothing to count. */}
-        {counts === '' ? t('losingTextChanges') : t('losingNotSaved', { counts })}
+        {counts === '' ? t('losingTextChanges') : t(heldIsOne({ findings, proposals, marks }) ? 'losingNotSavedOne' : 'losingNotSaved', { counts })}
       </p>
     </Dialog>
   );

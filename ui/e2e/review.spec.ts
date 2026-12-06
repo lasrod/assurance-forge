@@ -231,7 +231,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
   const asking = page.getByRole('alertdialog');
-  await expect(asking.getByTestId('losing-text')).toHaveText('1 findings are not saved.');
+  await expect(asking.getByTestId('losing-text')).toHaveText('1 finding is not saved.');
   // Cancel keeps it all.
   await asking.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('element-review-findings')).toContainText('F1');
@@ -241,7 +241,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
   await page.close({ runBeforeUnload: false });
   const again = await context.newPage();
   await opened(again);
-  await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 findings.');
+  await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 finding.');
   await again.getByTestId('recovery-restore').click();
   await expect(again.getByTestId('status')).toHaveText('The review restored: what it held is back.');
 

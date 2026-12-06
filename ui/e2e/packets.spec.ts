@@ -192,14 +192,14 @@ test('the closing question and the recovery copy count marks', async ({ page, co
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
   const asking = page.getByRole('alertdialog');
-  await expect(asking.getByTestId('losing-text')).toHaveText('1 checks are not saved.');
+  await expect(asking.getByTestId('losing-text')).toHaveText('1 check is not saved.');
   await asking.getByRole('button', { name: 'Cancel' }).click();
   // A crash instead: the copy offers the mark back.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
   await page.close({ runBeforeUnload: false });
   const again = await context.newPage();
   await opened(again);
-  await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 checks.');
+  await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 check.');
   await again.getByTestId('recovery-restore').click();
   await select(again, /\bG1$/, 'G1');
   await expect(pass(again, 'wording')).toHaveText('Wording: Nothing found');
